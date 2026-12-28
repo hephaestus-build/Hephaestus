@@ -1,13 +1,22 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -19,6 +28,95 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private Clock clock;
+
+    @Autowired
+    private AgentRuns runs;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void listsParticipantsWithoutConversationKeysAndExcludesOtherWorkspaces() {
+        var owner = persistUser("turn-owner");
+        var target = createWorkspace("turn-target", "Target", "turn-target", AccountType.ORG, owner);
+        var other = createWorkspace("turn-other", "Other", "turn-other", AccountType.ORG, owner);
+        transactions.executeWithoutResult(status -> {
+            var conversation = UUID.randomUUID();
+            var run = runs.enqueue(
+                    target.getId(),
+                    AgentRunKind.TURN,
+                    AgentRunBand.INTERACTIVE,
+                    "conversation:" + conversation,
+                    Duration.ofMinutes(3));
+            jdbc.update(
+                    "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,now(),now())",
+                    conversation,
+                    target.getId(),
+                    accountId(owner));
+            jdbc.update("""
+                INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,run_id,created_at)
+                VALUES (?,?,?,?,'request-1','QUEUED','APP',?,now())
+                """, UUID.randomUUID(), target.getId(), conversation, accountId(owner), run.id());
+            runs.enqueue(
+                    target.getId(),
+                    AgentRunKind.TURN,
+                    AgentRunBand.INTERACTIVE,
+                    "conversation:third",
+                    Duration.ofMinutes(3));
+            runs.enqueue(
+                    other.getId(),
+                    AgentRunKind.TURN,
+                    AgentRunBand.INTERACTIVE,
+                    "conversation:second",
+                    Duration.ofMinutes(3));
+        });
+        client.get()
+                .uri("/workspaces/turn-target/overview")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.hasRuns")
+                .isEqualTo(true);
+        var name = jdbc.queryForObject("SELECT display_name FROM account WHERE id=?", String.class, accountId(owner));
+        client.get()
+                .uri("/workspaces/turn-target/overview/mentoring?allTime=true")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.calibration")
+                .doesNotExist()
+                .jsonPath("$.testDays.length()")
+                .isEqualTo(0)
+                .jsonPath("$.knownParticipants")
+                .isEqualTo(1)
+                .jsonPath("$.turns")
+                .isEqualTo(2)
+                .jsonPath("$.days[0].state")
+                .isEqualTo("QUEUED")
+                .jsonPath("$.days[0].amount")
+                .isEqualTo(2)
+                .jsonPath("$.active.length()")
+                .isEqualTo(2)
+                .jsonPath("$.active[0].operation")
+                .isEqualTo("TURN")
+                .jsonPath("$.active[0].attempt")
+                .isEqualTo(1)
+                .jsonPath("$.active[0].state")
+                .isEqualTo("QUEUED")
+                .jsonPath("$.active[*].participant")
+                .isEqualTo(List.of(Objects.requireNonNull(name)))
+                .jsonPath("$.active[*].conversationId")
+                .isEmpty()
+                .jsonPath("$.active[*].subject")
+                .isEmpty();
+    }
 
     @Test
     void firstReviewIncludesAnotherMembersWork() {
@@ -42,8 +140,17 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "/overview", "/overview/attention", "/practices/reviews/overview", "/practices/reviews/queue",
-                "/practices/reviews/timing", "/connections/catalog", "/llm/usage", "/notices"
+                "/overview",
+                "/overview/mentoring",
+                "/practice-trials/comparisons/active",
+                "/llm/usage/period",
+                "/overview/attention",
+                "/practices/reviews/overview",
+                "/practices/reviews/queue",
+                "/practices/reviews/timing",
+                "/connections/catalog",
+                "/llm/usage",
+                "/notices"
             })
     void refusesMembersAndAdminsFromOtherWorkspaces(String path) {
         var owner = persistUser("overview-owner");
@@ -58,13 +165,15 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member)))
                 .exchange()
                 .expectStatus()
-                .isForbidden();
+                .isForbidden()
+                .expectBody(Void.class);
         client.get()
                 .uri("/workspaces/overview-target" + path)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(otherOwner)))
                 .exchange()
                 .expectStatus()
-                .isNotFound();
+                .isNotFound()
+                .expectBody(Void.class);
         var response = client.get()
                 .uri("/workspaces/overview-target" + path)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
@@ -77,8 +186,12 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .isEqualTo(false)
                     .jsonPath("$.commentDelivery.unconfirmed")
                     .isEqualTo(false)
+                    .jsonPath("$.hasRuns")
+                    .isEqualTo(false)
                     .jsonPath("$.firstReviewAvailable")
                     .isEqualTo(false);
+        } else {
+            response.expectBody(Void.class);
         }
     }
 }

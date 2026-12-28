@@ -28,7 +28,10 @@ export function PersonActivityHeader({
 	scope?: string;
 }) {
 	const name = activityPersonName(person, login);
-	const profile = `${login} on ${getProviderTerms(providerType).displayName}`;
+	const profile =
+		providerType === "UNKNOWN"
+			? login
+			: `${login} on ${getProviderTerms(providerType).displayName}`;
 	return (
 		<DetailDrawerHeader nested={nested} path={path} current={name}>
 			<div className="flex min-w-0 items-start gap-3">

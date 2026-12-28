@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,11 @@ public class FigmaManifest implements IntegrationManifest {
                         "A Figma selection has no lines to comment on.",
                         Capability.MESSAGING,
                         "Figma has no conversations."));
+    }
+
+    @Override
+    public Set<ItemKind> submittedKinds() {
+        return Set.of(new ItemKind(ItemKind.CAPTURED_BOARD));
     }
 
     @Override

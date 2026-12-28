@@ -1,16 +1,12 @@
-import type {
-	ConnectionSyncStatus,
-	FeedbackModeRollup,
-	IntegrationCatalogEntry,
-} from "@/api/types.gen";
+import type { WorkSource, ConnectionSyncStatus, FeedbackModeRollup } from "@/api/types.gen";
+import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
 	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
-import { integrationDetail } from "@/lib/provider/integration-details";
-import { andList, capitalise } from "@/lib/text";
+import { andList } from "@/lib/text";
 
 /** A fact whose read failed. Its row says so and never reads as set up. */
 interface Unknown {
@@ -19,15 +15,10 @@ interface Unknown {
 
 export type RepositoriesFact =
 	| Unknown
-	| { status: "not-connected" }
-	| { status: "problem" }
-	| { status: "waiting-for-event" }
-	| { status: "receiving-events" }
 	| { status: "empty" }
 	| { status: "syncing"; percent?: number }
 	/** Connected and never synced, with no sync running now. */
 	| { status: "waiting" }
-	| { status: "paired"; reviewed: boolean }
 	| { status: "synced"; repositories: number };
 
 /**
@@ -35,37 +26,11 @@ export type RepositoriesFact =
  * every repository synced and none failing; a successful job alone does not prove it, since it can
  * finish with warnings or predate a repository added later.
  */
-export function repositoriesFact(
-	catalog: readonly IntegrationCatalogEntry[] | undefined,
-	scmKind: IntegrationCatalogEntry["kind"] | undefined,
-	status: ConnectionSyncStatus | undefined,
-): RepositoriesFact {
-	if (catalog === undefined || scmKind === undefined) {
-		return { status: "unknown" };
-	}
-	const entry = catalog.find((candidate) => candidate.kind === scmKind);
-	if (entry?.problem != null) {
-		return { status: "problem" };
-	}
-	if (
-		entry === undefined ||
-		entry.connectionState !== "ACTIVE" ||
-		entry.connectionId === undefined
-	) {
-		return { status: "not-connected" };
-	}
+export function repositoriesFact(status: ConnectionSyncStatus | undefined): RepositoriesFact {
 	if (status === undefined) {
 		return { status: "unknown" };
 	}
-	if (entry.kind === "FIGMA" && !status.backfillSupported) {
-		return status.lastEventProcessedAt === undefined
-			? { status: "waiting-for-event" }
-			: { status: "receiving-events" };
-	}
 	const { total, pending, errored } = status.resourceCounts;
-	if (errored > 0) {
-		return { status: "problem" };
-	}
 	if (total > 0 && pending === 0 && errored === 0) {
 		return { status: "synced", repositories: total };
 	}
@@ -99,8 +64,8 @@ export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
 /** What decides whether members get value from the workspace, each fact read from the server. */
 export interface WorkspaceSetupFacts {
+	sources?: WorkSource[];
 	repositories: RepositoriesFact;
-	source?: { kind: string; name: string };
 	practiceReviews: PracticeReviewsFact;
 	practices: PracticesFact;
 	reviewModel: ReviewModelFact;
@@ -108,7 +73,7 @@ export interface WorkspaceSetupFacts {
 	firstReview: FirstReviewFact;
 }
 
-export type WorkspaceSetupRowId = Exclude<keyof WorkspaceSetupFacts, "source">;
+export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts | "channels" | "collections" | "boards";
 
 export interface WorkspaceSetupRow {
 	id: WorkspaceSetupRowId;
@@ -129,45 +94,19 @@ function row(
 	return { id, title, status, summary };
 }
 
-function repositoriesRow(
-	fact: RepositoriesFact,
-	source?: WorkspaceSetupFacts["source"],
-): WorkspaceSetupRow {
-	const service = integrationDetail(source?.kind);
-	const { one: unit, many: units } = service.resource;
-	const title = source === undefined ? "Work source" : capitalise(units);
-	const connect =
-		source === undefined
-			? "Connect a source to bring work into the workspace."
-			: `Connect ${source.name} to bring work into the workspace.`;
+function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
+	const title = "Repositories";
 	switch (fact.status) {
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
 		}
-		case "problem": {
+		case "empty": {
 			return row(
 				"repositories",
 				title,
 				"to-do",
-				"Open the integration to check its connection or sync problem.",
+				"Connected. Add a repository to start syncing work.",
 			);
-		}
-		case "waiting-for-event": {
-			return row("repositories", title, "in-progress", "Connected. Waiting for the first event.");
-		}
-		case "receiving-events": {
-			return row(
-				"repositories",
-				title,
-				"done",
-				"Hephaestus has received work from this connection.",
-			);
-		}
-		case "not-connected": {
-			return row("repositories", title, "to-do", `Not connected. ${connect}`);
-		}
-		case "empty": {
-			return row("repositories", title, "to-do", `Connected. Add a ${unit} to start syncing work.`);
 		}
 		case "waiting": {
 			return row(
@@ -185,20 +124,12 @@ function repositoriesRow(
 				`${fact.percent === undefined ? "Syncing" : `Syncing · ${fact.percent}%`}. Work appears after the first sync.`,
 			);
 		}
-		case "paired": {
-			return row(
-				"repositories",
-				title,
-				fact.reviewed ? "done" : "to-do",
-				service.personalSetup ?? "Each person connects their own account.",
-			);
-		}
 		case "synced": {
 			return row(
 				"repositories",
 				title,
 				"done",
-				`${fact.repositories} ${fact.repositories === 1 ? unit : units} synced.`,
+				`${fact.repositories} ${fact.repositories === 1 ? "repository" : "repositories"} synced.`,
 			);
 		}
 	}
@@ -356,17 +287,50 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 	}
 }
 
+function sourceRows({ sources, repositories }: WorkspaceSetupFacts): WorkspaceSetupRow[] {
+	if (sources === undefined) {
+		return [repositoriesRow(repositories)];
+	}
+	if (sources.length === 0) {
+		return [{ id: "sources", title: "Work sources", ...workSourceSetup() }];
+	}
+	return sources.map((source): WorkspaceSetupRow => {
+		const state = workSourceSetup(source);
+		switch (source.provider) {
+			case "SLACK": {
+				return { id: "channels", title: "Slack channels", ...state };
+			}
+			case "OUTLINE": {
+				return { id: "collections", title: "Outline collections", ...state };
+			}
+			case "FIGMA": {
+				return { id: "boards", title: "FigJam boards", ...state };
+			}
+			case "GITHUB":
+			case "GITLAB": {
+				if (source.ready && !source.failed && repositories.status === "synced") {
+					return repositoriesRow(repositories);
+				}
+				if (state.status === "in-progress" && repositories.status === "syncing") {
+					return repositoriesRow(repositories);
+				}
+				return { id: "repositories", title: "Repositories", ...state };
+			}
+			default: {
+				return { id: "sources", title: "Work sources", ...state };
+			}
+		}
+	});
+}
+
 /** The task list, one row for each fact, in the order an admin sets them up. */
 export function workspaceSetupRows(facts: WorkspaceSetupFacts): WorkspaceSetupRow[] {
-	const service = integrationDetail(facts.source?.kind);
 	return [
-		repositoriesRow(facts.repositories, facts.source),
+		...sourceRows(facts),
 		practiceReviewsRow(facts.practiceReviews),
 		practicesRow(facts.practices),
 		reviewModelRow(facts.reviewModel),
-		...(service.observationsOnly === true || service.personalSetup !== undefined
-			? []
-			: [feedbackModeRow(facts.feedbackMode)]),
+		feedbackModeRow(facts.feedbackMode),
 		firstReviewRow(facts.firstReview),
 	];
 }

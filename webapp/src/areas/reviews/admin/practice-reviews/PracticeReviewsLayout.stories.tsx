@@ -268,7 +268,8 @@ export const TabCountsLoading = meta.story({
 		const bounds = () =>
 			[navigation(), ...within(navigation()).getAllByRole("link")].map((element) => {
 				const { x, y, width, height } = element.getBoundingClientRect();
-				return { x, y, width, height };
+				// Text widths differ by fractions of a pixel between two renders.
+				return [x, y, width, height].map(Math.round);
 			});
 		const sections = within(navigation());
 		sections.getByRole("link", { name: "All reviews" });

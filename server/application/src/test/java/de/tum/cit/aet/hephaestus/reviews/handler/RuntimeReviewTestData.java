@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
@@ -73,25 +72,6 @@ public final class RuntimeReviewTestData {
                 developer,
                 "clear-names",
                 practice);
-    }
-
-    /** {@code assignment} with {@code questions} on its pinned practice, whose criteria read "Use clear names.". */
-    public static ReviewAssignmentSnapshot asking(
-            ReviewAssignmentSnapshot assignment, List<PracticeQuestion> questions) {
-        var p = assignment.practice();
-        return new ReviewAssignmentSnapshot(
-                assignment.id(),
-                assignment.item(),
-                assignment.version(),
-                assignment.developerId(),
-                assignment.practiceSlug(),
-                new PinnedPractice(
-                        p.practiceId(),
-                        p.practiceVersionId(),
-                        DefinitionTestFixtures.withQuestions(p.definition(), questions),
-                        p.reviewDigest(),
-                        p.method(),
-                        p.level()));
     }
 
     /** {@code assignment} with its practice at {@code level}: a file of a scan, or the item itself. */

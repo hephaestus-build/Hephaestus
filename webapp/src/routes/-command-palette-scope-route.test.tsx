@@ -66,7 +66,6 @@ function mockWorkspace({
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([
 				workspaceListItem("acme", { displayName: "Acme", practicesEnabled, providerType }),
@@ -75,7 +74,6 @@ function mockWorkspace({
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
 		),
-		// Teams reads the workspace to know whether to list the reader's team projects.
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
@@ -163,7 +161,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 	};
 	const entry: IntegrationCatalogEntry = {
 		kind,

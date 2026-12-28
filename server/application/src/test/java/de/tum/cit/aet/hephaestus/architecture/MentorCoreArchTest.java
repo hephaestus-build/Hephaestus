@@ -31,7 +31,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     private static final Pattern ADMITS =
             Pattern.compile("(?i)\\binsert\\s+into\\s+(?:public\\.)?mentor_(?:event|request)\\b");
 
-    private static final Pattern PROVIDER = Pattern.compile("(?i).*(?:slack|github|gitlab|outline|figma|apollon).*");
+    private static final Pattern PROVIDER = Pattern.compile("(?i).*(?:slack|github|gitlab|outline|figma).*");
 
     private static final String MENTOR = BASE_PACKAGE + ".mentor";
     private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation";

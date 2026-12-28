@@ -3,7 +3,8 @@ import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
-import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
@@ -22,7 +23,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
-import { itemKindIcon, itemName } from "@/lib/item-kinds";
+import { itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
@@ -108,12 +109,21 @@ export function ReviewQueueNow({
 		);
 	}
 	return (
-		<div role="region" aria-label="The queue" className="flex flex-col gap-3">
+		<div
+			role="region"
+			aria-label="The queue"
+			className={cn(
+				"flex gap-3",
+				state.status === "ready" && queueTotal(state.queue) === 0
+					? "flex-wrap items-center"
+					: "flex-col",
+			)}
+		>
 			<FigureCaption
 				icon={ListOrderedIcon}
 				info={
 					<InfoTip label="About the queue">
-						<InfoLines lines={QUEUE_INFO} />
+						Open a count to see the matching reviews. Open work to inspect a run.
 					</InfoTip>
 				}
 			>
@@ -123,37 +133,6 @@ export function ReviewQueueNow({
 		</div>
 	);
 }
-
-/**
- * The (i) beside "Now": what each figure counts. It names no figure that no list opens exactly, so
- * neither the pace nor the number of workers.
- */
-const QUEUE_INFO: readonly InfoLine[] = [
-	{
-		term: "Waiting",
-		text: "counts reviews that wait for capacity now, a retry included, but not those on hold. The count opens them.",
-	},
-	{
-		term: "Running",
-		text: "counts reviews that run now. The count opens them.",
-	},
-	{
-		term: "Continuing",
-		text: "marks a waiting review whose earlier attempts finished some of its practices. A slow AI provider can take several attempts. It counts as waiting.",
-	},
-	{
-		term: "On hold for budget",
-		text: "counts reviews that wait now because the monthly AI budget is used up or not chosen yet. A hold is red. The count opens them.",
-	},
-	{
-		term: "Oldest wait",
-		text: "is how long the first waiting review has waited; from 30 minutes it is marked. It opens that review while the review is among the first in line. It is left out while nothing waits.",
-	},
-	{
-		term: "Since / Waited",
-		text: "is how long a review has run or waited. For a review on hold, it counts from its request.",
-	},
-];
 
 function QueueFigures({
 	workspaceSlug,
@@ -216,7 +195,9 @@ function QueueFigures({
 	}
 	return (
 		<>
-			<FigureRow label="Queue now" figures={figures} />
+			{total > 0 && (
+				<FigureRow label="Queue now" figures={figures.filter((figure) => figure.none !== true)} />
+			)}
 			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
 			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
@@ -331,7 +312,7 @@ function QueueTable({
 						State
 					</TableHead>
 					<TableHead scope="col" className={cn(QUEUE_HEAD, "text-right")}>
-						Since / Waited
+						Elapsed
 					</TableHead>
 				</TableRow>
 			</TableHeader>
@@ -360,7 +341,7 @@ function QueueRow({
 			? { ...REVIEW_CONTINUING_DEF, short: REVIEW_CONTINUING_DEF.label }
 			: QUEUE_ITEM_DEFS[state];
 	const progress = reviewProgressWords(item.progress);
-	const Icon = itemKindIcon(item.item.kind);
+	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
 	const name = itemName(item.item);
 	const title = item.item.title ?? item.item.label;
 	const StateIcon = def.icon;
@@ -397,11 +378,7 @@ function QueueRow({
 					/>
 					{def.short}
 					{progress !== undefined && (
-						<span className="text-muted-foreground tabular-nums">
-							{`· ${item.progress?.practicesEnded ?? 0} of ${item.progress?.practicesTotal ?? 0}`}
-							{/* The title is not read on touch or by every screen reader, so the noun is in the text. */}
-							<span className="sr-only"> practices finished</span>
-						</span>
+						<span className="text-muted-foreground tabular-nums">{progress}</span>
 					)}
 				</span>
 			</TableCell>

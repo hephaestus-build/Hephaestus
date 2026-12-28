@@ -7,5 +7,9 @@ import java.util.Optional;
 public interface ReviewScopeModes {
     Optional<Modes> modes(long workspaceId);
 
-    record Modes(ReviewScopeMode repositories, ReviewScopeMode people) {}
+    record Modes(ReviewScopeMode repositories, ReviewScopeMode people) {
+        public boolean allRepositories() {
+            return repositories == ReviewScopeMode.ALL;
+        }
+    }
 }

@@ -1,0 +1,189 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
+
+import {
+	busyReviewQueue,
+	idleReviewQueue,
+	reviewQueueHead,
+} from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { loads } from "./review-flow-fixtures";
+import { WorkspaceNow } from "./WorkspaceNow";
+
+const { asOf } = busyReviewQueue;
+
+const meta = preview.meta({
+	component: WorkspaceNow,
+	decorators: [withStandardPage],
+	args: {
+		workspaceSlug: "orbit",
+		queue: { status: "ready", queue: idleReviewQueue },
+		mentoring: {
+			status: "ready",
+			activity: {
+				asOf,
+				active: [],
+				turns: 0,
+				knownParticipants: 0,
+				testDays: [],
+				days: [],
+			},
+		},
+		comparisons: { status: "ready", comparisons: [] },
+	},
+});
+/** All three reads must succeed before the workspace can appear idle. */
+export const Idle = meta.story({});
+/** A live review, mentoring support and a test of a saved case. */
+export const InProgress = meta.story({
+	args: {
+		queue: { status: "ready", queue: loads.mixed },
+		mentoring: {
+			status: "ready",
+			activity: {
+				asOf,
+				turns: 1,
+				knownParticipants: 1,
+				testDays: [],
+				days: [
+					{
+						day: new Date(`${asOf.toISOString().slice(0, 10)}T00:00:00Z`),
+						amount: 1,
+						operation: "TURN",
+						state: "LEASED",
+						retried: 0,
+					},
+				],
+				active: [
+					{
+						attempt: 1,
+						participant: "Lee Park",
+						models: "GPT-4o mini",
+						tokens: 1467,
+						cost: 0.005,
+						state: "LEASED",
+						operation: "TURN",
+						since: new Date(asOf.getTime() - 34_000),
+					},
+				],
+			},
+		},
+		comparisons: {
+			status: "ready",
+			comparisons: [
+				{
+					comparisonId: "saved",
+					startedAt: new Date(asOf.getTime() - 81_000),
+					running: true,
+					tests: [
+						{
+							startedAt: new Date(asOf.getTime() - 81_000),
+							state: "COMPLETE",
+							models: "GPT-4o",
+							tokens: 3491,
+						},
+						{
+							startedAt: new Date(asOf.getTime() - 81_000),
+							state: "RUNNING",
+							attempt: 1,
+							models: "GPT-4o mini",
+						},
+					],
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Lee Park")).toBeVisible();
+		await expect(canvas.getByText("1 of 2 tests completed")).toBeVisible();
+		await expect(canvas.queryByText(/GPT-4o/u)).toBeNull();
+	},
+});
+/** All four runs fit, with the next eligible review below them. */
+export const KeepingUp = meta.story({
+	args: { queue: { status: "ready", queue: loads.healthy } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "running operations" }).children).toHaveLength(4);
+		await expect(canvas.getByText("Next up")).toBeVisible();
+	},
+});
+/** A short wave with more reviews finishing than arriving. */
+export const BusyQueue = meta.story({ args: { queue: { status: "ready", queue: loads.wave } } });
+export const Stalled = meta.story({
+	args: { queue: { status: "ready", queue: loads.stalled } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Open waiting reviews" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("queueState=WAITING"),
+		);
+	},
+});
+export const ManyRunning = meta.story({
+	args: { queue: { status: "ready", queue: loads.parallel } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("60 running")).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "running operations" })).toBeNull();
+	},
+});
+export const RepeatedTimeouts = meta.story({
+	args: { queue: { status: "ready", queue: loads.pileup } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Try 4")).toBeVisible();
+	},
+});
+export const NoModel = meta.story({ args: { queue: { status: "ready", queue: loads.noModel } } });
+export const DeliberateRecovery = meta.story({
+	args: { queue: { status: "ready", queue: loads.draining } },
+});
+export const Delayed = meta.story({
+	args: {
+		queue: {
+			status: "ready",
+			queue: {
+				...idleReviewQueue,
+				finishedLastHour: 0,
+				profile: { ...loads.delayed.profile, next: [] },
+				oldestWaitingSince: new Date(asOf.getTime() - 4_200_000),
+				waiting: 1,
+				head: [
+					{
+						...reviewQueueHead.waitingLong,
+						since: new Date(asOf.getTime() - 4_200_000),
+						delayReason: "SOURCE_PAUSED",
+					},
+				],
+			},
+		},
+	},
+});
+export const Held = meta.story({
+	args: {
+		queue: {
+			status: "ready",
+			queue: {
+				...loads.idle,
+				profile: {
+					...loads.idle.profile,
+					flow: { ...loads.idle.profile.flow, verdict: "BLOCKED" },
+				},
+				heldForBudget: 1,
+				head: [{ ...reviewQueueHead.waitingLong, heldForBudget: true, delayReason: "BUDGET" }],
+			},
+		},
+	},
+});
+export const Loading = meta.story({
+	args: {
+		queue: { status: "loading" },
+		mentoring: { status: "loading" },
+		comparisons: { status: "loading" },
+	},
+});
+export const Unavailable = meta.story({
+	args: {
+		mentoring: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
+	},
+});

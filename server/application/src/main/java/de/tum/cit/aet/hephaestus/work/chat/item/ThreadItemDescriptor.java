@@ -31,8 +31,8 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Conversation thread";
+    public WorkWords words() {
+        return new WorkWords("Conversation thread", new Words("thread", "threads"), new Words("message", "messages"));
     }
 
     @Override
@@ -85,7 +85,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
                         "PRIVATE_CONTEXT_NOT_OBSERVED",
                         "The captured thread does not include decisions or context shared outside the conversation.")),
                 List.of(),
-                Set.of(),
                 Set.of(),
                 Set.of(),
                 Set.of(),

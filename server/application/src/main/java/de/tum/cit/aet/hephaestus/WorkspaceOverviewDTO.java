@@ -19,6 +19,7 @@ public record WorkspaceOverviewDTO(
         @Nullable OverviewCommentDelivery commentDelivery,
         @Nullable Boolean practicesChosen,
         @Nullable Boolean firstReviewAvailable,
+        @Nullable Boolean hasRuns,
         @Nullable OverviewPracticeUpdates practiceUpdates) {
 
     public record OverviewCommentDelivery(boolean failed, boolean unconfirmed) {}

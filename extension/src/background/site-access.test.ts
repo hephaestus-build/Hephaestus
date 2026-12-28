@@ -333,7 +333,7 @@ function detail(slug: string, serverUrl: string | undefined): Workspace {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: true,
 		practiceReviewRequestEnabled: true,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		serverUrl,
 		updatedAt: "2026-01-01T00:00:00Z",
 	};

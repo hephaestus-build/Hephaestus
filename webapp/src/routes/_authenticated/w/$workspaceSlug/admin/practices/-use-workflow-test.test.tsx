@@ -30,7 +30,6 @@ it("retries the same test with its key, reads its result and refreshes the pract
 		itemId: "25",
 		createdAt: "2026-10-01T10:00:00Z",
 		outcomeRemoved: false,
-		questions: [],
 	};
 	const replies = [
 		HttpResponse.json({ status: 503, detail: "Try again." }, { status: 503 }),
@@ -102,7 +101,6 @@ it("refreshes the saved version when a test that was already running finishes", 
 				itemId: "25",
 				createdAt: "2026-10-01T10:00:00Z",
 				outcomeRemoved: false,
-				questions: [],
 			}),
 		),
 	);

@@ -1,4 +1,6 @@
+import { cn } from "cn";
 import { Card, CardContent } from "@/components/ui/card";
+import { queueTotal } from "./review-queue";
 
 import { ReviewQueueNow, type ReviewQueueNowProps, type ReviewQueueState } from "./ReviewQueueNow";
 import { type FinishedInRange, ReviewTimeCard, type ReviewTimingState } from "./ReviewTimeCard";
@@ -35,10 +37,16 @@ export function ReviewQueueCard({
 	openReview,
 	showCommentTimes,
 }: ReviewQueueCardProps) {
+	const idle = queue.status === "ready" && queueTotal(queue.queue) === 0;
 	return (
 		<Card size="sm" className="w-full">
 			<CardContent className="@container">
-				<div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @3xl:gap-0">
+				<div
+					className={cn(
+						"grid grid-cols-1 gap-4",
+						idle ? "@3xl:grid-cols-[auto_1fr] @3xl:gap-0" : "@3xl:grid-cols-2 @3xl:gap-0",
+					)}
+				>
 					<div className="min-w-0 @3xl:pr-6">
 						<ReviewQueueNow workspaceSlug={workspaceSlug} state={queue} openReview={openReview} />
 					</div>

@@ -6,7 +6,7 @@ page_type: feature
 
 Connect Slack so that members can talk with Hephaestus in direct messages, and choose the channels that Hephaestus reads.
 Connect Outline so that Hephaestus can use your design documents and decision records in its answers in the app, and can review the documents themselves.
-Workspace admins and owners do these tasks under **Administration → Integrations**.
+Workspace admins and owners do these tasks on **Integrations**, under **Admin** in the sidebar.
 
 ## What connects to a workspace
 
@@ -23,7 +23,7 @@ This table lists where Hephaestus reads work, and the Chrome extension.
 
 FigJam: pilot in preparation.
 
-Workspace admins see their connections under **Administration → Integrations**.
+Workspace admins see their connections on **Integrations**, under **Admin**.
 
 <Screenshot
   src="integrations/overview"
@@ -33,8 +33,15 @@ Workspace admins see their connections under **Administration → Integrations**
 ## Connection notices
 
 Open **Overview** to see which connections need attention, even if email is off.
-Under **Needs an admin**, select the link beside a connection problem to open the tool in **Integrations**.
-Hephaestus removes the line when the connection recovers or you disconnect the tool.
+Select a connection problem to open the tool in **Integrations**.
+
+In **Settings**, under **Connection notices**, select an open problem to go to the tool in **Integrations**.
+If there is no notice, the section does not appear.
+Hephaestus shows one notice per tool and problem, with open problems first.
+When the problem ends, the notice shows when Hephaestus saw the recovery.
+If the problem returns, it replaces the previous notice.
+
+When you disconnect a tool, Hephaestus removes its notices.
 
 For the latest notice for each tool and cause, open **Integrations → Connection notices**.
 Each notice shows when it opened and, if it closed, when it closed.
@@ -71,9 +78,9 @@ Your instance operator turns on Slack and Outline for the whole instance.
 If **Integrations** does not list **Slack** or **Outline**, ask your instance operator to turn it on.
 
 A Slack connection lets each member send Hephaestus direct messages.
-To do so, a member also connects their own Slack account in [User settings](./user-settings#connected-accounts).
+To do so, a member also connects their own Slack account in [Your settings](./user-settings#connected-accounts).
 Hephaestus stores no channel message until you activate the channel.
-Each member decides if Hephaestus uses their messages in monitored channels, as [User settings → Slack](./user-settings#slack) describes.
+Each member decides if Hephaestus uses their messages in monitored channels, as [Your settings → Slack](./user-settings#slack) describes.
 The workspace connection does not change the AI choice of a member.
 
 An Outline connection mirrors the collections that you choose.
@@ -86,13 +93,13 @@ Hephaestus writes to Outline only to manage its own webhook subscription.
 It tries to add the subscription when you connect, and it can replace it while the connection is active.
 When you disconnect, it asks Outline to remove the subscription.
 
-A review of a document records its observations on the Practice profile of the author.
+A review of a document records its observations on the author's Practices page.
 Hephaestus writes no feedback about a document.
-Members can connect their Outline account in [User settings](./user-settings#connected-accounts), so that Hephaestus knows which documents they wrote.
+Members can connect their Outline account in [Your settings](./user-settings#connected-accounts), so that Hephaestus knows which documents they wrote.
 
 ## Connect Slack
 
-1. Under **Administration → Integrations**, open **Slack**.
+1. Under **Admin**, open **Integrations**, then **Slack**.
 2. Select **Connect Slack workspace**.
 3. In Slack, allow the Hephaestus app.
 
@@ -129,7 +136,7 @@ You can remove a channel while it activates.
 An announcement that Slack is already posting can still appear, but monitoring stays off.
 
 Hephaestus posts no practice feedback in monitored channels or their threads.
-A review of a channel thread records its observations on the Practice profile of the author.
+A review of a channel thread records its observations on the author's Practices page.
 Hephaestus writes no feedback about a thread.
 In an answer in the app, Hephaestus uses a thread only for people who wrote in it.
 
@@ -161,7 +168,7 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 ## Connect Outline
 
 1. In Outline, create an API key for a dedicated bot user under **Settings → API keys**.
-2. In Hephaestus, under **Administration → Integrations**, open **Outline**.
+2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
 3. Enter the address of your Outline in **Server URL**.
 4. Enter the key in **API key**.
 5. Select **Connect Outline**.
@@ -193,7 +200,7 @@ The **Outline** page shows when the key expires, and says so when Outline no lon
 Replace the key on the connection you have. Do not use **Disconnect Outline**, which erases the mirror.
 
 1. In Outline, create an API key in the same Outline workspace under **Settings → API keys**.
-2. In Hephaestus, under **Administration → Integrations**, open **Outline**.
+2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
 3. Enter the key in **Replace API key**, then select **Replace key**.
    If Hephaestus asks you to confirm access, sign in again and repeat this step.
 4. Check that the page shows **Outline accepts this key**.
@@ -206,7 +213,7 @@ Hephaestus refuses a key of another Outline workspace.
 
 ## When a connection needs attention
 
-When something is wrong with an active connection, its card under **Administration → Integrations** says what happened and what to do.
+When something is wrong with an active connection, its card on **Integrations** says what happened and what to do.
 The page of the integration shows the same notice.
 When Hephaestus recorded the time, the notice also says when it found the problem.
 The health badge then shows **Degraded**, or **Failed** if the last sync failed.
@@ -266,7 +273,7 @@ After you connect again, set up what the disconnect erased:
 
 To disconnect GitHub, GitLab, Slack or Outline:
 
-1. Under **Administration → Integrations**, open the integration.
+1. Under **Admin**, open **Integrations**, then the integration.
 2. Select its disconnect button, for example **Disconnect GitHub…**.
 3. Read what is erased, what stays and what you still do. Then confirm, for example with **Disconnect GitHub**.
 
@@ -274,7 +281,7 @@ The dialog closes, and the button shows that the disconnect runs. If it fails, a
 
 Disconnect shows only while the connection is active.
 
-To use GitHub or GitLab again, open its page under **Administration → Integrations**:
+To use GitHub or GitLab again, open its page from **Integrations**:
 
 - **GitHub with the app**: select **Reconnect GitHub** and install the app again on the same organization or account. You must own it. Hephaestus refuses an installation on another one. If it stored no ID of the account, it also refuses the same account under a new name. To connect it, give the account its old name back on GitHub first.
 - **GitHub or GitLab with a token**: enter a new token of the same organization, account or group. Then select **Reconnect GitHub** or **Reconnect GitLab**. The page names the organization, account or group.
@@ -323,7 +330,7 @@ If you disconnected GitHub first, or the workspace uses another GitHub installat
 
 A closed workspace syncs nothing, and its members cannot open it. Its data stays.
 To reopen it, install the app again on the same GitHub organization or personal account ([when this does not work](./workspace#a-closed-workspace)).
-To remove its data, an owner deletes the workspace in **Administration → Settings**, or has it erased in 30 days ([A closed workspace](./workspace#a-closed-workspace)).
+To remove its data, an owner deletes the workspace in its **Settings**, or has it erased in 30 days ([A closed workspace](./workspace#a-closed-workspace)).
 
 ## Provider resource cleanup [#confirm-a-provider-removal]
 

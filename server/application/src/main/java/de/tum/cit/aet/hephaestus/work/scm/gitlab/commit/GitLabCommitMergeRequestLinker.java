@@ -382,8 +382,7 @@ public class GitLabCommitMergeRequestLinker {
         var missingAuthors = reported;
         int attributed = whileActive(
                 authorsRead,
-                () -> commitAuthors.attribute(
-                        authorEmails, missingAuthors, providerId, scopeId, repository, safeProjectPath));
+                () -> commitAuthors.attribute(authorEmails, missingAuthors, providerId, repository, safeProjectPath));
 
         SyncResult result;
         if (!admission.current(read)) return SyncResult.completed(0);

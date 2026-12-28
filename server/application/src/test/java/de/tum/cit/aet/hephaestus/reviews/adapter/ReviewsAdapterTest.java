@@ -26,7 +26,7 @@ class ReviewsAdapterTest extends BaseUnitTest {
 
         assertThat(read.practices())
                 .extracting(ReviewPracticeRow::reason)
-                .containsExactly("ROLE_UNAVAILABLE", "NO_RECORDED_RESULT", "UNLISTED_CODE", null);
+                .containsExactly("WORK_NOT_PERMITTED", "NO_RECORDED_RESULT", "UNLISTED_CODE", null);
     }
 
     private static ResearchRowsRepository.ReviewPracticeRow ran(@Nullable String reason) {

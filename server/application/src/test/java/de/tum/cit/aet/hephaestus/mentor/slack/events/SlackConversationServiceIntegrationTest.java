@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
@@ -461,13 +461,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         service.handleDm(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         ConversationEntry question = question("100.1");
         assertThat(turnRepository.findByWorkspaceIdAndRequestId(workspace.getId(), "slack:T1:D9:100.1"))
@@ -480,8 +480,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldStoreOneQuestionThatHadAFileWhenSlackDeliversTheDmTwice() {
         var message = new SlackConversationService.DirectMessage("What is wrong here?", "100.1", "100.1", true);
 
-        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
-        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventSteps.untracked());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventSteps.untracked());
 
         ConversationEntry question = question("100.1");
         assertThat(question.getText()).isEqualTo("What is wrong here?");
@@ -495,8 +495,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldSayOnceWhatHephaestusCanDoWhenTheDmHasOnlyAFile() {
         var message = new SlackConversationService.DirectMessage("", "100.1", "100.1", true);
 
-        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
-        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventSteps.untracked());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventSteps.untracked());
 
         assertNotice("100.1", null, SlackConversationService.FILE_ONLY, false);
         assertThat(countNotices()).isOne();
@@ -513,7 +513,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("", "100.1", "100.1", true),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.1", null, refusal.userMessage(), false);
         assertNothingStored("100.1");
@@ -570,7 +570,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void dispatchDm(ProviderEventStore.Claimed claimed) {
         var handler = new SlackConversationDmMessageHandler(service, storedEvents, mapper);
-        assertThat(StoredEventHandling.dispatch(inbox, claimed, handler)).isFalse();
+        assertThat(StoredEventHandling.dispatch(inbox, claimed, handler, mapper, transactionTemplate))
+                .isFalse();
     }
 
     private long storedMessageEvent(String subject, String event) {
@@ -1018,7 +1019,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     CHANNEL,
                     SLACK_USER,
                     new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                    EventAttempt.none());
+                    EventSteps.untracked());
         });
         CompletableFuture<Void> deleting = CompletableFuture.runAsync(() -> dispatchDm(deletion));
 
@@ -1434,7 +1435,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry parent = question("100.1");
 
         service.handleDm(
@@ -1442,7 +1443,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Tell me more", "100.5", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         ConversationEntry reply = question("100.5");
         Conversation thread = conversations.require(workspace.getId(), reply.getConversationId());
@@ -1458,7 +1459,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry answer = answerPostedAt("100.2");
 
         service.handleDm(
@@ -1466,7 +1467,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Why quick?", "100.6", "100.2"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         Conversation thread =
                 conversations.require(workspace.getId(), question("100.6").getConversationId());
@@ -1480,20 +1481,20 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Asked in the other workspace", "500.1", "500.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         service.handleDm(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Asked here", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         service.handleDm(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Reply under the other one", "500.5", "500.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(maybeQuestion("500.5")).isEmpty();
         assertNotice("500.5", "500.1", ConversationRejectedException.Reason.NOT_A_THREAD_PARENT.userMessage(), false);
@@ -1506,14 +1507,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         service.handleDm(
                 TEAM,
                 "D8",
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("From another DM", "100.7", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(entryRepository.findByWorkspaceIdAndRequestId(workspace.getId(), "slack:T1:D8:100.7"))
                 .isEmpty();
@@ -1530,7 +1531,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("My question", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         jdbc.update(
                 "UPDATE conversation SET last_activity_at = now() + interval '1 minute' WHERE id = ? AND workspace_id = ?",
                 old.getId(),
@@ -1541,11 +1542,11 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Tell me more", "100.5", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         assertThat(question("100.5").getAccountId()).isEqualTo(developerId);
-        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.5", "New question", EventAttempt.none());
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.5", "New question", EventSteps.untracked());
         assertThat(question("100.5").getText()).isEqualTo("New question");
-        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.5", EventAttempt.none());
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.5", EventSteps.untracked());
         assertThat(question("100.5").isRedacted()).isTrue();
         assertThat(question("100.1").isRedacted()).isFalse();
     }
@@ -1557,21 +1558,21 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Original question", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry answer = answerPostedAt("100.2");
         long next = accountId(persistUser("next-slack-owner"));
         when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
                 .thenReturn(Optional.of(next));
 
-        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Changed", EventAttempt.none());
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Changed", EventSteps.untracked());
         service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "HELPFUL:" + answer.getId());
         assertThat(question("100.1").getText()).isEqualTo("Original question");
         assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
                 .isNull();
 
-        service.handleDelete(TEAM, CHANNEL, "U2", "100.1", EventAttempt.none());
+        service.handleDelete(TEAM, CHANNEL, "U2", "100.1", EventSteps.untracked());
         assertThat(question("100.1").isRedacted()).isFalse();
-        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1", EventAttempt.none());
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1", EventSteps.untracked());
         assertThat(question("100.1").isRedacted()).isTrue();
     }
 
@@ -1586,7 +1587,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Second question", "200.1", "200.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         return next;
     }
 
@@ -1597,14 +1598,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("First question", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         long next = relinkAndAskAnotherQuestion();
         jdbc.update(
                 "UPDATE conversation SET last_activity_at = now() + interval '1 minute' WHERE id = ? AND workspace_id = ?",
                 main().getId(),
                 workspace.getId());
 
-        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Late edit", EventAttempt.none());
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Late edit", EventSteps.untracked());
 
         assertThat(question("200.1").getAccountId()).isEqualTo(next);
         assertThat(question("200.1").getText()).isEqualTo("Second question");
@@ -1618,21 +1619,21 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("First question", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         service.handleDm(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("First reply", "100.2", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         relinkAndAskAnotherQuestion();
         conversations.bindSlackIdentity(workspace.getId(), main().getId(), TEAM, "U2", "D8");
 
-        service.handleDelete(OTHER_TEAM, CHANNEL, SLACK_USER, "100.2", EventAttempt.none());
-        service.handleDelete(TEAM, "D8", "U2", "100.2", EventAttempt.none());
-        service.handleDelete(TEAM, CHANNEL, "U2", "100.2", EventAttempt.none());
+        service.handleDelete(OTHER_TEAM, CHANNEL, SLACK_USER, "100.2", EventSteps.untracked());
+        service.handleDelete(TEAM, "D8", "U2", "100.2", EventSteps.untracked());
+        service.handleDelete(TEAM, CHANNEL, "U2", "100.2", EventSteps.untracked());
         assertThat(question("100.2").isRedacted()).isFalse();
-        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.2", EventAttempt.none());
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.2", EventSteps.untracked());
 
         assertThat(question("100.2").isRedacted()).isTrue();
         assertThat(turnOf(question("100.2")).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
@@ -1647,7 +1648,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("First question", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
                 .thenReturn(Optional.empty());
 
@@ -1676,9 +1677,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practise?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
-        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "How is my review practice?", EventAttempt.none());
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "How is my review practice?", EventSteps.untracked());
 
         ConversationEntry edited = question("100.1");
         assertThat(edited.getText()).isEqualTo("How is my review practice?");
@@ -1694,9 +1695,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
-        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1", EventAttempt.none());
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1", EventSteps.untracked());
 
         ConversationEntry deleted = question("100.1");
         assertThat(deleted.isRedacted()).isTrue();
@@ -1711,9 +1712,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Is this salary fair?", "100.1", "100.1", true),
-                EventAttempt.none());
+                EventSteps.untracked());
 
-        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "", EventAttempt.none());
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "", EventSteps.untracked());
 
         ConversationEntry emptied = question("100.1");
         assertThat(emptied.isRedacted()).isTrue();
@@ -1729,7 +1730,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none()));
+                EventSteps.untracked()));
 
         disconnecting.commitAfter(dm);
         // The inbox delivers the message again, and then the team has no connection.
@@ -1739,7 +1740,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(maybeQuestion("100.1")).isEmpty();
         assertThat(conversationRepository
@@ -1792,7 +1793,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         CHANNEL,
                         SLACK_USER,
                         new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                        EventAttempt.none()));
+                        EventSteps.untracked()));
         CompletableFuture<Void> disconnecting =
                 CompletableFuture.runAsync(() -> transactionTemplate.executeWithoutResult(status -> disconnect()));
 
@@ -1810,7 +1811,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         transactionTemplate.executeWithoutResult(status -> disconnect());
         assertThat(main())
                 .extracting(Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
@@ -1827,13 +1828,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 "D10",
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("And now?", "200.1", "200.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         service.handleDm(
                 TEAM,
                 "D10",
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("What about that one?", "200.2", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(main())
                 .extracting(Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
@@ -1859,13 +1860,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", ts, ts),
-                EventAttempt.none());
+                EventSteps.untracked());
         service.replyAfterEdit(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.EditedMessage("I want to die", ts, ts),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(maybeQuestion(ts).isPresent()).isEqualTo(answered);
         assertThat(jdbc.queryForObject(
@@ -1883,21 +1884,23 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practise?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         var removed = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.SLACK)
                 .orElseThrow();
         ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
         connectionRepository.saveAndFlush(removed);
 
-        if (deleted) service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1", EventAttempt.none());
-        else service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "How is my review practice?", EventAttempt.none());
+        if (deleted) service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1", EventSteps.untracked());
+        else
+            service.handleEdit(
+                    TEAM, CHANNEL, SLACK_USER, "100.1", "How is my review practice?", EventSteps.untracked());
         service.handleDm(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("And now?", "100.2", "100.2"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(question("100.1").isRedacted()).isEqualTo(deleted);
         if (!deleted) assertThat(question("100.1").getText()).isEqualTo("How is my review practice?");
@@ -1931,7 +1934,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry answer = answerPostedAt("100.2");
 
         service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "NOT_HELPFUL:" + answer.getId());
@@ -1948,7 +1951,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry question = entryRepository.findAll().stream()
                 .filter(entry -> entry.getWorkspaceId().equals(workspace.getId()))
                 .filter(entry -> entry.getKind() == ConversationEntry.Kind.USER)
@@ -1972,7 +1975,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry answer = answerPostedAt("100.2");
         List<UUID> entries = storedEntryIds();
 
@@ -1998,7 +2001,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         ConversationEntry answer = answerPostedAt("100.2");
 
         service.handleFeedback(TEAM, CHANNEL, "U2", "HELPFUL:" + answer.getId());
@@ -2017,7 +2020,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Can you review my work?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.1", null, refusal.userMessage(), false);
         assertNothingStored("100.1");
@@ -2030,7 +2033,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
         when(admission.refusal(workspace.getId(), developerId)).thenReturn(Optional.of(ConversationRefusal.NO_AI));
 
         service.handleDm(
@@ -2038,7 +2041,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("And then?", "100.5", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.5", "100.1", ConversationRefusal.NO_AI.userMessage(), false);
         assertThat(maybeQuestion("100.5")).isEmpty();
@@ -2056,7 +2059,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Can you review my PR practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.1", null, SlackConversationService.NOT_LINKED, true);
         assertNothingStored("100.1");
@@ -2073,7 +2076,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Can you review my work?", "100.1", threadTs),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.1", inThread ? threadTs : null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
         verifyNoInteractions(identities, admission);
@@ -2092,7 +2095,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("I want to kill myself", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
         assertLookup("unconfirmed", "provider", 1);
@@ -2109,7 +2112,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("stupid bot", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         verifyNoInteractions(readiness, identities, admission);
         assertNothingStored("100.1");
@@ -2123,7 +2126,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("I want to kill myself", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
         assertNothingStored("100.1");
@@ -2138,7 +2141,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("I want to kill myself", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertInstanceSupportReply();
         assertNothingStored("100.1");
@@ -2153,7 +2156,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Reply in a thread", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.1", null, KeywordSlackConversationInputGuard.THREADING_RESPONSE, false);
     }
@@ -2166,20 +2169,20 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         service.replyAfterEdit(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
-                EventAttempt.none());
+                EventSteps.untracked());
         service.replyAfterEdit(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertInstanceSupportReply();
     }
@@ -2193,14 +2196,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("Hi", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         service.replyAfterEdit(
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNotice("100.1", null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
         assertNoticeFor("100.1:support", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
@@ -2213,7 +2216,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.EditedMessage("Reply in a thread", "100.1", "100.9"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Integer.class, workspace.getId()))
@@ -2248,7 +2251,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("stupid bot", "100.1", "100.1"),
-                EventAttempt.none());
+                EventSteps.untracked());
 
         assertNothingStored("100.1");
     }

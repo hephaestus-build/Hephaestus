@@ -286,7 +286,7 @@ export function ReviewLevel({
 							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
 						)}
 					</SheetSection>
-					{review.audience.kind === "PERSONAL" ? (
+					{review.audience === "PERSONAL" ? (
 						<Section level={3} size="lg" title="Steps" description={PERSONAL_STEPS} />
 					) : (
 						steps !== undefined && (
@@ -299,7 +299,7 @@ export function ReviewLevel({
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						{review.audience.kind !== "PERSONAL" && (
+						{review.audience !== "PERSONAL" && (
 							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
 						)}
 						<GeneratedPaths review={review} />

@@ -145,8 +145,7 @@ public class GitHubFeedbackCopyReader implements CommentCopyReader {
         if (!editor.isNull() && !viewer.equals(text(editor, "login")))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.HUMAN_EDITED);
         String body = text(content, "body");
-        String rendered = text(content, "bodyHTML");
-        if (body == null || rendered == null || body.length() > 128_000 || rendered.length() > 128_000)
+        if (body == null || body.length() > 128_000)
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
         if (!ScmCommentFormatter.carries(body, copy.writeMarker()))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
@@ -154,10 +153,9 @@ public class GitHubFeedbackCopyReader implements CommentCopyReader {
         if (!outdated && anchor != null && cited != null && cited.ranged() && !anchor.equals(cited)) {
             if (!shiftedRange(node, anchor, cited))
                 return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
-            return new CopyReadback(
-                    copy.copyId(), CopyReadback.Status.MOVED_BY_PROVIDER, body, rendered, cited, resolved, false);
+            return new CopyReadback(copy.copyId(), CopyReadback.Status.MOVED_BY_PROVIDER, body, cited, resolved, false);
         }
-        return new CopyReadback(copy.copyId(), CopyReadback.Status.FOUND, body, rendered, anchor, resolved, outdated);
+        return new CopyReadback(copy.copyId(), CopyReadback.Status.FOUND, body, anchor, resolved, outdated);
     }
 
     /** GitHub reports both ranges on a current thread. A change to the span is not a shift. */

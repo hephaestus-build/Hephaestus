@@ -35,7 +35,6 @@ class FeedbackDeliveryFreshness {
     private final AgentActions actions;
     private final AtomicReference<@Nullable Integer> sendAttempts = new AtomicReference<>();
     private final AtomicReference<@Nullable Double> oldest = new AtomicReference<>();
-    private final AtomicReference<@Nullable Long> awaitingMarkRestore = new AtomicReference<>();
 
     FeedbackDeliveryFreshness(FeedbackRepository feedback, AgentActions actions, MeterRegistry registry) {
         this.feedback = feedback;
@@ -50,13 +49,6 @@ class FeedbackDeliveryFreshness {
                     return current == null ? Double.NaN : current.doubleValue();
                 })
                 .description("Most attempts of a feedback send that has not ended; NaN without a successful read")
-                .register(registry);
-        Gauge.builder(FeedbackMetrics.FEEDBACK_MARK_RESTORE_WAITING, awaitingMarkRestore, value -> {
-                    Long waiting = value.get();
-                    return waiting == null ? Double.NaN : waiting.doubleValue();
-                })
-                .description(
-                        "Feedback whose mark was removed while the work was not visible and awaits reconsideration")
                 .register(registry);
         Gauge.builder(FeedbackMetrics.FEEDBACK_SEND_READBACK_LIMIT, () -> FeedbackSendQueue.MAX_ATTEMPTS)
                 .description("Attempts at which a feedback send whose copies stay unresolved ends")
@@ -80,15 +72,6 @@ class FeedbackDeliveryFreshness {
             sendAttempts.set(null);
             log.warn(
                     "Feedback send attempts read failed: errorType={}",
-                    e.getClass().getName());
-        }
-
-        try {
-            awaitingMarkRestore.set(feedback.countAwaitingMarkRestoration(FeedbackMarkListener.AWAITING_WORK));
-        } catch (RuntimeException e) {
-            awaitingMarkRestore.set(null);
-            log.warn(
-                    "Feedback mark restoration backlog read failed: errorType={}",
                     e.getClass().getName());
         }
     }

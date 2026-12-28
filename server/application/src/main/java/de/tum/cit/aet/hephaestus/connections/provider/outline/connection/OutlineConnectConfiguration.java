@@ -14,7 +14,11 @@ class OutlineConnectConfiguration {
 
     @Bean
     ConnectableTool outlineTool(@Value("${hephaestus.integration.outline.enabled:false}") boolean turnedOn) {
-        return new ConnectableTool(IntegrationKind.OUTLINE, turnedOn, Set.of("/webhooks/outline/**"));
+        return new ConnectableTool(
+                IntegrationKind.OUTLINE,
+                turnedOn,
+                Set.of("/webhooks/outline/**"),
+                new ConnectableTool.ScopeWordsDTO("collection", "collections"));
     }
 
     @Bean

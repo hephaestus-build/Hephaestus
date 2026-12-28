@@ -213,7 +213,7 @@ Declare member-only features, such as Hephaestus, with `@PreAuthorize("@workspac
 
 Declare staff reads of review records about a person's work with `@RequireWorkspaceAdminMembership`.
 It admits only an ADMIN or OWNER membership.
-Elevation keeps configuration, membership repair and the review queue ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+Elevation keeps configuration, membership repair and the review queue.
 An instance admin whose own membership is MEMBER does not pass it either.
 
 `WorkspaceContextFilter` reads the route's `@PreAuthorize` before it elevates, as Spring Security reads it: the method's own, else the class's.
@@ -225,7 +225,7 @@ A staff read with `@RequireWorkspaceAdminMembership` answers that admin with 403
 
 `@PreAuthorize("@workspaceSecure.isMember()")` admits any effective role, including elevation, but never anonymous access.
 The Activity endpoints use this check.
-They read only the monitored repositories that the server can confirm every current member may read on the provider (ADR 0125 decision 11).
+They read only the monitored repositories that the server can confirm every current member may read on the provider ([ADR 0093](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rule 1).
 The open-work endpoint is the exception.
 It reads the signed-in member's own work in the monitored repositories that the server can confirm that member may read.
 `RepositoryReadAccess` answers both questions, and it is the only home of this rule.

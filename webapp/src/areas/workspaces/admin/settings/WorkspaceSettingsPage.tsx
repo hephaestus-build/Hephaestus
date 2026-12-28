@@ -1,5 +1,6 @@
 import {
 	PauseCircle,
+	StickyNote,
 	Type,
 	CircleAlert,
 	ClipboardList,
@@ -15,6 +16,11 @@ import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import type { PanelState } from "@/lib/panel-state";
 import { integrationDetail } from "@/lib/provider/integration-details";
 import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
@@ -42,6 +48,11 @@ export interface WorkspaceSettingsPageProps {
 	workspaceSlug: string;
 	provider?: string;
 	practicesEnabled: boolean;
+	boardReviews: PanelState<{
+		enabled: boolean;
+		pending: boolean;
+		onChange: (enabled: boolean) => void;
+	}>;
 	name?: ReactNode;
 	firstVisit?: ReactNode;
 	suspend?: ReactNode;
@@ -56,6 +67,7 @@ export function WorkspaceSettingsPage({
 	workspaceSlug,
 	provider,
 	practicesEnabled,
+	boardReviews,
 	name,
 	firstVisit,
 	suspend,
@@ -87,6 +99,43 @@ export function WorkspaceSettingsPage({
 			content: rendersContent(showSetup) && (
 				<Section title="Get started" size="lg">
 					{showSetup}
+				</Section>
+			),
+		},
+		{
+			id: "board-reviews",
+			label: "Board reviews",
+			icon: <StickyNote aria-hidden />,
+			content: (
+				<Section size="lg" title="Board reviews">
+					{boardReviews.status === "loading" && <Skeleton className="h-16 rounded-lg" />}
+					{boardReviews.status === "error" && (
+						<QueryErrorAlert
+							title="We could not load board review settings"
+							retrySubject="board reviews"
+							{...boardReviews}
+						/>
+					)}
+					{boardReviews.status === "ready" && (
+						<Field orientation="horizontal" className="rounded-lg border p-4">
+							<FieldContent>
+								<FieldLabel>Enable board reviews</FieldLabel>
+								<FieldDescription>
+									Members can ask for a review of a FigJam board in the Hephaestus plugin.
+								</FieldDescription>
+							</FieldContent>
+							<Switch
+								checked={boardReviews.enabled}
+								pending={boardReviews.pending}
+								data-agent-hidden
+								data-agent-confirm="Turns board reviews on or off in this workspace."
+								onCheckedChange={(enabled, details) => {
+									details.cancel();
+									boardReviews.onChange(enabled);
+								}}
+							/>
+						</Field>
+					)}
 				</Section>
 			),
 		},

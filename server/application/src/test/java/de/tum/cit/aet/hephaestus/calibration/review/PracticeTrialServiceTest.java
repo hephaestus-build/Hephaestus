@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,12 +17,10 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
@@ -31,24 +28,18 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -76,32 +67,28 @@ class PracticeTrialServiceTest {
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ReviewService reviews = mock(ReviewService.class);
-    private final TrialTargets targets = mock(TrialTargets.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
+    private final Practices practices = mock(Practices.class);
     private final TrialReviews trials = mock(TrialReviews.class);
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
-    private final PracticeTrialService service = serviceWith(targets);
-
-    private PracticeTrialService serviceWith(TrialTargets trialTargets) {
-        return new PracticeTrialService(
-                items,
-                practices,
-                reviews,
-                trials,
-                mock(WorkspaceAdminAssurance.class),
-                trialTargets,
-                removals,
-                sources,
-                JsonMapper.builder().build(),
-                mock(SavedCases.class));
-    }
+    private final PracticeTrialService service = new PracticeTrialService(
+            items,
+            practices,
+            reviews,
+            trials,
+            mock(WorkspaceAdminAssurance.class),
+            descriptors,
+            removals,
+            sources,
+            JsonMapper.builder().build(),
+            mock(SavedCases.class));
 
     @BeforeEach
     void setUp() {
-        when(practices.matching(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
+        when(practices.bySlug(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM))
-                .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), 9L, null, null));
+                .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null));
     }
 
     @Test
@@ -134,7 +121,6 @@ class PracticeTrialServiceTest {
         order.verify(trials).practices(WORKSPACE, TRIAL);
         order.verify(practices).versions(WORKSPACE, Set.of(11L));
         order.verify(trials).items(WORKSPACE, TRIAL);
-        verify(targets, never()).readEndedVersion(WORKSPACE, trial);
     }
 
     @Test
@@ -175,59 +161,6 @@ class PracticeTrialServiceTest {
         when(removals.held(Removals.Held.TRIAL, Set.of(TRIAL))).thenReturn(Set.of(TRIAL));
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
-
-        // The review disappears after the access check and before the audience read.
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial)).thenReturn(Optional.empty());
-        var gone = service.forClient(WORKSPACE, loaded, REQUESTER);
-        assertThat(gone.mayReadDetail()).isFalse();
-        assertThat(gone.trial().outcomeRemoved()).isFalse();
-        assertThat(gone.trial().withheldReason()).isEqualTo(ReviewStopReason.RESULT_WITHHELD.name());
-    }
-
-    @Test
-    void shouldSkipTheStoredReportWhenTheSubmittedVersionWasWithdrawn() {
-        var team = UUID.randomUUID();
-        var version = new SubmittedVersions.Ref(9L, UUID.randomUUID());
-        var audience = mock(ContentAudienceGuard.class);
-        var submitted = mock(SubmittedVersions.class);
-        var teamAi = mock(TeamAiReviewCheck.class);
-        var reader = serviceWith(new TrialTargets(
-                mock(ItemDescriptorRegistry.class),
-                mock(TeamItems.class),
-                audience,
-                submitted,
-                teamAi,
-                mock(TeamAiPermission.class)));
-        when(audience.mayReadTeam(WORKSPACE, team, REQUESTER)).thenReturn(true);
-        when(teamAi.permits(WORKSPACE, TRIAL)).thenReturn(true);
-        when(submitted.itemsOf(WORKSPACE, List.of(version.versionId())))
-                .thenReturn(Map.of(version.versionId(), version.teamItemId()));
-        when(submitted.states(WORKSPACE, List.of(version))).thenReturn(Map.of(version, SubmittedVersions.State.ENDED));
-        // The report remains until cleanup. Decoding it would fail.
-        var trial = new Trial(
-                TRIAL,
-                ReviewOrigin.TRIAL,
-                REQUESTER,
-                ReviewAudience.TEAM,
-                team,
-                ITEM,
-                version.versionId().toString(),
-                ReviewVersionKind.SUBMITTED_VERSION,
-                ReviewStatus.COMPLETE,
-                null,
-                Instant.EPOCH,
-                Instant.EPOCH,
-                JsonNodeFactory.instance.stringNode("invalid report"));
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
-        givenPracticeVersion();
-        when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
-
-        var loaded = reader.get(WORKSPACE, TRIAL, REQUESTER);
-
-        assertThat(loaded.outcomeRemoved()).isTrue();
-        assertThat(loaded.outcome()).isNull();
-        assertThat(loaded.questions()).isEmpty();
-        verify(submitted).states(WORKSPACE, List.of(version));
     }
 
     private static Trial individualWorkTrial() {
@@ -236,7 +169,6 @@ class PracticeTrialServiceTest {
                 ReviewOrigin.TRIAL,
                 REQUESTER,
                 ReviewAudience.OPERATIONAL,
-                null,
                 ITEM,
                 "revision",
                 ReviewVersionKind.ITEM_REVISION,
@@ -257,54 +189,17 @@ class PracticeTrialServiceTest {
                 .thenReturn(Map.of(tried.practiceId(), PracticeContractFixtures.practice(current, false, null)));
     }
 
-    private void targetTeamVersion() {
-        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenAnswer(call -> {
-            ReviewRequest.ReviewRequestBuilder trial = call.getArgument(4);
-            trial.audience(ReviewAudience.TEAM).audienceTeamId(UUID.randomUUID());
-            return true;
-        });
-    }
-
-    /** The team item source refuses every pin with ITEM_REMOVED, so a version that ended in between reads as ended. */
     @Test
-    void shouldAnswerASubmittedVersionThatEndedBeforeItsPinAsAnEndedVersion() {
-        targetTeamVersion();
-        var ended = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The version is no longer available");
-        when(reviews.request(any())).thenThrow(ended);
-
-        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3, UUID.randomUUID()))
-                .isInstanceOfSatisfying(ReviewRequestRejected.class, rejected -> {
-                    assertThat(rejected.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
-                    assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-                    assertThat(rejected.getBody().getDetail())
-                            .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
-                    assertThat(rejected.getBody().getType()).isEqualTo(ProblemType.REVIEW_REFUSED.uri());
-                    assertThat(rejected.getBody().getProperties())
-                            .containsEntry("label", ReviewRefusal.VERSION_ENDED.label());
-                })
-                .hasCause(ended);
-    }
-
-    @Test
-    void shouldPassOnTheCaptureFailureOfWorkThatPinsNoSubmittedVersion() {
-        when(targets.target(eq(WORKSPACE), eq(3L), any(), isNull(), any())).thenReturn(false);
+    void shouldPassOnTheCaptureFailureOfWorkThatCannotBeRead() {
+        var descriptor = mock(ItemDescriptor.class, RETURNS_DEEP_STUBS);
+        when(descriptor.reviewCapabilities().triable()).thenReturn(true);
+        when(descriptors.descriptorFor(new ItemKind("scm.pull_request"))).thenReturn(Optional.of(descriptor));
         var removed = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The pull request was deleted");
         when(reviews.request(any())).thenThrow(removed);
 
         assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3, UUID.randomUUID()))
                 .isSameAs(removed);
         assertWorkUnreadable(removed, "work-unreadable.item-removed");
-    }
-
-    @Test
-    void shouldPassOnAnyOtherCaptureFailureOfASubmittedVersion() {
-        targetTeamVersion();
-        var unavailable = new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The pin failed");
-        when(reviews.request(any())).thenThrow(unavailable);
-
-        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3, UUID.randomUUID()))
-                .isSameAs(unavailable);
-        assertWorkUnreadable(unavailable, "work-unreadable.version-unavailable");
     }
 
     /** The client reads a capture failure that the service passes on as work that Hephaestus cannot read. */
@@ -317,6 +212,6 @@ class PracticeTrialServiceTest {
     }
 
     private static StartTrialRequestDTO request() {
-        return new StartTrialRequestDTO("cup-return", Long.toString(ITEM), null, null, null);
+        return new StartTrialRequestDTO("cup-return", Long.toString(ITEM), null, null);
     }
 }

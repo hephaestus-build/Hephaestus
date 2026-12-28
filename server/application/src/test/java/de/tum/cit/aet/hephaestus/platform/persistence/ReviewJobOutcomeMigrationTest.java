@@ -69,10 +69,15 @@ class ReviewJobOutcomeMigrationTest {
         }
         PracticeMigrationFixture.execute(owner, seed("review-job-outcome.seed.sql"));
 
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
-        // A second run of each change set, as after a run that stopped before Liquibase recorded it, changes nothing.
-        PracticeMigrationFixture.execute(
-                owner, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "'");
+        if (release.equals("before")) {
+            // A second run of each change set, as after a run that stopped before Liquibase recorded it, changes
+            // nothing.
+            try (var liquibase = liquibase(owner)) {
+                PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+            }
+            PracticeMigrationFixture.execute(
+                    owner, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "'");
+        }
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 
         PracticeMigrationFixture.execute(owner, seed("review-job-outcome.expect.sql"));

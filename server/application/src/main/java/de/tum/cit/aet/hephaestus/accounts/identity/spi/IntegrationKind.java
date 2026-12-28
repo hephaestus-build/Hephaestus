@@ -26,7 +26,7 @@ public enum IntegrationKind {
     SLACK(IntegrationFamily.MESSAGING, IdentityProviderType.SLACK, "Slack"),
     /** Outline knowledge base (getoutline.com cloud or a self-hosted host). */
     OUTLINE(IntegrationFamily.DOCUMENTATION, IdentityProviderType.OUTLINE, "Outline"),
-    /** Figma files linked to a team project. */
+    /** Boards that the Figma plugin sends. */
     FIGMA(IntegrationFamily.SUBMISSION, IdentityProviderType.FIGMA, "Figma");
 
     private final IntegrationFamily family;

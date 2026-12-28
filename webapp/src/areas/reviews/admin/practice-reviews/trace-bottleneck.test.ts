@@ -458,10 +458,10 @@ describe("traceSpans", () => {
 		});
 		const spans = traceSpans(lineage, PIECE, detailOf("complete"));
 		expect(spans.map((entry) => [entry.kind, entry.label, entry.text, entry.slow])).toStrictEqual([
-			["asked", "Until asked", "10 s", false],
+			["asked", "Before request", "10 s", false],
 			["queue", "Queue", "1 min", false],
 			["run", "Run", "7 min", false],
-			["delivery", "To developer", "36 min", true],
+			["delivery", "Posting", "36 min", true],
 		]);
 		expect(traceBottleneck(lineage, PIECE, detailOf("complete"), NOW)).toMatchObject({
 			kind: "slow",

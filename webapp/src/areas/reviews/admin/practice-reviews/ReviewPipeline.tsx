@@ -65,7 +65,7 @@ export type StageKey = "reviews" | "results" | "feedback";
  */
 const VOLUME_FILL = "var(--color-muted-foreground)";
 
-export interface StageDef {
+interface StageDef {
 	key: StageKey;
 	title: string;
 	icon: LucideIcon;
@@ -75,8 +75,6 @@ export interface StageDef {
 	total: (overview: ReviewOverview) => ShownSum | null;
 	slots: (overview: ReviewOverview, scope?: OutcomeScope) => OutcomeSlot[];
 	flags?: (overview: ReviewOverview, scope: OutcomeScope) => OutcomeMixProps["flags"];
-	/** What the stage's figures leave out. */
-	note?: string;
 }
 
 const isFinished = (slot: OutcomeSlot) =>
@@ -105,7 +103,6 @@ export const REVIEW_STAGES: readonly StageDef[] = [
 		icon: ScanSearchIcon,
 		noun: (count) => (count === 1 ? "result" : "results"),
 		perBucket: (bucket) => bucket.results,
-		note: "Results from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results
@@ -189,7 +186,7 @@ export function ReviewPipeline({
 	);
 }
 
-export function ReviewStageTile({
+function ReviewStageTile({
 	stage,
 	overview,
 	previous,
@@ -197,10 +194,6 @@ export function ReviewStageTile({
 	stale,
 	scope,
 	workspaceSlug,
-	calendar = false,
-	comparison,
-	selected,
-	onSelect,
 }: {
 	stage: StageDef;
 	overview: ReviewOverview;
@@ -210,10 +203,6 @@ export function ReviewStageTile({
 	stale: boolean;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
-	calendar?: boolean;
-	comparison?: readonly (number | null)[];
-	selected?: number;
-	onSelect?: (date: number) => void;
 }) {
 	const Icon = stage.icon;
 	const total = stage.total(overview);
@@ -231,8 +220,9 @@ export function ReviewStageTile({
 				? undefined
 				: deltaPhrase(now, before, previousName);
 	}
-	const body = (
-		<>
+	const slots = stage.slots(overview, scope);
+	return (
+		<Card size="sm" className="w-full">
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2 text-sm font-medium">
 					<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -247,8 +237,7 @@ export function ReviewStageTile({
 			<CardContent>
 				<OutcomeMix
 					total={total}
-					sideBySide={calendar}
-					slots={stage.slots(overview, scope)}
+					slots={slots}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
 					totalLink={
@@ -279,20 +268,9 @@ export function ReviewStageTile({
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}
 						fill={VOLUME_FILL}
-						previous={comparison}
-						selected={selected}
-						onSelect={onSelect}
 					/>
 				</OutcomeMix>
-				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
-		</>
-	);
-	return calendar ? (
-		body
-	) : (
-		<Card size="sm" className="w-full">
-			{body}
 		</Card>
 	);
 }
@@ -365,7 +343,7 @@ function FailedShare({
 const FailedIcon = REVIEW_STATUS_DEFS.FAILED.icon;
 
 /** A tile's shape while the overview loads: the title, the number, the bars, the legend. */
-export function StageSkeleton() {
+function StageSkeleton() {
 	return (
 		<Card size="sm" className="w-full" aria-hidden>
 			<CardHeader>

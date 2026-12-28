@@ -167,14 +167,13 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 new ReviewOn(List.of(events), Map.of()),
                 null,
                 AboutRole.AUTHOR,
-                new PracticeReads("3.2.0", List.of(FixtureIntegration.need())),
+                new PracticeReads("3.3.0", List.of(FixtureIntegration.need())),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Check the widget.",
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
         return ReviewTestData.practice(
                 WORKSPACE_ID, 1L, "assemble-widgets-carefully", definition, FixtureIntegration.WIDGET);
     }

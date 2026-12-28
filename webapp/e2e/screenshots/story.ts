@@ -6,6 +6,7 @@
 import type { FeedbackStopReason, ItemRef, ResultOutcome } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { SMALLEST_COUNT } from "@/lib/small-counts";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
@@ -523,28 +524,19 @@ const withholdingReasons = [
 	"RESULT_MARKED_INCORRECT",
 ] as const;
 
-function courseFeedbackState(index: number) {
-	if (index === 2 || index === 21) {
-		return "FAILED";
-	}
-	const slot = index % 24;
-	if (slot === 4) {
-		return "UNCONFIRMED";
-	}
-	if (slot === 8) {
-		return "READY";
-	}
-	if (slot === 11) {
-		return "REJECTED";
-	}
-	if (slot === 14) {
-		return "REPLACED";
-	}
-	return slot % 3 === 0 ? "WITHHELD" : "DELIVERED";
-}
+const feedbackStates = [
+	"DELIVERED",
+	"READY",
+	"DELIVERED",
+	"UNCONFIRMED",
+	"WITHHELD",
+	"FAILED",
+	"DELIVERED",
+	"REJECTED",
+] as const;
 
 function courseStopReason(
-	state: ReturnType<typeof courseFeedbackState>,
+	state: (typeof feedbackStates)[number],
 	index: number,
 ): FeedbackStopReason | null {
 	if (state === "UNCONFIRMED") {
@@ -559,65 +551,58 @@ type CourseObservation = ReturnType<typeof observationsOf>[number];
 
 const judged = ({ outcome }: CourseObservation) => outcome === "MET" || outcome === "NOT_MET";
 
-function pullRequestFeedback(observations: readonly CourseObservation[]) {
-	return observations.filter(judged).flatMap((observation, index) => {
-		if (index % 5 === 4) {
-			return [];
-		}
-		const state = courseFeedbackState(index);
-		const destination =
-			state === "FAILED" || state === "UNCONFIRMED"
-				? "ON_WORK"
-				: ((["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"] as const)[Math.floor(index / 3) % 3] ??
-					"PRACTICE_PAGE");
-		const stopReason = courseStopReason(state, index);
-		return [
-			{
-				id: courseId(4, index),
-				reviewId: observation.reviewId,
-				resultId: observation.id,
-				createdAt: observation.recordedAt,
-				deliveredAt:
-					state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0)
-						? observation.recordedAt
-						: null,
-				destination,
-				state,
-				stopReason,
-				body:
-					observation.problem?.summary ??
-					"The evidence shows how this change follows the practice.",
-			} as const,
-		];
-	});
-}
-
 /**
- * Hephaestus posts nothing on an issue, in a channel or in a document. A review of a document ends with
- * its results, and the feedback on a board stands in the Figma plugin, for everyone who opens it there.
+ * Orbit composes feedback in batches. Each practice and state in a batch meets the review-count floor
+ * on its own day, so the calendar and its links show the same readings for any whole-day window.
  */
-function otherFeedback(observations: readonly CourseObservation[], first: number) {
-	return observations
-		.filter(judged)
-		.filter(
-			({ practice }) =>
-				practice.itemKind === ITEM_KIND.issue || practice.itemKind === ITEM_KIND.thread,
-		)
-		.map((observation, position) => {
-			const withheld = position % 4 === 3;
-			return {
-				id: courseId(4, first + position),
-				reviewId: observation.reviewId,
-				resultId: observation.id,
-				createdAt: observation.recordedAt,
-				deliveredAt: withheld ? null : observation.recordedAt,
-				destination: position % 3 === 0 ? "CONVERSATION" : "PRACTICE_PAGE",
-				state: withheld ? "WITHHELD" : "DELIVERED",
-				stopReason: withheld ? "WORK_CHANGED" : null,
-				body:
-					observation.problem?.summary ?? "The evidence shows how this work follows the practice.",
-			} as const;
-		});
+function courseFeedback(observations: readonly CourseObservation[]) {
+	const byPractice = Map.groupBy(
+		observations.filter(
+			(row) =>
+				judged(row) &&
+				(row.practice.itemKind === ITEM_KIND.pullRequest ||
+					row.practice.itemKind === ITEM_KIND.issue ||
+					row.practice.itemKind === ITEM_KIND.thread),
+		),
+		({ practice }) => practice,
+	);
+	return [...byPractice].flatMap(([practice, rows], practiceIndex) => {
+		const onPullRequest = practice.itemKind === ITEM_KIND.pullRequest;
+		const ordered = rows.toSorted((left, right) => left.recordedAt.localeCompare(right.recordedAt));
+		const batches = Math.floor(ordered.length / SMALLEST_COUNT);
+		return Array.from({ length: batches }, (_, batch) => {
+			const first = batch * SMALLEST_COUNT;
+			const last = batch === batches - 1 ? ordered.length : first + SMALLEST_COUNT;
+			const selected = ordered.slice(first, last);
+			const createdAt = selected.at(-1)?.recordedAt ?? NOW.toISOString();
+			const newerBatch = batches - batch - 1;
+			const state = onPullRequest
+				? (feedbackStates[(practiceIndex + newerBatch) % feedbackStates.length] ?? "DELIVERED")
+				: "DELIVERED";
+			return selected.map((observation, index) => {
+				const destination =
+					onPullRequest && (state === "FAILED" || state === "UNCONFIRMED" || index % 3 !== 0)
+						? "ON_WORK"
+						: "PRACTICE_PAGE";
+				return {
+					id: observation.id.replace(/^2/u, "4"),
+					reviewId: observation.reviewId,
+					resultId: observation.id,
+					createdAt,
+					deliveredAt:
+						state === "DELIVERED" || (state === "UNCONFIRMED" && index % 2 === 0)
+							? createdAt
+							: null,
+					destination,
+					state,
+					stopReason: courseStopReason(state, index),
+					body:
+						observation.problem?.summary ??
+						"The evidence shows how this work follows the practice.",
+				} as const;
+			});
+		}).flat();
+	});
 }
 
 const pullRequestReviews = reviewsOf(pullRequestWork, [
@@ -648,45 +633,14 @@ export const orbitCourse = {
 	work: [...pullRequestWork, ...otherWork],
 	reviews: [...pullRequestReviews, ...otherReviews].toSorted(newestFirst),
 	observations: [...pullRequestObservations, ...otherObservations].toSorted(byRecordedAt),
-	feedback: [
-		...pullRequestFeedback(pullRequestObservations),
-		...otherFeedback(otherObservations, 1000),
-	].toSorted(newestFirst),
+	feedback: courseFeedback([...pullRequestObservations, ...otherObservations]).toSorted(
+		newestFirst,
+	),
 	models: { review: "GPT-4o mini", chat: "GPT-4o mini", sharedCapUsd: 100 },
 };
 
-/** An intentionally quiet workspace with one review and the practice it checked. */
-const harbourWork = {
-	item: pullRequest(11, "Add a link to the course calendar", "harbour-course/course-site"),
-	person: story.people.lea,
-};
-const harbourReview = {
-	...harbourWork,
-	id: courseId(1, 1000),
-	status: "COMPLETE",
-	origin: "REQUEST",
-	createdAt: daysAgo(5),
-	completedAt: minutesAgo(5 * 1440 - 4).toISOString(),
-} as const;
-export const harbourCourse = {
-	...story.workspaces.harbour,
-	groups: [courseGroups.packaging],
-	practices: [pullRequestPractices[0]],
-	work: [harbourWork],
-	reviews: [harbourReview],
-	observations: [
-		{
-			id: courseId(2, 1000),
-			reviewId: harbourReview.id,
-			practice: pullRequestPractices[0],
-			outcome: "MET",
-			recordedAt: harbourReview.completedAt,
-			markedIncorrectAt: null,
-			problem: null,
-		},
-	],
-	feedback: [],
-} as const;
+/** A workspace that has yet to connect a repository or start its first review. */
+export const harbourCourse = story.workspaces.harbour;
 
 /** A course whose work is of one kind only: nothing on its pages may speak of anything else. */
 function courseOfOneKind(
@@ -710,7 +664,7 @@ function courseOfOneKind(
 		work,
 		reviews,
 		observations,
-		feedback: otherFeedback(observations, first * 10),
+		feedback: [],
 	};
 }
 

@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
@@ -34,8 +33,7 @@ import org.springframework.stereotype.Component;
 /** Handles GitLab note webhook events, routing to the appropriate processor by noteable type. */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEventDTO> {
-    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.NOTE.getValue());
+public class GitLabNoteEventHandler extends MentorEventHandling<GitLabNoteEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabNoteEventHandler.class);
 
@@ -68,21 +66,26 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "gitlab";
     }
 
     @Override
-    public Class<GitLabNoteEventDTO> payloadType() {
+    public String eventName() {
+        return "note";
+    }
+
+    @Override
+    protected Class<GitLabNoteEventDTO> payloadType() {
         return GitLabNoteEventDTO.class;
     }
 
     @Override
-    public void handle(GitLabNoteEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event, attempt));
+    protected void handlePayload(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event, attempt));
     }
 
-    private void handleEvent(GitLabNoteEventDTO event, EventAttempt attempt) {
+    private void handleEvent(GitLabNoteEventDTO event, EventSteps attempt) {
         var note = event.objectAttributes();
         if (note == null) {
             log.warn("Received note event with missing object_attributes");
@@ -194,7 +197,7 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
             ProcessingContext context,
             PullRequest pull,
             String safeProjectPath,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         var attrs = Objects.requireNonNull(event.objectAttributes());
         Long scopeId = context.scopeId();
         if (attempt.isTooLateToRespond()) {

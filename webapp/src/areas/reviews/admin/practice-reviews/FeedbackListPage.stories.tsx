@@ -121,9 +121,7 @@ export const Default = meta.story({
 			"Why withheld",
 		]);
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await expect(
-			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
-		).toHaveLength(2);
+		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 		// Feedback on a practice page names nobody to staff. Feedback on the work keeps its developer: it
@@ -134,7 +132,7 @@ export const Default = meta.story({
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.getAllByText("On GitHub").length).toBeGreaterThan(0);
 		await expect(table.getAllByText("On GitLab").length).toBeGreaterThan(0);
-		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("In Hephaestus").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
 		// The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends
 		// inside a fenced code block. The row previews no text at all, so none of it reaches the list.
@@ -181,12 +179,12 @@ export const FilterAndSort = meta.story({
 		const options = within(listbox);
 		await expect(options.getByRole("option", { name: /On the work/u })).toBeVisible();
 		await expect(options.queryByRole("option", { name: /In conversation/u })).toBeNull();
-		await userEvent.click(options.getByRole("option", { name: /On the practice page/u }));
+		await userEvent.click(options.getByRole("option", { name: /In Hephaestus/u }));
 		await userEvent.click(trigger);
 		await canvas.findByText(/match(?:es)? your filters\./u);
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.queryByText("On GitHub")).not.toBeInTheDocument();
-		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("In Hephaestus").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
 		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
 		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
@@ -210,20 +208,18 @@ export const FilterToOneWithholdingFamily = meta.story({
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
 		await userEvent.click(
-			await within(listbox).findByRole("option", { name: /Reason not shown/u }),
+			await within(listbox).findByRole("option", { name: /Already answered/u }),
 		);
 		// Closed again: these facets are multi-select and stay open after a choice, so the next facet
 		// would otherwise put a second listbox on screen.
 		await userEvent.click(trigger);
 		await canvas.findByText("2 pieces of feedback match your filters.");
-		await expect(
-			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
-		).toHaveLength(2);
+		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
 
 		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });
 		await userEvent.click(
-			await within(destinations).findByRole("option", { name: /On the practice page/u }),
+			await within(destinations).findByRole("option", { name: /In Hephaestus/u }),
 		);
 		await userEvent.keyboard("{Escape}");
 		await canvas.findByText("No feedback matches these filters");

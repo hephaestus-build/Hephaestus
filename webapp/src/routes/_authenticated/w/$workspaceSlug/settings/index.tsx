@@ -14,6 +14,7 @@ import {
 
 import {
 	getMemberOnboardingOptions,
+	getWorkspaceOptions,
 	getWorkspaceQueryKey,
 	listWorkspaceNoticesOptions,
 	listWorkspacesQueryKey,
@@ -41,6 +42,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -162,6 +164,11 @@ function ActiveSettings() {
 		},
 	});
 	const routeSlug = Route.useParams().workspaceSlug;
+	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
+	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
+		success: "Board reviews setting saved.",
+		error: "We could not save the board reviews setting.",
+	});
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
 	const {
 		adminWorkspaceSlug: workspaceSlug,
@@ -242,6 +249,17 @@ function ActiveSettings() {
 				workspaceSlug={workspaceSlug}
 				provider={workspace.providerType}
 				practicesEnabled={workspace.practicesEnabled}
+				boardReviews={panelState(workspaceDetails, ({ boardReviewsEnabled }) => ({
+					status: "ready" as const,
+					enabled: boardReviewsEnabled,
+					pending: saveBoardReviews.isPending,
+					onChange: (enabled) =>
+						saveBoardReviews.mutate({
+							path: { workspaceSlug },
+							body: { boardReviewsEnabled: enabled },
+						}),
+				}))}
+
 				suspend={
 					<WorkspaceSuspendSettings
 						workspaceName={workspace.displayName}

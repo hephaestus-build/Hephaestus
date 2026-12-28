@@ -18,7 +18,6 @@ import type {
 	ReviewFeedback,
 	ReviewFeedbackCounts,
 	ReviewOverview,
-	ReviewOverviewFeedbackCounts,
 	LlmUsageByDay,
 	WorkspaceLlmUsageReport,
 	ReviewProblem,
@@ -33,7 +32,6 @@ import type {
 	WorkspaceOverview,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
-import { SMALLEST_COUNT } from "@/lib/small-counts";
 
 import { previewWorkspaces } from "./workspace-list";
 
@@ -61,35 +59,8 @@ function deliveries(feedback: readonly Pick<ReviewFeedback, "state">[]): ReviewF
 	};
 }
 
-function withholds(count: number) {
-	return count > 0 && count < SMALLEST_COUNT;
-}
-
 function distinctReviews(feedback: readonly Pick<ReviewFeedback, "reviewId">[]) {
 	return new Set(feedback.map(({ reviewId }) => reviewId)).size;
-}
-
-function feedbackCounts(
-	rows: readonly Pick<ReviewFeedback, "reviewId" | "state">[],
-	hidden: ReadonlySet<ReviewFeedback["state"]>,
-): ReviewOverviewFeedbackCounts | null {
-	if (withholds(distinctReviews(rows))) {
-		return null;
-	}
-	const byState = Map.groupBy(rows, ({ state }) => state);
-	const count = (state: ReviewFeedback["state"]) => {
-		const pieces = byState.get(state) ?? [];
-		return hidden.has(state) || withholds(distinctReviews(pieces)) ? null : pieces.length;
-	};
-	return {
-		delivered: count("DELIVERED"),
-		failed: count("FAILED"),
-		ready: count("READY"),
-		rejected: count("REJECTED"),
-		replaced: count("REPLACED"),
-		unconfirmed: count("UNCONFIRMED"),
-		withheld: count("WITHHELD"),
-	};
 }
 
 function reviewPerson(person: { id: number; login: string; name: string }) {
@@ -119,6 +90,16 @@ function pageOf<T>(rows: readonly T[], query: URLSearchParams) {
 	};
 }
 
+function emptyPage({ request }: { request: Request }) {
+	return HttpResponse.json(pageOf([], new URL(request.url).searchParams));
+}
+
+function workLocation(provider: Wire<ReviewSummary>["item"]["provider"]) {
+	if (provider === "GITHUB" || provider === "GITLAB") {
+		return provider;
+	}
+	return "OTHER_WORK" as const;
+}
 function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	const { practices } = course;
 	const model = orbitCourse.models;
@@ -129,7 +110,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const active = review.completedAt === null;
 		return {
 			activeJobCount: active ? 1 : 0,
-			audience: { kind: "OPERATIONAL", teamProjectId: null },
+			audience: "OPERATIONAL",
 			batchId: null,
 			change: null,
 			completedAt: review.completedAt,
@@ -149,9 +130,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			practices: [],
 			progress: null,
 			results: null,
-			reviewedVersion: null,
 			sealedAt: active ? null : review.createdAt,
-			setup: null,
 			startedBy: null,
 			status: review.status,
 			stopReason: null,
@@ -169,7 +148,6 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		return [
 			{
 				acceptedAt: null,
-				anchors: [],
 				capturedAt: review.createdAt,
 				currentness: "CURRENT",
 				feedback: deliveries(course.feedback.filter(({ resultId }) => resultId === id)),
@@ -240,7 +218,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			places: [],
 		}));
 		return {
-			audience: review.audience.kind,
+			audience: review.audience,
 			contentState: review.contentState,
 			day: `${review.createdAt.slice(0, 10)}T00:00:00.000Z`,
 			reviewId: review.id,
@@ -312,18 +290,19 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			since: createdAt,
 			progress: null,
 			heldForBudget: false,
+			operation: "REVIEW",
+			people: [],
+			delayReason: null,
+			attempt: 1,
+			models: null,
+			tokens: null,
 		})),
 		heldForBudget: 0,
 		oldestWaitingSince: waiting.at(-1)?.createdAt ?? null,
+		profile: null,
 		running: running.length,
 		waiting: waiting.length,
 	} satisfies Wire<ReviewQueue>;
-
-	const destinationLocations = {
-		ON_WORK: "GITHUB",
-		PRACTICE_PAGE: "PRACTICE_PAGES",
-		CONVERSATION: "CONVERSATION",
-	} as const;
 
 	const feedback = course.feedback
 		.flatMap(
@@ -362,7 +341,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 							deliveredAt,
 							destination,
 							item: review.item,
-							location: destinationLocations[destination],
+							location: onWork ? workLocation(review.item.provider) : "PRACTICE_PAGES",
 							person: onWork ? reviewPerson(review.person) : null,
 							replacesId: null,
 							resultCount: 1,
@@ -470,10 +449,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	function reviewBuckets(
 		from: string,
 		to: string,
-		rows: readonly Pick<Wire<ReviewSummary>, "id" | "createdAt">[],
+		rows: readonly Pick<Wire<ReviewSummary>, "id" | "createdAt" | "status" | "item">[],
 		observed: readonly Wire<ReviewResult>[],
 		composed: readonly Wire<ReviewFeedback>[],
-		withheldStates = false,
 	) {
 		const firstDay = Date.parse(from);
 		const dayCount = Math.max(0, Math.ceil((new Date(to).getTime() - firstDay) / DAY_MS));
@@ -487,11 +465,10 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			string,
 			{
 				start: string;
+				breakdown: Record<string, Record<string, number>>;
 				reviews: number;
 				results: number;
 				feedback: number;
-				all: Set<string>;
-				delivering: Set<string>;
 			}
 		>();
 		for (let offset = 0; offset < dayCount; offset += 1) {
@@ -505,45 +482,46 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			}
 			const start = day.toISOString();
 			const counts = byStart.get(start) ?? {
+				breakdown: { reviews: {}, results: {}, feedback: {}, workKinds: {} },
 				start,
 				reviews: 0,
 				results: 0,
 				feedback: 0,
-				all: new Set<string>(),
-				delivering: new Set<string>(),
 			};
 			const dailyReviews = rows.filter(({ createdAt }) => createdAt.startsWith(date));
 			const dailyResults = observed.filter(({ recordedAt }) => recordedAt.startsWith(date));
 			const dailyFeedback = composed.filter(({ createdAt }) => createdAt.startsWith(date));
+			const add = (key: string, values: string[]) => {
+				const group: Record<string, number> = counts.breakdown[key] ?? {};
+				for (const value of values) {
+					group[value] = (group[value] ?? 0) + 1;
+				}
+				counts.breakdown[key] = group;
+			};
+			add(
+				"reviews",
+				dailyReviews.map((row) => row.status),
+			);
+			add(
+				"workKinds",
+				dailyReviews.map((row) => row.item.kind),
+			);
+			add(
+				"results",
+				dailyResults.map((row) => row.outcome),
+			);
+			add(
+				"feedback",
+				dailyFeedback.map((row) => row.state),
+			);
 			counts.reviews += dailyReviews.length;
 			counts.results += dailyResults.length;
 			counts.feedback += dailyFeedback.length;
-			for (const { id } of dailyReviews) {
-				counts.all.add(id);
-			}
-			for (const { reviewId } of dailyResults) {
-				counts.all.add(reviewId);
-			}
-			for (const { reviewId } of dailyFeedback) {
-				counts.all.add(reviewId);
-				counts.delivering.add(reviewId);
-			}
 			byStart.set(start, counts);
 		}
 		return {
 			bucket,
-			withheldFeedback: [...byStart.values()].some(({ delivering }) => withholds(delivering.size)),
-			buckets: [...byStart.values()].map(
-				({ start, reviews: runs, results: observations, feedback: pieces, all, delivering }) => ({
-					start,
-					reviews: runs,
-					results: observations,
-					feedback:
-						withholds(all.size) || withholds(delivering.size) || (pieces > 0 && withheldStates)
-							? null
-							: pieces,
-				}),
-			),
+			buckets: [...byStart.values()],
 		};
 	}
 
@@ -666,19 +644,19 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		},
 		integrations: { connected: [], faults: [] },
 		practicesChosen: false,
-		firstReviewAvailable: harbourCourse.reviews.some(({ completedAt }) => Boolean(completedAt)),
+		firstReviewAvailable: false,
 		practiceUpdates: { total: 0 },
 		commentDelivery: { failed: false, unconfirmed: false },
 	} satisfies Wire<WorkspaceOverview>;
 
 	function harbourReads() {
 		const ws = `*/workspaces/${harbourCourse.slug}`;
-		const review = harbourCourse.reviews[0];
 		const list = `${ws}/practices/reviews`;
 		const noTiming = { count: 0, medianSeconds: null, p90Seconds: null };
 		return [
 			http.get(`${ws}/overview`, () => HttpResponse.json(harbourOverview)),
 			http.get(`${ws}/overview/attention`, () => HttpResponse.json(false)),
+			http.get(`${ws}/notices`, () => HttpResponse.json([])),
 			http.get(`${ws}/connections/catalog`, () => HttpResponse.json([])),
 			http.get(`${ws}/model-assignments`, () => HttpResponse.json([])),
 			http.get(`${ws}/practices`, () => HttpResponse.json([])),
@@ -693,6 +671,26 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					defaultWorkCopyEnabled: false,
 				}),
 			),
+			http.get(`${ws}/overview/mentoring`, () =>
+				HttpResponse.json({
+					asOf: NOW,
+					turns: 0,
+					knownParticipants: 0,
+					testDays: [],
+					active: [],
+					days: [],
+				}),
+			),
+			http.get(`${ws}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
+			http.get(`${ws}/llm/usage/period`, () =>
+				HttpResponse.json({
+					from: daysAgo(30),
+					to: NOW,
+					partialHistory: false,
+					totals: [],
+					models: [],
+				}),
+			),
 			http.get(`${ws}/llm/usage`, () =>
 				HttpResponse.json({
 					...usage,
@@ -703,13 +701,12 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					instanceTotalCostUsd: 0,
 				}),
 			),
-			http.get(list, ({ request }) =>
-				HttpResponse.json(
-					pageOf(
-						inWindow(review.createdAt, new URL(request.url).searchParams) ? [review] : [],
-						new URL(request.url).searchParams,
-					),
-				),
+			http.get(list, emptyPage),
+			http.get(`${list}/results`, emptyPage),
+			http.get(`${list}/problems`, emptyPage),
+			http.get(`${list}/feedback`, emptyPage),
+			http.get(`${list}/tab-counts`, () =>
+				HttpResponse.json({ reviews: 0, results: 0, problems: 0, feedback: 0 }),
 			),
 			http.get(`${list}/queue`, () =>
 				HttpResponse.json({
@@ -733,7 +730,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					finishedAfterMergeStartedByMerge: 0,
 					finishedShares: null,
 					finishedSharesUnavailable: "NO_MEASURED_TIME",
-					from: search.get("from") ?? review.createdAt,
+					from: search.get("from") ?? NOW.toISOString(),
 					model: noTiming,
 					posted: noTiming,
 					preparation: noTiming,
@@ -748,18 +745,17 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			}),
 			http.get(`${list}/overview`, ({ request }) => {
 				const search = new URL(request.url).searchParams;
-				const from = search.get("from") ?? `${review.createdAt.slice(0, 10)}T00:00:00.000Z`;
+				const from = search.get("from") ?? `${daysAgo(29).slice(0, 10)}T00:00:00.000Z`;
 				const to =
 					search.get("to") ?? new Date(new Date(NOW).setUTCHours(24, 0, 0, 0)).toISOString();
-				const inRange = inWindow(review.createdAt, search);
-				const time = reviewBuckets(from, to, inRange ? [review] : [], [], []);
+				const time = reviewBuckets(from, to, [], [], []);
 				return HttpResponse.json({
 					bucket: time.bucket,
 					buckets: time.buckets,
 					from,
 					to,
 					reviews: {
-						complete: inRange ? 1 : 0,
+						complete: 0,
 						cancelled: 0,
 						failed: 0,
 						partial: 0,
@@ -770,7 +766,10 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					practices: [],
 					results: outcomes([]),
 					resultsMarkedIncorrect: 0,
-					workKinds: inRange ? { [review.item.kind]: 1 } : {},
+					failedFeedback: {},
+					failedReviews: {},
+					withheldFeedback: {},
+					workKinds: {},
 				} satisfies Wire<ReviewOverview>);
 			}),
 		];
@@ -800,6 +799,51 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					: overview.integrations.faults,
 			);
 		}),
+		http.get(`${workspace}/overview/mentoring`, () =>
+			HttpResponse.json({
+				asOf: NOW,
+				turns: 12,
+				knownParticipants: 6,
+				testDays: [],
+				active: [],
+				days: [
+					{
+						day: daysAgo(1),
+						operation: "TURN",
+						state: "ENDED",
+						amount: 12,
+						outcome: "COMPLETED",
+						completionSeconds: 180,
+						waiting: 24,
+						elapsed: 156,
+						retried: 0,
+					},
+				],
+			}),
+		),
+		http.get(`${workspace}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
+		http.get(`${workspace}/llm/usage/period`, () =>
+			HttpResponse.json({
+				from: daysAgo(30),
+				to: NOW,
+				partialHistory: false,
+				totals: [{ funding: "INSTANCE", confirmedUsd: spentUsd, unmeasured: 0 }],
+				models: [
+					{
+						funding: "INSTANCE",
+						day: daysAgo(1),
+						operation: "REVIEW",
+						confirmedUsd: spentUsd,
+						unmeasured: 0,
+						inputTokens: 0,
+						cacheReadTokens: 0,
+						cacheWriteTokens: 0,
+						reasoningTokens: 0,
+						outputTokens: 0,
+					},
+				],
+			}),
+		),
 		http.get(`${workspace}/llm/usage`, () =>
 			canAdminister ? HttpResponse.json(usage) : new HttpResponse(null, { status: 403 }),
 		),
@@ -944,25 +988,30 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					.map(({ row }) => row);
 				return { name, workspacePracticeSlug, group, observations, pieces };
 			});
-			const withheldStates = new Set<ReviewFeedback["state"]>();
-			for (const pieces of [composed, ...practiceFigures.map((practice) => practice.pieces)]) {
-				for (const [state, group] of Map.groupBy(pieces, (row) => row.state)) {
-					if (withholds(distinctReviews(group))) {
-						withheldStates.add(state);
-					}
-				}
+			const time = reviewBuckets(from, to, rows, scoped.results, composed);
+			function reasons(states: string[]) {
+				return Object.fromEntries(
+					[
+						...Map.groupBy(
+							composed.filter((row) => states.includes(row.state)),
+							(row) => row.stopReason ?? "UNKNOWN",
+						),
+					].map(([reason, group]) => [reason, group.length]),
+				);
 			}
-			const time = reviewBuckets(from, to, rows, scoped.results, composed, withheldStates.size > 0);
 			return HttpResponse.json({
 				bucket: time.bucket,
 				buckets: time.buckets,
+				failedFeedback: reasons(["FAILED"]),
+				failedReviews: {},
+				withheldFeedback: reasons(["WITHHELD", "REJECTED"]),
 				workKinds: Object.fromEntries(
 					[...Map.groupBy(rows, ({ item }) => item.kind)].map(([kind, cases]) => [
 						kind,
 						cases.length,
 					]),
 				),
-				feedback: time.withheldFeedback ? null : feedbackCounts(composed, withheldStates),
+				feedback: deliveries(composed),
 				from,
 				to,
 				practices: practiceFigures
@@ -976,7 +1025,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 						practiceName: name,
 						practiceSlug: workspacePracticeSlug,
 						group,
-						feedback: time.withheldFeedback ? null : feedbackCounts(pieces, new Set()),
+						feedback: deliveries(pieces),
 						results: outcomes(observations),
 						resultsMarkedIncorrect: observations.filter(
 							({ markedIncorrectAt }) => markedIncorrectAt !== null,
@@ -1006,18 +1055,11 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			const postsOnWork = feedbackList(query).some(
 				({ destination, state }) => destination === "ON_WORK" && state === "DELIVERED",
 			);
-			const stage = (seconds: number) => {
-				if (withholds(count)) {
-					return { count: null, medianSeconds: null, p90Seconds: null };
-				}
-				return count === 0 ? unmeasured : { count, medianSeconds: seconds, p90Seconds: seconds };
-			};
+			const stage = (seconds: number) =>
+				count === 0 ? unmeasured : { count, medianSeconds: seconds, p90Seconds: seconds };
 			let unavailable: ReviewTiming["finishedSharesUnavailable"] = null;
 			if (count === 0) {
 				unavailable = "NO_MEASURED_TIME";
-			}
-			if (withholds(count)) {
-				unavailable = "WITHHELD";
 			}
 			const shares = {
 				asked: 0,
@@ -1033,7 +1075,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				finished: stage(360),
 				finishedAfterMerge: 0,
 				finishedAfterMergeStartedByMerge: 0,
-				finishedShares: count >= SMALLEST_COUNT ? shares : null,
+				finishedShares: count > 0 ? shares : null,
 				finishedSharesUnavailable: unavailable,
 				from: query.get("from") ?? daysAgo(30),
 				model: stage(283),
@@ -1044,7 +1086,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				to: query.get("to") ?? NOW.toISOString(),
 				total: postsOnWork ? stage(380) : unmeasured,
 				totalShares:
-					count >= SMALLEST_COUNT && postsOnWork
+					count > 0 && postsOnWork
 						? {
 								...shares,
 								queue: 35 / 380,
@@ -1065,7 +1107,6 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				HttpResponse.json({
 					reviewId: review.id,
 					status: review.status,
-					contentState: review.contentState,
 					practices: [],
 					files: [],
 					fileCount: 0,

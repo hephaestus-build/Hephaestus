@@ -491,13 +491,12 @@ jobs:
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
               # the practice guidance stories render the bundled guidance, the SVG sanitizer test
               # compares its allowlist with the server's, the card copy test reads the internal
-              # feedback terms, the code editor check serves the editor under the server's policy, and
+              # feedback terms, and
               # the theme token check compares the email colors with the light theme.
               - 'server/application/src/main/resources/practices/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
-              - 'server/application/src/main/resources/security/content-security-policy.txt'
               - 'server/application/src/main/resources/templates/email/html/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -519,6 +518,7 @@ jobs:
               - 'webapp/src/components/ui/spinner.tsx'
               - 'webapp/src/lib/dates.ts'
               - 'webapp/src/lib/item-kinds.ts'
+              - 'webapp/src/lib/provider/provider-terms.ts'
               - 'webapp/src/lib/sign-in-providers.ts'
               - 'webapp/src/lib/text.ts'
               - 'webapp/src/styles.css'
@@ -550,7 +550,6 @@ jobs:
               - 'docs/admin/upgrade.mdx'
               - 'docs/admin/webhook-ingestion-operations.mdx'
               - 'docs/contributor/api-error-handling.mdx'
-              - 'docs/contributor/contracts.json'
               - 'docs/contributor/system-design.mdx'
               - 'docs/user/integrations.mdx'
               - 'scripts/check-gradle-verification-metadata.ts'
@@ -867,6 +866,7 @@ jobs:
               - 'webapp/src/components/ui/spinner.tsx'
               - 'webapp/src/lib/dates.ts'
               - 'webapp/src/lib/item-kinds.ts'
+              - 'webapp/src/lib/provider/provider-terms.ts'
               - 'webapp/src/lib/sign-in-providers.ts'
               - 'webapp/src/lib/text.ts'
               - 'webapp/src/styles.css'
@@ -904,7 +904,6 @@ jobs:
               - 'server/public-api-operations.json'
               - 'scripts/client-generators/**'
               - 'scripts/check-api-compatibility.ts'
-              - 'scripts/check-client-generators.test.ts'
               - 'scripts/check-client-generators.ts'
               - 'scripts/ci-tool.ts'
               - 'scripts/lib/api-operation-classification.ts'
@@ -1344,8 +1343,6 @@ jobs:
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'
-              - 'scripts/feedback-eval-decision.ts'
-              - 'scripts/feedback-eval-configuration.ts'
               - 'scripts/feedback-eval/**'
               # G6 runs the practice-script corpus and its snapshots.
               - 'docker/agents/practice-scripts/**'

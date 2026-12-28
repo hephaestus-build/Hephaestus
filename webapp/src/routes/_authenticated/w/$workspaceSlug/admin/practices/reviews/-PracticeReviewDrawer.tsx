@@ -1,5 +1,5 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import { currentDefinition } from "@/lib/practice-definition";
 
@@ -67,6 +67,7 @@ export interface PracticeReviewDrawerProps {
 	pageLabel?: string;
 	/** The open levels: a record's sheet, a trace, or a trace with one record's sheet over it. */
 	stack: PracticeReviewLevel[];
+	opener: RefObject<HTMLElement | null>;
 	onClose: (depth: number) => void;
 	/** Opens a record's sheet over the trace, the one level a trace has above it. */
 	onOpenOverTrace: (record: RecordRef) => void;
@@ -84,12 +85,13 @@ export function PracticeReviewDrawer({
 	workspaceSlug,
 	pageLabel = "Reviews",
 	stack,
+	opener,
 	onClose,
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
 	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 	return (
-		<DetailDrawerStack stack={stack} onClose={onClose}>
+		<DetailDrawerStack stack={stack} opener={opener} onClose={onClose}>
 			{(entry, level) => {
 				const record = levelRecord(entry);
 				if (record === undefined) {
@@ -555,7 +557,7 @@ function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { i
 		status: "ready" as const,
 		item: trace.item,
 	}));
-	// The item routes answer 404 for a team's work and for captured work (ADR 0167 decision 3). Its
+	// The item routes answer 404 for a board (ADR 0167 decision 3). Its
 	// reviews still name it, so the sheet lists them without the events and facts it cannot read.
 	const untraced = problemStatusOf(traceQuery.error) === 404;
 	return (

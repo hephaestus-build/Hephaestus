@@ -158,7 +158,7 @@ export function PracticeReviewOverviewPage({
 					title="Practices"
 					size="lg"
 					foldKey={showPractices ? undefined : `${OVERVIEW_FOLD}practices`}
-					description={`Practice outcomes ${rangeDef.during}. Personal reviews are excluded.`}
+					description={`Practice outcomes ${rangeDef.during}.`}
 				>
 					<PracticeCountsTable
 						state={overview}

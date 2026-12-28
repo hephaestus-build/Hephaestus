@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * The source contract 3.2.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
+ * The source contract 3.3.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
  * instance already runs is withheld, a practice keeps its pin until its sources change, and a newly authored
- * definition must pin 3.2.0.
+ * definition must pin 3.3.0.
  */
 class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -259,8 +259,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                definition.questions());
+                definition.guidance());
     }
 
     private static PracticeDefinition withCriteria(PracticeDefinition definition, String criteria) {
@@ -275,7 +274,6 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null);
+                definition.guidance());
     }
 }

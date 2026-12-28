@@ -70,13 +70,13 @@ class PracticeTraceDeriverTest {
                 List.of()));
         assertThat(trace.withheldReasons())
                 .singleElement()
-                .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE));
+                .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.WORK_NOT_PERMITTED));
     }
 
     @ParameterizedTest
     @EnumSource(
             value = ReviewAudience.class,
-            names = {"OPERATIONAL", "TEAM"})
+            names = {"OPERATIONAL", "BOARD"})
     void shouldGiveADonePracticeTheReasonOfItsRefusedCandidateAndNoneOnceItsMembershipIsGone(ReviewAudience audience) {
         var assignment = ReviewPractice.builder()
                 .workspaceId(1)

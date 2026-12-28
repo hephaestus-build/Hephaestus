@@ -191,6 +191,8 @@ function generators(event: string, outputs: Record<string, string>) {
 }
 
 void test("a pull request and a merge group run the client generators when an input changes, and a release always does", () => {
+	assert.equal(selects("client-generators", ["scripts/check-client-generators.test.ts"]), false);
+	assert.equal(selects("tooling", ["scripts/check-client-generators.test.ts"]), true);
 	for (const event of ["pull_request", "merge_group"]) {
 		assert.equal(generators(event, {}), "false", event);
 		for (const selected of ["client-generators", "unfiltered", "release-candidate"]) {
@@ -208,7 +210,6 @@ void test("each script and action that the client generator job runs selects it"
 	const inputs = new Set<string>();
 	for (const entry of [
 		"scripts/check-client-generators.ts",
-		"scripts/check-client-generators.test.ts",
 		// setup-ci-tool runs this script.
 		"scripts/ci-tool.ts",
 	]) {

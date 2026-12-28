@@ -21,8 +21,8 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "Repository";
+    public WorkWords words() {
+        return new WorkWords("Repository", new Words("repository", "repositories"), new Words("file", "files"));
     }
 
     @Override
@@ -67,7 +67,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(ScmItemEvents.FILE),
-                Set.of(RepositoryTreeContentSource.KIND),
                 false);
     }
 }

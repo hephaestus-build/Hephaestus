@@ -8,15 +8,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,9 +28,6 @@ class CaseAccess {
     private final CaseRepositoryAccess repositories;
     private final ProductItemQuery items;
     private final StandingWorkspaceAccess admins;
-    private final ContentAudienceGuard audience;
-    private final TeamItems teams;
-    private final TeamAiPermission teamAi;
     private final SubmittedVersions versions;
     private final Clock clock;
     private final PracticeTrialProperties trials;
@@ -43,7 +36,6 @@ class CaseAccess {
             long practiceId,
             String kind,
             @Nullable Long connection,
-            @Nullable UUID team,
             List<PersonIdentity> roles,
             List<PersonCopyIdentity> identities,
             List<PersonCopyIdentity> writers,
@@ -96,21 +88,16 @@ class CaseAccess {
         if (item == null || !deps.kind().equals(item.kind().value()) || item.sourceId() == null) return Access.ENDED;
         var state = source.check(item, item.sourceId(), deps);
         if (state != Access.AVAILABLE) return state;
-        if (!item.kind().isTeamWork() && !repositories.confirms(ws, owner, deps.sourceRepositories())) {
+        if (!item.kind().isCapturedWork() && !repositories.confirms(ws, owner, deps.sourceRepositories())) {
             if (hold)
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CASE_REPOSITORY_UNCONFIRMED);
             return Access.PAUSED;
         }
         ItemVersion version = null;
-        if (item.kind().isTeamWork()) {
-            var team = deps.team();
+        if (item.kind().isCapturedWork()) {
             var ref = SubmittedVersions.Ref.of(item.sourceId(), capture.version());
-            if (ref == null
-                    || team == null
-                    || !teamAi.permitsTeamWork(ws)
-                    || !Optional.of(team).equals(teams.teamOf(ws, item.sourceId()))
-                    || !audience.mayReadTeam(ws, team, owner)) return Access.ENDED;
+            if (ref == null) return Access.ENDED;
             var held = hold
                     ? versions.hold(ws, ref)
                     : versions.states(ws, List.of(ref)).get(ref);
