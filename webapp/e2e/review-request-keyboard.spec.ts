@@ -272,7 +272,7 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		await expect(opener).toBeFocused();
 	});
 
-	await test.step("the level passes axe in the dark theme and fits 320 px", async () => {
+	await test.step("the level and the list under it pass axe in the dark theme and fit 320 px", async () => {
 		// The theme follows the system from the page's load, so the level opens again from its address.
 		await page.emulateMedia({ colorScheme: "dark" });
 		await page.goto(levelUrl);
@@ -299,6 +299,11 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 			contentType: "image/png",
 			body: await page.screenshot(),
 		});
+		// The level covers the list, so the list's own rows are read with the level closed.
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await settled(page);
+		expect(await axeViolations(page)).toEqual([]);
 	});
 
 	expect([...unanswered], "requests the fixture API does not answer").toEqual([]);
