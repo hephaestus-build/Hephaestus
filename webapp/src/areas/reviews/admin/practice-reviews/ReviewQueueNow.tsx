@@ -366,16 +366,24 @@ function QueueRow({
 	const StateIcon = def.icon;
 	return (
 		<TableRow variant="static" divider="none">
-			{/* `max-w-0` lets the cell shrink below its words, so the work truncates, not the row. */}
+			{/* The work wraps within its column so the state and time stay visible. */}
 			<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-4")}>
 				<InlineLink
 					tone="action"
-					className="max-w-full"
+					className="max-w-full items-start text-start"
 					title={title}
 					render={openReview(item.reviewId)}
 				>
 					<Icon className="size-3.5 shrink-0" aria-hidden />
-					<span className="truncate">{name === title ? title : `${name} · ${title}`}</span>
+					<span className="min-w-0 wrap-anywhere whitespace-normal">
+						<span>{name}</span>
+						{name !== title && (
+							<>
+								<span className="hidden sm:inline"> · </span>
+								<span className="block sm:inline">{title}</span>
+							</>
+						)}
+					</span>
 				</InlineLink>
 			</TableCell>
 			<TableCell className={cn(QUEUE_CELL, "pr-4", OVERVIEW_TYPE.label)}>

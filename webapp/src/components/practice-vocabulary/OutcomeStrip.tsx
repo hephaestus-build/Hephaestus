@@ -87,10 +87,11 @@ export function OutcomeLegend({ slots, label, quiet, className }: OutcomeLegendP
 interface OutcomeStripProps extends Pick<OutcomeLegendProps, "slots" | "label"> {
 	/** Overlapping marks or rates belong beside the legend and never contribute to the strip. */
 	afterLegend?: ReactNode;
+	legendClassName?: string;
 }
 
 /** Proportions of the exact counts, with a named legend that also works when a count is withheld. */
-export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
+export function OutcomeStrip({ slots, label, afterLegend, legendClassName }: OutcomeStripProps) {
 	const segments = slots.filter(({ count }) => count > 0);
 	const canDraw = segments.length > 0 && slots.every(({ missing }) => (missing ?? 0) === 0);
 	return (
@@ -114,7 +115,7 @@ export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
 				</div>
 			)}
 			{afterLegend === undefined ? (
-				<OutcomeLegend slots={slots} label={label} />
+				<OutcomeLegend slots={slots} label={label} className={legendClassName} />
 			) : (
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
 					<OutcomeLegend slots={slots} label={label} className="contents" />

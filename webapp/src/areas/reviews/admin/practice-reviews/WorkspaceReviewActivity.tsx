@@ -101,6 +101,7 @@ export function WorkspaceReviewActivity({
 			>
 				{overview.status !== "error" && (
 					<WorkspacePracticeCounts
+						feedbackSupported={feedbackSupported}
 						state={overview}
 						workspaceSlug={workspaceSlug}
 						scope={scope}

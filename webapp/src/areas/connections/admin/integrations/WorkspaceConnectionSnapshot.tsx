@@ -1,6 +1,10 @@
 import { Link } from "@tanstack/react-router";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	IntegrationKind,
+} from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -35,9 +39,11 @@ export function connectionNeedsAttention({ entry, sync }: ConnectionSnapshot) {
 export function WorkspaceConnectionSnapshot({
 	workspaceSlug,
 	view,
+	noticeTools,
 }: {
 	workspaceSlug: string;
 	view: PanelState<{ connections: readonly ConnectionSnapshot[] }>;
+	noticeTools?: readonly IntegrationKind[];
 }) {
 	const integrations = workspaceAdminEntries({ workspaceSlug, isOwner: false })
 		.flatMap(({ pages }) => pages)
@@ -89,7 +95,9 @@ export function WorkspaceConnectionSnapshot({
 								<Item render={<li />} variant="row" key={entry.kind}>
 									<ItemContent>
 										<ItemTitle>{entry.displayName}</ItemTitle>
-										{problem && <ItemDescription>{problem.title}</ItemDescription>}
+										{problem && noticeTools?.includes(entry.kind) !== true && (
+											<ItemDescription>{problem.title}</ItemDescription>
+										)}
 										{status?.lastSuccessfulSyncAt && (
 											<ItemDescription>
 												Last synced <RelativeTime value={status.lastSuccessfulSyncAt} />

@@ -190,7 +190,15 @@ function OverviewDetails(
 			onShowSetup={() => setSetupOpen(true)}
 			setupDetails={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
 			integrationStatus={
-				<WorkspaceConnectionSnapshot workspaceSlug={workspaceSlug} view={integrationStatus} />
+				<WorkspaceConnectionSnapshot
+					workspaceSlug={workspaceSlug}
+					view={integrationStatus}
+					noticeTools={
+						props.state.status === "ready"
+							? props.state.overview.integrations?.faults.map(({ tool }) => tool)
+							: undefined
+					}
+				/>
 			}
 			budgetStatus={
 				<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} view={budgetStatus} now={now} />

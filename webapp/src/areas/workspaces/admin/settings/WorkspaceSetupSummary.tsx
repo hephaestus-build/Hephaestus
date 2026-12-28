@@ -92,12 +92,7 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 		{ defaultOpen: !complete },
 	);
 	return (
-		<Section
-			size="lg"
-			title={complete ? "Setup complete" : "Setup details"}
-			id={id}
-			fold={{ open, onOpenChange }}
-		>
+		<Section size="lg" title="Setup details" id={id} fold={{ open, onOpenChange }}>
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}

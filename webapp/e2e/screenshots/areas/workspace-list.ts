@@ -19,11 +19,13 @@ export const focusedCourses = [studioCourse, seminarCourse];
 
 export const previewWorkspaces = [
 	workspace,
-	workspaceListItem(harbourCourse.slug, { displayName: harbourCourse.name, id: 2 }),
+	workspaceListItem(harbourCourse.slug, { displayName: harbourCourse.name, id: 39 }),
 	...focusedCourses.map((course, index) =>
 		workspaceListItem(course.slug, {
 			displayName: course.name,
-			id: 40 + index,
+			id: course.slug === "seminar" ? 2 : 40 + index,
+			accountLogin: course.slug === "seminar" ? "thesis-seminar" : course.slug,
+			workspaceAddress: `https://hephaestus.example/w/${course.slug}`,
 			providerType: undefined,
 			practicesEnabled: true,
 		}),

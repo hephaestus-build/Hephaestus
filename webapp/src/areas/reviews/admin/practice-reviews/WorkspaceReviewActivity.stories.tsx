@@ -70,6 +70,16 @@ export const SidebarAt1280 = meta.story({
 	},
 });
 
+export const DocumentsOnly = meta.story({
+	args: { feedbackSupported: false },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Review time" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Results by outcome" })).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "Feedback by delivery" })).toBeNull();
+		await expect(canvas.queryByRole("columnheader", { name: "Feedback delivered" })).toBeNull();
+	},
+});
+
 export const CalendarFailed = meta.story({
 	args: {
 		overview: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },

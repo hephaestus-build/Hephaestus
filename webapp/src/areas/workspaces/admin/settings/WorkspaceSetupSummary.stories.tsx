@@ -67,7 +67,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: { workspaceSlug: "ase-complete" },
 	play: async ({ canvas, userEvent }) => {
-		const setup = canvas.getByRole("button", { name: "Setup complete" });
+		const setup = canvas.getByRole("button", { name: "Setup details" });
 		await expect(setup).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(setup);
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
@@ -213,7 +213,7 @@ export const MixedFeedbackModes = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup complete" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(
 			canvas.getByText(
 				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
@@ -273,7 +273,7 @@ export const FeedbackOff = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup complete" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -302,7 +302,7 @@ export const FeedbackAutomatic = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup complete" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
@@ -335,7 +335,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Setup complete" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Setup details" }));
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);

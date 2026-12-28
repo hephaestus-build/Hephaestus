@@ -638,20 +638,25 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	const list = `${workspace}/practices/reviews`;
 	return [
 		...(canAdminister && course.slug === WORKSPACE ? harbourReads() : []),
-		http.get(`${workspace}/notices`, () =>
-			canAdminister
-				? HttpResponse.json([
-						...overview.integrations.faults,
-						{
-							tool: "GITHUB",
-							cause: "WEBHOOK_CONNECTION_ERROR",
-							action: "CHECK_WEBHOOK",
-							openedAt: daysAgo(5),
-							closedAt: daysAgo(4),
-						},
-					])
-				: new HttpResponse(null, { status: 403 }),
-		),
+		http.get(`${workspace}/notices`, () => {
+			if (!canAdminister) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			return HttpResponse.json(
+				course.slug === WORKSPACE
+					? [
+							...overview.integrations.faults,
+							{
+								tool: "GITHUB",
+								cause: "WEBHOOK_CONNECTION_ERROR",
+								action: "CHECK_WEBHOOK",
+								openedAt: daysAgo(5),
+								closedAt: daysAgo(4),
+							},
+						]
+					: overview.integrations.faults,
+			);
+		}),
 		http.get(`${workspace}/llm/usage`, () =>
 			canAdminister ? HttpResponse.json(usage) : new HttpResponse(null, { status: 403 }),
 		),
@@ -841,6 +846,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			const query = new URL(request.url).searchParams;
 			const count = reviewList(query).filter(({ completedAt }) => completedAt !== null).length;
 			const unmeasured = { count: 0, medianSeconds: null, p90Seconds: null };
+			const postsOnWork = feedbackList(query).some(
+				({ destination, state }) => destination === "ON_WORK" && state === "DELIVERED",
+			);
 			const stage = (seconds: number) =>
 				count === 0 ? unmeasured : { count, medianSeconds: seconds, p90Seconds: seconds };
 			const shares = {
@@ -861,14 +869,14 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				finishedSharesUnavailable: count > 0 ? null : "NO_MEASURED_TIME",
 				from: query.get("from") ?? daysAgo(30),
 				model: stage(283),
-				posted: stage(20),
+				posted: postsOnWork ? stage(20) : unmeasured,
 				preparation: stage(42),
 				queue: stage(35),
 				read: unmeasured,
 				to: query.get("to") ?? NOW.toISOString(),
-				total: stage(380),
+				total: postsOnWork ? stage(380) : unmeasured,
 				totalShares:
-					count > 0
+					count > 0 && postsOnWork
 						? {
 								...shares,
 								queue: 35 / 380,
@@ -877,7 +885,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 								posted: 20 / 380,
 							}
 						: null,
-				totalSharesUnavailable: count > 0 ? null : "NO_MEASURED_TIME",
+				totalSharesUnavailable: count > 0 && postsOnWork ? null : "NO_MEASURED_TIME",
 				waitingLong: 0,
 			} satisfies Wire<ReviewTiming>);
 		}),

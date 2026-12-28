@@ -640,14 +640,16 @@ function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
 			course.practices.map(({ workspacePracticeSlug }) => workspacePracticeSlug),
 		);
 		const stores = new Set(course.work.map(({ item }) => item.container));
-		const connectionId = 40 + index;
+		const workspaceId = course.slug === "seminar" ? 2 : 40 + index;
+		const connectionId = provider === "OUTLINE" ? 21 : 40;
 		return [
 			http.get(coursePath, () =>
 				HttpResponse.json({
 					...workspaceDetail,
-					id: connectionId,
+					id: workspaceId,
 					workspaceSlug: course.slug,
 					displayName: course.name,
+					accountLogin: course.slug === "seminar" ? "thesis-seminar" : course.slug,
 					providerType: undefined,
 				}),
 			),
@@ -740,7 +742,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`*/workspaces/${harbourCourse.slug}`, () =>
 			HttpResponse.json({
 				...workspaceDetail,
-				id: 2,
+				id: 39,
 				workspaceSlug: harbourCourse.slug,
 				displayName: harbourCourse.name,
 				practicesEnabled: false,
@@ -761,7 +763,15 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			HttpResponse.json({ ...githubSync, connectionId: 3, kind: "OUTLINE" }),
 		),
 		http.get(`${ws}/connections/4/sync`, () =>
-			HttpResponse.json({ ...githubSync, connectionId: 4, kind: "FIGMA" }),
+			HttpResponse.json({
+				...githubSync,
+				connectionId: 4,
+				kind: "FIGMA",
+				backfillSupported: false,
+				lastSuccessfulSyncAt: undefined,
+				lastEventProcessedAt: daysAgo(2),
+				resourceCounts: { total: 0, pending: 0, stale: 0, errored: 0 },
+			}),
 		),
 		http.get(`${ws}/connections/2/sync`, () =>
 			HttpResponse.json({

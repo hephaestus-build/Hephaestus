@@ -1,5 +1,5 @@
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { useState } from "react";
 
 import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
@@ -55,8 +55,6 @@ export interface PracticeCountsTableProps {
 	state: OverviewRegionState;
 	workspaceSlug?: string;
 	scope?: OutcomeScope;
-	/** A five-row summary with its own practice links and result strips. */
-	summary?: (counts: ReviewPracticeCounts, links?: CountLinks) => ReactElement;
 	/**
 	 * The workspace's practices, to tell which are turned off today; absent while they load, when
 	 * none is hidden.
@@ -106,7 +104,7 @@ const DELIVERED = "Feedback delivered";
  * (i) sits beside the words. A figure never wraps, so every row keeps one height. Stacked on a
  * narrow screen, the figures stay at the start of their line.
  */
-const COUNT_COLUMN = "w-32 whitespace-normal text-center";
+export const COUNT_COLUMN = "w-32 whitespace-normal text-center";
 const COUNT_CELL = "text-start @2xl:text-center";
 
 const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARKER_THRESHOLDS;
@@ -144,11 +142,46 @@ const TABLE_LABELS: Record<PracticeSort, string> = {
 export const STACKED_FULL_WIDTH =
 	"@max-2xl:[&>td]:col-span-2! @max-2xl:[&>td]:col-start-1! @max-2xl:[&>td]:row-span-1!";
 
+export const PRACTICE_COUNT_COLUMNS: readonly RecordTableColumn[] = [
+	{ label: "Practice" },
+	// Six columns of counts, each head at most two lines; the practice's name takes the rest.
+	{
+		label: "Results",
+		className: COUNT_COLUMN,
+		info: <ColumnInfo label="Results">{COLUMN_INFO.results}</ColumnInfo>,
+	},
+	{
+		label: NOT_MET,
+		className: COUNT_COLUMN,
+		info: <ColumnInfo label={NOT_MET}>{COLUMN_INFO.notMet}</ColumnInfo>,
+	},
+	{
+		label: DOES_NOT_APPLY,
+		className: COUNT_COLUMN,
+		info: <ColumnInfo label={DOES_NOT_APPLY}>{COLUMN_INFO.doesNotApply}</ColumnInfo>,
+	},
+	{
+		label: COULD_NOT_DETERMINE,
+		className: COUNT_COLUMN,
+		info: <ColumnInfo label={COULD_NOT_DETERMINE}>{COLUMN_INFO.couldNotDetermine}</ColumnInfo>,
+	},
+	{
+		label: MARKED_INCORRECT.label,
+		className: COUNT_COLUMN,
+		info: <ColumnInfo label={MARKED_INCORRECT.label}>{COLUMN_INFO.markedIncorrect}</ColumnInfo>,
+	},
+	{
+		label: DELIVERED,
+		className: COUNT_COLUMN,
+		info: <ColumnInfo label={DELIVERED}>{COLUMN_INFO.feedbackDelivered}</ColumnInfo>,
+	},
+	{ label: "Open", srOnly: true, className: "w-32" },
+];
+
 export function PracticeCountsTable({
 	state,
 	workspaceSlug,
 	scope,
-	summary,
 	practices,
 	filter,
 }: PracticeCountsTableProps) {
@@ -185,57 +218,16 @@ export function PracticeCountsTable({
 	const filtered = inGroups?.filter(
 		(counts) => showTurnedOff || !isTurnedOff(counts.practiceSlug, practices),
 	);
-	const ordered = filtered && sort === "ATTENTION" ? needsALookFirst(filtered) : filtered;
-	const shown = summary === undefined ? ordered : ordered?.slice(0, 5);
+	const shown = filtered && sort === "ATTENTION" ? needsALookFirst(filtered) : filtered;
 	// The tiles' own figures under the rows, and a line wherever the rows add up to something else.
 	const totals =
-		summary === undefined && state.status === "ready" && shown
-			? practiceTotals(state.overview, shown)
-			: undefined;
+		state.status === "ready" && shown ? practiceTotals(state.overview, shown) : undefined;
 	const notes = totals ? practiceTotalsNotes(totals) : [];
 	const links =
 		workspaceSlug !== undefined && scope && state.status === "ready" && !state.stale
 			? { workspaceSlug, scope }
 			: undefined;
-	const columns: readonly RecordTableColumn[] = [
-		{
-			label: "Practice",
-			className: summary === undefined ? undefined : "@2xl:min-w-56 @2xl:w-2/5",
-		},
-		// Six columns of counts, each head at most two lines; the practice's name takes the rest.
-		{
-			label: "Results",
-			className: COUNT_COLUMN,
-			info: <ColumnInfo label="Results">{COLUMN_INFO.results}</ColumnInfo>,
-		},
-		...(summary === undefined ? [] : [{ label: MET, className: COUNT_COLUMN }]),
-		{
-			label: NOT_MET,
-			className: COUNT_COLUMN,
-			info: <ColumnInfo label={NOT_MET}>{COLUMN_INFO.notMet}</ColumnInfo>,
-		},
-		{
-			label: DOES_NOT_APPLY,
-			className: COUNT_COLUMN,
-			info: <ColumnInfo label={DOES_NOT_APPLY}>{COLUMN_INFO.doesNotApply}</ColumnInfo>,
-		},
-		{
-			label: COULD_NOT_DETERMINE,
-			className: COUNT_COLUMN,
-			info: <ColumnInfo label={COULD_NOT_DETERMINE}>{COLUMN_INFO.couldNotDetermine}</ColumnInfo>,
-		},
-		{
-			label: MARKED_INCORRECT.label,
-			className: COUNT_COLUMN,
-			info: <ColumnInfo label={MARKED_INCORRECT.label}>{COLUMN_INFO.markedIncorrect}</ColumnInfo>,
-		},
-		{
-			label: DELIVERED,
-			className: COUNT_COLUMN,
-			info: <ColumnInfo label={DELIVERED}>{COLUMN_INFO.feedbackDelivered}</ColumnInfo>,
-		},
-		...(summary === undefined ? [{ label: "Open", srOnly: true, className: "w-32" }] : []),
-	];
+
 	if (recorded?.length === 0) {
 		return (
 			<EmptyState
@@ -247,52 +239,38 @@ export function PracticeCountsTable({
 	}
 	return (
 		<div className="space-y-3">
-			{summary === undefined && (
-				<div
-					role="group"
-					aria-label="Practice filters"
-					className="flex flex-wrap items-center gap-2"
-				>
-					<FacetMultiSelect
-						title="Group"
-						options={options}
-						selected={groups}
-						onChange={setGroups}
-						disabled={recorded === undefined}
-						emptyLabel="No groups in this range"
+			<div role="group" aria-label="Practice filters" className="flex flex-wrap items-center gap-2">
+				<FacetMultiSelect
+					title="Group"
+					options={options}
+					selected={groups}
+					onChange={setGroups}
+					disabled={recorded === undefined}
+					emptyLabel="No groups in this range"
+				/>
+				<ShowTurnedOffSwitch
+					checked={showTurnedOff}
+					onCheckedChange={setShowTurnedOff}
+					hidden={turnedOff}
+				/>
+				<div className="ml-auto">
+					<ReviewSortSelect
+						items={PRACTICE_SORTS}
+						value={sort}
+						onChange={(next) => setSort(next ?? "ATTENTION")}
 					/>
-					<ShowTurnedOffSwitch
-						checked={showTurnedOff}
-						onCheckedChange={setShowTurnedOff}
-						hidden={turnedOff}
-					/>
-					<div className="ml-auto">
-						<ReviewSortSelect
-							items={PRACTICE_SORTS}
-							value={sort}
-							onChange={(next) => setSort(next ?? "ATTENTION")}
-						/>
-					</div>
 				</div>
-			)}
+			</div>
 			{shown ? (
 				<RecordTable
 					aria-label={tableLabel}
-					columns={columns}
+					columns={PRACTICE_COUNT_COLUMNS}
 					rows={shown}
 					rowKey={(counts) => counts.practiceSlug}
-					renderRow={(counts) =>
-						summary === undefined ? (
-							<PracticeCountsRow counts={counts} links={links} />
-						) : (
-							summary(counts, links)
-						)
-					}
+					renderRow={(counts) => <PracticeCountsRow counts={counts} links={links} />}
 					empty={
 						<span className="text-muted-foreground">
-							{summary
-								? "No practice needs a look in this range."
-								: "No practice in this range matches these filters."}
+							No practice in this range matches these filters.
 						</span>
 					}
 					totals={totals && <TotalsRow totals={totals} links={links} />}
@@ -305,7 +283,11 @@ export function PracticeCountsTable({
 					stale={state.status === "ready" && state.stale}
 				/>
 			) : (
-				<RecordTableSkeleton aria-label={tableLabel} columns={columns} rows={SKELETON_ROWS} />
+				<RecordTableSkeleton
+					aria-label={tableLabel}
+					columns={PRACTICE_COUNT_COLUMNS}
+					rows={SKELETON_ROWS}
+				/>
 			)}
 		</div>
 	);
@@ -369,14 +351,16 @@ export function CountCells({
 	className,
 	links,
 	met,
+	showFeedback = true,
 }: Pick<PracticeTotals, "results" | "feedback"> & {
 	className?: string;
 	links?: CountLinks;
 	met?: ShownSum;
+	showFeedback?: boolean;
 }) {
 	const resultColumns = met === undefined ? RESULT_COLUMNS : RESULT_COLUMNS + 1;
-	if (results === null && feedback === null) {
-		return <WithheldCells columns={resultColumns + 1} />;
+	if (results === null && (feedback === null || !showFeedback)) {
+		return <WithheldCells columns={showFeedback ? resultColumns + 1 : resultColumns} />;
 	}
 	const cells: CountCell[] = [];
 	if (results !== null) {
@@ -389,7 +373,7 @@ export function CountCells({
 			[MARKED_INCORRECT.label, results.markedIncorrect, results.total],
 		);
 	}
-	if (feedback !== null) {
+	if (showFeedback && feedback !== null) {
 		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
 	}
 	const drawn = cells.map(([label, value, of]) => {
@@ -419,7 +403,7 @@ export function CountCells({
 		<>
 			{results === null && <WithheldCells columns={resultColumns} />}
 			{drawn}
-			{feedback === null && <WithheldCells columns={1} />}
+			{showFeedback && feedback === null && <WithheldCells columns={1} />}
 		</>
 	);
 }
