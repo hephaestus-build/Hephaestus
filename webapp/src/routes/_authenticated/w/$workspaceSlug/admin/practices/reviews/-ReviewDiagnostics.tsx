@@ -4,8 +4,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const DiagnosticReads = lazy(async () => {
-	const { DiagnosticReads } = await import("./-ReviewDiagnosticReads");
-	return { default: DiagnosticReads };
+	const diagnostics = await import("./-ReviewDiagnosticReads");
+	return { default: diagnostics.DiagnosticReads };
 });
 
 export function ReviewDiagnostics({ delivery = false }: { delivery?: boolean }) {

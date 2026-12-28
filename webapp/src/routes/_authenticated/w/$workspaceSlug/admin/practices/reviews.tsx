@@ -44,8 +44,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	// The activity period survives changing tabs. The lists still have their own date filters.
 	search: {
 		middlewares: [
-			retainSearchParams(["range"]),
 			stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS),
+			retainSearchParams(["range"]),
 		],
 	},
 	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
