@@ -361,14 +361,14 @@ function usePersonActivityActions({
 	});
 	return isAdmin && userId !== undefined && person !== undefined && person.workKind !== "BOT" ? (
 		<PersonActivityActions
-			name={person?.name ?? ""}
-			automation={person?.workKind === "AUTOMATION"}
+			name={person.name}
+			automation={person.workKind === "AUTOMATION"}
 			pending={automation.isPending || visibility.isPending}
-			mayHide={person?.id.startsWith("scm-") === true && person.workKind === "PERSON"}
+			mayHide={person.id.startsWith("scm-") && person.workKind === "PERSON"}
 			onAutomation={() =>
 				automation.mutate({
 					path: { workspaceSlug, userId },
-					query: { treatAsAutomation: person?.workKind !== "AUTOMATION" },
+					query: { treatAsAutomation: person.workKind !== "AUTOMATION" },
 				})
 			}
 			onHide={() => visibility.mutate({ path: { workspaceSlug, userId }, query: { hidden: true } })}

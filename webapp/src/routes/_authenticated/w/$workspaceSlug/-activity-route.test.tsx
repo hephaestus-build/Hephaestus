@@ -461,6 +461,28 @@ describe("Your activity", () => {
 		]);
 	});
 
+	it("keeps the period while all four charts select the same clipped UTC week", async () => {
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		const charts = await screen.findByRole("group", { name: "Work by week" }, ROUTE_RENDER_WAIT);
+		const reviews = within(charts).getByRole("group", { name: "Reviews by week" });
+		await user.click(within(reviews).getByRole("button", { name: /^1.*September.*UTC/u }));
+		await waitFor(() => {
+			expect(
+				readsOf("/activity/me/work").some(
+					({ searchParams }) =>
+						searchParams.get("range") === "custom" &&
+						searchParams.get("from") === "2026-09-01T00:00:00.000Z" &&
+						searchParams.get("to") === "2026-09-07T00:00:00.000Z",
+				),
+			).toBe(true);
+		});
+		expect(within(charts).getAllByRole("button", { pressed: true })).toHaveLength(4);
+		expect(router.state.location.search).toMatchObject({ range: "90d", week: "2026-08-31" });
+		await user.click(screen.getByRole("button", { name: "Clear week" }));
+		expect(within(charts).queryByRole("button", { pressed: true })).toBeNull();
+	});
+
 	it("shows the whole range as text in one read, and copies exactly that", async () => {
 		server.use(
 			http.get("*/workspaces/acme/activity/me/work", () =>

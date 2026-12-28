@@ -13,20 +13,19 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-import { daysAgo, story } from "#screenshot-story";
+import { daysAgo, orbitCourse, story } from "#screenshot-story";
 
-const { alex: alexStory, theo, mina, jonas, priya, sam, lea } = story.people;
-const members = { alex: alexStory, theo, mina, jonas, priya, sam, lea };
+type CoursePerson = (typeof orbitCourse.people)[number];
 
-export const orbitPeople = Object.entries(members).map(([key, person]): WorkspacePerson => ({
+export const orbitPeople = orbitCourse.people.map((person): WorkspacePerson => ({
 	id: String(person.id),
 	name: person.name,
 	login: person.login,
 	profileUrl: `https://github.com/${person.login}`,
 	workAuthorId: person.id,
 	formerMember: false,
-	teams: story.teams
-		.filter((team) => team.people.some((member) => member === key))
+	teams: orbitCourse.teams
+		.filter((team) => team.people.some((member) => member.id === person.id))
 		.map(({ id, name }) => ({ id, name })),
 }));
 
@@ -38,7 +37,7 @@ const repositories = story.repositories.map((nameWithOwner, index): RepositoryIn
 	hiddenFromContributions: false,
 }));
 
-export const orbitTeams = story.teams.map((team, index): TeamInfo => ({
+export const orbitTeams = orbitCourse.teams.map((team, index): TeamInfo => ({
 	id: team.id,
 	name: team.name,
 	slug: team.name.toLowerCase(),
@@ -46,35 +45,31 @@ export const orbitTeams = story.teams.map((team, index): TeamInfo => ({
 	privacy: "VISIBLE",
 	organization: "orbit-labs",
 	labels: [],
-	members: team.people.map((key) => ({
-		...members[key],
-		avatarUrl: "",
-		htmlUrl: `https://github.com/${members[key].login}`,
-	})),
+	members: team.people.map(providerPerson),
 	membershipCount: team.people.length,
 	repoPermissionCount: 1,
-	repositories: repositories.slice(index, index + 1),
+	repositories: repositories.filter((_repo, position) => position === index % repositories.length),
 }));
 
-type PersonKey = keyof typeof members;
+type PersonKey = Exclude<keyof typeof story.people, "ines">;
 
 export function personForWork(key: PersonKey): UserInfo {
-	return providerPerson(members[key]);
+	return providerPerson(story.people[key]);
 }
 
-function providerPerson(person: (typeof members)[PersonKey]): UserInfo {
+function providerPerson(person: CoursePerson): UserInfo {
 	return { ...person, avatarUrl: "", htmlUrl: `https://github.com/${person.login}` };
 }
 
 export function personById(id: number) {
-	const person = Object.values(members).find((candidate) => candidate.id === id);
+	const person = orbitCourse.people.find((candidate) => candidate.id === id);
 	return person && providerPerson(person);
 }
 
 function workRow(
 	number: number,
 	title: string,
-	person: PersonKey,
+	person: CoursePerson,
 	repositoryIndex: number,
 	days: number,
 	kinds: readonly ActivityKind[],
@@ -83,7 +78,7 @@ function workRow(
 	const repository = repositories[repositoryIndex];
 	const issue = kinds.includes("ISSUE_OPENED");
 	const type = issue ? "ISSUE" : "PULL_REQUEST";
-	const author = personForWork(person);
+	const author = providerPerson(person);
 	return {
 		id: `work:${number}`,
 		work: {
@@ -110,96 +105,98 @@ const merged = "PULL_REQUEST_MERGED";
 const approved = "REVIEW_APPROVED";
 const issue = "ISSUE_OPENED";
 const comment = "COMMENTED";
-const alexWork = Object.values(story.work).map((item, index) =>
-	workRow(
+const workDays = [18, 8, 3, 1, 4, 8, 3, 5, 14, 7, 2, 6];
+const courseWork = orbitCourse.work.map(({ item, person }, index) => {
+	const isMerged = [0, 1, 4, 5, 9].includes(index);
+	return workRow(
 		Number(item.label.slice(1)),
 		item.title ?? item.label,
-		"alex",
-		index === 1 ? 1 : 0,
-		[18, 8, 3, 1][index] ?? 1,
-		index < 2 ? [opened, merged] : [opened],
-		index < 2 ? "MERGED" : "OPEN",
-	),
-);
+		person,
+		repositories.findIndex(({ nameWithOwner }) => nameWithOwner === item.container),
+		workDays[index] ?? 1,
+		isMerged ? [opened, merged] : [opened],
+		isMerged ? "MERGED" : "OPEN",
+	);
+});
 
-const samplingFix = workRow(
-	231,
-	"Keep sampling stable when a worker restarts",
-	"mina",
-	0,
-	4,
-	[opened, merged],
-	"MERGED",
-);
-const dashboardFix = workRow(
-	246,
-	"Keep the chart scale when the window changes",
-	"priya",
-	1,
-	7,
-	[opened, merged],
-	"MERGED",
-);
-const reviewedByAlex = (row: Wire<ActivityWork>): Wire<ActivityWork> => ({
+const reviewedBy = (row: Wire<ActivityWork>, reviewer: PersonKey): Wire<ActivityWork> => ({
 	...row,
-	people: [personForWork("alex")],
+	people: [personForWork(reviewer)],
 	actions: [
 		{ kind: approved, count: 1 },
 		{ kind: comment, count: 1 },
 	],
 });
 
-export const workByPerson = {
-	alex: [
-		...alexWork,
-		reviewedByAlex(samplingFix),
-		reviewedByAlex(dashboardFix),
-		workRow(238, "Track jobs that retry without a delay", "alex", 0, 5, [issue, comment]),
-		workRow(172, "Record how long the client waits", "alex", 0, 110, [opened, merged], "MERGED"),
-	],
-	theo: [],
-	mina: [
-		samplingFix,
-		workRow(234, "Group ingest errors by their cause", "mina", 0, 2, [opened, comment]),
-	],
-	jonas: [
-		workRow(241, "Record queue time before a retry", "jonas", 0, 8, [opened, merged], "MERGED"),
-	],
-	priya: [dashboardFix],
-	sam: [workRow(251, "Add a label to the active range", "sam", 1, 3, [opened])],
-	lea: [workRow(257, "Show which tenant has an empty dashboard", "lea", 1, 6, [issue, comment])],
-} satisfies Record<PersonKey, Wire<ActivityWork>[]>;
+const sourceWork = [
+	...courseWork,
+	...courseWork.flatMap((row) => {
+		switch (row.work?.number ?? 0) {
+			case 231:
+			case 241: {
+				return [reviewedBy(row, "alex")];
+			}
+			case 214: {
+				return [reviewedBy(row, "mina"), reviewedBy(row, "jonas")];
+			}
+			case 219: {
+				return [reviewedBy(row, "priya")];
+			}
+			default: {
+				return [];
+			}
+		}
+	}),
+	workRow(257, "Show which tenant has an empty dashboard", story.people.lea, 1, 6, [
+		issue,
+		comment,
+	]),
+	workRow(259, "Track jobs that retry without a delay", story.people.alex, 0, 5, [issue, comment]),
+	workRow(
+		172,
+		"Record how long the client waits",
+		story.people.alex,
+		0,
+		110,
+		[opened, merged],
+		"MERGED",
+	),
+];
 
 const newestFirst = (a: Wire<ActivityWork>, b: Wire<ActivityWork>) =>
 	b.lastOccurredAt.localeCompare(a.lastOccurredAt);
 
-export const orbitWork = [...alexWork].sort(newestFirst);
+export const orbitWork = courseWork
+	.filter(({ work }) => work?.author?.id === story.people.alex.id)
+	.sort(newestFirst);
 export const noWork = { content: [], hasMore: false };
 
 export function personWork(accountId: number) {
-	return Object.values(workByPerson)
-		.flat()
+	return sourceWork
 		.filter(({ people }) => people.some(({ id }) => id === accountId))
 		.sort(newestFirst);
 }
 
 export function workspaceWork() {
 	const byWork = new Map<string, Wire<ActivityWork>>();
-	for (const rows of Object.values(workByPerson)) {
-		for (const row of rows) {
-			const prior = byWork.get(row.id);
-			byWork.set(
-				row.id,
-				prior === undefined
-					? row
-					: {
-							...row,
-							people: [...prior.people, ...row.people],
-							actions: [...prior.actions, ...row.actions],
-						},
-			);
+	for (const row of sourceWork) {
+		const prior = byWork.get(row.id);
+		const actions = new Map(prior?.actions.map(({ kind, count }) => [kind, count]));
+		for (const { kind, count } of row.actions) {
+			actions.set(kind, (actions.get(kind) ?? 0) + count);
 		}
+		byWork.set(
+			row.id,
+			prior === undefined
+				? row
+				: {
+						...row,
+						people: [...prior.people, ...row.people],
+						actions: [...actions].map(([kind, count]) => ({ kind, count })),
+					},
+		);
 	}
+
 	return [...byWork.values()].sort(newestFirst);
 }
 
@@ -271,12 +268,9 @@ export function workspaceActivity(
 	include: (row: Wire<ActivityWork>, person: UserInfo) => boolean,
 	span = storyPeriod,
 ): Wire<ActivityPeople> {
-	const people = Object.values(workByPerson).flatMap((theirWork) => {
-		const person = theirWork[0]?.people[0];
-		if (person === undefined) {
-			return [];
-		}
-		const rows = theirWork.filter((row) => include(row, person)).sort(newestFirst);
+	const people = orbitCourse.people.flatMap((identity) => {
+		const person = providerPerson(identity);
+		const rows = personWork(person.id).filter((row) => include(row, person));
 		const last = rows[0];
 		const repository = facets.repositories.find(({ id }) => id === last?.work?.repository?.id);
 		if (!last || !last.work || !repository) {
