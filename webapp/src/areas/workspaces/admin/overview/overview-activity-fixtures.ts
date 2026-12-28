@@ -7,7 +7,6 @@ import type {
 } from "@/api/types.gen";
 import {
 	practiceReviewOverview,
-	reviewFeedback,
 	practiceReviewTiming,
 	quietPracticeReviewOverview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -23,7 +22,7 @@ const dayMs = 86_400_000;
 const asOf = practiceReviewOverview.to;
 const today = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate());
 
-/** One timeline supplies the charts, selected date, resource breakdown and comparison periods. */
+/** One timeline supplies the charts, resource breakdown and comparison periods. */
 export function activityPeriod(phase: Phase, range: ReviewRange, previous = false) {
 	const history = phase !== "new" && phase !== "first";
 	const length = range === "all" ? 60 : REVIEW_RANGE_DEFS[range].days;
@@ -49,9 +48,9 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 	for (let index = 0; index < length; index += 1) {
 		const age = length - 1 - index + offset;
 		const start = new Date(today - age * dayMs);
-		const sample = practiceReviewOverview.buckets.at(-1 - ((age + (age >= 30 ? 4 : 0)) % 30));
+		const sample = practiceReviewOverview.buckets.at(-1 - (age % 30));
 		const active = age === 0;
-		const live = history && age < 60;
+		const live = history && age < 60 && (age < 30 || age % 3 !== 0);
 		const reviews = live ? (sample?.reviews ?? 0) : Number(active && phase === "first");
 		const produced = live ? (sample?.results ?? 0) : 0;
 		const sent = live ? (sample?.feedback ?? 0) : 0;
@@ -72,22 +71,24 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		withheld += skipped;
 		overview.reviews.running += running;
 		overview.reviews.queued += queued;
-		const record = (operation: string, amount: number, outcome?: string) => {
+		const record = (operation: string, amount: number, outcome?: string, waiting = false) => {
 			if (amount <= 0) {
 				return;
 			}
-			const elapsed = amount * (operation === "REVIEW" ? 180 : 14);
+			const elapsed = amount * (operation === "REVIEW" ? 80 + ((age * 59) % 181) : 8 + (age % 13));
+			const activeState = waiting ? "QUEUED" : "LEASED";
 			days.push({
 				day: start,
 				operation,
+				state: outcome === undefined ? activeState : "ENDED",
 				amount,
 				outcome,
 				retried: outcome === "FAILED" ? 1 : 0,
-				waiting: amount * 3,
+				waiting: waiting ? undefined : amount * 3,
 				elapsed: outcome === undefined ? undefined : elapsed,
 				response: outcome === "COMPLETED" ? elapsed + amount * 3 : undefined,
 			});
-			if (outcome === undefined && operation === "REVIEW" && queued && !running) {
+			if (waiting) {
 				return;
 			}
 			models.push({
@@ -103,17 +104,27 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		};
 		record("REVIEW", reviews - broken - running - queued, "COMPLETED");
 		record("REVIEW", broken, "FAILED");
-		record("REVIEW", running + queued);
+		record("REVIEW", running);
+		record("REVIEW", queued, undefined, true);
 		record("TURN", count - error - cancelled - pending, "COMPLETED");
 		record("TURN", error, "DEADLINE");
 		record("TURN", cancelled, "CANCELLED");
 		record("TURN", pending);
-		record("FEEDBACK", sent, "COMPLETED");
+		record("FEEDBACK", Math.ceil(sent / 2), "COMPLETED");
 		record("FEEDBACK", pending);
-		record("CALIBRATION", pending, "COMPLETED");
+		record("CALIBRATION", pending + (live && age % 9 === 2 ? 2 : 0), "COMPLETED");
 		record("CALIBRATION", pending);
 	}
-	overview.reviews.complete = total - failed - overview.reviews.running - overview.reviews.queued;
+	overview.reviews.partial = Math.floor(total / 19);
+	overview.reviews.cancelled = Math.floor(total / 26);
+	overview.reviews.complete =
+		total -
+		failed -
+		overview.reviews.running -
+		overview.reviews.queued -
+		overview.reviews.partial -
+		overview.reviews.cancelled;
+	groupDays(overview, length);
 	overview.reviews.failed = failed;
 	if (failed > 0) {
 		overview.failedReviews = { EXECUTION_FAILED: failed };
@@ -121,11 +132,37 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 	if (withheld > 0) {
 		overview.withheldFeedback = { NOTHING_NEW: withheld };
 	}
-	if (total) {
-		overview.workKinds["scm.pull_request"] = total;
-	}
+	const issues = Math.floor(total / 5);
+	const threads = Math.floor(total / 9);
+	overview.workKinds = {
+		"scm.pull_request": total - issues - threads,
+		"scm.issue": issues,
+		"chat.thread": threads,
+	};
 	const notMet = Math.floor(results / 3);
-	overview.results = { met: results - notMet, notMet, couldNotDetermine: 0, doesNotApply: 0 };
+	const doesNotApply = Math.floor(results / 9);
+	const couldNotDetermine = Math.floor(results / 25);
+	overview.results = {
+		met: results - notMet - doesNotApply - couldNotDetermine,
+		notMet,
+		couldNotDetermine,
+		doesNotApply,
+	};
+	const practices = practiceReviewOverview.practices.slice(0, 3);
+	overview.practices = practices.map((practice, index) => {
+		const split = (count: number) => Math.floor((count + index) / practices.length);
+		return {
+			...practice,
+			feedback: null,
+			resultsMarkedIncorrect: 0,
+			results: {
+				met: split(results - notMet - doesNotApply - couldNotDetermine),
+				notMet: split(notMet),
+				doesNotApply: split(doesNotApply),
+				couldNotDetermine: split(couldNotDetermine),
+			},
+		};
+	});
 	overview.feedback = {
 		delivered: feedback - withheld,
 		withheld,
@@ -166,6 +203,28 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		liveOnly: true as const,
 		utcDates: true as const,
 	};
+	const { locations, withheldLocations } = destinations(feedback, withheld);
+	return { overview, activity, usage, timing, scope, locations, withheldLocations };
+}
+
+function groupDays(overview: ReviewOverview, length: number) {
+	if (length > 31) {
+		overview.bucket = length > 184 ? "MONTH" : "WEEK";
+		const groups = groupsOf(overview.buckets, ({ start }) =>
+			overview.bucket === "MONTH"
+				? Date.UTC(start.getUTCFullYear(), start.getUTCMonth())
+				: start.getTime() - ((start.getUTCDay() + 6) % 7) * dayMs,
+		);
+		overview.buckets = Array.from(groups, ([time, rows]) => ({
+			start: new Date(time),
+			reviews: rows.reduce((n, r) => n + (r.reviews ?? 0), 0),
+			results: rows.reduce((n, r) => n + (r.results ?? 0), 0),
+			feedback: rows.reduce((n, r) => n + (r.feedback ?? 0), 0),
+		}));
+	}
+}
+
+function destinations(feedback: number, withheld: number) {
 	const posted = feedback - withheld;
 	const cards = Math.floor(posted / 3);
 	const notes = Math.floor(posted / 4);
@@ -180,17 +239,11 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 						{ reason: "PRACTICE_PAGES", count: cards, description: "On the practice page" },
 					],
 				};
-	const recent = reviewFeedback
-		.filter(
-			(row) =>
-				row.state === "DELIVERED" &&
-				row.item !== null &&
-				(row.location === "GITHUB" || (notes > 0 && row.location === "GITLAB")),
-		)
-		.slice(0, Math.min(2, posted - cards))
-		.map((row, index) => ({
-			...row,
-			deliveredAt: new Date(asOf.getTime() - (index + 1) * 3_600_000),
-		}));
-	return { overview, activity, usage, timing, scope, locations, recent };
+	const withheldLocations = withheld
+		? {
+				status: "ready" as const,
+				counts: [{ reason: "GITHUB", count: withheld, description: "On GitHub" }],
+			}
+		: undefined;
+	return { locations, withheldLocations };
 }

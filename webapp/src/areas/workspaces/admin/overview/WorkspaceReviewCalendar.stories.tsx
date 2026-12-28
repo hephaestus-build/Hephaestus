@@ -1,4 +1,4 @@
-import { expect, fireEvent } from "storybook/test";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -8,7 +8,7 @@ import {
 	readyReviewOverview,
 	reviewOverviewScope,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
+
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 const meta = preview.meta({
@@ -25,30 +25,28 @@ const meta = preview.meta({
 
 export const Loading = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "Review activity by date" })).toHaveAttribute(
+		await expect(canvas.getByRole("status", { name: "Loading activity" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
 	},
 });
 
-export const SharedDate = meta.story({
-	args: { state: readyReviewOverview() },
+/** Each outcome links to the rows it counts. A correction does not change the stored outcome. */
+export const ReviewOutcomes = meta.story({
+	args: { state: readyReviewOverview(practiceReviewOverview) },
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("slider", { name: "Date for results" });
-		await fireEvent.keyDown(results, { key: "Home" });
-		for (const slider of canvas.getAllByRole("slider")) {
-			await expect(slider).toHaveValue("0");
+		for (const word of ["waiting", "running", "completed", "partial", "failed", "cancelled"]) {
+			await expect(
+				canvas.getByRole("link", { name: new RegExp(String.raw`^\d+ ${word}$`, "u") }),
+			).toHaveAttribute("href", expect.stringContaining("status="));
 		}
-		await expect(
-			canvas.getByRole("combobox", { name: "Date in review activity" }),
-		).toHaveTextContent(utcBucketLabel(practiceReviewOverview.from, "DAY"));
-		await expect(
-			canvas.getByRole("link", { name: /^\d+ results? for the selected date$/u }),
-		).toHaveAttribute("href", expect.stringContaining("utcDates=true"));
+		await expect(canvas.getByRole("link", { name: /could not determine/u })).toHaveAttribute(
+			"href",
+			expect.stringContaining("COULD_NOT_DETERMINE"),
+		);
 	},
 });
-
 export const GitLab = meta.story({
 	args: { state: readyReviewOverview(), provider: "GITLAB" },
 	play: async ({ canvas }) => {

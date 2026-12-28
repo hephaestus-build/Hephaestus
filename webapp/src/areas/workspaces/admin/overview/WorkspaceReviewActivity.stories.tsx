@@ -2,7 +2,6 @@ import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 import { Measured, Empty as EmptyUsage } from "./WorkspaceResources.stories";
 
-import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { withStandardPage } from "@/stories/decorators";
 
 import {
@@ -21,7 +20,7 @@ const meta = preview.meta({
 		workspaceSlug: "acme",
 		range: "30d",
 		onRangeChange: fn(),
-		scope: { ...reviewOverviewScope, liveOnly: true },
+		scope: { ...reviewOverviewScope, utcDates: true, liveOnly: true },
 		overview: { status: "ready", overview: practiceReviewOverview, stale: false },
 		previous: { status: "none" },
 		locations: { status: "ready", counts: deliveredByLocationCounts },
@@ -51,27 +50,20 @@ const meta = preview.meta({
 	},
 });
 
-/** The period covers timing, spending, reviews and mentoring. Select a day to open the corresponding lists. */
-export const SelectDate = meta.story({
+/** Status and destination links carry the same period. Inspecting a day never changes them. */
+export const InspectActivity = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const date = canvas.getByRole("combobox", { name: "Date in review activity" });
-		await userEvent.click(date);
-		await userEvent.click(
-			await screen.findByRole("option", {
-				name: utcBucketLabel(practiceReviewOverview.from, "DAY"),
-			}),
-		);
-		await expect(
-			canvas
-				.getByRole("link", { name: /^\d+ reviews? for the selected date$/u })
-				.getAttribute("href"),
-		).toMatch(/utcDates=true/u);
-		await expect(
-			canvas.getByRole("link", { name: /^\d+ reviews? for the selected date$/u }),
-		).toHaveAttribute("href", expect.stringContaining("liveOnly=true"));
+		const results = canvas.getByRole("link", { name: "Practice results" });
+		const href = results.getAttribute("href");
+		await expect(href).toMatch(/utcDates=true/u);
+		await expect(href).toMatch(/liveOnly=true/u);
+		const chart = canvas.getByRole("slider", { name: "Date for practice results" });
+		chart.focus();
+		await userEvent.keyboard("{Home}");
+		await expect(results).toHaveAttribute("href", href);
+		await userEvent.tab();
 	},
 });
-
 /** A successful read with no activity is distinct from a missing response. */
 export const Empty = meta.story({
 	args: {
@@ -100,7 +92,7 @@ export const StopReasons = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /[0-9]+ not sent/u }));
+		await userEvent.click(canvas.getByRole("button", { name: "Why feedback was withheld" }));
 		await expect(await screen.findByText("There was nothing new to send.")).toBeVisible();
 		await expect(screen.getByText("The draft left this feedback out.")).toBeVisible();
 	},

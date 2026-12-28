@@ -5,7 +5,6 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import {
 	busyReviewQueue,
-	reviewFeedback,
 	reviewDetailQueued,
 	reviewQueueHead,
 	workspacePractices,
@@ -117,7 +116,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		),
 		...reviewHandlers(),
 	);
-	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d&bucket=123");
+	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d");
 	const table = await screen.findByRole("table", { name: "Current runs" }, ROUTE_RENDER_WAIT);
 	await userEvent.click(within(table).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
@@ -130,7 +129,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 	await waitFor(() => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/acme/overview");
-		expect(router.state.location.search).toStrictEqual({ range: "7d", bucket: 123 });
+		expect(router.state.location.search).toStrictEqual({ range: "7d" });
 	}, ROUTE_RENDER_WAIT);
 });
 
@@ -218,61 +217,31 @@ it("reads the same period for turns and spend and opens test statistics without 
 	expect(tests).not.toHaveBeenCalled();
 });
 
-function postedComment() {
-	const comment = reviewFeedback.find(
-		(row) => row.location === "GITHUB" && row.state === "DELIVERED" && row.item !== null,
-	);
-	if (!comment) {
-		throw new Error("Missing GitHub comment fixture");
-	}
-	return comment;
-}
-
-it("opens a posted comment with the selected period and date, and filters deliveries by provider", async () => {
-	const comment = postedComment();
+it("filters feedback by destination, state and the same UTC period without loading comments", async () => {
 	const reads: URLSearchParams[] = [];
+	const comments = vi.fn(() => HttpResponse.json({ content: [] }));
 	server.use(
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json(workspacePractices)),
 		http.get("*/workspaces/acme/practices/reviews/feedback/locations", ({ request }) => {
 			reads.push(new URL(request.url).searchParams);
 			return HttpResponse.json([{ reason: "GITHUB", count: 1, description: "On GitHub" }]);
 		}),
-		http.get("*/workspaces/acme/practices/reviews/feedback", ({ request }) => {
-			reads.push(new URL(request.url).searchParams);
-			return HttpResponse.json({
-				content: [comment],
-				totalPages: 1,
-				totalElements: 1,
-				number: 0,
-				size: 3,
-			});
-		}),
+		http.get("*/workspaces/acme/practices/reviews/feedback", comments),
 		...reviewHandlers(),
 	);
-	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d&bucket=123");
+	renderRouteAtWithRouter("/w/acme/overview?range=7d");
 	const provider = await screen.findByRole<HTMLAnchorElement>(
 		"link",
-		{ name: "1 posted on GitHub" },
+		{ name: "1 GitHub delivered" },
 		ROUTE_RENDER_WAIT,
 	);
 	const query = new URL(provider.href).searchParams;
 	expect(query.get("location")).toBe("GITHUB");
 	expect(query.get("state")).toBe("DELIVERED");
-	const link = await screen.findByRole("link", { name: /Comment on GitHub/u }, ROUTE_RENDER_WAIT);
-	expect(reads.length).toBeGreaterThanOrEqual(2);
+	expect(query.get("utcDates")).toBe("true");
+	expect(reads.some((read) => read.get("state") === "DELIVERED")).toBe(true);
 	for (const read of reads) {
-		expect(read.get("state")).toBe("DELIVERED");
 		expect(read.get("from")?.slice(0, 10)).toBe(query.get("from"));
 	}
-	expect(reads.some((read) => read.get("destination") === "ON_WORK")).toBe(true);
-	await userEvent.click(link);
-	await waitFor(
-		() =>
-			expect(router.state.location.search).toMatchObject({
-				range: "7d",
-				bucket: 123,
-				detail: `feedback:${comment.id}`,
-			}),
-		ROUTE_RENDER_WAIT,
-	);
+	expect(comments).not.toHaveBeenCalled();
 });

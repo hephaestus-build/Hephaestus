@@ -1,5 +1,4 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { z } from "zod";
 import { practiceReviewsSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
@@ -8,9 +7,7 @@ import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { WorkspaceOverviewRoute } from "./-WorkspaceOverviewRoute";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/overview")({
-	validateSearch: practiceReviewsSearchSchema.extend({
-		bucket: z.number().int().nonnegative().optional().catch(undefined),
-	}),
+	validateSearch: practiceReviewsSearchSchema,
 	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true } },
 	head: () => ({ meta: [{ title: `${PAGE_LABELS["workspace-overview"]} · Hephaestus` }] }),
 	beforeLoad: async ({ context, params }) => {

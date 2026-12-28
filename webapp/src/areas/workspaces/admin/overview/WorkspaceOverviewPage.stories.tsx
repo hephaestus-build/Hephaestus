@@ -26,7 +26,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"Follow the same workspace from its first connection to its first review, live mentoring, interruptions and recovery. Change the period, select a date or expand a run. The page uses the same components as the workspace route.",
+					"Follow the same workspace from its first connection to its first review, live mentoring, interruptions and recovery. Change the period, inspect a trend or expand a run. The page uses the same components as the workspace route.",
 			},
 		},
 	},
@@ -78,20 +78,18 @@ function sections(phase: Phase) {
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {
-					const { overview, activity, timing, usage, scope, locations, recent } = activityPeriod(
-						phase,
-						range,
-					);
+					const { overview, activity, timing, usage, scope, locations, withheldLocations } =
+						activityPeriod(phase, range);
 					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
 					return (
 						<WorkspaceReviewActivity
 							key={range}
 							workspaceSlug="orbit"
-							provider="GITHUB"
+
 							range={range}
 							onRangeChange={setRange}
 							locations={locations}
-							recent={recent}
+							withheldLocations={withheldLocations}
 							scope={scope}
 							previous={
 								before
@@ -119,12 +117,12 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.getByText("Setup complete")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
-		await expect(canvas.getAllByRole("combobox")).toHaveLength(1);
-		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /posted on GitHub/u });
+		await expect(canvas.queryByRole("combobox")).toBeNull();
+		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /GitHub delivered/u });
 		await expect(new URL(github.href).searchParams.get("location")).toBe("GITHUB");
-		await expect(canvas.getByRole("list", { name: "Recent comments" })).toHaveTextContent("#1431");
-		await expect(canvas.getByRole("link", { name: "22 sent" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "2 not sent" })).toBeVisible();
+		await expect(canvas.queryByText("Recent comments")).toBeNull();
+		await expect(canvas.getByRole("list", { name: "Test outcomes" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Preparation outcomes" })).toBeVisible();
 		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
 		await userEvent.click(turn);
 		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
@@ -155,7 +153,7 @@ export const NewWorkspace = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Connect a source/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Connect a source/u })).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Now" })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Activity" })).toBeNull();
 	},
@@ -210,7 +208,7 @@ export const Recovered = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByText("30 days"));
 		await userEvent.click(canvas.getByText("7 days"));
-		await expect(canvas.getByText(/Compared with the previous 7 days/u)).toBeVisible();
+		await expect(canvas.getAllByText(/in the previous 7 days/u)[0]).toBeVisible();
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });

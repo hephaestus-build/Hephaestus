@@ -4,7 +4,6 @@ import { lazy, Suspense } from "react";
 
 import {
 	countReviewFeedbackByLocationOptions,
-	listReviewFeedbackOptions,
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogOptions,
 	getPeriodUsageOptions,
@@ -107,7 +106,7 @@ function OverviewDetails(
 	>,
 ) {
 	const { workspaceSlug, onRetry } = props;
-	const { range, detail, bucket } = route.useSearch();
+	const { range, detail } = route.useSearch();
 	const stack = parsePracticeReviewLevels(detail);
 	const controls = useDetailStack();
 	const opener = useDrawerOpener(stack.length > 0);
@@ -204,12 +203,17 @@ function OverviewDetails(
 		enabled: hasDeliveries,
 		refetchInterval: BACKGROUND_POLL_MS,
 	});
-	const recent = useQuery({
-		...listReviewFeedbackOptions({
+	const hasWithheld =
+		feedbackSupported &&
+		overview.status === "ready" &&
+		!overview.stale &&
+		(overview.overview.feedback?.withheld ?? 0) + (overview.overview.feedback?.rejected ?? 0) > 0;
+	const withheldLocations = useQuery({
+		...countReviewFeedbackByLocationOptions({
 			path,
-			query: { ...deliveredQuery, destination: ["ON_WORK"], size: 2 },
+			query: { ...utcDayWindow(scope), state: ["WITHHELD", "REJECTED"] },
 		}),
-		enabled: hasDeliveries,
+		enabled: hasWithheld,
 		refetchInterval: BACKGROUND_POLL_MS,
 	});
 	const syncStates =
@@ -287,13 +291,17 @@ function OverviewDetails(
 								? panelState(locations, (counts) => ({ status: "ready" as const, counts }))
 								: undefined
 						}
-						recent={hasDeliveries && recent.isSuccess ? recent.data.content : undefined}
+						withheldLocations={
+							hasWithheld
+								? panelState(withheldLocations, (counts) => ({ status: "ready" as const, counts }))
+								: undefined
+						}
 						provider={providers.length === 1 ? providers[0] : undefined}
 						feedbackSupported={feedbackSupported}
 						workspaceSlug={workspaceSlug}
 						range={range}
 						onRangeChange={(next) => {
-							void setSearch((search) => ({ ...search, range: next, bucket: undefined }), {
+							void setSearch((search) => ({ ...search, range: next }), {
 								replace: true,
 							});
 						}}
@@ -304,10 +312,6 @@ function OverviewDetails(
 						previousActivity={before ? previousActivity.data : undefined}
 						previousUsage={before ? previousUsage.data : undefined}
 						mentoring={mentoring}
-						bucket={bucket}
-						onSelect={(value) => {
-							void setSearch((search) => ({ ...search, bucket: value }), { replace: true });
-						}}
 						timing={timing}
 					/>
 				}

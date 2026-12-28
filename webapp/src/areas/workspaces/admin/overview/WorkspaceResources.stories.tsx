@@ -2,6 +2,7 @@ import { fn, expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { practiceReviewTiming } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { withStandardPage } from "@/stories/decorators";
+import { activityPeriod } from "./overview-activity-fixtures";
 import { WorkspaceResources } from "./WorkspaceResources";
 
 const model = {
@@ -78,5 +79,20 @@ export const Loading = meta.story({
 export const Unavailable = meta.story({
 	args: {
 		usage: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
+	},
+});
+
+const week = activityPeriod("busy", "7d");
+/** The two charts share the same days. A charge belongs to its call date, time belongs to the run start. */
+export const Trends = meta.story({
+	args: {
+		timeline: week.overview,
+		activity: week.activity,
+		usage: { status: "ready", usage: week.usage },
+		timing: { status: "ready", timing: week.timing, stale: false },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("slider", { name: "Date for ai spend" })).toHaveValue("6");
+		await expect(canvas.getByRole("slider", { name: "Date for run time" })).toHaveValue("6");
 	},
 });
