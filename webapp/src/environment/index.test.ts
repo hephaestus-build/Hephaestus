@@ -8,6 +8,8 @@ const record = {
 	deploymentEnvironment: "staging",
 	commit: "a".repeat(40),
 	browserFaultReports: true,
+	pageExperienceMetrics: true,
+	pageTools: true,
 	publicUsage: true,
 };
 
@@ -41,6 +43,8 @@ describe("config record", () => {
 		expect(environment.deployment.name).toBe("Staging");
 		expect(environment.buildInfo.commit).toBe("a".repeat(40));
 		expect(environment.browserFaultReports).toBe(true);
+		expect(environment.pageExperienceMetrics).toBe(true);
+		expect(environment.pageTools).toBe(true);
 		expect(environment.publicUsage).toBe(true);
 	});
 
@@ -77,6 +81,9 @@ describe("without a config record", () => {
 		expect(environment.serverUrl).toBe(`${window.location.origin}/api`);
 		expect(environment.xsrfCookieName).toBe("__Host-XSRF-TOKEN");
 		expect(environment.deployment.name).toBe("Unknown");
+		expect(environment.browserFaultReports).toBe(false);
+		expect(environment.pageExperienceMetrics).toBe(false);
+		expect(environment.pageTools).toBe(false);
 	});
 
 	it("names the development server's run Local", async () => {

@@ -17,6 +17,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.cfg.EnumFeature;
 
 /**
  * The operator's manifest after recovery read it and checked its form, before the first step.
@@ -67,6 +68,7 @@ record RecoveryManifest(
             reason = FailureReason.MANIFEST_INVALID;
             ObjectReader strict = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .with(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
             PrivacyJournalManifest manifest =
                     strict.forType(PrivacyJournalManifest.class).readValue(tree);

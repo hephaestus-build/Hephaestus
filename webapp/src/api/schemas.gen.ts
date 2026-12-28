@@ -5260,22 +5260,6 @@ export const FailedEventSchema = {
 	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
-export const FeatureFlagsSchema = {
-	type: "object",
-	description: "Feature flags evaluated for the current user",
-	properties: {
-		PAGE_EXPERIENCE_METRICS: {
-			type: "boolean",
-			description: "The browser measures and reports how page visits feel to the reader",
-		},
-		PAGE_TOOLS: {
-			type: "boolean",
-			description: "Shows the Browser assistant setting and its page tools",
-		},
-	},
-	required: ["PAGE_EXPERIENCE_METRICS", "PAGE_TOOLS"],
-} as const;
-
 export const FeedbackAccountRefSchema = {
 	type: "object",
 	description:

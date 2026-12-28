@@ -269,7 +269,6 @@ export { getReviewTrace } from "./sdk/getReviewTrace.gen.js";
 export { getSlackScopes } from "./sdk/getSlackScopes.gen.js";
 export { getSlackUserPreferences } from "./sdk/getSlackUserPreferences.gen.js";
 export { getStoppedGitLabProjects } from "./sdk/getStoppedGitLabProjects.gen.js";
-export { getUserFeatures } from "./sdk/getUserFeatures.gen.js";
 export { getUserSettings } from "./sdk/getUserSettings.gen.js";
 export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
 export { getWorkOptions } from "./sdk/getWorkOptions.gen.js";

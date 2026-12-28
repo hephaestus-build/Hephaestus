@@ -755,9 +755,6 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
-	GetUserFeaturesData,
-	GetUserFeaturesErrors,
-	GetUserFeaturesResponses,
 	GetUserSettingsData,
 	GetUserSettingsErrors,
 	GetUserSettingsResponses,
@@ -5290,26 +5287,6 @@ export const downloadDataExport = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/exports/{id}/download",
-		...options,
-	});
-
-/**
- * Get feature flags for the current user
- *
- * Returns the operational feature flags from the server configuration.
- */
-export const getUserFeatures = <ThrowOnError extends boolean = false>(
-	options?: Options<GetUserFeaturesData, ThrowOnError>,
-): RequestResult<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError> =>
-	(options?.client ?? client).get<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/features",
 		...options,
 	});
 

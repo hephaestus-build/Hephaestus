@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Request;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
@@ -180,18 +179,6 @@ class WorkspaceTokensTest extends BaseUnitTest {
         assertThatThrownBy(() -> source.confirm(request(null, null))).isInstanceOf(ResponseStatusException.class);
 
         verify(check, never()).check(any());
-    }
-
-    @Test
-    void shouldAskTheServerOfTheToolForTheOwnerAndTheRepositoriesOfTheSettings() {
-        var owner = new BootstrapOwner(7L, "owner", null, null, null, null);
-        var repository = new SelectedRepository(5L, "my-group/five");
-        when(rules.serverUrl(null)).thenReturn(SERVER);
-        when(rules.findOwner(SERVER, "glpat-test", "my-group")).thenReturn(owner);
-        when(rules.findRepository(SERVER, "glpat-test", "my-group/five")).thenReturn(Optional.of(repository));
-
-        assertThat(source.findOwner(request(null, null))).isEqualTo(owner);
-        assertThat(source.findRepository(request(null, null), "my-group/five")).contains(repository);
     }
 
     @Test

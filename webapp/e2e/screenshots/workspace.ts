@@ -14,7 +14,6 @@ import type {
 	Conversation,
 	CurrentUserView,
 	CursorPageDtoConversationEntry,
-	FeatureFlags,
 	IntegrationCatalogEntry,
 	ItemRef,
 	ModelAssignment,
@@ -423,10 +422,6 @@ const consent: ConsentStatus = {
 	completed: true,
 	noticeVersion: "2026-10-04",
 	participateInResearch: false,
-};
-const features: FeatureFlags = {
-	PAGE_EXPERIENCE_METRICS: false,
-	PAGE_TOOLS: false,
 };
 
 const workspaceDetail: Wire<Workspace> = {
@@ -863,7 +858,6 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
 		http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 		http.get("*/user/consent", () => HttpResponse.json(consent)),
-		http.get("*/user/features", () => HttpResponse.json(features)),
 		// Never restored: no banner shows.
 		http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 		http.get("*/workspaces", () => HttpResponse.json(previewWorkspaces)),
