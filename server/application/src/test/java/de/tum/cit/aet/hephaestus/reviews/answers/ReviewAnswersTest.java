@@ -930,8 +930,9 @@ class ReviewAnswersTest extends BaseUnitTest {
             var chat = new ChatCitationVerifier(json);
             if (chat.kinds().contains(kind)) installed.add(chat);
             else {
-                var scm = spy(new ScmCitationVerifier(json));
-                if (scm.kinds().contains(kind)) {
+                var adapter = new ScmCitationVerifier(json);
+                if (adapter.kinds().contains(kind)) {
+                    var scm = spy(adapter);
                     lenient()
                             .doReturn(new CitationVerdict(List.of(), Map.of()))
                             .when(scm)

@@ -51,6 +51,7 @@ import org.springframework.web.client.ResourceAccessException;
 class KeptCopiesTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private static final int WORK_SECONDS = 600;
+    private static final UUID COPY_ID = UUID.randomUUID();
     private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.RESULT_UPLOAD_GRACE);
     private static final PersonCopyIdentity WRITER =
             new PersonCopyIdentity("GITLAB", "https://gitlab.example", "42", null);
@@ -88,10 +89,8 @@ class KeptCopiesTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheJournalAnswersCopyBeforeAnyPracticeHasSaved() {
-        var copy = receipts.currentCopy(job).orElseThrow();
-        ReflectionTestUtils.setField(job, "evidenceCopyId", copy.id());
-        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), copy.id()))
-                .thenReturn(true);
+        ReflectionTestUtils.setField(job, "evidenceCopyId", COPY_ID);
+        when(journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), COPY_ID)).thenReturn(true);
 
         assertThat(kept.usable(job, List.of(open))).isPresent();
 
@@ -189,7 +188,7 @@ class KeptCopiesTest extends BaseUnitTest {
     private void copy(Instant expiresAt, Set<Long> practices) {
         when(receipts.currentCopy(job))
                 .thenReturn(Optional.of(new KeptCopy(
-                        UUID.randomUUID(),
+                        COPY_ID,
                         new CopyContents("c".repeat(64), Set.of(), expiresAt, List.of(), Map.of(), Map.of()),
                         List.of(WRITER),
                         practices)));
