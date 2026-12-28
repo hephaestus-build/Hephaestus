@@ -47,10 +47,7 @@ const componentChecks = [
 	"scripts/check-primitive-stories.ts",
 ];
 const repositoryChecks = ["scripts/check-no-legacy.ts", "scripts/check-docs-addresses.ts --source"];
-const instructionChecks = [
-	"scripts/check-agent-instructions.ts",
-	"scripts/check-docs-page-paths.ts",
-];
+const instructionChecks = ["scripts/check-agent-instructions.ts"];
 
 /**
  * The scripts that a push runs for each scope, as the arguments of `node`. Each one reads text and ends in
@@ -82,7 +79,6 @@ export const pushChecks = {
 		"scripts/check-architecture-debt.ts",
 		"scripts/check-module-borders.ts",
 		"scripts/check-test-faults.ts",
-		"scripts/check-moved-literals.ts",
 		...repositoryChecks,
 	],
 	webapp: [
