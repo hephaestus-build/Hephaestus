@@ -114,7 +114,15 @@ export const OperationalStatus = meta.story({
 	args: {
 		workspaces: [orbitDetails.workspace],
 		operationalStatus: serverHealth.workspaces,
-		usage: [orbitDetails.usage],
+		sharedBudgets: [
+			{
+				workspaceSlug: orbitDetails.workspace.workspaceSlug,
+				spendUsd: orbitDetails.usage.instanceTotalCostUsd,
+				capUsd: orbitDetails.usage.instanceMonthlyBudgetUsd,
+				unchosen: false,
+				unknownCost: false,
+			},
+		],
 	},
 	play: async ({ canvas }) => {
 		const row = canvas.getByRole("row", { name: /Orbit Labs/u });

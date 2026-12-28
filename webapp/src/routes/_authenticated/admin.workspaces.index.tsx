@@ -11,7 +11,11 @@ import {
 	adminListWorkspacesOptions,
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
+import {
+	currentMonthUtc,
+	purseCap,
+	unchosenState,
+} from "@/areas/ai-models/admin/usage/usage-utils";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -49,6 +53,16 @@ function AdminWorkspacesPage() {
 	const usageQuery = useQuery(usageOptions);
 	useQueryReadRefusal(usageOptions.queryKey, usageQuery.isError, usageQuery.error);
 	const usage = retainedRead(usageQuery);
+	const sharedBudgets = usage.data?.workspaces.map((row) => {
+		const { spendUsd, capUsd, choice, verdict } = purseCap(row, "SHARED");
+		return {
+			workspaceSlug: row.workspaceSlug,
+			spendUsd,
+			capUsd,
+			unchosen: unchosenState(choice) !== null,
+			unknownCost: verdict === "UNVERIFIABLE",
+		};
+	});
 	const installations = useQuery(listGitHubInstallationsOptions());
 	const awaiting = installations.isError
 		? undefined
@@ -135,7 +149,7 @@ function AdminWorkspacesPage() {
 			<AdminWorkspacesTable
 				workspaces={workspaces}
 				operationalStatus={healthRead.state.status === "error" ? null : healthRead.data?.workspaces}
-				usage={usage.state.status === "error" ? null : usage.data?.workspaces}
+				sharedBudgets={usage.state.status === "error" ? null : sharedBudgets}
 				state={state}
 				hasSearch={term.length > 0 || health !== undefined}
 			/>

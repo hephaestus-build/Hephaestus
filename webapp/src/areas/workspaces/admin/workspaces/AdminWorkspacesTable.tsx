@@ -11,12 +11,7 @@ import {
 import type { ReactNode } from "react";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import type {
-	AdminWorkspaceLlmUsage,
-	AdminWorkspaceView,
-	WorkspaceOperationalStatus,
-} from "@/api/types.gen";
-import { purseCap, unchosenState } from "@/areas/ai-models/admin/usage/usage-utils";
+import type { AdminWorkspaceView, WorkspaceOperationalStatus } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
@@ -49,7 +44,15 @@ export interface AdminWorkspacesTableProps {
 	state: RetainedReadState;
 	hasSearch: boolean;
 	operationalStatus?: WorkspaceOperationalStatus[] | null;
-	usage?: AdminWorkspaceLlmUsage[] | null;
+	sharedBudgets?: WorkspaceSharedBudget[] | null;
+}
+
+interface WorkspaceSharedBudget {
+	workspaceSlug: string;
+	spendUsd: number;
+	capUsd?: number;
+	unchosen: boolean;
+	unknownCost: boolean;
 }
 
 type WorkspaceStatus = AdminWorkspaceView["status"];
@@ -154,7 +157,7 @@ export function AdminWorkspacesTable({
 	state,
 	hasSearch,
 	operationalStatus,
-	usage,
+	sharedBudgets,
 }: AdminWorkspacesTableProps) {
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load workspaces" {...state} />;
@@ -187,7 +190,7 @@ export function AdminWorkspacesTable({
 
 	const ownerless = workspaces.filter(canAppointWorkspaceOwner).length;
 	const statusById = new Map(operationalStatus?.map((row) => [row.workspaceId, row]));
-	const usageBySlug = new Map(usage?.map((row) => [row.workspaceSlug, row]));
+	const budgetBySlug = new Map(sharedBudgets?.map((row) => [row.workspaceSlug, row]));
 
 	return (
 		<>
@@ -253,7 +256,7 @@ export function AdminWorkspacesTable({
 							</TableCell>
 							<WorkspaceOperationalCells
 								status={operationalStatus === null ? null : statusById.get(ws.id)}
-								usage={usage === null ? null : usageBySlug.get(ws.workspaceSlug)}
+								shared={sharedBudgets === null ? null : budgetBySlug.get(ws.workspaceSlug)}
 							/>
 							<TableCell className="text-right">
 								{ws.status === "PURGED" ? (
@@ -287,17 +290,16 @@ export function AdminWorkspacesTable({
 
 function WorkspaceOperationalCells({
 	status,
-	usage,
+	shared,
 }: {
 	status?: WorkspaceOperationalStatus | null;
-	usage?: AdminWorkspaceLlmUsage | null;
+	shared?: WorkspaceSharedBudget | null;
 }) {
 	const emptyStatus = status === null ? "Could not check" : "—";
 	const sync = status?.lastSuccessfulSyncAt;
-	let budget: ReactNode = usage === null ? "Could not check" : "—";
-	if (usage != null) {
-		const shared = purseCap(usage, "SHARED");
-		let limit = unchosenState(shared.choice) === null ? "No limit" : "No budget chosen";
+	let budget: ReactNode = shared === null ? "Could not check" : "—";
+	if (shared != null) {
+		let limit = shared.unchosen ? "No budget chosen" : "No limit";
 		if (shared.capUsd != null) {
 			limit = `of ${formatCapUsd(shared.capUsd)}`;
 		}
@@ -305,9 +307,7 @@ function WorkspaceOperationalCells({
 			<>
 				<span className="tabular-nums">{formatCostUsd(shared.spendUsd)} confirmed</span>
 				<p className="text-muted-foreground">{limit}</p>
-				{shared.verdict === "UNVERIFIABLE" && (
-					<p className="text-muted-foreground">Some cost is unknown</p>
-				)}
+				{shared.unknownCost && <p className="text-muted-foreground">Some cost is unknown</p>}
 			</>
 		);
 	}
