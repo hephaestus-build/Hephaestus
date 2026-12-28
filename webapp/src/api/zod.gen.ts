@@ -1480,6 +1480,7 @@ export const zFeedbackTriage = z.object({
 export const zFeedbackUsefulness = z.string();
 
 export const zFeedbackResponse = z.object({
+	adminsMayRead: z.boolean().optional(),
 	comment: z.string().optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	resolution: zFeedbackResolution.optional(),

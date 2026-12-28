@@ -5916,6 +5916,11 @@ export const FeedbackResolutionSchema = {
 export const FeedbackResponseSchema = {
 	type: "object",
 	properties: {
+		adminsMayRead: {
+			type: "boolean",
+			description:
+				"Whether the workspace admins can read this response. A change keeps it. Absent when there is no response.",
+		},
 		comment: {
 			type: "string",
 		},
@@ -5939,7 +5944,7 @@ export const FeedbackResponseRequestSchema = {
 		adminsMayRead: {
 			type: "boolean",
 			description:
-				"Whether the page told the person that the workspace admins can read this response. Without it, admins do not see the response.",
+				"Whether the page told the person that the workspace admins can read this response. It counts when a response begins. A change keeps who can read the response.",
 		},
 		comment: {
 			type: "string",

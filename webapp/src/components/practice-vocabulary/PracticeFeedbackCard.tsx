@@ -533,6 +533,7 @@ function WordedCard({
 	usefulness,
 	resolution,
 	openForm,
+	adminsCanRead,
 	pending = false,
 	pendingControl,
 	onRate,
@@ -878,6 +879,7 @@ function WordedCard({
 				{...{
 					usefulness,
 					openForm,
+					adminsCanRead,
 					pending,
 					pendingControl,
 					copySummary,

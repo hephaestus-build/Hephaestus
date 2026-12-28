@@ -77,7 +77,7 @@ const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
 	"practices:read": {
 		label: "Read practices",
 		description:
-			"See this workspace’s practices, review settings and members, with their names and provider logins. See its reviews: the work, who asked for each review, its cost, its counts of outcomes, and the output of its steps, which can quote code and results.",
+			"See this workspace’s practices, review settings and members, with their names and provider logins. See its reviews: the work, who asked for each one, the cost and the counts of outcomes. Read the output of review steps, which can quote code and results.",
 	},
 	"practices:write": {
 		label: "Change practices",

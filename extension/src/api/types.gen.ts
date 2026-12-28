@@ -2940,6 +2940,10 @@ export type FeedbackRequest = {
 export type FeedbackResolution = string;
 
 export type FeedbackResponse = {
+	/**
+	 * Whether the workspace admins can read this response. A change keeps it. Absent when there is no response.
+	 */
+	adminsMayRead?: boolean;
 	comment?: string;
 	createdAt?: string;
 	resolution?: FeedbackResolution;
@@ -2951,7 +2955,7 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Whether the page told the person that the workspace admins can read this response. Without it, admins do not see the response.
+	 * Whether the page told the person that the workspace admins can read this response. It counts when a response begins. A change keeps who can read the response.
 	 */
 	adminsMayRead?: boolean;
 	/**
