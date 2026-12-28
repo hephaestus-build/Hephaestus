@@ -19,11 +19,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 
 beforeAll(
 	async () =>
-		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
-			"/w/acme/admin/practices/reviews/feedback",
-			"/w/acme/admin/practices/reviews/overview",
-		),
+		loadRouteCode("/w/acme/admin/practices/reviews", "/w/acme/admin/practices/reviews/feedback"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 

@@ -6030,7 +6030,7 @@ export const FeedbackModeRollupSchema = {
 
 export const FeedbackModeSourceSchema = {
 	type: "string",
-	enum: ["PRACTICE", "WORKSPACE", "INSTANCE"],
+	enum: ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"],
 } as const;
 
 export const FeedbackOfResultsCopyStateSchema = {
@@ -9777,57 +9777,19 @@ export const McpTokenResponseSchema = {
 	required: ["expires_in", "scope"],
 } as const;
 
-export const MemberPracticeSchema = {
+export const MeasuredSpendSchema = {
 	type: "object",
+	description: "What a purse's measured calls cost this month, and its cap.",
 	properties: {
-		description: {
-			type: ["string", "null"],
+		budgetUsd: {
+			type: "number",
+			format: "decimal",
 		},
-		group: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/GroupRef",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-		id: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-		kind: {
-			type: "string",
-		},
-		name: {
-			type: "string",
-		},
-		reviewedBy: {
-			$ref: "#/components/schemas/ReviewedByKind",
-		},
-		sendsFeedback: {
-			type: "boolean",
-		},
-		slug: {
-			type: "string",
-		},
-		version: {
-			type: "integer",
-			format: "int32",
+		spentUsd: {
+			type: "number",
+			format: "decimal",
 		},
 	},
-	required: [
-		"description",
-		"group",
-		"id",
-		"kind",
-		"name",
-		"reviewedBy",
-		"sendsFeedback",
-		"slug",
-		"version",
-	],
 } as const;
 
 export const MemberReviewReadinessSchema = {
@@ -11344,6 +11306,142 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
+export const OverviewFeedbackPauseSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		by: {
+			type: "string",
+		},
+	},
+	required: ["at"],
+} as const;
+
+export const OverviewFeedbackStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		pause: {
+			$ref: "#/components/schemas/OverviewFeedbackPause",
+		},
+		paused: {
+			type: "boolean",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewIntegrationStateSchema = {
+	type: "object",
+	properties: {
+		connected: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IntegrationKind",
+			},
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceNotice",
+			},
+		},
+	},
+	required: ["connected", "faults"],
+} as const;
+
+export const OverviewModelStateSchema = {
+	type: "object",
+	properties: {
+		budget: {
+			$ref: "#/components/schemas/MeasuredSpend",
+		},
+		budgetReached: {
+			type: "boolean",
+		},
+		chatReady: {
+			type: "boolean",
+		},
+		chatUnavailable: {
+			type: "boolean",
+		},
+		reviewModel: {
+			type: "string",
+		},
+		reviewNeedsBudget: {
+			type: "boolean",
+		},
+		reviewReady: {
+			type: "boolean",
+		},
+		reviewUnavailable: {
+			type: "boolean",
+		},
+		unpricedUsage: {
+			type: "boolean",
+		},
+	},
+} as const;
+
+export const OverviewPracticeUpdatesSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		total: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+} as const;
+
+export const OverviewReviewActivitySchema = {
+	type: "object",
+	properties: {
+		latest: {
+			type: "string",
+			format: "date-time",
+		},
+		total: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+} as const;
+
+export const OverviewReviewStateSchema = {
+	type: "object",
+	properties: {
+		automatic: {
+			type: "boolean",
+		},
+		faults: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewHealthCode",
+			},
+		},
+		onRequest: {
+			type: "boolean",
+		},
+		sourceReady: {
+			type: "boolean",
+		},
+	},
+	required: ["faults"],
+} as const;
+
 export const OverviewWindowSchema = {
 	type: "object",
 	properties: {
@@ -11553,19 +11651,6 @@ export const PackageRefSchema = {
 		},
 	},
 	required: ["key", "practiceKey", "version"],
-} as const;
-
-export const PageSchema = {
-	type: "object",
-	properties: {
-		guidance: {
-			$ref: "#/components/schemas/PracticeGuidance",
-		},
-		practice: {
-			$ref: "#/components/schemas/MemberPractice",
-		},
-	},
-	required: ["guidance", "practice"],
 } as const;
 
 export const PasskeyCredentialSchema = {
@@ -12118,9 +12203,6 @@ export const PracticeSchema = {
 			type: "integer",
 			format: "int32",
 		},
-		sendingDecided: {
-			type: "boolean",
-		},
 		slug: {
 			type: "string",
 		},
@@ -12146,7 +12228,6 @@ export const PracticeSchema = {
 		"kind",
 		"portable",
 		"position",
-		"sendingDecided",
 		"slug",
 		"state",
 		"updatedAt",
@@ -12625,6 +12706,9 @@ export const PracticeGroupSchema = {
 			type: "string",
 			description: "Strong entity tag to send in If-Match for deletion",
 		},
+		feedbackMode: {
+			$ref: "#/components/schemas/FeedbackModeAssignment",
+		},
 		icon: {
 			type: ["string", "null"],
 		},
@@ -12656,6 +12740,7 @@ export const PracticeGroupSchema = {
 		"createdAt",
 		"description",
 		"etag",
+		"feedbackMode",
 		"icon",
 		"id",
 		"name",
@@ -13913,45 +13998,6 @@ export const PracticeTargetSchema = {
 export const PracticeTestStateSchema = {
 	type: "string",
 	enum: ["NOT_NEEDED", "NOT_TESTED", "TESTED"],
-} as const;
-
-export const PracticeTestSummarySchema = {
-	type: "object",
-	properties: {
-		costUsd: {
-			type: "string",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		ownTrialId: {
-			type: "string",
-			format: "uuid",
-		},
-		status: {
-			$ref: "#/components/schemas/ReviewStatus",
-		},
-		version: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-} as const;
-
-export const PracticeTestsSchema = {
-	type: "object",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PracticeTestSummary",
-			},
-		},
-		hasNext: {
-			type: "boolean",
-		},
-	},
 } as const;
 
 export const PracticeTraceEntrySchema = {
@@ -26973,6 +27019,51 @@ export const WorkspaceOnboardingSettingsSchema = {
 	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
+export const WorkspaceOverviewSchema = {
+	type: "object",
+	properties: {
+		checkedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		commentDeliveryFailed: {
+			type: "boolean",
+		},
+		feedback: {
+			$ref: "#/components/schemas/OverviewFeedbackState",
+		},
+		feedbackSent: {
+			type: "integer",
+			format: "int64",
+		},
+		firstReviewAvailable: {
+			type: "boolean",
+		},
+		integrations: {
+			$ref: "#/components/schemas/OverviewIntegrationState",
+		},
+		models: {
+			$ref: "#/components/schemas/OverviewModelState",
+		},
+		practiceUpdates: {
+			$ref: "#/components/schemas/OverviewPracticeUpdates",
+		},
+		practicesChosen: {
+			type: "boolean",
+		},
+		reviewActivity: {
+			$ref: "#/components/schemas/OverviewReviewActivity",
+		},
+		reviews: {
+			$ref: "#/components/schemas/OverviewReviewState",
+		},
+		silentMode: {
+			type: "boolean",
+		},
+	},
+	required: ["checkedAt"],
+} as const;
+
 export const WorkspacePasskeyPolicySchema = {
 	type: "object",
 	properties: {
@@ -27118,17 +27209,6 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
-} as const;
-
-export const WorkspaceSetupSchema = {
-	type: "object",
-	properties: {
-		open: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
-	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

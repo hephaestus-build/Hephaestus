@@ -3049,6 +3049,14 @@ export const zMcpTokenResponse = z.object({
 	token_type: z.string().optional(),
 });
 
+/**
+ * What a purse's measured calls cost this month, and its cap.
+ */
+export const zMeasuredSpend = z.object({
+	budgetUsd: z.number().optional(),
+	spentUsd: z.number().optional(),
+});
+
 export const zMembershipRoleSource = z.enum(["PROVIDER", "PERSON"]);
 
 export const zMembershipWorkspaceRole = z.enum(["OWNER", "ADMIN", "MEMBER"]);
@@ -3344,6 +3352,45 @@ export const zOutlineCollection = z.object({
 	state: zOutlineCollectionMirrorState,
 	syncStatus: zOutlineCollectionSyncStatus,
 	urlId: z.string().nullable(),
+});
+
+export const zOverviewFeedbackPause = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	by: z.string().optional(),
+});
+
+export const zOverviewFeedbackState = z.object({
+	automatic: z.boolean().optional(),
+	onRequest: z.boolean().optional(),
+	pause: zOverviewFeedbackPause.optional(),
+	paused: z.boolean().optional(),
+	workCopyEnabled: z.boolean().optional(),
+});
+
+export const zOverviewModelState = z.object({
+	budget: zMeasuredSpend.optional(),
+	budgetReached: z.boolean().optional(),
+	chatReady: z.boolean().optional(),
+	chatUnavailable: z.boolean().optional(),
+	reviewModel: z.string().optional(),
+	reviewNeedsBudget: z.boolean().optional(),
+	reviewReady: z.boolean().optional(),
+	reviewUnavailable: z.boolean().optional(),
+	unpricedUsage: z.boolean().optional(),
+});
+
+export const zOverviewPracticeUpdates = z.object({
+	name: z.string().optional(),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
+export const zOverviewReviewActivity = z.object({
+	latest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	total: z.int().optional(),
 });
 
 export const zOverviewWindow = z.object({
@@ -5571,6 +5618,13 @@ export const zReviewHealthCode = z.enum([
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
 ]);
+
+export const zOverviewReviewState = z.object({
+	automatic: z.boolean().optional(),
+	faults: z.array(zReviewHealthCode),
+	onRequest: z.boolean().optional(),
+	sourceReady: z.boolean().optional(),
+});
 
 export const zReviewHealthSeverity = z.enum(["CRITICAL", "WARNING"]);
 
@@ -9668,6 +9722,11 @@ export const zWorkspaceNotice = z.object({
 	tool: zIntegrationKind,
 });
 
+export const zOverviewIntegrationState = z.object({
+	connected: z.array(zIntegrationKind),
+	faults: z.array(zWorkspaceNotice),
+});
+
 export const zWorkspaceOnboardingLink = z.object({
 	available: z.boolean(),
 	connectionId: z.int(),
@@ -9699,6 +9758,21 @@ export const zWorkspaceOnboardingSettings = z.object({
 	enabled: z.boolean(),
 	requiredConnectionIds: z.array(z.int()).min(0).max(20),
 	revision: z.int(),
+});
+
+export const zWorkspaceOverview = z.object({
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	commentDeliveryFailed: z.boolean().optional(),
+	feedback: zOverviewFeedbackState.optional(),
+	feedbackSent: z.int().optional(),
+	firstReviewAvailable: z.boolean().optional(),
+	integrations: zOverviewIntegrationState.optional(),
+	models: zOverviewModelState.optional(),
+	practiceUpdates: zOverviewPracticeUpdates.optional(),
+	practicesChosen: z.boolean().optional(),
+	reviewActivity: zOverviewReviewActivity.optional(),
+	reviews: zOverviewReviewState.optional(),
+	silentMode: z.boolean().optional(),
 });
 
 export const zWorkspacePasskeyPolicy = z.object({
@@ -9777,10 +9851,6 @@ export const zReviewSettings = z.object({
 export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
-});
-
-export const zWorkspaceSetup = z.object({
-	open: z.boolean().optional(),
 });
 
 /**

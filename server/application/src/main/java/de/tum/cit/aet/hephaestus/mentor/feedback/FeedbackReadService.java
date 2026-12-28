@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +56,32 @@ public class FeedbackReadService {
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
         return listRead.count(workspaceId, filter, teamContent.read(workspaceId));
+    }
+
+    public long countSent(long workspaceId, Instant since, Instant until) {
+        var content = teamContent.read(workspaceId);
+        return queries.countSent(workspaceId, since, until, content.teamsParameter(), content.endedReviewsParameter());
+    }
+
+    public boolean hasUnresolvedCommentDelivery(long workspaceId) {
+        return count(
+                        workspaceId,
+                        new FeedbackQueryFilter(
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                List.of(FeedbackDestination.ON_WORK),
+                                List.of(FeedbackState.FAILED, FeedbackState.UNCONFIRMED),
+                                null,
+                                null,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null))
+                > 0;
     }
 
     public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {
