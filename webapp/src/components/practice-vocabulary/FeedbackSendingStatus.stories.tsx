@@ -23,3 +23,11 @@ export const Off = meta.story({
 });
 
 export const Paused = meta.story({ args: { deliveryStatus: "PAUSED" } });
+
+export const PracticeDoesNotSendYet = meta.story({
+	args: { practice: { effective: "OFF", workCopyInEffect: false }, sendingDecided: false },
+});
+
+export const PracticePostsNoCopy = meta.story({
+	args: { practice: { effective: "AUTOMATIC", workCopyInEffect: false } },
+});
