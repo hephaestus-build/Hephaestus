@@ -12887,7 +12887,7 @@ export const getTeamVersion = <ThrowOnError extends boolean = false>(
 /**
  * List teams
  *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Where the code host has secret teams, it omits them and their subteams too.
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a team that its provider keeps secret only when they are in it.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,
