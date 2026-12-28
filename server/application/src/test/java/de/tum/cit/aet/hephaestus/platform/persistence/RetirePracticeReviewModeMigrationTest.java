@@ -22,14 +22,14 @@ import tools.jackson.databind.json.JsonMapper;
 class RetirePracticeReviewModeMigrationTest {
     private static final String CHANGELOG = "-refactor-practice-questions-leave.xml";
     private static final String VERSIONS = """
-            SELECT jsonb_build_array(id, number, definition, review_digest, meaning_key, comparability_class, tried)::text
+            SELECT jsonb_build_array(id, number, definition, review_digest, meaning_key, comparability_class, tried, dismissed_at)::text
             FROM practice_version WHERE workspace_id = 978001 ORDER BY practice_id, number
             """;
     private static final String CATALOG_BASE = "SELECT base::text FROM catalog_entry WHERE slug='catalog-with-history'";
     private static final String PRACTICE_BASE = "SELECT catalog_base::text FROM practice WHERE id=978004";
 
     @Test
-    void shouldRefuseCurrentDefinitionsWithQuestionsAndKeepSavedVersionsAndDigests() throws Exception {
+    void shouldRefuseDefinitionsWithQuestionsWhenTheyAreCurrentOrInAWaitingProposal() throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
                 "retire_review_mode_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
@@ -48,7 +48,7 @@ class RetirePracticeReviewModeMigrationTest {
                 variant.proposed, CASE WHEN variant.number = 2 THEN 978003 END
             FROM practice_version v CROSS JOIN (VALUES
                 (2, 978004, true, false), (3, 978004, true, true),
-                (4, 978004, false, true), (5, 978004, true, false), (6, 978021, false, false)
+                (4, 978004, false, true), (5, 978004, true, true), (6, 978021, false, false)
             ) variant(number, practice_id, uses_questions, proposed)
             WHERE v.id = 978005;
 
@@ -70,17 +70,23 @@ class RetirePracticeReviewModeMigrationTest {
         String migration = PracticeMigrationFixture.statement(CHANGELOG, 1);
         assertThatThrownBy(() -> execute(database, migration))
                 .hasMessageContaining("catalog practice catalog-with-history has questions")
-                .hasMessageContaining("remove the questions or use a workflow");
+                .hasMessageContaining("remove the questions. If you need them in order, use a workflow.");
         execute(database, """
             UPDATE catalog_entry SET definition = definition #- '{definition,questions}'
             WHERE slug = 'catalog-with-history';
             """);
         assertThatThrownBy(() -> execute(database, migration))
                 .hasMessageContaining("practice native-practice in workspace native-results has questions")
-                .hasMessageContaining("remove the questions or use a workflow");
+                .hasMessageContaining("remove the questions. If you need them in order, use a workflow.");
         assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
 
         execute(database, "UPDATE practice SET current_version_id=978005 WHERE id=978004;");
+        assertThatThrownBy(() -> execute(database, migration))
+                .hasMessageContaining(
+                        "A proposal for practice native-practice in workspace native-results has questions")
+                .hasMessageContaining("dismiss the proposal or save it without questions");
+        execute(database, "UPDATE practice_version SET dismissed_at=now() WHERE workspace_id=978001 AND id=978008;");
+        var versionsAfterDismissal = PracticeMigrationFixture.column(database, VERSIONS);
         assertThatThrownBy(() -> readBase(database, CATALOG_BASE)).hasMessageContaining("Unknown field: questions");
         assertThatThrownBy(() -> readBase(database, PRACTICE_BASE)).hasMessageContaining("Unknown field: questions");
 
@@ -93,7 +99,7 @@ class RetirePracticeReviewModeMigrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
-        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
+        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(versionsAfterDismissal);
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT p.slug || ':' || p.state || ':' || v.review_digest
                 FROM practice p JOIN practice_version v ON v.id = p.current_version_id
@@ -109,7 +115,7 @@ class RetirePracticeReviewModeMigrationTest {
                 .hasMessageContaining("current practice definition is incomplete");
 
         execute(database, migration);
-        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
+        assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(versionsAfterDismissal);
 
         String historicalDefinition = """
                 SELECT jsonb_build_array(definition, meaning_key)::text
@@ -133,14 +139,11 @@ class RetirePracticeReviewModeMigrationTest {
                 .isEqualTo(savedDefinition);
         assertThat(PracticeMigrationFixture.column(database, historicalDigest)).isEqualTo(savedDigest);
 
-        // A write of the definition recalculates its digest even when the definition has the same value.
+        // The stored digest also stays the same when PostgreSQL recalculates it from the definition.
         execute(database, "UPDATE practice_version SET definition=definition WHERE workspace_id=978001 AND id=978007;");
         assertThat(PracticeMigrationFixture.column(database, historicalDefinition))
                 .isEqualTo(savedDefinition);
-        assertThat(PracticeMigrationFixture.column(database, historicalDigest))
-                .singleElement()
-                .asString()
-                .matches("v7:[0-9a-f]{64}");
+        assertThat(PracticeMigrationFixture.column(database, historicalDigest)).isEqualTo(savedDigest);
     }
 
     private static CatalogPracticeDocument readBase(TestDatabase database, String sql) {

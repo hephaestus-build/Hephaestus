@@ -1,30 +1,41 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798449884000-1" author="hephaestus">
-        <comment>Current practice definitions must be readable. If a practice in a workspace or in the instance catalog has questions, stop the upgrade and name the practice. Earlier versions and proposals stay as saved. Definitions without questions keep their version 7 digests. Remove the field from the stored catalog bases because the new server reads these bases as practice definitions.</comment>
+        <comment>Current definitions and waiting proposals must be readable. Stop the upgrade if one of them or an entry in the instance catalog has questions. Earlier versions and dismissed proposals keep the definitions and digests that they had. Remove the field from the stored catalog bases because the new server reads these bases as practice definitions.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 
 DO $$
 DECLARE
     affected_practice text;
+    waiting_proposal boolean;
 BEGIN
-    SELECT name INTO affected_practice
+    SELECT name, proposal INTO affected_practice, waiting_proposal
     FROM (
-        SELECT 'catalog practice ' || slug AS name
+        SELECT 'catalog practice ' || slug AS name, false AS proposal
         FROM public.catalog_entry
         WHERE entry_type = 'PRACTICE' AND (definition->'definition') ? 'questions'
         UNION ALL
-        SELECT 'practice ' || p.slug || ' in workspace ' || w.slug AS name
+        SELECT 'practice ' || p.slug || ' in workspace ' || w.slug, v.id <> live.id
         FROM public.practice p
         JOIN public.workspace w ON w.id = p.workspace_id
-        JOIN public.practice_version v
-          ON (v.workspace_id, v.practice_id, v.id) = (p.workspace_id, p.id, p.current_version_id)
+        JOIN public.practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
+        JOIN public.practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
         WHERE v.definition ? 'questions'
+          AND (v.id = live.id OR (
+              p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
+              AND (v.definition <> live.definition OR (v.workflow_version_id, v.workflow_practice_key)
+                  IS DISTINCT FROM (live.workflow_version_id, live.workflow_practice_key))
+              AND NOT EXISTS (SELECT 1 FROM public.practice_version_use u
+                  WHERE u.workspace_id = p.workspace_id AND u.practice_version_id = v.id)
+          ))
     ) affected
-    ORDER BY name LIMIT 1;
+    ORDER BY name, proposal LIMIT 1;
     IF FOUND THEN
-        RAISE EXCEPTION '% has questions. Before you upgrade, remove the questions or use a workflow.', affected_practice;
+        IF waiting_proposal THEN
+            RAISE EXCEPTION 'A proposal for % has questions. Before you upgrade, dismiss the proposal or save it without questions. If you need them in order, use a workflow.', affected_practice;
+        END IF;
+        RAISE EXCEPTION '% has questions. Before you upgrade, remove the questions. If you need them in order, use a workflow.', affected_practice;
     END IF;
 END $$;
 
@@ -174,24 +185,11 @@ EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation OR numeric
 END
 $_$;
 
-CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
-    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
-    AS $$
- SELECT ('v7:' || encode(sha256(convert_to(jsonb_build_object(
-  'name',d->'name','whyItMatters',d#>'{guidance,whyItMatters}',
-  'knownFields',jsonb_build_object('name',d ? 'name','whyItMatters',coalesce((d->'guidance') ? 'whyItMatters',false),
-    'appliesWhen',d ? 'appliesWhen','about',d ? 'about',
-    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script','scan',d ? 'scan'),
-  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
-  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script','scan',d->'scan'
- )::text,'UTF8')),'hex'))::varchar(96)
-$$;
-
 UPDATE public.catalog_entry SET base = base #- '{definition,questions}'
 WHERE entry_type = 'PRACTICE' AND (base->'definition') ? 'questions';
 UPDATE public.practice SET catalog_base = catalog_base #- '{definition,questions}'
 WHERE (catalog_base->'definition') ? 'questions';
         ]]></sql>
-        <rollback><stop>Restore the verified pre-upgrade database backup to recover the previous database functions and catalog bases.</stop></rollback>
+        <rollback><stop>Restore the verified pre-upgrade database backup to recover the previous definition check and catalog bases.</stop></rollback>
     </changeSet>
 </databaseChangeLog>
