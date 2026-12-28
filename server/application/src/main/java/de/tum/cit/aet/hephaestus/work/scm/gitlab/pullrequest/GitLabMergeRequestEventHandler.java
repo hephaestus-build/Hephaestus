@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
@@ -44,9 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabMergeRequestEventHandler implements ProviderEventHandler<GitLabMergeRequestEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITLAB, GitLabEventType.MERGE_REQUEST.getValue());
+public class GitLabMergeRequestEventHandler extends WorkEventHandling<GitLabMergeRequestEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMergeRequestEventHandler.class);
 
@@ -90,12 +86,17 @@ public class GitLabMergeRequestEventHandler implements ProviderEventHandler<GitL
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "gitlab";
     }
 
     @Override
-    public Class<GitLabMergeRequestEventDTO> payloadType() {
+    public String eventName() {
+        return "merge_request";
+    }
+
+    @Override
+    protected Class<GitLabMergeRequestEventDTO> payloadType() {
         return GitLabMergeRequestEventDTO.class;
     }
 
@@ -123,11 +124,11 @@ public class GitLabMergeRequestEventHandler implements ProviderEventHandler<GitL
      * itself names no thread.
      */
     @Override
-    public void handle(GitLabMergeRequestEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitLabMergeRequestEventDTO event, EventSteps attempt) {
         var attributes = event.objectAttributes();
         var project = event.project();
         Stored stored = transactionTemplate.execute(status -> {
-            ProcessingContext context = handle(event, attempt.stored().receivedAt(), attempt);
+            ProcessingContext context = handle(event, delivery.receivedAt(), attempt);
             if (context == null
                     || context.repository() == null
                     || attributes == null
@@ -207,7 +208,7 @@ public class GitLabMergeRequestEventHandler implements ProviderEventHandler<GitL
 
     /** Stores the event Hephaestus received at {@code arrivedAt}. */
     @Nullable
-    ProcessingContext handle(GitLabMergeRequestEventDTO event, Instant arrivedAt, EventAttempt attempt) {
+    ProcessingContext handle(GitLabMergeRequestEventDTO event, Instant arrivedAt, EventSteps attempt) {
         if (event.objectAttributes() == null) {
             log.warn("Received merge request event with missing object_attributes");
             return null;
