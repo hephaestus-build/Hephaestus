@@ -78,18 +78,18 @@ Option 3.
      - The server, not the model, owns the audience and the approval policy.
      - A handoff that expires before the task starts records silence for this outcome.
    - **Advice on the Practice profile.** See § Advice on the Practice profile.
-   - **Contact or silence.** The contact policy decides after authorization, and the default is silence. There are no more per-review conversation notes. *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation).*
+   - **Contact or silence.** The contact policy decides after authorization, and the default is silence. There are no more per-review conversation notes. _Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation)._
 4. **`WORK_PLACE` reviews get only the fix on the work.** They have no advice, no contact and no account-owned rows. So `REVIEW_COMPOSE` can be removed. The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) states what unlinked authors can lose.
    The mentor decides that fix ([amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 5. **What is retired, kept and reused.**
 
-   | Item | Decision |
-   | --- | --- |
-   | `REVIEW_COMPOSE` as a producer | Retired after the drain |
-   | The private practice-page and conversation sessions | Retired |
-   | Old practice-page cards | Read-only history. No new card is written |
-   | The scoped handoff and the work-place composer | Kept. The composer is the mentor's task on the work |
-   | The feedback gate, approval, send queue, text policy, formatter, edit, retract and thread resolver | Kept |
+   | Item                                                                                               | Decision                                            |
+   | -------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+   | `REVIEW_COMPOSE` as a producer                                                                     | Retired after the drain                             |
+   | The private practice-page and conversation sessions                                                | Retired                                             |
+   | Old practice-page cards                                                                            | Read-only history. No new card is written           |
+   | The scoped handoff and the work-place composer                                                     | Kept. The composer is the mentor's task on the work |
+   | The feedback gate, approval, send queue, text policy, formatter, edit, retract and thread resolver | Kept                                                |
 
    The [amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) adds the weekly digest to the retired items.
 
@@ -204,7 +204,7 @@ Not enforced. The mentor's units RV1 to RV3 add these checks beside the code, an
 Decision 1 gives `MENTOR` to a consenting author. For 1.0 there is no separate mentor consent record. At seal, the author consents when all of these hold:
 
 - the author resolves to a linked, active account
-- practice feedback delivery is on for them *Replaced by the [update of 2026-12-10](#update--2026-12-10-comments-on-the-work-do-not-decide-the-mentor).*
+- practice feedback delivery is on for them _Replaced by the [update of 2026-12-10](#update--2026-12-10-comments-on-the-work-do-not-decide-the-mentor)._
 - their AI choice is not `NO_AI`
 - the person-data write fence admits them, with no processing restriction and no erasure
 
@@ -216,7 +216,7 @@ If people need an explicit mentor opt-in, a later update adds it through a conse
 
 ## Update — 2026-11-27: the AI choice must be explicit
 
-*Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review).*
+_Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review)._
 
 The update above admits an author whose AI choice is empty.
 Practice feedback delivery is on by default, so a person who never chose anything counts as consenting.
@@ -224,7 +224,7 @@ That is not a choice the person made.
 
 For `MENTOR`, the AI choice must now be explicit: it is set, and it is not `NO_AI`.
 An author with no AI choice gets `WORK_PLACE`, the same as an author who chose `NO_AI`.
-The other three conditions stay. *Replaced by the [update of 2026-12-10](#update--2026-12-10-comments-on-the-work-do-not-decide-the-mentor).*
+The other three conditions stay. _Replaced by the [update of 2026-12-10](#update--2026-12-10-comments-on-the-work-do-not-decide-the-mentor)._
 
 Staging uses the same rule.
 Its synthetic accounts set their AI choice, so the staging proof checks the production rule.
@@ -240,8 +240,8 @@ This amendment updates decisions 1 to 5. The seal still pins one producer for th
    - A `TEAM` producer and an observations-only review keep their own destinations ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
    - A later validation decision goes to the same pinned producer.
    - The interaction policy of the [ADR 0137 amendment of 2026-12-06](0137-on-request-is-a-feedback-mode.md#amendment-of-2026-12-06-review-triggers-and-feedback-destinations-have-separate-controls) (accepted) is the one owner of eligibility. The same check runs at consideration and again before delivery.
-   If the practice requires validation, the decision in [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) must apply to the exact admitted reference.
-   The reference starts consideration. Delivery requires a separate decision.
+     If the practice requires validation, the decision in [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) must apply to the exact admitted reference.
+     The reference starts consideration. Delivery requires a separate decision.
 2. The mentor can respond, combine compatible references, defer until a bounded time, or stay silent.
    Record the decision and its reason. At use, check the source version, evidence, validation and authority again.
    Close a reference when its source is superseded or withdrawn.
@@ -285,7 +285,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 4. **No direct path.** Nothing starts the work-place composer or writes a work copy for a `WORK_PLACE` review without a recorded mentor decision for that reference.
    If the inbox refuses the reference, the review records the stop reason and sends nothing. It never falls back to a direct composition.
 5. **The weekly digest is a legacy route.** It writes a recap outside the mentor's decision. Decision 5 did not name it.
-   *The [amendment of 2026-12-09](#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release) replaces the rest of this item: the digest ends in one release, with no notices.*
+   _The [amendment of 2026-12-09](#amendment-of-2026-12-09-the-weekly-digest-ends-in-one-release) replaces the rest of this item: the digest ends in one release, with no notices._
    It is retired with the `LEGACY` producer, in step 5 of decision 6. This is a product change for people who turned the digest on.
    - Hephaestus sends a notice as its own message to each person who has the digest on when the notices begin. It uses the person's digest channel: the app, Slack or email. It says that the digest ends and names the weekly reflection.
    - It sends the notice twice, at least one week apart.
@@ -304,7 +304,7 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 - A canary in an account's advice, memory, goal and conversation is absent from the mentor's work-place decision input and from the composer's provider request.
 - A silent decision records its reason and writes nothing on the work.
 - A refused inbox reference records the stop reason. No composition starts.
-- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. *Replaced by the amendment of 2026-12-09.* A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
+- Each person with the digest on when the notices begin gets two notices, at least one week apart, before step 5. _Replaced by the amendment of 2026-12-09._ A failed notice is recorded. After the notices begin, a request to turn the digest on is refused. After step 5 of decision 6, no digest run is scheduled, and no reflection is turned on without the person's choice.
 
 ## Amendment of 2026-12-09: the weekly digest ends in one release
 
@@ -339,7 +339,7 @@ This update replaces two statements of the updates of 2026-11-27:
 At seal, the author now consents when all of these hold:
 
 - the author resolves to a linked, active account
-- their AI choice is set, and it is not `NO_AI` *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review).*
+- their AI choice is set, and it is not `NO_AI` _Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review)._
 - the person-data write fence admits them, with no processing restriction and no erasure
 
 The same conditions apply each time the mentor acts on the review.
@@ -395,6 +395,7 @@ It also replaces these statements:
      - **Disagree** or **Does not fit my work**, given as an answer to feedback on the work, withholds a later fix for the same problem. An answer to private feedback never does.
 
      This list is closed. Another exception needs its own amendment.
+
    - If the person stops qualifying after the seal, the attempt ends without a fix, and the review does not move to `WORK_PLACE`.
    - **`WORK_PLACE`** means the work place's inbox only, with no personal input.
    - **`OBSERVATIONS`** means no composition and no reference to an inbox.
@@ -408,30 +409,30 @@ It also replaces these statements:
    - This split is in place before `LEGACY` is removed. The split itself takes no feedback away from a reviewer, a merger or an assignee.
 3. **Each review has one route.** The first row that matches applies.
 
-   | Review | Pin |
-   | --- | --- |
-   | Origin `BACKFILL` | `OBSERVATIONS` with the reason `BACKFILL`. A backfill never delivers, and no `REVIEW_COMPOSE` run starts for it. |
-   | `scm.file`, `scm.repository`, and every scan | `OBSERVATIONS`: such a review looks at the state of the project, not at one person's work, so it composes nothing. No `REVIEW_COMPOSE` run starts for it. |
-   | A pull or merge request, about the person who merged or an assignee, who is not an author and who qualifies | `MENTOR`, private only, as for a reviewer |
-   | A pull or merge request, about the person who merged or an assignee, who is not an author and who does not qualify | `OBSERVATIONS` |
-   | A pull or merge request, about its one author, who qualifies | `MENTOR` |
-   | Any other pull or merge request: several authors, unknown authorship, or an author who does not qualify | `WORK_PLACE` with the reason. Such work supports only statements about the work. |
-   | `scm.issue`, about its author, who qualifies | `MENTOR`, private only: no work place and no comment on the issue ([ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 6, ADR 0121 decision 3) |
-   | `scm.issue`, about an assignee, who is not the author and who qualifies | `MENTOR`, private only |
-   | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify | `OBSERVATIONS` |
-   | `scm.pull_request_review` whose reviewer qualifies | `MENTOR`, private only. A reviewer gets no public feedback in 1.0. |
-   | `scm.pull_request_review` whose reviewer does not qualify | `OBSERVATIONS` |
-   | `chat.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
-   | Team work | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)) |
-
+   | Review                                                                                                             | Pin                                                                                                                                                                                                       |
+   | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Origin `BACKFILL`                                                                                                  | `OBSERVATIONS` with the reason `BACKFILL`. A backfill never delivers, and no `REVIEW_COMPOSE` run starts for it.                                                                                          |
+   | `scm.file`, `scm.repository`, and every scan                                                                       | `OBSERVATIONS`: such a review looks at the state of the project, not at one person's work, so it composes nothing. No `REVIEW_COMPOSE` run starts for it.                                                 |
+   | A pull or merge request, about the person who merged or an assignee, who is not an author and who qualifies        | `MENTOR`, private only, as for a reviewer                                                                                                                                                                 |
+   | A pull or merge request, about the person who merged or an assignee, who is not an author and who does not qualify | `OBSERVATIONS`                                                                                                                                                                                            |
+   | A pull or merge request, about its one author, who qualifies                                                       | `MENTOR`                                                                                                                                                                                                  |
+   | Any other pull or merge request: several authors, unknown authorship, or an author who does not qualify            | `WORK_PLACE` with the reason. Such work supports only statements about the work.                                                                                                                          |
+   | `scm.issue`, about its author, who qualifies                                                                       | `MENTOR`, private only: no work place and no comment on the issue ([ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 6, ADR 0121 decision 3) |
+   | `scm.issue`, about an assignee, who is not the author and who qualifies                                            | `MENTOR`, private only                                                                                                                                                                                    |
+   | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify                          | `OBSERVATIONS`                                                                                                                                                                                            |
+   | `scm.pull_request_review` whose reviewer qualifies                                                                 | `MENTOR`, private only. A reviewer gets no public feedback in 1.0.                                                                                                                                        |
+   | `scm.pull_request_review` whose reviewer does not qualify                                                          | `OBSERVATIONS`                                                                                                                                                                                            |
+   | `chat.thread`, `docs.document`                                                                                     | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6)                                                                                                                         |
+   | Team work                                                                                                          | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md))                                                                                                          |
    - A review with the origin `TRIAL` has no route: it never seals, so it pins nothing.
    - Until its route ships, a kind keeps `LEGACY`. Each route ships before step 5.
+
 4. **A private conversation goes to the mentor.** [ADR 0158, amendment of 2026-12-14](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md#amendment-of-2026-12-14-every-private-conversation-goes-to-the-mentor) owns this rule.
 5. **The mentor is the default.** This changes only who composes. It does not widen who can post.
    - The feedback controls (Off, On request, Automatic) and the separate permission to post on the work stay as they are.
    - The workspace setting of decision 1 is `MENTOR` for every workspace. Hephaestus stores no such setting, because step 5 removes the only other value.
    - The list of mentor workspaces (`mentor-workspace-ids`) and the gate flag (`allow-mentor-before-advice-erasure`) are removed.
-   - The mentor's review runner is on by default. Its setting `hephaestus.mentor.review.enabled` stays as the operator's pause. A paused runner leaves each reference in the inbox. A handoff that expires during the pause records silence for its fix on the work (decision 3). A reference expires after two hours, so a longer pause also loses the private feedback of that review. *Replaced for a person's review by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day).* The release note and the runbook say so.
+   - The mentor's review runner is on by default. Its setting `hephaestus.mentor.review.enabled` stays as the operator's pause. A paused runner leaves each reference in the inbox. A handoff that expires during the pause records silence for its fix on the work (decision 3). A reference expires after two hours, so a longer pause also loses the private feedback of that review. _Replaced for a person's review by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day)._ The release note and the runbook say so.
    - A workspace that wants no feedback uses its feedback controls ([ADR 0137](0137-on-request-is-a-feedback-mode.md)). They apply to the mentor as to every producer.
 6. **The mentor writes the private feedback.**
    - The practice page keeps its private feedback. The person's mentor writes it after the review, as practice feedback for the practice page.
@@ -440,7 +441,7 @@ It also replaces these statements:
      No value from this call reaches the call for the fix on the work.
    - The rules of a practice-page entry stay as they are, with one home that the mentor uses.
      For example, an entry names a pattern only when it is seen across enough items.
-   - The conversation gets no automatic note after a review. *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation).* Contact needs an agreement with the person: what it is about, where and when it happens, and how to stop it.
+   - The conversation gets no automatic note after a review. _Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation)._ Contact needs an agreement with the person: what it is about, where and when it happens, and how to stop it.
      The person can always ask the mentor about any review.
    - Lasting advice (§ Advice on the Practice profile) is deferred. It needs its own reader and display, and it is not part of this cutover.
    - The default of item 5 ships only in a release where the mentor writes this practice-page feedback.
@@ -464,7 +465,7 @@ It also replaces these statements:
 - Good: a reviewer's Results reach the reviewer's own mentor, not the author's, and each review still has one producer.
 - Bad: a review of a file, a repository, a chat thread or a document gives nobody feedback. Its observations stay.
 - Bad: an issue author, an assignee, a reviewer or a person who merged gets no feedback without a qualifying account.
-- Bad: the conversation no longer gets a note after each review. A person who wants to talk about a review asks the mentor. *Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation).*
+- Bad: the conversation no longer gets a note after each review. A person who wants to talk about a review asks the mentor. _Replaced by the [amendment of 2026-12-23](#amendment-of-2026-12-23-one-result-can-become-a-note-for-the-conversation)._
 - Bad: one pull request can now have several reviews, one for each person. Each review has its own seal, pin and effect keys ([ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md)).
 
 **Confirmation of this amendment:** tests beside each unit.
@@ -512,7 +513,7 @@ It named no law and no consent that a person had refused.
    - The request for the practice page holds the person's results in this review, their results on the same practices from other work, and their earlier feedback on the practice page. `REVIEW_COMPOSE` reads the same three from the same source, and more. The selection and the size limits are the same: the newest 30 pieces of private feedback, notes for a conversation included, and 32,000 characters for each block.
    - It holds no conversation with Hephaestus, no note for a conversation, no advice, no goal and nothing else that the mentor remembers about the person.
    - `REVIEW_COMPOSE` writes nothing private when a review also has a result about another person, or about nobody. The mentor writes for the author there too, but only on a model within the author's choice. Without a choice, or with a model outside it, the request for the practice page is not built, and no private text goes to a model. The send checks this again, so a choice that the author narrows after the request was built stops it.
-   A later kind of personal text in this request needs its own decision about the person's choice.
+     A later kind of personal text in this request needs its own decision about the person's choice.
 5. **Where a choice is still necessary.** A review in a personal workspace and the person's own conversations with Hephaestus stay within the person's choice. Without a choice, no model serves them. A question in the discussion of a team review keeps the rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md). So a person who never chose gets the private result of a review of team work, and nothing else from the mentor: no answer in a conversation of their own, no goal, no plan and no message that Hephaestus starts.
 
 One rule decides the model of the review job and of the mentor's work on it (`MemberAiRoutingAdapter`).
