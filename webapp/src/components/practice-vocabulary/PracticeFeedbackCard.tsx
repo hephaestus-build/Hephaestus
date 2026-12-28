@@ -675,21 +675,15 @@ function WordedCard({
 			{/* What it is about. */}
 			<div className="flex flex-col gap-3 p-4">
 				{head}
-				<h3
-					id={headingId}
-					className={cn(
-						"max-w-3xl text-lg leading-snug font-semibold",
-						point && insideDisclosure && "sr-only",
-					)}
-				>
-					{point?.seen ?? headline}
-				</h3>
-				<UnverifiedHistoryNotice unverified={unverifiedHistory} />
-				{/*
-				 * The whole explanation under a heading that names it: it is short, and a clamp only hid the
-				 * reason behind a click.
-				 */}
-				<CardExplanation point={point} body={body} knownWork={knownWork} />
+				<CardWords
+					headingId={headingId}
+					headline={headline}
+					insideDisclosure={insideDisclosure}
+					unverifiedHistory={unverifiedHistory}
+					point={point}
+					body={body}
+					knownWork={knownWork}
+				/>
 				{onLearnMore && (
 					// Muted at rest; while the card is hovered or this link focused it is a link as the app draws
 					// one everywhere (`InlineLink`): in the accent and underlined, one pixel thick at the
@@ -882,33 +876,53 @@ function WordedCard({
 	);
 }
 
-function CardExplanation({
+function CardWords({
+	headingId,
+	headline,
+	insideDisclosure,
+	unverifiedHistory,
 	point,
 	body,
 	knownWork,
 }: {
+	headingId: string;
+	headline: string;
+	insideDisclosure: boolean;
+	unverifiedHistory?: boolean;
 	point?: FeedbackPointData;
 	body: string;
 	knownWork: ItemRef[];
 }) {
 	return (
-		<div className="flex flex-col gap-1">
-			{point === undefined ? (
-				<>
-					<h4 className={ZONE_HEADING}>Why this was raised</h4>
-					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
-						<UntrustedMarkdown
-							renderText={(value) => <FeedbackText segments={linkWork(value, knownWork)} />}
-						>
-							{body}
-						</UntrustedMarkdown>
-					</div>
-				</>
-			) : (
-				<FeedbackPoint point={point} showHeadline={false} />
-			)}
-			<WrittenByHephaestusNote />
-		</div>
+		<>
+			<h3
+				id={headingId}
+				className={cn(
+					"max-w-3xl text-lg leading-snug font-semibold",
+					point && insideDisclosure && "sr-only",
+				)}
+			>
+				{point?.seen ?? headline}
+			</h3>
+			<UnverifiedHistoryNotice unverified={unverifiedHistory} />
+			<div className="flex flex-col gap-1">
+				{point === undefined ? (
+					<>
+						<h4 className={ZONE_HEADING}>Why this was raised</h4>
+						<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
+							<UntrustedMarkdown
+								renderText={(value) => <FeedbackText segments={linkWork(value, knownWork)} />}
+							>
+								{body}
+							</UntrustedMarkdown>
+						</div>
+					</>
+				) : (
+					<FeedbackPoint point={point} showHeadline={false} />
+				)}
+				<WrittenByHephaestusNote />
+			</div>
+		</>
 	);
 }
 
