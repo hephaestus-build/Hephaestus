@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -32,12 +33,20 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     public void withToken(
             long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
         if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
-        var cause = new Cause(
-                "PAT_PROVISIONED",
-                "SYSTEM",
-                "connection-provisioner",
-                correlationId,
-                "Provisioned PAT connection on workspace creation");
+        // The server also provisions workspaces at startup, without a signed-in person.
+        var cause = SecurityUtils.getCurrentAccountId()
+                .map(account -> Cause.byAccount(
+                        "PAT_PROVISIONED",
+                        "USER",
+                        account,
+                        correlationId,
+                        "Provisioned PAT connection on workspace creation"))
+                .orElseGet(() -> new Cause(
+                        "PAT_PROVISIONED",
+                        "SYSTEM",
+                        "connection-provisioner",
+                        correlationId,
+                        "Provisioned PAT connection on workspace creation"));
         var credential = new BearerToken(token, null);
         // An activation takes the same locks in this order.
         sourceNamespaces.holdBeforeConnection();

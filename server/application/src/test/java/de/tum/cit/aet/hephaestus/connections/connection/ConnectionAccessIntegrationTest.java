@@ -221,8 +221,13 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** These act for the caller, so this test reads their rule and does not call them. */
     @Test
     void shouldAskNoAdminRoleForWhatAPersonDoesForThemselves() {
+        // The creation policy of the deployment decides who creates a workspace, not a role in a workspace.
         assertThat(rulesOf(SIGNED_IN))
-                .allSatisfy((name, rule) -> assertThat(rule).isEqualTo("isAuthenticated()"));
+                .allSatisfy((name, rule) -> assertThat(rule)
+                        .isEqualTo(
+                                name.equals("POST /workspaces")
+                                        ? "isAuthenticated() and @workspaceSecure.canCreate()"
+                                        : "isAuthenticated()"));
         assertThat(rulesOf(OWN_CHOICE))
                 .isEqualTo(Map.of(
                         "PATCH " + WORKSPACE + "/slack/me/preferences",

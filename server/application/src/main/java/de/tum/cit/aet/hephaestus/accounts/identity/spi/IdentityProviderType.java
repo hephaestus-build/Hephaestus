@@ -14,7 +14,12 @@ import java.util.Optional;
  * sign-in issuer: it is no integration, so it has no connection, sync or activity.
  */
 public enum IdentityProviderType {
-    GITHUB(ProviderTeamId.NONE),
+    GITHUB(ProviderTeamId.NONE) {
+        @Override
+        public boolean keepsSecretTeamsFromMembers() {
+            return true;
+        }
+    },
     GITLAB(ProviderTeamId.NONE) {
         @Override
         public Optional<String> sourceOrigin(String serverUrl) {
@@ -37,6 +42,11 @@ public enum IdentityProviderType {
 
     IdentityProviderType(ProviderTeamId providerTeamId) {
         this.providerTeamId = providerTeamId;
+    }
+
+    /** False where a secret team is only a private group, which the members of the workspace may see. */
+    public boolean keepsSecretTeamsFromMembers() {
+        return false;
     }
 
     /** The origin a source can register. Retained provider rows can still have legacy paths. */

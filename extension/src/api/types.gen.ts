@@ -510,6 +510,9 @@ export type AuthEventEventType =
 	| "PROVIDER_RESOURCE_RELEASE"
 	| "PRACTICE_REPOSITORY_CHANGE"
 	| "WORKSPACE_LLM_CONNECTION_CHANGE"
+	| "WORKSPACE_TOKEN_REPLACEMENT"
+	| "WORKSPACE_TOKEN_CONNECTION"
+	| "WORKSPACE_CREATION_WITH_TOKEN"
 	| "LLM_CONNECTION_CREATED"
 	| "LLM_CONNECTION_UPDATED"
 	| "LLM_CONNECTION_DELETED"
@@ -3273,6 +3276,36 @@ export type GroupRef = {
 };
 
 export type GuidanceSource = "RULE_BASED";
+
+/**
+ * A contributor hidden from workspace activity
+ */
+export type HiddenContributor = {
+	/**
+	 * URL to the user's avatar image
+	 */
+	avatarUrl: string;
+	/**
+	 * Always empty
+	 */
+	email?: string;
+	/**
+	 * URL to the user's profile on the git provider
+	 */
+	htmlUrl: string;
+	/**
+	 * Unique identifier of the user
+	 */
+	id: number;
+	/**
+	 * Login/username of the user
+	 */
+	login: string;
+	/**
+	 * Display name of the user
+	 */
+	name: string;
+};
 
 export type HoldRestoreSendsRequest = {
 	/**
@@ -10424,10 +10457,6 @@ export type UserInfo = {
 	 * URL to the user's avatar image
 	 */
 	avatarUrl: string;
-	/**
-	 * Email address of the user, if public
-	 */
-	email?: string;
 	/**
 	 * URL to the user's profile on the git provider
 	 */
@@ -18494,7 +18523,7 @@ export type CreateWorkspaceErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled
+	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled, or the account needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
@@ -18883,7 +18912,7 @@ export type ListHiddenContributorsResponses = {
 	/**
 	 * Hidden contributors listed
 	 */
-	200: Array<UserInfo>;
+	200: Array<HiddenContributor>;
 };
 
 export type ListHiddenContributorsResponse =
@@ -20383,7 +20412,7 @@ export type CreateConnectionErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The account is not an admin of this workspace
+	 * The account is not an admin of this workspace or needs a recent sign-in to connect with a token
 	 */
 	403: ProblemDetail;
 	/**
@@ -20887,7 +20916,7 @@ export type ReplaceConnectionTokenErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The account is not an admin of this workspace
+	 * The account is not an admin of this workspace or needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**

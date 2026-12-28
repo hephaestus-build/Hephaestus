@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -220,8 +221,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithMentorUser
-    void anyAuthenticatedUserCanCreateWorkspace() {
-        persistUser("mentor");
+    void shouldCreateAWorkspaceWithATokenOnlyAfterARecentSignIn() {
+        long creator = accountId(persistUser("mentor"));
 
         var request = new CreateWorkspaceRequestDTO(
                 "mentor-space",
@@ -234,6 +235,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 null,
                 null);
 
+        assertCredentialRefusal(
+                webTestClient.post().uri("/workspaces").bodyValue(request), creator, "WORKSPACE_CREATION_WITH_TOKEN");
+        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isEmpty();
+
         webTestClient
                 .post()
                 .uri("/workspaces")
@@ -245,7 +250,45 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
+        Workspace created =
+                workspaceRepository.findByWorkspaceSlug("mentor-space").orElseThrow();
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
+                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",
+                        Long.class,
+                        created.getId()))
+                .containsExactly(creator);
+    }
+
+    /** The architecture test sees that the handler asks for the passkey, not that it asks before it writes. */
+    @Test
+    @WithMentorUser
+    void shouldWriteNothingWhenWorkspaceCreationStillNeedsAPasskey() {
+        long creator = accountId(persistUser("mentor"));
+        setPasskeyProtection(creator, true);
+
+        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
+
+        // A connection and a membership each reference their workspace, so without it neither exists.
+        assertThat(workspaceRepository.findByWorkspaceSlug("passkey-space")).isEmpty();
+
+        // The passkey was the only thing missing: the same request is accepted without the protection.
+        setPasskeyProtection(creator, false);
+        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+    }
+
+    private void setPasskeyProtection(long accountId, boolean enabled) {
+        var account = accountRepository.findById(accountId).orElseThrow();
+        account.setPasskeyProtectionEnabled(enabled);
+        accountRepository.saveAndFlush(account);
     }
 
     /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */

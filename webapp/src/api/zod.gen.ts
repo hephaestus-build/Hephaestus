@@ -277,6 +277,9 @@ export const zAuthEventEventType = z.enum([
 	"PROVIDER_RESOURCE_RELEASE",
 	"PRACTICE_REPOSITORY_CHANGE",
 	"WORKSPACE_LLM_CONNECTION_CHANGE",
+	"WORKSPACE_TOKEN_REPLACEMENT",
+	"WORKSPACE_TOKEN_CONNECTION",
+	"WORKSPACE_CREATION_WITH_TOKEN",
 	"LLM_CONNECTION_CREATED",
 	"LLM_CONNECTION_UPDATED",
 	"LLM_CONNECTION_DELETED",
@@ -1718,6 +1721,18 @@ export const zGroupRef = z.object({
 });
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
+
+/**
+ * A contributor hidden from workspace activity
+ */
+export const zHiddenContributor = z.object({
+	avatarUrl: z.string(),
+	email: z.string().optional(),
+	htmlUrl: z.string(),
+	id: z.int(),
+	login: z.string(),
+	name: z.string(),
+});
 
 export const zHoldRestoreSendsRequest = z.object({
 	heldSince: z.string(),
@@ -7889,7 +7904,6 @@ export const zPersonalGoal = z.object({
  */
 export const zUserInfo = z.object({
 	avatarUrl: z.string(),
-	email: z.string().optional(),
 	htmlUrl: z.string(),
 	id: z.int(),
 	login: z.string(),

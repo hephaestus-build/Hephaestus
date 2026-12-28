@@ -364,6 +364,7 @@ export function useScmIntegration(
 		syncHeaderRetry: sync.headerRetry,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
+		tokenWrite: { error: tokenWrite.error, reset: tokenWrite.reset },
 		tokenSettingsProps: {
 			providerLabel: label,
 			reconnectAccount: reconnectsWithToken ? workspaceData?.accountLogin : undefined,

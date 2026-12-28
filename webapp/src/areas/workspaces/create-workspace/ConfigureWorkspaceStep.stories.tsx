@@ -3,7 +3,9 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { GitLabGroup } from "@/api/types.gen";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { Button } from "@/components/ui/button";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import { ConfigureWorkspaceStep } from "./ConfigureWorkspaceStep";
 import { ProjectScopeField } from "./ProjectScopeField";
@@ -294,5 +296,40 @@ export const SlugEnteredNotYetLeft = meta.story({
 		await userEvent.tab();
 		await expect(slug).toBeInvalid();
 		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/he ${shortSlug}`);
+	},
+});
+
+export const ConfirmAccess = meta.story({
+	decorators: [
+		withWizardReducer({
+			step: 3,
+			selectedGroup: defaultGroup,
+			displayName: "Hephaestus",
+			workspaceSlug: "hephaestus",
+			tokenValidationResult: { username: "admin-user", userId: 42 },
+		}),
+	],
+	render: (args) => (
+		<CredentialChallenge returnFocusId="wizard-heading">
+			{(ask) => (
+				<>
+					<PageHeader headingId="wizard-heading" title="Configure workspace" />
+					<ConfigureWorkspaceStep {...args} formId="workspace-details" />
+					<form
+						id="workspace-details"
+						onSubmit={(event) => {
+							event.preventDefault();
+							ask();
+						}}
+					>
+						<Button type="submit">Create workspace</Button>
+					</form>
+				</>
+			)}
+		</CredentialChallenge>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("textbox", { name: "Display name" }), "{Enter}");
+		await expectCredentialChallenge();
 	},
 });

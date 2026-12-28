@@ -1,5 +1,5 @@
 import { formatDuration, intervalToDuration } from "date-fns";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { IdentityProviderView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { SignInProviderButton } from "./SignInProviderButton";
 
 export interface ConfirmAccessDialogProps {
 	open: boolean;
+	contentRef?: Ref<HTMLDivElement>;
 	onOpenChange: (open: boolean) => void;
 	/**
 	 * Registrations this account can confirm with — the caller has already intersected what the
@@ -36,6 +37,7 @@ function signInWindow(maxAgeSeconds: number): string {
 /** The caller offers only connected accounts. A successful sign-in returns to the page without repeating the action. */
 export function ConfirmAccessDialog({
 	open,
+	contentRef,
 	onOpenChange,
 	state,
 	maxAgeSeconds,
@@ -72,7 +74,7 @@ export function ConfirmAccessDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent>
+			<DialogContent ref={contentRef}>
 				<DialogHeader>
 					<DialogTitle>Confirm access</DialogTitle>
 					{state.status === "ready" && state.providers.length > 0 && (

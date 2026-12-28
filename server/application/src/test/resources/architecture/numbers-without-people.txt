@@ -135,6 +135,7 @@ GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
+HiddenContributorDTO.id  # identifier
 HostCaptureLimitationDTO.count  # capture elements affected by the limitation
 HostCoverage.failedReads
 HostCoverage.reads
