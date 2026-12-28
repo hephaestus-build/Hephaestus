@@ -42,7 +42,8 @@ public final class Answer {
 
     public enum Read {
         WHOLE,
-        PART
+        PART,
+        LISTED
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

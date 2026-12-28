@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
 import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.OmissionReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -70,6 +72,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -512,6 +515,137 @@ class ReviewAnswersTest extends BaseUnitTest {
 
         assertThat(verdict.notRead()).isTrue();
         assertThat(verdict.candidate()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ResultOutcome.class,
+            names = {"MET", "NOT_MET", "COULD_NOT_DETERMINE"})
+    void shouldWithholdAnAnswerAfterAnAgentFailedOnARequiredPart(ResultOutcome outcome) throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "Run the command.\n");
+        var answers = captured(assignment.item().kind(), List.of());
+        var quote = new Answer.Evidence("doc.txt", 1, "Run the command.", null);
+        var result = switch (outcome) {
+            case MET -> new Answer.Result(outcome, "The command is given.", List.of(quote), null, null, null);
+            case NOT_MET -> finding("doc.txt", 1, "Run the command.", null, null);
+            case COULD_NOT_DETERMINE ->
+                new Answer.Result(
+                        outcome,
+                        "The command may be ambiguous.",
+                        List.of(quote),
+                        null,
+                        null,
+                        List.of(new Answer.Open("Which command?", "Name the command.")));
+            case DOES_NOT_APPLY -> throw new IllegalArgumentException("Choose a measured outcome");
+        };
+        var read = Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.PART, null, null, null));
+
+        var verdict = answers.assess(files, assignment, ReviewKind.ITEM, result, read);
+
+        assertThat(verdict.notRead()).isTrue();
+        assertThat(verdict.candidate()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ReadNeed.class,
+            names = {"REQUIRED", "COMPLETE"})
+    void shouldRetainAWholeReadOfTheSelectedFilesWhenThePracticeAllowsIt(ReadNeed need) throws IOException {
+        var assignment = assignment(
+                new ItemRef(1, 2, new ItemKind("docs.document"), 9L, null, null),
+                new ItemVersion("docs:1", null),
+                null,
+                DOC,
+                need);
+        register(DOC, "doc.txt", "doc.txt", "Run the command.\n");
+        var answers = captured(assignment.item().kind(), List.of());
+        var read = Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.WHOLE, "59 of 60 files", null, null));
+
+        var verdict = answers.assess(
+                files, assignment, ReviewKind.ITEM, finding("doc.txt", 1, "Run the command.", null, null), read);
+
+        if (need == ReadNeed.COMPLETE) {
+            assertThat(verdict.notRead()).isTrue();
+            assertThat(verdict.candidate()).isNull();
+        } else {
+            assertThat(verdict.refused()).isNull();
+            assertThat(Objects.requireNonNull(verdict.candidate()).coverage())
+                    .isInstanceOfSatisfying(HostCoverage.class, proof -> {
+                        assertThat(proof.complete()).isFalse();
+                        assertThat(proof.receipts()).isEmpty();
+                        assertThat(proof.omitted())
+                                .extracting(CoverageOmission::reason)
+                                .containsExactly(OmissionReason.SELECTION);
+                        assertThat(Objects.requireNonNull(Objects.requireNonNull(proof.sourcesRead())
+                                                .get(DOC.value()))
+                                        .path("leftOut")
+                                        .asString())
+                                .isEqualTo("59 of 60 files");
+                    });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDecideApplicabilityFromAFileListOnlyIfTheCaptureDidNotCutIt(boolean cut) throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null, null);
+        var assignment = assignment(item, ScmVersion.pullRequest(BASE, HEAD, "Update docs", ""), null, DIFF);
+        register(DIFF, "change.txt", "change.txt", "Only the docs changed.\n");
+        var answers = captured(item.kind(), cut ? List.of("FILES_LIMIT") : List.of());
+        var result = new Answer.Result(ResultOutcome.DOES_NOT_APPLY, "Only the docs changed.", null, null, null, null);
+        var read = Map.of(DIFF.value(), new Answer.SourceRead(Answer.Read.LISTED, null, null, null));
+
+        var verdict = answers.assess(files, assignment, ReviewKind.ITEM, result, read);
+
+        if (cut) {
+            assertThat(verdict.notRead()).isTrue();
+            assertThat(verdict.candidate()).isNull();
+        } else {
+            assertThat(verdict.refused()).isNull();
+            assertThat(Objects.requireNonNull(verdict.candidate()).coverage())
+                    .isInstanceOfSatisfying(HostCoverage.class, proof -> {
+                        assertThat(proof.complete()).isFalse();
+                        assertThat(proof.receipts()).isEmpty();
+                        assertThat(proof.omitted())
+                                .extracting(CoverageOmission::reason)
+                                .containsExactly(OmissionReason.SELECTION);
+                    });
+        }
+    }
+
+    @Test
+    void shouldWithholdMetWhenOnlyTheRequiredChangeFileListWasRead() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 9L, null, null);
+        var assignment = assignment(item, ScmVersion.pullRequest(BASE, HEAD, "Update docs", ""), null, DIFF);
+        register(DIFF, "change.txt", "change.txt", "Run the command.\n");
+        var answers = captured(item.kind(), List.of());
+        var result = new Answer.Result(
+                ResultOutcome.MET,
+                "The command is given.",
+                List.of(new Answer.Evidence("change.txt", 1, "Run the command.", null)),
+                null,
+                null,
+                null);
+        var read = Map.of(DIFF.value(), new Answer.SourceRead(Answer.Read.LISTED, null, null, null));
+
+        var verdict = answers.assess(files, assignment, ReviewKind.ITEM, result, read);
+
+        assertThat(verdict.notRead()).isTrue();
+        assertThat(verdict.candidate()).isNull();
+    }
+
+    @Test
+    void shouldRejectTheListedStateForSourcesOtherThanTheChange() throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "Run the command.\n");
+        var answers = captured(assignment.item().kind(), List.of());
+        var result = new Answer.Result(ResultOutcome.DOES_NOT_APPLY, "There is no code.", null, null, null, null);
+        var read = Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.LISTED, null, null, null));
+
+        assertThat(answers.assess(files, assignment, ReviewKind.ITEM, result, read)
+                        .refused())
+                .contains("file list only for the change");
     }
 
     @Test

@@ -390,32 +390,42 @@ public class ReviewAnswers {
                 Map<String, Answer.SourceRead> read,
                 boolean needsRepositorySearch,
                 List<String> searched) {
+            boolean applicability = outcome == ResultOutcome.DOES_NOT_APPLY;
+            if (read.entrySet().stream()
+                    .anyMatch(entry -> entry.getValue().state() == Answer.Read.LISTED
+                            && !entry.getKey().equals(DIFF.value()))) return "Use the file list only for the change.";
             var opened = sources.keySet().stream()
-                    .filter(source -> !source.equals(TREE) && read.containsKey(source.value()))
+                    .filter(source -> !source.equals(TREE))
+                    .filter(source -> {
+                        var measurement = read.get(source.value());
+                        return measurement != null && (applicability || measurement.state() != Answer.Read.LISTED);
+                    })
                     .sorted(Comparator.comparing(SourceKind::value))
                     .toList();
-            var needed = new LinkedHashSet<SourceKind>();
-            needed.addAll(opened);
-            if (outcome != ResultOutcome.DOES_NOT_APPLY)
+            var needed = new LinkedHashSet<>(opened);
+            if (!applicability)
                 required.stream().filter(source -> !source.equals(TREE)).forEach(needed::add);
             var missing = new ArrayList<String>();
             for (var source : needed) {
                 var measurement = read.get(source.value());
-                boolean completeSource = sources.get(source) == ReadNeed.COMPLETE;
-                boolean partialAllowed =
-                        sources.get(source) == ReadNeed.REQUIRED && outcome != ResultOutcome.DOES_NOT_APPLY;
-                if (measurement == null
-                        || !evidence.availableSources().contains(source)
-                        || (!partialAllowed && measurement.state() != Answer.Read.WHOLE)
-                        || (completeSource && (evidence.entriesCutOff(source) || measurement.leftOut() != null)))
+                if (measurement == null || !evidence.availableSources().contains(source)) {
                     missing.add(source.value());
+                    continue;
+                }
+                boolean readWhole = switch (measurement.state()) {
+                    case WHOLE ->
+                        sources.get(source) != ReadNeed.COMPLETE
+                                || (!evidence.entriesCutOff(source) && measurement.leftOut() == null);
+                    case LISTED -> applicability && !evidence.entriesCutOff(source);
+                    case PART -> false;
+                };
+                if (!readWhole) missing.add(source.value());
             }
             if (needsRepositorySearch
                     && (searched.stream().noneMatch(pattern -> !pattern.isBlank())
                             || !evidence.availableSources().contains(TREE))) missing.add(TREE.value());
             if (!missing.isEmpty()) return "The review did not read all of " + String.join(", ", missing) + ".";
-            if (outcome == ResultOutcome.DOES_NOT_APPLY && opened.isEmpty())
-                return "The review did not read any of the practice's sources.";
+            if (applicability && opened.isEmpty()) return "The review did not read any of the practice's sources.";
             return null;
         }
 
@@ -446,12 +456,12 @@ public class ReviewAnswers {
                         || !whole(source)
                         || measurement.leftOut() != null
                         || (measurement.gaps() != null && !measurement.gaps().isEmpty())) {
+                    boolean listed = measurement != null && measurement.state() == Answer.Read.LISTED;
+                    boolean truncated = (measurement != null && measurement.state() == Answer.Read.PART)
+                            || evidence.leftPartOut(source);
                     var reason = !evidence.availableSources().contains(source)
                             ? OmissionReason.UNAVAILABLE
-                            : measurement != null && measurement.state() == Answer.Read.PART
-                                            || evidence.leftPartOut(source)
-                                    ? OmissionReason.TRUNCATED
-                                    : OmissionReason.SELECTION;
+                            : !listed && truncated ? OmissionReason.TRUNCATED : OmissionReason.SELECTION;
                     var items = new ArrayList<String>();
                     if (measurement != null) {
                         if (measurement.leftOut() != null) items.add(masked(measurement.leftOut()));
