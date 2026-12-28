@@ -53,7 +53,6 @@ function jsonForJournal(value: unknown): Json {
 }
 
 interface AgentOptions {
-	capturedPath?: (file: string) => string;
 	folder: string;
 	agentDir: string;
 
@@ -199,7 +198,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 				) ?? "";
 			task.did({
 				tool,
-				on: redact(tool === "read" ? (options.capturedPath?.(on) ?? on) : on),
+				on: redact(on),
 				...(failed ? { failed: true } : {}),
 			});
 		};

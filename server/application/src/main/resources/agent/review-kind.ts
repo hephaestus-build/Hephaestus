@@ -2,8 +2,6 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/pro
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { z } from "zod";
-
 import type { KindRunner, RunContext, RunOutcome } from "./driver.ts";
 import { GatewayInputRefusedError } from "./gateway-capabilities.ts";
 import { gatewayConnectionFailure, GATEWAY_RECONNECT_MS } from "./gateway-connection.ts";
@@ -83,25 +81,6 @@ async function prepareCapture(run: RunContext) {
 	}
 }
 
-const repository = "repos/reviewed";
-const manifest = z.object({
-	citableTexts: z.array(z.object({ path: z.string(), stagedPath: z.string() })).default([]),
-});
-
-/** A tool opens a staged file. The journal and the facts use the path from the captured work. */
-function capturedPath(folder: string, index: unknown) {
-	const names = new Map(
-		manifest.parse(index).citableTexts.map((text) => [text.stagedPath, text.path]),
-	);
-	return (file: string) => {
-		const relative = path.relative(folder, path.resolve(folder, file.replace(/^@/u, "")));
-		return (
-			names.get(relative) ??
-			(relative.startsWith(`${repository}/`) ? relative.slice(repository.length + 1) : relative)
-		);
-	};
-}
-
 export function reviewKind({
 	prepare = prepareCapture,
 	folder = VOLUME,
@@ -134,10 +113,6 @@ export function reviewKind({
 				signal,
 				server,
 				runAgent: reviewAgent({
-					capturedPath: capturedPath(
-						folder,
-						JSON.parse(await readFile(path.join(folder, "INDEX.json"), "utf8")),
-					),
 					folder,
 					agentDir,
 					gateway: run.gateway,

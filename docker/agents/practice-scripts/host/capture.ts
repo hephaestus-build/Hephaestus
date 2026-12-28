@@ -202,6 +202,15 @@ export async function openCapture(folder: string) {
 
 		const observations = new Set<string>();
 		const equivalents = new Map<string, string[]>();
+		/** The name of a text in the captured work. An agent also names it by the file that a tool opened. */
+		function textPath(path: string) {
+			if (allowed.some((entry) => entry.path === path)) {
+				return path;
+			}
+			const file = nodePath.relative(folder, nodePath.resolve(folder, path.replace(/^@/u, "")));
+			const entry = allowed.find((e) => e.path === file || e.stagedPath === file);
+			return entry?.path ?? file.replace(/^repos\/reviewed\//u, "");
+		}
 		function markPath(path: string) {
 			const entry = allowed.find((e) => e.path === path || e.stagedPath === path);
 			if (entry) {
@@ -571,6 +580,7 @@ export async function openCapture(folder: string) {
 				});
 			},
 			mark: markPath,
+			textPath,
 			observeTools(tools: NonNullable<CallEnd["did"]>) {
 				for (const { tool, on, failed } of tools) {
 					if (failed || (tool !== "read" && tool !== "bash")) {

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
 	type AssistantMessage,
@@ -14,10 +16,12 @@ import {
 } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
+import { COMMAND_TIMEOUT_SECONDS } from "../../../main/resources/agent/pi-agent-sandbox.ts";
 import type { ModelClock } from "../../../main/resources/agent/pi-model-call.ts";
 import { reviewAgent } from "../../../main/resources/agent/review-agent.ts";
 import { AWAY_MS } from "../../../main/resources/agent/review-server.ts";
 
+import { reviewTools } from "../../../main/resources/agent/review-tools.ts";
 import { promptFor } from "../../../main/resources/agent/work/practice-scripts/host/answers.ts";
 import {
 	AttemptEndedError,
@@ -269,6 +273,26 @@ void test("read rejects a path outside the workspace and bash sees the capture w
 	assert.ok(calls.some((entry) => entry.tool === "read" && entry.failed === true));
 });
 
+void test("a command that hangs ends after a minute and leaves the agent the rest of its time", async (t) => {
+	const folder = await mkdtemp(path.join(tmpdir(), "review-command-"));
+	t.after(async () => rm(folder, { force: true, recursive: true }));
+	const bash = reviewTools(folder).find(({ name }) => name === "bash");
+	assert.ok(bash);
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const running = bash.execute(
+		"hangs",
+		{ command: "touch started; sleep 100", timeout: 90 },
+		undefined,
+		undefined,
+		undefined as never,
+	);
+	while (!existsSync(path.join(folder, "started"))) {
+		await setImmediate();
+	}
+	t.mock.timers.tick(COMMAND_TIMEOUT_SECONDS * 1000);
+	await assert.rejects(running, /timed out after 60 seconds/u);
+});
+
 void test("attempt ended during an answer escapes the agent as AttemptEndedError", async (t) => {
 	const { run } = await agent(t, [() => answer("first")]);
 	await assert.rejects(
@@ -440,6 +464,7 @@ void test("names, card titles and tool text stay in captured material", async (t
 		fixture.prompt,
 		parts,
 		undefined,
+		[],
 		[{ id: "1", name, roles: ["AUTHOR"] }],
 		true,
 		[],

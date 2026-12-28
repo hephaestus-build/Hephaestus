@@ -445,7 +445,7 @@ void test("model context sizes parts and prompts, and an oversized line keeps it
 		.join("");
 	assert.equal(restored, line);
 	assert.throws(
-		() => promptFor("x".repeat(200), parts, { note: "test" }, people, true, [], 100),
+		() => promptFor("x".repeat(200), parts, { note: "test" }, [], people, true, [], 100),
 		/Task: 200, person: \d+, work: \d+, data: \d+/u,
 	);
 });
@@ -485,7 +485,7 @@ void test("one workflow returns each person's results for two practices", async 
 });
 for (const [what, body, reason] of [
 	["ambiguous", "{practice:'P'}", "say whose result it is"],
-	["other practice", "{practice:'Z'}", "Unknown practice"],
+	["other practice", "{practice:'Z'}", "Unknown practice Z. Use one of: P, Q."],
 	["other person", "{practice:'P',person:'Z'}", "Unknown person"],
 	["duplicate", "{practice:'P',person:'1'}", "Two results"],
 ] as const) {
@@ -886,30 +886,45 @@ void test("only successful reads count, including tools and excluding untouched 
 	assert.ok(read.missed.includes("context/1.txt"));
 });
 
-void test("one evidence request replaces all model facts before the author checks them", async (t) => {
+void test("one evidence request names the texts for the server and replaces all model facts before the author checks them", async (t) => {
 	const s = await setup(
 		t,
 		workflowCode(
 			'return agent("read",{schema:result,check:r=>r.evidence.every(e=>e.by==="2"&&e.change==="added"&&e.line===7)?undefined:"missing facts"});',
 		),
+		captured,
+		undefined,
+		[
+			{
+				source: SOURCE,
+				path: "src/a.ts",
+				stagedPath: "context/citable/new/src/a.ts",
+				text: "x\ny",
+			},
+		],
 	);
 	let lookups = 0;
 	s.local.server.evidence = async (call, values) => {
 		lookups += 1;
-		assert.equal(values.length, 2);
+		assert.deepEqual(
+			values.map(({ path: name }) => name),
+			["src/a.ts", "src/a.ts", "b"],
+		);
 		return values.map((place) => ({
 			place: { ...place, line: 7, endLine: 7, by: "2", change: "added", source: SOURCE, call },
 		}));
 	};
-	await s.run(async (task) =>
-		accept(task, {
+	await s.run(async (task) => {
+		assert.match(task.prompt, /"practices":\[\{"key":"P","name":"Check"\}\]/u);
+		return accept(task, {
 			...reviewed,
 			evidence: [
-				{ path: "a", quote: "x", by: "invented" },
+				{ path: "context/citable/new/src/a.ts", quote: "x", by: "invented" },
+				{ path: "./src/a.ts", quote: "y" },
 				{ path: "b", quote: "y" },
 			],
-		}),
-	);
+		});
+	});
 	const saved = s.local.results.get("P");
 	assert.ok(saved && "results" in saved, JSON.stringify(saved));
 	assert.equal(lookups, 1);

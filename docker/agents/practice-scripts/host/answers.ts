@@ -15,15 +15,20 @@ function subject(value: Result, practices: readonly Practice[]) {
 	const practice =
 		value.practice === undefined ? only : practices.find((p) => p.key === value.practice);
 	if (!practice && value.practice !== undefined) {
-		throw new Error(`Unknown practice ${value.practice}.`);
+		throw new Error(
+			`Unknown practice ${value.practice}. Use one of: ${practices.map(({ key }) => key).join(", ")}.`,
+		);
 	}
 	const { person } = value;
-	if (
-		person !== undefined &&
-		person !== null &&
-		!(practice ? [practice] : practices).some((p) => p.people.some((who) => who.id === person))
-	) {
-		throw new Error(`Unknown person ${person}.`);
+	if (person !== undefined && person !== null) {
+		const known = new Set(
+			(practice ? [practice] : practices).flatMap((p) => p.people.map(({ id }) => id)),
+		);
+		if (!known.has(person)) {
+			throw new Error(
+				`Unknown person ${person}. ${known.size === 0 ? "Name no person here." : `Use one of: ${[...known].join(", ")}.`}`,
+			);
+		}
 	}
 	return practice;
 }
@@ -61,12 +66,17 @@ export function promptFor(
 	prompt: string,
 	parts: readonly PackedPart[],
 	data: Json | undefined,
+	practices: readonly Practice[],
 	people: readonly Person[],
 	schema: boolean,
 	gaps: readonly string[],
 	maxBytes: number,
 ) {
-	const person = JSON.stringify({ people });
+	// An answer names its practice and its person by these ids.
+	const person = JSON.stringify({
+		practices: practices.map(({ key, name }) => ({ key, name })),
+		people,
+	});
 	const material = parts.map(({ pieces }) => pieces.map(({ text }) => text).join("\n")).join("\n");
 	const workBlock = material === "" ? "" : block("work", material);
 	const dataText = data === undefined ? "" : JSON.stringify(data);
@@ -111,6 +121,7 @@ async function verifyEvidence(
 	row: string,
 	value: Json,
 	practices: readonly Practice[],
+	textPath: (path: string) => string,
 ): Promise<{ accepted: Json } | { refused: string }> {
 	const values: EvidenceQuote[] = [];
 	const places: Record<string, unknown>[] = [];
@@ -124,7 +135,7 @@ async function verifyEvidence(
 		}
 		const place = quote.safeParse(item);
 		if (place.success && isJsonObject(item)) {
-			values.push(place.data);
+			values.push({ ...place.data, path: textPath(place.data.path) });
 			places.push(item);
 		}
 		const children: readonly Json[] = Object.values(item);
@@ -183,6 +194,8 @@ export async function answerTo(options: {
 	row: string;
 	server: Server;
 	size: number;
+	/** The name of a text for the server, also when the agent read it as a file of the folder. */
+	textPath: (path: string) => string;
 	validate: (value: Json, normalized?: boolean) => Promise<AnswerCheck>;
 }): Promise<{ accepted: Json } | { refused: string }> {
 	const { size, validate, server, practices, schema } = options;
@@ -210,7 +223,7 @@ export async function answerTo(options: {
 	if (author.malformed !== undefined) {
 		return { refused: author.malformed };
 	}
-	const checked = await verifyEvidence(server, options.row, value, practices);
+	const checked = await verifyEvidence(server, options.row, value, practices, options.textPath);
 	if ("refused" in checked) {
 		return checked;
 	}

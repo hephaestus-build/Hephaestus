@@ -141,6 +141,7 @@ export const runReview: RunReview = async (input, outside) => {
 				request.prompt,
 				parts,
 				request.data,
+				frame.practices,
 				frame.people,
 				request.schema !== undefined,
 				await scope.gaps(),
@@ -210,6 +211,7 @@ export const runReview: RunReview = async (input, outside) => {
 					schema: request.schema,
 					size: input.limits.answerBytes,
 					practices: frame.practices,
+					textPath: scope.textPath,
 					validate: message.check,
 				});
 				message.signal.throwIfAborted();
@@ -242,7 +244,8 @@ export const runReview: RunReview = async (input, outside) => {
 						answer: validate,
 						refuse,
 						did: (tool) => {
-							did.push({ at: Date.now(), ...tool });
+							const on = tool.tool === "read" ? scope.textPath(tool.on) : tool.on;
+							did.push({ at: Date.now(), ...tool, on });
 						},
 						maxModelCalls: Math.min(40, input.limits.modelCallsOfAgent),
 						signal: message.signal,
