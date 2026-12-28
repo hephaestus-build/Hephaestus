@@ -1211,7 +1211,6 @@ function FeedbackAction({
 					render={
 						<ToggleGroupItem
 							variant={iconOnly ? "quiet" : "button"}
-							className={iconOnly ? undefined : "gap-1.5"}
 							size={iconOnly ? "icon-sm" : "default"}
 							value={value}
 							pressedTone={RESPONSE_TONE[badgeVariant]}
