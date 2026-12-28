@@ -5,6 +5,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderEventHandling;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import java.time.Instant;
 import java.util.Objects;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -56,8 +59,11 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
         configure(handler, transactions, JsonMapper.shared());
     }
 
-    private static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
-        if (ReflectionTestUtils.getField(handler, "eventMapper") == null) {
+    public static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
+        if ((handler instanceof WorkEventHandling<?>
+                        || handler instanceof MentorEventHandling<?>
+                        || handler instanceof ProviderEventHandling<?>)
+                && ReflectionTestUtils.getField(handler, "eventMapper") == null) {
             ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", mapper, transactions);
         }
     }

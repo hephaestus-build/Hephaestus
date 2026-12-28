@@ -166,6 +166,8 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
                 .isEmpty();
 
+        assertThat(inboxStore.complete(event, 1)).isTrue();
+
         long firstDelivery = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
         scope.call(() -> StoredEventHandling.dispatch(
                 inbox, new ProviderEventStore.Claimed(firstDelivery, workspaceId, stored, 1, 0, 1, null), handler));

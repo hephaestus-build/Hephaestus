@@ -570,7 +570,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void dispatchDm(ProviderEventStore.Claimed claimed) {
         var handler = new SlackConversationDmMessageHandler(service, storedEvents, mapper);
-        assertThat(StoredEventHandling.dispatch(inbox, claimed, handler)).isFalse();
+        assertThat(StoredEventHandling.dispatch(inbox, claimed, handler, mapper, transactionTemplate))
+                .isFalse();
     }
 
     private long storedMessageEvent(String subject, String event) {

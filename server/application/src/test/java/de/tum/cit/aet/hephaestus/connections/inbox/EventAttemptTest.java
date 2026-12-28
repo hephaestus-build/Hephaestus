@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -136,7 +137,11 @@ class EventAttemptTest extends BaseUnitTest {
                 "github.acme.api.issues", new byte[] {(byte) 0xc3, 0x28}, ProviderEvents.details());
 
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox(), 1, 1, event, handler))
-                .isInstanceOf(PayloadParsingException.class);
+                .isInstanceOfSatisfying(PayloadParsingException.class, failure -> {
+                    assertThat(ProviderEventErrorHandler.diagnosticCause(failure))
+                            .isSameAs(failure);
+                    assertThat(failure.getSuppressed()).singleElement().isInstanceOf(CharacterCodingException.class);
+                });
         assertThat(called).isFalse();
     }
 

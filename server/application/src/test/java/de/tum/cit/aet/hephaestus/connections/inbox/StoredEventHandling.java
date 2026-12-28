@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -27,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
@@ -83,6 +85,26 @@ public final class StoredEventHandling {
     public static boolean dispatch(
             ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, EventHandler handler) {
         return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
+    }
+
+    /** Dispatches a leased delivery with the application's mapper and write transactions. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            ProviderEventStore.Claimed claimed,
+            EventHandler handler,
+            ObjectMapper mapper,
+            TransactionTemplate transactions) {
+        TestEventAttempt.configure(handler, transactions, mapper);
+        return dispatch(inbox, claimed, handler);
+    }
+
+    /** Registers test handlers after wiring those constructed outside Spring. */
+    public static ProviderEventHandlerRegistry registry(
+            ObjectMapper mapper, TransactionTemplate transactions, EventHandler... handlers) {
+        for (EventHandler handler : handlers) {
+            TestEventAttempt.configure(handler, transactions, mapper);
+        }
+        return new ProviderEventHandlerRegistry(List.of(handlers));
     }
 
     public static ProviderEventHandlerResolver dispatcher(

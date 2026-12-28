@@ -271,7 +271,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 sourceWrites,
                 transactions);
         var dispatcher = new ProviderEventHandlerResolver(
-                new ProviderEventHandlerRegistry(List.of(handler)),
+                StoredEventHandling.registry(mapper, transactions, handler),
                 new ProviderEventSubjects(List.of(new GitHubSubjectParser())));
         return new ProviderEventConsumer(
                 store,

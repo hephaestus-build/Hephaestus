@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -122,6 +123,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -217,6 +219,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private ProviderEventDispatch inbox;
 
     @Autowired
+    private ObjectMapper eventMapper;
+
+    @Autowired
     private ProviderEventStore eventStore;
 
     @Autowired
@@ -291,6 +296,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, "Design docs")));
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn("# Alpha");
         lenient().when(outlineApiClient.exportDocument(any(), eq(DOC_TWO))).thenReturn("# Beta");
+    }
+
+    private void dispatchWebhook(long id, ProviderEvent event, EventHandler handler) {
+        var claimed = new ProviderEventStore.Claimed(id, null, event, 1, 0, 1, null);
+        StoredEventHandling.dispatch(inbox, claimed, handler, eventMapper, transactions);
     }
 
     /** Admits the deliveries of the test server, whose address the test settings do not allow. */
@@ -443,11 +453,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 RECEIVED_AT);
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
-        assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler))
+        assertThatThrownBy(() -> dispatchWebhook(delivery, deletion, handler))
                 .isInstanceOf(ConnectionEndedException.class);
         assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
 
-        StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);
+        dispatchWebhook(delivery, deletion, handler);
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
@@ -476,7 +486,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 RECEIVED_AT);
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
-        StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);
+        dispatchWebhook(delivery, deletion, handler);
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
@@ -634,7 +644,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         row.getBytes("payload"),
                         RECEIVED_AT),
                 event);
-        StoredEventHandling.dispatch(inbox, event, 1, Objects.requireNonNull(stored), webhookHandler());
+        dispatchWebhook(event, Objects.requireNonNull(stored), webhookHandler());
         eventJdbc.update(
                 "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id = ?",
                 event);

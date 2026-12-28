@@ -20,6 +20,8 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "inbox", propagate = false)
 public record ProviderEvent(String subject, Details details, byte[] payload, Instant receivedAt) {
     /** Reads the stored UTF-8 content and skips a leading byte order mark. */
+    @SuppressWarnings(
+            "PMD.PreserveStackTrace") // A cause would replace the inbox failure class in the failed events list.
     public String contentAsText() {
         try {
             String content = StandardCharsets.UTF_8
@@ -28,7 +30,9 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
                     .toString();
             return content.startsWith("\uFEFF") ? content.substring(1) : content;
         } catch (CharacterCodingException failure) {
-            throw new PayloadParsingException("The payload is not UTF-8");
+            var unreadable = new PayloadParsingException("The payload is not UTF-8");
+            unreadable.addSuppressed(failure);
+            throw unreadable;
         }
     }
 
