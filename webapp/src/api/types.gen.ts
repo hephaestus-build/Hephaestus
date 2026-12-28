@@ -8269,7 +8269,7 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month of workspace activity.
+ * One UTC hour, day, week or month of workspace activity.
  */
 export type ReviewBucket = {
 	breakdown: ReviewBucketBreakdown | null;
@@ -8288,6 +8288,14 @@ export type ReviewBucketBreakdown = {
 	};
 	results?: {
 		[key: string]: number;
+	};
+	/**
+	 * Nonzero result counts by practice slug and outcome, recorded in this interval.
+	 */
+	resultsByPractice?: {
+		[key: string]: {
+			[key: string]: number;
+		};
 	};
 	reviews?: {
 		[key: string]: number;
@@ -10576,7 +10584,10 @@ export type TeamSummary = {
 	privacy?: TeamPrivacy;
 };
 
-export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
+/**
+ * The interval of each bucket. The default is a day for ranges up to 31 days, a week from Monday for ranges up to 184 days, a month for longer ones
+ */
+export type TimeBucketSize = "HOUR" | "DAY" | "WEEK" | "MONTH";
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -28310,6 +28321,10 @@ export type GetReviewOverviewData = {
 		 * Exclude Calibration tests from the review counts
 		 */
 		liveOnly?: boolean;
+		/**
+		 * Override the interval. HOUR requires one UTC day. Board reviews stay at the start of their UTC day.
+		 */
+		bucket?: TimeBucketSize;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/overview";
 };

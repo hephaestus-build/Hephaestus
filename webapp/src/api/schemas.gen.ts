@@ -17339,7 +17339,7 @@ export const ReviewBoundResultSchema = {
 
 export const ReviewBucketSchema = {
 	type: "object",
-	description: "One UTC day, week or month of workspace activity.",
+	description: "One UTC hour, day, week or month of workspace activity.",
 	properties: {
 		breakdown: {
 			anyOf: [
@@ -17388,6 +17388,17 @@ export const ReviewBucketBreakdownSchema = {
 				type: "integer",
 				format: "int32",
 			},
+		},
+		resultsByPractice: {
+			type: "object",
+			additionalProperties: {
+				type: "object",
+				additionalProperties: {
+					type: "integer",
+					format: "int32",
+				},
+			},
+			description: "Nonzero result counts by practice slug and outcome, recorded in this interval.",
 		},
 		reviews: {
 			type: "object",
@@ -23203,7 +23214,9 @@ export const TeamSummarySchema = {
 
 export const TimeBucketSizeSchema = {
 	type: "string",
-	enum: ["DAY", "WEEK", "MONTH"],
+	description:
+		"The interval of each bucket. The default is a day for ranges up to 31 days, a week from Monday for ranges up to 184 days, a month for longer ones",
+	enum: ["HOUR", "DAY", "WEEK", "MONTH"],
 } as const;
 
 export const ToolChoiceTestErrorSchema = {

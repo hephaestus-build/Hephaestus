@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.TimeBucketSize;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO;
@@ -19,8 +20,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +32,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The workspace's practice reviews in aggregate: counts over time, how long each stage took, and the queue now. */
 @ConditionalOnServerRole
@@ -58,7 +63,7 @@ public class ReviewOverviewController {
             summary = "Count practice reviews, results and feedback in a time range",
             description = "In total, over time and by practice. Reviews count by when they were created, a board"
                     + " review by the UTC day of it, results by when they were recorded"
-                    + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
+                    + " and feedback by when it was created. By default the range is split into UTC days, weeks or months, by"
                     + " its length. Review and result counts are exact. Results exclude board reviews and Calibration."
                     + " Feedback counts include only readable pieces."
                     + WHOLE_DAYS,
@@ -77,11 +82,23 @@ public class ReviewOverviewController {
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime,
             @Parameter(description = "Exclude Calibration tests from the review counts")
                     @RequestParam(defaultValue = "false")
-                    boolean liveOnly) {
+                    boolean liveOnly,
+            @Parameter(
+                            description =
+                                    "Override the interval. HOUR requires one UTC day. Board reviews stay at the start of their UTC day.")
+                    @RequestParam(required = false)
+                    @Nullable
+                    TimeBucketSize bucket) {
         Long reader = liveOnly ? null : SecurityUtils.getCurrentAccountId().orElseThrow();
-        TimeRange counted =
-                allTime ? overviewService.allTime(workspaceContext.id(), reader, range.to()) : range.toRange(clock);
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted));
+        TimeRange counted = (allTime
+                        ? overviewService.allTime(workspaceContext.id(), reader, range.to())
+                        : range.toRange(clock))
+                .utcDays();
+        if (bucket == TimeBucketSize.HOUR
+                && Duration.between(counted.from(), counted.to()).compareTo(Duration.ofDays(1)) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one UTC day for hourly counts.");
+        }
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), reader, counted, bucket));
     }
 
     @GetMapping("/timing")

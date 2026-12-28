@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.TimeBucketSize;
 import de.tum.cit.aet.hephaestus.platform.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewBucketDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewFeedbackCountsDTO;
@@ -14,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStatusCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.TimeBucketSize;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -57,11 +58,13 @@ public class ReviewOverviewService {
         return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
     }
 
-    /** The counts over the whole UTC days of {@code requested}, with the buckets in UTC (ADR 0125 decision 14). */
+    /** The caller supplies whole UTC days. A hidden review counts at its UTC midnight (ADR 0125 decision 14). */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ReviewOverviewDTO overview(long ws, @Nullable Long reader, TimeRange requested) {
-        var buckets = TimeBuckets.of(requested.utcDays(), ZoneOffset.UTC);
-        var range = buckets.range();
+    public ReviewOverviewDTO overview(
+            long ws, @Nullable Long reader, TimeRange range, @Nullable TimeBucketSize bucketSize) {
+        var buckets = bucketSize == null
+                ? TimeBuckets.of(range, ZoneOffset.UTC)
+                : TimeBuckets.of(range, ZoneOffset.UTC, bucketSize);
         // Run totals count the rows that All reviews shows, including a hidden review on its UTC day.
         // Results are counted at recording time. Feedback is counted at creation time.
         var outcomes = counts.outcomes(ws, range.from(), range.to());
@@ -72,14 +75,16 @@ public class ReviewOverviewService {
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
+        var inUse = practices.inUse(ws);
+        var slugs = inUse.stream().collect(Collectors.toMap(PracticeFacts::id, PracticeFacts::slug));
         var groupedBuckets = counts.buckets(ws, reader, range.from(), range.to(), buckets.epochSeconds()).stream()
                 .collect(Collectors.groupingBy(ReviewOverviewRepository.BucketCount::getBucket));
         var timeline = IntStream.range(0, buckets.starts().size())
-                .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.getOrDefault(i + 1, List.of())))
+                .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.getOrDefault(i + 1, List.of()), slugs))
                 .toList();
         var reviewsByPractice = reviewsByPractice(cells, "PRACTICE");
         var feedbackByPractice = reviewsByPractice(cells, "PRACTICE_FEEDBACK");
-        var byPractice = practices.inUse(ws).stream()
+        var byPractice = inUse.stream()
                 .filter(p -> reviewsByPractice.containsKey(p.id()) || feedbackByPractice.containsKey(p.id()))
                 .map(p -> {
                     var g = p.group();
@@ -105,7 +110,7 @@ public class ReviewOverviewService {
         return new ReviewOverviewDTO(
                 range.from(),
                 range.to(),
-                TimeBucketSize.valueOf(buckets.size().name()),
+                buckets.size(),
                 statuses(status),
                 outcomes(outcomes, null),
                 marked(incorrect, null),
@@ -141,11 +146,13 @@ public class ReviewOverviewService {
                 counted.getOrDefault(ReviewStatus.CANCELLED, 0));
     }
 
-    private static ReviewBucketDTO bucket(Instant start, List<ReviewOverviewRepository.BucketCount> rows) {
+    private static ReviewBucketDTO bucket(
+            Instant start, List<ReviewOverviewRepository.BucketCount> rows, Map<Long, String> slugs) {
         if (rows.isEmpty()) return new ReviewBucketDTO(start, 0, 0, 0, null);
         var reviews = new HashMap<String, Integer>();
         var kinds = new HashMap<String, Integer>();
         var results = new HashMap<String, Integer>();
+        var resultsByPractice = new HashMap<String, Map<String, Integer>>();
         var feedback = new HashMap<String, Integer>();
         for (var row : rows) {
             switch (row.getKind()) {
@@ -153,7 +160,15 @@ public class ReviewOverviewService {
                     reviews.merge(row.getState(), row.getAmount(), Integer::sum);
                     kinds.merge(Objects.requireNonNull(row.getWorkKind()), row.getAmount(), Integer::sum);
                 }
-                case "RESULT" -> results.put(row.getState(), row.getAmount());
+                case "RESULT" -> {
+                    results.merge(row.getState(), row.getAmount(), Integer::sum);
+                    var slug = slugs.get(Objects.requireNonNull(row.getPracticeId()));
+                    if (slug != null) {
+                        resultsByPractice
+                                .computeIfAbsent(slug, key -> new HashMap<>())
+                                .put(row.getState(), row.getAmount());
+                    }
+                }
                 case "FEEDBACK" -> feedback.put(row.getState(), row.getAmount());
                 default -> throw new IllegalStateException("Unknown activity kind");
             }
@@ -163,7 +178,7 @@ public class ReviewOverviewService {
                 total(reviews),
                 total(results),
                 total(feedback),
-                new ReviewBucketDTO.Breakdown(reviews, kinds, results, feedback));
+                new ReviewBucketDTO.Breakdown(reviews, kinds, results, resultsByPractice, feedback));
     }
 
     private static int total(Map<String, Integer> counts) {

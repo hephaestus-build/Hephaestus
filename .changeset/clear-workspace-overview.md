@@ -15,6 +15,7 @@ Board reviews count as runs. Their results stay on the board.
 See running, waiting and held work together with the reason for a delay when Hephaestus knows it.
 Check which jobs can run next and open a review from its work.
 Compare outcomes by date and check where review feedback arrived or why it was withheld.
+The review overview API can return daily counts for the full range or hourly counts for one UTC day. Each interval shows result counts by practice and outcome.
 See how many versions people tested and how many comparisons they made on saved work.
 Check spend by model, token use, run time, time to first comment and the current monthly budget.
 Feedback counts and timing include a single review.
