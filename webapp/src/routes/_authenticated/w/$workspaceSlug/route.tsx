@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 
 import { cn } from "cn";
 import {
@@ -56,8 +57,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 				);
 			}
 		}
-		const access = [...matches].reverse().find((match) => match.staticData.workspaceAccess)
-			?.staticData.workspaceAccess;
+		const access = workspaceRouteAccess(matches);
 		// Only an admin finds a suspended workspace, and its settings are the one page it still answers.
 		const leaveSuspended = (status: WorkspaceListItem["status"]) => {
 			if (status === "SUSPENDED" && access?.suspended !== true) {

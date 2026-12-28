@@ -1,4 +1,3 @@
-import { HttpResponse, http } from "msw";
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
@@ -25,15 +24,7 @@ const mockWorkspace = {
 type Scope = StoryContext["canvas"];
 
 const MEMBER_ENTRIES = ["Ask Hephaestus", "Work", "Practices", "People"];
-const ADMIN_ENTRIES = [
-	"Overview",
-	"Reviews",
-	"Mentoring",
-	"Integrations",
-	"AI models",
-	"Settings",
-	"Team projects",
-];
+const ADMIN_ENTRIES = ["Overview", "Reviews", "Mentoring", "Integrations", "AI models", "Settings"];
 const SERVER_ENTRIES = [
 	"Overview",
 	"Workspaces",
@@ -141,15 +132,11 @@ export const WorkspaceAdmin = meta.story({
 });
 
 export const OverviewNeedsAttention = meta.story({
-	args: { isAdmin: true },
-	parameters: {
-		msw: {
-			handlers: [http.get("*/workspaces/orbit/overview/attention", () => HttpResponse.json(true))],
-		},
-	},
+	args: { isAdmin: true, overviewNeedsAttention: true },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("link", { name: "Overview, needs an admin" }))
-			.toHaveAttribute("href", "/w/orbit/overview");
+		await expect(
+			await canvas.findByRole("link", { name: "Overview, needs an admin" }),
+		).toHaveAttribute("href", "/w/orbit/overview");
 	},
 });
 

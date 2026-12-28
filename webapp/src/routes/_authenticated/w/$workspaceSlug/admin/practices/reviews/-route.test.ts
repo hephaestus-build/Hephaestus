@@ -17,7 +17,6 @@ beforeAll(
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/feedback",
-			"/w/acme/admin/practices/reviews/overview",
 			"/w/acme/admin/practices/review",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -117,14 +116,6 @@ function heldScopedCount() {
 }
 
 describe("practice review routes", () => {
-	it("redirects the old overview address to the workspace overview", async () => {
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}/overview?itemId=42`);
-		await waitFor(() => {
-			expect(router.state.location.pathname).toBe("/w/acme/overview");
-			expect(router.state.location.search).toMatchObject({ itemId: 42 });
-		}, ROUTE_RENDER_WAIT);
-	});
-
 	it.each([
 		["All reviews", REVIEWS],
 		["Observations", `${REVIEWS}/results`],

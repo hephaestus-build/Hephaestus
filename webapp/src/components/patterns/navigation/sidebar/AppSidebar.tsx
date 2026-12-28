@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 
 import { XIcon } from "lucide-react";
-import { getWorkspaceOverviewAttentionOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
 import { NoWorkspace, type WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { Button } from "@/components/ui/button";
@@ -28,7 +26,6 @@ import {
 	problemKindOf,
 	problemStatusOf,
 } from "@/lib/problem-detail";
-import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 
 import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
@@ -53,6 +50,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	isOwner?: boolean;
 	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
 	waitingReports?: number;
+	overviewNeedsAttention?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
@@ -76,6 +74,7 @@ export function AppSidebar({
 	isAdmin,
 	isOwner = false,
 	waitingReports = 0,
+	overviewNeedsAttention,
 	showConversation,
 	conversationUnread = false,
 	context,
@@ -155,7 +154,7 @@ export function AppSidebar({
 		sidebarContent = (
 			<WorkspaceEntries
 				entries={nonMemberEntries(administrationWorkspaceSlug)}
-				attentionSlug={administrationWorkspaceSlug}
+				overviewNeedsAttention={overviewNeedsAttention}
 				adminEntries={workspaceAdminEntries({
 					workspaceSlug: administrationWorkspaceSlug,
 					isOwner: false,
@@ -199,7 +198,7 @@ export function AppSidebar({
 		sidebarContent = (
 			<WorkspaceEntries
 				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
-				attentionSlug={isAdmin ? workspaceSlug : undefined}
+				overviewNeedsAttention={overviewNeedsAttention}
 				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
 				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>
@@ -260,19 +259,14 @@ const NO_ENTRIES: readonly NavigationEntry[] = [];
 function WorkspaceEntries({
 	entries,
 	adminEntries = NO_ENTRIES,
-	attentionSlug,
+	overviewNeedsAttention,
 	mark,
 }: {
 	entries: readonly NavigationEntry[];
 	adminEntries?: readonly NavigationEntry[];
-	attentionSlug?: string;
+	overviewNeedsAttention?: boolean;
 	mark?: EntryMark;
 }) {
-	const attention = useQuery({
-		...getWorkspaceOverviewAttentionOptions({ path: { workspaceSlug: attentionSlug ?? "" } }),
-		enabled: attentionSlug !== undefined,
-		refetchInterval: BACKGROUND_POLL_MS,
-	});
 	const siblings = [...entries, ...adminEntries];
 	return (
 		<>
@@ -285,7 +279,7 @@ function WorkspaceEntries({
 						entries={adminEntries}
 						siblings={siblings}
 						mark={
-							attention.isSuccess && attention.data
+							overviewNeedsAttention === true
 								? { id: "workspace-overview", label: "needs an admin" }
 								: undefined
 						}

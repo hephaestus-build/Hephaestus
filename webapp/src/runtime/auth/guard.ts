@@ -10,6 +10,7 @@ import {
 import { getCurrentUser } from "@/api/sdk.gen";
 import type { ConsentStatus, CurrentUserView, WorkspaceMembership } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { clearAccountDeletedNoticeUnlessFor } from "@/runtime/auth/account-deleted-notice";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 
@@ -156,7 +157,7 @@ export function onboardingGateApplies(
 	role?: WorkspaceMembership["role"],
 ): boolean {
 	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
-	return pathname !== `${base}/onboarding` && role !== "ADMIN" && role !== "OWNER";
+	return pathname !== `${base}/onboarding` && !hasMinimumWorkspaceRole(role, "ADMIN");
 }
 
 async function startWorkspaceReads(

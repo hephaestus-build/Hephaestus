@@ -10,13 +10,18 @@ export function overviewSetupSteps(overview: WorkspaceOverview | undefined) {
 		{
 			label: "Choose a model and budget",
 			page: "workspace-ai-models",
-			done: overview?.models && overview.models.reviewReady && !overview.models.reviewNeedsBudget,
+			done:
+				overview?.models &&
+				overview.models.reviewReady === true &&
+				overview.models.reviewNeedsBudget !== true,
 		},
 		{ label: "Choose practices", page: "practice-setup", done: overview?.practicesChosen },
 		{
 			label: "Turn on reviews",
 			page: "review-settings",
-			done: overview?.reviews && (overview.reviews.automatic || overview.reviews.onRequest),
+			done:
+				overview?.reviews &&
+				(overview.reviews.automatic === true || overview.reviews.onRequest === true),
 		},
 		{ label: "Look at a first review", page: "my-reviews", done: overview?.firstReviewAvailable },
 	] as const;

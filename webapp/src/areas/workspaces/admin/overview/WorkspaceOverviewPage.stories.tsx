@@ -1,8 +1,8 @@
 import { expect, fn } from "storybook/test";
 
+import preview from "#.storybook/preview";
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
-import preview from "../../../../../.storybook/preview";
 
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
 

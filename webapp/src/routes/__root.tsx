@@ -26,6 +26,7 @@ import {
 } from "react";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { getWorkspaceOverviewAttentionOptions } from "@/api/@tanstack/react-query/getWorkspaceOverviewAttention.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -75,9 +76,11 @@ import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { workspaceRouteAccess } from "@/lib/workspace-route-access";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useProviderColors } from "@/runtime/theme/provider-colors";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
@@ -119,11 +122,6 @@ interface MyRouterContext {
 
 declare module "@tanstack/react-router" {
 	interface StaticDataRouteOption {
-		workspaceAccess?: {
-			role: "MEMBER" | "ADMIN" | "OWNER";
-			instanceAdmin: boolean;
-			suspended?: boolean;
-		};
 		surface?: "standard" | "bleed" | "fullscreen" | "auth";
 	}
 }
@@ -332,7 +330,8 @@ function useGetStartedOffer(pathname: string): {
 		!isLoading &&
 		isAuthenticated &&
 		workspaceSlug !== undefined &&
-		role === "MEMBER" &&
+		hasMinimumWorkspaceRole(role, "MEMBER") &&
+		!hasMinimumWorkspaceRole(role, "ADMIN") &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
 	// The workspace layout holds this read already.
@@ -593,12 +592,7 @@ function usePageConversation() {
 	const { workspaceSlug, chromeWorkspaceSlug } = useActiveWorkspaceSlug();
 	const answers = useConversationAnswers();
 	const workspaceAdminPage = useMatches({
-		select: (matches) =>
-			matches.some(
-				({ staticData }) =>
-					staticData.workspaceAccess?.role === "ADMIN" ||
-					staticData.workspaceAccess?.role === "OWNER",
-			),
+		select: (matches) => hasMinimumWorkspaceRole(workspaceRouteAccess(matches)?.role, "ADMIN"),
 	});
 	return isAuthenticated &&
 		!isLoading &&
@@ -702,6 +696,7 @@ function HeaderContainer() {
 				showGetStarted={showGetStarted}
 				isAppAdmin={isAppAdmin}
 				waitingReports={waitingReports}
+				overviewNeedsAttention={overviewAttention.isSuccess && overviewAttention.data === true}
 				onLogin={openLogin}
 				onRetrySession={retrySession}
 				onLogout={() => {
@@ -802,6 +797,16 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { chromeWorkspace, workspaces, administrationWorkspace, administrationWorkspaceSlug } =
 		workspaceAccess;
 	const sidebarContext = sidebarContextOf(pathname);
+	const overviewAttention = useQuery({
+		...getWorkspaceOverviewAttentionOptions({
+			path: { workspaceSlug: workspaceAccess.adminWorkspaceSlug ?? "" },
+		}),
+		enabled:
+			sidebarContext === "main" &&
+			workspaceAccess.isAdmin &&
+			(administrationWorkspace ?? chromeWorkspace)?.status === "ACTIVE",
+		refetchInterval: BACKGROUND_POLL_MS,
+	});
 	const showConversation = useConversationInNavigation();
 	const conversationUnread = useConversationUnread(usePageConversation());
 

@@ -120,9 +120,5 @@ export function WorkspaceSettingsPage({
 			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
 		},
 	];
-	return (
-		<>
-			<SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />
-		</>
-	);
+	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
 }

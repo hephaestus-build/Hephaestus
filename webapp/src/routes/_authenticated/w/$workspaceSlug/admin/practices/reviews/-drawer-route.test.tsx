@@ -47,7 +47,6 @@ beforeAll(
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/problems",
-			"/w/acme/admin/practices/reviews/overview",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );

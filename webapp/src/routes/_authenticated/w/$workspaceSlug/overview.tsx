@@ -1,11 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { noop, useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import {
 	getMemberOnboardingOptions,
 	getWorkspaceOverviewOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceOverviewPage } from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
+import {
+	WorkspaceOverviewPage,
+	type WorkspaceOverviewState,
+} from "@/areas/workspaces/admin/overview/WorkspaceOverviewPage";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { problemIsRetryable } from "@/lib/problem-detail";
@@ -40,18 +43,21 @@ function OverviewRoute() {
 	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: overviewMember });
 	const { hide } = useGetStartedHidden(workspaceSlug);
 
+	let state: WorkspaceOverviewState = { status: "loading" };
+	if (query.data !== undefined && (!query.isError || problemIsRetryable(query.error))) {
+		state = { status: "ready", overview: query.data, refreshFailed: query.isError };
+	} else if (query.isError) {
+		state = { status: "error", error: query.error };
+	}
+
 	return (
 		<WorkspaceOverviewPage
 			workspaceSlug={workspaceSlug}
 			member={overviewMember}
-			state={
-				query.data !== undefined && (!query.isError || problemIsRetryable(query.error))
-					? { status: "ready", overview: query.data, refreshFailed: query.isError }
-					: query.isError
-						? { status: "error", error: query.error }
-						: { status: "loading" }
-			}
-			onRetry={() => void query.refetch()}
+			state={state}
+			onRetry={() => {
+				query.refetch().catch(noop);
+			}}
 			retrying={query.isRefetching}
 			setupHidden={onboarding.data?.getStartedHidden}
 			onHideSetup={overviewMember ? hide : undefined}

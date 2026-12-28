@@ -166,7 +166,7 @@ describe("practice review list routes", () => {
 	beforeAll(
 		async () =>
 			loadRouteCode(
-				...["", "overview", "results", "problems", "feedback"].map(
+				...["", "results", "problems", "feedback"].map(
 					(list) => `/w/acme/admin/practices/reviews/${list}`,
 				),
 			),
