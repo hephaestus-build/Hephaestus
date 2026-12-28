@@ -128,8 +128,9 @@ public class ReviewAttemptMeasurements {
                     key -> preparationLocks
                             .call(
                                     "review-preparation:" + key.workspaceId() + ":" + key.runId() + ":" + key.attempt(),
-                                    Duration.ofSeconds(
-                                            models.read(job.getConfigSnapshot()).timeoutSeconds()),
+                                    Duration.ofSeconds(ReviewAttemptPreparation.timeoutSeconds(
+                                            ReviewAttemptPreparation.measurementModel(
+                                                    job.getConfigSnapshot(), models))),
                                     () -> prepare(
                                             run,
                                             job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence())),
@@ -148,7 +149,7 @@ public class ReviewAttemptMeasurements {
         try {
             var measurement = new AtomicReference<Measurement>();
             custody.hold(attempt, () -> {
-                FrozenRunModel model = models.read(job.getConfigSnapshot());
+                FrozenRunModel model = ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models);
                 var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
@@ -198,7 +199,8 @@ public class ReviewAttemptMeasurements {
                                             inputs),
                                     inputs.folderIndex(),
                                     inputs.automatedReviewReadinessReport(),
-                                    inputs.copiesExpireAt());
+                                    inputs.copiesExpireAt(),
+                                    inputs.unreadIssues());
                             transferred = true;
                             return retained;
                         } catch (IOException | RuntimeException failure) {

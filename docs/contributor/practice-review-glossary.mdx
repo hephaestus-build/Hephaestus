@@ -60,10 +60,13 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
 | **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch. The product calls it a repository review.                                          | review.kind = SCAN                                  |
 | **Scan exclusion**      | A listed file that cannot supply scan text. It stays in the inventory and has no eligible practice/file pairs.                                                | inventory_receipt.exclusions                        |
+| **Test** | The name for a trial in Practice setup. | TRIAL |
+| **Saved work** | Work that a workspace admin saves for a test. | calibration_capture |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
 | **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity, for room for its sandbox, for the workspace's AI budget, or for a retry. It is Running while a claimed invocation runs or a scan prepares its inventory. Terminal states do not reopen. | ReviewStatus                                        |
 | **Continuing** | A Queued review whose earlier attempts ended some of its practices. On a slow provider a review can take many attempts, and each ends some practices. The ended practices keep their results private until the last attempt admits them ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)), so a person sees a count, not observations. | ReviewProgressDTO |
 | **Review stage** | The one state a status display shows for an item review: Queued, Continuing, Checking, Observations ready, Ready, Partly checked, Withheld, Failed or Stopped. It follows from the review status and how its practices stand. It estimates no share of the work and no time, and it carries no observation. | ReviewStage |
+| **Practice stage** | The one state a status display shows for a practice of a review: its practice status, or Result pending. A practice of an item review is Result pending when an attempt ended it and the review did not accept its result yet. The practice count of the review's progress follows the same rule. Until then the read shows no outcome and no count of withheld items. A scan has no progress, so its practices show their status. | ReviewPracticeStage |
 | **Practice status**     | Where one practice stands in its review. Queued until capture decides it is Ready or Withheld. A scan's practice is Running from the first file that a server captures for it. The review's closure ends each practice of an item review: Done when its run produced a candidate observation, also one that Hephaestus refused. A Done practice whose candidates were all refused shows the reason of a refusal, except in a personal review. That reason comes from the membership, so an erasure removes it with the membership. A practice that nothing measured ends Withheld with the reason of its membership or its review's stop reason, and never Done. When a scan closes, a practice that is still Queued ends Done if the scan reused all its pairs. Otherwise it ends Withheld. | review_practice.status                              |
 | **Board** | One FigJam page that a member sent for a review, with the item kind `design.board`. [Practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces) defines the term. | captured_work, captured_version |
 | **Board key** | The random key that the plugin stores on a board. It finds the board in one workspace. | captured_work.source_key |
@@ -83,9 +86,9 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Applies when**        | The conditions that establish whether a practice applies on every review origin.                                                                              | definition.appliesWhen                              |
 | **Reviewed by**         | Who reviews a practice: Hephaestus, people or nobody.                                                                                                         | definition.reviewedBy                               |
 | **Stopped practice** | A practice in use that an admin stopped. Hephaestus starts no review of it and sends no feedback from it. Its version, results, feedback mode and group stay. An admin can resume it. | practice.state `STOPPED`, practice.stopped_at |
-| **Practice script**     | Code that reviews one practice for one item and returns one candidate observation.                                                                            | definition.script                                   |
+| **Practice script**     | Code in a version from before workflows. It stays readable, and Hephaestus does not run it. A workflow package replaces it. | definition.script                                   |
 | **Practice question** | One of the one to three ordered questions that a practice asks about the work. Hephaestus asks each in one model call and checks the answer and the lines it cites. The first answer that is not yes decides the outcome, and an answer of no names its question as the duty that the work misses. | definition.questions |
-| **Candidate**           | The proposed observation that a script returns before server admission.                                                                                       | Candidate                                           |
+| **Candidate**           | The proposed observation that a review or a workflow program gives before server admission. | Candidate                                           |
 | **Admission**           | The server checks that decide whether a candidate can become an observation.                                                                                  | result admission                                    |
 | **Feedback mode**       | How the workspace permits feedback: Off, On request or Automatic. Approve first ended at the cutover (C8).                                                                              | feedback_mode                                       |
 | **Publication context** | What other reviews communicated on the same work to the same person, as one history read issued it.    A public piece keeps the context it was composed from. | publicationContext                                  |
@@ -102,7 +105,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Thread resolution**   | Hephaestus's own resolve or reopen of the thread that its note starts on the work, decided from problem lineage. A person's change to the thread ends it for good. | feedback_thread_resolution, thread_message, WORK_THREAD |
 | **Readiness edge**      | The moment the server decides which selected practices of an item run. It comes when the quiet window closes, or at once for an occasion that never joins a window. A milestone measures every practice it selects. Any other occasion measures only those with no current result. | review_occasion.reason, review_item.reason |
 | **Milestone**           | An occasion that is the first or a renewed moment for feedback: opened, ready, or a request. Its readiness edge measures every practice it selects, also one with a current result. The item kind decides which of its events are milestones. | ItemEventDefinition.occasion |
-| **File derived for scripts** | A file that a source stages from its own captured files, for practice scripts only. A script reads it as a record. No review session has to read it, and no citation names it: a citation names the captured text that the file was derived from. The [item source contract](./item-source-contract.mdx#files-derived-for-scripts) gives its folder index marker. | FolderSource.derivedForScripts |
+| **File derived for scripts** | A file that a source stages from its own captured files, for workflow programs only. A program reads it as a record. No review session has to read it, and no citation names it: a citation names the captured text that the file was derived from. The [item source contract](./item-source-contract.mdx#files-derived-for-scripts) gives its folder index marker. | FolderSource.derivedForScripts |
 | **Source fingerprint**  | A value for one source kind of an item, computed by its source contract. Equal fingerprints mean equal captured bytes. A result stays current while the fingerprints of every source its session could read do not change. | capture facts `sourceFingerprints`                  |
 | **What was not read**   | The limitation codes of each source that a capture read only in part. A result shows them as one line. The line covers the item's own sources that the practice reads, and each source that the result cites or consulted. The server writes the line, never the model. Words that their author refuses to AI processing read as an ordinary gap of the same source. | capture facts `leftOut` and `ownSources`, `NotReadLine` |
 | **Own source**          | A source of the item itself, such as its record or a file submitted with it. Other sources, such as a linked issue or the repository around a change, are context. | ItemEvidence.itemSources() |
@@ -156,6 +159,13 @@ A trial has both kind and origin `TRIAL`.
 The other kinds are `ITEM` and `SCAN`.
 A requested repository review is a scan with REQUEST origin.
 A backfill is not another observation outcome or another current-observation namespace.
+
+A **saved case** keeps the captured work for a practice trial. The admin who saved it can edit its note. The note stays outside the files that the practice reads.
+
+A **practice comparison** runs one or two versions of the same practice on one saved case.
+Each version runs once, as a trial. Both trials wait in the queue from the start.
+The estimate reserves no money. Each model call checks the budget.
+A difference between outcomes gives no score to a person or to a version.
 
 A **trial** keeps what its practice found in its review's report. Its membership ends `TRIED`, never judged, and the database refuses a result for it ([ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) decision 8).
 The [pipeline](./practice-review-pipeline.mdx) owns ordering, eligibility and feedback restrictions.
@@ -221,7 +231,7 @@ Reviews of older versions can hold these seven reasons: `duty_quote_unverified`,
 No check gives them now.
 
 A **correction** lets a review session answer an admission refusal before the runner stages the result.
-In an attempt, each practice gets at most one correction.
+The runner gives each review of a practice at most one correction.
 The read-only result check returns the refusal, and the corrected result then goes through admission again.
 [Practice review pipeline](./practice-review-pipeline.mdx) lists the refusals that a correction can answer.
 
@@ -244,7 +254,7 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | `GATE_WITHHELD` | The workspace settings stop requested reviews. |
 | `ITEM_INELIGIBLE` | The request refused the work without a more specific batch reason. |
 | `ITEM_NOT_VISIBLE` | Hephaestus can no longer see the work. |
-| `NO_ACTIVE_PRACTICE` | No active practice matches the work, or the AI choice of a reviewed person keeps every model from it. |
+| `NO_ACTIVE_PRACTICE` | No active practice matches the work, or the AI choice of a reviewed person keeps every model from it. Or each matching practice names a model purpose that the server does not know. |
 | `OUT_OF_REVIEW_SCOPE` | The work is outside the workspace's review scope. |
 | `PRACTICES_DISABLED` | The workspace has practice reviews off. |
 | `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
@@ -315,6 +325,10 @@ These reasons establish nothing about the work.
 
 A practice that an admin stopped before the review started is withheld with `PRACTICE_STOPPED`.
 No later event carries it, so a resume starts no review of its own.
+
+A practice that names a model purpose that the server does not know is withheld with `MODEL_PURPOSE_UNKNOWN`.
+The review's other practices continue, and no later event carries the practice.
+The reason says nothing about the work.
 
 ## Currentness
 
@@ -430,7 +444,9 @@ The catalog grants no access to the underlying decision.
 | **Job folder**                 | The server's disposable files and repository copies for one execution attempt.                            | workspace ABI                  |
 | **Copy of the work** | What one capture of a review job read: its files, the keys of its checkouts, and the decision of each practice's readiness. Its receipt names it. A new attempt of the job uses it again while its sources, its writers and its access allow that. An assignment and a result name the copy that they were checked on. A withheld assignment, and work staged before the upgrade, name none. | evidence_copy_id, person_evidence_copy, review_attempt_input |
 | **Checkout cache**             | The checkouts that a server built again from its own mirror for attempts that another server captured, kept inside the mirror. Each is verified against the recorded commit, tree and checkout digest. | checkoutKeys, review_attempt_input |
+| **Review step** | One part of the program of a review that is stored on its own, such as one read or one round of a loop. A new attempt gets the stored output of a model step that succeeded with the same input and copy of the work. It runs each other step again. A step is what the program says about itself. It is no proof that the program read a source. | review_step, ReviewSteps |
 | **Runtime non-result**         | An assigned practice that stopped without a candidate. Its stop reason describes execution, not the work. | nonResults                     |
+| **Unknown model call** | A step lost its claim and a model call still had no measurement when the next claim came to the step. The step then runs one more time. If this happens again for the same step on the same copy of the work, the practice ends as not checked. Completed practices keep their results. | CALL_UNKNOWN |
 | **Verification timeout** | A refusal when the runner cannot finish a check on a submitted result in time. It names the check and makes no claim about the work or the available evidence. It does not count toward the refusal limit of the practice. If it answers the last result that the session sends, the practice stops as unavailable. | verification_timeout |
 | **Host check failure** | A refusal when the host cannot read its own files or objects for a check on a submitted result. It names the check, makes no claim about the work. It does not count toward the refusal limit of the practice. If it answers the last result that the session sends, the practice stops as unavailable. | host_check_failed |
 | **No-fault attempt**           | An attempt that ended for a reason that is not the review's. Examples are a server's drain, no sandbox room, a provider outage and a rate limit. It gets a new number but spends no retry. | drain_count, room_refusals, ProviderOutage, AgentRunFacts.spentAttempts |
@@ -454,8 +470,10 @@ The catalog grants no access to the underlying decision.
 | **Send**                       | One leased provider post, quiet correction, readback or retraction of on-work feedback, with its reconciliation state.               | agent_action                   |
 | **Review digest**              | The digest of the definition inputs that can change an observation from the same evidence, with the practice's questions. | practice_version.review_digest |
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their results stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
+| **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
+| **Workflow package** | A versioned set of files that checks one or more practices ([catalog guide](./practice-catalog.mdx#workflow-packages)). | workflow_version |
 | **Practice identity**          | The domain-qualified key of a practice, the same in every workspace that adopts it from the catalog. A workspace practice has a local key that never leaves the workspace ([catalog guide](./practice-catalog.mdx#practice-identity)). | practice_version.identity_key |
-| **Comparability class**        | What a practice version judges. Two versions with one identity and one class judge the same thing. An edit that changes the review digest starts a new class, unless the catalog groups the digests. | practice_version.comparability_class |
+| **Comparability class**        | What a practice version judges. Two versions with one identity and one class judge the same thing. A change of the review digest or of the workflow package usually starts a new class ([catalog guide](./practice-catalog.mdx#practice-identity)). | practice_version.comparability_class |
 | **Turn**                       | One run of Hephaestus for one question in a conversation, with its attempts, lease, partial answer and usage.       | conversation_turn                                          |
 | **Installation budget**        | The monthly USD limit for instance model tests and product feedback drafts. It excludes workspace calls and personal conversations. | llm_budget |
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |

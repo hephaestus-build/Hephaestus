@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -202,7 +201,10 @@ public class ReviewLineageService {
     }
 
     private static boolean staffLineage(Review review, long readerAccountId) {
-        return review.getAudience() == ReviewAudience.OPERATIONAL && !review.isTrialOfAnother(readerAccountId);
+        return switch (review.getAudience()) {
+            case PERSONAL, BOARD -> false;
+            case OPERATIONAL -> !review.hiddenFromReviewHistory(readerAccountId);
+        };
     }
 
     private static String key(LineageKind kind, Object id) {

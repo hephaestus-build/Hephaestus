@@ -1,0 +1,209 @@
+import { ClipboardList } from "lucide-react";
+import type { ReactNode } from "react";
+import type { FollowedItemTrace, MyReview, ReviewStep } from "@/api/types.gen";
+import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
+import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import {
+	isActiveReview,
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEW_PRACTICE_STATUS_DEFS,
+	reviewReasonSentence,
+} from "@/components/practice-vocabulary/review-status-defs";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
+
+type Read<T> = PanelState<{ data: T }>;
+
+interface Props {
+	reviews: Read<{ content: MyReview[]; nextCursor?: string }>;
+	selected: string | undefined;
+	onSelect: (key: string | undefined) => void;
+	onPage: (after: string | undefined) => void;
+	earlierPage?: boolean;
+	stale?: boolean;
+	detail: Read<FollowedItemTrace>;
+	/** The steps of the open review. Absent when you may not read them. */
+	steps?: PanelState<{ steps: ReviewStep[] }>;
+	profile?: ReactNode;
+}
+
+function progress({ detail, steps, profile }: Pick<Props, "detail" | "steps" | "profile">) {
+	if (detail.status === "loading") {
+		return <p role="status">Loading review…</p>;
+	}
+	if (detail.status === "error") {
+		return (
+			<QueryErrorAlert
+				error={detail.error}
+				title="This review is unavailable"
+				pending={detail.pending}
+				onRetry={detail.onRetry}
+			/>
+		);
+	}
+	const trace = detail.data;
+	const { live, review } = trace;
+	const running = isActiveReview(live.status);
+	const results = running ? [] : trace.results;
+	const feedback = review.feedbackAfterReview;
+	const description =
+		live.status === "RUNNING"
+			? "The review is running."
+			: definitionFor(OWN_REVIEW_STATUS_DEFS, live.status).description;
+	const done = running ? "The review is still running." : "There is no observation to show.";
+	return (
+		<div className="space-y-3">
+			<p role="status">{live.stopping ? "Hephaestus is stopping the review." : description}</p>
+			<ul className="divide-y">
+				{live.practices
+					.filter((p) => !results.some((r) => r.practiceSlug === p.slug))
+					.map((p) => {
+						const def = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, p.status);
+						const reason =
+							p.reason === "CONSENT_WITHHELD" || p.reason === "ROLE_UNAVAILABLE"
+								? "The reason for withholding this practice is private."
+								: reviewReasonSentence(p.reason ?? null);
+						return (
+							<li key={p.slug} className="space-y-1 py-3">
+								<div className="flex flex-wrap items-center gap-2">
+									<h3 className="font-medium">{p.name}</h3>
+									<StatusBadge def={def} />
+								</div>
+								<div className="text-muted-foreground">
+									{reason ?? (p.status === "DONE" ? done : def.description)}
+								</div>
+							</li>
+						);
+					})}
+				{results.map((result) => (
+					<li key={result.id} className="flex flex-wrap items-center gap-2 py-3">
+						<h3 className="font-medium">{result.practiceName}</h3>
+						<StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />
+					</li>
+				))}
+			</ul>
+			{!running && results.length === 0 && live.practices.length === 0 && (
+				<p>There is no observation to show.</p>
+			)}
+			{!running && feedback && (
+				<Section level={3} size="sm" title="Feedback">
+					<div>{feedbackSentence(feedback, "work")}</div>
+					<div>{feedbackSentence(feedback, "personal")}</div>
+				</Section>
+			)}
+			{results.length > 0 && profile}
+			{steps !== undefined && <ReviewSteps state={steps} />}
+		</div>
+	);
+}
+
+export function MyReviewsPage({
+	reviews,
+	selected,
+	onSelect,
+	onPage,
+	detail,
+	steps,
+	profile,
+	earlierPage = false,
+	stale = false,
+}: Props) {
+	const outside =
+		selected !== undefined &&
+		reviews.status === "ready" &&
+		!reviews.data.content.some((row) => `${row.reviewId}/${row.itemId}` === selected);
+	return (
+		<PageLayout width="reading">
+			<PageHeader
+				title="My reviews"
+				description="Open a review to see which practices Hephaestus checked and where your feedback went."
+			/>
+			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
+			{outside && (
+				<Section title={detail.status === "ready" ? detail.data.item.label : "Linked review"}>
+					{progress({ detail, steps, profile })}
+					<Button variant="outline" onClick={() => onSelect(undefined)}>
+						Close review
+					</Button>
+				</Section>
+			)}
+			{reviews.status === "loading" && <p role="status">Loading reviews…</p>}
+			{reviews.status === "error" && (
+				<QueryErrorAlert
+					error={reviews.error}
+					title="We could not load your reviews"
+					pending={reviews.pending}
+					onRetry={reviews.onRetry}
+				/>
+			)}
+			{reviews.status === "ready" && (
+				<>
+					{!outside && reviews.data.content.length === 0 && (
+						<EmptyState icon={<ClipboardList />} title="No reviews yet" headingLevel={2} />
+					)}
+					<Accordion
+						value={selected === undefined ? [] : [selected]}
+						onValueChange={(values) => onSelect(values[0])}
+					>
+						{reviews.data.content.map((row) => {
+							const key = `${row.reviewId}/${row.itemId}`;
+							const open = key === selected;
+							const status =
+								open && detail.status === "ready" ? detail.data.live.status : row.status;
+							return (
+								<AccordionItem key={key} value={key}>
+									<AccordionTrigger headingLevel={2}>
+										<span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+											<span className="grid gap-1">
+												{row.label}
+												<time
+													className="font-normal text-muted-foreground"
+													dateTime={row.createdAt.toISOString()}
+												>
+													{formatDateTime(row.createdAt)}
+												</time>
+											</span>
+											<StatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, status)} />
+										</span>
+									</AccordionTrigger>
+									<AccordionContent>
+										{open && progress({ detail, steps, profile })}
+									</AccordionContent>
+								</AccordionItem>
+							);
+						})}
+					</Accordion>
+					{(earlierPage || reviews.data.nextCursor !== undefined) && (
+						<nav aria-label="Review pages" className="flex justify-between gap-2">
+							<Button variant="outline" disabled={!earlierPage} onClick={() => onPage(undefined)}>
+								Newest reviews
+							</Button>
+							<Button
+								variant="outline"
+								disabled={reviews.data.nextCursor === undefined}
+								onClick={() => onPage(reviews.data.nextCursor)}
+							>
+								Older reviews
+							</Button>
+						</nav>
+					)}
+				</>
+			)}
+		</PageLayout>
+	);
+}

@@ -344,7 +344,7 @@ A board has no change basis.
 The model never supplies an anchor: the parser refuses a candidate that carries one.
 
 The [workspace ABI](./agent/agent-workspace-abi.mdx#evidence-and-read-receipts) owns manifest fields, read receipts and coordinate verification.
-The [script runner](./practice-script-runner.mdx) owns the candidate citation shape.
+The [workflow runner](./practice-script-runner.mdx) owns the candidate citation shape.
 Shell output alone is not an authorized source.
 
 Readiness decisions remain server-side.
@@ -504,9 +504,13 @@ It changes `design.work.elements`, so a practice that reads this source pins 3.3
 - Changed sources pin the current version, unless the definition equals a bundled one.
   A reset or an accepted release takes the pin of the catalog instead.
 - A copy that an earlier release moved to the current version keeps that pin, also after a reset.
-  Its digest and comparability class then differ from those of a copy with the earlier pin.
+  Its digest then differs from that of a copy with the earlier pin.
+  Without a package, its comparability class differs too.
   A research export does not match it to the bundled definition.
 - A bundled or customized catalog definition keeps its pin when a workspace installs or adopts it.
+- A release that raises the pin of a shipped practice changes the review digest of its definition.
+  In the same release, add the new digest to the old group in [`classes`](./practice-catalog.mdx#practice-identity).
+  Use the digest of the definition with its script.
 - A new authored definition saves at the current version.
   A definition that equals a bundled one keeps its pin.
   The create endpoint of a workspace refuses a new authored definition that pins an earlier version.

@@ -157,7 +157,6 @@ class PracticeRunnerLiveLlmTest {
                 .isEqualTo(SandboxLayout.PRACTICE_CONTRACT_VERSION);
         JsonNode practiceResults = parsed.path("results");
         assertThat(practiceResults.isArray()).as("results must be a JSON array").isTrue();
-        assertThat(practiceResults.size()).as("at least one result emitted").isGreaterThanOrEqualTo(1);
 
         Map<String, String> expected = new LinkedHashMap<>();
         if (scenario == null) {
@@ -176,6 +175,14 @@ class PracticeRunnerLiveLlmTest {
                             entry.getKey(), entry.getValue().asString()));
         }
         Map<String, String> actual = new LinkedHashMap<>();
+        for (var entry : parsed.path("nonResults")) {
+            assertThat(entry.path("reason").asString()).isEqualTo("LINKED_WORK_NOT_ACCESSIBLE");
+            assertThat(actual.put(
+                            entry.path("practiceSlug").asString(),
+                            entry.path("reason").asString()))
+                    .as("one answer per practice")
+                    .isNull();
+        }
         Map<String, String> actualSeverity = new LinkedHashMap<>();
         for (JsonNode entry : practiceResults) {
             String slug = entry.path("practiceSlug").asString();
@@ -457,7 +464,7 @@ class PracticeRunnerLiveLlmTest {
         private static ObjectNode nothingToCorrect(JsonNode request) {
             var checked = MAPPER.treeToValue(request, AdmissionRequestDTO.class);
             return MAPPER.valueToTree(
-                    new ResultCheckResponseDTO(checked.results().getFirst().practiceSlug(), false, List.of()));
+                    new ResultCheckResponseDTO(checked.results().getFirst().practiceSlug(), List.of()));
         }
 
         /** Every practice starts current: the fixture's sources never move and no other review takes it over. */

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
@@ -488,14 +489,28 @@ public class ReviewIntegrationData {
     @Transactional
     public Review activeReview(
             Scenario s, long subject, ReviewStatus status, Instant orderedAt, @Nullable Long requester) {
+        return activeReview(s, subject, status, orderedAt, requester, ReviewKind.ITEM, ReviewVersionKind.ITEM_REVISION);
+    }
+
+    @Transactional
+    public Review activeReview(
+            Scenario s,
+            long subject,
+            ReviewStatus status,
+            Instant orderedAt,
+            @Nullable Long requester,
+            ReviewKind kind,
+            ReviewVersionKind versionKind) {
+        var origin = requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST;
+        if (kind == ReviewKind.TRIAL) origin = ReviewOrigin.TRIAL;
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(s.workspace().getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
-                .kind(ReviewKind.ITEM)
-                .origin(requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST)
-                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .kind(kind)
+                .origin(origin)
+                .versionKind(versionKind)
                 .audience(ReviewAudience.PERSONAL)
                 .requestedById(requester)
                 .status(status)
@@ -536,7 +551,7 @@ public class ReviewIntegrationData {
     @Transactional
     public Review continuingReview(Scenario s, long subject, int ended, int practices) {
         var review = activeReview(s, subject, ReviewStatus.QUEUED, Instant.now().minusSeconds(600), null);
-        jdbc.sql("UPDATE review SET checks=checks||jsonb_build_object('startedAt',now()::text) WHERE id=:id")
+        jdbc.sql("UPDATE review SET checks=checks||jsonb_build_object('startedAt',now()) WHERE id=:id")
                 .param("id", review.getId())
                 .update();
         for (int i = 1; i < practices; i++) {
@@ -675,7 +690,7 @@ public class ReviewIntegrationData {
                 .build());
     }
 
-    private ReviewMethod method() {
+    ReviewMethod method() {
         var slots = List.of(new BoundModelSlot(
                 "review",
                 ModelKind.CHAT,
@@ -684,7 +699,7 @@ public class ReviewIntegrationData {
                 .param("models", json.writeValueAsString(slots))
                 .query(String.class)
                 .single();
-        return new ReviewMethod(1, digest, slots);
+        return new ReviewMethod(1, digest, slots, ReviewEngineBuild.CURRENT.digest());
     }
 
     @Transactional
@@ -713,6 +728,17 @@ public class ReviewIntegrationData {
 
     @Transactional
     public UUID job(Result result, @Nullable Instant availableAt, int attempt) {
+        return job(result.getWorkspaceId(), assignment(result), result.getRecordedAt(), availableAt, attempt);
+    }
+
+    /** Saved trials have a job and an assignment but no result. */
+    @Transactional
+    public UUID job(long workspace, ReviewAssignmentId assignment) {
+        return job(workspace, assignment, Instant.now(), null, 1);
+    }
+
+    private UUID job(
+            long workspace, ReviewAssignmentId assignment, Instant at, @Nullable Instant availableAt, int attempt) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
@@ -722,12 +748,12 @@ public class ReviewIntegrationData {
                 .param(
                         "run",
                         RuntimeJobTestData.insertRun(
-                                jdbc, result.getWorkspaceId(), result.getReviewId(), "COMPLETED", attempt, availableAt))
-                .param("review", result.getReviewId())
-                .param("ws", result.getWorkspaceId())
+                                jdbc, workspace, assignment.reviewId(), "COMPLETED", attempt, availableAt))
+                .param("review", assignment.reviewId())
+                .param("ws", workspace)
                 .param("trace", id.toString().replace("-", ""))
-                .param("input", jobInput(result))
-                .param("at", Timestamp.from(result.getRecordedAt()))
+                .param("input", jobInput(workspace, assignment))
+                .param("at", Timestamp.from(at))
                 .update();
         return id;
     }
@@ -761,7 +787,7 @@ public class ReviewIntegrationData {
                 .param("ws", result.getWorkspaceId())
                 .param("status", status)
                 .param("trace", id.toString().replace("-", ""))
-                .param("input", jobInput(result))
+                .param("input", jobInput(result.getWorkspaceId(), assignment(result)))
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .param(
                         "started",
@@ -772,14 +798,18 @@ public class ReviewIntegrationData {
     }
 
     /** The job input the worker reads: the review's item and its one assignment. */
-    private String jobInput(Result result) {
+    private String jobInput(long workspace, ReviewAssignmentId assignment) {
         return json.writeValueAsString(Map.of(
                 "itemId",
-                reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
+                reviews.findByIdAndWorkspaceId(assignment.reviewId(), workspace)
                         .orElseThrow()
                         .getItemId(),
                 "assignments",
-                List.of(new ReviewAssignmentId(result.getReviewId(), result.getPracticeId(), result.getItemId()))));
+                List.of(assignment)));
+    }
+
+    private static ReviewAssignmentId assignment(Result result) {
+        return new ReviewAssignmentId(result.getReviewId(), result.getPracticeId(), result.getItemId());
     }
 
     @Transactional

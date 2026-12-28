@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
@@ -71,6 +72,7 @@ class ReviewToolsContentStateTest {
 
         assertThat(result.contentState()).isEqualTo("HIDDEN");
         assertThat(result.practices()).isEmpty();
+        assertThat(result.linkedIssueNotes()).isEmpty();
     }
 
     /** A closed board review as the summaries build it: no practices and no outcome counts unless it is shown. */
@@ -128,13 +130,15 @@ class ReviewToolsContentStateTest {
                 s.activeJobCount(),
                 s.model(),
                 null,
-                new ReviewUsageDTO(null, false, false, 0, 0, 0, List.of()),
+                new ReviewCostDTO(null, false, false),
+                new ReviewUsageDTO(0, 0, 0, List.of()),
                 null,
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
                 s.coverage(),
                 s.change(),
-                new ReviewLiveDTO("cursor", s.status(), false, s.stopReason(), List.of()));
+                new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of()),
+                List.of());
     }
 }

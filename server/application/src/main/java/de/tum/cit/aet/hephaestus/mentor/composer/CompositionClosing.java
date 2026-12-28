@@ -88,6 +88,7 @@ public class CompositionClosing {
             case BUDGET,
                     DEADLINE,
                     MODEL_UNAVAILABLE,
+                    NO_MODEL,
                     MODEL_REFUSED,
                     CONTEXT_WINDOW,
                     PUBLICATION_REFUSED,
@@ -240,7 +241,7 @@ public class CompositionClosing {
                 cause = CompositionStop.UNEXPECTED;
             var stop = owed.isEmpty()
                     ? new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW)
-                    : owed.getFirst().routingUnavailable()
+                    : cause != CompositionStop.NO_MODEL && owed.getFirst().routingUnavailable()
                             ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
                             : stop(plan.identity(), destination, cause);
             var batches = batches(destination, stop.reason(), owed, pending);

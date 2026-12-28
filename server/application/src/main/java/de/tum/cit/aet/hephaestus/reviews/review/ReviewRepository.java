@@ -30,6 +30,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
 
+    /** SQL counterpart of Review.hiddenFromReviewHistory. The case may already have ended. */
+    String IN_REVIEW_HISTORY = "(q." + REVIEWED_WORK
+            + " OR (q.requested_by_id=:reader AND q.checks->>'savedTrial' IS DISTINCT FROM 'true'))";
+
     /** With a later review, only an earlier review whose queued feedback that personal review can replace. */
     @Query(value = """
         SELECT r.* FROM review r
@@ -205,8 +209,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
     @Query(
             value = "SELECT id AS reviewId,workspace_id AS workspaceId FROM review WHERE kind='SCAN'"
-                    + " AND status IN ('QUEUED','RUNNING')"
-                    + " ORDER BY created_at,id::text",
+                    + " AND status IN ('QUEUED','RUNNING') ORDER BY created_at,id::text",
             nativeQuery = true)
     List<ActiveScanRow> activeScans(Pageable page);
 
@@ -244,9 +247,20 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
+    @Query(value = """
+        SELECT r.id FROM review r JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+        WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:accountId AND r.kind='TRIAL'
+          AND r.status='COMPLETE' AND p.practice_version_id=:versionId
+        ORDER BY r.completed_at DESC,r.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<UUID> lastTrialForEstimate(long workspaceId, long accountId, long versionId);
+
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialRun(
-            p.practiceVersionId, r.id, r.requestedById, r.status, p.status, r.createdAt)
+            p.practiceVersionId, r.id,
+            CASE WHEN cast(function('jsonb_extract_path_text', r.checks, 'savedTrial') AS String) = 'true'
+                 THEN null ELSE r.requestedById END,
+            r.status, p.status, r.createdAt)
         FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
         WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
           AND p.practiceVersionId IN :versionIds
@@ -265,7 +279,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Modifying
     @Query(value = """
         DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
-            SELECT review_id FROM review_practice WHERE workspace_id = :workspaceId AND practice_id = :practiceId)
+            SELECT r.id FROM review r
+            JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+            WHERE r.workspace_id=:workspaceId AND r.origin='TRIAL' AND p.practice_id=:practiceId
+            ORDER BY r.id FOR UPDATE OF r)
         """, nativeQuery = true)
     void deleteTrialsOf(long workspaceId, long practiceId);
 
@@ -300,6 +317,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewKind kind);
 
     long countByWorkspaceIdAndKindAndStatusIn(long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
+
+    /** Lets one server at a time start a trial of the workspace. It does not wait, and it ends with the transaction. */
+    @Query(
+            value =
+                    "SELECT pg_try_advisory_xact_lock(hashtextextended('trial-start:' || CAST(:workspaceId AS text), 0))",
+            nativeQuery = true)
+    boolean tryHoldTrialStart(@Param("workspaceId") long workspaceId);
 
     @WorkspaceAgnostic("Hashes the supplied model snapshot without reading tenant rows")
     @Query(value = "SELECT review_model_digest(CAST(:models AS jsonb))", nativeQuery = true)
@@ -403,6 +427,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     Optional<Review> findByWorkspaceIdAndRequestKey(long workspaceId, UUID requestKey);
 
+    List<Review> findByWorkspaceIdAndRequestedByIdAndRequestKeyIn(
+            long workspaceId, long requestedById, Collection<UUID> requestKeys);
+
     Optional<Review> findByWorkspaceIdAndEventId(long workspaceId, UUID eventId);
 
     @Query("""
@@ -436,7 +463,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
-          AND NOT (q.kind = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
+          AND\s""" + IN_REVIEW_HISTORY + " AND NOT " + BoardAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(@Param("workspaceId") long workspaceId, @Param("reader") long reader);
 
     Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(

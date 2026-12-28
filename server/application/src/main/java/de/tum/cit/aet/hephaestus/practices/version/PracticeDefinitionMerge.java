@@ -38,7 +38,10 @@ public final class PracticeDefinitionMerge {
                 .filter(FieldChange::offeredChanged)
                 .map(FieldChange::field)
                 .collect(Collectors.toSet());
-        if (!required.equals(choices.keySet()) || choices.values().stream().anyMatch(Objects::isNull)) {
+        var available = changes.stream().map(FieldChange::field).collect(Collectors.toSet());
+        if (!choices.keySet().containsAll(required)
+                || !available.containsAll(choices.keySet())
+                || choices.values().stream().anyMatch(Objects::isNull)) {
             throw new InvalidInputException("Choose the current or offered value for every changed catalog field.");
         }
         return new PracticeDefinition(

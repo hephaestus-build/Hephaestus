@@ -30,6 +30,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // feedback and its copies come after the results, as every eraser takes them.
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
+        rows.eraseWorkspaceCases(ws);
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);
         erasure.deleteWorkspaceFeedback(ws);

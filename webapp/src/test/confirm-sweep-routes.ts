@@ -271,6 +271,10 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/feedback/101",
 		heading: "Your feedback on this work",
 	},
+	"/_authenticated/w/$workspaceSlug/my-reviews": {
+		url: "/w/acme/my-reviews",
+		heading: "My reviews",
+	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {
 		url: "/w/acme/onboarding",
 		heading: "Your AI choice",

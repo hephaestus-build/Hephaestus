@@ -14,11 +14,14 @@ import { inputsOf, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { found } from "./reviewed-workspace.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
-import type { Person } from "./server.ts";
+import { Person } from "./server.ts";
 import { join } from "./state.ts";
 
 /** The kind of thing that an argument names, by its last name, or by the tool and this name. */
 const NAMES: Readonly<Record<string, string>> = {
+	caseRef: "caseRef",
+	comparisonId: "comparisonId",
+	practiceVersionIds: "practiceVersion",
 	accountIds: "account",
 	expectedVersionId: "practiceVersion",
 	groupSlug: "group",
@@ -29,16 +32,33 @@ const NAMES: Readonly<Record<string, string>> = {
 	repositoryItemId: "repositoryItem",
 	reviewId: "review",
 	slug: "practice",
+	stepId: "step",
 	trialId: "trial",
 	versionId: "draftVersion",
+	"get_review_step reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
-	"put_practice_in_use expectedVersionId": "draftVersion",
-	"put_practice_in_use slug": "draft",
+	"publish_practice expectedVersionId": "draftVersion",
+	"publish_practice practiceSlug": "draft",
 	"remove_practice_draft slug": "draft",
 	"reset_practice slug": "adoptedPractice",
+	"use_practice_version expectedVersionId": "draftVersion",
+	"use_practice_version practiceSlug": "draft",
+	"reset_practice expectedVersionId": "adoptedVersion",
+	"get_practice_release slug": "adoptedPractice",
+	"preview_practice_release slug": "adoptedPractice",
+	"preview_practice_release practiceSlug": "adoptedPractice",
+	"preview_practice_release expectedVersionId": "adoptedVersion",
+	"accept_practice_release slug": "adoptedPractice",
+	"accept_practice_release practiceSlug": "adoptedPractice",
+	"accept_practice_release expectedVersionId": "adoptedVersion",
+	"decline_practice_release slug": "adoptedPractice",
+	"decline_practice_release expectedVersionId": "adoptedVersion",
 };
 
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
+	"A position in the caller's own list, which grants no access to a case.": [
+		"list_practice_cases cursor",
+	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
 		"previewEtag",
@@ -46,11 +66,18 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"A text of the request, or a name for something new.": [
 		"files{}",
+		"choices{}",
+		"reset_practice reason",
+		"preview_practice_release reason",
+		"accept_practice_release reason",
 		"baseBranches",
 		"kind",
 		"check_practice_files slug",
 		"create_practice slug",
+		"reason",
 		"try_practice requestKey",
+		"save_practice_case note",
+		"start_practice_comparison requestKey",
 	],
 	"The instance's catalog: every workspace has the same.": [
 		"adopt_catalog_group slug",
@@ -83,7 +110,15 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 	set_feedback_delivery: "get_feedback_settings",
 };
 
-const isRemoval = ({ name }: Operation) => name.startsWith("remove_");
+const isRemoval = ({ name }: Operation) =>
+	name.startsWith("remove_") || name === "delete_practice_case";
+
+/** Only who saved a case or started a trial has it, and an admin outside the team does not read the steps of its review. */
+const isForOnePerson = ({ name }: Operation) => /case|comparison|trial|^try_|step/u.test(name);
+
+/** An update ends the version that other calls name, and a removal the thing, so they come last. */
+const turnOf = (operation: Operation) =>
+	isRemoval(operation) ? 2 : Number(operation.name === "update_practice");
 
 type Caller = Pick<Person, "request">;
 type Place = Awaited<ReturnType<typeof everyRecordWithClient>>;
@@ -103,6 +138,13 @@ async function prepared(
 	const { definition, etag: practiceTag } = await client.read("get_practice", {
 		slug: values.practice,
 	});
+	const exported = await client.read("export_practice", { slug: values.practice });
+	// The server answers a save of the same files with the version that has them, whatever version the call names.
+	const files = asRecord(exported.files, "files");
+	const changed = {
+		...files,
+		"practice.md": `${asString(files["practice.md"], "practice.md")}\nThe title says it too.\n`,
+	};
 	const { proposals } = await client.read("list_practice_proposals");
 	const draft = asArray(proposals, "proposals")
 		.map((row) => asRecord(row, "proposal"))
@@ -115,13 +157,22 @@ async function prepared(
 		if (name === "remove_practice_draft") {
 			return { etag: draft.etag };
 		}
+		if (name === "save_practice_draft" && "expectedVersionId" in given) {
+			return { slug: values.practice, files: changed };
+		}
+		if (name === "get_practice_release") {
+			return { includeDeclined: true };
+		}
+		if (name === "accept_practice_release" || name === "decline_practice_release") {
+			return { etag: '"old"' };
+		}
 		if ("etag" in given) {
 			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
 			return { etag };
 		}
-		if (name === "try_practice") {
+		if (name === "try_practice" || name === "save_practice_case") {
 			return {
-				waitSeconds: 0,
+				...(name === "try_practice" && { waitSeconds: 0 }),
 				...(!("itemId" in given || "itemUrl" in given) && { itemId: values.item }),
 			};
 		}
@@ -135,6 +186,13 @@ async function prepared(
 		request: async (method, name, body) => {
 			const given = asRecord(body, name);
 			const answer = await client.request(method, name, { ...given, ...(await more(name, given)) });
+			if (name === "start_practice_comparison" && answer.status === 200) {
+				await endTrial(
+					person,
+					place.place,
+					/"trialIds":\["(?<id>[^"]+)"/u.exec(answer.text)?.groups?.id,
+				);
+			}
 			if (name === "try_practice" && answer.status === 200) {
 				await endTrial(person, place.place, /"id":"(?<id>[^"]+)"/u.exec(answer.text)?.groups?.id);
 			}
@@ -149,8 +207,8 @@ async function adopt(client: AiClient) {
 	const slug = asString(asRecord(asArray(practices, "catalog")[0], "practice").slug, "slug");
 	const { previewEtag } = await client.read("preview_catalog_practice", { slug });
 	await client.read("adopt_catalog_practice", { slug, previewEtag });
-	const { resetEtag } = await client.read("preview_practice_reset", { slug });
-	return { slug, resetEtag };
+	const { resetEtag, expectedVersionId } = await client.read("preview_practice_reset", { slug });
+	return { slug, resetEtag, expectedVersionId: asString(expectedVersionId, "version") };
 }
 
 void test("an AI client stays in its workspace", async (t) => {
@@ -159,10 +217,24 @@ void test("an AI client stays in its workspace", async (t) => {
 	const inBoth = { admin: own.people.owner, member: own.people.admin };
 	await join(other.workspace, inBoth.admin, "ADMIN");
 	await join(other.workspace, inBoth.member, "MEMBER");
+	/** A person may make only so many calls in a minute, so a second admin makes those that are not for one person. */
+	const helpers = {
+		admin: await Person.signIn("admin"),
+		member: await Person.signIn("admin"),
+		theirs: other.people.admin,
+	};
+	await join(own.workspace, helpers.admin, "ADMIN");
+	await join(own.workspace, helpers.member, "ADMIN");
+	await join(other.workspace, helpers.admin, "ADMIN");
+	await join(other.workspace, helpers.member, "MEMBER");
 
 	const theirs = other.client;
 	const adopted = await adopt(theirs);
-	const theirValues: Values = { ...other.values, adoptedPractice: adopted.slug };
+	const theirValues: Values = {
+		...other.values,
+		adoptedPractice: adopted.slug,
+		adoptedVersion: adopted.expectedVersionId,
+	};
 	// Only who started a trial may read it. So this one shows whether the workspace counts too.
 	for (const { people, place, values } of [other, own]) {
 		await endTrial(people.owner, place, values.trial);
@@ -235,17 +307,36 @@ void test("an AI client stays in its workspace", async (t) => {
 	const before = await overview(theirs);
 	assert.deepEqual(found(marks, before), Object.keys(marks), "a search would not find all");
 
-	for (const [role, person] of Object.entries(inBoth)) {
+	for (const role of ["admin", "member"] as const) {
+		const person = inBoth[role];
 		await t.test(`it finds nothing of a workspace where its person is ${role}`, async () => {
 			const client = await AiClient.of(person, own.workspace);
 			assert.deepEqual(found(marks, await overview(client)), []);
-			const { different, hidden } = await tellsApart(
-				await prepared(client, person, own, adopted.resetEtag),
-				named.map((one) => pairIn(own.values, one, { ...theirValues, trial: String(trial.id) })),
-			);
-			assert.deepEqual(different, []);
-			assert.deepEqual(hidden, []);
-			assert.equal(await client.statusAt(other.workspace), 401);
+			const helper = await AiClient.of(helpers[role], own.workspace);
+			for (const [asker, as, forOne] of [
+				[client, person, true],
+				[helper, helpers[role], false],
+			] as const) {
+				const { different, hidden } = await tellsApart(
+					await prepared(asker, as, own, adopted.resetEtag),
+					named
+						.filter(({ operation }) => isForOnePerson(operation) === forOne)
+						.map((one) =>
+							pairIn(
+								{
+									...own.values,
+									adoptedPractice: unknownLike(adopted.slug),
+									adoptedVersion: unknownLike(adopted.expectedVersionId),
+								},
+								one,
+								{ ...theirValues, trial: String(trial.id) },
+							),
+						),
+				);
+				assert.deepEqual(different, []);
+				assert.deepEqual(hidden, []);
+				assert.equal(await asker.statusAt(other.workspace), 401);
+			}
 			assert.equal(await overview(theirs), before, "a call changed the other workspace");
 		});
 	}
@@ -262,12 +353,20 @@ void test("an AI client stays in its workspace", async (t) => {
 	await t.test("in its own workspace, the same calls find the thing", async () => {
 		await endTrial(inBoth.admin, other.place, trial.id);
 		const client = await prepared(theirs, other.people.owner, other, adopted.resetEtag);
-		// A draft that is in use is no draft any more, so its version is asked for before its name, and removals come last.
+		const helper = await prepared(
+			await AiClient.of(helpers.theirs, other.workspace),
+			helpers.theirs,
+			other,
+			adopted.resetEtag,
+		);
+		// A draft that is in use is no draft any more, so its version is asked for before its name.
 		const same: string[] = [];
 		for (const one of named
 			.toReversed()
-			.toSorted((a, b) => Number(isRemoval(a.operation)) - Number(isRemoval(b.operation)))) {
-			const { different } = await tellsApart(client, [pairIn(other.values, one)]);
+			.toSorted((a, b) => turnOf(a.operation) - turnOf(b.operation))) {
+			const { different } = await tellsApart(isForOnePerson(one.operation) ? client : helper, [
+				pairIn(theirValues, one),
+			]);
 			if (different.length === 0) {
 				same.push(`${one.operation.name} ${one.input.name}`);
 			}

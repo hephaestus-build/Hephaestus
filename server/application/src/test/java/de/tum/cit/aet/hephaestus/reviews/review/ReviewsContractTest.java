@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStage;
@@ -22,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
@@ -243,11 +244,10 @@ class ReviewsContractTest {
                 "flows-name-their-goal",
                 "1",
                 1,
-                ReviewPracticeStatus.WITHHELD,
+                ReviewPracticeStage.WITHHELD,
                 ReviewStopReason.BOARD_REVIEWS_OFF.name(),
                 counts(1, 0, 0, 1, 0),
                 new ReviewResultCountsDTO(0, 0, 0, 0),
-                null,
                 PracticeLevel.ITEM));
         var summary = new ReviewSummaryDTO(
                 s.id(),
@@ -277,7 +277,9 @@ class ReviewsContractTest {
                 s.audience(),
                 ReviewSummaryQueryService.coverage(practices),
                 null);
-        return new ReviewCase(summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of())));
+        return new ReviewCase(
+                summary,
+                detailOf(summary, new ReviewCostDTO(null, true, false), new ReviewUsageDTO(0, 0, 0, List.of())));
     }
 
     /** An event review of a pull request. */
@@ -356,7 +358,8 @@ class ReviewsContractTest {
                 s.audience(),
                 s.coverage(),
                 null);
-        return new ReviewCase(summary, detailOf(summary, shown.detail().usage()));
+        return new ReviewCase(
+                summary, detailOf(summary, shown.detail().cost(), shown.detail().usage()));
     }
 
     private static ReviewCase detail(
@@ -401,11 +404,12 @@ class ReviewsContractTest {
                 audience,
                 ReviewSummaryQueryService.coverage(practices),
                 change);
-        return new ReviewCase(
-                summary, detailOf(summary, new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of())));
+        var usage = audience == ReviewAudience.PERSONAL ? null : new ReviewUsageDTO(12, 48_000, 3_200, List.of());
+        return new ReviewCase(summary, detailOf(summary, new ReviewCostDTO("0.42", true, false), usage));
     }
 
-    private static ReviewDetailDTO detailOf(ReviewSummaryDTO summary, ReviewUsageDTO usage) {
+    private static ReviewDetailDTO detailOf(
+            ReviewSummaryDTO summary, ReviewCostDTO cost, @Nullable ReviewUsageDTO usage) {
         return new ReviewDetailDTO(
                 summary.id(),
                 summary.contentState(),
@@ -429,6 +433,7 @@ class ReviewsContractTest {
                 summary.activeJobCount(),
                 summary.model(),
                 null,
+                cost,
                 usage,
                 null,
                 summary.progress(),
@@ -436,7 +441,8 @@ class ReviewsContractTest {
                 summary.audience(),
                 summary.coverage(),
                 summary.change(),
-                live(summary));
+                live(summary),
+                List.of());
     }
 
     /** A review whose content is not shown gives its status only, and a personal one gives no count. */
@@ -444,7 +450,6 @@ class ReviewsContractTest {
         boolean shown = summary.contentState() == ReviewContentState.SHOWN;
         boolean counted = summary.audience() != ReviewAudience.PERSONAL;
         return new ReviewLiveDTO(
-                "4d1f0c",
                 summary.status(),
                 false,
                 shown ? summary.stopReason() : null,
@@ -470,7 +475,7 @@ class ReviewsContractTest {
 
     private static ReviewPracticeDTO practice(
             String slug, PracticeLevel level, ReviewItemCountsDTO counts, @Nullable ReviewResultCountsDTO results) {
-        return new ReviewPracticeDTO(slug, slug, "1", 1, ReviewPracticeStatus.DONE, null, counts, results, null, level);
+        return new ReviewPracticeDTO(slug, slug, "1", 1, ReviewPracticeStage.DONE, null, counts, results, level);
     }
 
     /** The outcomes of a review, the sum of its practices' outcomes; null where a personal review leaves them out. */

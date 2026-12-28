@@ -17,6 +17,13 @@ import org.springframework.data.repository.query.Param;
 
 interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
 
+    @Modifying
+    @Query(value = """
+        UPDATE review_feedback SET state='SILENT', reason='NOT_WRITTEN', changed_at=clock_timestamp()
+        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND state='OPEN'
+        """, nativeQuery = true)
+    int stopComposition(long workspaceId, UUID reviewId);
+
     /** A record and the delivery facts that can supersede it. Never reads the feedback text. */
     interface Fact {
         UUID getReviewId();

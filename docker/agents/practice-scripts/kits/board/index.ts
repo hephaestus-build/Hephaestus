@@ -1,7 +1,7 @@
 import {
 	captureFailure,
 	readRecordJson,
-	type ScriptContext,
+	type ReadingContext,
 } from "../../lib/core/practice-script.ts";
 import {
 	boardKindSchema,
@@ -237,7 +237,7 @@ function deepFreeze<T>(value: T, seen = new Set<unknown>()): T {
 	return Object.freeze(value);
 }
 
-async function readBoard(evidence: Pick<ScriptContext["evidence"], "record">): Promise<Board> {
+async function readBoard(evidence: Pick<ReadingContext["evidence"], "record">): Promise<Board> {
 	const json = await readRecordJson(evidence, BOARD);
 	if (json === null) {
 		throw captureFailure("unavailable", "the board of this version was not captured");
@@ -264,7 +264,7 @@ async function readBoard(evidence: Pick<ScriptContext["evidence"], "record">): P
  * script states what it can review. A citation names the lines of an element in the snapshot's text, never the
  * records.
  */
-export function board<C extends Pick<ScriptContext, "kind" | "item" | "evidence">>(ctx: C) {
+export function board<C extends Pick<ReadingContext, "kind" | "item" | "evidence">>(ctx: C) {
 	const kind = boardKindSchema.safeParse(ctx.kind);
 	if (!kind.success) {
 		throw new Error("the script uses the wrong domain kit");

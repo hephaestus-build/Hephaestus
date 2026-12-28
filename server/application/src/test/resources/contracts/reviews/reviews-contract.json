@@ -42,7 +42,6 @@
               "doesNotApply": 2,
               "couldNotDetermine": 1
             },
-            "script": null,
             "level": "MEMBER"
           },
           {
@@ -65,7 +64,6 @@
               "doesNotApply": 0,
               "couldNotDetermine": 0
             },
-            "script": null,
             "level": "ITEM"
           }
         ],
@@ -156,7 +154,6 @@
               "doesNotApply": 2,
               "couldNotDetermine": 1
             },
-            "script": null,
             "level": "MEMBER"
           },
           {
@@ -179,7 +176,6 @@
               "doesNotApply": 0,
               "couldNotDetermine": 0
             },
-            "script": null,
             "level": "ITEM"
           }
         ],
@@ -203,10 +199,12 @@
         "activeJobCount": 0,
         "model": "review-model",
         "runtime": null,
-        "usage": {
+        "cost": {
           "costUsd": "0.42",
           "priced": true,
-          "includesUpperBound": false,
+          "includesUpperBound": false
+        },
+        "usage": {
           "calls": 12,
           "inputTokens": 48000,
           "outputTokens": 3200,
@@ -240,7 +238,6 @@
         ],
         "change": null,
         "live": {
-          "cursor": "4d1f0c",
           "status": "COMPLETE",
           "stopping": false,
           "practices": [
@@ -259,7 +256,8 @@
               "finished": 1
             }
           ]
-        }
+        },
+        "linkedIssueNotes": []
       }
     },
     "repositoryCommitSchedule": {
@@ -304,7 +302,6 @@
               "doesNotApply": 2,
               "couldNotDetermine": 1
             },
-            "script": null,
             "level": "MEMBER"
           },
           {
@@ -327,7 +324,6 @@
               "doesNotApply": 0,
               "couldNotDetermine": 0
             },
-            "script": null,
             "level": "ITEM"
           }
         ],
@@ -422,7 +418,6 @@
               "doesNotApply": 2,
               "couldNotDetermine": 1
             },
-            "script": null,
             "level": "MEMBER"
           },
           {
@@ -445,7 +440,6 @@
               "doesNotApply": 0,
               "couldNotDetermine": 0
             },
-            "script": null,
             "level": "ITEM"
           }
         ],
@@ -469,10 +463,12 @@
         "activeJobCount": 0,
         "model": "review-model",
         "runtime": null,
-        "usage": {
+        "cost": {
           "costUsd": "0.42",
           "priced": true,
-          "includesUpperBound": false,
+          "includesUpperBound": false
+        },
+        "usage": {
           "calls": 12,
           "inputTokens": 48000,
           "outputTokens": 3200,
@@ -510,7 +506,6 @@
           "setup": "SAME"
         },
         "live": {
-          "cursor": "4d1f0c",
           "status": "PARTIAL",
           "stopping": false,
           "stopReason": "BUDGET",
@@ -530,7 +525,8 @@
               "finished": 1
             }
           ]
-        }
+        },
+        "linkedIssueNotes": []
       }
     },
     "itemRevisionOlder": {
@@ -571,7 +567,6 @@
               "notReviewed": 0
             },
             "results": null,
-            "script": null,
             "level": "ITEM"
           }
         ],
@@ -648,7 +643,6 @@
               "notReviewed": 0
             },
             "results": null,
-            "script": null,
             "level": "ITEM"
           }
         ],
@@ -667,15 +661,12 @@
         "activeJobCount": 0,
         "model": "review-model",
         "runtime": null,
-        "usage": {
+        "cost": {
           "costUsd": "0.42",
           "priced": true,
-          "includesUpperBound": false,
-          "calls": 12,
-          "inputTokens": 48000,
-          "outputTokens": 3200,
-          "attempts": []
+          "includesUpperBound": false
         },
+        "usage": null,
         "generatedPaths": null,
         "progress": {
           "practicesEnded": 1,
@@ -699,7 +690,6 @@
         ],
         "change": null,
         "live": {
-          "cursor": "4d1f0c",
           "status": "COMPLETE",
           "stopping": false,
           "practices": [
@@ -709,7 +699,8 @@
               "status": "DONE"
             }
           ]
-        }
+        },
+        "linkedIssueNotes": []
       }
     },
     "boardHidden": {
@@ -804,10 +795,12 @@
         "activeJobCount": 0,
         "model": "review-model",
         "runtime": null,
-        "usage": {
+        "cost": {
           "costUsd": "0.42",
           "priced": true,
-          "includesUpperBound": false,
+          "includesUpperBound": false
+        },
+        "usage": {
           "calls": 12,
           "inputTokens": 48000,
           "outputTokens": 3200,
@@ -836,11 +829,11 @@
         ],
         "change": null,
         "live": {
-          "cursor": "4d1f0c",
           "status": "COMPLETE",
           "stopping": false,
           "practices": []
-        }
+        },
+        "linkedIssueNotes": []
       }
     },
     "boardRefused": {
@@ -935,10 +928,12 @@
         "activeJobCount": 0,
         "model": null,
         "runtime": null,
-        "usage": {
+        "cost": {
           "costUsd": null,
           "priced": true,
-          "includesUpperBound": false,
+          "includesUpperBound": false
+        },
+        "usage": {
           "calls": 0,
           "inputTokens": 0,
           "outputTokens": 0,
@@ -967,7 +962,6 @@
         ],
         "change": null,
         "live": {
-          "cursor": "4d1f0c",
           "status": "CANCELLED",
           "stopping": false,
           "practices": []

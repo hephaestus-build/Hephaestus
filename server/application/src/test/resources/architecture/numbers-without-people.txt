@@ -55,11 +55,15 @@ AvailableLlmModelDTO.per1mInputUsd
 AvailableLlmModelDTO.per1mOutputUsd
 BackfillSummaryDTO.percent
 Basis.practiceVersionId  # identifier
+BegunStep.output  # what the program of the same review stored for this step
 Capabilities.protocolVersion
 Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
 CatalogGroupDTO.position
+CatalogOfferPreviewDTO.eligibleWorkspaceCount  # active team workspaces with a copy of the practice
 CatalogPracticeDTO.position
+CatalogPracticeReleaseDTO.eligibleWorkspaceCount  # active team workspaces with a copy of the practice
+ComparisonPlanDTO.estimatedCost
 ConfigAuditActorRefDTO.id  # identifier
 ConfigAuditEntryViewDTO.actingAccountId  # identifier
 ConfigAuditEntryViewDTO.actorAccountId  # identifier
@@ -228,6 +232,7 @@ OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
 OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
+PackageRef.version  # workflow package version number
 PersonDataProviderDTO.id  # identifier
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
@@ -247,13 +252,11 @@ PracticeReviewScopeSummaryDTO.estimateWindowDays
 PracticeReviewScopeSummaryDTO.monitoredRepositories
 PracticeReviewScopeSummaryDTO.recentReviewVolume
 PracticeReviewScopeSummaryDTO.selectedRepositories
-PracticeScriptRunDTO.attempt
-PracticeScriptRunDTO.durationMs
-PracticeScriptRunDTO.reviewModelCalls
 PracticeVersionDTO.number
 PracticesAcrossWorkspaceTilesDTO.yourPractices  # the reader's own practices
 PrivateProgressDTO.conversationDeliveries  # the reader's own deliveries
 PrivateProgressDTO.practicePageDeliveries  # the reader's own deliveries
+PublishedPracticeVersionDTO.versionNumber
 ProblemChangesDTO.absent
 ProblemChangesDTO.added
 ProblemChangesDTO.unchanged
@@ -390,6 +393,8 @@ ReviewStatusCountsDTO.failed
 ReviewStatusCountsDTO.partial
 ReviewStatusCountsDTO.queued
 ReviewStatusCountsDTO.running
+ReviewStepDTO.attempt
+ReviewStepDetailDTO.output  # opaque: what one step of the program gave back
 ReviewSummaryDTO.activeJobCount
 ReviewSummaryDTO.jobCount
 ReviewTabCountsDTO.feedback
@@ -465,6 +470,9 @@ TeamSummaryDTO.parentId  # identifier
 Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
+Test.cost  # the cost of a comparison trial
+Test.elapsedSeconds  # the duration of a comparison trial
+Test.version  # the version number in a comparison
 TrendSupportDTO.comparablePractices
 TrendSupportDTO.credibilityThreshold
 TrendSupportDTO.currentOpportunities
@@ -482,8 +490,10 @@ TrialCitationDTO.startLine
 TrialDTO.practiceVersionNumber
 UserInfoDTO.id  # identifier
 UserTeamsDTO.id  # identifier
+Version.version  # the version number in the plan of a comparison
 WebhookController.ingest()  # opaque: a webhook acknowledgement
 WellKnownController.jwks()  # opaque: public signing keys
+WorkflowPackageDTO.version
 WorkItemDTO.id  # identifier
 WorkItemDTO.number
 WorkspaceDTO.id  # identifier

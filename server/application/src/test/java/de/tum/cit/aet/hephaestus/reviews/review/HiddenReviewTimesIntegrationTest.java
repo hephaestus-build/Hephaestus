@@ -126,7 +126,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(LATER_AT);
     }
 
-    /** R5 and R6: the detail of a hidden review, and the times of its jobs, carry UTC days. */
+    /**
+     * R5 and R6: the detail of a hidden review, and the times of its jobs, carry UTC days. The job is on its second
+     * attempt, so it no longer has the first start, and the review still names it.
+     */
     @Test
     void shouldShowAHiddenReviewsDetailAndJobTimesAsUtcDays() {
         var job = data.job(ofBoard, HIDDEN_AT);

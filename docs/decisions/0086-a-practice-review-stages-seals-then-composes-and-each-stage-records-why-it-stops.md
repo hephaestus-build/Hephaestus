@@ -228,7 +228,8 @@ A reason must say what happened, so the reasons split:
 - `NOT_RUN`: no attempt measured the practice before the run ended, by its deadline, a time-out, a watchdog or a lost sandbox. It says nothing about the work. The run keeps its own stop reason.
 
 All three are carried, so the next readiness edge selects the practice again.
-`NOT_RUN` is not withheld on purpose, so a review that owes it ends with `EXECUTION_INCOMPLETE`.
+`NOT_RUN` is not withheld on purpose, so a review that owes it did not finish.
+It ends with `DEADLINE` when the deadline alone stopped its practices, and with `EXECUTION_INCOMPLETE` otherwise.
 
 A moved source or a spent deadline is no provider event, so nothing would measure such a practice before the work changes.
 An event review of an issue or a pull request can end with a `SOURCES_MOVED` or `NOT_RUN` practice while its work is still at its version.
@@ -303,10 +304,11 @@ This update ships the first part of decision 19: problem lineage for item review
 Thread resolution from lineage, repeats by identity and the composer's view of lineage stay decided, not shipped.
 
 - When the seal writes an item review's result, it compares each problem with the previous comparable result.
-  That is the newest earlier result of the same practice version, item and developer, with the same model method.
-  The comparison writes one `problem_lineage` row for each problem: New, Unchanged or Updated.
-  It writes no rows when there is no such result.
-  The same holds when that result no longer verifies.
+  The seal selects the newest earlier result for the same practice, item, developer, setup lineage and team audience.
+  Both practice versions must have the same meaning key. The model method can differ.
+  The seal skips outranked results and results with an active incorrect mark.
+- The comparison writes one `problem_lineage` row for each problem in the new result, with state New, Unchanged or Updated.
+  It writes no rows if the earlier result is missing or its proof no longer verifies.
 - Identity is the scan comparison's. A problem matches by its key.
   A problem with no key matches by the source and the normalized quote of its first citation.
 - Unchanged and Updated compare the problem's content without line numbers and without the cited commit.
@@ -354,10 +356,9 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   Take the newest lineage row with the problem's identity, in the same practice, item and developer.
   The problem is No longer present now when that row is No longer present.
   Only rows of usable results count: an item review that is no trial, not outranked, and not marked incorrect.
-  A usable result can be newer than the cited problem's own result and measured another way.
-  It has another practice version or model method, or it ended as it was written.
-  Lineage compares only within one measurement, so the chain from the cited problem breaks there.
-  Then the problem has no standing.
+  A newer usable result breaks the chain if it has another meaning key or ended as it was written.
+  A change of model method breaks the chain only without a [link across methods](#update--2026-12-27-problems-are-compared-across-model-methods).
+  A problem with a broken chain has no standing.
   So a note that cites two problems resolves only after both are gone, in one review or in two.
   A lineage row records the problem's identity for this reason.
   From the [update of 2026-11-22](#update--2026-11-22-the-problem-holds-its-identity-and-the-check-finds-repeats) on, the problem holds it, and the row reads it from its problem.

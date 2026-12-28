@@ -65,6 +65,11 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
             write(workspaceId, reviewId, ReviewFeedbackAudience.WORK, null, ReviewFeedbackState.FEEDBACK, null);
     }
 
+    @Override
+    public void compositionStopped(long workspaceId, UUID reviewId) {
+        if (records.stopComposition(workspaceId, reviewId) > 0) answers.decidedOnWork(workspaceId, reviewId);
+    }
+
     /** Adds the records that are missing: open where the mentor still writes, and otherwise the reason. */
     @Override
     public void reviewEnded(End end) {
@@ -117,16 +122,17 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
      */
     private static SilenceReason silence(End end, @Nullable FeedbackProducer producer) {
         if (producer == FeedbackProducer.OBSERVATIONS) return SilenceReason.OBSERVATIONS_ONLY;
+        var fallback = end.completedAndSealed() && end.status() == ReviewStatus.PARTIAL
+                ? SilenceReason.NO_FEEDBACK
+                : SilenceReason.REVIEW_NOT_FINISHED;
         var stop = end.stopReason();
-        if (stop == null)
-            return end.status() == ReviewStatus.COMPLETE
-                    ? SilenceReason.NOTHING_TO_SAY
-                    : SilenceReason.REVIEW_NOT_FINISHED;
+        if (stop == null) return end.status() == ReviewStatus.COMPLETE ? SilenceReason.NOTHING_TO_SAY : fallback;
         return switch (stop) {
             case REPLACED -> SilenceReason.NEWER_REVIEW;
             case SOURCES_MOVED -> SilenceReason.WORK_CHANGED;
             // A cancellation and a refusal also stand for causes that only a person may know.
-            case CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
+            case ENGINE_CHANGED, LINKED_WORK_NOT_ACCESSIBLE, CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED ->
+                SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
             case BOARD_REVIEWS_OFF, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
                 SilenceReason.NO_FEEDBACK;
@@ -138,6 +144,9 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
                     PROCESSING_FAILED,
                     LEGACY_FAILURE,
                     EXECUTION_INCOMPLETE,
+                    WORKFLOW_FAILED,
+                    EVIDENCE_NOT_READ,
+                    CALL_UNKNOWN,
                     RESULT_WITHHELD,
                     SUSPECT_LISTING,
                     BUDGET,
@@ -156,7 +165,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
                     EVIDENCE_TOO_LARGE,
                     NOT_RUN,
                     AUTHORITY_CHANGED,
-                    PRACTICES_DISABLED -> SilenceReason.REVIEW_NOT_FINISHED;
+                    PRACTICES_DISABLED -> fallback;
         };
     }
 

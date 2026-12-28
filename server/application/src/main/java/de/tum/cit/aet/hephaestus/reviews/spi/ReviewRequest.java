@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * @param audience who reads the review (ADR 0167 decision 3). Null takes the default: a scan or a trial is
  *     operational, and any other review is personal.
  */
-@Builder
+@Builder(toBuilder = true)
 public record ReviewRequest(
         long workspaceId,
         long itemId,

@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -77,9 +75,21 @@ public class OwnItemTraceQueryService {
     public FollowedItemTraceDTO followed(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
         long account = developer.currentDeveloperIdElseThrow();
-        var live = liveReviews.require(new Reader(Route.OWN, ws, reviewId, itemId, account));
+        var state = liveReviews.requireOwn(ws, itemId, reviewId, account);
+        var live = state.live();
         var review = reviewQuery.require(ws, reviewId);
-        return FollowedItemTraceDTO.of(trace(ws, itemId, item, review, found(ws, itemId, reviewId, account)), live);
+        if (!live.status().isTerminal() || state.practices().isEmpty()) {
+            return new FollowedItemTraceDTO(item, reviewQuery.ownRef(review), List.of(), List.of(), live);
+        }
+        return FollowedItemTraceDTO.of(
+                trace(
+                        ws,
+                        itemId,
+                        item,
+                        review,
+                        results.ownItemAnswers(
+                                ws, reviewId, itemId, account, state.practices().toArray(Long[]::new))),
+                live);
     }
 
     private List<Result> found(long ws, long itemId, UUID reviewId, long account) {

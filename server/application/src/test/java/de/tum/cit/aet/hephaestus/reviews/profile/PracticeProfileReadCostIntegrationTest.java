@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -152,9 +151,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeVersionService practiceVersions;
-
-    @Autowired
-    PracticeVersionRepository versionRows;
 
     @Autowired
     PracticePageFeedbackBasis pageBasis;
@@ -484,11 +480,11 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         withoutVersion, List.of(checkedWith(null)),
                         partlyWithoutVersion, List.of(checkedWith(null), checkedWith(asked)))))
                 .containsOnly(
-                        Map.entry(card, savedAt(first)),
-                        Map.entry(twoResults, savedAt(first)),
-                        Map.entry(onTheProposed, savedAt(first)),
-                        Map.entry(onTheFirst, savedAt(second)),
-                        Map.entry(partlyWithoutVersion, savedAt(first)));
+                        Map.entry(card, usedAt(first)),
+                        Map.entry(twoResults, usedAt(first)),
+                        Map.entry(onTheProposed, usedAt(first)),
+                        Map.entry(onTheFirst, usedAt(second)),
+                        Map.entry(partlyWithoutVersion, usedAt(first)));
     }
 
     @Test
@@ -854,12 +850,13 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .facts();
     }
 
-    /** The stored time, which has fewer digits than the time of the saved object. */
-    private Instant savedAt(PracticeVersion version) {
-        return versionRows
-                .findById(Objects.requireNonNull(version.getId()))
-                .orElseThrow()
-                .getCreatedAt();
+    /** When the version came into use, which is later than its creation time. */
+    private Instant usedAt(PracticeVersion version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT used_at FROM practice_version_use WHERE practice_version_id = ?",
+                        Timestamp.class,
+                        version.getId()))
+                .toInstant();
     }
 
     /** A problem on work of its own, with delivered Practice page feedback about it. */

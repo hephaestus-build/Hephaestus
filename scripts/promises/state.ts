@@ -196,7 +196,33 @@ export async function teamWorkspace(
 		);
 		people.push({ id: nativeUser, username: person.name });
 	}
+	await listedReaders({ id, people });
 	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+}
+
+/**
+ * The last sync listed who can read the private project, and it named all of `people`. A new token of the connection ends
+ * this list.
+ */
+export async function listedReaders({
+	id,
+	people,
+}: Pick<TeamWorkspace, "id" | "people">): Promise<void> {
+	await query(
+		`UPDATE repository_to_monitor m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+			proof_reason = 'READERS_LISTED', readers_synced_at = now(),
+			proof_connection_id = source.connection_id, proof_access_generation = source.repository_access_generation
+		FROM workspace_source_provider source WHERE source.workspace_id = m.workspace_id AND m.workspace_id = $1`,
+		[id],
+	);
+	await query(
+		`INSERT INTO resource_reader (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
+		SELECT m.workspace_id, m.id, source.provider_id, reader
+		FROM repository_to_monitor m JOIN workspace_source_provider source ON source.workspace_id = m.workspace_id
+			CROSS JOIN unnest($2::bigint[]) AS reader
+		WHERE m.workspace_id = $1`,
+		[id, people.map((reader) => reader.id)],
+	);
 }
 
 /**
@@ -327,7 +353,10 @@ export interface MergeRequest {
 	userId: string;
 }
 
-/** An open merge request of `developer` in the workspace's project. */
+/**
+ * An open merge request of `developer` in the workspace's project. The last sync read its whole discussion, which has no
+ * comment, so a capture asks GitLab for nothing.
+ */
 export async function openMergeRequest(
 	workspace: TeamWorkspace,
 	developer: Person,
@@ -342,9 +371,10 @@ export async function openMergeRequest(
 	const [work] = await query(
 		`INSERT INTO issue (issue_type, created_at, updated_at, comments_count, html_url, is_locked, number, state,
 			title, is_draft, is_merged, commits, additions, deletions, changed_files, base_ref_name, base_ref_oid,
-			head_ref_name, head_ref_oid, author_id, repository_id, native_id, provider_id)
+			head_ref_name, head_ref_oid, author_id, repository_id, native_id, provider_id, discussion_read_whole,
+			discussion_unstored_notes)
 		SELECT 'PULL_REQUEST', now(), now(), 0, r.html_url || '/-/merge_requests/' || $1::int, false, $1::int, 'OPEN',
-			'Add the login screen', false, false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id
+			'Add the login screen', false, false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id, true, 'NONE'
 		FROM repository r JOIN item i ON i.source_id = r.id WHERE i.id = $6
 		RETURNING id`,
 		[number, base, head, author?.id, native, workspace.repositoryId],
@@ -473,6 +503,33 @@ export async function finishedWorkReview(
 		reviewId: id,
 		...(await endReview(id, { person: null, source, summary: "The plan has no owner." })),
 	};
+}
+
+/** The one step, with its contents, of a program that reviewed a team's work. No agent runs here that could store it. */
+export async function storedStep(reviewId: string): Promise<string> {
+	return insert(
+		`WITH run AS (
+			INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, attempt, lease_epoch,
+				started_at, ended_at)
+			SELECT gen_random_uuid(), workspace_id, 'REVIEW', 'INTERACTIVE', 'review:' || id, 'ENDED', 'COMPLETED', 1, 1,
+				now(), now()
+			FROM review WHERE id = $1
+			RETURNING id
+		), job AS (
+			INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, processing_status, trace_id, input,
+				config_snapshot, run_id, attempt, started_at, completed_at)
+			SELECT gen_random_uuid(), r.id, r.workspace_id, now(), 'COMPLETED', 'DONE', replace(r.id::text, '-', ''),
+				jsonb_build_object('itemId', r.item_id, 'assignments', '[]'::jsonb), '{}'::jsonb, run.id, 0, now(), now()
+			FROM review r CROSS JOIN run WHERE r.id = $1
+			RETURNING id, workspace_id, run_id, attempt
+		)
+		INSERT INTO review_step (id, workspace_id, job_id, path, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
+			workflow_digest, input_digest, lost_calls, status, started_at, ended_at, content, content_bytes)
+		SELECT gen_random_uuid(), workspace_id, id, 'check', 'CODE', gen_random_uuid(), attempt, run_id, 1, $2, $2, 0,
+			'SUCCEEDED', now(), now(), $3::jsonb, octet_length($3::text)
+		FROM job`,
+		[reviewId, sha256("check"), JSON.stringify({ output: "The plan has no owner." })],
+	);
 }
 
 /** A team at the provider with `member`, with one label and the workspace's repository. */

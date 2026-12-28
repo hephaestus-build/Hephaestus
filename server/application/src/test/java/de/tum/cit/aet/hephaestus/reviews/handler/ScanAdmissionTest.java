@@ -49,6 +49,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -235,10 +237,19 @@ class ScanAdmissionTest extends BaseUnitTest {
         var files = new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
         var verifier = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)));
         var service = new ReviewJobOutput(
-                assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
+                assignments,
+                files,
+                mapper,
+                new ReviewOutputService(
+                        verifier,
+                        results,
+                        mapper,
+                        catalogs,
+                        membership,
+                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
-                assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);
+                assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts, null);
         service.prepareStage(
                         job,
                         new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(entry), List.of(), null),

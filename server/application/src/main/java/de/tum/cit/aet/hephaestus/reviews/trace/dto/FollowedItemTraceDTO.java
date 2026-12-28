@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-@Schema(description = "The trace of a review of your work, with the progress that the stream beside this read follows")
+@Schema(description = "The trace of a review of your work and its progress")
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record FollowedItemTraceDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,

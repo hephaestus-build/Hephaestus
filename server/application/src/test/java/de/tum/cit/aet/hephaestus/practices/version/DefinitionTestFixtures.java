@@ -230,6 +230,22 @@ public final class DefinitionTestFixtures {
                 original.questions());
     }
 
+    public static PracticeDefinition withScript(PracticeDefinition original, String script) {
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                original.reads(),
+                original.reviewedBy(),
+                original.criteria(),
+                script,
+                original.scan(),
+                original.lineNotes(),
+                original.guidance(),
+                original.questions());
+    }
+
     public static PracticeDefinition withQuestions(
             PracticeDefinition original, @Nullable List<PracticeQuestion> questions) {
         return new PracticeDefinition(
@@ -245,5 +261,20 @@ public final class DefinitionTestFixtures {
                 original.lineNotes(),
                 original.guidance(),
                 questions);
+    }
+
+    /** A package that checks the practices {@code names-issue} and {@code verify}. */
+    public static Map<String, String> workflowFiles(String prompt, String kind) {
+        var part = "{\"itemKind\":\"" + kind + "\",\"modelPurposes\":%s}";
+        return Map.of(
+                "workflow.json",
+                "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
+                        + "\"steps\":[{\"name\":\"read-linked-issue\",\"kind\":\"READ\",\"label\":\"Reading the linked issue\"}],"
+                        + "\"practices\":{\"names-issue\":" + part.formatted("[\"check\"]") + ",\"verify\":"
+                        + part.formatted("[]") + "}}",
+                "workflow.ts",
+                "export {};\n",
+                "prompts/check.md",
+                prompt);
     }
 }

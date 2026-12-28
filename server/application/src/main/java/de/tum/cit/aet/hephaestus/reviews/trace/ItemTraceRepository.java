@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -20,14 +21,14 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
         """, nativeQuery = true)
     List<EventRow> decisions(long ws, Collection<UUID> ids);
 
-    @Query(value = """
+    @Query(
+            value = """
         SELECT q.* FROM review q WHERE q.workspace_id=:ws AND q.id IN (
           SELECT r.id FROM review r WHERE r.workspace_id=:ws AND r.item_id=:item
           UNION SELECT m.review_id FROM review_item m WHERE m.workspace_id=:ws AND m.item_id=:item)
           AND q.audience IS DISTINCT FROM 'BOARD'
-          AND NOT (q.kind = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader)
-        ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100
-        """, nativeQuery = true)
+          AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100",
+            nativeQuery = true)
     List<Review> reviewsForItem(long ws, long item, long reader);
 
     interface EventRow {

@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Preview a board captured for a review
+ * Preview a board captured for a private review
  *
  * Reads the draft as a submission would and stores nothing.
  */

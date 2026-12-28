@@ -16,7 +16,6 @@ import type {
 	OpenQuestion,
 	Practice,
 	PracticeGroup,
-	PracticeScriptRun,
 	PracticeVersion,
 	Problem,
 	ReasonCount,
@@ -47,6 +46,7 @@ import type {
 	ReviewSummary,
 	ReviewTiming,
 	ReviewTrace,
+	ReviewCost,
 	ReviewUsage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -2360,7 +2360,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 				notReviewed: results.length === 0 && review.status !== "RUNNING" ? 1 : 0,
 			},
 			results: resultCounts(results.map((result) => result.outcome)),
-			script: null,
 			level: levelOf(review),
 		};
 	});
@@ -2373,7 +2372,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		reason,
 		itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
 		results: resultCounts([]),
-		script: null,
 		level: levelOf(review),
 	}));
 	return [...reviewed, ...withheld];
@@ -2450,6 +2448,7 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 	return (
 		runtime && {
 			...runtime,
+			firstStartedAt: utcDayOrNull(runtime.firstStartedAt),
 			jobs: runtime.jobs.map((job) => ({
 				...job,
 				availableAt: utcDayOf(job.availableAt),
@@ -2467,6 +2466,7 @@ export function personalReview<T extends ReviewSummary>(review: T): T {
 		audience: "PERSONAL",
 		practices: review.practices.map((practice) => ({ ...practice, results: null })),
 		results: null,
+		...(isDetail(review) && { usage: null, runtime: null }),
 	};
 }
 
@@ -2507,7 +2507,6 @@ export function withheldReview<T extends ReviewSummary>(
 		startedBy: null,
 		practices: [],
 		results: null,
-		reviewedVersion: null,
 		change: null,
 		coverage: contentState === "HIDDEN" ? review.coverage : [],
 	};
@@ -2600,6 +2599,11 @@ function usageOf(jobs: readonly ReviewJob[]): ReviewUsage {
 		calls: attempts.length * 3,
 		inputTokens: attempts.length * 11_000,
 		outputTokens: attempts.length * 300,
+	};
+}
+
+function costOf({ attempts }: ReviewUsage): ReviewCost {
+	return {
 		costUsd: (attempts.length * 0.0125).toFixed(4),
 		priced: true,
 		includesUpperBound: false,
@@ -2607,12 +2611,15 @@ function usageOf(jobs: readonly ReviewJob[]): ReviewUsage {
 }
 
 function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetail {
+	const usage = usageOf(jobs ?? []);
 	return {
 		...summary,
-		runtime: jobs === null ? null : { jobs },
-		usage: usageOf(jobs ?? []),
+		runtime: jobs === null ? null : { firstStartedAt: null, jobs },
+		cost: costOf(usage),
+		usage,
 		generatedPaths: null,
-		live: { cursor: "cursor", status: summary.status, stopping: false, practices: [] },
+		live: { status: summary.status, stopping: false, practices: [] },
+		linkedIssueNotes: [],
 	};
 }
 
@@ -2670,6 +2677,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			runtime: review.runtime,
 			startedBy: review.startedBy,
 			stopReason: review.stopReason,
+			cost: review.cost,
 			usage: review.usage,
 			results: { shown, total: shown.length },
 			feedback: {
@@ -2804,6 +2812,7 @@ export const reviewDetailPreparationFailed: ReviewDetail = {
 		{ status: "FAILED", stopReason: "PREPARATION_FAILED" },
 		(summary) => jobsOf(summary, 1),
 	),
+	cost: costOf(usageOf([])),
 	usage: usageOf([]),
 };
 
@@ -2839,6 +2848,9 @@ export const reviewUsageTwoAttempts: ReviewUsage = {
 	calls: 7,
 	inputTokens: 24_000,
 	outputTokens: 914,
+};
+
+export const reviewCostTwoAttempts: ReviewCost = {
 	costUsd: "0.0425",
 	priced: true,
 	includesUpperBound: false,
@@ -3308,127 +3320,19 @@ export const practiceVersions: PracticeVersion[] = [
 	}),
 ];
 
-const scriptRun = (
-	practiceSlug: string,
-	fields: Pick<PracticeScriptRun, "scriptKind" | "status"> & Partial<PracticeScriptRun>,
-): PracticeScriptRun => {
-	const practice = workspacePractices.find((entry) => entry.slug === practiceSlug);
-	return {
-		jobId: "11111111-1111-1111-1111-111111111000",
-		attempt: 1,
-		practiceId: practice?.id ?? "999",
-		practiceVersionId: practice?.currentVersion.id ?? "99901",
-		stopReason: null,
-		noResultCause: null,
-		startedAt: new Date("2026-07-28T13:36:00Z"),
-		finishedAt: new Date("2026-07-28T13:39:30Z"),
-		durationMs: 4200,
-		error: null,
-		reviewModelCalls: null,
-		...fields,
-	};
-};
-
-export const reviewPracticeScripts = {
-	fromCode: scriptRun("thin-controllers", {
-		scriptKind: "CUSTOM",
-		status: "OK",
-	}),
-	tookLonger: scriptRun("errors-carry-context", {
-		scriptKind: "CUSTOM",
-		status: "OK",
-		durationMs: 12_840,
-	}),
-	builtIn: scriptRun("the-change-explains-itself", {
-		scriptKind: "BUILTIN",
-		status: "OK",
-		durationMs: 900,
-		reviewModelCalls: 4,
-	}),
-	/** Six submissions, no reads: the evidence check refused four, the tool schema one, then the loop guard ended it. */
-	evidenceNotRead: scriptRun("the-change-explains-itself", {
-		scriptKind: "BUILTIN",
-		status: "FAILED",
-		stopReason: "OFF_FORMAT",
-		noResultCause: "EVIDENCE_NOT_READ",
-		durationMs: 48_300,
-		reviewModelCalls: 6,
-	}),
-	/** Recorded before the runner counted review sessions. */
-	builtInUnrecorded: scriptRun("the-change-explains-itself", {
-		scriptKind: "BUILTIN",
-		status: "FAILED",
-		stopReason: "OFF_FORMAT",
-		noResultCause: "SESSION_ENDED",
-		durationMs: 21_000,
-	}),
-	withheld: scriptRun("product-language", {
-		scriptKind: "CUSTOM",
-		status: "WITHHELD",
-		stopReason: "UNAVAILABLE",
-		durationMs: null,
-	}),
-	failed: scriptRun("tests-name-the-behaviour", {
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "ERROR",
-		durationMs: 40,
-		error: "TypeError: change.files is not iterable at run (tests-name-the-behaviour.ts:14:23)",
-	}),
-	outOfTime: scriptRun("review-comments-explain", {
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "DEADLINE",
-		durationMs: 15_000,
-	}),
-	notFinished: scriptRun("decisions-are-written-down", {
-		scriptKind: "CUSTOM",
-		status: "NOT_FINISHED",
-		startedAt: null,
-		durationMs: null,
-	}),
-	notReached: scriptRun("decisions-are-written-down", {
-		scriptKind: "CUSTOM",
-		status: "NOT_REACHED",
-		startedAt: null,
-		durationMs: null,
-		reviewModelCalls: 0,
-	}),
-	removedPractice: scriptRun("retired-practice", {
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "DEADLINE",
-		durationMs: 15_000,
-	}),
-} satisfies Record<string, PracticeScriptRun>;
-
-/** The completed review with the time and the model calls of each practice, which ran side by side. */
+/** The completed review with the end of its job and all its model calls. */
 export const reviewDetailTimed: ReviewDetail = {
 	...reviewDetailCompleted,
 	runtime: reviewDetailCompleted.runtime && {
+		...reviewDetailCompleted.runtime,
 		jobs: reviewDetailCompleted.runtime.jobs.map((job) => ({
 			...job,
 			completedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
 		})),
 	},
-	usage: {
+	usage: reviewDetailCompleted.usage && {
 		...reviewDetailCompleted.usage,
 		calls: 18,
 		attempts: reviewDetailCompleted.usage.attempts.map((attempt) => ({ ...attempt, calls: 18 })),
 	},
-	practices: reviewDetailCompleted.practices.map((practice, index) =>
-		practice.status === "WITHHELD"
-			? practice
-			: {
-					...practice,
-					script: {
-						...reviewPracticeScripts.builtIn,
-						startedAt: new Date(
-							reviewDetailCompleted.createdAt.getTime() + (45 + index * 6) * 1000,
-						),
-						durationMs: 60_000 + index * 40_000,
-						reviewModelCalls: 3 + index,
-					},
-				},
-	),
 };

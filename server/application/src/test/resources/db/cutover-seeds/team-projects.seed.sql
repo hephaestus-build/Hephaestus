@@ -208,5 +208,47 @@ BEGIN
             'work_id', 979803 + n, 'sequence_number', 1, 'request_key', pg_temp.key(23 + n), 'content', 'stays',
             'content_sha256', repeat('b', 64), 'normalizer_id', 'figma', 'normalizer_version', 1, 'extent', 'WHOLE_PAGE'));
     END LOOP;
+    IF teams AND to_regclass('public.calibration_capture') IS NOT NULL THEN
+        PERFORM pg_temp.put('workflow_version', base || jsonb_build_object('id', 979801, 'workflow_key', 'board-check',
+            'version', 1, 'digest', repeat('a',64), 'files',
+            jsonb_build_object('workflow.json', '{"practices":{"board-check":{"itemKind":"team.board"}}}',
+                'workflow.ts', 'export const source = "team.work.elements";')));
+        UPDATE public.practice_version SET workflow_version_id = 979801, workflow_practice_key = 'board-check'
+            WHERE id = 979801;
+        PERFORM pg_temp.put('practice_version', base || jsonb_build_object(
+            'id', 979811, 'practice_id', 979801, 'number', 2, 'meaning_key', 979811,
+            'definition', format(board, 'Board draft', 'team.work.elements', '')::jsonb,
+            'workflow_version_id', 979801, 'workflow_practice_key', 'board-check'));
+        PERFORM pg_temp.put('item', base || '{"id":979807,"kind":"scm.issue","source_id":7}');
+        FOR seeded IN SELECT * FROM (VALUES
+            (701, 979801, 'team.board', pg_temp.key(6)::text, 'Upload note'),
+            (702, 979806, 'scm.pull_request', 'commit', 'Pull request note'),
+            (703, 979807, 'scm.issue', 'revision', 'Issue note'),
+            (704, 979804, 'design.board', pg_temp.key(24)::text, 'Private board note')
+        ) c (n, item, kind, item_version, note)
+        LOOP
+            PERFORM pg_temp.put('calibration_capture', base || person || jsonb_build_object(
+                'id', pg_temp.key(seeded.n), 'item_id', seeded.item, 'item_version', seeded.item_version,
+                'digest', repeat('a',64), 'note', seeded.note, 'note_edited_at', now(), 'dependencies',
+                jsonb_build_object('kind', seeded.kind, 'roles', '[]'::jsonb, 'writers', '[]'::jsonb,
+                    'repositories','[]'::jsonb,'identities','[]'::jsonb)));
+            PERFORM pg_temp.put('calibration_file', ws || person || jsonb_build_object(
+                'id', pg_temp.key(seeded.n + 10), 'capture_id', pg_temp.key(seeded.n),
+                'path', 'context/source.txt', 'sha256', repeat('b',64), 'permissions', '0644',
+                'content', 'Source copy'));
+        END LOOP;
+        UPDATE public.review SET requested_by_id = 979801, saved_case_id = pg_temp.key(701)
+            WHERE id = pg_temp.key(12);
+        UPDATE public.review SET stop_reason = 'EVIDENCE_NOT_READ' WHERE id = pg_temp.key(14);
+        FOR n IN 1..6 LOOP
+            PERFORM pg_temp.put('review_step', base || jsonb_build_object(
+                'id', pg_temp.key(900 + n), 'job_id', pg_temp.key(40 + n), 'run_id', pg_temp.key(50 + n),
+                'evidence_copy_id', pg_temp.key(200 + n), 'path', 'read-source', 'kind', 'READ',
+                'job_attempt', 0, 'lease_epoch', 1, 'workflow_digest', repeat('a',64), 'input_digest', repeat('b',64),
+                'lost_calls', 0, 'status', 'SUCCEEDED', 'started_at', now(), 'ended_at', now(),
+                'content', jsonb_build_object('output', CASE WHEN n <= 3 THEN 'goes' ELSE 'stays' END),
+                'content_bytes', 20));
+        END LOOP;
+    END IF;
 END $$;
 RESET session_replication_role;

@@ -51,6 +51,39 @@ class TeamProjectsRemovalMigrationTest {
                 .isEqualTo(used);
         // The baseline has no such record and no captured board.
         if (release.equals("baseline")) return;
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws(' ', p.kind, v.number, v.definition #>> '{reads,contract}',
+                    v.definition #>> '{reads,sources,0,source}', w.digest)
+                FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
+                JOIN workflow_version w ON w.id = v.workflow_version_id AND w.workspace_id = v.workspace_id
+                WHERE p.workspace_id = 979800 AND p.id = 979801 ORDER BY v.number
+                """))
+                .containsExactly(
+                        "design.board 1 3.3.0 design.work.elements ebb6829ddacd082bc58516a7889afdb5c2b04935e00e3f69a7d83d2de562732e",
+                        "design.board 2 3.3.0 design.work.elements ebb6829ddacd082bc58516a7889afdb5c2b04935e00e3f69a7d83d2de562732e");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id FROM workflow_version WHERE workspace_id = 979800 AND files::text LIKE '%team.board%'
+                """)).isEmpty();
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws(' ', c.note, f.path)
+                FROM calibration_capture c JOIN calibration_file f
+                  ON f.workspace_id = c.workspace_id AND f.capture_id = c.id
+                WHERE c.workspace_id = 979800 ORDER BY c.id
+                """))
+                .containsExactly(
+                        "Pull request note context/source.txt",
+                        "Issue note context/source.txt",
+                        "Private board note context/source.txt");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id FROM review WHERE id = '00000000-0000-4000-8000-000097980012'
+                """)).isEmpty();
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws(' ', right(id::text, 3), content ->> 'output')
+                FROM review_step WHERE workspace_id = 979800 ORDER BY id
+                """)).containsExactly("904 stays", "905 stays", "906 stays");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT stop_reason FROM review WHERE id = '00000000-0000-4000-8000-000097980014'
+                """)).containsExactly("EVIDENCE_NOT_READ");
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT audience FROM review_feedback WHERE workspace_id = 979800"))
                 .containsExactly("PERSON");
@@ -65,6 +98,16 @@ class TeamProjectsRemovalMigrationTest {
                 .as("the key on the board opens neither review of the time when only its sender could read it")
                 .hasSize(2)
                 .doesNotContain("00000000-0000-4000-8000-000097980700");
+
+        PracticeMigrationFixture.execute(owner, """
+                DELETE FROM captured_version WHERE workspace_id = 979800 AND work_id = 979804
+                """);
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT note FROM calibration_capture WHERE workspace_id = 979800 ORDER BY id
+                """)).containsExactly("Pull request note", "Issue note");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT capture_id FROM calibration_file WHERE workspace_id = 979800 ORDER BY capture_id
+                """)).hasSize(2);
     }
 
     @Test

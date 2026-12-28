@@ -125,6 +125,7 @@ export function WorkspacePracticeAdoptionPanel({
 					slug={preview.slug}
 					kind={preview.kind}
 					definition={preview.definition}
+					workflowPackage={preview.workflowPackage ?? null}
 					options={definitionOptions}
 				/>
 

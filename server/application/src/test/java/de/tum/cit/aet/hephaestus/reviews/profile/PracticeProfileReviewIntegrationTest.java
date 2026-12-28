@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -83,6 +85,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewRepository reviews;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     Scenario scenario;
 
@@ -196,6 +201,127 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 0,
                 account.getId()));
         return new Scenario(scenario.workspace(), account, practice, item);
+    }
+
+    @Test
+    void shouldShowOnlyTheReadersObservationAfterTheReviewEndsAndUntilOff() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
+        var other = data.member(scenario.workspace().getId());
+        jdbc.update("""
+            INSERT INTO result SELECT (jsonb_populate_record(r,
+                jsonb_build_object('id',gen_random_uuid(),'person_account_id',?::bigint))).*
+            FROM result r WHERE id=?
+            """, other.getId(), result.getId());
+        var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + result.getReviewId();
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results.length()")
+                .isEqualTo(0);
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", result.getReviewId());
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results.length()")
+                .isEqualTo(1)
+                .jsonPath("$.results[0].id")
+                .isEqualTo(result.getId().toString());
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
+                scenario.practice().getId());
+        get(path).expectStatus().isNotFound();
+        get("/my-reviews")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(0);
+    }
+
+    @Test
+    void shouldOpenAReusedObservationFromTheNewerReview() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(10));
+        var later = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.RUNNING,
+                Instant.now(),
+                null);
+        jdbc.update(
+                "UPDATE review_item SET state='REUSED',result_id=? WHERE review_id=?", result.getId(), later.getId());
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", later.getId());
+        get("/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + later.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].id")
+                .isEqualTo(result.getId().toString());
+    }
+
+    @Test
+    void shouldPageTheSamePersonsWorkInOnlyTheRequestedWorkspace() {
+        var other = data.inAnotherWorkspace(scenario);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id) VALUES(?,?)",
+                other.workspace().getId(),
+                scenario.account().getId());
+        var account = Objects.requireNonNull(scenario.account().getId());
+        var now = Instant.now();
+        data.activeReview(other, account, ReviewStatus.RUNNING, now, null);
+        var older = data.activeReview(scenario, account, ReviewStatus.QUEUED, now.minusSeconds(30), null);
+        var newer = data.activeReview(
+                data.onOtherWork(scenario), account, ReviewStatus.RUNNING, now.minusSeconds(10), null);
+        var cursor = new AtomicReference<String>();
+        get("/my-reviews?size=1")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(newer.getId().toString())
+                .jsonPath("$.nextCursor")
+                .value(String.class, cursor::set);
+        get("/my-reviews?size=1&cursor=" + cursor.get())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(older.getId().toString())
+                .jsonPath("$.nextCursor")
+                .doesNotExist();
+    }
+
+    @Test
+    void shouldOmitTrialsAndPrivateSubmissionsEvenForTheNamedMember() {
+        long account = Objects.requireNonNull(scenario.account().getId());
+        var trial = data.activeReview(
+                scenario,
+                account,
+                ReviewStatus.QUEUED,
+                Instant.now(),
+                account,
+                ReviewKind.TRIAL,
+                ReviewVersionKind.ITEM_REVISION);
+        var submission = data.activeReview(
+                data.onOtherWork(scenario),
+                account,
+                ReviewStatus.QUEUED,
+                Instant.now(),
+                account,
+                ReviewKind.ITEM,
+                ReviewVersionKind.SUBMITTED_VERSION);
+        get("/my-reviews")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(0);
+        for (var review : List.of(trial, submission)) {
+            get("/practices/items/" + review.getItemId() + "/own-trace?reviewId=" + review.getId())
+                    .expectStatus()
+                    .isNotFound();
+        }
     }
 
     @Test
@@ -434,10 +560,34 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         review.setOrigin(ReviewOrigin.EVENT);
         review.setRequestedById(null);
         reviews.saveAndFlush(review);
+        var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + review.getId();
+        get("/my-reviews?size=1")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].reviewId")
+                .isEqualTo(review.getId().toString());
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].id")
+                .isEqualTo(result.getId().toString());
+
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenReturn(Set.of());
 
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results.length()")
+                .isEqualTo(0)
+                .jsonPath("$.events.length()")
+                .isEqualTo(0);
         get("/practice-profile/reviews")
                 .expectStatus()
                 .isOk()

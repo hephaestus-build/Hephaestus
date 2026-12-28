@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { Practice, ReviewedBy } from "@/api/types.gen";
+import { mockScriptedPractice } from "@/areas/practices/admin/practices/fixtures";
 import { ToastHost } from "@/components/ui/ToastHost";
 import {
 	definitionOf,
@@ -93,6 +94,17 @@ describe("useBulkReviewerChange", () => {
 		expect(result.current.bulk).toBeNull();
 	});
 
+	it("leaves an old script in place until the admin replaces it in Practice setup", async () => {
+		const saved = serve();
+		const { result } = renderChange();
+		await act(async () => {
+			await result.current.setManyReviewers([mockScriptedPractice, practice("two")], {
+				by: "NOBODY",
+			});
+		});
+		await screen.findByText(/Replace the old script in Practice setup/u);
+		expect([...saved.keys()]).toStrictEqual(["two"]);
+	});
 	it("keeps going past a refused practice and names it with the server's reason", async () => {
 		const saved = serve({ one: { status: 409, detail: "A newer version exists." } });
 		const { result } = renderChange();

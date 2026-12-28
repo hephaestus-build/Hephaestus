@@ -93,8 +93,9 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 		aiChoice: "Change your AI choice",
 	},
 	NO_MODEL: {
-		title: "Practice reviews are not set up here yet",
-		description: (name) => `A workspace admin needs to set up a review model for ${name}.`,
+		title: "No review model is ready for your work",
+		description: (name) =>
+			`Practices that need a model cannot review your work in ${name} right now. In a personal workspace, check your AI choice.`,
 		adminFix: { page: "setupSummary", label: "setup summary" },
 	},
 	NO_PRACTICE: {
@@ -210,7 +211,12 @@ export function firstReviewContent(
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
 					: copy.description(workspaceName),
 			action: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink }),
-			notes: blockedNotes(adminLink),
+			notes:
+				blocker === "NO_MODEL" && adminLink !== undefined ? (
+					<p>Check the review model in the {adminLink}.</p>
+				) : (
+					blockedNotes(adminLink)
+				),
 		};
 	}
 

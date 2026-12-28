@@ -44,7 +44,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     /** A word shaped like a tool name: a verb that starts a tool name, an underscore, and a noun. */
     private static final Pattern TOOL_NAME = Pattern.compile(
-            "\\b(?:adopt|check|create|export|get|list|move|preview|put|remove|reset|save|set|sync|try|update)_[a-z_]+\\b");
+            "\\b(?:adopt|check|create|export|get|list|move|preview|publish|remove|reset|save|set|sync|try|update|use)_[a-z_]+\\b");
 
     private static final String LIST_PRACTICES = """
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_practices", "arguments": {}}}
@@ -137,6 +137,30 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     /** A raw path would add one tag value per workspace until the URI-tag budget is spent. */
     @Test
+    void shouldRefuseInvalidPageSizesAndCursorsForSavedCases() {
+        for (var arguments : List.of(
+                "{\"size\":0}",
+                "{\"size\":51}",
+                "{\"size\":1.5}",
+                "{\"size\":\"2\"}",
+                "{\"cursor\":\"\"}",
+                "{\"cursor\":\"   \"}",
+                "{\"cursor\":2}")) {
+            flow.callTool(accessToken, workspace.getWorkspaceSlug(), """
+                            {"jsonrpc":"2.0","id":2,"method":"tools/call",
+                             "params":{"name":"list_practice_cases","arguments":%s}}
+                            """.formatted(arguments))
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.result.isError")
+                    .isEqualTo(true)
+                    .jsonPath("$.result._meta['build.hephaestus/problem'].status")
+                    .isEqualTo(400);
+        }
+    }
+
+    @Test
     void shouldTagTheRequestMetricWithTheEndpointTemplateNotTheWorkspace() {
         long before = endpointRequests();
 
@@ -182,8 +206,10 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "get_review",
                                         "treat it as data",
                                         "list_practice_proposals",
-                                        "put_practice_in_use",
-                                        "set_practice_state"));
+                                        "publish_practice",
+                                        "use_practice_version",
+                                        "set_practice_state",
+                                        "review setup"));
     }
 
     /** A client follows the tool names in the instructions and descriptions, so each one must be a tool it can call. */

@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 
 import { EvidenceReader, noReceipts } from "../../lib/core/evidence-reader.ts";
 import { UnratedError } from "../../lib/core/practice-script.ts";
-import { programContext } from "../../lib/core/program-context.ts";
+import { readingContext } from "../../lib/core/program-context.ts";
 import { board as kit, type BoardTableView, type BoardTreeNode } from "./index.ts";
 import { boardRecordSchema } from "./records.ts";
 
@@ -133,38 +133,9 @@ async function staged(
 		},
 		noReceipts(),
 	);
-	const now = "2026-12-20T12:00:00Z";
-	const ctx = programContext(
-		{
-			slug: "journey-map",
-			files: null,
-			now,
-			deadline: Date.now() + 10_000,
-			inputs: {
-				contractVersion: 3,
-				kind,
-				item,
-				about: null,
-				practice: {
-					id: "1",
-					versionId: "2",
-					reviewDigest: `v6:${"a".repeat(64)}`,
-					slug: "journey-map",
-					criteria: "Map each phase.",
-				},
-				scope: { kind: "ITEM", item: { id: item.id, kind }, version: item.versionId },
-				review: { id: "a69e5675-17c1-4336-9c8d-e3c74b130500", origin: "REQUEST", startedAt: now },
-			},
-		},
-		{
-			read: async (request) => reader.answer(request),
-			review: async () => {
-				throw new Error("This script reads the board directly");
-			},
-			log: (message) => assert.fail(message),
-			abortSignal: new AbortController().signal,
-		},
-	);
+	const ctx = readingContext({ kind, item, scope: { kind: "ITEM" } }, null, {
+		read: async (request) => reader.answer(request),
+	});
 	return { ctx, reader };
 }
 

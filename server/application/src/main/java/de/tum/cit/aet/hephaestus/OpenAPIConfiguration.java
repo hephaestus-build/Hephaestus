@@ -106,8 +106,9 @@ import tools.jackson.databind.json.JsonMapper;
             @Tag(
                     name = "Practice review trace",
                     description =
-                            "Why each practice did or did not run on one piece of work. Any workspace member can read"
-                                    + " it."),
+                            "Why each practice did or did not run on one piece of work, and the steps of a review. An admin"
+                                    + " or owner of the workspace reads them. A member reads only the trace of the"
+                                    + " results about their own work."),
         },
         servers = {@Server(url = ApiPath.PREFIX, description = "Public API")},
         security = {@SecurityRequirement(name = "bearerAuth")})
@@ -409,7 +410,7 @@ public class OpenAPIConfiguration {
                         .items(new Schema<>().$ref("#/components/schemas/PracticeFileProblem"))
                         .description("Why a practice folder cannot become a practice: each problem with its file and,"
                                 + " where known, its line and column"));
-        for (String number : List.of("maxAgeSeconds", "retryAfterSeconds")) {
+        for (String number : List.of("sizeBytes", "limitBytes", "maxAgeSeconds", "retryAfterSeconds")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
         members.put("minPeople", new IntegerSchema().format("int32"));
@@ -421,6 +422,7 @@ public class OpenAPIConfiguration {
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
         for (String text : List.of(
+                "practiceSlug",
                 "currentVersion",
                 "currentVersionId",
                 "declaredTier",

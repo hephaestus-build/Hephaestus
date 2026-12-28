@@ -24,6 +24,8 @@ public enum CompositionStop {
     DEADLINE(true),
     /** The review's model is no longer available to the workspace. */
     MODEL_UNAVAILABLE(false),
+    /** The review never had a feedback model. */
+    NO_MODEL(false),
     /** The provider refused the request itself, such as a revoked key. */
     MODEL_REFUSED(false),
     /** The inputs exceed the model's context window. */
@@ -71,7 +73,8 @@ public enum CompositionStop {
      */
     public static boolean loopReported(String name) {
         return switch (name) {
-            case "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "BOARD_REVIEWS_OFF" -> false;
+            case "NO_MODEL", "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "BOARD_REVIEWS_OFF" ->
+                false;
             default -> Arrays.stream(values()).anyMatch(stop -> stop.name().equals(name));
         };
     }

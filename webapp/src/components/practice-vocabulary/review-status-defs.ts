@@ -185,11 +185,18 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
 	ERROR: "It stopped on an error.",
 	LEGACY_SCOPE_UNKNOWN: "It ran before Hephaestus recorded what it covered.",
+	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
 	NO_SANDBOX_ROOM: "Hephaestus had no room to run this review in time.",
 	BOARD_REVIEWS_OFF: "Board reviews are off in this workspace.",
 	PERSON_ATTRIBUTION_UNKNOWN:
 		"Hephaestus could not confirm whose data this work holds, so it did not review it.",
+	WORKFLOW_FAILED:
+		"The practice’s workflow has a fault. It did not start, stopped on an error or gave no result.",
+	EVIDENCE_NOT_READ: "The review did not read a source that this practice needs.",
+	LINKED_WORK_NOT_ACCESSIBLE:
+		"It needs an issue in another repository that Hephaestus did not read.",
+	CALL_UNKNOWN: "Hephaestus could not confirm a model call after a retry.",
 } satisfies Record<string, string>;
 
 /** Why a review stopped, or that the reason is one this build does not know. */
@@ -238,6 +245,8 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	...Object.fromEntries(CANDIDATE_REFUSALS.map((code) => [code, CANDIDATE_REFUSAL_SENTENCE])),
 	// On a personal review the server gives this in place of the refusal.
 	RESULT_WITHHELD: CANDIDATE_REFUSAL_SENTENCE,
+	EXECUTION_FAILED: "The review gave no usable answer for this practice.",
+	BUDGET: "A budget limit stopped the review of this practice.",
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
 	ROLE_UNAVAILABLE:
@@ -252,6 +261,9 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
 	PRACTICE_STOPPED: "Not reviewed: an admin stopped this practice before the review started.",
+	MODEL_UNAVAILABLE: "This practice could not run because no review model was available.",
+	MODEL_PURPOSE_UNKNOWN:
+		"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate observation arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
@@ -291,6 +303,12 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		icon: LoaderIcon,
 		badgeVariant: "secondary",
 		description: "Being reviewed now.",
+	},
+	RESULT_PENDING: {
+		label: "Finished",
+		icon: HourglassIcon,
+		badgeVariant: "secondary",
+		description: "Its result follows when the review accepts it.",
 	},
 	DONE: {
 		label: "Done",

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { EvidenceReader, noReceipts } from "../../lib/core/evidence-reader.ts";
-import { programContext } from "../../lib/core/program-context.ts";
+import { readingContext } from "../../lib/core/program-context.ts";
 import { docs } from "./index.ts";
 import { documentRecordSchema } from "./records.ts";
 
@@ -47,45 +47,10 @@ void test("the docs kit reads and cites captured body bytes without inventing ab
 		},
 		noReceipts(),
 	);
-	const now = "2026-10-14T12:00:00Z";
-	const ctx = programContext(
-		{
-			slug: "safe-deployment",
-			files: null,
-			now,
-			deadline: Date.now() + 10_000,
-			inputs: {
-				contractVersion: 3,
-				kind: "docs.document",
-				item: metadata,
-				about: null,
-				practice: {
-					id: "1",
-					versionId: "2",
-					reviewDigest: `v6:${"a".repeat(64)}`,
-					slug: "safe-deployment",
-					criteria: "Describe the release checks.",
-				},
-				scope: {
-					kind: "ITEM",
-					item: { id: metadata.id, kind: "docs.document" },
-					version: "outline:v1",
-				},
-				review: {
-					id: "a69e5675-17c1-4336-9c8d-e3c74b130500",
-					origin: "REQUEST",
-					startedAt: now,
-				},
-			},
-		},
-		{
-			read: async (request) => reader.answer(request),
-			review: async () => {
-				throw new Error("This script reads captured documents directly");
-			},
-			log: (message) => assert.fail(message),
-			abortSignal: new AbortController().signal,
-		},
+	const ctx = readingContext(
+		{ kind: "docs.document", item: metadata, scope: { kind: "ITEM" } },
+		null,
+		{ read: async (request) => reader.answer(request) },
 	);
 	const document = docs(ctx);
 	assert.deepEqual(await document.body(), { status: "ABSENT" });

@@ -157,6 +157,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Steps of review programs that ended, once for each attempt that ran them |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
@@ -178,6 +179,17 @@ The `review.stop_reason` and `review_item.reason` columns keep the same reasons 
 The server registers each status and stop reason of `practice_review_ended_total` at zero when it starts.
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
+
+### Steps of a review
+
+`practice_review_steps_ended_total` counts a [review step](../contributor/practice-review-glossary.mdx) when its end commits. If a later attempt runs the step again, that run counts again.
+
+- `kind` is `workflow`, `read`, `agent` or `code`.
+- `status` is `succeeded`, `failed` or `interrupted`. An interrupted step lost its attempt while it ran, and counts when a later attempt starts it again.
+- `reason` is the reason of a failed step, for example `timed_out` or `model_failed`. A step fails with `call_unknown` when it lost two attempts, and each of them had a model call without a measurement. After the first one, it counts as interrupted. Other steps have `none`.
+
+The server registers all series at zero when it starts.
+A step that still runs when its review ends is not counted.
 
 ## Feedback readback metric
 
@@ -1075,16 +1087,3 @@ Each server measures it every minute, so read the maximum. Today it covers the O
 
 A sync of a paused workspace, or of a connection that its provider suspends, does not count.
 `HephaestusSyncWaiting` reads this gauge.
-
-## Review stream metrics
-
-A page of a running review keeps a stream open to one server.
-
-| Prometheus name | Type | Labels | Meaning |
-| --- | --- | --- | --- |
-| `practice_review_streams` | Gauge | none | Open streams on this server |
-| `practice_review_stream_requests_total` | Counter | `outcome` | Requests to open a stream. `opened`: the stream started. `refused`: this reader may not read the review. `limited`: the account already has 10 streams on this server, or the server has 2,000. |
-| `practice_review_stream_events_total` | Counter | `outcome` | What the open streams did. `changed`: the server sent an event. `send_failed`: the browser was gone. `access_ended`: the reader lost the access. `check_failed`: the server could not read the state. The last three end the stream. |
-| `practice_review_stream_wakes_total` | Counter | `outcome` | Notifications from PostgreSQL. `received`: the server got one. `failed`: the listener lost its connection, or a notification named no review. |
-
-`HephaestusReviewStreamsFailing` reads `failed` and `check_failed`.

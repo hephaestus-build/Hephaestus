@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -157,7 +158,7 @@ public class ReviewPermission {
     /**
      * As {@link #ask}, and the answer holds until the caller's transaction ends. It takes the copy fence, the review, its
      * job, and then the rows of {@link Members#mayServeHeld}, all shared, and waits for none of them. It reads all on
-     * the caller's connection.
+     * the caller's connection, except a saved case and the reader list of its repository.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Decision askHeld(AgentRunRef run) {
@@ -194,6 +195,9 @@ public class ReviewPermission {
         if (job == null) return new Never(Why.GONE, null);
         // A job under erasure is refused before its assignments are read: erasure can remove its review first.
         if (reads.jobHeld().test(job.id())) return new Never(Why.ERASED, null);
+        var state = assignments.caseState(job.workspaceId(), job.reviewId());
+        if (state == SavedTrialInputs.State.PAUSED) return new Later(WaitReason.PAUSED);
+        if (state == SavedTrialInputs.State.GONE) return new Never(Why.GONE, null);
         List<ReviewAssignmentSnapshot> assigned;
         try {
             assigned = assignments.load(job.workspaceId(), job.reviewId(), job.input());

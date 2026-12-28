@@ -298,7 +298,8 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TIMED_OUT));
+                                && completion.reason() == ReviewStopReason.TIMED_OUT
+                                && !completion.completedAndSealed()));
     }
 
     @Test
@@ -494,12 +495,20 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "BUDGET,false,EXECUTION_INCOMPLETE",
-        "EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
-        "EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
+        "DEADLINE,NOT_RUN,false,DEADLINE",
+        "DEADLINE,NOT_RUN,true,EXECUTION_INCOMPLETE",
+        "EXECUTION_FAILED,EXECUTION_FAILED,false,EXECUTION_INCOMPLETE",
+        "EXECUTION_INCOMPLETE,NOT_RUN,false,EXECUTION_INCOMPLETE",
+        "BUDGET,BUDGET,false,EXECUTION_INCOMPLETE",
+        "WORKFLOW_FAILED,WORKFLOW_FAILED,false,EXECUTION_INCOMPLETE",
+        "EVIDENCE_NOT_READ,EVIDENCE_NOT_READ,false,EXECUTION_INCOMPLETE",
+        "LINKED_WORK_NOT_ACCESSIBLE,LINKED_WORK_NOT_ACCESSIBLE,false,LINKED_WORK_NOT_ACCESSIBLE",
+        "LINKED_WORK_NOT_ACCESSIBLE,LINKED_WORK_NOT_ACCESSIBLE,true,EXECUTION_INCOMPLETE",
+        "EVIDENCE_TOO_LARGE,EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
+        "EVIDENCE_TOO_LARGE,EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
     })
     void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason(
-            ReviewStopReason reason, boolean separateRefusal, ReviewStopReason expected) {
+            ReviewStopReason reason, ReviewStopReason practice, boolean separateRefusal, ReviewStopReason expected) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
@@ -510,7 +519,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .put("practiceSlug", "clear-names")
                 .put("reason", reason.name());
         var withheld = capture.putArray("withheld");
-        withheld.addObject().put("practiceSlug", "clear-names").put("reason", reason.name());
+        withheld.addObject().put("practiceSlug", "clear-names").put("reason", practice.name());
         if (separateRefusal) withheld.addObject().put("practiceSlug", "other").put("reason", "malformed_candidate");
         job.setCapture(capture);
         var service = service(job, ReviewKind.ITEM);
@@ -522,12 +531,13 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         assignment.id(),
                         job.getId(),
-                        reason,
+                        practice,
                         "Runtime execution ended without a result for this practice (" + reason.name() + ").");
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(expected);
+        assertThat(completion.getValue().completedAndSealed()).isTrue();
     }
 
     /**
@@ -553,6 +563,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(reason);
+        assertThat(completion.getValue().completedAndSealed()).isFalse();
     }
 
     /**

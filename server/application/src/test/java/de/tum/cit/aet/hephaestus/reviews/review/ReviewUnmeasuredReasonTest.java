@@ -36,6 +36,16 @@ class ReviewUnmeasuredReasonTest {
     }
 
     @Test
+    void unreadIssueIsFinal() {
+        var reason = ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name();
+        assertThat(ReviewTermination.unmeasuredReason(Set.of(reason)))
+                .isEqualTo(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE);
+        assertThat(ReviewWithholdings.CARRIED).doesNotContain(reason);
+        assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(reason);
+        assertThat(ReviewWithholdings.NOT_OWED_AFTER_HANDOVER).contains(reason);
+    }
+
+    @Test
     void shouldEndAsReplacedWhenTheWorkChangedForEveryWithheldPractice() {
         assertThat(ReviewTermination.unmeasuredReason(Set.of(ReviewStopReason.REPLACED.name())))
                 .isEqualTo(ReviewStopReason.REPLACED);
@@ -78,6 +88,7 @@ class ReviewUnmeasuredReasonTest {
     void shouldEndAsNotReadyForEachOtherReasonThatWithholdsAPracticeOnPurpose() {
         assertThat(ReviewWithholdings.DELIBERATE)
                 .filteredOn(reason -> !reason.equals(ReviewStopReason.REPLACED.name())
+                        && !reason.equals(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name())
                         && !reason.equals(ReviewStopReason.SOURCES_MOVED.name())
                         && !reason.equals(ReviewWithholdings.STALE_ROLLOUT_REVISION)
                         && !reason.equals(ReviewStopReason.BOARD_REVIEWS_OFF.name()))

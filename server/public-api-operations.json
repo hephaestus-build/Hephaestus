@@ -144,6 +144,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -621,15 +625,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/me/open-work",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/me/work",
 		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/me/work/list",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		"access": "internal"
 	},
 	{
@@ -872,6 +876,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/cases",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/{trialId}",
 		"access": "internal"
 	},
@@ -1091,6 +1103,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
 		"access": "internal"
 	},
@@ -1120,6 +1140,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/{practiceSlug}/versions",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow",
 		"access": "internal"
 	},
 	{
@@ -1418,6 +1442,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /admin/practice-catalog/practices/{slug}/preview",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /admin/product-feedback/cleanups/{cleanupId}/confirm",
 		"access": "internal"
 	},
@@ -1711,6 +1739,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practice-groups",
 		"access": "internal"
 	},
@@ -1719,7 +1751,23 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/cases",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/comparisons",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/comparisons/plan",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/releases/{slug}/preview",
 		"access": "internal"
 	},
 	{
@@ -1764,6 +1812,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/use",
 		"access": "internal"
 	},
 	{
@@ -2043,6 +2095,18 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/host/reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note",
 		"access": "internal"
 	}
 ]

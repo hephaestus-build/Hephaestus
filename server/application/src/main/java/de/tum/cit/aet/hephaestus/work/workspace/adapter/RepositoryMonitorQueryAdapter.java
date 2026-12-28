@@ -27,6 +27,13 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     }
 
     @Override
+    public List<String> monitoredPaths(long workspaceId) {
+        return monitors.findByWorkspaceId(workspaceId).stream()
+                .map(monitor -> monitor.getNameWithOwner())
+                .toList();
+    }
+
+    @Override
     public List<MonitoredRepository> available(long workspaceId) {
         return monitors.findByWorkspaceId(workspaceId).stream()
                 .filter(monitor -> monitor.getUnavailableSince() == null)

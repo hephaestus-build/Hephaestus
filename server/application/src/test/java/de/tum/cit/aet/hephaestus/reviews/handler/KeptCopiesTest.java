@@ -202,6 +202,7 @@ class KeptCopiesTest extends BaseUnitTest {
                                                 true,
                                                 List.of()))))
                                 .toList(),
-                        Map.of()));
+                        Map.of()),
+                null);
     }
 }

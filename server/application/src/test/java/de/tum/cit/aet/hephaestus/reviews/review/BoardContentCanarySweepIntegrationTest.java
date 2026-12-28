@@ -35,6 +35,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -123,8 +125,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final String OWN = "OWNCANARY8R3V";
 
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
+    private static final String OWN_DELIVERY = "/user/person-data-deliveries/{id}/download";
     /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
-    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download");
+    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, OWN_DELIVERY);
 
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
@@ -170,9 +173,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/user/public-activity/workspaces/{slug}/onboarding",
                     "The person's own public-activity choice; no review content."),
             Map.entry(
-                    W + "/activity/members/{login}/open-work",
-                    "Provider work by login; it holds no review content (ADR 0045)."),
-            Map.entry(
                     W + "/activity/people/{userId}",
                     "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
@@ -196,12 +196,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/conversation/events",
                     "A stream of the asker's own conversation events, which never ends a response."),
-            Map.entry(
-                    W + "/practices/items/{itemId}/own-trace/events",
-                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
-            Map.entry(
-                    W + "/practices/reviews/{reviewId}/events",
-                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
             Map.entry(
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
             Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
@@ -242,6 +236,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      * reaches review content. A listed route that does return a marker fails the sweep: it is not listed.
      */
     private static final Map<String, String> NO_REVIEW_CONTENT = Map.ofEntries(
+            Map.entry(
+                    W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
+            Map.entry(
+                    W + "/my-reviews/{reviewId}/steps",
+                    "The names, states and times of the steps of the person's own review, without contents"
+                            + " (ReviewStepsReadIntegrationTest)."),
             Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
@@ -288,6 +288,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
+            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
             Map.entry(
                     W + "/activity/me/work",
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
@@ -440,6 +441,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private ReviewAdmissionData admissions;
 
     @Autowired
+    private CaseRows cases;
+
+    @Autowired
     private ResultStore store;
 
     /** Real for every review but the standing's, whose one running job the seed admits a result from. */
@@ -520,7 +524,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         for (McpTool tool : tools) {
             Class<?> type = AopUtils.getTargetClass(tool);
             var call = Objects.requireNonNull(ReflectionUtils.findMethod(type, "call", Map.class), type + ".call");
-            assertThat(AnnotatedElementUtils.hasAnnotation(call, RequireAtLeastWorkspaceAdmin.class))
+            assertThat(AnnotatedElementUtils.hasAnnotation(call, RequireAtLeastWorkspaceAdmin.class)
+                            || AnnotatedElementUtils.hasAnnotation(call, RequireWorkspaceAdminMembership.class))
                     .as("%s answers only workspace staff", type.getSimpleName())
                     .isTrue();
         }
@@ -845,7 +850,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Set<String> boardIds,
             String boardKey) {
         /** The ids that the plain member's own review, the twin, fills instead. */
-        static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
+        static final Set<String> TWIN_NAMES =
+                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "stepId");
 
         /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
         static final Map<String, String> SAMPLE = sample();
@@ -855,8 +861,16 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             var sample = new LinkedHashMap<String, String>();
             for (String name : List.of("workspaceSlug", "slug", "practiceSlug", "groupSlug")) sample.put(name, "s");
             for (String name : List.of(
-                    "reviewId", "resultId", "problemId", "feedbackId", "boardKey", "trialId", "pairingId", "versionId"))
-                sample.put(name, uuid);
+                    "reviewId",
+                    "resultId",
+                    "problemId",
+                    "feedbackId",
+                    "boardKey",
+                    "trialId",
+                    "pairingId",
+                    "versionId",
+                    "stepId",
+                    "comparisonId")) sample.put(name, uuid);
             sample.put("itemId", "1");
             sample.put("url", "https://github.com/owner/standing/pull/1");
             sample.put("id", "1");
@@ -962,6 +976,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                                         twinResult))
                                 .toString(),
                 "feedbackId", twinFeedback.toString(),
+                "stepId", step(twinResult, "read", PERSONAL),
                 "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
@@ -1015,6 +1030,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
         shared.put("itemId", Long.toString(review.itemId()));
+        shared.put("stepId", step(review.resultId(), "read-board", BOARD));
+        shared.put("comparisonId", UUID.randomUUID().toString());
         shared.put("url", workUrl);
         shared.put("versionId", review.versionId().toString());
         shared.put("practiceSlug", scenario.practice().getSlug());
@@ -1032,6 +1049,18 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 Map.of("feedbackId", twinPage.toString()),
                 Set.of(review.resultId().toString(), review.problemId().toString()),
                 review.sourceKey().toString());
+    }
+
+    /** A finished step of the result's review that gave {@code marker} back. */
+    private String step(UUID result, String path, String marker) {
+        var basis = results.findById(result).orElseThrow();
+        return ReviewStepFixtures.store(
+                        basis.getWorkspaceId(),
+                        data.job(basis),
+                        path,
+                        ReviewStepStatus.SUCCEEDED,
+                        "{\"key\":\"%s\",\"output\":\"%s\"}".formatted(marker, marker))
+                .toString();
     }
 
     /** Puts {@code marker} in every text column of the result and its problem. */

@@ -258,8 +258,29 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCloseWhenTheTeamRuleChangesAfterReuse() {
+        var state = state(2, 0, 1, 0, false);
+        when(budget.permits(state, List.of(assignment)))
+                .thenThrow(new ScanBudget.PermissionLost(ReviewStopReason.BOARD_REVIEWS_OFF));
+        driver.advance(state);
+        assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.BOARD_REVIEWS_OFF);
+        verifyNoInteractions(queue);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 0, CANCELLED", "1, 0, PARTIAL", "0, 1, PARTIAL"})
+    void shouldKeepMeasuredFilesWhenPermissionIsLost(long judged, long reused, ReviewStatus expected) {
+        var state = state(judged + reused + 1, judged, reused, 0, false);
+        when(budget.permits(state, List.of(assignment)))
+                .thenThrow(new ScanBudget.PermissionLost(ReviewStopReason.AUTHORITY_CHANGED));
+        driver.advance(state);
+        assertCompletion(expected, ReviewStopReason.AUTHORITY_CHANGED);
+        verifyNoInteractions(queue);
+    }
+
+    @Test
     void shouldStopAnUnavailableModelWithItsOwnReason() {
-        var state = state(1, 0, 0, 0, false);
+        var state = state(2, 1, 0, 0, false);
         when(budget.permits(state, List.of(assignment))).thenThrow(new ScanModelUnavailableException("Unavailable"));
         driver.advance(state);
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.MODEL_UNAVAILABLE);
@@ -584,6 +605,23 @@ class ScanDriverTest extends BaseUnitTest {
         driver.tick();
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
         verifyNoInteractions(budget, reuse, queue);
+    }
+
+    /** The store ends the scan of another engine when the driver locks it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveAScanThatEndedWhenItWasLocked(boolean recorded) {
+        var ended = scan(review, ReviewStatus.CANCELLED, NOW.minusSeconds(30), false, false, recorded);
+        var stopping = scan(inAnotherWorkspace(), ReviewStatus.RUNNING, NOW.minusSeconds(20), true, false, true);
+        givenActive(ended, stopping);
+
+        running().tick();
+
+        var completed = ArgumentCaptor.forClass(UUID.class);
+        verify(reviews).complete(anyLong(), completed.capture(), any());
+        assertThat(completed.getAllValues()).containsExactly(stopping.review().id());
+        verify(reuse, never()).reuseListed(eq(1L), any(), any());
+        verifyNoInteractions(inventory, queue);
     }
 
     @Test

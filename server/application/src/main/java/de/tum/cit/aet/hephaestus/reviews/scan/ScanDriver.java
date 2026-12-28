@@ -90,7 +90,7 @@ public class ScanDriver {
                         .log("Scan could not be loaded; a later tick tries again");
                 continue;
             }
-            if (candidate.itemRemoved()) continue;
+            if (candidate.itemRemoved() || candidate.status().isTerminal()) continue;
             if (!candidate.inventoryRecorded()) {
                 if (enumerated) continue;
                 enumerated = true;
@@ -261,6 +261,14 @@ public class ScanDriver {
         boolean permits;
         try {
             permits = budget.permits(state, selected);
+        } catch (ScanBudget.PermissionLost denied) {
+            if (denied.reason == ReviewStopReason.BOARD_REVIEWS_OFF) closeForBoardSwitch(state);
+            else
+                close(
+                        state,
+                        state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
+                        denied.reason);
+            return;
         } catch (ScanBudgetNotChosenException unchosen) {
             // The scan waits as a held review job does: a later tick asks again, until the scan's deadline.
             log.debug("Scan {} waits: nobody has chosen the monthly budget that pays for it", review.id());

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -23,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -109,6 +111,44 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Only an unclaimed account can be absorbed by its verified owner.");
         assertThat(owner(link)).isEqualTo(link.source());
+    }
+
+    @Test
+    void shouldDiscardRatherThanTransferPrivateCasesAtAbsorption(
+            @Autowired ResultAccountAbsorptionContributor contributor) {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        // An unclaimed account cannot sign in. Plant an old row to check the foreign key before deletion.
+        long item = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',1) RETURNING id
+            """, Long.class, link.workspace()));
+        for (long account : new long[] {link.source(), link.target()})
+            owner.update("""
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies)
+                VALUES(gen_random_uuid(),?,?,?,'1',now(),now()+interval '1 day',repeat('a',64),
+                '{"kind":"scm.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
+                """, link.workspace(), account, item);
+        var trial = UUID.randomUUID();
+        owner.update("""
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,
+                               ordered_at,version_kind,audience,saved_case_id)
+            SELECT ?,workspace_id,item_id,'scm.pull_request','TRIAL','1','TRIAL',account_id,'RUNNING',now(),
+                   'ITEM_REVISION','OPERATIONAL',id
+            FROM calibration_capture WHERE workspace_id=? AND account_id=?
+            """, trial, link.workspace(), link.source());
+        assertThatThrownBy(() ->
+                        transactions.executeWithoutResult(status -> contributor.finish(link.target(), link.source())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The unclaimed account still owns saved cases.");
+        people.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+        assertThat(owner.queryForMap(
+                        "SELECT saved_case_id FROM review WHERE workspace_id=? AND id=?", link.workspace(), trial))
+                .containsEntry("saved_case_id", null);
+        assertThat(owner.queryForList(
+                        "SELECT account_id FROM calibration_capture WHERE workspace_id=?",
+                        Long.class,
+                        link.workspace()))
+                .containsExactly(link.target());
     }
 
     private record Link(long workspace, UUID review, UUID result, long source, long target, PersonIdentity identity) {}

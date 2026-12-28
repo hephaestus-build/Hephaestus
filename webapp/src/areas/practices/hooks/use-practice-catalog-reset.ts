@@ -1,17 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
-import {
-	getPracticeReleaseOptions,
-	previewGroupAdoptionOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { previewGroupAdoptionOptions } from "@/api/@tanstack/react-query.gen";
+import { getPractice, previewPracticeRelease } from "@/api/sdk.gen";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
 import { parseGroupAdoptionPreview } from "@/areas/practices/admin/practices/catalog-adoption";
+import { workflowLabel } from "@/areas/practices/admin/practices/workflow-label";
+import type { Answer } from "@/areas/practices/admin/practices/WorkspaceExpectation";
 import type { ResetToCatalogState } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
 import { combineReadFailures } from "@/lib/panel-state";
 import { currentDefinition } from "@/lib/practice-definition";
-import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
+import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 
 import {
 	practiceGroupResponseOptions,
@@ -41,9 +41,26 @@ export function usePracticeCatalogReset({
 		enabled: resetTarget?.kind === "group",
 	});
 	const resetGroup = resetTarget?.kind === "group" ? resetGroupQuery.data?.group : undefined;
-	const resetPracticeQuery = useQuery({
-		...getPracticeReleaseOptions({ path: { workspaceSlug, slug: resetTarget?.slug ?? "" } }),
-		enabled: resetTarget?.kind === "practice",
+	const preview = useMutation({
+		gcTime: 0,
+		mutationFn: async (slug: string) => {
+			const { data: practice } = await getPractice({
+				path: { workspaceSlug, practiceSlug: slug },
+				throwOnError: true,
+			});
+			const expectedVersionId = practice.currentVersion.id;
+			const { data: proposal } = await previewPracticeRelease({
+				path: { workspaceSlug, slug },
+				body: {
+					choices: {},
+					workflowChoice: "OFFERED",
+					reset: true,
+					targets: [{ practiceSlug: slug, expectedVersionId }],
+				},
+				throwOnError: true,
+			});
+			return { proposal, expectedVersionId };
+		},
 	});
 	const resetGroupOfferQuery = useQuery({
 		...previewGroupAdoptionOptions({
@@ -53,16 +70,43 @@ export function usePracticeCatalogReset({
 		enabled: resetGroup?.catalogOrigin.catalogSlug != null,
 	});
 	let resetState: ResetToCatalogState = { status: "loading" };
-	const resetQuery = resetTarget?.kind === "group" ? resetGroupOfferQuery : resetPracticeQuery;
+
 	const failure = combineReadFailures(
-		[resetTarget?.kind === "group" ? resetGroupQuery : undefined, resetQuery],
+		resetTarget?.kind === "group" ? [resetGroupQuery, resetGroupOfferQuery] : [],
 		(problem) => !problemIsRetryable(problem),
 	);
 	if (failure !== undefined) {
 		resetState = failure;
-	} else if (resetTarget?.kind === "practice" && resetPracticeQuery.data) {
-		const { current, offered } = resetPracticeQuery.data;
-		resetState = { status: "ready", comparison: { kind: "practice", current, offered } };
+	} else if (resetTarget?.kind === "practice") {
+		if (preview.isError) {
+			resetState = {
+				status: "error",
+				error: preview.error,
+				pending: false,
+				onRetry: () => preview.mutate(resetTarget.slug),
+			};
+		} else if (preview.isSuccess) {
+			const { proposal } = preview.data;
+			const { current, offered, needsExpectation, currentWorkflow, offeredWorkflow, etag } =
+				proposal;
+			resetState = {
+				status: "ready",
+				comparison: {
+					kind: "practice",
+					current,
+					offered,
+					packageChanges: proposal.packageChanges,
+					needsExpectation,
+					tag: etag,
+					workflow: {
+						current: workflowLabel(currentWorkflow),
+						offered: workflowLabel(offeredWorkflow),
+					},
+					blockedReason: proposal.targets.find((row) => row.practiceSlug === resetTarget.slug)
+						?.blockedReason,
+				},
+			};
+		}
 	} else if (resetGroup && resetGroupOfferQuery.data) {
 		const { name, description, icon, color } = resetGroup;
 		resetState = {
@@ -83,33 +127,42 @@ export function usePracticeCatalogReset({
 		resetName = currentDefinition(resetPractice).name;
 	}
 	const closeReset = () => {
+		preview.reset();
 		setResetTarget(null);
 		setResetStale(false);
 	};
 	const openReset = (target: ResetTarget) => {
 		setResetStale(false);
 		setResetTarget(target);
+		if (target.kind === "practice") {
+			preview.mutate(target.slug);
+		}
 	};
 	const reloadComparison = async () => {
-		await Promise.all([
-			resetQuery.refetch(),
-			...(resetTarget?.kind === "group" ? [resetGroupQuery.refetch()] : []),
-		]);
+		if (resetTarget?.kind === "practice") {
+			preview.mutate(resetTarget.slug);
+		} else {
+			await Promise.all([resetGroupOfferQuery.refetch(), resetGroupQuery.refetch()]);
+		}
 		setResetStale(true);
 	};
 	const resetRefused = (error: unknown) => {
-		if (problemStatusOf(error) !== 412) {
-			toast.error("We could not reset to the catalog. Nothing was changed. Try again.");
+		if (problemStatusOf(error) !== 412 && problemStatusOf(error) !== 409) {
+			toast.error("We could not reset to the catalog. Nothing was changed.", {
+				description: problemDetailOf(error),
+			});
 			return;
 		}
 		void reloadComparison();
 	};
-	const confirmReset = () => {
-		if (resetTarget?.kind === "practice" && resetPracticeQuery.data) {
+	const confirmReset = (answer?: Answer) => {
+		if (resetTarget?.kind === "practice" && preview.data) {
 			mutations.resetPractice.mutate(
 				{
 					path: { workspaceSlug, practiceSlug: resetTarget.slug },
-					headers: { "If-Match": `"${resetPracticeQuery.data.etag}"` },
+					query: { expectedVersionId: preview.data.expectedVersionId },
+					body: answer ?? {},
+					headers: { "If-Match": `"${preview.data.proposal.etag}"` },
 				},
 				{
 					onSuccess: closeReset,

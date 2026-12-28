@@ -1,214 +1,70 @@
 ---
-title: Practice script API
-description: The shape of a practice script, its context, the modules that it can import, the result that it returns, and its limits.
+title: Practice workflows
+description: Model requirements, imports and limits for workflows that check practices.
 page_type: reference
 ---
 
-A practice script returns one result for one practice and one piece of work.
-It can decide from the captured records, or prepare evidence and let the review model decide.
-Every result passes the same checks on the server.
-This page lists the API that a script can use.
-An admin enters a script in the **Script** field of the practice editor, as [Practices](/user/practices#practice-script) describes.
+A workflow can check captured work with code alone or ask an agent to review it.
+Check the model requirements of each practice before you configure **AI models**.
 
-## Script shape
+## Model requirements
 
-A script has a default export from `definePracticeScript`, with an empty `meta` and a `run(ctx)` function.
-This script does what the built-in script does:
+| Check | What the workspace needs |
+| --- | --- |
+| Standard | A model for **Practice reviews**. A workspace admin can change the instructions without a program. |
+| Package with `review-agent` | A review model for the agent step. A missing model blocks the practices that need it. |
+| Package with an empty `modelPurposes` list | No model for this check. The program still needs access to its sources and a sandbox. |
 
-```ts
-import { definePracticeScript } from "@hephaestus/practice-scripts";
+A check that uses only code makes no model call. Other steps, such as feedback composition, can still use a model.
+A release can repair the engine without replacing local instructions.
+If the engine cannot run a version, [choose a compatible version](/user/practices#review-drafts).
 
-export default definePracticeScript({
-  meta: {},
-  async run(ctx) {
-    return ctx.review();
-  },
-});
-```
+## Workflow imports [#the-script-api]
 
-An empty **Script** field runs the built-in script.
-An invalid custom script stops with a recorded reason. It never falls back to the built-in script.
-A stored script with any field in `meta` is invalid.
-
-## The context
-
-The host supplies the practice version, its criteria, the assigned scope, the origin, and About.
-The core record of the work is unknown until a domain kit validates it.
-Big integer IDs are decimal strings, not JavaScript numbers.
-A script cannot choose another workspace, developer, or recipient.
-
-`ctx.review` opens the model review. Pass it leads, facts, directions, prepared context, or limitations.
-The script ends at `ctx.review`: code after it does not run.
-Only the value that `run` returns reaches the server.
-
-For a review of a piece of work, the scope names that work and its version.
-For a scan, the scope names one file at the scanned commit of the default branch, and About is null.
-The context has only the inputs that its type declares.
-The inputs hold no earlier result of the practice.
-
-## Domain kits
-
-A domain kit validates the record of the work before it gives source-specific helpers.
-The kit states the kinds of work that the script reads. Another kind stops the script.
-Do not cast the unknown core record into a provider payload.
-
-This SCM example keeps the normal review and adds a typed fact:
-
-```ts
-import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { scm } from "@hephaestus/practice-scripts/scm";
-
-export default definePracticeScript({
-  meta: {},
-  async run(ctx) {
-    const work = scm(ctx, "scm.pull_request");
-    return ctx.review({ facts: { draft: work.item.is_draft } });
-  },
-});
-```
-
-`work.sites` finds places in changed code, with rules for each language:
-
-```ts
-const found = await work.sites({
-  swift: [{ kind: "forced-try", label: "A changed try! expression.", test: /\btry!/u }],
-});
-const directions = found.leads.length > 0 ? ["Read whether each one can fail."] : [...found.noMatch];
-return ctx.review({ leads: [...found.leads], directions });
-```
-
-A site is on an added line of the change, or anywhere in the file of a scan.
-Comments and strings do not match, unless you set `comments: true`.
-Which lines match is not part of the [compatibility policy](./compatibility-policy).
-Each lead is a place for the review to read, never a verdict.
-
-### Read structure from a kit
-
-Use the helpers of the kit to find structure in the work, such as `checkableItems` for the checklist of a description.
-Do not write a parser of your own for a captured text.
-The work can contain the same words as a label, so such a parser can find a structure that the work does not have.
-If no helper reads the structure, let `ctx.review` read the text as evidence.
-
-### Read a board
-
-The `board` kit reads a board that a member sent for a review as typed records.
-It gives the elements, the tree of the elements, a table by row and column, the connectors, and the limitations of the capture.
-Each relation comes from the ids that the board gave. No relation comes from a text.
-Thus, a note that reads like a cell label does not move into that cell.
-
-```ts
-import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { board } from "@hephaestus/practice-scripts/board";
-
-export default definePracticeScript({
-  meta: {},
-  async run(ctx) {
-    const work = board(ctx);
-    const [first, ...others] = (await work.elements()).filter((element) => element.kind === "table");
-    const table = first && others.length === 0 ? await work.table(first.id) : null;
-    if (table === null) return ctx.review({ directions: ["Find the table of the map in the text."] });
-    const open = table.cells.filter(
-      (cell) => !cell.inHeaderRow && !cell.inHeaderColumn && cell.notes.length === 0,
-    );
-    return ctx.review({ facts: { cellsWithoutNotes: open.length, notesInNoCell: table.unplaced.length } });
-  },
-});
-```
-
-A table lists only the cells that the board holds, in `cells`. `cellAt(row, column)` is null where the board holds no cell.
-A table can declare more rows and columns than the board holds cells for.
-
-An [unplaced note](/contributor/practice-feedback-language#people-and-product-surfaces) is in the `unplaced` list of its table.
-Do not count a cell as empty while that list holds a note.
-Each end of a connector is an element, `free` or `outside`: see [connector end](/contributor/practice-feedback-language#people-and-product-surfaces).
-`board.cite` cites the lines of an element in the text of the board. A script cannot cite the records.
-
-### Keep the meaning of a course in the practice
-
-A kit holds no meaning that belongs to one course or one template.
-The practice holds that meaning in its criteria and in the constants of its script.
-Examples are the section that the practice reads, the names that a course gives to its phases, and a threshold.
-
-If the work does not match a declared name, the value is unknown.
-Do not choose the nearest match.
-State an unknown value in `limitations`. It is never a problem in the work.
-
-### What a script never states as a fact
-
-A script never states these as facts, and its leads never state them:
-
-- **A cause from proximity.** Two texts near each other are not linked. Let the review read them.
-- **A role from a color or a label.** A heading is text. Map it through a name that the practice declares.
-- **The success of a task from its structure.** A link or a checked box does not show an outcome.
-
-## The script API
-
-These names are the whole API. They hold for a major version of Hephaestus, as the [compatibility policy](./compatibility-policy) states.
-A script can import nothing else, also no Node module and no package.
+A [workflow program](/user/practice-files#the-folder) can use these imports and its own package files.
 
 | Import | Names |
 | --- | --- |
-| `@hephaestus/practice-scripts` | `definePracticeScript`, `UnratedError`, `listWithin` |
+| `@hephaestus/practice-scripts` | `defineWorkflow`, `UnratedError`, `listWithin` |
 | `@hephaestus/practice-scripts/scm` | `scm`, `isTestPath`, `languageOf`, `checkableItems`, `issueReferences`, `branchIssueReferences`, `issueShape`, `subIssueRollup`, `later`, `dated` |
 | `@hephaestus/practice-scripts/chat` | `chat` |
 | `@hephaestus/practice-scripts/docs` | `docs` |
 | `@hephaestus/practice-scripts/board` | `board` |
 
-The `work` object from `scm` has `kind`, `item`, `head`, `change`, `changedFiles`, `sources`, `sites`, `commits`, `linkedIssues`, `inlineComments`, `conversationComments`, `reviewRecord`, and `checks`.
-The object that `board` returns has `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, and `cite`.
-A read that returns null means that the source was not captured. It never means empty.
-A malformed record stops the script.
+Inside `ctx.read`, use `scm(from, kind)` for the work or `board(from)` for a board.
 
-## Results
+| Object | Members |
+| --- | --- |
+| Work | `kind`, `item`, `head`, `change`, `changedFiles`, `sources`, `sites`, `commits`, `linkedIssues`, `inlineComments`, `conversationComments`, `reviewRecord`, `checks` |
+| Board | `kind`, `item`, `elements`, `tree`, `table`, `connectors`, `limitations`, `cite` |
 
-A result is **Met**, **Not met**, **Does not apply**, or **Could not determine**.
-The [outcome contract](/contributor/practice-feedback-language#observation-outcomes) gives their meanings and requirements.
+### Read issue references
 
-- Each problem has its own severity, citations, and claim basis. A result has no severity of its own.
-- **Not met** can keep open questions beside the problems that it establishes.
-- A failed read or a failed model call never becomes an open question.
-- Return the result of `ctx.review`, or a result that your code decided, without `coverage`. Hephaestus measures coverage from the reads of the script.
-- A **Met** in a scan needs a complete read of the assigned file. A listing, a search match, or a count alone does not prove that read.
-- Citations quote captured text that the reader may see. The host verifies the location, the version, and the basis before the result can support feedback.
-- A partial read or a cut search can support **Not met**, but not **Met** or **Does not apply**.
+Use `issueReferences(text, work.item)` for a pull request or merge request.
+The fields `mentioned`, `closing` and `related` give local issue numbers. The field `urls` gives the local numbers from issue URLs.
+The field `elsewhere` keeps the repository in each reference, for example `{ reference: "team/docs#12", closing: true }`.
+The kit ignores URLs on other hosts.
 
-A result that your code decided must rest on evidence that your code read.
-The host refuses it if a read failed, a record was missing, or a kit could not trust a record.
-This applies even if your code caught the error.
-You can still call `ctx.review` after such a failure. The coverage of its result then names what the script could not read.
+If the text contains a name and a number such as `docs#7` without a group, `ambiguous` holds the first such name and number. This text does not establish whether the author named an issue.
 
-## Review model
+The result of `await work.linkedIssues()` includes `otherRepositories`.
+It holds up to 20 references from the title, description and commit messages. The field `otherRepositoriesOmitted` counts the rest.
+Hephaestus does not open these issues. A reference alone cannot establish that the issue exists or that the change implements it.
 
-The script context has no model slots and no model helpers.
-`ctx.review` uses the review model that the workspace assigns.
-In a team workspace, a developer who chose **In-house** gets a review only from the **In-house** assignment.
-A developer who chose **No AI** gets no review. No other AI choice selects the model.
-The workspace sets the model and its budget, as [AI models and spending](/user/ai-models) describes.
+## Interpret the work [#keep-the-meaning-of-a-course-in-the-practice]
+
+Keep the meaning of a label or color in the practice.
+For example, two adjacent notes on a board do not prove that the author linked them.
+A lead tells the agent where to read. It gives no verdict.
+If the table has unplaced notes, do not conclude that a cell is empty.
+
+When a source read returns `null`, the capture lacks that record. An empty record has a different meaning.
+For example, `commits()` can return `null` if the capture has no commit history.
+For a decision in code, read each required and cited record in full.
+Incomplete coverage supports neither **Met** nor **Does not apply**.
 
 ## Limits
 
-| Limit | Value |
-| --- | --- |
-| Directions | 10 at most. More is an error of the script. |
-| Leads | 200 at most. More is an error of the script. |
-| A direction or a fact that is too long | Folded to one line and cut |
-| An empty fact | Dropped |
-| Time | The deadline of the review attempt. No separate time is reserved before the review. |
-
-The host makes the provider calls and holds their budget reservations.
-A failed or unreported call keeps its reservation.
-The [runner contract](/contributor/practice-script-runner#review-limits) gives the size limits of the result and its citations.
-
-## Stop reasons
-
-| What the review shows | Cause |
-| --- | --- |
-| “The script's default export is not a practice script. Write it with definePracticeScript.” | The default export has the wrong shape. |
-| **it is not a script the review can run** | The script imports a name outside [the script API](#the-script-api). The message names the import. |
-| **it decided without evidence that it asked for and did not get** | The script decided a result after a read that failed, as [Results](#results) describes. |
-| **an answer to a practice question failed its check after one correction** | An answer to one of the practice's [questions](/user/practice-files#ask-questions) failed its check after the practice's one correction. |
-
-To see how a script ended, open the review in **Practice reviews** and find the practice under **Every practice**.
-[Why practice scripts stop early](./practice-review-operations#the-trace-line) explains what the list shows.
-
-[Practice script runner](/contributor/practice-script-runner#test-a-script-locally) describes how to test a script in a checkout of Hephaestus.
+The [folder limits](/user/practice-files#the-folder) apply when you save a practice.
+The [review limits](./practice-review-operations.mdx#fixed-settings) apply when the workflow runs.
+If a practice gets no result, check [why the workflow stopped](./practice-review-operations.mdx#the-trace-line).

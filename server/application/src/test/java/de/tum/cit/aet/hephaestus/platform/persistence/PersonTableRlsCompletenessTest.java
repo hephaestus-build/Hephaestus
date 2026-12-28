@@ -25,10 +25,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
-    // review_progress holds only a number for each review, and captured_work only the kind of a board and its random
-    // key.
+    // practice_version_use has no names.
     private static final Set<String> SHARED_WORKSPACE_TABLES =
-            Set.of("captured_work", "comment_placement", "review_progress", "thread_message");
+            Set.of("captured_work", "comment_placement", "practice_version_use", "thread_message");
     private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
     private static final String PERSONAL_POLICY =
             "(((owner_kind)::text = 'PERSONAL'::text) AND (account_id = current_owner_account()))";

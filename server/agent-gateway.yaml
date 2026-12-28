@@ -12,6 +12,12 @@ paths:
         The subject's next run, leased to this sandbox; <code>204</code> when none came due while the request waited, and
          <code>410</code> when the sandbox was retired meanwhile, so its driver stops. Only the run kinds that this sandbox's
          kind drives are offered, and each kind moves its domain row in the transaction of the lease.
+      parameters:
+        - in: header
+          name: X-Review-Engine
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -21,6 +27,12 @@ paths:
           description: The run, leased to this sandbox
         "204":
           description: No run came due while the request waited
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
         "401":
           description: The token is missing or not valid, or the sandbox is not live
         "409":
@@ -30,7 +42,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
         "410":
-          description: "The sandbox was retired: it stops"
+          description: The sandbox was retired or has a different review engine
         "429":
           content:
             application/problem+json:
@@ -948,6 +960,202 @@ paths:
               schema:
                 type: integer
                 format: int32
+  /internal/agent/runs/{runId}/steps/begin:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeginStep"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BegunStep"
+          description: The step that the program now runs, or the stored output of a model step
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, or a run header is missing, is not valid or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, or the review may not go on. The program ends
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The review stored too many steps (STEP_LIMIT), or no run of the review can have this step (STEP_REFUSED). The program ends. Two attempts that lost the step, each with a model call without a measurement, end only this practice (CALL_UNKNOWN)
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 262144
+  /internal/agent/runs/{runId}/steps/{stepId}/finish:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - in: path
+          name: stepId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishStep"
+        required: true
+      responses:
+        "204":
+          description: The end is stored
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, or a run header is missing, is not valid or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, or the review may not go on. Or this claim has not opened the step (STEP_REFUSED). The program ends
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot store the output (LIMIT or INVALID_OUTPUT). The program then ends the step as failed and can go on. With STEP_REFUSED, the end has a wrong form, and the program ends
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 262144
   /internal/agent/runs/{runId}/turn/end:
     post:
       parameters:
@@ -1850,11 +2058,17 @@ paths:
           name: X-Draft-Model
           schema:
             type: string
-        - description: The practice of a review session, for the usage of the call
+        - description: The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step
           in: header
           name: X-Agent-Practice
           schema:
             type: string
+        - description: The open agent step of a workflow session. Required for a practice in a workflow.
+          in: header
+          name: X-Agent-Step
+          schema:
+            type: string
+            format: uuid
       requestBody:
         content:
           application/json:
@@ -2058,11 +2272,17 @@ paths:
           name: X-Draft-Model
           schema:
             type: string
-        - description: The practice of a review session, for the usage of the call
+        - description: The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step
           in: header
           name: X-Agent-Practice
           schema:
             type: string
+        - description: The open agent step of a workflow session. Required for a practice in a workflow.
+          in: header
+          name: X-Agent-Step
+          schema:
+            type: string
+            format: uuid
       requestBody:
         content:
           application/json:
@@ -2353,11 +2573,17 @@ paths:
           name: X-Draft-Model
           schema:
             type: string
-        - description: The practice of a review session, for the usage of the call
+        - description: The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step
           in: header
           name: X-Agent-Practice
           schema:
             type: string
+        - description: The open agent step of a workflow session. Required for a practice in a workflow.
+          in: header
+          name: X-Agent-Step
+          schema:
+            type: string
+            format: uuid
       requestBody:
         content:
           application/json:
@@ -2692,6 +2918,53 @@ components:
         - kind
         - leasedUntil
         - runId
+    BeginStep:
+      type: object
+      properties:
+        inputDigest:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        kind:
+          $ref: "#/components/schemas/ReviewStepKind"
+        loopKey:
+          type:
+            - string
+            - "null"
+          description: what tells this round of a loop from the others; the path holds only its digest
+          maxLength: 4096
+          minLength: 0
+        path:
+          type: string
+          maxLength: 512
+          minLength: 0
+        workflowDigest:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - inputDigest
+        - kind
+        - path
+        - workflowDigest
+    BegunStep:
+      type: object
+      properties:
+        done:
+          type: boolean
+        output:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+          description: the stored output of a model step that is done
+        stepId:
+          type: string
+          format: uuid
+      required:
+        - done
+        - stepId
     Capabilities:
       type: object
       properties:
@@ -2815,6 +3088,7 @@ components:
         - BUDGET
         - DEADLINE
         - MODEL_UNAVAILABLE
+        - NO_MODEL
         - MODEL_REFUSED
         - CONTEXT_WINDOW
         - PUBLICATION_REFUSED
@@ -2827,7 +3101,7 @@ components:
         - CAPACITY
         - ROUTING_UNAVAILABLE
         - UNEXPECTED
-        - BOARD_REVIEWS_OFF
+        - TEAM_AI_NOT_PERMITTED
     ConversationDecision:
       type: string
       enum:
@@ -3095,6 +3369,29 @@ components:
         - LINEAGE_CLOSED
         - WRITTEN_BY_ANOTHER_ACCOUNT
         - PRACTICE_STOPPED
+    FinishStep:
+      type: object
+      properties:
+        error:
+          type:
+            - string
+            - "null"
+        output:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+          description: Any JSON value, also null. Required when the step succeeded
+        reason:
+          $ref: "#/components/schemas/ReviewStepReason"
+          description: Required when the step failed. Only the server can set CALL_UNKNOWN
+        status:
+          $ref: "#/components/schemas/ReviewStepEnd"
+      required:
+        - status
     HostCoverage:
       allOf:
         - $ref: "#/components/schemas/ResultCoverage"
@@ -3276,6 +3573,7 @@ components:
       enum:
         - selection
         - truncated
+        - no-access
         - unavailable
         - budget
         - deadline
@@ -3523,12 +3821,14 @@ components:
       enum:
         - AI_CHOICE
         - BUDGET
+        - PRACTICE_BUDGET
+        - STEP_REFUSED
         - BUDGET_HELD
         - DRAFT_QUOTA
         - WORK_TIME
         - ATTEMPT_ENDED
         - AUTHORITY_CHANGED
-        - BOARD_REVIEWS_OFF
+        - TEAM_AI_NOT_PERMITTED
         - INPUTS_OUTDATED
         - INPUTS_GONE
         - CAPACITY
@@ -3692,11 +3992,8 @@ components:
       type: object
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
-         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before.
-         Staging checks the result again.
+         withholds nothing. Staging checks the result again.
       properties:
-        correctable:
-          type: boolean
         practiceSlug:
           type: string
         refusals:
@@ -3704,7 +4001,6 @@ components:
           items:
             $ref: "#/components/schemas/Refusal"
       required:
-        - correctable
         - practiceSlug
         - refusals
     ResultCoverage:
@@ -3755,6 +4051,29 @@ components:
         - SCHEDULE
         - BACKFILL
         - TRIAL
+    ReviewStepEnd:
+      type: string
+      enum:
+        - SUCCEEDED
+        - FAILED
+    ReviewStepKind:
+      type: string
+      enum:
+        - WORKFLOW
+        - READ
+        - AGENT
+        - CODE
+    ReviewStepReason:
+      type: string
+      enum:
+        - READ_DENIED
+        - SOURCE_UNAVAILABLE
+        - TIMED_OUT
+        - MODEL_FAILED
+        - LIMIT
+        - INVALID_OUTPUT
+        - PROGRAM_FAILED
+        - CALL_UNKNOWN
     ReviewStopReason:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do not name."
@@ -3779,6 +4098,7 @@ components:
         - ENUMERATION_FAILED
         - ENUMERATION_LIMIT
         - NO_SCAN_PRACTICES
+        - ENGINE_CHANGED
         - MODEL_CHANGED
         - MODEL_UNAVAILABLE
         - ERROR
@@ -3792,8 +4112,12 @@ components:
         - NOT_RUN
         - AUTHORITY_CHANGED
         - PRACTICES_DISABLED
-        - BOARD_REVIEWS_OFF
+        - TEAM_AI_NOT_PERMITTED
         - PERSON_ATTRIBUTION_UNKNOWN
+        - WORKFLOW_FAILED
+        - EVIDENCE_NOT_READ
+        - LINKED_WORK_NOT_ACCESSIBLE
+        - CALL_UNKNOWN
     RuntimeNonResultDTO:
       type: object
       description: An assigned practice that runtime execution could not complete, without an outcome about the work.
@@ -3991,6 +4315,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReadReceipt"
+        stepPath:
+          type: string
+          description: the step of the workflow package that gave the result; absent when no package ran
       required:
         - candidate
         - itemId

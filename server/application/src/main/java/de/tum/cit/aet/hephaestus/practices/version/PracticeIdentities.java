@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ public class PracticeIdentities {
     private static final Pattern DIGEST = Pattern.compile("v[0-9]{1,3}:[0-9a-f]{64}");
 
     /**
-     * One identity of the catalog. Each class lists the review digests that judge the same thing; the first digest names
+     * One identity of the catalog. Each class lists the digests that judge the same thing; the first digest names
      * the class.
      */
     public record Identity(String key, List<List<String>> classes, List<String> related, List<String> formerly) {
@@ -143,9 +144,9 @@ public class PracticeIdentities {
     }
 
     /**
-     * The comparability class of a version with this key and review digest: the class that the catalog declares for the
-     * digest, or else the digest itself. So an edit that changes the judgement starts a new class unless the catalog says
-     * that the new digest judges the same thing.
+     * The comparability class of a version without a package, with this key and review digest: the class that the catalog
+     * declares for the digest, or else the digest itself. So an edit that changes the judgement starts a new class unless
+     * the catalog says that the new digest judges the same thing.
      */
     public String comparabilityClass(String key, String reviewDigest) {
         Identity identity = byKey.get(key);
@@ -155,6 +156,26 @@ public class PracticeIdentities {
             }
         }
         return reviewDigest;
+    }
+
+    /**
+     * The comparability class of a check in a package: the class that the catalog declares for its digest, or else the
+     * digest itself. {@code v0} is no version of the review digest, so the digest of a check never equals one. Apart from
+     * the identity key, it holds no id of a workspace, so equal checks of one key have one class everywhere.
+     *
+     * @param definitionDigest the review digest of the definition with every accepted pin at the current contract
+     */
+    public String comparabilityClass(String key, String definitionDigest, String practiceKey, String filesDigest) {
+        Identity identity = byKey.get(key);
+        return comparabilityClass(
+                key,
+                "v0:"
+                        + new CanonicalDigest()
+                                .add(identity == null ? key : identity.key())
+                                .add(definitionDigest)
+                                .add(practiceKey)
+                                .add(filesDigest)
+                                .hex());
     }
 
     /** Whether a key can travel to another workspace: every key except a local one. */

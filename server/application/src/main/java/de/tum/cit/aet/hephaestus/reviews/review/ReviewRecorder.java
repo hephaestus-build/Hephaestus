@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -48,6 +50,16 @@ class ReviewRecorder {
             ItemSnapshot pinned,
             ReviewPlanner.Plan plan,
             ReviewSourceReads.UnlockedRead unlocked) {
+        return record(request, workspace, pinned, plan, unlocked, null);
+    }
+
+    UUID record(
+            ReviewRequest request,
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            ReviewPlanner.Plan plan,
+            ReviewSourceReads.UnlockedRead unlocked,
+            @Nullable UUID savedCaseId) {
         // A review of a board is for who opens that board, and it reads the version that its requester sent.
         if (pinned.item().kind().isCapturedWork() != (request.audience() == ReviewAudience.BOARD)
                 || (request.audience() == ReviewAudience.BOARD && request.requestedById() == null))
@@ -57,7 +69,7 @@ class ReviewRecorder {
         var planned = plan.planned();
         JsonNode queuedSources = null;
         if (request.kind().checksOneItem()) {
-            var kinds = sourceReads.queuedKinds(pinned, planned);
+            var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
             queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
         }
         var review = reviews.save(Review.builder()
@@ -77,6 +89,7 @@ class ReviewRecorder {
                 .audience(request.audience() != null ? request.audience() : DefaultAudience.of(request.kind()))
                 .eventId(request.eventId())
                 .batchId(request.batchId())
+                .savedCaseId(savedCaseId)
                 .requestedById(request.requestedById())
                 .budgetUsd(request.budgetUsd())
                 .requestKey(request.requestKey())
@@ -96,7 +109,7 @@ class ReviewRecorder {
                     .practiceVersionId(version.id())
                     .level(selected.level())
                     .captureDecision(selected.reason() == null ? queuedSources : null)
-                    .method(plan.method())
+                    .method(Objects.requireNonNull(plan.methods().get(practice.id())))
                     .build());
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
@@ -119,8 +132,8 @@ class ReviewRecorder {
                         .build());
                 assignment.setItemsListed(1);
                 assignment.setListingComplete(true);
-                if (reason != null) assignment.withhold(reason);
             }
+            if (selected.reason() != null) assignment.withhold(selected.reason());
         }
         if (request.kind().checksOneItem()
                 && memberships

@@ -1,5 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
+import { problemKeepsLastRead } from "@/lib/problem-detail";
+
 /**
  * What a region shows while its data is in flight, failed, or in.
  *
@@ -17,6 +19,25 @@ export function panelState<TData, TSettled>(
 	settled: (data: TData) => TSettled,
 ): PanelState<never> | TSettled {
 	return query.isError || query.isPending ? unsettled(query) : settled(query.data);
+}
+
+/** Whether a failed read leaves its last answer standing. The panel must then say that it is not refreshed. */
+export function keepsLastRead(query: { isError: boolean; error: unknown; data: unknown }): boolean {
+	return query.isError && query.data !== undefined && problemKeepsLastRead(query.error);
+}
+
+/**
+ * One query's state for a page that stays open while its record changes: a lost connection or a server
+ * failure keeps the last answer, and every other failure removes it. The host clears a refused answer
+ * from the cache (`useQueryReadRefusal`), so that a later lost connection cannot bring it back.
+ */
+export function lastReadState<TData, TSettled>(
+	query: UseQueryResult<TData, unknown>,
+	settled: (data: TData) => TSettled,
+): PanelState<never> | TSettled {
+	return query.data !== undefined && keepsLastRead(query)
+		? settled(query.data)
+		: panelState(query, settled);
 }
 
 /**

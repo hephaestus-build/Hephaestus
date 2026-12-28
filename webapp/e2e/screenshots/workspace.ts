@@ -586,7 +586,15 @@ const update = releaseProposal({
 	base,
 	current: { ...base, criteria: "Explain why the change is needed and link the issue." },
 	offered: { ...base, criteria: "Describe the change and explain why it is needed." },
-	fields: [{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true }],
+	fields: [
+		{
+			field: "CRITERIA",
+			changedLocally: true,
+			offeredChanged: true,
+			conflict: true,
+			suggestion: "CURRENT",
+		},
+	],
 });
 
 const draft: PracticeProposal = {

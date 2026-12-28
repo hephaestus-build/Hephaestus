@@ -17,12 +17,13 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
 import java.time.Instant;
@@ -120,6 +121,34 @@ public class ResultAdmissionService {
             if (isAdmitted(job)) throw new AdmissionConflictException();
             return new PracticeStartResponseDTO(
                     request.practiceSlug(), assignments.start(job, request.practiceSlug(), checked));
+        }));
+    }
+
+    /**
+     * Reads one submitted result as staging would, and answers what a correction can repair. It locks no job and stores
+     * nothing: the runner limits a review of a practice to one correction, and staging checks the result again.
+     */
+    public ResultCheckResponseDTO check(AdmissionIdentity identity, AdmissionRequestDTO request) {
+        receipts.ensureAttemptFolder(identity);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            receipts.holdCopyAdmission();
+            var job = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
+                    .orElseThrow(StaleAttemptException::new);
+            if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
+            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
+            if (isAdmitted(job)
+                    || request.results().size() != 1
+                    || !request.nonResults().isEmpty()) throw new AdmissionConflictException();
+            // An ended version stores nothing; the seal ends the practice.
+            var refusals = writeGuard.holdsEndedVersion(identity.workspaceId(), job.getReviewId())
+                    ? List.<ReviewOutputService.Refused>of()
+                    : staging.check(job, request);
+            return new ResultCheckResponseDTO(
+                    request.results().getFirst().practiceSlug(),
+                    refusals.stream()
+                            .map(refused -> new ResultCheckResponseDTO.Refusal(
+                                    refused.reason().wireValue(), refused.message()))
+                            .toList());
         }));
     }
 
@@ -329,7 +358,7 @@ public class ResultAdmissionService {
         withAttemptFolder(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return job;
-            if (!open.ended()) staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
+            if (!open.ended()) staging.failOpen(job, reason);
             var request = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt());
             return seal(open, identity, request).job();
         });

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -45,7 +44,6 @@ class WorkReasonCatalogTest {
         var currentReviewReasons = EnumSet.complementOf(
                 EnumSet.of(ReviewStopReason.LEGACY_FAILURE, ReviewStopReason.LEGACY_SCOPE_UNKNOWN));
         for (var reason : currentReviewReasons) registered.add(WorkReason.valueOf(reason.name()));
-        register(registered, ScriptStopReason.values());
         register(registered, FeedbackStopReason.values());
         register(registered, CandidateRefusal.values());
         for (var reason : FeedbackThreadStopReason.values()) registered.add(reason.workReason());

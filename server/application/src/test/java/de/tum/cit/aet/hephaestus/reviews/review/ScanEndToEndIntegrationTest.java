@@ -7,6 +7,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judged;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
@@ -42,6 +45,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -58,7 +63,42 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
     private WebTestClient http;
 
     @Test
-    void shouldCloseARequestedScanCompleteWithItsFileProblemsAndSarif() throws Exception {
+    void shouldCompleteAProgramScanWithoutAModelAndWithASpentBudget(@Autowired AgentRuntimeTestSupport runtime)
+            throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        long workspace = upstream.workspace().getId();
+        var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        runtime.useProgram(workspace, practice);
+        assertThat(jdbc.update("UPDATE workspace_model_assignment SET enabled=false WHERE workspace_id=?", workspace))
+                .isOne();
+        runtime.spendTheBudget(workspace);
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        int calls = runtime.modelRequests();
+
+        var scan = scan(upstream, false, practice);
+
+        assertThat(awaitClosed(scan)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
+        assertThat(items(scan))
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        JudgedScanReportItemDTO.class,
+                        item -> assertThat(item.outcome()).isEqualTo(ResultOutcome.MET));
+        assertThat(runtime.modelRequests()).isEqualTo(calls);
+        assertThat(jdbc.queryForMap(
+                        "SELECT status, call_pool_id FROM review_job WHERE workspace_id=? AND review_id=?",
+                        workspace,
+                        scan.id()))
+                .containsEntry("status", "COMPLETED")
+                .containsEntry("call_pool_id", null);
+    }
+
+    @Test
+    void shouldCloseARequestedScanCompleteWithItsFileProblemsAndSarif(
+            @Autowired PracticeVersionService versions,
+            @Autowired PracticeRepository practices,
+            @Autowired PlatformTransactionManager transactions)
+            throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
         var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
         sandbox.judgeFiles((slug, path) ->
@@ -110,6 +150,25 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(result.path("properties").path("problemId").asString()).isEqualTo("problemId");
             assertThat(result.path("properties").path("resultId").asString()).isEqualTo("resultId");
         });
+
+        var currentDigest = "SELECT v.review_digest FROM practice_version v"
+                + " JOIN practice p ON p.current_version_id = v.id WHERE p.id = ?";
+        var scanned = jdbc.queryForObject(currentDigest, String.class, practice.getId());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var edited = practices
+                    .findByIdAndWorkspaceId(
+                            practice.getId(), upstream.workspace().getId())
+                    .orElseThrow();
+            var original = versions.definitionOf(edited.getCurrentVersion());
+            versions.append(edited, DefinitionTestFixtures.withCriteria(original, "Check the new rule."), null);
+        });
+        assertThat(jdbc.queryForObject(currentDigest, String.class, practice.getId()))
+                .isNotEqualTo(scanned);
+        assertThat(mapper.readTree(sarif(scan)).path("runs").path(0).path("results"))
+                .singleElement()
+                .satisfies(result -> assertThat(
+                                result.path("properties").path("reviewDigest").asString())
+                        .isEqualTo(scanned));
     }
 
     /**

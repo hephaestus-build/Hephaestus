@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
@@ -48,12 +50,10 @@ import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
-import de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorderFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
-import de.tum.cit.aet.hephaestus.reviews.job.ScriptRunRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -64,7 +64,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -73,6 +72,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -84,7 +84,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -133,7 +133,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -143,15 +142,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -217,9 +217,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     BundledPracticeCatalogLoader bundled;
 
     @Autowired
-    ScriptRunRepository scriptRuns;
-
-    @Autowired
     MeterRegistry meters;
 
     @Autowired
@@ -263,6 +260,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final KeptCopies keptCopies = mock(KeptCopies.class);
+    private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
     private final ItemEvidenceCapture context = mock(ItemEvidenceCapture.class);
     private final ItemSource source = mock(ItemSource.class);
@@ -362,7 +360,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                 .put("base_sha", "a".repeat(40))
                                 .put("head_sha", "b".repeat(40))
                                 .put("diff", "+changed();\n")
-                                .set("changed_paths", mapper.valueToTree(paths))))
+                                .set("changed_paths", mapper.valueToTree(paths))),
+                        SandboxLayout.MANIFEST_PATH,
+                        mapper.writeValueAsBytes(manifest))
                 : Map.<String, byte[]>of();
         when(context.prepare(eq(snapshot), any())).thenReturn(new PreparedEvidence(captured, manifest));
         captureFiles(job);
@@ -393,7 +393,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 new AttemptCopies(
                         files,
                         keptCopies,
-                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)),
+                        new ReadyPracticeInputs(
+                                new PracticeCatalogInjector(mapper),
+                                new PracticeScriptInputs(mapper),
+                                new WorkflowInputs(workflows, mapper)),
                         mapper));
     }
 
@@ -404,22 +407,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     @Test
     void shouldTakeANewCopyForEveryPracticeWhenTheLastCaptureDiedBeforeItPublished() {
         var pending = pending();
-        long workspaceId = pending.review().getWorkspaceId();
-        long remaining = Objects.requireNonNull(practiceVersions
-                .create(new PracticeVersionService.NewPractice(
-                        workspaceId,
-                        "remaining-" + UUID.randomUUID().toString().substring(0, 8),
-                        pending.scenario().item().getKind(),
-                        swiftPractice(),
-                        null,
-                        0,
-                        pending.scenario().account().getId()))
-                .getId());
-        admissions.assigned(pending, practiceRows.findById(remaining).orElseThrow());
+        assignRemaining(pending);
         var sources = mock(ReviewJobAssignments.class);
-        when(sources.startCurrentness(any(), any())).thenReturn(PracticeStartCheck.current());
-        var kept = new KeptCopies(
-                receipts, inputs, sources, aiChoices, RuntimeReviewTestData.models(600), Clock.systemUTC());
+        var kept = keptCopies(sources);
         var first = jobs.findById(pending.jobId()).orElseThrow();
         assertThat(assignments.load(first)).hasSize(2);
         assertThat(handler(first, true, Set.of("App.swift"))).isNotNull();
@@ -450,6 +440,93 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(checkedOn(pending))
                 .as("every practice of the review is checked on the one new copy")
                 .containsExactly(currentCopy(pending));
+    }
+
+    /** The run of a package belongs to one attempt, so the kept copy never holds it. */
+    @Test
+    void shouldStageOnlyTheOpenPracticeOfARunWhenTheNextAttemptGoesOnWithTheCopy() {
+        var pending = pending();
+        assignRemaining(pending);
+        var kept = keptCopies(mock(ReviewJobAssignments.class));
+        var first = jobs.findById(pending.jobId()).orElseThrow();
+        var both = assignments.load(first);
+        checkedByOnePackage(pending, both);
+        assertThat(handler(first, true, Set.of("App.swift"))).isNotNull();
+        JsonNode before;
+        try (var prepared = handler(context, evidenceFiles, kept).prepareInputs(first)) {
+            before = run(prepared);
+        }
+        var copy = currentCopy(pending);
+        assertThat(before.path("assignments")).hasSize(2);
+
+        var ended = both.getFirst();
+        members.withhold(
+                pending.review().getWorkspaceId(), ended.id(), CandidateRefusal.MALFORMED_CANDIDATE, "No valid result");
+        running(pending, 2);
+        var next = jobs.findById(pending.jobId()).orElseThrow();
+        try (var prepared = handler(context, evidenceFiles, kept).prepareInputs(next)) {
+            var after = run(prepared);
+            assertThat(after.path("identity")).isEqualTo(before.path("identity"));
+            assertThat(after.path("assignments"))
+                    .containsExactly(before.path("assignments").get(1));
+        }
+        assertThat(currentCopy(pending)).as("the attempt went on with the copy").isEqualTo(copy);
+    }
+
+    /** What the host needs to start the review's only run, in the folder of the attempt. */
+    private JsonNode run(PreparedJobInputs prepared) {
+        return mapper.readTree(Objects.requireNonNull(prepared.filesOnDisk().get("inputs/workflows/0/run.json")));
+    }
+
+    /** Stores one run that checks {@code practices} with one package. */
+    private void checkedByOnePackage(ReviewAdmissionData.Pending pending, List<ReviewAssignmentSnapshot> practices) {
+        long packageId = 50;
+        var workflow = new PinnedWorkflow.Workflow(
+                packageId,
+                "hand-off",
+                1,
+                "Hand-off",
+                "d".repeat(64),
+                true,
+                List.of(new PinnedWorkflow.Step("check-practice", "Checking the practice", "AGENT")),
+                Map.of());
+        var pinned = practices.stream()
+                .collect(Collectors.toMap(
+                        assignment -> assignment.practice().practiceVersionId(),
+                        assignment -> new PinnedWorkflow(assignment.practiceSlug(), workflow)));
+        when(workflows.pinned(anyLong(), any())).thenReturn(pinned);
+        when(workflows.files(anyLong(), eq(packageId))).thenReturn(Map.of("workflow.ts", "export {};\n"));
+        var run = new WorkflowInvocation(
+                packageId,
+                practices.stream()
+                        .map(assignment -> assignment.practice().practiceId())
+                        .toList());
+        jdbc.update(
+                "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE workspace_id=? AND id=?",
+                mapper.writeValueAsString(List.of(run)),
+                pending.review().getWorkspaceId(),
+                pending.review().getId());
+    }
+
+    private KeptCopies keptCopies(ReviewJobAssignments sources) {
+        when(sources.startCurrentness(any(), any())).thenReturn(PracticeStartCheck.current());
+        return new KeptCopies(
+                receipts, inputs, sources, aiChoices, RuntimeReviewTestData.models(600), Clock.systemUTC());
+    }
+
+    /** Gives the job a second practice of the same kind. */
+    private void assignRemaining(ReviewAdmissionData.Pending pending) {
+        long remaining = Objects.requireNonNull(practiceVersions
+                .create(new PracticeVersionService.NewPractice(
+                        pending.review().getWorkspaceId(),
+                        "remaining-" + UUID.randomUUID().toString().substring(0, 8),
+                        pending.scenario().item().getKind(),
+                        swiftPractice(),
+                        null,
+                        0,
+                        pending.scenario().account().getId()))
+                .getId());
+        admissions.assigned(pending, practiceRows.findById(remaining).orElseThrow());
     }
 
     private UUID currentCopy(ReviewAdmissionData.Pending pending) {
@@ -637,7 +714,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                             reads,
                             mapper,
                             new ReviewOutputService(
-                                    mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members))
+                                    mock(CandidateEvidenceVerifier.class),
+                                    store,
+                                    mapper,
+                                    catalogs,
+                                    members,
+                                    descriptors))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -723,7 +805,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         reads,
                         mapper,
                         new ReviewOutputService(
-                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members));
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -804,7 +886,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                     assignments,
                     reads,
                     mapper,
-                    new ReviewOutputService(mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members));
+                    new ReviewOutputService(
+                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }
@@ -818,45 +901,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(recorded.getExplanation()).isEqualTo(OTHERWISE);
         assertThat(recorded.getPracticeVersionId())
                 .isEqualTo(pending.scenario().practice().getCurrentVersion().getId());
-    }
-
-    /**
-     * The runner reports only the practices it was given. A complete report that leaves out a practice whose
-     * Applies when capture proved absent says nothing about its script, because that practice was never staged.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRecordNotFinishedOnlyForAStagedPracticeWhenACompleteReportLeavesItOut(boolean swiftChanged) {
-        var pending = pending();
-        var job = jobs.findById(pending.jobId()).orElseThrow();
-        try (var prepared = handler(job, true, Set.of(swiftChanged ? "src/App.swift" : "src/Main.java"))
-                .prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-            assertThat(Objects.requireNonNull(job.getCapture()).path("index").size())
-                    .isEqualTo(swiftChanged ? 1 : 0);
-        }
-        byte[] report = "{\"schemaVersion\":3,\"truncated\":false,\"practices\":[]}".getBytes(StandardCharsets.UTF_8);
-        PracticeScriptRunRecorderFixtures.record(
-                new PiResultParser(mapper, meters),
-                scriptRuns,
-                meters,
-                mapper,
-                assignments,
-                job,
-                report,
-                Instant.now());
-
-        var recorded =
-                scriptRuns.findByWorkspaceIdAndJobIdAndAttempt(job.getWorkspaceId(), job.getId(), job.getAttempt());
-        if (swiftChanged) {
-            assertThat(recorded).singleElement().satisfies(run -> {
-                assertThat(run.getId().getPracticeId())
-                        .isEqualTo(pending.scenario().practice().getId());
-                assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.NOT_FINISHED);
-            });
-        } else {
-            assertThat(recorded).isEmpty();
-        }
     }
 
     @Test

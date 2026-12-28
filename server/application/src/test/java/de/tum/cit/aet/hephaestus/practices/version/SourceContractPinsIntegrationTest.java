@@ -118,7 +118,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(edited.getNumber()).isEqualTo(2);
         assertThat(digest.of(edited.getDefinition())).isEqualTo(bundledDigest);
 
-        var reset = versions.appendFromCatalog(practice, document.definition(), null);
+        var reset = versions.prepareCatalog(practice, document.definition(), null, true, null);
         assertThat(digest.of(reset.getDefinition())).isEqualTo(bundledDigest);
 
         var criteria = versions.append(practice, withCriteria(fromEditor, "Edited here"), null);
@@ -202,7 +202,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "customized-reset"));
         versions.append(practice, withCriteria(customized, "Edited here"), null);
 
-        var reset = versions.appendFromCatalog(practice, customized, null);
+        var reset = versions.prepareCatalog(practice, customized, null, true, null);
 
         assertThat(versions.definitionOf(reset)).isEqualTo(customized);
     }

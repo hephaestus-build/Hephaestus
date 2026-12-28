@@ -40,8 +40,18 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     Optional<UUID> latestOwnTraceId(long workspaceId, long itemId, long account);
 
-    boolean existsByWorkspaceIdAndReviewIdAndItemIdAndDeveloperId(
-            long workspaceId, UUID reviewId, long itemId, long developerId);
+    /** A reused answer keeps its original review id. Only the practices admitted for this person may contribute. */
+    @Query(value = """
+        SELECT r.* FROM result r
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.person_account_id=:account
+        AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
+        AND (r.review_id=:reviewId OR EXISTS (
+          SELECT 1 FROM review_item m WHERE m.workspace_id=r.workspace_id AND m.review_id=:reviewId
+          AND m.item_id=r.item_id AND m.state='REUSED' AND m.result_id=r.id))
+        AND\s""" + BoardAudience.RESULT + """
+        ORDER BY r.recorded_at,r.id
+        """, nativeQuery = true)
+    List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
 
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """
@@ -449,6 +459,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           AND r.ended_at IS NULL AND\s""" + Result.CAPTURED_PROOF_SQL + """
           AND prior_method.method IS NOT NULL
           AND prior_method.method->>'modelDigest' = requested_method.method->>'modelDigest'
+          AND prior_method.method->>'engineBuild' = requested_method.method->>'engineBuild'
           AND prior_method.method->>'epoch' = requested_method.method->>'epoch'
           AND NOT EXISTS (SELECT 1 FROM result_mark m WHERE m.result_id = r.id
             AND m.workspace_id = r.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)

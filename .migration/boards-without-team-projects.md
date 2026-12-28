@@ -8,6 +8,7 @@ The migration deletes this data of every workspace, for good:
 - team projects, their members, join links, placements and links to repositories;
 - the ends of team projects and the settings for the time that team work is kept;
 - the versions and files that a team submitted, and their contents;
+- saved practice cases made from those versions, with their files, notes and comparisons. A saved case holds a copy of the deleted upload;
 - team review setups;
 - the reviews of team work, with their observations, feedback, trials and run records;
 - the questions, answers and discussions of team reviews, the team decisions and the team guidance;
@@ -30,6 +31,7 @@ Before you save a practice folder that you keep outside Hephaestus again, change
 1. Change `kind: team.board` to `design.board`.
 2. Change the source `team.work.elements` to `design.work.elements`, and remove `team.work.supporting`.
 3. Set the source contract to 3.3.0.
+4. In a workflow, use `design.board` in the manifest and import `board` from `@hephaestus/practice-scripts/board`.
 
 The workspace setting `teamMentorEnabled` is now `boardReviewsEnabled`, and it keeps its value.
 In a workspace where it was on, members can ask for board reviews after the upgrade, and every member who opens the board reads them. To stop new board reviews, set `boardReviewsEnabled` to `false`. Members can still read the board reviews that exist. Change API clients that use it. The refusal code `TEAM_AI_NOT_PERMITTED` is now `BOARD_REVIEWS_OFF`.

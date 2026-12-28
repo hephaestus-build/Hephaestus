@@ -100,6 +100,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -136,9 +137,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
@@ -176,7 +175,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private ResultAdmissionService service;
     private CompositionAdmissions answers;
     private PracticeResultStaging staging;
-    private ResultCorrections corrections;
 
     @BeforeEach
     void setup() {
@@ -201,7 +199,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mapper,
                 new PracticeCatalogInjector(mapper),
                 jobs,
-                producers);
+                producers,
+                mock(ReviewStepQuery.class));
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, staging, runs);
         answers = new CompositionAdmissions(
@@ -220,7 +219,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 receipts,
                 history,
                 composition);
-        corrections = new ResultCorrections(service, staging, jobs, receipts, mapper, manager);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -696,6 +694,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         ReviewOrigin.EVENT,
                         original.rolloutRevision(),
                         original.practices(),
+                        List.of(),
                         UUID.randomUUID(),
                         deadline);
         when(assignments.review(job)).thenReturn(review);
@@ -771,29 +770,15 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         "2",
                         "docs:one",
                         mapper.createObjectNode().put("summary", summary),
-                        List.of())),
+                        List.of(),
+                        null)),
                 List.of(),
                 null);
     }
 
-    /** The repository's targeted capture write, applied to the entity as the database would apply it. */
-    private void recordCorrectionsOnTheJob() {
-        when(jobs.recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any()))
-                .thenAnswer(call -> {
-                    var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
-                    capture.withArray(ResultCorrections.CORRECTIONS)
-                            .addAll(mapper.readTree(call.<String>getArgument(4))
-                                    .valueStream()
-                                    .toList());
-                    return 1;
-                });
-    }
-
     @Test
-    void shouldGrantOneCorrectionPerPracticeAndAnswerARepeatOfTheSameCandidateAsTheGrantDid() {
-        recordCorrectionsOnTheJob();
+    void shouldAnswerWhatACorrectionCanRepairAndLockAndStoreNothing() {
         var request = checked("Every interactive element has a visible text label");
-        var other = checked("The Borrow button has a visible text label");
         when(output.check(eq(job), any()))
                 .thenReturn(List.of(
                         new ReviewOutputService.Refused(
@@ -801,66 +786,41 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         new ReviewOutputService.Refused(
                                 CandidateRefusal.QUOTE_UNVERIFIED, "The cited lines do not hold the quote")));
 
-        var first = corrections.check(identity(), request);
-        // The runner lost the first answer to a timeout and asks again with the same candidate.
-        var repeat = corrections.check(identity(), request);
-        var another = corrections.check(identity(), other);
+        var first = service.check(identity(), request);
 
-        assertThat(first.correctable()).isTrue();
         assertThat(first.refusals())
                 .extracting(ResultCheckResponseDTO.Refusal::reason)
                 .containsExactly("citation_element_unresolved", "quote_unverified");
-        assertThat(repeat.correctable())
-                .as("the same candidate keeps its grant")
-                .isTrue();
-        assertThat(repeat.refusals()).isEqualTo(first.refusals());
-        assertThat(another.correctable()).as("a practice gets one correction").isFalse();
-        verify(jobs).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
-        var granted = Objects.requireNonNull(job.getCapture()).path(ResultCorrections.CORRECTIONS);
-        assertThat(granted.size()).isOne();
-        assertThat(granted.get(0).path("practiceSlug").asString()).isEqualTo("clear-names");
-        assertThat(granted.get(0).path("candidateDigest").asString()).hasSize(64);
-        assertThat(granted.get(0).path("refusals").valueStream().map(JsonNode::asString))
-                .containsExactly("citation_element_unresolved", "quote_unverified");
+        assertThat(service.check(identity(), request))
+                .as("a runner that lost the answer asks again")
+                .isEqualTo(first);
+        assertThat(Objects.requireNonNull(job.getCapture()).isEmpty()).isTrue();
         verifyNoInteractions(stagingStore, members);
+        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
         verify(jobs, never()).saveAndFlush(any());
     }
 
-    /** An earlier version could grant a practice of a board several corrections in one attempt. */
     @Test
-    void shouldAnswerEachStoredCorrectionAgainAndGrantNoOther() {
-        var stored = ((ObjectNode) Objects.requireNonNull(job.getCapture())).putArray(ResultCorrections.CORRECTIONS);
-        var second = checked("second");
-        for (var request : List.of(checked("first"), second)) {
-            stored.addObject()
-                    .put("practiceSlug", "clear-names")
-                    .put(
-                            "candidateDigest",
-                            ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(
-                                    request.results().getFirst().candidate())))
-                    .putArray("refusals")
-                    .add("citation_element_unresolved");
-        }
-        when(output.check(eq(job), any()))
-                .thenReturn(List.of(new ReviewOutputService.Refused(
-                        CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9")));
+    void shouldRefuseTheCheckOfAnAttemptThatLostItsJobOrAdmittedItsResults() {
+        var request = checked("The Borrow button has a visible text label");
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("admitted");
+        assertThatThrownBy(() -> service.check(identity(), request)).isInstanceOf(AdmissionConflictException.class);
 
-        assertThat(corrections.check(identity(), second).correctable()).isTrue();
-        assertThat(corrections.check(identity(), checked("third")).correctable())
-                .isFalse();
-        verify(jobs, never()).recordCorrection(any(), anyLong(), anyInt(), any(), any());
+        job.setRunId(UUID.randomUUID());
+        assertThatThrownBy(() -> service.check(identity(), request))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        verifyNoInteractions(output);
     }
 
     @Test
-    void shouldRecordNoCorrectionWhenTheCheckFindsNothingToCorrect() {
-        when(output.check(eq(job), any())).thenReturn(List.of());
+    void shouldAnswerNoRefusalForAResultWhoseSubmittedVersionEnded() {
+        submittedVersionEnded();
 
-        var check = corrections.check(identity(), checked("The Borrow button has a visible text label"));
-
-        assertThat(check.correctable()).isFalse();
-        assertThat(check.refusals()).isEmpty();
-        verify(jobs, never()).recordCorrection(any(), anyLong(), anyInt(), any(), any());
-        verify(jobs, never()).saveAndFlush(any());
+        assertThat(service.check(identity(), checked("The Borrow button has a visible text label"))
+                        .refusals())
+                .isEmpty();
+        verifyNoInteractions(output);
     }
 
     @Test
@@ -952,13 +912,13 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
             ReviewAssignmentSnapshot assignment, ResultCandidate candidate, UUID copyId, Instant expiresAt) {
         var evidence =
                 mapper.createObjectNode().put("copyId", copyId.toString()).put("expiresAt", expiresAt.toString());
-        return new PracticeStagingStore.StagedPractice(assignment.id(), 0, "staged", candidate, evidence, null);
+        return new PracticeStagingStore.StagedPractice(assignment.id(), 0, "staged", candidate, evidence, null, null);
     }
 
     /** The staged practice as the staging store keeps it after it refused the evidence copy. */
     private PracticeStagingStore.StagedPractice refusedCopy(ReviewAssignmentSnapshot assignment) {
         return new PracticeStagingStore.StagedPractice(
-                assignment.id(), 0, "staged", null, mapper.createObjectNode(), "COPY_AUTHORITY_UNAVAILABLE");
+                assignment.id(), 0, "staged", null, mapper.createObjectNode(), "COPY_AUTHORITY_UNAVAILABLE", null);
     }
 
     @Test
@@ -996,7 +956,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var candidate = mock(ResultCandidate.class);
         var expired = Instant.now().minusSeconds(60);
         var nonResult = new PracticeStagingStore.StagedPractice(
-                assignment.id(), 0, "non-result", null, mapper.createObjectNode(), null);
+                assignment.id(), 0, "non-result", null, mapper.createObjectNode(), null, null);
         when(stagingStore.staged(1, job.getReviewId(), job.getId()))
                 .thenReturn(List.of(nonResult, stagedCandidate(assignment, candidate, copy, expired)))
                 .thenReturn(List.of(refusedCopy(assignment)));

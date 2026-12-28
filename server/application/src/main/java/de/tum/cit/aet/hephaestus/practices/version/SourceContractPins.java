@@ -111,7 +111,8 @@ public class SourceContractPins {
     }
 
     private CatalogPracticeDocument comparable(CatalogPracticeDocument document) {
-        return new CatalogPracticeDocument(document.kind(), document.groupSlug(), comparable(document.definition()));
+        return new CatalogPracticeDocument(
+                document.kind(), document.groupSlug(), comparable(document.definition()), document.workflow());
     }
 
     private PracticeDefinition keepingPins(

@@ -11,9 +11,9 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Submit a board captured for a review
+ * Submit a board captured for a private review
  *
- * Stores the draft as a version of the board with this key. It asks for no review. The same requestKey with the same draft answers the version it stored, with created false, and so does the document that this member's newest version already holds, with the same extent. The same requestKey with another draft or extent is refused (request-key-reused).
+ * Stores the draft as a version that only this member reads. It asks for no review. The same requestKey with the same draft answers the version it stored, with created false, and so does the document that the newest version already holds, with the same extent. The same requestKey with another draft or extent is refused (request-key-reused).
  */
 export const submitHostCapture = <ThrowOnError extends boolean = false>(
 	options: Options<SubmitHostCaptureData, ThrowOnError>,

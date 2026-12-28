@@ -105,8 +105,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns is a stored 
 
 # An HTTP endpoint that no other module calls. Move it to a subpackage without @NamedInterface.
 de.tum.cit.aet.hephaestus.accounts.AccountController is a controller
-de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController is a controller
-de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController is a controller
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController is a controller
@@ -198,7 +196,6 @@ de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService is a Spring bean
-de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors is a Spring bean

@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -74,16 +74,26 @@ public class ReviewJobService implements ReviewQueue {
                         null)
                 .id());
         var pinned = assignments.load(job);
-        ReviewMethod method = pinned.getFirst().practice().method();
-        if (pinned.stream()
-                .anyMatch(assignment -> !assignment.practice().method().equals(method))) {
-            throw new IllegalArgumentException("One invocation must use one frozen review method");
+        if (ReviewMethodVerifier.programsOnly(pinned)) {
+            if (!policy.permitsReview(job, pinned)
+                    || !policy.permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
+                throw new ReviewJobStateConflictException("The review is no longer permitted");
+            // Scans have no feedback composition run.
+            job.setConfigSnapshot(ReviewJob.programConfig(
+                    review.kind() == ReviewKind.SCAN
+                            ? null
+                            : policy.route(job, pinned)
+                                    .filter(route -> methods.freezeIfAvailable(route) != null)
+                                    .map(route -> models.freeze(route).json())
+                                    .orElse(null)));
+        } else {
+            var route = policy.route(job)
+                    .orElseThrow(
+                            () -> new ReviewJobStateConflictException("No permitted model serves these assignments"));
+            var frozen = models.freeze(route);
+            methods.requireReviewModel(pinned, route);
+            job.setConfigSnapshot(frozen.json());
         }
-        var route = policy.route(job)
-                .orElseThrow(() -> new ReviewJobStateConflictException("No permitted model serves these assignments"));
-        var frozen = models.freeze(route);
-        methods.require(method, "review", route);
-        job.setConfigSnapshot(frozen.json());
         jobs.saveAndFlush(job);
         assignmentStore.bind(review.workspaceId(), review.id(), job.getId(), selected);
         UUID jobId = job.getId();

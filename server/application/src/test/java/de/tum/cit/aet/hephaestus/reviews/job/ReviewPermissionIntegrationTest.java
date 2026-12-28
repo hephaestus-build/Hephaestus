@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -19,8 +18,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -35,7 +32,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialStarts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -52,6 +52,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -72,7 +74,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.ResourceHolderSupport;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /** The rule that says whether a review may start or go on, over the rows that it reads and beside their writers. */
 class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -113,13 +114,13 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     private JdbcTemplate jdbc;
 
     @Autowired
-    private JsonMapper json;
-
-    @Autowired
     private ApplicationContext context;
 
     @Autowired
     private EntityManager entities;
+
+    @Autowired
+    private TrialStarts trialStarts;
 
     private ReviewIntegrationData.Scenario scenario;
     private long workspace;
@@ -492,31 +493,60 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(sent).isFalse();
     }
 
+    private ReviewAdmissionData.Pending queuedTrial() {
+        var pending = admissions.onCloudModel(admissions.pending(
+                scenario, Instant.now(), author, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL));
+        queue(pending);
+        return pending;
+    }
+
+    private boolean trialWaits(ReviewAdmissionData.Pending pending) {
+        return Boolean.TRUE.equals(transactions.execute(
+                status -> trialStarts.mustWait(workspace, pending.review().getId())));
+    }
+
+    /** Queued trials do not count, or two of them would keep each other waiting. */
+    @Test
+    void shouldLeaveATrialQueuedWhileAnotherRuns() {
+        var first = queuedTrial();
+        var second = queuedTrial();
+        assertThat(trialWaits(first)).isFalse();
+        assertThat(trialWaits(second)).isFalse();
+        jdbc.update(
+                "UPDATE review SET status='RUNNING' WHERE id=?", first.review().getId());
+
+        claim(second);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE id=?",
+                        String.class,
+                        second.review().getId()))
+                .isEqualTo("QUEUED");
+        assertThat(trialWaits(second)).isTrue();
+        jdbc.update(
+                "UPDATE review SET status='COMPLETE', completed_at=now() WHERE id=?",
+                first.review().getId());
+        assertThat(trialWaits(second)).isFalse();
+    }
+
+    @Test
+    void shouldLetOnlyOneServerStartATrialAtATime() throws Exception {
+        var first = queuedTrial();
+        var second = queuedTrial();
+        var starting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(trialStarts.mustWait(workspace, first.review().getId()))
+                        .isFalse());
+        var other = CompletableFuture.supplyAsync(() -> trialWaits(second), Thread::startVirtualThread);
+        starting.commitAfter(other);
+        assertThat(other.get(30, TimeUnit.SECONDS)).isTrue();
+        assertThat(trialWaits(second)).isFalse();
+    }
+
     /** A running review of the scenario's work whose job froze a cloud model. */
     private ReviewAdmissionData.Pending review(@Nullable Long developer) {
-        var pending = admissions.pending(scenario, Instant.now(), developer);
-        var snapshot = new ConfigSnapshot(
-                ConfigSnapshot.SCHEMA_VERSION,
-                new FrozenModel(
-                        LlmApiProtocol.OPENAI_RESPONSES,
-                        "https://models.example/v1",
-                        "model-1",
-                        UsageFundingSource.WORKSPACE,
-                        1L,
-                        2L,
-                        workspace,
-                        DataHandlingTier.CLOUD,
-                        null,
-                        null,
-                        false),
-                16000,
-                1000,
-                600);
-        jdbc.update(
-                "UPDATE review_job SET config_snapshot=CAST(? AS jsonb) WHERE id=?",
-                json.writeValueAsString(snapshot.toJson(json)),
-                pending.jobId());
-        return pending;
+        return admissions.onCloudModel(admissions.pending(scenario, Instant.now(), developer));
     }
 
     private void assigned(ReviewAdmissionData.Pending pending, @Nullable Long developer) {

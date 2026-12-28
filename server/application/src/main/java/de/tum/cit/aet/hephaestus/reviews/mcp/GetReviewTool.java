@@ -35,12 +35,12 @@ class GetReviewTool implements McpTool {
             """;
 
     private static final String OUTPUT_SCHEMA = """
-            {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practices", "jobCount", "activeJobCount"],
+            {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practices", "linkedIssueNotes", "jobCount", "activeJobCount"],
              "additionalProperties": false,
              "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board review. It list no practices."},
                  "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
                  "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
-                 "item": %s, "practices": {"type": "array", "items": %s}, "jobCount": {"type": "integer"}, "activeJobCount": {"type": "integer"}}}
+                 "linkedIssueNotes": {"type": "array", "items": {"type": "string"}}, "item": %s, "practices": {"type": "array", "items": %s}, "jobCount": {"type": "integer"}, "activeJobCount": {"type": "integer"}}}
             """.formatted(ItemReference.SCHEMA, ReviewStatusProjection.SCHEMA);
 
     private final ReviewDetailQueryService reviews;
@@ -92,6 +92,7 @@ class GetReviewTool implements McpTool {
                 review.stopReason() == null ? null : review.stopReason().name(),
                 ItemReference.of(review.item()),
                 live.practices().stream().map(ReviewStatusProjection::of).toList(),
+                review.linkedIssueNotes(),
                 review.jobCount(),
                 review.activeJobCount()));
     }
@@ -107,6 +108,7 @@ class GetReviewTool implements McpTool {
             @Nullable String stopReason,
             ItemReference item,
             List<ReviewStatusProjection> practices,
+            List<String> linkedIssueNotes,
             int jobCount,
             int activeJobCount) {}
 }

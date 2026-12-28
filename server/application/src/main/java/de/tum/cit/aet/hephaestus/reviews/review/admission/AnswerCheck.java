@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,10 +29,22 @@ import org.jspecify.annotations.Nullable;
 final class AnswerCheck {
     private final CandidateEvidenceVerifier verifier;
     private final ClasspathSourceCatalogRegistry catalogs;
+    private final ItemDescriptorRegistry items;
 
-    AnswerCheck(CandidateEvidenceVerifier verifier, ClasspathSourceCatalogRegistry catalogs) {
+    AnswerCheck(
+            CandidateEvidenceVerifier verifier, ClasspathSourceCatalogRegistry catalogs, ItemDescriptorRegistry items) {
         this.verifier = verifier;
         this.catalogs = catalogs;
+        this.items = items;
+    }
+
+    boolean readsLinkedIssues(ReviewAssignmentSnapshot assignment) {
+        var descriptor = items.descriptorFor(assignment.item().kind());
+        if (descriptor.isEmpty()) return false;
+        var sources = descriptor.orElseThrow().evidence().linkedIssueSources();
+        var practice = assignment.practice();
+        return practice.definition().reads(practice.level()).sources().stream()
+                .anyMatch(read -> sources.contains(read.source()));
     }
 
     sealed interface Decision permits Accepted, Rejected, Mismatch {}

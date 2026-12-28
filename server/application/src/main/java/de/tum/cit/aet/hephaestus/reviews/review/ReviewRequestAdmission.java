@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 /**
  * Admits a review request against its workspace, or returns the review that an earlier request with the same request
  * key or event already recorded. It refuses a request with a conflicting body, one that the request policy, the
- * workspace state, the gate, an active trial or scan, or the budget refuses.
+ * workspace state, the gate, an active scan, or the budget refuses.
  */
 @Component
 @ConditionalOnServerRole
@@ -34,16 +34,25 @@ class ReviewRequestAdmission {
     private final ReviewRepository reviews;
     private final ReviewRequestPolicy policy;
     private final ReviewGate gate;
-    private final PracticeTrialProperties trials;
     private final ReviewBudget budget;
     private final ProductItemQuery items;
     private final ReviewModelBindings bindings;
     private final WorkspaceQueries workspaces;
+    private final ReviewPlanner planner;
 
     sealed interface Admission {
         record Replay(UUID reviewId) implements Admission {}
 
-        record Admitted(ItemRef item) implements Admission {}
+        record Admitted(ItemRef item, boolean budgetAvailable) implements Admission {
+            ReviewPlanner.Plan checkBudget(ReviewPlanner.Plan plan) {
+                if (!budgetAvailable
+                        && plan.planned().stream()
+                                .anyMatch(p -> p.reason() == null
+                                        && !p.models().known().isEmpty()))
+                    throw ReviewRequestRejected.budgetUnavailable();
+                return plan;
+            }
+        }
     }
 
     /**
@@ -51,7 +60,7 @@ class ReviewRequestAdmission {
      * The caller asks before its pin: the pin of a document or a thread already fails for a writer who chose No AI, and
      * the answer must not depend on a person's choice (ADR 0125 decision 1).
      *
-     * @throws ReviewRequestRejected when no review model is ready
+     * @throws ReviewRequestRejected when no practice can run without the missing review model
      */
     Optional<ReviewRequestReason> refusalOfTheWorkspace(long workspaceId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
@@ -61,8 +70,9 @@ class ReviewRequestAdmission {
 
     /** What the gate refuses comes first, because a ready model would not change it. */
     private void requireReadyModel(ReviewWorkspace workspace, ReviewOrigin origin) {
-        if (gate.refusal(workspace, origin).isEmpty() && bindings.noModelReady(workspace.id()))
-            throw ReviewRequestRejected.modelUnavailable();
+        if (gate.refusal(workspace, origin).isEmpty()
+                && bindings.noModelReady(workspace.id())
+                && !planner.hasProgramPractice(workspace.id())) throw ReviewRequestRejected.modelUnavailable();
     }
 
     Optional<UUID> replay(long workspaceId, UUID key, @Nullable String digest, ReviewKind kind) {
@@ -83,7 +93,8 @@ class ReviewRequestAdmission {
             if (prior.isPresent())
                 return new Admission.Replay(prior.orElseThrow().getId());
         }
-        if (request.kind().checksOneItem()) requireReadyModel(workspace, request.origin());
+        // A trial can name a draft. Only its plan knows whether the pinned version needs a model.
+        if (request.kind() == ReviewKind.ITEM) requireReadyModel(workspace, request.origin());
         if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
             boolean board = items.find(request.workspaceId(), request.itemId())
@@ -114,23 +125,6 @@ class ReviewRequestAdmission {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
-        if (request.kind() == ReviewKind.TRIAL
-                && reviews.countByWorkspaceIdAndKindAndStatusIn(
-                                request.workspaceId(),
-                                ReviewKind.TRIAL,
-                                List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))
-                        >= trials.maxActive()) {
-            // Before the lock, another request can commit between the key lookup and the count.
-            var prior = replay(
-                    request.workspaceId(),
-                    Objects.requireNonNull(request.requestKey()),
-                    request.requestDigest(),
-                    request.kind());
-            if (prior.isPresent()) return new Admission.Replay(prior.orElseThrow());
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.TRIAL_ACTIVE,
-                    "Another trial is still running in this workspace. Try again when it ends.");
-        }
         if (request.kind() == ReviewKind.SCAN) {
             var active = reviews.findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
                     request.workspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING));
@@ -142,10 +136,14 @@ class ReviewRequestAdmission {
                         .setProperty("activeReviewId", active.orElseThrow().getId());
                 throw refusal;
             }
+            var cap = request.budgetUsd();
+            if (cap == null || cap.signum() <= 0) throw ReviewRequestRejected.budgetUnavailable();
         }
-        if (!budget.canRequest(request.workspaceId(), request.kind(), request.budgetUsd()))
-            throw ReviewRequestRejected.budgetUnavailable();
-        return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()));
+        boolean available = budget.canRequest(request.workspaceId(), request.kind(), request.budgetUsd());
+        if (!available
+                && (request.kind() == ReviewKind.SCAN || request.kind() == ReviewKind.ITEM)
+                && !planner.hasProgramPractice(request.workspaceId())) throw ReviewRequestRejected.budgetUnavailable();
+        return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()), available);
     }
 
     private static ReviewRequestRejected replayConflict(Review prior, ReviewKind kind) {

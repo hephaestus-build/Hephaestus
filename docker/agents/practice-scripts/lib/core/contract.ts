@@ -3,9 +3,6 @@ import { z } from "zod";
 import { DIFF_SOURCE } from "../../kits/scm/sources.ts";
 import { mergeRanges, rangeLines } from "./read-ranges.ts";
 
-export const NOT_A_DEFINITION_ERROR =
-	"The script's default export is not a practice script. Write it with definePracticeScript.";
-
 /** The bounds of a candidate. Counts are integers from 0 to {@link CANDIDATE_LIMITS.maxCount}. */
 export const CANDIDATE_LIMITS = {
 	summaryChars: 160,
@@ -33,6 +30,7 @@ export const CANDIDATE_LIMITS = {
 export const PRACTICE_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
 export const REASONS = [
+	"no-access",
 	"unavailable",
 	"budget",
 	"deadline",
@@ -51,9 +49,6 @@ const line = (max: number) =>
 		.min(1)
 		.max(max)
 		.refine((text) => !/[\r\n]/u.test(text), "must be one line");
-
-/** `meta` is empty: a script declares nothing to the host. */
-export const metaSchema = z.strictObject({});
 
 export const FACT_CHARS = 200;
 export const DIRECTION_CHARS = 300;

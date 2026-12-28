@@ -910,7 +910,7 @@ export function workspaceHandlers() {
 			HttpResponse.json(wholeRange(WORK_LOG)),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
-		http.get("*/workspaces/:workspaceSlug/activity/members/:login/open-work", () =>
+		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
@@ -926,6 +926,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
+		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json(practiceStandings),
 		),

@@ -74,6 +74,19 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
+    void shouldRefuseAPracticeThatCouldNotBeSavedInAWorkspace() {
+        String slug = "refused-" + UUID.randomUUID();
+        var definition = DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Name\u0001 it.");
+        assertThatThrownBy(() -> customization.createPractice(new CatalogPracticeInputDTO(
+                        slug,
+                        new CatalogPracticeUpdateDTO(
+                                "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), 0))))
+                .hasMessageContaining("control characters");
+        assertThat(entries.findById(new CatalogEntry.Id(CatalogEntryType.PRACTICE, slug)))
+                .isEmpty();
+    }
+
+    @Test
     void shouldRestoreExclusionWithoutLosingTheAuthoredDefinition() {
         String slug = "exclude-" + UUID.randomUUID();
         var definition = DefinitionTestFixtures.definition();
@@ -361,6 +374,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var result = customization.applyRelease(
                 original.slug(),
                 Map.of(PracticeDefinitionField.NAME, PracticeReleaseChoice.OFFERED),
+                PracticeReleaseChoice.OFFERED,
                 tag(changed.etag()));
         assertThat(result.base()).isEqualTo(shipped);
         assertThat(result.effective().definition()).isEqualTo(shipped.definition());

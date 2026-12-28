@@ -18,11 +18,17 @@ import org.springframework.stereotype.Component;
 public class PracticeDefinitionValidator {
     private static final Pattern RESULT_WORD =
             Pattern.compile("\\b(?:MET|NOT_MET|DOES_NOT_APPLY|COULD_NOT_DETERMINE)\\b");
+    /** A stored version from before workflows may still hold a script. No new version gets one. */
+    static final String SCRIPT_REFUSED =
+            "Practice scripts are now workflows. Save a workflow folder with this practice. The guide \"Practice files\""
+                    + " has two examples.";
+
     private final ClasspathSourceCatalogRegistry sources;
     private final ItemDescriptorRegistry items;
 
     /** Validates a definition that a person authored: it must pin the current source contract. */
     public void validate(ItemKind kind, PracticeDefinition definition) {
+        requireNoScript(definition);
         validate(kind, definition, false);
     }
 
@@ -32,7 +38,12 @@ public class PracticeDefinitionValidator {
      * (item-source-contract.mdx, Compatible earlier versions).
      */
     public void validateBundled(ItemKind kind, PracticeDefinition definition) {
+        requireNoScript(definition);
         validate(kind, definition, true);
+    }
+
+    private static void requireNoScript(PracticeDefinition definition) {
+        if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
     }
 
     private void validate(ItemKind kind, PracticeDefinition definition, boolean bundled) {
@@ -40,8 +51,6 @@ public class PracticeDefinitionValidator {
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");
         text(definition.criteria(), 1, 50_000, "criteria");
-        if (definition.script() != null)
-            text(definition.script(), 1, PracticeDefinition.MAX_PRACTICE_SCRIPT_LENGTH, "practice script");
         if (definition.reviewOn().events().size() > 100) {
             throw new InvalidInputException("Choose at most 100 review events.");
         }
@@ -70,17 +79,12 @@ public class PracticeDefinitionValidator {
                 throw new InvalidInputException("Choose values offered for this review state dimension.");
             }
         });
-        // Every reviewer keeps the reads, script and scan, so a reviewer change can be undone; only Hephaestus uses
+        // Every reviewer keeps the reads and scan, so a reviewer change can be undone; only Hephaestus uses
         // them.
         boolean automated = definition.reviewedBy().by() == ReviewedByKind.HEPHAESTUS;
         validateReads(kind, definition.reads(), automated, bundled);
         var scan = definition.scan();
-        if (scan != null) {
-            if (!capabilities.scanItemKinds().contains(scan.itemKind())) {
-                throw new InvalidInputException("This item kind does not support the selected scan item kind.");
-            }
-            validateReads(scan.itemKind(), scan.reads(), automated, bundled);
-        }
+        if (scan != null) validateScan(kind, scan, automated, bundled);
         if (definition.appliesWhen() != null) {
             for (var clause : definition.appliesWhen().anyOf()) {
                 String aspect = clause.changedPath() != null
@@ -100,7 +104,6 @@ public class PracticeDefinitionValidator {
         questions(
                 definition.questions(),
                 scan != null,
-                definition.script() != null,
                 definition.reads().sources().stream()
                         .anyMatch(source -> capabilities.toolReadSources().contains(source.source())));
         var guidance = definition.guidance();
@@ -115,6 +118,13 @@ public class PracticeDefinitionValidator {
             PracticeGuidanceRules.validate(guidance.guide());
             guidance(guidance.guide().markdown());
         }
+    }
+
+    private void validateScan(ItemKind kind, ScanDefinition scan, boolean automated, boolean bundled) {
+        if (!items.require(kind).reviewCapabilities().scanItemKinds().contains(scan.itemKind())) {
+            throw new InvalidInputException("This item kind does not support the selected scan item kind.");
+        }
+        validateReads(scan.itemKind(), scan.reads(), automated, bundled);
     }
 
     private void validateReads(ItemKind kind, PracticeReads reads, boolean automated, boolean bundled) {
@@ -145,21 +155,15 @@ public class PracticeDefinitionValidator {
 
     /**
      * Each question is asked on its own and decides in its order, so a key names one question and a text is one line.
-     * A scan reviews its files in a session of their own, which asks no questions. The questions replace the review that
-     * a practice's own script would ask for, so a practice has a script or questions, not both. Each answer cites lines
-     * of the brief, and a source that a session reads only with tools is in no brief.
+     * A scan reviews its files in a session of their own, which asks no questions. Each answer cites lines of the brief,
+     * and a source that a session reads only with tools is in no brief.
      */
-    private static void questions(
-            @Nullable List<PracticeQuestion> questions, boolean scans, boolean scripted, boolean readsWithTools) {
+    private static void questions(@Nullable List<PracticeQuestion> questions, boolean scans, boolean readsWithTools) {
         if (questions == null) return;
         if (scans) throw new InvalidInputException("A practice that scans files cannot have questions.");
         if (readsWithTools) {
             throw new InvalidInputException(
                     "A practice that reads the repository files cannot have questions. Remove the questions or the repository files.");
-        }
-        if (scripted) {
-            throw new InvalidInputException(
-                    "A practice that has its own script cannot have questions. Remove the script or the questions.");
         }
         if (questions.size() > PracticeQuestion.MAX_COUNT) {
             throw new InvalidInputException("Ask at most " + PracticeQuestion.MAX_COUNT + " questions.");

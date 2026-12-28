@@ -78,7 +78,7 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Replay replay -> replayed(request, replay.reviewId());
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
-                var unlocked = unlockedRead(request, admitted.item(), pinned);
+                var unlocked = unlockedRead(request, admitted, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.write(() -> {
@@ -98,8 +98,8 @@ public class ReviewServiceImpl implements ReviewService {
                                             request,
                                             workspace,
                                             pinned,
-                                            planner.plan(
-                                                    request, workspace, locked.item(), pinned, unlocked.currentness()),
+                                            locked.checkBudget(planner.plan(
+                                                    request, workspace, locked.item(), pinned, unlocked.currentness())),
                                             unlocked);
                                     settleRecorded(request);
                                     yield reviewId;
@@ -270,22 +270,18 @@ public class ReviewServiceImpl implements ReviewService {
     private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
         if (!request.kind().checksOneItem()) return;
         items.hold(pinned, occasion(request)).ifPresent(reason -> {
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
-                            ? ReviewRefusal.COMMIT_AUTHOR_UNKNOWN
-                            : ReviewRefusal.COMMITS_UNREADABLE,
-                    reason);
+            throw ReviewRequestRejected.held(reason);
         });
     }
 
-    private ReviewSourceReads.UnlockedRead unlockedRead(ReviewRequest request, ItemRef ref, ItemSnapshot pinned) {
+    private ReviewSourceReads.UnlockedRead unlockedRead(
+            ReviewRequest request, ReviewRequestAdmission.Admission.Admitted admitted, ItemSnapshot pinned) {
         if (!request.kind().checksOneItem()) return ReviewSourceReads.UnlockedRead.NONE;
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
-                planner.plan(request, workspace(request), ref, pinned, currentness)
-                        .gatedVersions()));
+                admitted.checkBudget(planner.plan(request, workspace(request), admitted.item(), pinned, currentness))
+                        .gatedDefinitions()));
         var submittedVersion = pinned.item().kind().isCapturedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
                 currentness,

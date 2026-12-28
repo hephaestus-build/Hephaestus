@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -22,7 +21,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -34,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReviewStartService implements ReviewStart {
     private final ReviewRepository reviews;
+    private final ReviewEngines engines;
     private final ProductItemQuery items;
     private final ItemDescriptorRegistry itemOptions;
     private final ReviewOccasions events;
@@ -42,7 +41,6 @@ public class ReviewStartService implements ReviewStart {
     private final ReviewFreshness membership;
     private final ReviewClosure closure;
     private final ReviewItemRepository memberships;
-    private final ReviewPracticeRepository assignments;
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
 
@@ -54,7 +52,8 @@ public class ReviewStartService implements ReviewStart {
     }
 
     private boolean startLocked(Review review) {
-        return review.start(clock.instant());
+        if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
+        return engines.pin(review) && review.start(clock.instant());
     }
 
     @Override
@@ -198,11 +197,7 @@ public class ReviewStartService implements ReviewStart {
             String reason,
             String message,
             Instant at) {
-        for (var member : listed) member.withhold(reason, message, at);
-        var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
-        for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
-            if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
-                assignment.withhold(reason);
+        closure.withholdListed(review, listed, reason, message, at);
         closure.close(review, status, stop, at);
         return stop;
     }

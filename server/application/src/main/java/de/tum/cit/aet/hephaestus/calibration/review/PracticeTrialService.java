@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -17,6 +19,8 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
@@ -63,6 +67,15 @@ public class PracticeTrialService {
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
+    private final SavedCases cases;
+
+    /** Capture the requested work under the same authority as a trial, without running a check. */
+    public SavedCaseDTO saveCase(long workspaceId, SaveCaseRequestDTO body) {
+        adminAssurance.require(true);
+        var act = PersonAct.fromPrincipal();
+        var request = trialRequest(workspaceId, body.trial(), act.requireSelf()).build();
+        return cases.save(act, request, body.note());
+    }
 
     /**
      * Requests the trial. It runs with no transaction, as a review request does: the pin and source reads fetch from
@@ -83,6 +96,15 @@ public class PracticeTrialService {
         var replay = trials.replay(workspaceId, key, digest);
         if (replay.isPresent()) return replay.orElseThrow();
 
+        var trial = trialRequest(workspaceId, request, accountId)
+                .requestKey(key)
+                .requestDigest(digest)
+                .build();
+        return reviews.request(trial);
+    }
+
+    private ReviewRequest.ReviewRequestBuilder trialRequest(
+            long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
         long practice = practices.matching(workspaceId, request.practiceSlug(), null).stream()
                 .findFirst()
@@ -94,18 +116,15 @@ public class PracticeTrialService {
                 .orElse(false))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
-        return reviews.request(ReviewRequest.builder()
+        return ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(item.itemId())
                 .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(accountId)
-                .requestKey(key)
-                .requestDigest(digest)
                 .practiceIds(List.of(practice))
                 .practiceVersionId(
-                        request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()))
-                .build());
+                        request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));
     }
 
     private ItemRef item(long workspaceId, StartTrialRequestDTO request) {

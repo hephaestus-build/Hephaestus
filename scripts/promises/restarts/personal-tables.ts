@@ -54,6 +54,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
+		"review_step",
 		"work_copy_generation",
 	],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
@@ -71,7 +72,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"pull_request_review_comment",
 		"pull_request_review_thread",
 		"repository_collaborator",
-		"resource_reader",
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github_installation",

@@ -354,6 +354,52 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitors.save(monitor);
     }
 
+    /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
+    private UUID restoredCase(List<PersonIdentity> roles) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long item = Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id
+                """, Long.class, workspace.getId(), System.nanoTime()));
+        var id = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),CAST(? AS jsonb),'note',now())
+                """,
+                id,
+                workspace.getId(),
+                ownerAccount,
+                item,
+                mapper.writeValueAsString(Map.of(
+                        "kind",
+                        "scm.pull_request",
+                        "roles",
+                        roles,
+                        "identities",
+                        List.of(),
+                        "repositories",
+                        List.of(),
+                        "writers",
+                        List.of(),
+                        "discussion",
+                        List.of(),
+                        "sourceRepositories",
+                        List.of(),
+                        "limitations",
+                        List.of())));
+        return id;
+    }
+
+    private boolean hasCase(UUID id) {
+        return !PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                        UUID.class,
+                        workspace.getId(),
+                        id)
+                .isEmpty();
+    }
+
     @Test
     void shouldDisconnectAgainAConnectionThatARestoreBroughtBack() throws Exception {
         long event = StoredEventHandling.stored(inbox, jdbc, workspace.getId(), "github.org.app.issues");
@@ -375,12 +421,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         backup.restore();
         assertThat(state()).as("the restore brought the connection back").isEqualTo(ConnectionState.ACTIVE);
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
+        var saved = restoredCase(List.of());
 
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d}}]}
                 """.formatted(workspace.getId(), connection.getId());
         recover(manifest);
+        assertThat(hasCase(saved)).isFalse();
 
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connections.findById(connection.getId()).orElseThrow().getCredentialsEncrypted())
@@ -1993,6 +2041,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(accountId(developer)).isPositive();
         long used = Objects.requireNonNull(persistAccount("Developer").getId());
 
+        var named = restoredCase(List.of(identityOf(developer)));
+        var unrelated = restoredCase(List.of());
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
@@ -2007,6 +2057,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         developer.getNativeId()));
 
         assertThat(admits(consent, developer)).as("after the recovery").isFalse();
+        assertThat(hasCase(named)).isFalse();
+        assertThat(hasCase(unrelated)).isTrue();
     }
 
     /** The admin blocks the account that the person uses, and its identity is newer there than the backup. */

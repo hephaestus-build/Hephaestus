@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentController;
 import de.tum.cit.aet.hephaestus.aimodels.config.SandboxMarkedPersonRoute;
 import de.tum.cit.aet.hephaestus.aimodels.config.UnmarkedSandboxMethodRoute;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.evaluation.EvaluationController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.lang.reflect.Method;
 import java.util.List;
@@ -127,6 +129,7 @@ class AgentGatewayErrorsScopeTest extends BaseUnitTest {
                         ConversationTurnController.class,
                         TurnContextController.class,
                         ReviewSandboxController.class,
+                        ReviewStepController.class,
                         ResultAdmissionController.class,
                         LlmProxyController.class,
                         EvaluationController.class);

@@ -9,10 +9,20 @@ export type ClientOptions = {
  */
 export type AboutRole = string;
 
+export type AcceptCatalogPracticeReleaseRequest = {
+	choices: {
+		[key: string]: PracticeReleaseChoice;
+	};
+	workflowChoice: PracticeReleaseChoice;
+};
+
 export type AcceptPracticeReleaseRequest = {
 	choices: {
 		[key: string]: PracticeReleaseChoice;
 	};
+	confirmNotTested: boolean;
+	targets: Array<PracticeReleaseTarget>;
+	workflowChoice: PracticeReleaseChoice;
 };
 
 /**
@@ -723,6 +733,13 @@ export type CardProblem = {
 	problemId: string;
 };
 
+/**
+ * An empty string removes the note.
+ */
+export type CaseNote = {
+	note: string;
+};
+
 export type Catalog = {
 	groups: Array<CatalogGroup>;
 	practices: Array<CatalogPractice>;
@@ -803,6 +820,21 @@ export type CatalogGroupUpdate = {
 	position: null | number;
 };
 
+/**
+ * Only an instance admin sees the number of active team workspaces with a copy of this practice.
+ */
+export type CatalogOfferPreview = {
+	current?: PracticeDefinition;
+	eligibleWorkspaceCount?: number;
+	etag?: string;
+	fields?: Array<PracticeReleaseField>;
+	offered?: PracticeDefinition;
+	packageChanges?: PracticePackageChanges;
+	shipped?: PracticeDefinition;
+	slug?: string;
+	workflow?: WorkflowPackage;
+};
+
 export type CatalogOrigin = {
 	catalogSlug: string | null;
 	localEdits: Array<PracticeDefinitionField>;
@@ -811,6 +843,10 @@ export type CatalogOrigin = {
 };
 
 export type CatalogPractice = {
+	/**
+	 * Why no workspace can adopt this practice, also when it and its group are included. Null when nothing prevents it
+	 */
+	blockedReason: string | null;
 	changeKind: CatalogChangeKind;
 	definition: PracticeDefinition;
 	etag: string;
@@ -820,8 +856,10 @@ export type CatalogPractice = {
 	offered: boolean;
 	position: number;
 	shipped: PracticeDefinition | null;
+	shippedWorkflowPackage: WorkflowPackage | null;
 	slug: string;
 	state: CatalogEntryState;
+	workflowPackage: WorkflowPackage | null;
 };
 
 export type CatalogPracticeInput = {
@@ -830,6 +868,14 @@ export type CatalogPracticeInput = {
 	kind: string;
 	position: null | number;
 	slug: string;
+	/**
+	 * Remove the package and use Standard.
+	 */
+	useStandard?: boolean;
+	/**
+	 * A replacement package. Omit to keep the current package.
+	 */
+	workflow: FolderWorkflow | null;
 };
 
 export type CatalogPracticePreview = {
@@ -852,6 +898,22 @@ export type CatalogPracticePreview = {
 	kind?: string;
 	offeredDigest?: string;
 	slug?: string;
+	workflowPackage?: WorkflowPackage;
+};
+
+export type CatalogPracticeRelease = {
+	base: PracticeDefinition | null;
+	current: PracticeDefinition;
+	currentPackage: WorkflowPackage | null;
+	currentVersionId: string | null;
+	eligibleWorkspaceCount: number;
+	etag: string;
+	fields: Array<PracticeReleaseField>;
+	offered: PracticeDefinition;
+	offeredDigest: string;
+	offeredPackage: WorkflowPackage | null;
+	packageChanges?: PracticePackageChanges | null;
+	practiceSlug: string;
 };
 
 export type CatalogPracticeSummary = {
@@ -870,6 +932,14 @@ export type CatalogPracticeUpdate = {
 	groupSlug: string | null;
 	kind: string;
 	position: null | number;
+	/**
+	 * Remove the package and use Standard.
+	 */
+	useStandard?: boolean;
+	/**
+	 * A replacement package. Omit to keep the current package.
+	 */
+	workflow: FolderWorkflow | null;
 };
 
 /**
@@ -939,10 +1009,58 @@ export type CloseResearchDisclosure = {
 export type Comparison =
 	| "COMPARABLE"
 	| "FIRST_SCAN"
+	| "FIRST_REVIEW"
 	| "METHOD_CHANGED"
 	| "STANDARD_CHANGED"
 	| "INCOMPLETE"
-	| "MIXED";
+	| "MIXED"
+	| "NOT_COMPARABLE";
+
+export type ComparisonPlan = {
+	currency: string;
+	estimatedCost?: number;
+	limitations: Array<string>;
+	versions: Array<ComparisonPlanVersion>;
+};
+
+export type ComparisonPlanVersion = {
+	model: string;
+	practiceVersionId: string;
+	scope: string;
+	version?: number;
+};
+
+/**
+ * One test of each version on the saved work.
+ */
+export type ComparisonRequest = {
+	caseRef: string;
+	practiceVersionIds: Array<string>;
+};
+
+/**
+ * The tests of a comparison, in the order of the requested versions.
+ */
+export type ComparisonStarted = {
+	comparisonId: string;
+	reviewIds: Array<string>;
+};
+
+export type ComparisonTest = {
+	cost?: number;
+	elapsedSeconds?: number;
+	/**
+	 * the model that the test called, once it called one
+	 */
+	model?: string;
+	outcome?: TrialOutcome;
+	practiceVersionId: string;
+	questions: Array<TrialQuestionAnswer>;
+	reason?: string;
+	reviewId: string;
+	state: string;
+	version?: number;
+};
 
 /**
  * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
@@ -1348,6 +1466,26 @@ export type Conversation = {
 };
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConversationAnchorKind = string;
+
+/**
+ * Team evidence attached to a question, as the person may read it now
+ */
+export type ConversationAnchorUse = {
+	/**
+	 * False when the person cannot read it now: the version ended, the work or the team was removed, or the person is no longer in the team. The app then shows no part of it.
+	 */
+	available: boolean;
+	kind: ConversationAnchorKind;
+	/**
+	 * The version's title, the element's label or the observation's practice; absent when it is not available, or for a version without a title
+	 */
+	label?: string;
+};
+
+/**
  * One source that Hephaestus read for an answer, and whether the person can still see it
  */
 export type ConversationAnswerRef = {
@@ -1367,6 +1505,10 @@ export type ConversationAnswerRefKind = string;
  * What Hephaestus opened for one answer, and what it could not open
  */
 export type ConversationAnswerUse = {
+	/**
+	 * The team evidence the person attached to the question, in their order, each as the person may read it now. The answer read each one that was available when it ran. Empty when the person attached nothing.
+	 */
+	anchors: Array<ConversationAnchorUse>;
 	/**
 	 * Whether the person asked from a page of the app, which the answer also read
 	 */
@@ -1636,6 +1778,25 @@ export type ConversationTurn = {
 };
 
 /**
+ * Team evidence that the developer attaches to a question, by reference
+ */
+export type ConversationTurnAnchor = {
+	/**
+	 * WORK_ITEM: the team item's id. ELEMENT: the element's id in the version's snapshot. OBSERVATION: the observation's id.
+	 */
+	id: string;
+	kind: ConversationAnchorKind;
+	/**
+	 * WORK_ITEM and ELEMENT: the submitted version's id. OBSERVATION: the observation's id again.
+	 */
+	revision: string;
+	/**
+	 * The team of the work, in this workspace
+	 */
+	teamId?: string;
+};
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConversationTurnFailureReason = string;
@@ -1675,6 +1836,10 @@ export type ConversationTurnPhase = string;
  */
 export type ConversationTurnRequest = {
 	/**
+	 * Team evidence to answer from, in order: the team's work at one version first, then at most eight elements of that version, then at most three observations of that version. Any one that the developer cannot read now, or an element id that the version does not hold, refuses the whole question (conversation-rejected), and nothing is stored.
+	 */
+	anchors?: Array<ConversationTurnAnchor>;
+	/**
 	 * The page the developer asks from, for example "Pull request #421 in acme/web"
 	 */
 	pageContext?: string;
@@ -1683,7 +1848,7 @@ export type ConversationTurnRequest = {
 	 */
 	parentEntryId?: string;
 	/**
-	 * Chosen by the app for each message. Sending the same id again with the same text returns the first submission, so a retried request never asks twice. The same id with other text is refused (conversation-rejected).
+	 * Chosen by the app for each message. Sending the same id again with the same text and attachments returns the first submission, so a retried request never asks twice. The same id with other text or attachments is refused (conversation-rejected).
 	 */
 	requestId: string;
 	/**
@@ -1971,6 +2136,17 @@ export type CreateReviewRequest = {
 	itemId: string;
 };
 
+export type CreateTeamProjectRequest = {
+	/**
+	 * A label for the team, at most 100 characters. Spaces around it are removed. Do not put personal data in it.
+	 */
+	name: string;
+	/**
+	 * A new id for each team to create. The same id and name again answers with the same team.
+	 */
+	requestKey: string;
+};
+
 /**
  * Connect your own AI provider
  */
@@ -2226,6 +2402,17 @@ export type CursorPageDtoGitLabProject = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoMyReview = {
+	content: Array<MyReview>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoPublicActivityWork = {
 	content: Array<PublicActivityWork>;
 	/**
@@ -2248,6 +2435,39 @@ export type CursorPageDtoRestoreSend = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoReviewResult = {
+	content: Array<ReviewResult>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoReviewSummary = {
+	content: Array<ReviewSummary>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoSavedCase = {
+	content: Array<SavedCase>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoScanReportItem = {
 	content: Array<ScanReportItem>;
 	/**
@@ -2261,6 +2481,28 @@ export type CursorPageDtoScanReportItem = {
  */
 export type CursorPageDtoScanReportProblem = {
 	content: Array<ScanReportProblem>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoTeamEntry = {
+	content: Array<TeamEntry>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoTeamVersion = {
+	content: Array<TeamVersion>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3011,7 +3253,24 @@ export type FirstLoginConsent = {
 };
 
 /**
- * The trace of a review of your work, with the progress that the stream beside this read follows
+ * The workflow package in a practice folder.
+ */
+export type FolderWorkflow = {
+	/**
+	 * each text by its path in the package, such as <code>workflow.json</code>
+	 */
+	files?: {
+		[key: string]: string;
+	};
+	/**
+	 * the key of the package in its workspace
+	 */
+	key?: string;
+	practiceKey?: string;
+};
+
+/**
+ * The trace of a review of your work and its progress
  */
 export type FollowedItemTrace = {
 	events: Array<OwnItemEvent>;
@@ -3319,103 +3578,7 @@ export type HoldRestoreSendsRequest = {
 };
 
 /**
- * An element of the board that the observation cites. A host names it by <code>label</code>.
- */
-export type HostBoardCitation = {
-	elementId: string;
-	/**
-	 * The element as the reviewed board named it.
-	 */
-	label?: string;
-};
-
-/**
- * One piece of feedback for everybody who opens the board.
- */
-export type HostBoardFeedback = {
-	feedbackId: string;
-	/**
-	 * The observations of the review that the feedback rests on, in its order.
-	 */
-	observationIds: Array<string>;
-	text: string;
-	writtenAt: Date;
-};
-
-/**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
- */
-export type HostBoardObservation = {
-	citations: Array<HostBoardCitation>;
-	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
-	 */
-	notReadText?: string;
-	observationId: string;
-	outcome: HostObservationOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostBoardProblem>;
-	recordedAt: Date;
-	summary?: string;
-};
-
-export type HostBoardProblem = {
-	problemId: string;
-	severity: HostProblemSeverity;
-	severityText: string;
-	summary?: string;
-};
-
-/**
- * A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
- * severity codes to style the server's text. It shows the text even when it does not recognize a code.
- */
-export type HostBoardReview = {
-	observations: Array<HostBoardObservation>;
-	/**
-	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
-	 */
-	observationsText?: string;
-	review: HostBoardReviewSummary;
-};
-
-/**
- * An editor host asks for the review of a version that its member sent, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
- * the same review.
- */
-export type HostBoardReviewRequest = {
-	practiceIds: Array<number>;
-	versionId: string;
-};
-
-/**
- * The review of the version: the one this request started, or the one the version already had.
- */
-export type HostBoardReviewStarted = {
-	reviewId: string;
-};
-
-/**
- * One review of a board, with the feedback that the Mentor wrote from it.
- */
-export type HostBoardReviewSummary = {
-	/**
-	 * True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.
-	 */
-	closed: boolean;
-	createdAt: Date;
-	/**
-	 * Absent while there is none. A closed review without it has only its observations.
-	 */
-	feedback?: HostBoardFeedback;
-	reviewId: string;
-	statusText: string;
-};
-
-/**
- * Work that an editor host captured for a review. The path names the workspace.
+ * Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.
  */
 export type HostCaptureDraft = {
 	document: string;
@@ -3429,31 +3592,22 @@ export type HostCaptureDraft = {
 	kind: string;
 	normalizer: string;
 	/**
-	 * A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.
+	 * A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.
 	 */
 	sourceKey: string;
 	title?: string;
-};
-
-export type HostCaptureElement = {
-	id: string;
-	kind: string;
-	label: string;
-	parentId?: string;
-	text: Array<string>;
-};
-
-export type HostCaptureLimitation = {
-	code: string;
-	count: number;
 };
 
 /**
  * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
  */
 export type HostCapturePreview = {
-	elements: Array<HostCaptureElement>;
-	limitations: Array<HostCaptureLimitation>;
+	elements: Array<HostSubmissionElement>;
+	limitations: Array<HostSubmissionLimitation>;
+	/**
+	 * What a host shows before the member sends the board: it can contain other people's notes, and they also go to the AI model of the workspace. A capture names no author, so the text is the same for every board.
+	 */
+	otherPeopleText: string;
 	title?: string;
 };
 
@@ -3471,7 +3625,7 @@ export type HostCaptureRequest = {
 	normalizer: string;
 	requestKey: string;
 	/**
-	 * A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.
+	 * A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.
 	 */
 	sourceKey: string;
 	title?: string;
@@ -3501,9 +3655,40 @@ export type HostCoverage = Omit<ResultCoverage, "source"> & {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
+ * The member's latest private review of the board that carries a source key.
  */
-export type HostObservationOutcome = string;
+export type HostLatestPrivateReview = {
+	/**
+	 * Absent for a board without a review, an unknown key and another member's key: one answer.
+	 */
+	latest?: HostPrivateReviewSummary;
+};
+
+/**
+ * The review, with the item of the team that a host opens it under.
+ */
+export type HostLatestReview = {
+	itemId: number;
+	requestedAt: Date;
+	reviewId: string;
+};
+
+/**
+ * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
+ * by the node that the editor holds now, which may have changed or gone.
+ */
+export type HostObservationCitation = {
+	elementId: string;
+	/**
+	 * The element as the reviewed version's index named it; absent when the version has ended or its index holds no such element.
+	 */
+	label?: string;
+	/**
+	 * Absent once the version's snapshot is gone.
+	 */
+	snapshotId?: string;
+	versionId: string;
+};
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -3567,7 +3752,7 @@ export type HostPairingRequest = {
 };
 
 /**
- * A practice that a member can choose for a review of a board.
+ * A practice that a member can choose for a private review of a board.
  */
 export type HostPracticeChoice = {
 	name: string;
@@ -3575,9 +3760,187 @@ export type HostPracticeChoice = {
 };
 
 /**
+ * An element of the captured board that the observation cites. A host names it by <code>label</code>.
+ */
+export type HostPrivateCitation = {
+	elementId: string;
+	/**
+	 * The element as the captured board named it.
+	 */
+	label?: string;
+};
+
+/**
+ * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ */
+export type HostPrivateObservation = {
+	citations: Array<HostPrivateCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
+	observationId: string;
+	outcome: HostReviewOutcome;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostReviewProblem>;
+	recordedAt: Date;
+	summary?: string;
+};
+
+/**
+ * A private review as an editor host shows it to the member who asked for it.
+ */
+export type HostPrivateReview = {
+	audienceText: string;
+	/**
+	 * When the member sent the board. A host says that the review read the board as the member captured it then, and never names a version of the editor's file. Absent once the captured board is gone.
+	 */
+	capturedAt?: Date;
+	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
+	/**
+	 * False once the captured board is gone: the review shows no observation.
+	 */
+	evidenceAvailable: boolean;
+	observations: Array<HostPrivateObservation>;
+	/**
+	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
+	 */
+	observationsText?: string;
+	reviewId: string;
+	statusText: string;
+};
+
+/**
+ * An editor host asks for the private review of a version that its member captured, with the practices that the member
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
+ */
+export type HostPrivateReviewRequest = {
+	practiceIds: Array<number>;
+	versionId: string;
+};
+
+/**
+ * The member's private review of the version: the one this request started, or the one the version already had.
+ */
+export type HostPrivateReviewStarted = {
+	reviewId: string;
+};
+
+export type HostPrivateReviewSummary = {
+	requestedAt: Date;
+	reviewId: string;
+};
+
+/**
+ * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+ * server's text. It shows the text even when it does not recognize a code.
+ */
+export type HostReview = {
+	audienceText: string;
+	/**
+	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
+	 */
+	closed: boolean;
+	/**
+	 * False once the reviewed version has ended: the review shows no observation.
+	 */
+	evidenceAvailable: boolean;
+	/**
+	 * What a host shows in place of the observations once the reviewed version has ended; absent while the evidence is available.
+	 */
+	evidenceText?: string;
+	/**
+	 * The team item of the reviewed version
+	 */
+	itemId: number;
+	observations: Array<HostReviewObservation>;
+	/**
+	 * What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.
+	 */
+	observationsText?: string;
+	reviewId: string;
+	/**
+	 * The number of the reviewed version in its item
+	 */
+	sequence: number;
+	statusText: string;
+	versionId: string;
+};
+
+/**
+ * One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
+ * its citations.
+ */
+export type HostReviewObservation = {
+	citations: Array<HostObservationCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
+	observationId: string;
+	outcome: HostReviewOutcome;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostReviewProblem>;
+	recordedAt: Date;
+	summary?: string;
+};
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type HostProblemSeverity = string;
+export type HostReviewOutcome = string;
+
+export type HostReviewProblem = {
+	problemId: string;
+	severity: HostReviewSeverity;
+	severityText: string;
+	summary?: string;
+};
+
+/**
+ * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
+ * offered the team now. It needs no request key: each version has one review for each setup and set of practice
+ * versions, so a repeat returns the same review.
+ */
+export type HostReviewRequest = {
+	versionId: string;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostReviewSeverity = string;
+
+/**
+ * The team's review of the version: the one this request started, or the one the version already had.
+ */
+export type HostReviewStarted = {
+	reviewId: string;
+};
+
+/**
+ * A review as a host lists it. A host reads its observations with the review read.
+ */
+export type HostReviewSummary = {
+	/**
+	 * False once the reviewed version has ended: the review read shows no observation.
+	 */
+	evidenceAvailable: boolean;
+	requestedAt: Date;
+	reviewId: string;
+	/**
+	 * The number of the reviewed version in its item
+	 */
+	sequence: number;
+	statusText: string;
+	versionId: string;
+};
 
 /**
  * The session of a paired editor host. The tokens travel only in this body.
@@ -3610,18 +3973,163 @@ export type HostSessionRefresh = {
 };
 
 /**
- * A workspace whose member the session's account is
+ * The latest review that the session's account may read of the item that a source key went to
+ */
+export type HostSourceReview = {
+	/**
+	 * Absent for an unknown key, a key of another team or workspace, and a review that the account may not read: the answers are the same.
+	 */
+	latest?: HostLatestReview;
+};
+
+/**
+ * Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;
+ * <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.
+ *
+ * <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit
+ * that the port applies refuses less than this does.
+ */
+export type HostSubmissionDraft = {
+	document: string;
+	/**
+	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
+	 */
+	extent?: CapturedExtent;
+	itemId?: number;
+	kind: string;
+	/**
+	 * Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.
+	 */
+	liveLink?: string;
+	normalizer: string;
+	note?: HostSubmissionNote;
+	/**
+	 * Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.
+	 */
+	sourceKey?: string;
+	title?: string;
+};
+
+export type HostSubmissionElement = {
+	id: string;
+	kind: string;
+	label: string;
+	parentId?: string;
+	text: Array<string>;
+};
+
+export type HostSubmissionLimitation = {
+	code: string;
+	count: number;
+};
+
+export type HostSubmissionNote = {
+	sharedWithReview: boolean;
+	text: string;
+};
+
+/**
+ * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
+ */
+export type HostSubmissionPreview = {
+	elements: Array<HostSubmissionElement>;
+	limitations: Array<HostSubmissionLimitation>;
+	liveLink?: string;
+	note?: HostSubmissionNote;
+	title?: string;
+};
+
+/**
+ * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
+ * version that the first attempt stored; the same key with another draft is refused.
+ */
+export type HostSubmitRequest = {
+	document: string;
+	/**
+	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
+	 */
+	extent?: CapturedExtent;
+	itemId?: number;
+	kind: string;
+	/**
+	 * Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.
+	 */
+	liveLink?: string;
+	normalizer: string;
+	note?: HostSubmissionNote;
+	requestKey: string;
+	/**
+	 * Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.
+	 */
+	sourceKey?: string;
+	title?: string;
+};
+
+/**
+ * The version that holds a submission: the new one, or the one that already held the same draft.
+ */
+export type HostSubmittedVersion = {
+	created: boolean;
+	expiresAt: Date;
+	itemId: number;
+	sequence: number;
+	/**
+	 * The source key that the version's snapshot carries. Where an existing version already held the document, its own key, or none: the editor keeps this key on the node.
+	 */
+	sourceKey?: string;
+	submittedAt: Date;
+	versionId: string;
+};
+
+/**
+ * A team project that an editor host's session may act for, with the workspace that owns it
+ */
+export type HostTeam = {
+	teamId: string;
+	teamName: string;
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+/**
+ * A team project that an editor host's session acts for, with the team's items
+ */
+export type HostTeamDetail = {
+	/**
+	 * The team's items that have a version to read, the item with the newest submission first
+	 */
+	items: Array<HostTeamItem>;
+	teamId: string;
+	teamName: string;
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+/**
+ * A team item, with its newest version that can still be read.
+ */
+export type HostTeamItem = {
+	itemId: number;
+	kind: string;
+	/**
+	 * The review asked for last on the highest version of the item that has a review that the member may read. A later review of a lower version does not replace it. Absent while the item has no such review, and on each item after the first 50.
+	 */
+	latestReview?: HostReviewSummary;
+	newestSequence: number;
+	newestSubmittedAt: Date;
+	newestVersionId: string;
+	title?: string;
+};
+
+/**
+ * A workspace whose member the session's account is, for a private review without a team project
  */
 export type HostWorkspace = {
-	/**
-	 * Whether the workspace takes a board for a board review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.
-	 */
-	boardReviews: boolean;
-	/**
-	 * Whether the member can change the workspace's practices
-	 */
-	managesPractices: boolean;
 	name: string;
+	/**
+	 * Whether the workspace takes a board for a private review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.
+	 */
+	privateReviews: boolean;
 	slug: string;
 };
 
@@ -4855,6 +5363,17 @@ export type MyProductFeedback = {
 	waitingForModel: boolean;
 };
 
+/**
+ * One link to the reader's trace. A scan can have one link per file.
+ */
+export type MyReview = {
+	createdAt: Date;
+	itemId: string;
+	label: string;
+	reviewId: string;
+	status: ReviewStatus;
+};
+
 export type NarrowResearchReservedDays = {
 	/**
 	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
@@ -4909,6 +5428,17 @@ export type NotificationPreferences = {
 	productFeedback: boolean;
 	productFeedbackUpdates: boolean;
 	workspaceAlerts: boolean;
+};
+
+export type OfferTeamReviewSetupRequest = {
+	/**
+	 * Active practices in this workspace that review the same kind of team work.
+	 */
+	practiceIds: Array<number>;
+	/**
+	 * Use a new ID for each offer. Reuse it with the same team and set of practices to get the same setup.
+	 */
+	requestKey: string;
 };
 
 /**
@@ -5213,6 +5743,29 @@ export type OffsetPageDtoSyncJob = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoTeamProject = {
+	content: Array<TeamProject>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoWorkspaceMembership = {
 	content: Array<WorkspaceMembership>;
 	/**
@@ -5236,6 +5789,7 @@ export type OffsetPageDtoWorkspaceMembership = {
 export type OmissionReason =
 	| "selection"
 	| "truncated"
+	| "no-access"
 	| "unavailable"
 	| "budget"
 	| "deadline"
@@ -5523,6 +6077,12 @@ export type Owner = {
 	workspaceSlug: string;
 };
 
+export type PackageRef = {
+	key: string;
+	practiceKey: string;
+	version: null | number;
+};
+
 export type PasskeyCredential = {
 	createdAt?: Date;
 	id: string;
@@ -5778,6 +6338,36 @@ export type Practice = {
 	updatedAt: Date | null;
 };
 
+/**
+ * One test of each version on the same saved work, in the order of the request.
+ */
+export type PracticeComparison = {
+	comparisonId: string;
+	saved: SavedCase;
+	startedAt: Date;
+	tests: Array<ComparisonTest>;
+};
+
+/**
+ * A practice that changed after the client read it
+ */
+export type PracticeConflict = {
+	/**
+	 * Who saved the current version; absent when nobody is recorded
+	 */
+	by?: AccountRef;
+	/**
+	 * What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions
+	 */
+	changed?: Array<PracticeFieldChange>;
+	currentVersionId: string;
+	/**
+	 * The version that the request named
+	 */
+	expectedVersionId: string;
+	practiceSlug: string;
+};
+
 export type PracticeDefinition = {
 	about: AboutRole | null;
 	appliesWhen: AppliesWhen | null;
@@ -5855,6 +6445,26 @@ export type PracticeDraft = {
 	warnings: Array<PracticeFileProblem>;
 };
 
+export type PracticeExpectation = "SAME" | "NEW";
+
+/**
+ * One field that differs between two versions of a practice
+ */
+export type PracticeFieldChange = {
+	/**
+	 * The later value; absent when there is none
+	 */
+	after?: string;
+	/**
+	 * The earlier value; absent when there was none
+	 */
+	before?: string;
+	/**
+	 * Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.
+	 */
+	field: string;
+};
+
 /**
  * The result of checking a practice folder. Nothing was saved, and no model was called.
  */
@@ -5886,7 +6496,7 @@ export type PracticeFileCheck = {
  */
 export type PracticeFileCheckRequest = {
 	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, script.ts and figures/<name>.svg
+	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json
 	 */
 	files: {
 		[key: string]: string;
@@ -5917,6 +6527,14 @@ export type PracticeFileProblem = {
 	 * What to change, in plain words
 	 */
 	message?: string;
+};
+
+/**
+ * One file of a practice folder with its size
+ */
+export type PracticeFileSize = {
+	path: string;
+	sizeBytes: number;
 };
 
 export type PracticeGroup = {
@@ -6021,6 +6639,17 @@ export type PracticeItemTypeOption = {
 };
 
 export type PracticeLevel = "ITEM" | "MEMBER";
+
+/**
+ * The package on each side and the paths that differ. A null side uses no package.
+ */
+export type PracticePackageChanges = {
+	added: Array<string>;
+	after: PackageRef | null;
+	before: PackageRef | null;
+	changed: Array<string>;
+	removed: Array<string>;
+};
 
 /**
  * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
@@ -6178,17 +6807,55 @@ export type PracticeReleaseField = {
 	conflict: boolean;
 	field: PracticeDefinitionField;
 	offeredChanged: boolean;
+	suggestion: PracticeReleaseChoice;
+};
+
+export type PracticeReleasePreviewTarget = {
+	after: VersionWorkflow;
+	before: VersionWorkflow;
+	blockedReason?: string;
+	expectedVersionId: string;
+	mixed?: boolean;
+	name: string;
+	needsExpectation?: boolean;
+	practiceSlug: string;
+	selected?: boolean;
+	testState: PracticeTestState;
 };
 
 export type PracticeReleaseProposal = {
 	base: PracticeDefinition | null;
+	baseWorkflow: VersionWorkflow | null;
+	checkChanged: boolean;
 	current: PracticeDefinition;
-	currentVersionId: string | null;
+	currentVersionId: string;
+	currentWorkflow: VersionWorkflow;
+	displacedEdits: Array<PracticeDefinitionField>;
 	etag: string;
 	fields: Array<PracticeReleaseField>;
+	guideChanged: boolean;
+	merged: PracticeDefinition;
+	mixed: boolean;
+	needsExpectation: boolean;
 	offered: PracticeDefinition;
 	offeredDigest: string;
+	offeredWorkflow: VersionWorkflow;
+	packageChanges?: PracticePackageChanges | null;
+	pending: boolean;
 	practiceSlug: string;
+	targets: Array<PracticeReleasePreviewTarget>;
+	testState: PracticeTestState;
+	workflowChoice: PracticeReleaseChoice;
+};
+
+/**
+ * The preview ETag identifies the candidate. A release has no workspace version ID until it is accepted.
+ */
+export type PracticeReleaseTarget = {
+	expectation?: PracticeExpectation;
+	expectedVersionId: string;
+	practiceSlug: string;
+	reason?: string;
 };
 
 export type PracticeReviewScopePreview = {
@@ -6231,34 +6898,6 @@ export type PracticeReviewScopeSummary = {
 	 * Monitored repositories admitted by the repository coverage axis
 	 */
 	selectedRepositories: number;
-};
-
-export type PracticeScriptRun = {
-	attempt: number;
-	durationMs: null | number;
-	error: string | null;
-	/**
-	 * When the practice finished. Absent in the review of a person's own work.
-	 */
-	finishedAt: Date | null;
-	jobId: string;
-	/**
-	 * Why a run that stopped as OFF_FORMAT has no result, when the runner's counts or the built-in's contract prove it. Absent otherwise; then the stop reason stands alone.
-	 */
-	noResultCause: ScriptNoResultCause | null;
-	practiceId: string;
-	practiceVersionId: string;
-	/**
-	 * Model calls of the practice's review sessions, as the runner counted them. Not the calls the proxy billed: those are counted for the whole review. Absent when the runner did not record them.
-	 */
-	reviewModelCalls: null | number;
-	scriptKind: ScriptKind;
-	/**
-	 * When the practice started. Absent when it was cut off before it ended, when no start was recorded, and in the review of a person's own work.
-	 */
-	startedAt: Date | null;
-	status: ScriptRunStatus;
-	stopReason: ScriptStopReason | null;
 };
 
 /**
@@ -6316,6 +6955,20 @@ export type PracticeStandingResult = {
 
 export type PracticeState = "ACTIVE" | "STOPPED" | "DRAFT";
 
+/**
+ * A version to use for one practice
+ */
+export type PracticeTarget = {
+	/**
+	 * The current version of the practice that the admin saw
+	 */
+	expectedVersionId: string;
+	practiceSlug: string;
+	versionId: string;
+};
+
+export type PracticeTestState = "NOT_NEEDED" | "NOT_TESTED" | "TESTED";
+
 export type PracticeTraceEntry = {
 	about: AboutRole | null;
 	feedbackMode: FeedbackMode;
@@ -6339,12 +6992,44 @@ export type PracticeVersion = {
 	id: string;
 	name: string | null;
 	number: number;
+	packageChanges?: PracticePackageChanges | null;
 	reviewChanged: boolean;
 	reviewDigest: string;
 	/**
 	 * The commit that this version was read at when it came from a repository; null for every other version and for every new one
 	 */
 	sourceCommit: string | null;
+	/**
+	 * Where the version stands. The history and the workflow of a practice have it; a list of practices leaves it out
+	 */
+	status?: PracticeVersionStatus | null;
+};
+
+export type PracticeVersionState = "DRAFT" | "PUBLISHED" | "IN_USE";
+
+/**
+ * Where a practice version stands between a draft and its use
+ */
+export type PracticeVersionStatus = {
+	/**
+	 * Why this version cannot be published or used; absent when nothing prevents it
+	 */
+	blockedReason?: string;
+	/**
+	 * The newest test of the same check that you started; absent when you started none
+	 */
+	lastTrialId?: string;
+	/**
+	 * Whether the publication needs an answer to the question if the expectation is the same
+	 */
+	needsExpectation: boolean;
+	/**
+	 * Whether the content was removed. The version can then not be used
+	 */
+	removed: boolean;
+	state: PracticeVersionState;
+	testState: PracticeTestState;
+	workflow: VersionWorkflow;
 };
 
 /**
@@ -6359,6 +7044,77 @@ export type PracticeVisual = {
 	 * SVG markup. Shapes and text only; colors come from the pv-* theme classes
 	 */
 	svg: string;
+};
+
+/**
+ * What checks a practice now, and the change that waits for a publication or a use
+ */
+export type PracticeWorkflow = {
+	/**
+	 * The version that the request asks for, or else the newest one that was never in use; absent when none waits
+	 */
+	candidate?: PracticeVersion;
+	/**
+	 * What the candidate changes in the version in use
+	 */
+	changedFields: Array<PracticeFieldChange>;
+	/**
+	 * The checks of the newest workflow packages that fit the item kind and the read sources
+	 */
+	choices: Array<WorkflowPackage>;
+	/**
+	 * The version in use; absent for a draft practice
+	 */
+	current?: PracticeVersion;
+	/**
+	 * The current version. Send it with each change
+	 */
+	expectedVersionId: string;
+	practiceSlug: string;
+	practiceState: PracticeState;
+	/**
+	 * The version that was in use before the current one; use it to go back
+	 */
+	previousUse?: PracticeVersion;
+	/**
+	 * The instructions that the standard workflow follows: those of the candidate, or else of the current version; absent when the version has an old format
+	 */
+	standardInstructions?: string;
+	/**
+	 * This practice first, then the others that share a workflow package with it
+	 */
+	targets: Array<PracticeWorkflowTarget>;
+};
+
+export type PracticeWorkflowKind = "STANDARD" | "PACKAGE" | "MANUAL" | "GUIDE";
+
+/**
+ * One practice that a change of a workflow can reach
+ */
+export type PracticeWorkflowTarget = {
+	/**
+	 * The version to publish or use; absent when this practice has none for the change
+	 */
+	after?: PracticeVersion;
+	/**
+	 * The version in use; absent for a draft practice
+	 */
+	before?: PracticeVersion;
+	/**
+	 * Why this practice cannot be chosen; absent when it can
+	 */
+	blockedReason?: string;
+	/**
+	 * The current version. Send it with each change
+	 */
+	expectedVersionId: string;
+	name: string;
+	/**
+	 * Whether the publication needs an answer to the question if the expectation is the same
+	 */
+	needsExpectation: boolean;
+	practiceSlug: string;
+	testState: PracticeTestState;
 };
 
 /**
@@ -6414,6 +7170,15 @@ export type PracticesAcrossWorkspaceTiles = {
 };
 
 export type PracticesAcrossWorkspaceWindow = "ALL_TIME" | "DAYS_7" | "DAYS_30" | "DAYS_90";
+
+export type PreviewPracticeReleaseRequest = {
+	choices: {
+		[key: string]: PracticeReleaseChoice;
+	};
+	reset: boolean;
+	targets: Array<PracticeReleaseTarget>;
+	workflowChoice: PracticeReleaseChoice;
+};
 
 export type PreviewRequest = {
 	accountId?: number;
@@ -6472,6 +7237,10 @@ export type ProblemDetail = {
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
+	/**
+	 * The practices that changed after the client read them
+	 */
+	conflicts?: Array<PracticeConflict>;
 	currentVersion?: string;
 	currentVersionId?: string;
 	declaredTier?: string;
@@ -6483,9 +7252,16 @@ export type ProblemDetail = {
 		[key: string]: Array<string>;
 	};
 	instance?: string;
+	keepUntil?: Date;
 	label?: Label;
+	/**
+	 * The largest files of a practice that is too large, the largest first
+	 */
+	largestFiles?: Array<PracticeFileSize>;
+	limitBytes?: number;
 	maxAgeSeconds?: number;
 	minPeople?: number;
+	practiceSlug?: string;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
 	 */
@@ -6504,12 +7280,15 @@ export type ProblemDetail = {
 	requestId?: string;
 	retryAfterSeconds?: number;
 	reviewId?: string;
+	sizeBytes?: number;
 	slackError?: string;
 	status: number;
 	stop?: string;
 	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
+	versionsEndedNow?: number;
+	versionsShortened?: number;
 	what?: string;
 	withheldReason?: string;
 };
@@ -7011,6 +7790,51 @@ export type PublicUsageWithdrawal = {
 	period: string;
 };
 
+/**
+ * The versions to publish. Either all of them are published, or none
+ */
+export type PublishPracticeVersionsRequest = {
+	/**
+	 * An admin confirmed to publish a changed check that no test answered
+	 */
+	confirmNotTested?: boolean;
+	targets: Array<PublishTarget>;
+};
+
+/**
+ * A version to publish for one practice
+ */
+export type PublishTarget = {
+	/**
+	 * Whether the practice still expects the same. Required if the version needs it (needsExpectation), and ignored otherwise
+	 */
+	expectation?: PracticeExpectation;
+	/**
+	 * The current version of the practice that the admin saw
+	 */
+	expectedVersionId: string;
+	practiceSlug: string;
+	/**
+	 * Why, in at most 1,000 characters. Required with expectation. Do not name people, because the workspace keeps this reason even after your account is deleted.
+	 */
+	reason?: string;
+	versionId: string;
+};
+
+/**
+ * A published version. The practice still uses its current version
+ */
+export type PublishedPracticeVersion = {
+	/**
+	 * The stored answer about the expectation, which can differ from the request when the version was published before. Null when no answer is stored
+	 */
+	expectation?: PracticeExpectation;
+	practiceSlug: string;
+	testState: PracticeTestState;
+	versionId: string;
+	versionNumber: number;
+};
+
 export type QueueBudgetEvidence = {
 	heldForBudget: number;
 };
@@ -7019,7 +7843,7 @@ export type QueueStallEvidence = {
 	dispatch: DispatchHoldEvidence | null;
 	finishedLastHour: number;
 	/**
-	 * How long the oldest waiting review has waited, among the reviews that the reader may read. Null when none of them waits. A waiting board review counts in waiting, but not here.
+	 * How long the oldest waiting review has waited, among the reviews that the reader may read. Null when none of them waits. A waiting team review that the reader may not read counts in waiting, but not here.
 	 */
 	oldestWaitSeconds: number | null;
 	queueP90Seconds: number | null;
@@ -7289,6 +8113,15 @@ export type ReplaceConnectionTokenRequest = {
 };
 
 /**
+ * A repository at the commit that the review pinned on its monitored default branch.
+ */
+export type RepositoryCommitVersion = {
+	commit: string;
+	kind: "REPOSITORY_COMMIT";
+	ref: string;
+};
+
+/**
  * Information about a git repository
  */
 export type RepositoryInfo = {
@@ -7390,6 +8223,11 @@ export type ResearchReservedDays = {
 export type ReserveResearchDays = {
 	days: ResearchDays;
 	workspaceId: string;
+};
+
+export type ResetPracticeRequest = {
+	expectation?: PracticeExpectation;
+	reason?: string;
 };
 
 /**
@@ -7550,7 +8388,13 @@ export type ResultDetail = {
 	unverifiableReason: UnverifiableReason | null;
 };
 
-export type ResultEndReason = "REPLACED" | "OUTRANKED" | "WORK_CHANGED" | "REPAIRED" | "REMOVED";
+export type ResultEndReason =
+	| "REPLACED"
+	| "OUTRANKED"
+	| "WORK_CHANGED"
+	| "REPAIRED"
+	| "REMOVED"
+	| "SETUP_REMOVED";
 
 export type ResultEvidence = {
 	citations: Array<EvidenceCitation>;
@@ -7658,7 +8502,36 @@ export type Review = {
 	stopReason: ReviewStopReason | null;
 };
 
-export type ReviewAudience = "OPERATIONAL" | "BOARD" | "PERSONAL";
+/**
+ * An element of the submitted version that an observation cites. It stays in the list after the element is gone, so
+ * the reader sees that a cited place is no longer available.
+ */
+export type ReviewAnchor = {
+	elementId: string;
+	/**
+	 * the element's stored label, or null whenever the element is not available: never a former label
+	 */
+	label: string | null;
+	/**
+	 * the element's snapshot, or null once the snapshot is gone: an end deletes the version's snapshots
+	 */
+	snapshotId: string | null;
+	versionId: string;
+	/**
+	 * the version's number in its item, also after the version ended
+	 */
+	versionNumber: number;
+};
+
+/**
+ * Who reads a review. A team review names its team project; no other audience names one.
+ */
+export type ReviewAudience = {
+	kind: ReviewAudienceKind;
+	teamProjectId: string | null;
+};
+
+export type ReviewAudienceKind = "OPERATIONAL" | "TEAM" | "PERSONAL";
 
 export type ReviewBatch = {
 	budgetUsd: string | null;
@@ -7777,7 +8650,19 @@ export type ReviewChange = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.
+ * The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if
+ * there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.
+ * <code>MIXED</code> carries the problems of the practices that compare.
+ */
+export type ReviewComparison = {
+	baselineReviewId: string | null;
+	comparison: Comparison;
+	problems: Array<ReviewProblemChange>;
+	reviewId: string;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator sees a review of a team they are not in, or another member's private review, only by its setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export type ReviewContentState = string;
 
@@ -7789,6 +8674,18 @@ export type ReviewContext = {
 	requestAllowed: boolean;
 	workspaceId: string;
 	workspaceSlug: string;
+};
+
+/**
+ * What a whole review cost.
+ */
+export type ReviewCost = {
+	costUsd: string | null;
+	/**
+	 * Whether costUsd counts the upper bound of a call whose usage was not measured, so the review cost at most costUsd
+	 */
+	includesUpperBound: boolean;
+	priced: boolean;
 };
 
 /**
@@ -7830,6 +8727,7 @@ export type ReviewDetail = {
 	change: ReviewChange | null;
 	completedAt: Date | null;
 	contentState: ReviewContentState;
+	cost: ReviewCost;
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
@@ -7840,6 +8738,10 @@ export type ReviewDetail = {
 	itemVersion: string | null;
 	jobCount: number;
 	kind: ReviewKind;
+	/**
+	 * Issues of other repositories that the review did not read, while the capture is available.
+	 */
+	linkedIssueNotes: Array<string>;
 	live: ReviewLive;
 	model: string | null;
 	orderedAt: Date;
@@ -7850,15 +8752,23 @@ export type ReviewDetail = {
 	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
+	reviewedVersion: ReviewedVersion | null;
+	/**
+	 * The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired
+	 */
 	runtime: ReviewRuntime | null;
 	/**
 	 * When the review recorded its first observation. Null while it has none.
 	 */
 	sealedAt: Date | null;
+	setup: ReviewSetupRef | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
-	usage: ReviewUsage;
+	/**
+	 * The model calls in detail; null for a personal review, whose calls can show what it observed
+	 */
+	usage: ReviewUsage | null;
 	versionKind: ReviewVersionKind;
 };
 
@@ -7954,16 +8864,21 @@ export type ReviewFeedbackOutcome = string;
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
 /**
- * Which files a review covered, practice by practice. Files and excluded files
+ * Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty
+ * lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files
  * each list at most 10,000 entries in path order.
  */
 export type ReviewFileCoverage = {
+	/**
+	 * Coverage is SHOWN or UNAVAILABLE. Team review coverage requires current team membership.
+	 */
+	contentState: ReviewContentState;
 	/**
 	 * The files that the inventory left out before planning, sorted by path. Null when the review has no inventory, and once the scan's raw proof expired: then it is not known which files were left out.
 	 */
 	excluded: null | Array<ReviewExcludedFile>;
 	/**
-	 * How many files the inventory left out, before the cap. Null when the exclusions are not known.
+	 * How many files the inventory left out, before the cap. Null unless the content is SHOWN and the exclusions are known.
 	 */
 	excludedCount: null | number;
 	/**
@@ -7971,9 +8886,9 @@ export type ReviewFileCoverage = {
 	 */
 	excludedTruncated: boolean | null;
 	/**
-	 * How many files have pairs, before the cap
+	 * How many files have pairs, before the cap. Null unless the content is SHOWN.
 	 */
-	fileCount: number;
+	fileCount: null | number;
 	/**
 	 * The files with pairs, sorted by path
 	 */
@@ -8098,13 +9013,9 @@ export type ReviewListOrder = "NEWEST" | "OLDEST";
 export type ReviewListSort = "NEWEST" | "OLDEST";
 
 /**
- * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part
  */
 export type ReviewLive = {
-	/**
-	 * Names this state for this reader. A client compares it and reads nothing from it
-	 */
-	cursor: string;
 	/**
 	 * The practices that the reader may see. A person sees those that review their own work
 	 */
@@ -8141,10 +9052,11 @@ export type ReviewLivePractice = {
 	 */
 	reason?: string;
 	slug: string;
-	status: ReviewPracticeStatus;
+	status: ReviewPracticeStage;
 };
 
 export type ReviewMethod = {
+	engineBuild: string | null;
 	epoch: number;
 	modelDigest: string;
 	models: Array<BoundModelSlot>;
@@ -8210,7 +9122,7 @@ export type ReviewPair = {
 	 */
 	reason: string | null;
 	/**
-	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review or of a board review.
+	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.
 	 */
 	resultId: string | null;
 	status: ReviewPairStatus;
@@ -8226,6 +9138,9 @@ export type ReviewPerson = {
 };
 
 export type ReviewPractice = {
+	/**
+	 * The practice's items by what became of them. While its result is pending, only listed is set
+	 */
 	itemCounts: ReviewItemCounts;
 	level: PracticeLevel;
 	number: null | number;
@@ -8237,8 +9152,7 @@ export type ReviewPractice = {
 	 * The practice's outcome counts; null for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
-	script: PracticeScriptRun | null;
-	status: ReviewPracticeStatus;
+	status: ReviewPracticeStage;
 };
 
 /**
@@ -8252,6 +9166,18 @@ export type ReviewPracticeCounts = {
 	results: ReviewOverviewResultCounts | null;
 	resultsMarkedIncorrect: null | number;
 };
+
+/**
+ * The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.
+ */
+export type ReviewPracticeStage =
+	| "QUEUED"
+	| "READY"
+	| "RUNNING"
+	| "RESULT_PENDING"
+	| "DONE"
+	| "WITHHELD"
+	| "FAILED";
 
 export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 
@@ -8283,6 +9209,20 @@ export type ReviewProblem = {
 	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
+};
+
+/**
+ * How one problem changed between a team review and its baseline. An absent problem belongs to the baseline. Any
+ * other is the newer review's problem, with the baseline's problem it matched, if any.
+ */
+export type ReviewProblemChange = {
+	/**
+	 * The check also changed when this problem was proved absent.
+	 */
+	checkChanged: boolean;
+	priorProblemId: string | null;
+	problem: ReviewProblem;
+	state: ProblemBaselineState;
 };
 
 export type ReviewProblemDetail = {
@@ -8342,12 +9282,12 @@ export type ReviewQueue = {
 	finishedLastHour: number;
 	finishedPerHourLastDay: number;
 	/**
-	 * The jobs that have waited longest, among the reviews that the reader may read. A job of a board review counts in running, waiting and heldForBudget, but is not here.
+	 * The jobs that have waited longest, among the reviews that the reader may read. A job of a team review that the reader may not read counts in running, waiting and heldForBudget, but is not here.
 	 */
 	head: Array<ReviewQueueItem>;
 	heldForBudget: number;
 	/**
-	 * When the job that has waited longest became available. A waiting job of a board review counts in waiting, but not here.
+	 * When the job that has waited longest became available. A waiting job of a team review that the reader may not read counts in waiting, but not here.
 	 */
 	oldestWaitingSince: Date | null;
 	running: number;
@@ -8422,6 +9362,7 @@ export type ReviewRequested = {
  */
 export type ReviewResult = {
 	acceptedAt: Date | null;
+	anchors: Array<ReviewAnchor>;
 	/**
 	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
 	 */
@@ -8506,6 +9447,10 @@ export type ReviewResultDetail = {
 };
 
 export type ReviewRuntime = {
+	/**
+	 * When the review first started. A later attempt does not change it, but replaces the start of its job. Null before the first start, and for a review that did not keep it
+	 */
+	firstStartedAt: Date | null;
 	jobs: Array<ReviewJob>;
 };
 
@@ -8561,6 +9506,14 @@ export type ReviewSettings = {
 };
 
 /**
+ * The review setup that started a review, as the review keeps a copy of it (ADR 0165 decision 10).
+ */
+export type ReviewSetupRef = {
+	id: string;
+	name: string;
+};
+
+/**
  * The one state a status display shows for an item review. It follows from stored states only: it estimates no share of the work and no remaining time, and it carries no observation.
  */
 export type ReviewStage =
@@ -8589,6 +9542,119 @@ export type ReviewStatusCounts = {
 	partial: null | number;
 	queued: number;
 	running: number;
+};
+
+/**
+ * One step, without its contents. It is what the program of the review says about itself.
+ */
+export type ReviewStep = {
+	/**
+	 * The last attempt of the job that ran the step, counted from 0
+	 */
+	attempt: number;
+	contents: ReviewStepContents;
+	/**
+	 * Null while the step runs, and when its attempt ended before the step
+	 */
+	endedAt: Date | null;
+	id: string;
+	/**
+	 * The job that the step belongs to
+	 */
+	jobId: string;
+	kind: ReviewStepKind;
+	/**
+	 * What the workflow package says that the step does, such as what it reads. Null for a step that the package does not describe
+	 */
+	label: string | null;
+	name: string;
+	/**
+	 * The step that this one runs in, or null
+	 */
+	parentPath: string | null;
+	/**
+	 * The place of the step in the workflow. A run of a workflow and a round of a loop have a number in brackets there, counted over the steps of the review.
+	 */
+	path: string;
+	/**
+	 * The practice of the review that the step checks. Null for every other step
+	 */
+	practice: ReviewStepPractice | null;
+	/**
+	 * Null unless the state is FAILED
+	 */
+	reason: ReviewStepReason | null;
+	startedAt: Date;
+	state: ReviewStepState;
+};
+
+/**
+ * STORED: the step has at least one of them, and the reader may open it. EXPIRED: Hephaestus deleted them. NONE: the step stored none. UNAVAILABLE: the reader may not open them now.
+ */
+export type ReviewStepContents = "STORED" | "EXPIRED" | "NONE" | "UNAVAILABLE";
+
+/**
+ * One step with its contents. The contents can quote the reviewed work.
+ */
+export type ReviewStepDetail = {
+	/**
+	 * One line of the program about a failure. Null unless the step failed and contents is STORED.
+	 */
+	error: string | null;
+	/**
+	 * What the round of the loop is about, such as a file path. Null when the step is no round, and unless contents is STORED.
+	 */
+	loopKey: string | null;
+	/**
+	 * What the step gave back: any JSON value. Null when the step gave back null or did not succeed, and unless contents is STORED.
+	 */
+	output:
+		| number
+		| boolean
+		| string
+		| null
+		| Array<unknown>
+		| {
+				[key: string]: unknown;
+		  };
+	step: ReviewStep;
+};
+
+export type ReviewStepKind = "WORKFLOW" | "READ" | "AGENT" | "CODE";
+
+/**
+ * The practice that a step checks, with the name that its definition had in the review.
+ */
+export type ReviewStepPractice = {
+	name: string;
+	slug: string;
+};
+
+export type ReviewStepReason =
+	| "READ_DENIED"
+	| "SOURCE_UNAVAILABLE"
+	| "TIMED_OUT"
+	| "MODEL_FAILED"
+	| "LIMIT"
+	| "INVALID_OUTPUT"
+	| "PROGRAM_FAILED"
+	| "CALL_UNKNOWN";
+
+export type ReviewStepState = "RUNNING" | "SUCCEEDED" | "FAILED" | "INTERRUPTED" | "CANCELLED";
+
+/**
+ * The steps of a review, as its reader may read them.
+ */
+export type ReviewSteps = {
+	/**
+	 * HIDDEN: a review whose team the reader may not read, or a personal review. UNAVAILABLE: the submitted version that the review read is no longer available. Both list no steps.
+	 */
+	contentState: ReviewContentState;
+	reviewId: string;
+	/**
+	 * Every step, in the order in which they began. Empty when the review has no stored steps, and unless contentState is SHOWN.
+	 */
+	steps: Array<ReviewStep>;
 };
 
 /**
@@ -8621,10 +9687,12 @@ export type ReviewSummary = {
 	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
+	reviewedVersion: ReviewedVersion | null;
 	/**
 	 * When the review recorded its first observation. Null while it has none.
 	 */
 	sealedAt: Date | null;
+	setup: ReviewSetupRef | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
@@ -8704,13 +9772,13 @@ export type ReviewTimingStage = {
  * One review from the event that started it to the comments on the work, as staff may read it.
  */
 export type ReviewTrace = {
-	audience: ReviewAudience;
+	audience: ReviewAudienceKind;
 	/**
 	 * Null unless contentState is SHOWN
 	 */
 	content: ReviewTraceContent | null;
 	/**
-	 * HIDDEN: a personal review or a board review.
+	 * HIDDEN: a personal review, or a team review whose team the reader may not read. UNAVAILABLE: the submitted version that the review read is no longer available.
 	 */
 	contentState: ReviewContentState;
 	/**
@@ -8733,6 +9801,7 @@ export type ReviewTraceComment = {
 
 export type ReviewTraceContent = {
 	completedAt: Date | null;
+	cost: ReviewCost;
 	createdAt: Date;
 	/**
 	 * The feedback that rests on the results shown. It never says how a person reacted.
@@ -8757,7 +9826,10 @@ export type ReviewTraceContent = {
 	 */
 	startedBy: ItemEvent | null;
 	stopReason: ReviewStopReason | null;
-	usage: ReviewUsage;
+	/**
+	 * The model calls in detail; null for a personal review, whose calls can show what it observed
+	 */
+	usage: ReviewUsage | null;
 };
 
 export type ReviewTraceFeedback = {
@@ -8795,6 +9867,10 @@ export type ReviewTraceFeedbackOnWork = {
 
 export type ReviewTraceResult = {
 	/**
+	 * The elements of a submitted version that the evidence names
+	 */
+	anchors: Array<ReviewAnchor>;
+	/**
 	 * Whether the evidence may not be read any more. Then the result has no summary, no problems and no places.
 	 */
 	evidenceHidden: boolean;
@@ -8826,17 +9902,14 @@ export type ReviewTraceResults = {
 	total: number;
 };
 
+/**
+ * The model calls of a review in detail. What they cost stands in {@link ReviewCostDTO ReviewCostDTO}.
+ */
 export type ReviewUsage = {
 	attempts: Array<ReviewUsageAttempt>;
 	calls: number;
-	costUsd: string | null;
-	/**
-	 * Whether costUsd counts the upper bound of a call whose usage was not measured, so the review cost at most costUsd
-	 */
-	includesUpperBound: boolean;
 	inputTokens: number;
 	outputTokens: number;
-	priced: boolean;
 };
 
 export type ReviewUsageAttempt = {
@@ -8878,6 +9951,10 @@ export type ReviewedPractice = {
 	slug: string;
 	whatGoodLooksLike: string | null;
 	whyItMatters: string | null;
+};
+
+export type ReviewedVersion = (RepositoryCommitVersion | SubmittedVersion) & {
+	kind: string;
 };
 
 /**
@@ -8937,6 +10014,14 @@ export type RunningRelease = {
  */
 export type RuntimeRole = string;
 
+/**
+ * The practice determines which sources to capture. Saving a case starts no test.
+ */
+export type SaveCaseRequest = {
+	note?: string;
+	trial: StartTrialRequest;
+};
+
 export type SaveMentoringPlanDraftRequest = {
 	draft: MentoringPlanDocument;
 	revision: number;
@@ -8949,6 +10034,53 @@ export type SavePersonalGoal = {
 	 * The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.
 	 */
 	workspaceSlug?: string;
+};
+
+/**
+ * A draft of a practice: either the files of its folder, or an edit of a version with instructions, a definition or a workflow package
+ */
+export type SavePracticeDraftRequest = {
+	/**
+	 * The version that an edit starts from, such as a draft. Without it, the edit starts from the current version
+	 */
+	baseVersionId?: string;
+	/**
+	 * The whole definition. Without it, the draft keeps the definition of its base
+	 */
+	definition?: PracticeDefinitionInput;
+	/**
+	 * The current version of the practice that the draft is based on. Leave it out only for a practice that is new
+	 */
+	expectedVersionId?: string;
+	/**
+	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json. Without a workflow package, Hephaestus follows the instructions in practice.md
+	 */
+	files?: {
+		[key: string]: string;
+	};
+	/**
+	 * Instructions for the standard workflow. They replace the criteria, and the draft then names no workflow package
+	 */
+	instructions?: string;
+	/**
+	 * The other practices that also get a draft with this workflow package. Each keeps its own definition
+	 */
+	shared?: Array<SharedWorkflowTarget>;
+	/**
+	 * The workflow package that checks the practice instead of the instructions
+	 */
+	workflow?: WorkflowChoice;
+};
+
+export type SavedCase = {
+	capturedAt: Date;
+	caseRef: string;
+	expiresAt: Date;
+	itemId: string;
+	itemVersion: string;
+	limitations: Array<string>;
+	note?: string;
+	noteEditedAt?: Date;
 };
 
 export type ScanAvailability = {
@@ -9064,26 +10196,6 @@ export type ScopeEvidence = {
 	selectedRepositories: number;
 };
 
-export type ScriptKind = "BUILTIN" | "CUSTOM";
-
-export type ScriptNoResultCause = "EVIDENCE_NOT_READ" | "SESSION_ENDED";
-
-export type ScriptRunStatus = "OK" | "WITHHELD" | "FAILED" | "NOT_REACHED" | "NOT_FINISHED";
-
-export type ScriptStopReason =
-	| "UNAVAILABLE"
-	| "BUDGET"
-	| "DEADLINE"
-	| "TOO_LARGE"
-	| "OFF_FORMAT"
-	| "REFUSED"
-	| "ERROR"
-	| "CANCELLED"
-	| "INVALID_SCRIPT"
-	| "INVALID_CANDIDATE"
-	| "UNREAD_EVIDENCE"
-	| "UNCHECKED_ANSWER";
-
 export type SearchWarrant = {
 	boundary?: string;
 	consulted?: Array<string>;
@@ -9183,7 +10295,40 @@ export type SetReviewScheduleEnabledRequest = {
 	enabled?: boolean;
 };
 
+export type SetTeamProjectWorkEndRequest = {
+	/**
+	 * Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.
+	 */
+	confirm?: TeamWorkShortening;
+	/**
+	 * The day the team project's work ends.
+	 */
+	endsOn: Date;
+};
+
+export type SetTeamWorkRetentionRequest = {
+	/**
+	 * Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.
+	 */
+	confirm?: TeamWorkShortening;
+	/**
+	 * The default project end: the last day of the workspace's project work.
+	 */
+	defaultProjectEndsOn: Date;
+};
+
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
+
+/**
+ * Another practice that uses the same workflow package and gets a draft with the changed one
+ */
+export type SharedWorkflowTarget = {
+	/**
+	 * The current version of that practice that the admin saw
+	 */
+	expectedVersionId: string;
+	practiceSlug: string;
+};
 
 /**
  * Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.
@@ -9355,7 +10500,8 @@ export type StandingBasis =
 	| "EARLIER_REVIEWS_CRITERIA_UNKNOWN";
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+ * work can also name its version.
  */
 export type StartTrialRequest = {
 	itemId?: string;
@@ -9368,6 +10514,10 @@ export type StartTrialRequest = {
 	 * The version to try, current or not; without it the trial tries the current version
 	 */
 	practiceVersionId?: string;
+	/**
+	 * For a team's submitted work, the submitted version to try; without it the trial tries the newest version that can still be read
+	 */
+	versionId?: string;
 };
 
 export type StateBasis = Omit<ClaimBasis, "type"> & {
@@ -9397,6 +10547,15 @@ export type StoppedPracticesEvidence = {
 	 * The slugs of the first 20 of them
 	 */
 	slugs: Array<string>;
+};
+
+/**
+ * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
+ */
+export type SubmittedVersion = {
+	kind: "SUBMITTED_VERSION";
+	number: number;
+	versionId: string;
 };
 
 /**
@@ -9611,6 +10770,72 @@ export type SyncResourceState = {
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
 /**
+ * The element of a reviewed version that a citation opens.
+ */
+export type TeamAnchor = {
+	elementId: string;
+	label: string;
+	snapshotId: string;
+	versionId: string;
+	versionSequence: number;
+};
+
+/**
+ * The number of distinct observations behind the feedback.
+ */
+export type TeamAnswerUse = {
+	observations: number;
+};
+
+/**
+ * One place in the work that a message cites. Every citation of a composed message is available.
+ */
+export type TeamCitation = {
+	anchor?: TeamAnchor;
+	available: boolean;
+	observationId: string;
+};
+
+/**
+ * The discussion of one team review, as a reader reads it. It names no person, and it is read
+ * only through the content audience guard (ADR 0167 decision 3).
+ */
+export type TeamDiscussion = {
+	entries: CursorPageDtoTeamEntry;
+	/**
+	 * The review's thread; absent while the review has no discussion
+	 */
+	threadId?: string;
+};
+
+export type TeamElement = {
+	/**
+	 * Unique in its snapshot. It names nothing in another version.
+	 */
+	elementId: string;
+	kind: string;
+	label: string;
+	parentElementId?: string;
+	text: string;
+};
+
+/**
+ * Feedback on a team review. The body and citations are absent when the evidence is unavailable.
+ */
+export type TeamEntry = {
+	answerUse: TeamAnswerUse;
+	/**
+	 * Only when COMPOSED
+	 */
+	body?: string;
+	citations: Array<TeamCitation>;
+	createdAt: Date;
+	id: string;
+	seq: number;
+	status: TeamMentorMessageStatus;
+};
+
+/**
  * Detailed information about a team including members, repositories, and labels
  */
 export type TeamInfo = {
@@ -9672,7 +10897,179 @@ export type TeamInfo = {
 	slug: string;
 };
 
+export type TeamLeftOut = {
+	/**
+	 * The kind of content, such as IMAGE or HIDDEN. Later versions can name more.
+	 */
+	code: string;
+	count: number;
+};
+
+export type TeamMentorMessageStatus = "COMPOSED" | "NOT_COMPOSED" | "STALE";
+
 export type TeamPrivacy = "SECRET" | "VISIBLE";
+
+/**
+ * A team project as a workspace admin sees it: that it exists and who is in it, never its work
+ */
+export type TeamProject = {
+	id: string;
+	members: Array<TeamProjectMember>;
+	name: string;
+	/**
+	 * The team's standing review setup, left out while it has none
+	 */
+	reviewSetup?: TeamProjectReviewSetup;
+};
+
+/**
+ * A fact that the page states before and after a person joins a team project
+ */
+export type TeamProjectDisclosure =
+	| "JOINING_MAKES_YOU_A_WORKSPACE_MEMBER"
+	| "TEAM_HISTORY_IS_SHARED"
+	| "TEAM_AI_RULE"
+	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";
+
+/**
+ * The team project that the person is a member of now, and what that means
+ */
+export type TeamProjectJoin = {
+	disclosures: Array<TeamProjectDisclosure>;
+	/**
+	 * When this membership began; the same on every repeat of the join
+	 */
+	joinedAt: Date;
+	name: string;
+	teamId: string;
+	workspace: TeamProjectJoinWorkspace;
+};
+
+/**
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
+ */
+export type TeamProjectJoinLink = {
+	createdAt: Date;
+	/**
+	 * The time after which the link no longer works
+	 */
+	expiresAt: Date;
+	/**
+	 * Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run
+	 */
+	onlyCurrentMembersCanJoin: boolean;
+	/**
+	 * The secret part of the link. Put it in the link's fragment, never in its path or query
+	 */
+	token: string;
+};
+
+/**
+ * The team project that a join link leads to, and what joining it means. Reading it joins nothing
+ */
+export type TeamProjectJoinPreview = {
+	disclosures: Array<TeamProjectDisclosure>;
+	name: string;
+	teamId: string;
+	workspace: TeamProjectJoinWorkspace;
+};
+
+/**
+ * The token of a team project's join link
+ */
+export type TeamProjectJoinRequest = {
+	/**
+	 * The secret part of the join link
+	 */
+	token: string;
+};
+
+/**
+ * The workspace of the team project that a join link leads to
+ */
+export type TeamProjectJoinWorkspace = {
+	/**
+	 * The workspace's name, as its members see it
+	 */
+	name: string;
+	/**
+	 * The workspace's slug, for its links
+	 */
+	slug: string;
+};
+
+/**
+ * A current member of a team project
+ */
+export type TeamProjectMember = {
+	accountId: number;
+	avatarUrl?: string;
+	displayName: string;
+	/**
+	 * A login at one of the workspace's providers
+	 */
+	login?: string;
+};
+
+/**
+ * A team project that the reader is a current member of
+ */
+export type TeamProjectRef = {
+	id: string;
+	name: string;
+};
+
+/**
+ * The review setup that a team project is offered
+ */
+export type TeamProjectReviewSetup = {
+	/**
+	 * The slugs of the setup's practices that are in use, sorted. A practice that Hephaestus does not review stays named, and a review request of the team skips it.
+	 */
+	practiceSlugs: Array<string>;
+	/**
+	 * The setup. A review of the team's work keeps it.
+	 */
+	setupId: string;
+};
+
+/**
+ * A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member
+ */
+export type TeamProjectView = {
+	id: string;
+	members: Array<TeamProjectViewMember>;
+	name: string;
+};
+
+/**
+ * A current member of a team project, by the name the workspace shows for them, the same name as on the admin team list. It can be a provider login or a placeholder.
+ */
+export type TeamProjectViewMember = {
+	displayName: string;
+};
+
+/**
+ * How long one team project's submitted work is kept, inside the workspace's end.
+ */
+export type TeamProjectWorkEnd = {
+	/**
+	 * The earliest end of a version of the project that its members can still read. It can differ from keepUntil both ways: a stored end never moves later, and a changed keep period reaches a stored version only when an end is set again. Absent when no such version exists.
+	 */
+	earliestStoredEnd?: Date;
+	/**
+	 * The team project's own end. Absent while none is set: a version submitted then ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission.
+	 */
+	endsOn?: Date;
+	/**
+	 * How long the instance keeps work after an end, as an ISO-8601 period.
+	 */
+	keepAfterEnd: string;
+	/**
+	 * The cutoff for new submissions: the earlier of the keep-untils of the project's end and the workspace's end, under the keep period the instance has now. A keep-until is the start of the day after an end plus the keep period, in UTC. A version submitted now ends here or 365 days after it is submitted, whichever is earlier. Absent while neither end is set. A stored version keeps the end it was given, so after a change of the keep period it can end later than this. earliestStoredEnd shows the earliest stored end.
+	 */
+	keepUntil?: Date;
+};
 
 /**
  * A team, by name
@@ -9686,6 +11083,50 @@ export type TeamRef = {
 	 * Name of the team
 	 */
 	name: string;
+};
+
+/**
+ * A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
+ * only if the request must be refused once staff replaced the setup that the member saw. It needs no request key: the
+ * server keeps one review for each version, setup and set of practice versions, so a repeat, or another member's
+ * request, returns the same review.
+ */
+export type TeamReviewRequest = {
+	/**
+	 * The review setup that the member saw. Without it, the team's current setup applies.
+	 */
+	setupId?: string;
+	versionId: string;
+};
+
+/**
+ * The review setup that a team project is offered and the practices it contains at the time of the offer.
+ */
+export type TeamReviewSetup = {
+	/**
+	 * The setup. A member submits work for review with it.
+	 */
+	id: string;
+	/**
+	 * The practices that review the team's work, in ascending ID order.
+	 */
+	practiceIds: Array<number>;
+};
+
+export type TeamSnapshot = {
+	/**
+	 * The submitted document, exactly as it was captured
+	 */
+	document: string;
+	/**
+	 * What a review can cite in the document, in the order in which a review reads it
+	 */
+	elements: Array<TeamElement>;
+	/**
+	 * What the capture left out. Empty when the document holds the whole selection.
+	 */
+	leftOut: Array<TeamLeftOut>;
+	snapshotId: string;
 };
 
 /**
@@ -9724,6 +11165,78 @@ export type TeamSummary = {
 	 * Privacy level of the team (SECRET or VISIBLE)
 	 */
 	privacy?: TeamPrivacy;
+};
+
+/**
+ * One submitted version of a team's work, as the team's members list it. It names no submitter.
+ */
+export type TeamVersion = {
+	/**
+	 * Whether the content can still be read. A version that has ended never becomes available again.
+	 */
+	available: boolean;
+	/**
+	 * The item that this is a version of
+	 */
+	itemId: number;
+	/**
+	 * The version's number in its item. A number is never used again.
+	 */
+	number: number;
+	submittedAt: Date;
+	/**
+	 * What the team called the work. Absent when it has no title or is no longer available.
+	 */
+	title?: string;
+	versionId: string;
+};
+
+/**
+ * One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot.
+ */
+export type TeamVersionContent = {
+	snapshots: Array<TeamSnapshot>;
+	version: TeamVersion;
+};
+
+/**
+ * How long a workspace keeps its project teams' submitted work.
+ */
+export type TeamWorkRetention = {
+	/**
+	 * The default project end. Absent while none is set: each version then ends 365 days after it was submitted.
+	 */
+	defaultProjectEndsOn?: Date;
+	/**
+	 * The earliest end of a version that members can still read. It can be earlier than keepUntil, because a stored end never moves later. Absent when no such version exists.
+	 */
+	earliestStoredEnd?: Date;
+	/**
+	 * How long the instance keeps work after the default project end, as an ISO-8601 period.
+	 */
+	keepAfterProjectEnd: string;
+	/**
+	 * When the work ends: the start of the day after the default project end plus the keep period, in UTC. Absent while no default project end is set. A version never ends later than 365 days after it was submitted.
+	 */
+	keepUntil?: Date;
+};
+
+/**
+ * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
+ */
+export type TeamWorkShortening = {
+	/**
+	 * The new end of these versions.
+	 */
+	keepUntil: Date;
+	/**
+	 * How many of them end at once.
+	 */
+	versionsEndedNow: number;
+	/**
+	 * How many submitted versions end earlier than planned.
+	 */
+	versionsShortened: number;
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
@@ -10272,10 +11785,6 @@ export type UpdateUserSettings = {
  */
 export type UpdateWorkspaceFeaturesRequest = {
 	/**
-	 * Enable reviews of boards. While they are on, an AI model can read the boards that members send.
-	 */
-	boardReviewsEnabled?: boolean;
-	/**
 	 * Enable automatic practice reviews triggered by PR events
 	 */
 	practiceReviewEventEnabled?: boolean;
@@ -10287,6 +11796,10 @@ export type UpdateWorkspaceFeaturesRequest = {
 	 * Enable the practice review feature
 	 */
 	practicesEnabled?: boolean;
+	/**
+	 * Enable team mentoring for the workspace's team projects. While it is on, an AI model can read the work that a team submits.
+	 */
+	teamMentorEnabled?: boolean;
 };
 
 /**
@@ -10446,6 +11959,13 @@ export type UsageFundingSource = string;
 export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
 
 /**
+ * The versions to use. Either all of them come into use, or none
+ */
+export type UsePracticeVersionsRequest = {
+	targets: Array<PracticeTarget>;
+};
+
+/**
  * One workspace of the account, by its address and its name.
  */
 export type UsedIn = {
@@ -10511,6 +12031,25 @@ export type Value = {
 export type VerifyPasskeyRequest = {
 	challengeId: string;
 	credentialJson: string;
+};
+
+/**
+ * What checks the work for one practice version
+ */
+export type VersionWorkflow = {
+	/**
+	 * The item kind that it checks
+	 */
+	itemKind: string;
+	kind: PracticeWorkflowKind;
+	/**
+	 * Why people review; present for MANUAL
+	 */
+	reason?: string;
+	/**
+	 * The workflow package that the version names; absent when it names none
+	 */
+	workflowPackage?: WorkflowPackage;
 };
 
 /**
@@ -10721,6 +12260,41 @@ export type WorkItemList = {
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
 /**
+ * A workflow package of this workspace and the check in it that belongs to the practice
+ */
+export type WorkflowChoice = {
+	practiceKey: string;
+	workflowVersionId: string;
+};
+
+/**
+ * One version of a workflow package, and the check in it that belongs to the practice
+ */
+export type WorkflowPackage = {
+	/**
+	 * The key of the package in its workspace. The versions of one package share it
+	 */
+	key: string;
+	name: string;
+	/**
+	 * The key of the check for this practice in the package
+	 */
+	practiceKey: string;
+	/**
+	 * What each step does, in words for a person
+	 */
+	steps: Array<string>;
+	/**
+	 * Absent before the workspace accepts a catalog package
+	 */
+	version?: number;
+	/**
+	 * Absent before the workspace accepts a catalog package
+	 */
+	workflowVersionId?: string;
+};
+
+/**
  * A workspace as each of its members sees it. Its integrations catalog describes how its connections are set up
  */
 export type Workspace = {
@@ -10728,10 +12302,6 @@ export type Workspace = {
 	 * Git provider account login associated with this workspace
 	 */
 	accountLogin: string;
-	/**
-	 * Whether reviews of boards are on. While they are on, an AI model can read the boards that members send.
-	 */
-	boardReviewsEnabled: boolean;
 	/**
 	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
@@ -10788,6 +12358,10 @@ export type Workspace = {
 	 * Current lifecycle status of the workspace
 	 */
 	status: WorkspaceStatus;
+	/**
+	 * Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.
+	 */
+	teamMentorEnabled: boolean;
 	/**
 	 * Timestamp when the workspace was last updated
 	 */
@@ -13918,6 +15492,39 @@ export type AcknowledgeCatalogPracticeResponses = {
 export type AcknowledgeCatalogPracticeResponse =
 	AcknowledgeCatalogPracticeResponses[keyof AcknowledgeCatalogPracticeResponses];
 
+export type PreviewCatalogPracticeUpdateData = {
+	body: CatalogPracticeUpdate;
+	path: {
+		slug: string;
+	};
+	query?: never;
+	url: "/admin/practice-catalog/practices/{slug}/preview";
+};
+
+export type PreviewCatalogPracticeUpdateErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewCatalogPracticeUpdateError =
+	PreviewCatalogPracticeUpdateErrors[keyof PreviewCatalogPracticeUpdateErrors];
+
+export type PreviewCatalogPracticeUpdateResponses = {
+	/**
+	 * OK
+	 */
+	200: CatalogOfferPreview;
+};
+
+export type PreviewCatalogPracticeUpdateResponse =
+	PreviewCatalogPracticeUpdateResponses[keyof PreviewCatalogPracticeUpdateResponses];
+
 export type GetCatalogPracticeReleaseData = {
 	body?: never;
 	path: {
@@ -13945,14 +15552,14 @@ export type GetCatalogPracticeReleaseResponses = {
 	/**
 	 * OK
 	 */
-	200: PracticeReleaseProposal;
+	200: CatalogPracticeRelease;
 };
 
 export type GetCatalogPracticeReleaseResponse =
 	GetCatalogPracticeReleaseResponses[keyof GetCatalogPracticeReleaseResponses];
 
 export type AcceptCatalogPracticeReleaseData = {
-	body: AcceptPracticeReleaseRequest;
+	body: AcceptCatalogPracticeReleaseRequest;
 	headers?: {
 		"If-Match"?: string;
 	};
@@ -16035,6 +17642,35 @@ export type RefreshHostSessionResponses = {
 export type RefreshHostSessionResponse =
 	RefreshHostSessionResponses[keyof RefreshHostSessionResponses];
 
+export type ListHostTeamsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/host/teams";
+};
+
+export type ListHostTeamsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostTeamsError = ListHostTeamsErrors[keyof ListHostTeamsErrors];
+
+export type ListHostTeamsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<HostTeam>;
+};
+
+export type ListHostTeamsResponse = ListHostTeamsResponses[keyof ListHostTeamsResponses];
+
 export type ListHostWorkspacesData = {
 	body?: never;
 	path?: never;
@@ -16842,6 +18478,82 @@ export type GetPublicActivityPersonWorkResponses = {
 
 export type GetPublicActivityPersonWorkResponse =
 	GetPublicActivityPersonWorkResponses[keyof GetPublicActivityPersonWorkResponses];
+
+export type JoinTeamProjectData = {
+	body: TeamProjectJoinRequest;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/team-project-joins/{workspaceSlug}";
+};
+
+export type JoinTeamProjectErrors = {
+	/**
+	 * The link leads to no team project that the caller can join, or the body holds no well-formed token
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type JoinTeamProjectError = JoinTeamProjectErrors[keyof JoinTeamProjectErrors];
+
+export type JoinTeamProjectResponses = {
+	/**
+	 * The caller is a member of the team project
+	 */
+	200: TeamProjectJoin;
+};
+
+export type JoinTeamProjectResponse = JoinTeamProjectResponses[keyof JoinTeamProjectResponses];
+
+export type PreviewTeamProjectJoinData = {
+	body: TeamProjectJoinRequest;
+	path: {
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/team-project-joins/{workspaceSlug}/preview";
+};
+
+export type PreviewTeamProjectJoinErrors = {
+	/**
+	 * The link leads to no team project that the caller can join, or the body holds no well-formed token
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewTeamProjectJoinError =
+	PreviewTeamProjectJoinErrors[keyof PreviewTeamProjectJoinErrors];
+
+export type PreviewTeamProjectJoinResponses = {
+	/**
+	 * Where the link leads
+	 */
+	200: TeamProjectJoinPreview;
+};
+
+export type PreviewTeamProjectJoinResponse =
+	PreviewTeamProjectJoinResponses[keyof PreviewTeamProjectJoinResponses];
 
 export type DeleteCurrentUserData = {
 	body?: never;
@@ -18977,6 +20689,52 @@ export type GetOwnActivityResponses = {
 
 export type GetOwnActivityResponse = GetOwnActivityResponses[keyof GetOwnActivityResponses];
 
+export type GetOpenWorkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/activity/me/open-work";
+};
+
+export type GetOpenWorkErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOpenWorkError = GetOpenWorkErrors[keyof GetOpenWorkErrors];
+
+export type GetOpenWorkResponses = {
+	/**
+	 * Open work listed
+	 */
+	200: OpenWork;
+};
+
+export type GetOpenWorkResponse = GetOpenWorkResponses[keyof GetOpenWorkResponses];
+
 export type GetOwnActivityWorkData = {
 	body?: never;
 	path: {
@@ -19105,56 +20863,6 @@ export type GetOwnActivityWorkListResponses = {
 
 export type GetOwnActivityWorkListResponse =
 	GetOwnActivityWorkListResponses[keyof GetOwnActivityWorkListResponses];
-
-export type GetOpenWorkData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		/**
-		 * The member's login
-		 */
-		login: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/activity/members/{login}/open-work";
-};
-
-export type GetOpenWorkErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOpenWorkError = GetOpenWorkErrors[keyof GetOpenWorkErrors];
-
-export type GetOpenWorkResponses = {
-	/**
-	 * Open work listed
-	 */
-	200: OpenWork;
-};
-
-export type GetOpenWorkResponse = GetOpenWorkResponses[keyof GetOpenWorkResponses];
 
 export type GetActivityPeopleData = {
 	body?: never;
@@ -20265,6 +21973,738 @@ export type PreviewReviewScopeResponses = {
 
 export type PreviewReviewScopeResponse =
 	PreviewReviewScopeResponses[keyof PreviewReviewScopeResponses];
+
+export type ListTeamProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/admin/team-projects";
+};
+
+export type ListTeamProjectsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamProjectsError = ListTeamProjectsErrors[keyof ListTeamProjectsErrors];
+
+export type ListTeamProjectsResponses = {
+	/**
+	 * One page of team projects
+	 */
+	200: OffsetPageDtoTeamProject;
+};
+
+export type ListTeamProjectsResponse = ListTeamProjectsResponses[keyof ListTeamProjectsResponses];
+
+export type CreateTeamProjectData = {
+	body: CreateTeamProjectRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects";
+};
+
+export type CreateTeamProjectErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * The request key created a team with another name or a removed team, or another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateTeamProjectError = CreateTeamProjectErrors[keyof CreateTeamProjectErrors];
+
+export type CreateTeamProjectResponses = {
+	/**
+	 * The team project, new or created earlier with the same request key and name
+	 */
+	201: TeamProject;
+};
+
+export type CreateTeamProjectResponse =
+	CreateTeamProjectResponses[keyof CreateTeamProjectResponses];
+
+export type RemoveTeamProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}";
+};
+
+export type RemoveTeamProjectErrors = {
+	/**
+	 * The workspace has no such team project
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The team is removed and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveTeamProjectError = RemoveTeamProjectErrors[keyof RemoveTeamProjectErrors];
+
+export type RemoveTeamProjectResponses = {
+	/**
+	 * The team project is removed, now or earlier
+	 */
+	204: void;
+};
+
+export type RemoveTeamProjectResponse =
+	RemoveTeamProjectResponses[keyof RemoveTeamProjectResponses];
+
+export type RevokeTeamProjectJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link";
+};
+
+export type RevokeTeamProjectJoinLinkErrors = {
+	/**
+	 * The workspace has no such team project
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RevokeTeamProjectJoinLinkError =
+	RevokeTeamProjectJoinLinkErrors[keyof RevokeTeamProjectJoinLinkErrors];
+
+export type RevokeTeamProjectJoinLinkResponses = {
+	/**
+	 * The team project has no join link, now or earlier
+	 */
+	204: void;
+};
+
+export type RevokeTeamProjectJoinLinkResponse =
+	RevokeTeamProjectJoinLinkResponses[keyof RevokeTeamProjectJoinLinkResponses];
+
+export type GetTeamProjectJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link";
+};
+
+export type GetTeamProjectJoinLinkErrors = {
+	/**
+	 * The team project has no join link, its link expired, or it does not exist
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamProjectJoinLinkError =
+	GetTeamProjectJoinLinkErrors[keyof GetTeamProjectJoinLinkErrors];
+
+export type GetTeamProjectJoinLinkResponses = {
+	/**
+	 * The team's join link
+	 */
+	200: TeamProjectJoinLink;
+};
+
+export type GetTeamProjectJoinLinkResponse =
+	GetTeamProjectJoinLinkResponses[keyof GetTeamProjectJoinLinkResponses];
+
+export type CreateTeamProjectJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link";
+};
+
+export type CreateTeamProjectJoinLinkErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateTeamProjectJoinLinkError =
+	CreateTeamProjectJoinLinkErrors[keyof CreateTeamProjectJoinLinkErrors];
+
+export type CreateTeamProjectJoinLinkResponses = {
+	/**
+	 * The team's working join link, made earlier
+	 */
+	200: TeamProjectJoinLink;
+	/**
+	 * The new join link
+	 */
+	201: TeamProjectJoinLink;
+};
+
+export type CreateTeamProjectJoinLinkResponse =
+	CreateTeamProjectJoinLinkResponses[keyof CreateTeamProjectJoinLinkResponses];
+
+export type RemoveTeamProjectMemberData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+		accountId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}";
+};
+
+export type RemoveTeamProjectMemberErrors = {
+	/**
+	 * The workspace has no such team project
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The member is removed and the recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveTeamProjectMemberError =
+	RemoveTeamProjectMemberErrors[keyof RemoveTeamProjectMemberErrors];
+
+export type RemoveTeamProjectMemberResponses = {
+	/**
+	 * The account is not a member of the team project
+	 */
+	204: void;
+};
+
+export type RemoveTeamProjectMemberResponse =
+	RemoveTeamProjectMemberResponses[keyof RemoveTeamProjectMemberResponses];
+
+export type AddTeamProjectMemberData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+		accountId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}";
+};
+
+export type AddTeamProjectMemberErrors = {
+	/**
+	 * The workspace has no such team project or no current member with an active account for this id, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddTeamProjectMemberError =
+	AddTeamProjectMemberErrors[keyof AddTeamProjectMemberErrors];
+
+export type AddTeamProjectMemberResponses = {
+	/**
+	 * The account is a member of the team project
+	 */
+	204: void;
+};
+
+export type AddTeamProjectMemberResponse =
+	AddTeamProjectMemberResponses[keyof AddTeamProjectMemberResponses];
+
+export type WithdrawTeamReviewSetupData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup";
+};
+
+export type WithdrawTeamReviewSetupErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawTeamReviewSetupError =
+	WithdrawTeamReviewSetupErrors[keyof WithdrawTeamReviewSetupErrors];
+
+export type WithdrawTeamReviewSetupResponses = {
+	/**
+	 * The team project has no review setup
+	 */
+	204: void;
+};
+
+export type WithdrawTeamReviewSetupResponse =
+	WithdrawTeamReviewSetupResponses[keyof WithdrawTeamReviewSetupResponses];
+
+export type OfferTeamReviewSetupData = {
+	body: OfferTeamReviewSetupRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup";
+};
+
+export type OfferTeamReviewSetupErrors = {
+	/**
+	 * Choose 1 to 20 distinct positive practice IDs and supply a request key
+	 */
+	400: ProblemDetail;
+	/**
+	 * The workspace has no such team project or no such practice in use, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * The request key offered another setup or one that has changed since, or another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The practices do not all review the same kind of team work
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type OfferTeamReviewSetupError =
+	OfferTeamReviewSetupErrors[keyof OfferTeamReviewSetupErrors];
+
+export type OfferTeamReviewSetupResponses = {
+	/**
+	 * The setup, new or offered earlier with the same request key, team and set of practices
+	 */
+	201: TeamReviewSetup;
+};
+
+export type OfferTeamReviewSetupResponse =
+	OfferTeamReviewSetupResponses[keyof OfferTeamReviewSetupResponses];
+
+export type ClearTeamProjectWorkEndData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end";
+};
+
+export type ClearTeamProjectWorkEndErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The project's end is cleared and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearTeamProjectWorkEndError =
+	ClearTeamProjectWorkEndErrors[keyof ClearTeamProjectWorkEndErrors];
+
+export type ClearTeamProjectWorkEndResponses = {
+	/**
+	 * The team project has no end of its own
+	 */
+	204: void;
+};
+
+export type ClearTeamProjectWorkEndResponse =
+	ClearTeamProjectWorkEndResponses[keyof ClearTeamProjectWorkEndResponses];
+
+export type GetTeamProjectWorkEndData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end";
+};
+
+export type GetTeamProjectWorkEndErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamProjectWorkEndError =
+	GetTeamProjectWorkEndErrors[keyof GetTeamProjectWorkEndErrors];
+
+export type GetTeamProjectWorkEndResponses = {
+	/**
+	 * The project's end and when its work ends
+	 */
+	200: TeamProjectWorkEnd;
+};
+
+export type GetTeamProjectWorkEndResponse =
+	GetTeamProjectWorkEndResponses[keyof GetTeamProjectWorkEndResponses];
+
+export type SetTeamProjectWorkEndData = {
+	body: SetTeamProjectWorkEndRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end";
+};
+
+export type SetTeamProjectWorkEndErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * The change would end submitted work earlier than planned, and confirm is absent or differs from the current values, which the answer carries (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The project's end is set and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetTeamProjectWorkEndError =
+	SetTeamProjectWorkEndErrors[keyof SetTeamProjectWorkEndErrors];
+
+export type SetTeamProjectWorkEndResponses = {
+	/**
+	 * The project's end is set
+	 */
+	200: TeamProjectWorkEnd;
+};
+
+export type SetTeamProjectWorkEndResponse =
+	SetTeamProjectWorkEndResponses[keyof SetTeamProjectWorkEndResponses];
+
+export type ClearTeamWorkRetentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-work/retention";
+};
+
+export type ClearTeamWorkRetentionErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The default project end is cleared and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearTeamWorkRetentionError =
+	ClearTeamWorkRetentionErrors[keyof ClearTeamWorkRetentionErrors];
+
+export type ClearTeamWorkRetentionResponses = {
+	/**
+	 * The workspace has no default project end
+	 */
+	204: void;
+};
+
+export type ClearTeamWorkRetentionResponse =
+	ClearTeamWorkRetentionResponses[keyof ClearTeamWorkRetentionResponses];
+
+export type GetTeamWorkRetentionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-work/retention";
+};
+
+export type GetTeamWorkRetentionErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamWorkRetentionError =
+	GetTeamWorkRetentionErrors[keyof GetTeamWorkRetentionErrors];
+
+export type GetTeamWorkRetentionResponses = {
+	/**
+	 * The default project end and when the team work it covers ends
+	 */
+	200: TeamWorkRetention;
+};
+
+export type GetTeamWorkRetentionResponse =
+	GetTeamWorkRetentionResponses[keyof GetTeamWorkRetentionResponses];
+
+export type SetTeamWorkRetentionData = {
+	body: SetTeamWorkRetentionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-work/retention";
+};
+
+export type SetTeamWorkRetentionErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * The change would end submitted work earlier than planned, and confirm is absent or differs from the current values, which the answer carries (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The default project end is set and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetTeamWorkRetentionError =
+	SetTeamWorkRetentionErrors[keyof SetTeamWorkRetentionErrors];
+
+export type SetTeamWorkRetentionResponses = {
+	/**
+	 * The default project end is set
+	 */
+	200: TeamWorkRetention;
+};
+
+export type SetTeamWorkRetentionResponse =
+	SetTeamWorkRetentionResponses[keyof SetTeamWorkRetentionResponses];
 
 export type ListWorkspaceConfigAuditEventsData = {
 	body?: never;
@@ -21664,23 +24104,24 @@ export type UpdateFeedbackSettingsResponses = {
 export type UpdateFeedbackSettingsResponse =
 	UpdateFeedbackSettingsResponses[keyof UpdateFeedbackSettingsResponses];
 
-export type ListHostBoardReviewsData = {
+export type GetHostLatestPrivateReviewData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-		/**
-		 * The random key that the editor keeps on the board
-		 */
-		boardKey: string;
 	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews";
+	query: {
+		/**
+		 * The key that the submission carried
+		 */
+		source: string;
+	};
+	url: "/workspaces/{workspaceSlug}/host/latest-review";
 };
 
-export type ListHostBoardReviewsErrors = {
+export type GetHostLatestPrivateReviewErrors = {
 	/**
 	 * The session is not valid (grant-invalid)
 	 */
@@ -21703,70 +24144,18 @@ export type ListHostBoardReviewsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListHostBoardReviewsError =
-	ListHostBoardReviewsErrors[keyof ListHostBoardReviewsErrors];
+export type GetHostLatestPrivateReviewError =
+	GetHostLatestPrivateReviewErrors[keyof GetHostLatestPrivateReviewErrors];
 
-export type ListHostBoardReviewsResponses = {
+export type GetHostLatestPrivateReviewResponses = {
 	/**
-	 * The reviews
+	 * The latest review, if any
 	 */
-	200: Array<HostBoardReviewSummary>;
+	200: HostLatestPrivateReview;
 };
 
-export type ListHostBoardReviewsResponse =
-	ListHostBoardReviewsResponses[keyof ListHostBoardReviewsResponses];
-
-export type GetHostBoardReviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		/**
-		 * The random key that the editor keeps on the board
-		 */
-		boardKey: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}";
-};
-
-export type GetHostBoardReviewErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace), or no such review of the board
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetHostBoardReviewError = GetHostBoardReviewErrors[keyof GetHostBoardReviewErrors];
-
-export type GetHostBoardReviewResponses = {
-	/**
-	 * The review
-	 */
-	200: HostBoardReview;
-};
-
-export type GetHostBoardReviewResponse =
-	GetHostBoardReviewResponses[keyof GetHostBoardReviewResponses];
+export type GetHostLatestPrivateReviewResponse =
+	GetHostLatestPrivateReviewResponses[keyof GetHostLatestPrivateReviewResponses];
 
 export type ListHostPracticesData = {
 	body?: never;
@@ -21841,7 +24230,7 @@ export type PreviewHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing would be stored: the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
 	 */
 	409: ProblemDetail;
 	/**
@@ -21874,8 +24263,8 @@ export type PreviewHostCaptureResponses = {
 export type PreviewHostCaptureResponse =
 	PreviewHostCaptureResponses[keyof PreviewHostCaptureResponses];
 
-export type RequestHostBoardReviewData = {
-	body: HostBoardReviewRequest;
+export type RequestHostPrivateReviewData = {
+	body: HostPrivateReviewRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -21886,7 +24275,7 @@ export type RequestHostBoardReviewData = {
 	url: "/workspaces/{workspaceSlug}/host/reviews";
 };
 
-export type RequestHostBoardReviewErrors = {
+export type RequestHostPrivateReviewErrors = {
 	/**
 	 * The session is not valid (grant-invalid)
 	 */
@@ -21900,7 +24289,7 @@ export type RequestHostBoardReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai when their choice allows none of the review models that are ready, review.refused.own-ai-choice when they chose no AI, review.refused.board-reviews-off when the workspace takes no board reviews, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
+	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai when their choice allows none of the review models that are ready, review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted when the workspace lets no AI read shared work, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -21921,18 +24310,67 @@ export type RequestHostBoardReviewErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type RequestHostBoardReviewError =
-	RequestHostBoardReviewErrors[keyof RequestHostBoardReviewErrors];
+export type RequestHostPrivateReviewError =
+	RequestHostPrivateReviewErrors[keyof RequestHostPrivateReviewErrors];
 
-export type RequestHostBoardReviewResponses = {
+export type RequestHostPrivateReviewResponses = {
 	/**
 	 * The review of the version
 	 */
-	200: HostBoardReviewStarted;
+	200: HostPrivateReviewStarted;
 };
 
-export type RequestHostBoardReviewResponse =
-	RequestHostBoardReviewResponses[keyof RequestHostBoardReviewResponses];
+export type RequestHostPrivateReviewResponse =
+	RequestHostPrivateReviewResponses[keyof RequestHostPrivateReviewResponses];
+
+export type GetHostPrivateReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/reviews/{reviewId}";
+};
+
+export type GetHostPrivateReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace), or no private review of this account
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostPrivateReviewError =
+	GetHostPrivateReviewErrors[keyof GetHostPrivateReviewErrors];
+
+export type GetHostPrivateReviewResponses = {
+	/**
+	 * The review and its observations
+	 */
+	200: HostPrivateReview;
+};
+
+export type GetHostPrivateReviewResponse =
+	GetHostPrivateReviewResponses[keyof GetHostPrivateReviewResponses];
 
 export type SubmitHostCaptureData = {
 	body: HostCaptureRequest;
@@ -21960,7 +24398,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
 	 */
 	409: ProblemDetail;
 	/**
@@ -21996,6 +24434,335 @@ export type SubmitHostCaptureResponses = {
 
 export type SubmitHostCaptureResponse =
 	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
+
+export type GetHostTeamData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}";
+};
+
+export type GetHostTeamErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team for this account (unknown-team)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its teams and reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostTeamError = GetHostTeamErrors[keyof GetHostTeamErrors];
+
+export type GetHostTeamResponses = {
+	/**
+	 * The team project and its items
+	 */
+	200: HostTeamDetail;
+};
+
+export type GetHostTeamResponse = GetHostTeamResponses[keyof GetHostTeamResponses];
+
+export type GetHostSourceReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query: {
+		/**
+		 * The key that the submission carried
+		 */
+		source: string;
+	};
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review";
+};
+
+export type GetHostSourceReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team for this account (unknown-team)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its teams and reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostSourceReviewError = GetHostSourceReviewErrors[keyof GetHostSourceReviewErrors];
+
+export type GetHostSourceReviewResponses = {
+	/**
+	 * The latest review, if any
+	 */
+	200: HostSourceReview;
+};
+
+export type GetHostSourceReviewResponse =
+	GetHostSourceReviewResponses[keyof GetHostSourceReviewResponses];
+
+export type PreviewHostSubmissionData = {
+	body: HostSubmissionDraft;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews";
+};
+
+export type PreviewHostSubmissionErrors = {
+	/**
+	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
+	 */
+	400: ProblemDetail;
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team project for this session (unknown-team), or no such item in the team project (unknown-item)
+	 */
+	404: ProblemDetail;
+	/**
+	 * The session's editor does not capture this item kind, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
+	 */
+	422: ProblemDetail;
+	/**
+	 * This account sent too many previews and submissions. Retry-After says when to send again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewHostSubmissionError =
+	PreviewHostSubmissionErrors[keyof PreviewHostSubmissionErrors];
+
+export type PreviewHostSubmissionResponses = {
+	/**
+	 * What a submission of the draft would store
+	 */
+	200: HostSubmissionPreview;
+};
+
+export type PreviewHostSubmissionResponse =
+	PreviewHostSubmissionResponses[keyof PreviewHostSubmissionResponses];
+
+export type RequestHostReviewData = {
+	body: HostReviewRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews";
+};
+
+export type RequestHostReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team project for this session (unknown-team), or no version of it that the member can ask a review for, or no review setup for the team
+	 */
+	404: ProblemDetail;
+	/**
+	 * The team or the version changed while the request ran, so no review was started
+	 */
+	409: ProblemDetail;
+	/**
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
+	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt can pass, and no time is known
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RequestHostReviewError = RequestHostReviewErrors[keyof RequestHostReviewErrors];
+
+export type RequestHostReviewResponses = {
+	/**
+	 * The review of the version
+	 */
+	200: HostReviewStarted;
+};
+
+export type RequestHostReviewResponse =
+	RequestHostReviewResponses[keyof RequestHostReviewResponses];
+
+export type GetHostReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}";
+};
+
+export type GetHostReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team project for this session (unknown-team), or no review of it that the member can read
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its teams and reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostReviewError = GetHostReviewErrors[keyof GetHostReviewErrors];
+
+export type GetHostReviewResponses = {
+	/**
+	 * The review and its newest observations
+	 */
+	200: HostReview;
+};
+
+export type GetHostReviewResponse = GetHostReviewResponses[keyof GetHostReviewResponses];
+
+export type SubmitHostVersionData = {
+	body: HostSubmitRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions";
+};
+
+export type SubmitHostVersionErrors = {
+	/**
+	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
+	 */
+	400: ProblemDetail;
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team project for this session (unknown-team), or no such item in the team project (unknown-item)
+	 */
+	404: ProblemDetail;
+	/**
+	 * The requestKey stored other work (request-key-reused), the workspace keeps no new team work (retention-ended), or another change holds the team (submission-busy)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The session's editor does not capture this item kind, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
+	 */
+	422: ProblemDetail;
+	/**
+	 * This account sent too many previews and submissions. Retry-After says when to send again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SubmitHostVersionError = SubmitHostVersionErrors[keyof SubmitHostVersionErrors];
+
+export type SubmitHostVersionResponses = {
+	/**
+	 * The existing version that holds this submission
+	 */
+	200: HostSubmittedVersion;
+	/**
+	 * The new version
+	 */
+	201: HostSubmittedVersion;
+};
+
+export type SubmitHostVersionResponse =
+	SubmitHostVersionResponses[keyof SubmitHostVersionResponses];
 
 export type WorkspaceListAvailableLlmModelsData = {
 	body?: never;
@@ -23226,6 +25993,81 @@ export type AssignModelResponses = {
 
 export type AssignModelResponse = AssignModelResponses[keyof AssignModelResponses];
 
+export type ListMyReviewsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/my-reviews";
+};
+
+export type ListMyReviewsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyReviewsError = ListMyReviewsErrors[keyof ListMyReviewsErrors];
+
+export type ListMyReviewsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoMyReview;
+};
+
+export type ListMyReviewsResponse = ListMyReviewsResponses[keyof ListMyReviewsResponses];
+
+export type ListMyReviewStepsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query: {
+		itemId: string;
+	};
+	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps";
+};
+
+export type ListMyReviewStepsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyReviewStepsError = ListMyReviewStepsErrors[keyof ListMyReviewStepsErrors];
+
+export type ListMyReviewStepsResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewSteps;
+};
+
+export type ListMyReviewStepsResponse =
+	ListMyReviewStepsResponses[keyof ListMyReviewStepsResponses];
+
 export type ListWorkspaceNoticesData = {
 	body?: never;
 	path: {
@@ -24182,7 +27024,7 @@ export type DeletePracticeDraftResponse =
 	DeletePracticeDraftResponses[keyof DeletePracticeDraftResponses];
 
 export type SavePracticeDraftData = {
-	body: PracticeFileCheckRequest;
+	body: SavePracticeDraftRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -24195,6 +27037,22 @@ export type SavePracticeDraftData = {
 };
 
 export type SavePracticeDraftErrors = {
+	/**
+	 * The request is not valid, or expectedVersionId is missing for a practice that exists
+	 */
+	400: ProblemDetail;
+	/**
+	 * Somebody changed a practice after it was read. conflicts names each one
+	 */
+	409: ProblemDetail;
+	/**
+	 * The practice is too large. sizeBytes, limitBytes and largestFiles say by how much
+	 */
+	413: ProblemDetail;
+	/**
+	 * The folder is not a valid practice. problems names each file to correct
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -24209,13 +27067,62 @@ export type SavePracticeDraftError = SavePracticeDraftErrors[keyof SavePracticeD
 
 export type SavePracticeDraftResponses = {
 	/**
-	 * OK
+	 * The saved draft of each practice
 	 */
-	200: PracticeDraft;
+	200: Array<PracticeDraft>;
 };
 
 export type SavePracticeDraftResponse =
 	SavePracticeDraftResponses[keyof SavePracticeDraftResponses];
+
+export type PublishPracticeVersionsData = {
+	body: PublishPracticeVersionsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish";
+};
+
+export type PublishPracticeVersionsErrors = {
+	/**
+	 * A changed check needs expectation and reason. errors names the missing field, and practiceSlug the practice
+	 */
+	400: ProblemDetail;
+	/**
+	 * Somebody changed a practice after it was read. conflicts names each one, and nothing was written
+	 */
+	409: ProblemDetail;
+	/**
+	 * A version cannot be published this way. label.code names the reason, and practiceSlug the practice
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PublishPracticeVersionsError =
+	PublishPracticeVersionsErrors[keyof PublishPracticeVersionsErrors];
+
+export type PublishPracticeVersionsResponses = {
+	/**
+	 * The published versions in the order of the request
+	 */
+	200: Array<PublishedPracticeVersion>;
+};
+
+export type PublishPracticeVersionsResponse =
+	PublishPracticeVersionsResponses[keyof PublishPracticeVersionsResponses];
 
 export type ActivatePracticeDraftData = {
 	body: ChangePracticeStateRequest;
@@ -24845,11 +27752,11 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The workspace is inactive, has too many active trials or is busy with an update or erasure. The work may also have changed, or the practice may now need another source.
+	 * The workspace is inactive or is busy with an update or erasure. The work may also have changed, or the practice may now need another source.
 	 */
 	409: ProblemDetail;
 	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.request-conflict, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.request-conflict, trial.refused.cannot-run, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -24877,6 +27784,263 @@ export type StartPracticeTrialResponses = {
 
 export type StartPracticeTrialResponse =
 	StartPracticeTrialResponses[keyof StartPracticeTrialResponses];
+
+export type ListPracticeCasesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases";
+};
+
+export type ListPracticeCasesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPracticeCasesError = ListPracticeCasesErrors[keyof ListPracticeCasesErrors];
+
+export type ListPracticeCasesResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoSavedCase;
+};
+
+export type ListPracticeCasesResponse =
+	ListPracticeCasesResponses[keyof ListPracticeCasesResponses];
+
+export type SavePracticeCaseData = {
+	body: SaveCaseRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases";
+};
+
+export type SavePracticeCaseErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SavePracticeCaseError = SavePracticeCaseErrors[keyof SavePracticeCaseErrors];
+
+export type SavePracticeCaseResponses = {
+	/**
+	 * Created
+	 */
+	201: SavedCase;
+};
+
+export type SavePracticeCaseResponse = SavePracticeCaseResponses[keyof SavePracticeCaseResponses];
+
+export type DeletePracticeCaseData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseRef: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}";
+};
+
+export type DeletePracticeCaseErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeletePracticeCaseError = DeletePracticeCaseErrors[keyof DeletePracticeCaseErrors];
+
+export type DeletePracticeCaseResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type DeletePracticeCaseResponse =
+	DeletePracticeCaseResponses[keyof DeletePracticeCaseResponses];
+
+export type EditPracticeCaseNoteData = {
+	body: CaseNote;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseRef: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note";
+};
+
+export type EditPracticeCaseNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EditPracticeCaseNoteError =
+	EditPracticeCaseNoteErrors[keyof EditPracticeCaseNoteErrors];
+
+export type EditPracticeCaseNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: SavedCase;
+};
+
+export type EditPracticeCaseNoteResponse =
+	EditPracticeCaseNoteResponses[keyof EditPracticeCaseNoteResponses];
+
+export type StartPracticeComparisonData = {
+	body: ComparisonRequest;
+	headers: {
+		"Idempotency-Key": string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons";
+};
+
+export type StartPracticeComparisonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type StartPracticeComparisonError =
+	StartPracticeComparisonErrors[keyof StartPracticeComparisonErrors];
+
+export type StartPracticeComparisonResponses = {
+	/**
+	 * Accepted
+	 */
+	202: ComparisonStarted;
+};
+
+export type StartPracticeComparisonResponse =
+	StartPracticeComparisonResponses[keyof StartPracticeComparisonResponses];
+
+export type PlanPracticeComparisonData = {
+	body: ComparisonRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/plan";
+};
+
+export type PlanPracticeComparisonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PlanPracticeComparisonError =
+	PlanPracticeComparisonErrors[keyof PlanPracticeComparisonErrors];
+
+export type PlanPracticeComparisonResponses = {
+	/**
+	 * OK
+	 */
+	200: ComparisonPlan;
+};
+
+export type PlanPracticeComparisonResponse =
+	PlanPracticeComparisonResponses[keyof PlanPracticeComparisonResponses];
+
+export type GetPracticeComparisonData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		comparisonId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}";
+};
+
+export type GetPracticeComparisonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticeComparisonError =
+	GetPracticeComparisonErrors[keyof GetPracticeComparisonErrors];
+
+export type GetPracticeComparisonResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticeComparison;
+};
+
+export type GetPracticeComparisonResponse =
+	GetPracticeComparisonResponses[keyof GetPracticeComparisonResponses];
 
 export type GetPracticeTrialData = {
 	body?: never;
@@ -25491,7 +28655,9 @@ export type ListPracticeReleasesData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		includeDeclined?: boolean;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/releases";
 };
 
@@ -25531,11 +28697,29 @@ export type DeclinePracticeReleaseData = {
 		workspaceSlug: string;
 		slug: string;
 	};
-	query?: never;
+	query: {
+		expectedVersionId: string;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/releases/{slug}";
 };
 
 export type DeclinePracticeReleaseErrors = {
+	/**
+	 * Check the selected fields, versions and required answers.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The current version changed. See conflicts for each affected practice.
+	 */
+	409: ProblemDetail;
+	/**
+	 * The offer or the selection changed. Request a new preview.
+	 */
+	412: ProblemDetail;
+	/**
+	 * Send the preview tag in If-Match.
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -25568,7 +28752,9 @@ export type GetPracticeReleaseData = {
 		workspaceSlug: string;
 		slug: string;
 	};
-	query?: never;
+	query?: {
+		includeDeclined?: boolean;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/releases/{slug}";
 };
 
@@ -25613,6 +28799,26 @@ export type AcceptPracticeReleaseData = {
 
 export type AcceptPracticeReleaseErrors = {
 	/**
+	 * Check the selected fields, versions and required answers.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The current version changed. See conflicts for each affected practice.
+	 */
+	409: ProblemDetail;
+	/**
+	 * The offer or the selection changed. Request a new preview.
+	 */
+	412: ProblemDetail;
+	/**
+	 * The selected check cannot be used. See label.code and practiceSlug.
+	 */
+	422: ProblemDetail;
+	/**
+	 * Send the preview tag in If-Match.
+	 */
+	428: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25627,13 +28833,62 @@ export type AcceptPracticeReleaseError =
 
 export type AcceptPracticeReleaseResponses = {
 	/**
-	 * OK
+	 * The updated practices in the order of the request
 	 */
-	200: Practice;
+	200: Array<Practice>;
 };
 
 export type AcceptPracticeReleaseResponse =
 	AcceptPracticeReleaseResponses[keyof AcceptPracticeReleaseResponses];
+
+export type PreviewPracticeReleaseData = {
+	body: PreviewPracticeReleaseRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		slug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/releases/{slug}/preview";
+};
+
+export type PreviewPracticeReleaseErrors = {
+	/**
+	 * Check the selected fields, versions and required answers.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The current version changed. See conflicts for each affected practice.
+	 */
+	409: ProblemDetail;
+	/**
+	 * The selected check cannot be used. See label.code and practiceSlug.
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewPracticeReleaseError =
+	PreviewPracticeReleaseErrors[keyof PreviewPracticeReleaseErrors];
+
+export type PreviewPracticeReleaseResponses = {
+	/**
+	 * The selected fields and workflow with the tag for this preview
+	 */
+	200: PracticeReleaseProposal;
+};
+
+export type PreviewPracticeReleaseResponse =
+	PreviewPracticeReleaseResponses[keyof PreviewPracticeReleaseResponses];
 
 export type ListOwnResultsData = {
 	body?: never;
@@ -27192,6 +30447,10 @@ export type CancelReviewResponses = {
 	 * Accepted
 	 */
 	202: Review;
+	/**
+	 * Saved trial cancellation handled
+	 */
+	204: void;
 };
 
 export type CancelReviewResponse = CancelReviewResponses[keyof CancelReviewResponses];
@@ -27211,7 +30470,7 @@ export type GetReviewFileCoverageData = {
 
 export type GetReviewFileCoverageErrors = {
 	/**
-	 * No review that the reader may read.
+	 * No review that the reader may read. A team review reads only while team mentoring is on
 	 */
 	404: ProblemDetail;
 	/**
@@ -27454,6 +30713,77 @@ export type ExportReviewSarifResponses = {
 
 export type ExportReviewSarifResponse =
 	ExportReviewSarifResponses[keyof ExportReviewSarifResponses];
+
+export type ListReviewStepsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps";
+};
+
+export type ListReviewStepsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListReviewStepsError = ListReviewStepsErrors[keyof ListReviewStepsErrors];
+
+export type ListReviewStepsResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewSteps;
+};
+
+export type ListReviewStepsResponse = ListReviewStepsResponses[keyof ListReviewStepsResponses];
+
+export type GetReviewStepData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+		stepId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}";
+};
+
+export type GetReviewStepErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewStepError = GetReviewStepErrors[keyof GetReviewStepErrors];
+
+export type GetReviewStepResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewStepDetail;
+};
+
+export type GetReviewStepResponse = GetReviewStepResponses[keyof GetReviewStepResponses];
 
 export type GetReviewTraceData = {
 	body?: never;
@@ -27709,7 +31039,7 @@ export type UpdatePracticeResponses = {
 export type UpdatePracticeResponse = UpdatePracticeResponses[keyof UpdatePracticeResponses];
 
 export type ResetPracticeToCatalogData = {
-	body?: never;
+	body?: ResetPracticeRequest;
 	headers?: {
 		"If-Match"?: string;
 	};
@@ -27720,11 +31050,33 @@ export type ResetPracticeToCatalogData = {
 		workspaceSlug: string;
 		practiceSlug: string;
 	};
-	query?: never;
+	query: {
+		expectedVersionId: string;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/catalog-customization";
 };
 
 export type ResetPracticeToCatalogErrors = {
+	/**
+	 * Check the selected fields, versions and required answers.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The current version changed. See conflicts for each affected practice.
+	 */
+	409: ProblemDetail;
+	/**
+	 * The offer or the selection changed. Request a new preview.
+	 */
+	412: ProblemDetail;
+	/**
+	 * The selected check cannot be used. See label.code and practiceSlug.
+	 */
+	422: ProblemDetail;
+	/**
+	 * Send the preview tag in If-Match.
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -27740,7 +31092,7 @@ export type ResetPracticeToCatalogError =
 
 export type ResetPracticeToCatalogResponses = {
 	/**
-	 * OK
+	 * The practice with the catalog version in use
 	 */
 	200: Practice;
 };
@@ -28003,6 +31355,51 @@ export type SetPracticeStateResponses = {
 
 export type SetPracticeStateResponse = SetPracticeStateResponses[keyof SetPracticeStateResponses];
 
+export type PutPracticeVersionsInUseData = {
+	body: UsePracticeVersionsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/use";
+};
+
+export type PutPracticeVersionsInUseErrors = {
+	/**
+	 * Somebody changed a practice after it was read. conflicts names each one, and nothing was written
+	 */
+	409: ProblemDetail;
+	/**
+	 * A version cannot be used. label.code names the reason, and practiceSlug the practice
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PutPracticeVersionsInUseError =
+	PutPracticeVersionsInUseErrors[keyof PutPracticeVersionsInUseErrors];
+
+export type PutPracticeVersionsInUseResponses = {
+	/**
+	 * The practices in the order of the request
+	 */
+	200: Array<Practice>;
+};
+
+export type PutPracticeVersionsInUseResponse =
+	PutPracticeVersionsInUseResponses[keyof PutPracticeVersionsInUseResponses];
+
 export type ListPracticeVersionsData = {
 	body?: never;
 	path: {
@@ -28039,6 +31436,47 @@ export type ListPracticeVersionsResponses = {
 
 export type ListPracticeVersionsResponse =
 	ListPracticeVersionsResponses[keyof ListPracticeVersionsResponses];
+
+export type GetPracticeWorkflowData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceSlug: string;
+	};
+	query?: {
+		/**
+		 * The version to look at. Without it, the newest one that was never in use
+		 */
+		versionId?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow";
+};
+
+export type GetPracticeWorkflowErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticeWorkflowError = GetPracticeWorkflowErrors[keyof GetPracticeWorkflowErrors];
+
+export type GetPracticeWorkflowResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticeWorkflow;
+};
+
+export type GetPracticeWorkflowResponse =
+	GetPracticeWorkflowResponses[keyof GetPracticeWorkflowResponses];
 
 export type SubmitWorkspaceProductFeedbackData = {
 	body: FeedbackRequest;
@@ -28403,6 +31841,176 @@ export type RemoveStoppedGitLabProjectResponses = {
 
 export type RemoveStoppedGitLabProjectResponse =
 	RemoveStoppedGitLabProjectResponses[keyof RemoveStoppedGitLabProjectResponses];
+
+export type GetTeamReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}";
+};
+
+export type GetTeamReviewErrors = {
+	/**
+	 * No review that the reader may read, or team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamReviewError = GetTeamReviewErrors[keyof GetTeamReviewErrors];
+
+export type GetTeamReviewResponses = {
+	/**
+	 * The review
+	 */
+	200: ReviewDetail;
+};
+
+export type GetTeamReviewResponse = GetTeamReviewResponses[keyof GetTeamReviewResponses];
+
+export type CompareTeamReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare";
+};
+
+export type CompareTeamReviewErrors = {
+	/**
+	 * No review that the reader may read, or team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CompareTeamReviewError = CompareTeamReviewErrors[keyof CompareTeamReviewErrors];
+
+export type CompareTeamReviewResponses = {
+	/**
+	 * The comparison state and any problem changes
+	 */
+	200: ReviewComparison;
+};
+
+export type CompareTeamReviewResponse =
+	CompareTeamReviewResponses[keyof CompareTeamReviewResponses];
+
+export type GetTeamDiscussionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion";
+};
+
+export type GetTeamDiscussionErrors = {
+	/**
+	 * No review that the reader may read, or team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamDiscussionError = GetTeamDiscussionErrors[keyof GetTeamDiscussionErrors];
+
+export type GetTeamDiscussionResponses = {
+	/**
+	 * A page of the discussion
+	 */
+	200: TeamDiscussion;
+};
+
+export type GetTeamDiscussionResponse =
+	GetTeamDiscussionResponses[keyof GetTeamDiscussionResponses];
+
+export type ListTeamReviewResultsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results";
+};
+
+export type ListTeamReviewResultsErrors = {
+	/**
+	 * No review that the reader may read, or team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * Evidence no longer available: the work that the review read ended or is withheld
+	 */
+	410: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamReviewResultsError =
+	ListTeamReviewResultsErrors[keyof ListTeamReviewResultsErrors];
+
+export type ListTeamReviewResultsResponses = {
+	/**
+	 * A page of the review's observations
+	 */
+	200: CursorPageDtoReviewResult;
+};
+
+export type ListTeamReviewResultsResponse =
+	ListTeamReviewResultsResponses[keyof ListTeamReviewResultsResponses];
 
 export type GetWorkspaceSetupData = {
 	body?: never;
@@ -29103,6 +32711,394 @@ export type GetWorkspaceSyncProgressResponses = {
 
 export type GetWorkspaceSyncProgressResponse =
 	GetWorkspaceSyncProgressResponses[keyof GetWorkspaceSyncProgressResponses];
+
+export type ListMyTeamProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/mine";
+};
+
+export type ListMyTeamProjectsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyTeamProjectsError = ListMyTeamProjectsErrors[keyof ListMyTeamProjectsErrors];
+
+export type ListMyTeamProjectsResponses = {
+	/**
+	 * Your team projects
+	 */
+	200: Array<TeamProjectRef>;
+};
+
+export type ListMyTeamProjectsResponse =
+	ListMyTeamProjectsResponses[keyof ListMyTeamProjectsResponses];
+
+export type GetTeamProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamId}";
+};
+
+export type GetTeamProjectErrors = {
+	/**
+	 * No team project that the reader may read, or team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamProjectError = GetTeamProjectErrors[keyof GetTeamProjectErrors];
+
+export type GetTeamProjectResponses = {
+	/**
+	 * The team project
+	 */
+	200: TeamProjectView;
+};
+
+export type GetTeamProjectResponse = GetTeamProjectResponses[keyof GetTeamProjectResponses];
+
+export type LeaveTeamProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me";
+};
+
+export type LeaveTeamProjectErrors = {
+	/**
+	 * The workspace has no such team project
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The caller left and the recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type LeaveTeamProjectError = LeaveTeamProjectErrors[keyof LeaveTeamProjectErrors];
+
+export type LeaveTeamProjectResponses = {
+	/**
+	 * The caller is not a member of the team project
+	 */
+	204: void;
+};
+
+export type LeaveTeamProjectResponse = LeaveTeamProjectResponses[keyof LeaveTeamProjectResponses];
+
+export type ListTeamReviewsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews";
+};
+
+export type ListTeamReviewsErrors = {
+	/**
+	 * No team project that the reader may read, or team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamReviewsError = ListTeamReviewsErrors[keyof ListTeamReviewsErrors];
+
+export type ListTeamReviewsResponses = {
+	/**
+	 * A page of the team's reviews
+	 */
+	200: CursorPageDtoReviewSummary;
+};
+
+export type ListTeamReviewsResponse = ListTeamReviewsResponses[keyof ListTeamReviewsResponses];
+
+export type RequestTeamReviewData = {
+	body: TeamReviewRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews";
+};
+
+export type RequestTeamReviewErrors = {
+	/**
+	 * No version of a team project that the caller can ask a review for, no such review setup, or no review setup for the team
+	 */
+	404: ProblemDetail;
+	/**
+	 * The team or the version changed while the request ran, so no review was started
+	 */
+	409: ProblemDetail;
+	/**
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
+	 */
+	422: ProblemDetail;
+	/**
+	 * The caller's hourly requests or the workspace's AI budget are used up
+	 */
+	429: ProblemDetail;
+	/**
+	 * Hephaestus could not read the version (work-unreadable). Another attempt can pass, and no time is known
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RequestTeamReviewError = RequestTeamReviewErrors[keyof RequestTeamReviewErrors];
+
+export type RequestTeamReviewResponses = {
+	/**
+	 * The review of the version
+	 */
+	200: ReviewRequested;
+};
+
+export type RequestTeamReviewResponse =
+	RequestTeamReviewResponses[keyof RequestTeamReviewResponses];
+
+export type GetTeamReviewFileCoverageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage";
+};
+
+export type GetTeamReviewFileCoverageErrors = {
+	/**
+	 * No review of this team project that the reader may read, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamReviewFileCoverageError =
+	GetTeamReviewFileCoverageErrors[keyof GetTeamReviewFileCoverageErrors];
+
+export type GetTeamReviewFileCoverageResponses = {
+	/**
+	 * The review's coverage by file
+	 */
+	200: ReviewFileCoverage;
+};
+
+export type GetTeamReviewFileCoverageResponse =
+	GetTeamReviewFileCoverageResponses[keyof GetTeamReviewFileCoverageResponses];
+
+export type ListTeamVersionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions";
+};
+
+export type ListTeamVersionsErrors = {
+	/**
+	 * You cannot read the team project's versions: its workspace is not active, the team mentor is off, your account is not active, you are not a current member of the team project, or it does not exist
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamVersionsError = ListTeamVersionsErrors[keyof ListTeamVersionsErrors];
+
+export type ListTeamVersionsResponses = {
+	/**
+	 * A page of the team's versions
+	 */
+	200: CursorPageDtoTeamVersion;
+};
+
+export type ListTeamVersionsResponse = ListTeamVersionsResponses[keyof ListTeamVersionsResponses];
+
+export type WithdrawTeamVersionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		versionId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}";
+};
+
+export type WithdrawTeamVersionErrors = {
+	/**
+	 * You cannot withdraw this version: its workspace is not active, your account is not active, you are not a current member of the team project, or the team project has no such version
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change is in progress. Try again
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawTeamVersionError = WithdrawTeamVersionErrors[keyof WithdrawTeamVersionErrors];
+
+export type WithdrawTeamVersionResponses = {
+	/**
+	 * The version is withdrawn or had already ended
+	 */
+	204: void;
+};
+
+export type WithdrawTeamVersionResponse =
+	WithdrawTeamVersionResponses[keyof WithdrawTeamVersionResponses];
+
+export type GetTeamVersionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		versionId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}";
+};
+
+export type GetTeamVersionErrors = {
+	/**
+	 * You cannot read this version: its workspace is not active, the team mentor is off, your account is not active, you are not a current member of the team project, or the team project has no such version
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamVersionError = GetTeamVersionErrors[keyof GetTeamVersionErrors];
+
+export type GetTeamVersionResponses = {
+	/**
+	 * The version
+	 */
+	200: TeamVersionContent;
+};
+
+export type GetTeamVersionResponse = GetTeamVersionResponses[keyof GetTeamVersionResponses];
 
 export type GetAllTeamsData = {
 	body?: never;

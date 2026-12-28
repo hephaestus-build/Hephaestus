@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -236,19 +237,16 @@ public class ReviewJobCompletionService {
         var capture = job.getCapture();
         ReviewStopReason runtimeStop = null;
         if (admitted && capture != null && !capture.path("nonResults").isEmpty()) {
-            // The seal also lists staged non-results among the withheld assignments.
-            boolean onlyTooLarge = capture.path("withheld")
-                    .valueStream()
-                    .allMatch(row -> ReviewStopReason.EVIDENCE_TOO_LARGE
-                            .name()
-                            .equals(row.path("reason").asString()));
+            var reasons = new HashSet<String>();
+            var stopped = new HashSet<String>();
             var bySlug = assignments.bySlug(job);
             for (var nonResult : capture.path("nonResults")) {
                 var assignment = Objects.requireNonNull(
                         bySlug.get(nonResult.path("practiceSlug").asString()));
                 var runtimeReason =
                         ReviewStopReason.valueOf(nonResult.path("reason").asString());
-                onlyTooLarge &= runtimeReason == ReviewStopReason.EVIDENCE_TOO_LARGE;
+                reasons.add(runtimeReason.name());
+                stopped.add(nonResult.path("practiceSlug").asString());
                 members.fail(
                         job.getWorkspaceId(),
                         assignment,
@@ -256,7 +254,18 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
-            runtimeStop = onlyTooLarge ? ReviewStopReason.EVIDENCE_TOO_LARGE : ReviewStopReason.EXECUTION_INCOMPLETE;
+            // The seal also lists staged non-results as withheld, there with the reason that the practice keeps.
+            for (var withheld : capture.path("withheld"))
+                if (!stopped.contains(withheld.path("practiceSlug").asString()))
+                    reasons.add(withheld.path("reason").asString());
+            runtimeStop = reasons.size() == 1
+                    ? switch (reasons.iterator().next()) {
+                        case "DEADLINE" -> ReviewStopReason.DEADLINE;
+                        case "EVIDENCE_TOO_LARGE" -> ReviewStopReason.EVIDENCE_TOO_LARGE;
+                        case "LINKED_WORK_NOT_ACCESSIBLE" -> ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+                        default -> ReviewStopReason.EXECUTION_INCOMPLETE;
+                    }
+                    : ReviewStopReason.EXECUTION_INCOMPLETE;
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
@@ -299,7 +308,8 @@ public class ReviewJobCompletionService {
                         status,
                         stop,
                         clock.instant(),
-                        runs.requireFacts(job.run()).availableAt()));
+                        runs.requireFacts(job.run()).availableAt(),
+                        completed && admitted));
     }
 
     /**
@@ -308,6 +318,9 @@ public class ReviewJobCompletionService {
      * still writes.
      */
     private void clearIfCancelled(ReviewJob job) {
+        // Also a claim, a scan or the proxy cancels a job, for a reason that the review does not record as a request.
+        if (job.getStatus() == ReviewJobStatus.CANCELLED)
+            jobs.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
         if (jobs.isReviewCancelled(job.getWorkspaceId(), job.getReviewId()))
             outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }

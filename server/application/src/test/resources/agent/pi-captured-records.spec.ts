@@ -14,6 +14,7 @@ import { parseCandidate } from "../../../main/resources/agent/work/practice-scri
 import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
 import { PRACTICES_DIR } from "./golden-review-workspace.ts";
 import {
+	decidingProgram,
 	field,
 	readJsonFile,
 	runRunner,
@@ -28,8 +29,10 @@ const cases = [
 	["board", "snapshot/main.txt"],
 ] as const;
 
+const DECISION = `return { outcome: "MET", summary: "The record contains text", explanation: "The first line contains the quoted text.", citations: [citation], evidence: {} };`;
+
 for (const [name, record] of cases) {
-	void test(`a script reads and cites a captured ${name} with the task's context root`, async (t) => {
+	void test(`a package reads and cites a captured ${name} with the task's context root`, async (t) => {
 		const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "captured-records-")));
 		t.after(() => rmSync(cwd, { recursive: true, force: true }));
 		const { contents, manifest, texts } = recordCapture(name);
@@ -54,27 +57,23 @@ for (const [name, record] of cases) {
 				.map((file) => path.posix.relative("inputs/context", file))
 				.filter((file) => file !== record),
 		];
-		const read =
+		const program =
 			name === "board"
-				? `
-			const view = board(ctx);
+				? decidingProgram(
+						`
+			const view = board(from);
 			const [note] = await view.elements();
-			const citation = await view.cite(note);`
-				: `
+			const citation = await view.cite(note);
+			${DECISION}`,
+						'import { board } from "@hephaestus/practice-scripts/board";',
+					)
+				: decidingProgram(`
 			for (const file of ${JSON.stringify(files)}) {
-				const result = await ctx.evidence.record(file);
+				const result = await from.evidence.record(file);
 				if (result.status !== "FOUND") throw new Error(file + " is absent");
 			}
-			const citation = await ctx.evidence.citeRecord("${record}", 1);`;
-		const program = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-			${name === "board" ? 'import { board } from "@hephaestus/practice-scripts/board";' : ""}
-			export default definePracticeScript({
-				meta: {},
-				async run(ctx) {
-					${read}
-					return { outcome: "MET", summary:"The record contains text", explanation:"The first line contains the quoted text.", citations:[citation], evidence:{} };
-				}
-			});`;
+			const citation = await from.evidence.citeRecord("${record}", 1);
+			${DECISION}`);
 		const slug = "check-record";
 		stagePractices(cwd, [
 			{

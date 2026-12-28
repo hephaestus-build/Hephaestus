@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.FolderSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -100,11 +102,18 @@ class AnswerCheckTest {
                 RuntimeReviewTestData.assignment(null, null).practice());
 
         var check = new AnswerCheck(
-                new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper))), catalogs);
+                new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper))),
+                catalogs,
+                new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
         when(files.registerReadReceipts(manifest, List.of(), catalogs)).thenReturn(manifest);
         for (var example : examples.examples()) {
             var entry = new SubmittedResultDTO(
-                    example.question(), "2", assignment.version().value(), answer(example, file, source), List.of());
+                    example.question(),
+                    "2",
+                    assignment.version().value(),
+                    answer(example, file, source),
+                    List.of(),
+                    null);
             var checked = check.check(
                     new AnswerCheck.Questions(Map.of(assignment.practiceSlug(), assignment), () -> ReviewKind.ITEM),
                     new AnswerCheck.KeptVersion(files, () -> manifest),

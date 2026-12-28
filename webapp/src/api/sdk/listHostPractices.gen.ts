@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List the practices for a review of a board
+ * List the practices for a private review of a board
  *
  * The practices of the workspace that Hephaestus can review a captured board with now. Empty when the workspace has none.
  */

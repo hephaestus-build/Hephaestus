@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
@@ -80,7 +81,8 @@ class PracticeTrialServiceTest {
             descriptors,
             removals,
             sources,
-            JsonMapper.builder().build());
+            JsonMapper.builder().build(),
+            mock(SavedCases.class));
 
     @BeforeEach
     void setUp() {
@@ -159,11 +161,6 @@ class PracticeTrialServiceTest {
         when(removals.held(Removals.Held.TRIAL, Set.of(TRIAL))).thenReturn(Set.of(TRIAL));
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
-
-        // The review disappears after the access check and before the audience read.
-        when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial)).thenReturn(Optional.empty());
-        var gone = service.forClient(WORKSPACE, loaded, REQUESTER);
-        assertThat(gone.mayReadDetail()).isFalse();
     }
 
     private static Trial individualWorkTrial() {

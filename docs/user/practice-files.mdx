@@ -21,6 +21,7 @@ An MCP client gets the same files with the tool `export_practice` ([Connect MCP 
 The MCP tool `check_practice_files` checks a folder without saving it, and calls no model.
 It returns each problem with its file, line and column.
 The check applies the same rules as a save in the practice editor.
+It also reads a workflow package. `save_practice_draft` saves the folder with its package.
 
 ## Try a practice folder
 
@@ -29,19 +30,28 @@ An MCP client with permission to change practices can try a folder on one pull r
 1. `save_practice_draft` saves the folder.
    A new slug becomes a draft practice, which reviews nothing until you put it in use.
    For a practice in use, the folder becomes a version beside the current one, and reviews keep using the current version.
-2. `try_practice` runs the saved version on the work and waits up to 50 seconds.
+   For a practice or draft that exists, the client also gives `expectedVersionId`, the version that the folder is based on.
+   If somebody changed the practice since then, the tool saves nothing.
+2. Pass the saved version ID as `practiceVersionId` to `try_practice`. The client waits up to 50 seconds for the test.
    Your client sends a new UUID as `requestKey` for each new trial.
    If the answer gets lost, your client can repeat the same request with the same key without paying twice.
-   A trial records no observation and sends no feedback. It counts against the workspace's AI budget.
+   A trial records no observation and sends no feedback. Model calls count against the workspace's AI budget.
    Only you see what it found.
    A practice for boards cannot be tried.
 3. `get_practice_trial` reads a trial that is still running.
 4. `list_practice_proposals` lists the draft practices of the workspace, so you can find a draft again.
    It also lists the versions that you saved beside a practice in use.
-5. `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
-   If no trial gave an answer, the answer of the tool has a warning.
-   It refuses a version that you saved beside a practice in use.
+5. `publish_practice` publishes the version. No review uses it yet.
+   If what Hephaestus checks changed in a practice in use, the client asks you if the practice still expects the same, and why.
+   With **the same**, earlier and new results count together. Otherwise they do not.
+   To publish a version that was not tried, tell the client so. The version then says that it is not tested.
+6. `use_practice_version` makes the published version the one that new reviews use.
+   A draft practice comes into use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
+   The same tool goes back to a version that the practice used before.
    A practice in use cannot become a draft again.
+   An MCP client needs [permission to publish](/admin/mcp-clients) for these actions.
+
+Steps 5 and 6 need the permission to publish, which an admin gives when they connect the client.
 
 A trial always gives its status.
 For a pull request, merge request or issue, you can read the full result, also when the work is another person's.
@@ -50,36 +60,12 @@ To delete a draft and its trials, give `remove_practice_draft` the `slug` and `e
 For a practice in use, give `remove_practice` the `slug` and `etag` from `get_practice`.
 If the practice changed, read it again before you decide whether to delete it.
 To create a practice again from a saved definition, use `create_practice` to make a draft.
-Try it with `try_practice` and put it in use with `put_practice_in_use`. Then set its feedback mode and group.
+Try it with `try_practice`, publish it with `publish_practice` and put it in use with `use_practice_version`. Then set its feedback mode and group.
 
 ## Review a draft in the web app
 
-1. Open **Practice setup** and select **Review drafts**.
-2. Select **Review version** for the draft or proposed change.
-   Check the criteria and the other fields. Open **Complete definition** to see all settings.
-   The page says whether this was tried on real work:
-
-   | Label | What it means |
-   | --- | --- |
-   | **Not tried** | Nobody has tried it yet. |
-   | **Trial running** | A trial is running, and no other trial has ended. |
-   | **Tried, no answer** | Each trial that ended was refused, stopped or failed. |
-   | **Tried, with an answer** | A trial gave an answer. If you ran it, you can see your latest result while it is available. If another admin ran it, you see only that it gave an answer. |
-
-   A trial still counts after a change that does not touch what Hephaestus checks, such as another text for **What good looks like**.
-   The label counts trials on every kind of work, also a team's work, and shows nothing about the work.
-   You can put a version in use whatever the label says.
-3. Select **Put in use**. For a new practice, feedback starts off.
-   For a practice in use, future reviews use the whole definition.
-
-To delete a new practice that you no longer want, select **Delete draft** and confirm.
-This deletes the draft with all its versions and trials. You cannot undo it.
-
-You can leave a proposed change in the list without changing the practice.
-To take it out of the list for every admin, select **Dismiss**.
-To bring it back, an MCP client saves the same definition again with `save_practice_draft`.
-Open **Earlier versions** to reuse a saved definition after another edit.
-Compare it with the current version before you select **Put in use**. This replaces newer edits.
+Open **Practice setup** and [review the draft](./practices.mdx#review-drafts).
+You can [compare versions](./practices.mdx#compare-versions) before you decide.
 
 ## The folder
 
@@ -91,35 +77,30 @@ The folder name is the practice's slug: lowercase letters and digits, with singl
 | `guide.md` | The text of the **Guide** tab | No |
 | `figures/<name>.svg` | A figure of the guide. `guide.md` shows it by its path, `figures/<name>.svg`. [Practice visual rules](./practice-visual-rules.mdx) has the syntax. | No |
 | `visual.svg` | The practice visual | No |
-| `script.ts` | The practice script | No |
+| `workflow/workflow.json` | The manifest | For a workflow package |
+| `workflow/workflow.ts` | The program | For a workflow package |
+| `workflow/lib/<name>.ts`, `workflow/prompts/<name>.md` | Helpers and instructions | No |
+
+For Standard, omit the package. Write the instructions in the body of `practice.md`.
+Save the folder as UTF-8.
+A package can have up to 64 files, 64 steps and 16 practices.
+Hephaestus converts line endings in the package to LF.
 
 A folder holds no other files.
-Each file is at most 128 KiB, and the folder is at most 256 KiB.
-[Practice visual rules](./practice-visual-rules.mdx) lists what a visual, a guide and a figure can contain.
+The whole folder is at most 768 KiB. Some parts also have a limit of their own: 50,000 characters for the criteria and 12,000 for `guide.md`.
+768 KiB is the only limit for a practice as a whole, so a practice that you can save, you can also download and check again.
+A practice from before this limit can be larger. You can still use and download it, but the check refuses its folder until you make it smaller.
+Hephaestus counts the files as it writes them in a download, which can be a little more than in your folder.
+If the practice is too large, the answer names its size and its largest files.
+The files hold no control characters except tabs and line ends.
+[Practice visual rules](./practice-visual-rules.mdx) lists what a visual, a guide and a figure can contain, and the limits of the drawings.
 
 ## The front matter
 
 `practice.md` starts with a line `---`, then the YAML front matter, then another line `---`.
 Everything after the second `---` is the criteria.
 
-```markdown
----
-format: hephaestus.practice/1
-name: Changesets speak to the reader
-kind: scm.pull_request
-reviewOn:
-  events: [scm.pull_request.opened, scm.pull_request.ready]
-about: AUTHOR
-reads:
-  contract: 3.0.0
-  sources:
-    - { source: scm.pull-request.core, need: REQUIRED }
-    - { source: scm.pull-request.diff, need: REQUIRED }
-reviewedBy:
-  by: HEPHAESTUS
----
-REVIEW FOCUS: each changeset is a release note for an operator or a user.
-```
+See the [examples](#write-a-workflow) for complete folders.
 
 | Key | Practice editor field | When you leave it out |
 | --- | --- | --- |
@@ -132,6 +113,7 @@ REVIEW FOCUS: each changeset is a release note for an operator or a user.
 | `appliesWhen` | **Applies when** | The practice applies to all work of its kind. |
 | `reads` | **Reads** | Required |
 | `reviewedBy` | **Reviewed by** (`by`, `humanReason`, `limits`) | Required. Without `limits`, there are none. |
+| `workflow` | `key` names the package and `practice` names its entry under `practices`. Use lowercase letters, digits and single hyphens. | Omit only if there is no package. |
 | `lineNotes` | Line notes | `false` |
 | `scan` | Scan settings | The practice has no scan. |
 | `questions` | None. The practice editor keeps them as they are ([Ask questions](#ask-questions)). | The practice asks no questions. |
@@ -166,9 +148,188 @@ The first answer that is not yes decides the outcome:
 When an answer fails its check, Hephaestus asks again once for the whole practice.
 When a second answer fails, the review ends without a result for the practice, and says that an answer to a practice question failed its check.
 Every source that the practice reads must fit whole in the review. If one does not, the review ends without a result.
-A practice that scans files cannot ask questions, and neither can a practice with its own `script.ts` or one that reads the repository files.
+A practice that scans files cannot ask questions, and neither can a practice that reads repository files.
 
 A change to the questions is a change to what the practice judges, so it makes a new version.
 When a trial has an outcome, `get_practice_trial` gives each answer, whether it needed the second attempt, its summary and the lines that it cites.
 It gives them under the same rules as the problems of the trial.
 A trial that ended without an outcome gives no answers. Its reason tells you why.
+
+## Write a workflow
+
+Use the same item kind in the practice and its manifest.
+List what the workflow reads only in the practice, not in the manifest.
+Give each step a unique name, a label for the review and a kind.
+Set `runsTogether` to `true` only if the program can check several practices together.
+A run may receive only some of them.
+
+| Input | Meaning |
+| --- | --- |
+| `ctx.assignments` | The practices to answer in this run. Use the assignment itself, even if its position changes. |
+| `ctx.scope` | `ITEM` with a version and optional base version, or `SCAN` with a version, optional commit and item with an optional path. |
+| `ctx.origin` | What started the review, one of `EVENT`, `REQUEST`, `SCHEDULE` or `BACKFILL`. |
+| `ctx.event` | The event name and state, when available. Check for an event before you read either field. |
+
+Use `each` to handle assignments in order. A failure in one round lets the next start.
+Await each step. Pass the candidate from `decide` or `review` to `answer` for the same assignment.
+Use `skip` with `error` if you cannot answer or `too-large` if the work exceeds a limit.
+Only the host can report other causes, such as a timeout or an exhausted budget.
+
+### Keep shared steps stable
+
+After an interruption, the program can start again with fewer entries in `ctx.assignments`.
+Only practices that still need an answer return.
+
+A shared step must do the same work regardless of which practices remain.
+For example, do not choose the files for a shared read from the list of open assignments.
+If only one practice needs a file, read it inside `ctx.each` for that assignment.
+
+If a shared step changes the input of a review that already finished, the agent runs that review again.
+For more on retries, see [Write for replay](/contributor/write-a-workflow#write-for-replay).
+
+### Check a heading with code alone
+
+In a folder named `purpose-heading`, save the following three files.
+The team wants the first nonblank line of an issue description to be exactly `## Purpose`.
+A program that decides from the work must read every record of the sources it declares.
+Here the citation comes from the description.
+
+This check declines to answer if it has no line to cite.
+
+`practice.md`
+
+```markdown
+---
+format: hephaestus.practice/1
+name: Start with the purpose heading
+kind: scm.issue
+reviewOn:
+  events: [scm.issue.opened]
+about: AUTHOR
+reads:
+  contract: 3.0.0
+  sources:
+    - { source: scm.issue.core, need: COMPLETE }
+reviewedBy:
+  by: HEPHAESTUS
+workflow: { key: headings, practice: purpose-heading }
+---
+The first nonblank line of the description must be exactly "## Purpose".
+```
+
+`workflow/workflow.json`
+
+```json
+{
+  "format": "hephaestus.workflow/1",
+  "name": "Description headings",
+  "runsTogether": false,
+  "steps": [
+    { "name": "opening", "kind": "READ", "label": "Read the opening line" },
+    { "name": "present", "kind": "CODE", "label": "Check for a line" },
+    { "name": "stop", "kind": "CODE", "label": "Leave the question open" },
+    { "name": "heading", "kind": "CODE", "label": "Check the heading" }
+  ],
+  "practices": {
+    "purpose-heading": {
+      "itemKind": "scm.issue",
+      "modelPurposes": []
+    }
+  }
+}
+```
+
+`workflow/workflow.ts`
+
+```ts
+import { defineWorkflow } from "@hephaestus/practice-scripts";
+
+export default defineWorkflow(async (ctx) => {
+  await ctx.each(ctx.assignments, async (assignment) => {
+    const opening = await ctx.read("opening", async (from) => {
+      const metadata = await from.evidence.record("metadata.json");
+      const body = await from.evidence.record("description.md");
+      if (metadata.status === "ABSENT" || body.status === "ABSENT") return null;
+      const lines = body.text.split(/\r?\n/);
+      const index = lines.findIndex((line) => line.trim() !== "");
+      if (index < 0) return null;
+      const citation = await from.evidence.citeRecord("description.md", index + 1);
+      return { line: lines[index], citation };
+    });
+    // Without an answer, the practice ends without a result.
+    if (!opening) return;
+    const citations = [opening.citation] as const;
+    const summary = "Start with the purpose heading";
+    const explanation = "The first nonblank line differs from ## Purpose.";
+    await ctx.decide("heading", assignment,
+      opening.line === "## Purpose"
+        ? { outcome: "MET", summary: "Purpose heading found",
+            explanation: "The description opens with ## Purpose.", citations, evidence: {} }
+        : { outcome: "NOT_MET", summary, explanation, citations: [], evidence: {},
+            problems: [{ severity: "MINOR", summary, explanation, citations,
+              basis: { type: "state", explanation: "The rule applies to the current description." } }] });
+  });
+});
+```
+
+Test with `## Purpose` and then with `## Plan` on the first line.
+Expect **Met** and **Not met**, respectively. A heading alone says nothing about the explanation below it.
+
+### Ask an agent to check the explanation
+
+In a folder named `purpose-reason`, save these three files.
+This time the team cares about the reason for the change, whatever the heading says.
+
+`practice.md`
+
+```markdown
+---
+format: hephaestus.practice/1
+name: Explain why the change is needed
+kind: scm.pull_request
+reviewOn:
+  events: [scm.pull_request.opened, scm.pull_request.ready]
+about: AUTHOR
+reads:
+  contract: 3.0.0
+  sources:
+    - { source: scm.pull-request.core, need: COMPLETE }
+reviewedBy:
+  by: HEPHAESTUS
+workflow: { key: explanations, practice: purpose-reason }
+---
+The description explains what goes wrong today and who it affects.
+A list of changed files alone does not explain the problem.
+```
+
+`workflow/workflow.json`
+
+```json
+{
+  "format": "hephaestus.workflow/1",
+  "name": "Reason for the change",
+  "runsTogether": false,
+  "steps": [{ "name": "reason", "kind": "AGENT", "label": "Check the explanation" }],
+  "practices": {
+    "purpose-reason": {
+      "itemKind": "scm.pull_request",
+      "modelPurposes": ["review-agent"]
+    }
+  }
+}
+```
+
+`workflow/workflow.ts`
+
+```ts
+import { defineWorkflow } from "@hephaestus/practice-scripts";
+
+export default defineWorkflow(async (ctx) => {
+  await ctx.each(ctx.assignments, async (assignment) => {
+    await ctx.review("reason", assignment);
+  });
+});
+```
+
+Try a description such as “When the connection drops, riders lose their saved routes.”
+Check that the answer cites the description. Compare it with a description that lists only file names.

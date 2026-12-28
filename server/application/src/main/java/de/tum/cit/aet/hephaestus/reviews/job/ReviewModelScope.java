@@ -41,11 +41,6 @@ record ReviewModelScope(@Nullable Long requester, List<@Nullable Long> people) {
                 .filter(route -> servesPeople(routing, workspaceId, route.target()));
     }
 
-    boolean allows(RunModelRoutes routing, long workspaceId, ModelTarget model) {
-        return (requester == null || routing.allows(workspaceId, requester, model))
-                && servesPeople(routing, workspaceId, model);
-    }
-
     /** Whether a choice, and not an outage, leaves the review without a model. */
     boolean choiceExcludesEveryReadyModel(RunModelRoutes routing, long workspaceId) {
         if (requester == null)

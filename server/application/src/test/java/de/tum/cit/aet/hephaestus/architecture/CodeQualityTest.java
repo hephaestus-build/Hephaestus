@@ -466,7 +466,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // another role no module keeps an admin's removal
                     "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
                     // starts a capture.
-                    "PracticeService", // Only deletion needs PracticeDeletion, which exists on the server role.
+                    "PracticeService", // Only a catalog practice with a workflow needs WorkflowVersionService, which
+                    // exists on the server role.
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
