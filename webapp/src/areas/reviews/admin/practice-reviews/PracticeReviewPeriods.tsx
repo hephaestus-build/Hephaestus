@@ -40,7 +40,7 @@ export function practiceReviewPeriod(overview: ReviewOverview, practiceSlug: str
 	};
 }
 
-function countsOf(period: PracticeReviewPeriod, scope?: OutcomeScope) {
+function countsOf(period: PracticeReviewPeriod, scope: OutcomeScope) {
 	const { reviews } = period;
 	if (reviews === undefined) {
 		return { slots: [], total: { count: 0, missing: 0 } };
@@ -54,7 +54,7 @@ function countsOf(period: PracticeReviewPeriod, scope?: OutcomeScope) {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function scopeOf(period: PracticeReviewPeriod, practiceSlug: string) {
+export function scopeOf(period: PracticeReviewPeriod, practiceSlug: string) {
 	return {
 		practiceSlug,
 		from: toUtcDayParam(period.from),
@@ -63,24 +63,20 @@ function scopeOf(period: PracticeReviewPeriod, practiceSlug: string) {
 	} satisfies OutcomeScope;
 }
 
-export function PracticeOutcomeStrip({
+function PracticeOutcomeStrip({
 	workspaceSlug,
 	practiceSlug,
 	period,
-	previous,
-	showTotal = false,
 }: {
 	workspaceSlug: string;
 	practiceSlug: string;
 	period: PracticeReviewPeriod;
-	previous?: PracticeReviewPeriod;
-	showTotal?: boolean;
 }) {
 	const scope = scopeOf(period, practiceSlug);
 	const { slots, total } = countsOf(period, scope);
 	const count = exactCount(total);
-	const before = previous === undefined ? undefined : exactCount(countsOf(previous).total);
-	const delta = before === undefined || count === undefined ? undefined : count - before;
+	const results = period.reviews?.results;
+	const decided = results?.met != null && results.notMet != null ? results.met + results.notMet : 0;
 	const legend = slots.map((slot) => ({
 		...slot,
 		link: slot.target && <ReviewListLink workspaceSlug={workspaceSlug} destination={slot.target} />,
@@ -99,7 +95,7 @@ export function PracticeOutcomeStrip({
 				<p>No results in 30 days</p>
 			) : (
 				<>
-					{showTotal && total != null && total.count > 0 && (
+					{total != null && total.count > 0 && (
 						<div className="font-medium text-foreground">
 							{count === undefined ? (
 								`${sumText(total)} results`
@@ -120,11 +116,9 @@ export function PracticeOutcomeStrip({
 					)}
 				</>
 			)}
-			{delta !== undefined && (count !== 0 || delta !== 0) && (
+			{results?.met != null && decided >= 5 && (
 				<p>
-					{delta === 0
-						? "Same count as previous 30 days"
-						: `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} than previous 30 days`}
+					{Math.round((results.met * 100) / decided)}% met among {decided} decided results
 				</p>
 			)}
 		</div>
@@ -137,7 +131,7 @@ export function PracticeReviewPeriods({
 	practiceSlug,
 }: PracticeReviewPeriodsProps) {
 	return (
-		<Section title="In real reviews" description="Personal reviews are private.">
+		<Section title="In real reviews">
 			{state.status === "loading" && (
 				<div role="status" aria-busy="true" aria-label="Loading review periods">
 					<Skeleton className="h-28 w-full" />
@@ -155,7 +149,7 @@ export function PracticeReviewPeriods({
 				<div className="grid gap-4 lg:grid-cols-2">
 					<PeriodCard
 						period={state.current}
-						previous={state.previous}
+
 						label="Last 30 days"
 						practiceSlug={practiceSlug}
 						workspaceSlug={workspaceSlug}
@@ -174,13 +168,11 @@ export function PracticeReviewPeriods({
 
 function PeriodCard({
 	period,
-	previous,
 	label,
 	practiceSlug,
 	workspaceSlug,
 }: {
 	period: PracticeReviewPeriod;
-	previous?: PracticeReviewPeriod;
 	label: string;
 	practiceSlug: string;
 	workspaceSlug: string;
@@ -200,8 +192,6 @@ function PeriodCard({
 				workspaceSlug={workspaceSlug}
 				practiceSlug={practiceSlug}
 				period={period}
-				previous={previous}
-				showTotal
 			/>
 			{checked && (
 				<OutcomeLegend

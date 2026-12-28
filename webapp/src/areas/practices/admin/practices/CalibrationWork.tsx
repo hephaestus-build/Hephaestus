@@ -1,31 +1,40 @@
 import type { ReactNode } from "react";
 import type { SavedCase } from "@/api/types.gen";
-import { Section } from "@/components/patterns/page/Section";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateMinute, formatShortDay } from "@/lib/dates";
 import { caseLimitation } from "./calibration";
 
 export function SavedWork({
 	saved,
 	limitations,
-	title,
+	inline = false,
 }: {
 	saved: SavedCase;
 	limitations: string[];
-	title?: string;
+	inline?: boolean;
 }) {
 	return (
-		<Section
-			level={3}
-			size="sm"
-			title={title ?? `Work ${saved.itemId}`}
-			description={`${saved.itemVersion} · Captured ${formatDateTime(saved.capturedAt)} · Expires by ${formatDateTime(saved.expiresAt)}`}
-		>
-			{saved.note !== undefined && <p className="whitespace-pre-wrap">Your note: {saved.note}</p>}
-			{saved.noteEditedAt && <p>Note last edited {formatDateTime(saved.noteEditedAt)}</p>}
+		<div className="space-y-2">
+			{!inline && <h3 className="font-medium">Work {saved.itemId}</h3>}
+			<p className="text-xs text-muted-foreground">
+				{saved.itemVersion} · Captured {formatDateMinute(saved.capturedAt)} · kept until{" "}
+				{formatShortDay(saved.expiresAt)}
+			</p>
+			{saved.note !== undefined && (
+				<p className="whitespace-pre-wrap">
+					<span className="block text-xs text-muted-foreground">Your note</span>
+					{saved.note}{" "}
+					{saved.noteEditedAt && (
+						<span className="block text-xs text-muted-foreground">
+							Edited {formatDateMinute(saved.noteEditedAt)}
+						</span>
+					)}
+				</p>
+			)}
+
 			{limitations.map((code) => (
 				<p key={code}>{caseLimitation(code)}</p>
 			))}
-		</Section>
+		</div>
 	);
 }
 

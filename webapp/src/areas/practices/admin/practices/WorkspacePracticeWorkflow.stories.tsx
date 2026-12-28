@@ -405,7 +405,7 @@ export const ReturnCancelled = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const reason = canvas.getByRole("textbox", { name: /Reason for/u });
 		await expect(reason).toHaveAccessibleDescription(
-			"Do not name people, because the workspace keeps this reason even after your account is deleted.",
+			"Don’t name people, because the workspace keeps this reason even after your account is deleted.",
 		);
 		await userEvent.type(reason, "The same rule applies.");
 		await userEvent.click(canvas.getByRole("radio", { name: "Yes" }));
@@ -429,7 +429,7 @@ export const MissingTarget = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /Go back/u })).toBeNull();
-		await expect(canvas.getByText("This preview does not include the open practice")).toBeVisible();
+		await expect(canvas.getByText("This preview doesn’t include the open practice")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Publish/u })).toBeNull();
 	},
 });

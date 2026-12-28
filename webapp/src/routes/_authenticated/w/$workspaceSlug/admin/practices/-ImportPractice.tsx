@@ -39,7 +39,7 @@ export function ImportPractice({
 			const { data } = await savePracticeDraft({ path, body: folder, throwOnError: true });
 			const draft = data.find((row) => row.slug === practiceSlug);
 			if (!draft) {
-				throw new Error("We could not confirm the save. Check Review drafts.");
+				throw new Error("Couldn’t confirm the save. Check Review drafts.");
 			}
 			if (draft.state !== "DRAFT") {
 				return { exists: true } as const;

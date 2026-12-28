@@ -19,18 +19,18 @@ export function useWorkflowTest(
 	const start = useMutation({
 		gcTime: 0,
 		mutationFn: async ({
-			itemUrl,
+			item,
 			key,
 			versionId,
 		}: {
-			itemUrl: string;
+			item: { itemUrl: string } | { itemId: string };
 			key: string;
 			versionId: string;
 		}) => {
 			const { data } = await startPracticeTrial({
 				path: { workspaceSlug },
 				headers: { "Idempotency-Key": key },
-				body: { practiceSlug, practiceVersionId: versionId, itemUrl },
+				body: { practiceSlug, practiceVersionId: versionId, ...item },
 				throwOnError: true,
 			});
 			return data;
@@ -70,7 +70,8 @@ export function useWorkflowTest(
 		pending: start.isPending,
 		refusal: sameVersion && start.isError ? problemDetailOf(start.error) : undefined,
 		result: result && panelState(result, (data) => ({ status: "ready" as const, trial: data })),
-		onStart: (itemUrl) => {
+		onStart: (source) => {
+			const item = typeof source === "string" ? { itemUrl: source } : source;
 			if (practiceVersionId === undefined) {
 				return;
 			}
@@ -78,9 +79,11 @@ export function useWorkflowTest(
 				sameVersion &&
 				start.isError &&
 				problemIsRetryable(start.error) &&
-				start.variables.itemUrl === itemUrl;
+				("itemUrl" in item
+					? "itemUrl" in start.variables.item && start.variables.item.itemUrl === item.itemUrl
+					: "itemId" in start.variables.item && start.variables.item.itemId === item.itemId);
 			start.mutate({
-				itemUrl,
+				item,
 				versionId: practiceVersionId,
 				key: retry ? start.variables.key : crypto.randomUUID(),
 			});

@@ -45,6 +45,7 @@ export const practicesSearchSchema = filterSchema.extend({
 		.regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/u)
 		.optional()
 		.catch(undefined),
+	practiceGroup: z.string().min(1).max(200).optional().catch(undefined),
 	practiceDecision: z.boolean().optional().catch(undefined),
 	// The practice row the workspace's group level marks, written by a switch from the reader's own.
 	practice: z.string().min(1).max(200).optional().catch(undefined),

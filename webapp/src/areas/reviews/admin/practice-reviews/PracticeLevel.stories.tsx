@@ -70,7 +70,7 @@ export const Default = meta.story({
 		await expectSectionHeadings(panelElement);
 		await expect(panel.getAllByRole("heading", { level: 2 })).toHaveLength(1);
 		panel.getByRole("heading", { level: 4, name: "What good looks like" });
-		panel.getByRole("heading", { level: 4, name: "How it decides" });
+		panel.getByRole("heading", { level: 4, name: "Review criteria" });
 		await expectSectionsFold(panelElement, userEvent);
 		// No counts: the Practices table's row has them.
 		await expect(panel.queryByText(/^Counts/u)).toBeNull();

@@ -8,6 +8,7 @@ import {
 	formatDayRange,
 	formatDayTime,
 	formatDateTime,
+	formatDateMinute,
 	formatShortDay,
 	formatWeekdayDay,
 	formatZonedDayTime,
@@ -196,6 +197,7 @@ describe("compact English labels", () => {
 	it("keeps September labels and the 12-hour clock consistent", () => {
 		const date = new Date(2026, 8, 5, 14, 3, 22);
 		expect(formatShortDay(date)).toBe("5 Sept");
+		expect(formatDateMinute(date)).toBe("5 Sept 2026, 14:03");
 		expect(formatDateTime(date)).toBe("5 Sept 2026, 2:03:22 pm");
 	});
 });

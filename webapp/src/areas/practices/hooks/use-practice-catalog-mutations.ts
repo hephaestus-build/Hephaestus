@@ -58,7 +58,7 @@ export function practiceGroupResponseOptions(path: { workspaceSlug: string; grou
 			});
 			const etag = response.headers.get("ETag");
 			if (etag === null) {
-				throw new Error("The group did not include its current version.");
+				throw new Error("The group didn’t include its current version.");
 			}
 			return { group, etag };
 		},
@@ -115,7 +115,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			toast.error(
 				problemStatusOf(error) === 409
 					? "A group with that name already exists"
-					: "We could not create the group. Try again.",
+					: "Couldn’t create the group. Try again.",
 			);
 		},
 		onSettled: refreshAfterLastWrite,
@@ -128,7 +128,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			await queryClient.cancelQueries({ queryKey: groupsQueryKey });
 		},
 		onError: () => {
-			toast.error("We could not update the group. Try again.");
+			toast.error("Couldn’t update the group. Try again.");
 		},
 		onSuccess: (updated) => {
 			queryClient.setQueryData<PracticeGroup[]>(groupsQueryKey, (groups = []) =>
@@ -176,7 +176,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		},
 		onError: (error) => {
 			if (problemStatusOf(error) !== 412) {
-				toast.error("We could not delete the group. Try again.");
+				toast.error("Couldn’t delete the group. Try again.");
 			}
 		},
 		onSettled: refreshAfterLastWrite,
@@ -202,7 +202,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 					applyPositions(groups, previousOrder),
 				);
 			}
-			toast.error("We could not reorder the groups. Try again.");
+			toast.error("Couldn’t reorder the groups. Try again.");
 		},
 		onSuccess: (updated) => {
 			const order = [...updated].sort(byPosition).map((group) => group.slug);
@@ -288,7 +288,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			if (previous) {
 				applyPositionCaches(previous);
 			}
-			toast.error("We could not move the practice. Try again.");
+			toast.error("Couldn’t move the practice. Try again.");
 		},
 		onSuccess: (updated) => {
 			applyPositionCaches(
@@ -328,12 +328,12 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				return;
 			}
 			if (problemStatusOf(error) === 409) {
-				toast.error("We could not delete the practice", {
+				toast.error("Couldn’t delete the practice", {
 					description: problemDetailOf(error),
 				});
 				return;
 			}
-			toast.error("We could not delete the practice. Try again.");
+			toast.error("Couldn’t delete the practice. Try again.");
 		},
 		onSettled: refreshAfterLastWrite,
 	});
@@ -357,7 +357,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		},
 		onError: (error, variables) => {
 			if (variables.body.state === "ACTIVE") {
-				toast.error("We could not resume the practice", { description: problemDetailOf(error) });
+				toast.error("Couldn’t resume the practice", { description: problemDetailOf(error) });
 			}
 		},
 		onSettled: refreshAfterLastWrite,

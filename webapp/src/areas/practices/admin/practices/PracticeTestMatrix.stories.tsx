@@ -8,7 +8,7 @@ import type { Comparison, VersionTest } from "./calibration";
 import { finished, report, savedCase } from "./calibration-fixtures";
 import { PracticeTestMatrix } from "./PracticeTestMatrix";
 
-const examples = [
+const examples: [string, string, string?, string?][] = [
 	[
 		"Restore keyboard focus",
 		"Open the dialog in Safari. Press Escape and check focus.",
@@ -66,7 +66,11 @@ const examples = [
 	["Leave a course", "Leave the course and open Courses."],
 ];
 function test(index: number, draft: boolean): VersionTest {
-	const [, quote, prior, next] = examples[index];
+	const example = examples[index];
+	if (!example) {
+		throw new Error("Missing practice example");
+	}
+	const [, quote, prior, next] = example;
 	const changed = index < 7;
 	const metBefore = index < 2 || index === 6 || (index >= 8 && index < 13);
 	const met = changed && draft ? !metBefore : metBefore;
@@ -78,7 +82,7 @@ function test(index: number, draft: boolean): VersionTest {
 			: "The instructions stop before saying what the reader should see.");
 	return {
 		...base,
-		title: draft ? "Draft · Version 8" : "In use · Version 7",
+		title: draft ? "Version 8 · Draft" : "Version 7 · In use",
 		reviewId: `test-${index}-${draft}`,
 		cost: draft ? 0.09 : 0.11,
 		elapsedSeconds: draft ? 10 : 14,
@@ -106,37 +110,43 @@ const reports: Comparison[] = examples.map(([workTitle], index) => ({
 		...savedCase,
 		caseRef: `case-${index}`,
 		itemId: String(51 + index),
-		note: undefined,
+		note: index === 2 ? "Check the date range across a year boundary." : undefined,
 		noteEditedAt: undefined,
 		limitations: [],
 	},
 	tests: [test(index, false), test(index, true)],
 }));
 
-function WithExpectations() {
+const totals = [
+	{ cost: 2.2, seconds: 280 },
+	{ cost: 1.8, seconds: 200, costDifferencePerReview: -0.02 },
+];
+function WithExpectations({ decision = false }: { decision?: boolean }) {
 	const [answers, setAnswers] = useState<(ResultOutcome | undefined)[]>(
-		reports.map(({ tests }, index) => {
-			if (index >= 5 && index < 10) return undefined;
-			return tests[index < 2 ? 1 : 0].outcome?.outcome;
-		}),
+		reports.map(({ tests }, index) =>
+			index >= 5 && index < 10 ? undefined : tests[index < 2 ? 1 : 0]?.outcome?.outcome,
+		),
 	);
 	return (
 		<PracticeTestMatrix
+			totals={totals}
+			actions={
+				decision ? (
+					<>
+						<Button onClick={fn()}>Use this version</Button>
+						<Button variant="outline" onClick={fn()}>
+							Edit workflow
+						</Button>
+					</>
+				) : undefined
+			}
 			reports={reports.map((row, index) => {
 				const expected = answers[index];
-				const oldMatch = expected === row.tests[0].outcome?.outcome;
-				const newMatch = expected === row.tests[1].outcome?.outcome;
 				return {
 					...row,
 					expected,
-					verdict: !expected
-						? undefined
-						: oldMatch === newMatch
-							? "same"
-							: newMatch
-								? "better"
-								: "worse",
-					onExpect: (choice) => setAnswers((current) => current.with(index, choice)),
+					onExpect: (choice) =>
+						setAnswers((current) => current.map((value, i) => (i === index ? choice : value))),
 				};
 			})}
 		/>
@@ -145,46 +155,80 @@ function WithExpectations() {
 const meta = preview.meta({
 	component: PracticeTestMatrix,
 	parameters: { layout: "padded" },
-	args: { reports },
+	args: { reports, totals },
 });
-export const OneCase = meta.story({ args: { reports: [report] } });
+export const OneCase = meta.story({
+	args: { reports: [report], totals: undefined },
+	play: async ({ canvas, userEvent }) => {
+		const row = canvas.getByRole("button", { name: /Work 52/u });
+		await expect(row).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.getByText("Open the settings and press Tab.")).toBeVisible();
+		await userEvent.click(row);
+		await expect(row).toHaveAttribute("aria-expanded", "false");
+	},
+});
+export const LatestTests = meta.story({
+	args: {
+		totals: undefined,
+		reports: reports.slice(0, 7).map((entry, index) => ({
+			...entry,
+			tests: entry.tests.map((result, i) =>
+				index === 1 && i === 1
+					? { title: result.title, name: result.name, state: "untested" }
+					: result,
+			),
+		})),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not tested")).toBeVisible();
+		await expect(canvas.getByText("1 not tested yet")).toBeVisible();
+		await expect(canvas.getAllByText("No expected answer")).toHaveLength(7);
+		await expect(canvas.getByRole("heading", { name: "6 of 7 cases change" })).toBeVisible();
+	},
+});
 export const Empty = meta.story({ args: { reports: [] } });
 export const ChangedAnswers = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("button", { name: "7 Changed" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "7 of 20 cases change" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Only changes" }));
+		await expect(canvas.queryByText("Open a transcript")).toBeNull();
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Counts by original and new outcome" }),
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "3 from Met to Not met" }));
 		await expect(canvas.queryByText("Show the previous month")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: /Restore keyboard focus/u }));
 		await expect(canvas.getByText(/key and browser are named/u)).toBeVisible();
 		await expect(canvas.getByText(/which control should get focus/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Clear filter" }));
-		await userEvent.click(canvas.getByRole("button", { name: "13 Same" }));
+
 		await expect(canvas.getByText("Open a transcript")).toBeVisible();
 	},
 });
 export const ExpectedAnswers = meta.story({
 	render: () => <WithExpectations />,
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("button", { name: "3 Worse" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "10 Same" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "3 Now wrong" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "10 Still right" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Next change" }));
+		await expect(canvas.getByRole("button", { name: "Show the previous month" })).toHaveFocus();
+		await expect(canvas.getByText(/Check the date range/u)).toBeVisible();
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(canvas.getByRole("button", { name: "Preserve a search" })).toHaveFocus();
+		await userEvent.keyboard("{ArrowUp}");
+		await expect(canvas.getByRole("button", { name: "Show the previous month" })).toHaveFocus();
 		await userEvent.click(canvas.getByRole("button", { name: /Reopen a pinned tab/u }));
 		const met = canvas.getByRole("button", { name: "Met" });
 		await userEvent.click(met);
-		await expect(canvas.getByRole("button", { name: "3 Better" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "3 Now right" })).toBeVisible();
 		await userEvent.click(met);
-		await expect(canvas.getByRole("button", { name: "2 Better" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "2 Now right" })).toBeVisible();
 	},
 });
 export const Decision = meta.story({
 	render: () => (
 		<div className="mx-auto max-w-5xl space-y-6">
-			<WithExpectations />
-			<div className="flex flex-wrap gap-2">
-				<Button onClick={fn()}>Use this version</Button>
-				<Button variant="outline" onClick={fn()}>
-					Edit workflow
-				</Button>
-			</div>
+			<WithExpectations decision />
 		</div>
 	),
 });
@@ -193,3 +237,35 @@ export const Phone = meta.story({
 	render: () => <WithExpectations />,
 });
 export const Dark = meta.story({ globals: { theme: "dark" }, render: () => <WithExpectations /> });
+
+export const SeveralVersions = meta.story({
+	args: {
+		totals: undefined,
+		reports: reports.slice(0, 5).map((row, i) => ({
+			...row,
+			expected: "MET",
+			tests: [
+				...row.tests,
+				{ ...test(i, false), title: "Version 9", reviewId: `v9-${i}`, ...unfinished(i) },
+			],
+		})),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Running")).toBeVisible();
+		await expect(canvas.getByText("Failed")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "0 of 5 cases change" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Version 8 · Draft" }));
+		await expect(canvas.getByRole("heading", { name: "5 of 5 cases change" })).toBeVisible();
+	},
+});
+function unfinished(i: number) {
+	if (i > 1) {
+		return {};
+	}
+	return {
+		state: i === 0 ? "running" : "failed",
+		outcome: undefined,
+		cost: undefined,
+		elapsedSeconds: undefined,
+	};
+}

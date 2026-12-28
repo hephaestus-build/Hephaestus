@@ -38,7 +38,7 @@ export const Confirm = meta.story({
 		const dialog = await openDialog();
 		// The one thing that a resume does not bring back.
 		await expect(dialog).toHaveAccessibleDescription(
-			/Feedback that still waits is not sent, even after you resume the practice\./u,
+			/Pending feedback won’t be sent, even after you resume\./u,
 		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Stop practice" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(mockPractice);
@@ -77,7 +77,7 @@ export const Refused = meta.story({
 	play: async ({ args }) => {
 		const dialog = await openDialog();
 		const alert = within(dialog).getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not stop the practice");
+		await expect(alert).toHaveTextContent("Couldn’t stop the practice");
 		await expect(alert).toHaveTextContent("Another request is changing this data.");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Stop practice" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();

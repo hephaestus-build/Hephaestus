@@ -38,3 +38,12 @@ export const DifferentCriteria = meta.story({
 		await expect(canvas.queryByText(first.summary ?? "Observation")).not.toBeInTheDocument();
 	},
 });
+
+export const ChosenNewestFirst = meta.story({
+	args: { first: second, second: { ...first, recordedAt: new Date("2026-10-07T12:00:00Z") } },
+	play: async ({ canvas }) => {
+		const [earlier, later] = canvas.getAllByRole("link", { name: "Open review" });
+		await expect(earlier).toHaveAttribute("href", `#${first.id}`);
+		await expect(later).toHaveAttribute("href", "#second");
+	},
+});

@@ -150,7 +150,7 @@ export function usePracticeCatalogReset({
 	};
 	const resetRefused = (error: unknown) => {
 		if (problemStatusOf(error) !== 412 && problemStatusOf(error) !== 409) {
-			toast.error("We could not reset to the catalog. Nothing was changed.", {
+			toast.error("Couldn’t reset to the catalog. Nothing was changed.", {
 				description: problemDetailOf(error),
 			});
 			return;

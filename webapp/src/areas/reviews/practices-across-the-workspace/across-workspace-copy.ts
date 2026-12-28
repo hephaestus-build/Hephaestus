@@ -60,10 +60,10 @@ export const windowHeading = (window: AcrossWorkspaceWindow): string => WINDOW_D
 export const OPEN_IN_YOUR_PROFILE = "Open on your Practices page";
 
 /** The page's one visible line under its title; {@link PAGE_INTRO} says the rest behind an (i). */
-export const PAGE_INTRO_SHORT = "Where the people in this workspace stand. Not a grade.";
+export const PAGE_INTRO_SHORT = "Practice standing across the workspace. These aren’t grades.";
 
 /** The answer the page's (i) leads with; {@link PAGE_INTRO} adds the rest. */
-export const PAGE_INTRO_LEAD = "Where the people in this workspace stand in each practice group.";
+export const PAGE_INTRO_LEAD = "Practice standing by group across the workspace";
 
 /** Behind the (i) beside {@link PAGE_INTRO_SHORT}, after {@link PAGE_INTRO_LEAD}. */
 export const PAGE_INTRO: readonly InfoLine[] = [
@@ -75,10 +75,10 @@ export const PAGE_INTRO: readonly InfoLine[] = [
 ];
 
 /** The overview failed: the bars and the practice groups' levels have nothing to show. */
-export const GROUPS_LOAD_ERROR = "We could not load the practice groups";
+export const GROUPS_LOAD_ERROR = "Couldn’t load the practice groups";
 
 /** The window's figures failed; the bars, which read no window, stay. */
-export const FIGURES_LOAD_ERROR = "We could not load your figures";
+export const FIGURES_LOAD_ERROR = "Couldn’t load your figures";
 
 /** What a count of one to four people reads as: the server sends none, so a small team stays unnamed. */
 const FEWER_THAN_SMALLEST_PEOPLE = `${FEWER_THAN_SMALLEST} people`;
@@ -121,13 +121,13 @@ export const NONE_YET_SEGMENT = {
 } as const;
 
 /** Under the empty track of a split that counts fewer than 5: the server sends no count of them. */
-export const TOO_FEW_TO_SPLIT = `${FEWER_THAN_SMALLEST_PEOPLE} have a standing here, so the split stays hidden`;
+export const TOO_FEW_TO_SPLIT = `${FEWER_THAN_SMALLEST_PEOPLE} have a standing here. The breakdown is hidden for privacy.`;
 
 /**
  * Under a split the server sends as a total only: a part of 1 to 4, or everyone in one part, would
  * tell members where someone stands. Which of the two it is stays unsaid, since saying it would tell.
  */
-export const SPREAD_HIDDEN = "Their split stays hidden to protect small counts";
+export const SPREAD_HIDDEN = "Breakdown hidden to protect privacy";
 
 /** Whether the server sent this split as its total only. */
 export const spreadHidden = (split: WorkspaceSplit): boolean =>
@@ -144,14 +144,14 @@ export const BARS_LINES: readonly InfoLine[] = [
 	{
 		term: "Green:",
 		text: "going well.",
-		second: { term: "Gray:", text: "no standing, not okay." },
+		second: { term: "Gray:", text: "no standing yet." },
 	},
-	{ term: "You:", text: "somewhere in your part." },
+	{ term: "You:", text: "your segment." },
 	{ term: "Dotted:", text: `split hidden. ${SHOWN_FROM_SMALLEST}.` },
 ];
 
 /** Under the empty track of a split that counts nobody: no person has a standing yet. */
-export const NOBODY_YET = "No person has a standing yet";
+export const NOBODY_YET = "Nobody has a standing yet";
 
 /** "24 people", as the bar prints a split's total. */
 export const splitTotalText = (split: WorkspaceSplit): string => people(split.people);

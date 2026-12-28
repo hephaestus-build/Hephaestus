@@ -56,19 +56,19 @@ describe("parseAppliesWhen", () => {
 
 	it("refuses a changed path that leaves the repository", () => {
 		expect(parseAppliesWhen(draft([{ changedPath: ["../secrets"] }]), undefined).clausesError).toBe(
-			"A pattern cannot leave the repository: remove “..” from “../secrets”.",
+			"A pattern can’t leave the repository: remove “..” from “../secrets”.",
 		);
 	});
 
 	it("requires the Otherwise sentence once there are conditions", () => {
 		expect(parseAppliesWhen(draft(swift.anyOf, " "), mockPullRequestItemType).otherwiseError).toBe(
-			"Say why the practice does not apply when no condition holds.",
+			"Explain why the practice doesn’t apply when no conditions match.",
 		);
 	});
 
 	it("permits a condition only when the item type can check it", () => {
 		expect(parseAppliesWhen(draft(swift.anyOf), mockIssueItemType).clausesError).toBe(
-			"This kind of work cannot check one of these conditions.",
+			"This kind of work can’t check one of these conditions.",
 		);
 	});
 

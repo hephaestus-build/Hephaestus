@@ -126,8 +126,8 @@ export function PracticeVisualEditor({
 							maxLength={MAX_VISUAL_ALT_LENGTH}
 						/>
 						<FieldDescription>
-							Say what the picture shows, for people who cannot see it. Up to{" "}
-							{MAX_VISUAL_ALT_LENGTH} characters.
+							Describe the image for people who can’t see it. Up to {MAX_VISUAL_ALT_LENGTH}{" "}
+							characters.
 						</FieldDescription>
 						{hasText(altError) && <FieldError match>{altError}</FieldError>}
 					</Field>

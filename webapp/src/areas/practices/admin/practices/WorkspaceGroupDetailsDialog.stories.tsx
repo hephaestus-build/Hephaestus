@@ -64,7 +64,9 @@ export const FromTheCatalog = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("Catalog update waiting"));
-		await expect(screen.getByText(/Reset to catalog brings them across/u)).toBeVisible();
+		await expect(
+			screen.getByText(/Select Reset to catalog to replace your local details/u),
+		).toBeVisible();
 	},
 });
 

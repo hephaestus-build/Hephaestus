@@ -386,7 +386,7 @@ it("sends a folder to the open practice with the version in use and retains it o
 	fireEvent.change(input, { target: { files: [folderFile("practice.md", text)] } });
 	fireEvent.click(await screen.findByRole("button", { name: "Save draft from files" }));
 	await waitFor(() => expect(writes).toHaveLength(1));
-	const refused = await screen.findByText("We could not apply this change");
+	const refused = await screen.findByText("Couldn’t apply this change");
 	expect(refused.parentElement?.textContent).toContain("practice.md:2: The name is missing.");
 	expect(writes).toStrictEqual([
 		{ expectedVersionId: "501", shared: [], files: { "practice.md": text } },

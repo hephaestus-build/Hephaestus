@@ -114,7 +114,7 @@ export const SaveFailed = meta.story({
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Save generated paths for owner/repo" }),
 		);
-		await expect(canvas.getByText(/We could not save generated paths/u)).toBeVisible();
+		await expect(canvas.getByText(/Couldn’t save generated paths/u)).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "owner/repo" })).toHaveValue("generated/**");
 	},
 });
@@ -162,7 +162,7 @@ export const SavedPatternsChanged = meta.story({
 		await expect(canvas.getByRole("textbox", { name: "owner/repo" })).toHaveValue("draft/**");
 		await expect(
 			canvas.getByText(
-				"Saved patterns changed while you were editing. Your draft is not saved. Use the saved patterns, then make your changes again.",
+				"The saved patterns changed while you were editing. Your draft wasn’t saved. Load the saved patterns and reapply your changes.",
 			),
 		).toBeVisible();
 		await expect(

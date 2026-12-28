@@ -167,7 +167,7 @@ describe("useBulkReviewerChange", () => {
 		});
 
 		expect(saved.size).toBe(0);
-		await screen.findByText("We could not change 1 practice.");
+		await screen.findByText("Couldn’t change 1 practice.");
 	});
 
 	it("clears the progress and offers Retry when the source contract cannot be read", async () => {
@@ -187,7 +187,7 @@ describe("useBulkReviewerChange", () => {
 
 		expect(saved.size).toBe(0);
 		expect(result.current.bulk).toBeNull();
-		await screen.findByText("We could not change 2 practices. Nothing was saved.");
+		await screen.findByText("Couldn’t change 2 practices. Nothing was saved.");
 		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
 		await screen.findByText("Changed 2 practices.");

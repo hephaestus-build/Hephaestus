@@ -20,6 +20,8 @@ export interface WorkspaceWorkflowTestProps {
 	result?: PanelState<{
 		trial: Pick<
 			Trial,
+			| "itemId"
+			| "itemVersion"
 			| "status"
 			| "outcome"
 			| "outcomeRemoved"
@@ -31,7 +33,8 @@ export interface WorkspaceWorkflowTestProps {
 	refusal?: string;
 	pending: boolean;
 	disabled?: boolean;
-	onStart: (itemUrl: string) => void;
+	work?: { itemId: string; label: string };
+	onStart: (item: string | { itemId: string }) => void;
 }
 
 export function WorkspaceWorkflowTest({
@@ -39,6 +42,7 @@ export function WorkspaceWorkflowTest({
 	refusal,
 	pending,
 	disabled,
+	work,
 	onStart,
 }: WorkspaceWorkflowTestProps) {
 	const [url, setUrl] = useState("");
@@ -47,28 +51,41 @@ export function WorkspaceWorkflowTest({
 	const busy = disabled === true || pending || active || result?.status === "loading";
 	return (
 		<section className="space-y-3" data-agent-hidden="">
-			<Field>
-				<FieldLabel>Work URL</FieldLabel>
-				<FieldDescription>
-					Use a pull request, merge request or issue. A test uses the workspace’s AI budget and
-					sends no feedback.
-				</FieldDescription>
-				<Input
-					type="url"
-					maxLength={2048}
-					value={url}
-					disabled={busy}
-					onChange={(event) => setUrl(event.target.value)}
-				/>
-			</Field>
-			<Button
-				size="sm"
-				pending={pending}
-				disabled={disabled === true || !url.trim() || active || result?.status === "loading"}
-				onClick={() => onStart(url.trim())}
-			>
-				{pending ? "Starting…" : "Start test"}
-			</Button>
+			{!result && (
+				<>
+					{work ? (
+						<div>
+							<p className="text-sm">{work.label}</p>
+							<p className="text-sm text-muted-foreground">
+								A test uses the workspace’s AI budget and sends no feedback.
+							</p>
+						</div>
+					) : (
+						<Field>
+							<FieldLabel>Work URL</FieldLabel>
+							<FieldDescription>
+								Use a pull request, merge request or issue. A test uses the workspace’s AI budget
+								and sends no feedback.
+							</FieldDescription>
+							<Input
+								type="url"
+								maxLength={2048}
+								value={url}
+								disabled={busy}
+								onChange={(event) => setUrl(event.target.value)}
+							/>
+						</Field>
+					)}
+					<Button
+						size="sm"
+						pending={pending}
+						disabled={disabled === true || (!work && !url.trim())}
+						onClick={() => onStart(work ? { itemId: work.itemId } : url.trim())}
+					>
+						{pending ? "Starting…" : "Start test"}
+					</Button>
+				</>
+			)}
 			<AlertRegion>
 				{refusal !== undefined && (
 					<Alert variant="destructive">
@@ -79,7 +96,11 @@ export function WorkspaceWorkflowTest({
 				{trial && (
 					<div className="space-y-2">
 						<p>
-							Your test · Version {trial.practiceVersionNumber}{" "}
+							{work?.itemId === trial.itemId ? work.label : `Work ${trial.itemId}`}{" "}
+							{trial.itemVersion}
+						</p>
+						<p>
+							Version {trial.practiceVersionNumber} · Your test{" "}
 							<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, trial.status)} />
 						</p>
 						{trial.stopReason !== undefined && <p>{reviewStopReasonSentence(trial.stopReason)}</p>}
@@ -87,9 +108,7 @@ export function WorkspaceWorkflowTest({
 					</div>
 				)}
 			</AlertRegion>
-			{result?.status === "error" && (
-				<QueryErrorAlert title="We could not load the test" {...result} />
-			)}
+			{result?.status === "error" && <QueryErrorAlert title="Couldn’t load the test" {...result} />}
 		</section>
 	);
 }
@@ -108,7 +127,7 @@ function TestOutcome({
 			trial.withheldReason === "RESULT_WITHHELD"
 				? undefined
 				: reviewReasonSentence(trial.withheldReason);
-		return <p>{reason ?? "You cannot see the result for this work."}</p>;
+		return <p>{reason ?? "You can’t see the result for this work."}</p>;
 	}
 	const { outcome } = trial;
 	if (!outcome) {

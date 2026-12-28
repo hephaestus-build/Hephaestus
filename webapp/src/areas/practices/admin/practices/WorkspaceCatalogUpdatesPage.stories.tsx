@@ -76,7 +76,7 @@ export const Waiting = meta.story({
 });
 
 async function expectLockedUpdate(canvas: StoryContext["canvas"]) {
-	for (const name of ["Save selected changes", "Decline this update"]) {
+	for (const name of ["Use selected changes", "Decline this update"]) {
 		const button = canvas.getByRole("button", { name });
 		await expect(button).toBeDisabled();
 		await expect(button).not.toHaveAttribute("aria-busy", "true");
@@ -141,7 +141,7 @@ export const LoadFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expectHeaderAndWayBack(canvas);
 		const alert = within(canvas.getByRole("alert"));
-		await expect(alert.getByText("We could not load catalog updates")).toBeVisible();
+		await expect(alert.getByText("Couldn’t load catalog updates")).toBeVisible();
 		await userEvent.click(alert.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 	},

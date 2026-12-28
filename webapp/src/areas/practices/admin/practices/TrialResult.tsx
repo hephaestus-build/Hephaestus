@@ -1,12 +1,18 @@
 import type { Trial } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
+import {
+	REVIEW_STATUS_DEFS,
+	reviewStopReasonSentence,
+} from "@/components/practice-vocabulary/review-status-defs";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
 
 type TrialState = PanelState<{
-	trial: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
+	trial: Pick<Trial, "status" | "stopReason" | "outcome" | "outcomeRemoved" | "withheldReason">;
 }>;
 
 export function TrialResult({
@@ -17,15 +23,23 @@ export function TrialResult({
 	title?: string;
 }) {
 	if (!result) {
-		return <p>Trial complete. Another admin ran it, so you cannot see the outcome.</p>;
+		return <p>No test selected.</p>;
 	}
 	if (result.status === "loading") {
 		return <Skeleton className="h-5 w-48" />;
 	}
 	if (result.status === "error") {
-		return <QueryErrorAlert title="We could not load the trial outcome" {...result} />;
+		return <QueryErrorAlert title="Couldn’t load the trial outcome" {...result} />;
 	}
-	const { outcome, outcomeRemoved, withheldReason } = result.trial;
+	const { outcome, outcomeRemoved, withheldReason, status, stopReason } = result.trial;
+	if (status !== "COMPLETE" && !outcome) {
+		return (
+			<div className="space-y-2">
+				<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, status)} />
+				{stopReason !== undefined && <p>{reviewStopReasonSentence(stopReason)}</p>}
+			</div>
+		);
+	}
 	if (outcomeRemoved) {
 		return <p>Trial complete. The outcome is no longer available.</p>;
 	}
@@ -39,7 +53,7 @@ export function TrialResult({
 		);
 	}
 	if (!outcome) {
-		return <p>Trial complete. It has no outcome to show.</p>;
+		return <p>Trial complete. No outcome is available.</p>;
 	}
 	return (
 		<div data-agent-hidden="">

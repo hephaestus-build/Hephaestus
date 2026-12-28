@@ -12,8 +12,9 @@ export interface TestPlan {
 
 export interface VersionTest extends Pick<
 	ComparisonTest,
-	"reviewId" | "state" | "reason" | "model" | "elapsedSeconds" | "cost" | "outcome"
+	"state" | "reason" | "model" | "elapsedSeconds" | "cost" | "outcome"
 > {
+	reviewId?: string;
 	title: string;
 	name: string;
 	steps?: ReactNode;
@@ -27,7 +28,6 @@ export interface Comparison {
 	tests: VersionTest[];
 	workTitle?: string;
 	expected?: ResultOutcome;
-	verdict?: "better" | "worse" | "same";
 	onExpect?: (outcome: ResultOutcome | undefined) => void;
 }
 
@@ -40,7 +40,7 @@ export function caseLimitation(code: string) {
 			return "The saved work leaves out some text.";
 		}
 		default: {
-			return "The saved work has a limitation this version cannot describe.";
+			return "The saved work has a limitation this version can’t describe.";
 		}
 	}
 }

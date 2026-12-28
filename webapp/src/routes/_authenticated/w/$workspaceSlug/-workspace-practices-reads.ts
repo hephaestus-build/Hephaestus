@@ -14,6 +14,7 @@ import {
 	getPracticeWorkspaceOverviewOptions,
 	getPracticeWorkspaceTilesOptions,
 	getReviewOverviewOptions,
+	getPracticeActivityOptions,
 	listMemberPracticesOptions,
 	listPracticeTestsOptions,
 	listOwnResultsInfiniteOptions,
@@ -23,6 +24,12 @@ import {
 	listPracticeReleasesOptions,
 	listPracticeVersionsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import {
+	ALL_TIME,
+	reviewRangeStart,
+	UTC_DAY_MS,
+	type ReviewRange,
+} from "@/areas/reviews/admin/practice-reviews/review-range";
 import type { AcrossWorkspaceWindow } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { useNow } from "@/hooks/use-now";
 import { isProblemType } from "@/lib/problem-detail";
@@ -77,6 +84,7 @@ export function usePracticePageReads(
 	tab: string,
 	testPage: number,
 	trialId: string | undefined,
+	selectedVersion?: string,
 ) {
 	const path = { workspaceSlug, practiceId };
 	const member = useQuery({ ...getMemberPracticePageOptions({ path }), enabled: canReadOwn });
@@ -86,12 +94,22 @@ export function usePracticePageReads(
 	const practiceSlug = isAdmin && !admin.isError ? admin.data?.slug : undefined;
 	const practicePath = { workspaceSlug, practiceSlug: practiceSlug ?? "" };
 	const workflow = useQuery({
-		...getPracticeWorkflowOptions({ path: practicePath, ...inlinePasskey }),
+		...getPracticeWorkflowOptions({
+			path: practicePath,
+			query:
+				tab === "versions" && selectedVersion !== undefined
+					? { versionId: selectedVersion }
+					: undefined,
+			...inlinePasskey,
+		}),
 		enabled: practiceSlug !== undefined,
 	});
 	const versions = useQuery({
 		...listPracticeVersionsOptions({ path: practicePath, ...inlinePasskey }),
-		enabled: practiceSlug !== undefined && (tab === "versions" || tab === "tests"),
+		enabled:
+			practiceSlug !== undefined &&
+			admin.data?.state !== "DRAFT" &&
+			(tab === "versions" || tab === "tests"),
 	});
 	const standings = useQuery({
 		...overviewRead(workspaceSlug),
@@ -163,6 +181,8 @@ export function useOwnPracticeTest(workspaceSlug: string, trialId: string | unde
 			...inlinePasskey,
 		}),
 		enabled: trialId !== undefined,
+		refetchInterval: ({ state }) =>
+			state.data?.status === "RUNNING" || state.data?.status === "QUEUED" ? 3000 : false,
 	});
 }
 
@@ -178,16 +198,44 @@ export function useWorkspacePracticeComparison(
 	return { overview, figures };
 }
 
+export function usePracticeActivity(
+	workspaceSlug: string,
+	range: ReviewRange,
+	enabled: boolean,
+	includeWeeks = true,
+) {
+	const now = useNow();
+	const path = { workspaceSlug };
+	const query =
+		range === ALL_TIME
+			? { allTime: true }
+			: {
+					from: reviewRangeStart(now, range),
+					to: new Date((Math.floor(now / UTC_DAY_MS) + 1) * UTC_DAY_MS),
+				};
+	const activity = useQuery({
+		...getPracticeActivityOptions({ path, query }),
+		enabled: enabled && includeWeeks,
+		staleTime: WORKSPACE_STALE_MS,
+	});
+	const current = useQuery({
+		...getReviewOverviewOptions({ path, query: { ...query, liveOnly: true } }),
+		enabled,
+		staleTime: WORKSPACE_STALE_MS,
+	});
+	return { activity, current };
+}
+
 export function usePracticeReviewPeriods(workspaceSlug: string, enabled = true) {
 	const days = 30;
 	const day = 24 * 60 * 60 * 1000;
-	const midnight = Math.floor(useNow() / day) * day;
+	const midnight = (Math.floor(useNow() / day) + 1) * day;
 	const cut = midnight - days * day;
 	const path = { workspaceSlug };
 	const previous = useQuery({
 		...getReviewOverviewOptions({
 			path,
-			query: { from: new Date(cut - days * day), to: new Date(cut) },
+			query: { liveOnly: true, from: new Date(cut - days * day), to: new Date(cut) },
 			...inlinePasskey,
 		}),
 		enabled,
@@ -196,7 +244,7 @@ export function usePracticeReviewPeriods(workspaceSlug: string, enabled = true) 
 	const current = useQuery({
 		...getReviewOverviewOptions({
 			path,
-			query: { from: new Date(cut), to: new Date(midnight) },
+			query: { liveOnly: true, from: new Date(cut), to: new Date(midnight) },
 			...inlinePasskey,
 		}),
 		enabled,

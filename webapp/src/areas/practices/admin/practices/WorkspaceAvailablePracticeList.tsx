@@ -48,7 +48,7 @@ export function WorkspaceAvailablePracticeList({
 				description={
 					allAdded
 						? "This workspace already has every practice the catalog currently includes."
-						: "The instance catalog includes no practices for this workspace yet."
+						: "No practices are available for this workspace in the instance catalog yet."
 				}
 			/>
 		);

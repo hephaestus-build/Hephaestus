@@ -78,7 +78,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText(/21 people with a standing/u)).toBeVisible();
 		// A standing is an AI reading of the work, never a grade: the page says so before any count,
 		// and its (i) says why.
-		await expect(canvas.getByText(/Not a grade\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/These aren’t grades\.$/u)).toBeVisible();
 		const about = within(await openTip(canvas, "About this comparison"));
 		await expect(about.getByText(/can be wrong/u)).toBeVisible();
 		await closeTip();
@@ -98,7 +98,7 @@ export const Default = meta.story({
 		// A group with a part under 3 shows its total only.
 		await expect(
 			table.getByRole("img", {
-				name: "28 people in this workspace. Their split stays hidden to protect small counts.",
+				name: "28 people in this workspace. Breakdown hidden to protect privacy.",
 			}),
 		).toBeVisible();
 		// Only the tiles read the window: the toggle sits in their section, and the bars name none.
@@ -146,7 +146,7 @@ export const OneDeveloper = meta.story({
 		await expect(groupsTable(canvas).queryByRole("img")).toBeNull();
 		await expect(
 			groupsTable(canvas).getByText(
-				"Fewer than 5 people have a standing here, so the split stays hidden.",
+				"Fewer than 5 people have a standing here. The breakdown is hidden for privacy.",
 			),
 		).toBeVisible();
 		await expect(canvas.getByText(/Fewer than 5 people with a standing/u)).toBeVisible();
@@ -161,7 +161,7 @@ export const TwoDevelopers = meta.story({
 		await expect(groupsTable(canvas).queryByRole("img")).toBeNull();
 		await expect(
 			groupsTable(canvas).getByText(
-				"Fewer than 5 people have a standing here, so the split stays hidden.",
+				"Fewer than 5 people have a standing here. The breakdown is hidden for privacy.",
 			),
 		).toBeVisible();
 	},
@@ -218,7 +218,7 @@ export const NobodyYet = meta.story({
 		// Every tile, open feedback too: the server sends no range, and the tile does not say why.
 		await expect(canvas.getAllByText(NO_TYPICAL_RANGE)).toHaveLength(4);
 		// Once for the whole table, not once per group.
-		await expect(canvas.getAllByText("No person has a standing yet.")).toHaveLength(1);
+		await expect(canvas.getAllByText("Nobody has a standing yet.")).toHaveLength(1);
 	},
 });
 

@@ -77,9 +77,7 @@ export const NoEventChosen = meta.story({
 	args: { reviewOn: { events: [], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(
-				"With no event chosen, this practice is reviewed only when someone requests a review.",
-			),
+			canvas.getByText("Without an event, reviews start only on request."),
 		).toBeVisible();
 	},
 });
@@ -88,9 +86,7 @@ export const AnItemWithoutEvents = meta.story({
 	args: { itemType: mockFileItemType, reviewOn: { events: [], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(
-				"This kind of work has no events. It is reviewed when someone requests a review.",
-			),
+			canvas.getByText("This type of work has no events. Reviews start on request."),
 		).toBeVisible();
 	},
 });

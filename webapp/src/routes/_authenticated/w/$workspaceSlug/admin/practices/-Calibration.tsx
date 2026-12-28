@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	listPracticeCasesInfiniteOptions,
+	listPracticeCasesOptions,
+	getPracticeComparisonMatrixOptions,
 	getPracticeComparisonOptions,
 } from "@/api/@tanstack/react-query.gen";
 import {
@@ -14,13 +16,19 @@ import {
 } from "@/api/sdk.gen";
 import type { ComparisonPlan, ComparisonStarted, ComparisonTest } from "@/api/types.gen";
 import type { VersionTest } from "@/areas/practices/admin/practices/calibration";
+import { PracticeTestMatrix } from "@/areas/practices/admin/practices/PracticeTestMatrix";
+import { useCalibrationClock } from "@/areas/practices/admin/practices/use-calibration-clock";
 import {
 	WorkspaceCalibrationLevel,
 	type WorkspaceCalibrationLevelProps,
 } from "@/areas/practices/admin/practices/WorkspaceCalibrationLevel";
 import type { WorkspaceSavedCasesProps } from "@/areas/practices/admin/practices/WorkspaceSavedCases";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { reviewStopReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
@@ -83,19 +91,26 @@ interface CalibrationAddress {
 }
 
 export function Calibration({
+	practiceId,
+	workPicker,
+	work,
 	workspaceSlug,
 	versions,
 	path,
 	comparison,
 }: {
 	workspaceSlug: string;
+	practiceId: string;
 	versions: WorkspaceSavedCasesProps["versions"];
 	path?: LevelPath;
 	comparison?: CalibrationAddress;
+	work?: WorkspaceSavedCasesProps["work"];
+	workPicker?: WorkspaceCalibrationLevelProps["workPicker"];
 }) {
-	const state = useCalibration(workspaceSlug, versions, comparison);
+	const state = useCalibration(workspaceSlug, versions, comparison, work, practiceId);
 	return (
 		<WorkspaceCalibrationLevel
+			workPicker={workPicker}
 			action={versions.length === 1 ? "Test workflow" : "Compare versions"}
 			path={path}
 			state={state}
@@ -107,7 +122,7 @@ function refusalFor(error: unknown) {
 		return;
 	}
 	return unavailable(error)
-		? "This saved work is unavailable. Choose work you can still read."
+		? "This saved work is unavailable. Choose work you can open."
 		: problemDetailOf(error);
 }
 function casePending(pending: Pending): WorkspaceSavedCasesProps["pending"] {
@@ -120,6 +135,8 @@ function useCalibration(
 	workspaceSlug: string,
 	versions: WorkspaceSavedCasesProps["versions"],
 	address: CalibrationAddress | undefined,
+	work: WorkspaceSavedCasesProps["work"],
+	practiceId: string,
 ): State {
 	const path = { workspaceSlug };
 	const practiceVersionIds = versions.map((version) => version.versionId);
@@ -222,7 +239,11 @@ function useCalibration(
 			const test = data.tests.find((row) => row.practiceVersionId === version.versionId);
 			return test ? [testView(workspaceSlug, version, test, cancel, cancelling)] : [];
 		});
-		if (tests.length !== versions.length) {
+		if (
+			tests.length !== versions.length ||
+			data.tests.length !== versions.length ||
+			(chosen && chosen.caseRef !== data.saved.caseRef)
+		) {
 			return missing;
 		}
 		return {
@@ -241,8 +262,11 @@ function useCalibration(
 	if (!list.isFetchedAfterMount) {
 		return { status: "loading" };
 	}
-	const cases = unavailable(error) ? [] : pageContents(loadedPages(list.data));
+	const cases = unavailable(error)
+		? []
+		: pageContents(loadedPages(list.data)).filter((saved) => saved.practiceId === practiceId);
 	const selection: WorkspaceSavedCasesProps = {
+		work,
 		versions,
 		cases,
 		pending: list.isFetchingNextPage ? "more" : casePending(pending),
@@ -304,6 +328,9 @@ function useCalibration(
 			const plan = chosen.plan.versions.find((row) => row.practiceVersionId === versionId);
 			return plan ? [{ title, name, scope: plan.scope, model: plan.model }] : [];
 		});
+		if (planned.length !== versions.length || chosen.plan.versions.length !== versions.length) {
+			return missing;
+		}
 		return {
 			status: "ready",
 			refusal,
@@ -331,4 +358,149 @@ function useCalibration(
 		};
 	}
 	return { status: "ready", refusal, view: { kind: "cases", selection } };
+}
+
+export function SavedComparisons({
+	workspaceSlug,
+	practiceId,
+	versions,
+	actions,
+	onBack,
+}: {
+	workspaceSlug: string;
+	practiceId: string;
+	versions: WorkspaceSavedCasesProps["versions"];
+	actions?: ReactNode;
+	onBack: () => void;
+}) {
+	const path = { workspaceSlug };
+	const [cursors, setCursors] = useState<string[]>([]);
+	const cursor = cursors.at(-1);
+	const options = listPracticeCasesOptions({ path, query: { cursor, size: 25 } });
+	const list = useQuery({
+		...options,
+		staleTime: 0,
+		gcTime: 0,
+		retry: false,
+		refetchInterval: 15_000,
+	});
+	useQueryReadRefusal(options.queryKey, list.isError, list.error);
+	const saved = list.data?.content.filter((row) => row.practiceId === practiceId) ?? [];
+	const now = useCalibrationClock(saved.map((row) => row.expiresAt));
+	const cases = saved.filter((row) => row.expiresAt.getTime() > now);
+	const next = list.data?.nextCursor;
+	const params = getPracticeComparisonMatrixOptions({
+		path,
+		query: {
+			practiceId,
+			caseRefs: cases.map((row) => row.caseRef),
+			practiceVersionIds: versions.map((v) => v.versionId),
+		},
+	});
+	const matrix = useQuery({
+		...params,
+		enabled: cases.length > 0 && list.isSuccess && list.isFetchedAfterMount,
+		staleTime: 0,
+		gcTime: 0,
+		retry: false,
+		refetchInterval: ({ state }) =>
+			state.data?.rows.some((row) =>
+				row.tests.some((test) => test.state === "queued" || test.state === "running"),
+			) === true
+				? 3000
+				: 15_000,
+	});
+	useQueryReadRefusal(params.queryKey, matrix.isError, matrix.error);
+	const cancel = useMutation({
+		gcTime: 0,
+		retry: false,
+		mutationFn: async (reviewId: string) => {
+			await cancelReview({ path: { workspaceSlug, reviewId }, throwOnError: true });
+		},
+		onSettled: async () => {
+			await matrix.refetch();
+		},
+	});
+	function content() {
+		const error = list.error ?? matrix.error;
+		if (unavailable(error) || unavailable(cancel.error)) {
+			return <p>This saved work is unavailable. Choose work you can open.</p>;
+		}
+		if (error) {
+			const failed = list.isError ? list : matrix;
+			return (
+				<QueryErrorAlert
+					title="We could not load the comparisons"
+					error={error}
+					pending={failed.isFetching}
+					onRetry={() => {
+						void failed.refetch();
+					}}
+				/>
+			);
+		}
+		if (!list.isFetchedAfterMount || list.isPending) {
+			return <Skeleton className="h-48 w-full" />;
+		}
+		if (cases.length === 0) {
+			return <p>No saved cases for this practice on this page.</p>;
+		}
+		if (!matrix.isFetchedAfterMount || !matrix.data) {
+			return <Skeleton className="h-48 w-full" />;
+		}
+		const { data } = matrix;
+		const reports = cases.map((item) => {
+			const row = data.rows.find((entry) => entry.caseRef === item.caseRef);
+			const tests = versions.map((version) => {
+				const test = row?.tests.find((value) => value.practiceVersionId === version.versionId);
+				if (!test) {
+					return { title: version.title, name: version.name, state: "untested" };
+				}
+				return testView(
+					workspaceSlug,
+					version,
+					test,
+					(id) => cancel.mutate(id),
+					cancel.isPending ? cancel.variables : undefined,
+				);
+			});
+			return { saved: item, workTitle: row?.workTitle, expected: row?.expected, tests };
+		});
+		return (
+			<PracticeTestMatrix
+				key={cursor ?? "first"}
+				reports={reports}
+				totals={data.totals}
+				actions={actions}
+			/>
+		);
+	}
+	return (
+		<div className="space-y-4" data-agent-hidden="">
+			<div className="flex flex-wrap items-center gap-3">
+				<Button variant="ghost" onClick={onBack}>
+					Back to comparison setup
+				</Button>
+				<h2 className="font-semibold">Latest tests by saved case</h2>
+			</div>
+			{cancel.isError && !unavailable(cancel.error) && (
+				<Alert variant="destructive">
+					<AlertDescription>{problemDetailOf(cancel.error)}</AlertDescription>
+				</Alert>
+			)}
+			{content()}
+			<div className="flex gap-2">
+				{cursor !== undefined && (
+					<Button variant="outline" onClick={() => setCursors(cursors.slice(0, -1))}>
+						Newer saved cases
+					</Button>
+				)}
+				{next !== undefined && (
+					<Button variant="outline" onClick={() => setCursors([...cursors, next])}>
+						Older saved cases
+					</Button>
+				)}
+			</div>
+		</div>
+	);
 }

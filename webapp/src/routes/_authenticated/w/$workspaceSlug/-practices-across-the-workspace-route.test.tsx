@@ -107,7 +107,7 @@ describe("Workspace practices", () => {
 		});
 		// A split with a part of 1 to 4 shows only its total, with no You bracket.
 		screen.getByRole("img", {
-			name: "28 people in this workspace. Their split stays hidden to protect small counts.",
+			name: "28 people in this workspace. Breakdown hidden to protect privacy.",
 		});
 		expect(overviewReads()).toHaveLength(1);
 		expect(profileReads()).toStrictEqual([]);
@@ -244,7 +244,7 @@ describe("Workspace practices", () => {
 		const level = within(
 			await screen.findByRole("dialog", { name: "Practice group" }, ROUTE_RENDER_WAIT),
 		);
-		await level.findByText("We could not load the practice groups", undefined, ROUTE_RENDER_WAIT);
+		await level.findByText("Couldn’t load the practice groups", undefined, ROUTE_RENDER_WAIT);
 		expect(
 			screen.queryByRole("link", { name: "Details for Packaging work for review" }),
 		).toBeNull();

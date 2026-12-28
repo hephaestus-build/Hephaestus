@@ -161,7 +161,7 @@ describe("draftErrors", () => {
 
 	it("requires a source Hephaestus must read", () => {
 		expect(errorsOf(draft({ settings: { ...draft().settings, reads: [] } }))).toStrictEqual([
-			"Set at least one source to Required. A review cannot run without one.",
+			"Set at least one source to Required. A review can’t run without one.",
 		]);
 	});
 
@@ -176,7 +176,7 @@ describe("draftErrors", () => {
 		expect(errorsOf(blankDraft(mockPullRequestItemType), "create")).toStrictEqual([
 			"Enter a name of 3 to 128 characters.",
 			"Enter what to look for.",
-			"Set at least one source to Required. A review cannot run without one.",
+			"Set at least one source to Required. A review can’t run without one.",
 			"Enter an identifier of 1–64 lowercase letters, numbers and single hyphens.",
 		]);
 	});
@@ -194,7 +194,7 @@ describe("practice route identifiers", () => {
 			const errors = draftErrors(draft({ slug }), "create", mockDefinitionOptions, reveals);
 			expect(errors.summary).toContainEqual(
 				expect.objectContaining({
-					message: "This identifier is not available. Choose a different one.",
+					message: "This identifier isn’t available. Choose a different one.",
 				}),
 			);
 		},

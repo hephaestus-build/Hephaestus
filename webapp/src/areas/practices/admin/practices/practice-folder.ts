@@ -50,7 +50,7 @@ export async function readPracticeFolder(
 			!path.startsWith("workflow/") &&
 			!(path.startsWith("figures/") && path.endsWith(".svg"))
 		) {
-			return { problem: `Remove ${path}. It is not a practice file.` };
+			return { problem: `Remove ${path}. It’s not a practice file.` };
 		}
 		try {
 			const text = decoder.decode(await file.arrayBuffer());
@@ -59,7 +59,7 @@ export async function readPracticeFolder(
 			}
 			contents.set(path, text);
 		} catch {
-			return { problem: `We could not read ${path}. Check that it is a UTF-8 text file.` };
+			return { problem: `Couldn’t read ${path}. Check that it’s a UTF-8 text file.` };
 		}
 	}
 	if (!contents.has("practice.md")) {

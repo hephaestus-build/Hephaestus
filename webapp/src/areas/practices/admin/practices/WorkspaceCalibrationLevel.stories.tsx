@@ -1,5 +1,7 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -29,7 +31,7 @@ const quote = {
 		cases: [savedCase],
 		versions: [
 			{
-				title: "Version 3 · Standard",
+				title: "Version 3 · Draft",
 				practiceSlug: "test",
 				versionId: "42",
 				name: "Describe the test",
@@ -43,11 +45,13 @@ const quote = {
 };
 const results = (changes: Partial<Comparison> = {}) =>
 	ready({ kind: "report", report: { ...report, ...changes } });
+const behind: typeof withPageBehind = (Story, context) =>
+	context.parameters.layout === "padded" ? <Story /> : withPageBehind(Story, context);
 const meta = preview.meta({
 	component: WorkspaceCalibrationLevel,
 	tags: ["autodocs"],
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	decorators: [withPageBehind],
+	decorators: [behind],
 	args: {
 		path: {
 			behind: [
@@ -62,7 +66,12 @@ const meta = preview.meta({
 	argTypes: { state: { control: false }, path: { control: false } },
 	render: (args) => {
 		if (args.path === undefined) {
-			throw new Error("This story needs a drawer path.");
+			return (
+				<PageLayout width="focused">
+					<PageHeader title="Describe the test" />
+					<WorkspaceCalibrationLevel {...args} />
+				</PageLayout>
+			);
 		}
 		return (
 			<InLevelStack entry={{ kind: "calibration", id: "test" }} path={args.path}>
@@ -126,7 +135,7 @@ export const Refused = meta.story({
 	},
 });
 const second: VersionTest = {
-	title: "Version 3 · Standard",
+	title: "Version 3 · Draft",
 	name: "Describe the test",
 	reviewId: "review-3",
 	state: "queued",
@@ -136,7 +145,7 @@ export const Running = meta.story({
 	args: {
 		state: results({
 			tests: [
-				{ ...second, title: "Version 2 · Standard", reviewId: "review-2", state: "running" },
+				{ ...second, title: "Version 2 · In use", reviewId: "review-2", state: "running" },
 				second,
 			],
 		}),
@@ -175,8 +184,10 @@ export const StoppedAtBudget = meta.story({
 		}),
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByText("Stopped at the budget"));
-		await expect(screen.getByText("The next model call would exceed the budget.")).toBeVisible();
+		await expectSettledVisible(
+			await screen.findByText("The next model call would exceed the budget."),
+		);
+		await expect(screen.getAllByText("Stopped at the budget")).toHaveLength(2);
 		await expect(screen.getByText("The author describes the test.")).toBeVisible();
 	},
 });
@@ -188,3 +199,15 @@ export const Narrow = meta.story({
 	},
 });
 export const DarkMode = meta.story({ globals: { theme: "dark" }, args: { state: results() } });
+
+export const OnPracticePage = meta.story({
+	parameters: { layout: "padded" },
+	args: { path: undefined, state: results() },
+});
+export const PlanOnPracticePage = meta.story({
+	parameters: { layout: "padded" },
+	args: { path: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Start tests" })).toBeVisible();
+	},
+});

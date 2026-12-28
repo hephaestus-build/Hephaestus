@@ -9,6 +9,20 @@ Open **Practices**, select **Workspace**, and choose a practice to read its guid
 **Your feedback** shows the feedback that Hephaestus prepared for you.
 Workspace admins can also open **Workflow**, **Tests**, and **Versions**.
 
+## Results by practice
+
+In **Practices** > **Workspace**, workspace admins can select a period and open a count to see the results behind it.
+**Met by week** shows the share of **Met** among **Met** and **Not met** results.
+A week with fewer than five decisions has no point.
+The counts include the results from that week.
+Select the chart to open the counts for a week.
+
+Open **Results by practice** to compare groups, see results marked incorrect, and find the feedback that went out.
+Open **Calibration** to check how often a practice could not decide, failed or was withheld.
+**Feedback answers** counts the latest answer to each piece of feedback.
+A shared review shows its full cost and the number of practices it checked.
+To try a practice on work, select **Test workflow**.
+
 ## Your practices and the instance catalog
 
 The instance catalog holds the practices and practice groups that your instance admin includes.
@@ -24,7 +38,7 @@ Earlier observations keep the version that judged them, so your edits never rewr
 
 ## Add practices from the catalog
 
-1. In **Practices** > **Workspace**, select **Add practice**.
+1. In **Practices** > **Workspace**, select **Manage**, then **Add practice**.
 2. Select **From the catalog**.
 3. Select **Add** beside the practice.
 
@@ -32,7 +46,7 @@ The practice waits for a sending decision.
 
 ## Create a practice
 
-1. In **Practices** > **Workspace**, select **Add practice**, then **Write a practice**.
+1. In **Practices** > **Workspace**, select **Manage**, then **Add practice**, then **Write a practice**.
 2. Enter **Name \*** and choose a **Practice group**.
 3. Under **Reviews**, choose the kind of work. You cannot change it later.
 4. Under **Review guidance**, write **What to look for \***.
@@ -44,7 +58,7 @@ The practice waits for a sending decision.
 To see how a practice checks the work, open **Workflow**.
 It shows the criteria and, if the practice has them, its [questions](./practice-files.mdx#ask-questions).
 
-To change a practice later, open **More actions** on the practice, then select **Edit practice**.
+To change a practice later, open the practice and select **Edit guide and details**.
 If the check changes, [review the draft](#review-drafts) before you put the new version in use.
 
 ### Review guidance
@@ -157,12 +171,12 @@ Do not create one copy of a practice for each technology. The copies drift apart
 
 1. Open the practice. To edit its text, select **Edit guide and details**. To edit its check, open **Workflow**.
 2. Save the change and open **Versions**. Reviews keep using the current version.
-3. Select **Test version** to run the check on a piece of work. Select **Test both versions** to run the current version and the proposed version on the same saved work.
+3. Select **Test workflow** to run the check on a piece of work. Select **Compare versions** to run the current version and the proposed version on the same saved work.
 4. If Hephaestus asks about the expectation, say whether it changed and give a reason.
 5. Select **Publish version**. If the check has no test, you can confirm **Publish without a test**.
 6. Select **Use this version**. New reviews use it.
 
-If the practice has no sending decision, choose **Start sending** or **Keep it so** after it is in use.
+If the practice has no sending decision, open **Manage** after the practice is in use. Choose **Start sending** or **Keep sending off**.
 Open **Tests** in the sending dialog to see the test history or preview your latest test.
 
 When a new expectation takes effect, earlier observations for the previous expectation stay as history.
@@ -171,6 +185,11 @@ To return to a published version, select **Use again** beside it in **Version hi
 ## Test a workflow
 
 Choose a piece of work where you know what the check should find.
+In **Work in this workspace**, choose the pull request, merge request, issue or review.
+For a pull request, merge request or issue, you can also enter its URL.
+To test the current work once, select **Start test**.
+To keep a copy for later tests, select **Saved case**, then **Save work**.
+
 A test sends no feedback, records no observation and leaves open problems alone.
 Model calls count against the workspace budget.
 
@@ -187,7 +206,15 @@ If a read fails or stops early, or the case exceeds 16 MiB, Hephaestus refuses t
 You can write down what you expect as a note, and change it later. Only you see this note. The workflow never receives it.
 Check the source limits, models, scope and estimated cost before you start. A missing estimate does not mean the test is free.
 
-Each version runs once. You see both results side by side.
+Select **Review plan**, then **Start tests**. Each version runs once. You see both results side by side.
+
+Select **Compare saved cases** to see the latest test of each version on each saved copy.
+The two tests can come from different runs.
+Select **Only changes** to see where the versions gave different answers.
+Open a row to compare both explanations and the places they quote.
+Use **Next change** or the arrow keys on an open row to move between changes.
+A case with no answer from one version stays out of the count of changes.
+
 The same check can answer differently on another run. A change of model or scope can also explain a difference.
 
 If the budget runs out, the finished tests remain, but the comparison is incomplete.
@@ -236,7 +263,7 @@ A link in a guide opens in a new tab.
 
 ## Organize groups
 
-1. In **Practices** > **Workspace**, select **Edit list**.
+1. In **Practices** > **Workspace**, select **Manage**.
 2. Select **Add group**, or use the actions beside an existing group.
 3. To move practices, select their rows and choose a group under **Move to group**.
 
@@ -257,8 +284,7 @@ Open a practice marked **Update** and select **Versions**.
 Compare **Base**, **Current**, and **Proposed** for the fields that changed.
 **Conflict** marks a field that both your workspace and the catalog changed.
 
-Select **Save selected changes** to save a version for your workspace.
-Use the version when you are ready for new reviews to pick it up.
+Select **Use selected changes** to put the new version in use for new reviews.
 To keep your version, select **Decline this update**.
 To reconsider it later, select **Look for declined updates** on the same page.
 
@@ -267,7 +293,7 @@ To reconsider it later, select **Look for declined updates** on the same page.
 Stop a practice when Hephaestus should not review it for a while.
 You need the workspace admin role.
 
-1. Open the practice.
+1. Open the practice and select **Manage**.
 2. Open **Practice actions**, select **Stop practice**, and confirm.
 
 The practice shows **Stopped**. It keeps its version, observations, feedback mode, and group.
@@ -279,7 +305,7 @@ The practice shows **Stopped**. It keeps its version, observations, feedback mod
 - You can still change the practice and try it.
 
 To start it again, select **Resume practice**.
-Before you resume a practice that its script stopped, select **Reset to catalog** under **More actions**, or publish and use a version without it.
+Before you resume a practice that its script stopped, select **Reset to catalog** in **Workflow**, or publish and use a version without it.
 Work that changes from then on is reviewed again.
 Feedback that waited when you stopped the practice is not sent, even after you resume it.
 If only a part of the feedback was already posted, the rest is not sent.
@@ -289,7 +315,7 @@ If only a part of the feedback was already posted, the rest is not sent.
 If a practice, draft or group changes while you confirm, Hephaestus keeps it and refreshes the list.
 Review the changes before you try again.
 
-Open the draft practice and select **Versions**.
+Open the draft practice and select **Manage**.
 Select **Delete draft** and confirm. This also deletes all versions and trials of the draft.
 
 If a practice in use has a review or a trial, you cannot delete it.
@@ -297,5 +323,5 @@ You can [stop the practice](#stop-a-practice) instead.
 
 If the practice has no reviews or trials, follow these steps to delete it.
 
-1. Open the practice and select **Versions**.
+1. Open the practice and select **Manage**.
 2. Select **Delete practice** and confirm. You cannot undo this.

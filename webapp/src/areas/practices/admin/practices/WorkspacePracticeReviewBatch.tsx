@@ -66,14 +66,13 @@ const WINDOWS = [
 ] as const;
 
 const PAUSE_EXPLANATIONS: Record<NonNullable<ReviewBatch["pauseReason"]>, string> = {
-	PAUSED_BY_ADMIN:
-		"A workspace admin paused this review. Resume it to continue from where it stopped.",
+	PAUSED_BY_ADMIN: "A workspace admin paused this review. Resume it to pick up where it stopped.",
 	BUDGET_EXHAUSTED:
-		"The monthly AI budget funding these reviews is used up or not chosen yet. Nothing has been skipped. The review continues from where it stopped once the budget resets, the cap is raised, or an admin chooses the budget.",
+		"The monthly AI budget is exhausted or hasn’t been set. The review resumes when the budget resets or an admin sets or raises the limit. No work was skipped.",
 	REVIEW_MODEL_UNBOUND:
-		"This workspace has no review model that can run. Nothing has been skipped. The review continues once one is chosen under AI models.",
+		"No review model is available. Select one under AI models to resume the review. No work was skipped.",
 	WORKSPACE_UNAVAILABLE:
-		"Practice reviews are off for this workspace, or the workspace is not active. Nothing has been skipped. The review continues once they are back on.",
+		"Reviews are off or this workspace is inactive. The review resumes when the workspace is active and reviews are on. No work was skipped.",
 };
 
 const countOf = (count: number, itemKind: string) => `${count} ${itemKindNoun(itemKind, count)}`;
@@ -135,9 +134,9 @@ export function WorkspacePracticeReviewBatch({
 			{load.status === "error" ? (
 				<Alert variant="destructive">
 					<AlertCircle />
-					<AlertTitle>We could not load reviews of past work</AlertTitle>
+					<AlertTitle>Couldn’t load reviews of past work</AlertTitle>
 					<AlertDescription>
-						<p>A running review is not affected. Check your connection, then try again.</p>
+						<p>A running review isn’t affected. Check your connection, then try again.</p>
 						<Button variant="outline" size="sm" pending={load.pending} onClick={load.onRetry}>
 							Retry
 						</Button>
@@ -182,8 +181,7 @@ function EstimateSection({
 					Review past work
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Reviews normally start when work happens, so anything from before this workspace was set
-					up has never been reviewed. This reviews it once, as it stands today.
+					Review earlier work once in its current form, including work from before workspace setup.
 				</p>
 			</div>
 			<FieldGroup>
@@ -210,7 +208,7 @@ function EstimateSection({
 			<FieldGroup>
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id="batch-window-label">How far back</FieldLabel>
+						<FieldLabel id="batch-window-label">Lookback period</FieldLabel>
 						<FieldDescription>Counted from when the work was opened.</FieldDescription>
 					</FieldContent>
 					<Select items={WINDOWS} value={days} onValueChange={requireSelection(setDays)}>
@@ -260,7 +258,7 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 					<p className="text-2xl type-display">{cost ?? "Unknown"}</p>
 					{hasText(cost) ? null : (
 						<p className="text-sm text-muted-foreground">
-							This workspace has no priced reviews yet, so there is nothing to base an estimate on.
+							No previous reviews have a recorded price, so there’s no cost estimate yet.
 						</p>
 					)}
 				</div>
@@ -268,14 +266,11 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 
 			<Alert>
 				<AlertCircle />
-				<AlertTitle>What a review of past work does and does not do</AlertTitle>
+				<AlertTitle>How past work is reviewed</AlertTitle>
 				<AlertDescription>
-					Each {noun} is reviewed once, as it stands now. There is no record of how it looked while
-					it was being worked on. Nothing is posted on the work itself and nobody is notified.
-					Commenting on {plural} that are already finished would notify everyone involved about work
-					nobody can act on. The observations it records are kept separate from your live trends,
-					because older work has been polished since. A comparison of the two would invent an
-					improvement nobody made.
+					Hephaestus reviews each {noun} once in its current form. It can’t reconstruct earlier
+					versions. No comments are posted on {plural}, and nobody is notified. Results stay
+					separate from live trends because past work may have changed since completion.
 				</AlertDescription>
 			</Alert>
 
@@ -299,7 +294,7 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 				</Button>
 				{nothingToDo ? (
 					<p className="text-sm text-muted-foreground">
-						Nothing was opened in that stretch. Discard this estimate and try a longer one.
+						No work was opened during this period. Discard the estimate and try a longer period.
 					</p>
 				) : null}
 			</div>
@@ -431,12 +426,9 @@ function HistorySection({
 
 	return (
 		<section className="space-y-4" aria-labelledby="batch-history-heading">
-			<div className="space-y-1">
-				<h2 id="batch-history-heading" className="text-lg font-semibold">
-					Earlier reviews of past work
-				</h2>
-				<p className="text-sm text-muted-foreground">What earlier reviews of past work covered.</p>
-			</div>
+			<h2 id="batch-history-heading" className="text-lg font-semibold">
+				Earlier reviews of past work
+			</h2>
 			{history}
 			{olderOnes > 0 && (
 				<p className="text-sm text-muted-foreground">

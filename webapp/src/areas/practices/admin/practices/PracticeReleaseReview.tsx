@@ -135,9 +135,9 @@ export function PracticeReleaseReview({
 			</div>
 			{!baseKnown && (
 				<Alert variant="warning">
-					<AlertTitle>The version you adopted is not recorded</AlertTitle>
+					<AlertTitle>The version you adopted isn’t recorded</AlertTitle>
 					<AlertDescription>
-						We cannot tell your edits from the changes in this update. Choose a version for each
+						We can’t tell your edits from the changes in this update. Choose a version for each
 						changed field.
 					</AlertDescription>
 				</Alert>

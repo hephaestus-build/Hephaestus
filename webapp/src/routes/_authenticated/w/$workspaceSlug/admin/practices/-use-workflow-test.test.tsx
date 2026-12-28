@@ -35,6 +35,7 @@ it("retries the same test with its key, reads its result and refreshes the pract
 		HttpResponse.json({ status: 503, detail: "Try again." }, { status: 503 }),
 		HttpResponse.json(trial, { status: 202 }),
 		HttpResponse.json(trial, { status: 202 }),
+		HttpResponse.json(trial, { status: 202 }),
 	];
 	server.use(
 		http.post("*/workspaces/acme/practice-trials", async ({ request }) => {
@@ -82,6 +83,14 @@ it("retries the same test with its key, reads its result and refreshes the pract
 	act(() => result.current.onStart(itemUrl));
 	await waitFor(() => expect(calls).toHaveLength(3));
 	expect(calls[2]?.key).not.toBe(calls[0]?.key);
+	act(() => result.current.onStart({ itemId: "25" }));
+	await waitFor(() => expect(calls).toHaveLength(4));
+	expect(calls[3]?.body).toStrictEqual({
+		practiceSlug: "review",
+		practiceVersionId: "12",
+		itemId: "25",
+	});
+	expect(calls[3]?.key).not.toBe(calls[2]?.key);
 });
 
 it("refreshes the saved version when a test that was already running finishes", async () => {

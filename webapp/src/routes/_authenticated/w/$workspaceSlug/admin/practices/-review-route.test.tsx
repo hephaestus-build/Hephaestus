@@ -401,7 +401,7 @@ describe("review route", () => {
 			status: 500,
 			mode: "AUTOMATIC",
 			selected: "Automatic",
-			notice: "We could not update the workspace default",
+			notice: "Couldn’t update the workspace default",
 		},
 	] as const)(
 		"keeps the workspace feedback mode selected until the new mode is saved ($status)",
@@ -455,7 +455,7 @@ describe("review route", () => {
 		{
 			status: 500,
 			deliveryStatus: "ACTIVE",
-			notice: "We could not update the settings for sending feedback",
+			notice: "Couldn’t update the settings for sending feedback",
 		},
 	] as const)(
 		"keeps sending feedback on until the pause is saved ($status)",
@@ -565,7 +565,7 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
-		await screen.findByText("We could not load the review settings", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load the review settings", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("radiogroup", { name: "Workspace feedback mode" })).toBeNull();
 	});
 
@@ -866,7 +866,7 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review?section=automated-review");
 
-		await screen.findByText("We could not load eligible members", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load eligible members", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /retry/iu })).not.toBeNull();
 	});
 
@@ -990,7 +990,7 @@ describe("review route", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Delete recurring check" }));
 
 		await waitFor(() => expect(deletes).toStrictEqual(['"5"']));
-		await screen.findByText("Nothing is checked on a schedule", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No recurring checks", undefined, ROUTE_RENDER_WAIT);
 	});
 
 	it("saves and clears generated patterns through the settings API with its ETag", async () => {
@@ -1083,7 +1083,7 @@ describe("review route", () => {
 		);
 		await userEvent.type(first, "unsaved/**");
 		await userEvent.click(saveFirst);
-		await screen.findByText("We could not save generated paths. Check the patterns and try again.");
+		await screen.findByText("Couldn’t save generated paths. Check the patterns and try again.");
 		expect(first).toHaveProperty("value", "unsaved/**");
 		expect(second).toHaveProperty("value", "second/**");
 		expect(saveFirst).toHaveProperty("disabled", false);

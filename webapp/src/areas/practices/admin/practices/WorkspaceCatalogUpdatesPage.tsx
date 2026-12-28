@@ -81,7 +81,7 @@ export function WorkspaceCatalogUpdatesPage({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load catalog updates"
+					title="Couldn’t load catalog updates"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>

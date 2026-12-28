@@ -25,6 +25,6 @@ export const PRACTICE_STATE_DEFS: StatusDefs<PracticeState> = {
 		label: "Draft",
 		icon: CircleDashed,
 		badgeVariant: "secondary",
-		description: "Only workspace admins see it, and it is reviewed only when an admin tries it.",
+		description: "Only workspace admins see it, and it’s reviewed only when an admin tries it.",
 	},
 };

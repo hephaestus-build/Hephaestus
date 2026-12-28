@@ -305,7 +305,7 @@ export function PracticeFeedbackModeSection({
 			{tree.status === "error" && (
 				<QueryErrorAlert
 					error={tree.error}
-					title="We could not load the practices"
+					title="Couldn’t load the practices"
 					pending={tree.pending}
 					onRetry={tree.onRetry}
 				/>
@@ -344,7 +344,7 @@ export function PracticeFeedbackModeSection({
 
 					{buckets.length === 0 ? (
 						<EmptyState
-							title={overridesOnly ? "Nothing was set by hand" : "No practices yet"}
+							title={overridesOnly ? "No overrides" : "No practices yet"}
 							description={
 								overridesOnly
 									? "Every practice follows the workspace default above. Turn off the filter to see them."
@@ -467,7 +467,7 @@ function WorkspaceDecisionCard({
 					/>
 					<WorkCopySwitch
 						label="Post on the work for the workspace"
-						confirm="Lets Hephaestus post a copy of its feedback on the work, for every practice in this workspace that does not turn it off."
+						confirm="Lets Hephaestus post a copy of its feedback on the work, for every practice in this workspace that doesn’t turn it off."
 						checked={workCopy.allowed}
 						lockedBecause={workCopy.lock === null ? null : WORK_COPY_LOCK_REASONS[workCopy.lock]}
 						pending={pending}
@@ -655,7 +655,7 @@ function GroupSection({
 					<p className="py-2 text-sm text-muted-foreground">
 						{bucket.totalPractices === 0
 							? "No practices here"
-							: "No practices here were set by hand"}
+							: "No practice overrides in this group"}
 					</p>
 				) : (
 					<>
@@ -811,7 +811,7 @@ function ReviewedByNote({ practice }: { practice: Practice }) {
 			{reviewedBy.by === "PEOPLE"
 				? reviewedBy.humanReason?.description
 				: REVIEWED_BY_DESCRIPTIONS.NOBODY}{" "}
-			Hephaestus does not review it, which is separate from feedback mode Off.
+			Hephaestus doesn’t review it, which is separate from feedback mode Off.
 		</p>
 	);
 }
@@ -874,7 +874,7 @@ function DecisionNote({ follows, resetLabel, disabled, onClear }: DecisionNotePr
 						variant="link"
 						size="inline"
 						aria-label={resetLabel}
-						data-agent-confirm="Removes the feedback mode that is set here, so it follows the default again."
+						data-agent-confirm="Removes the feedback mode that’s set here, so it follows the default again."
 						disabled={disabled}
 						onClick={onClear}
 					>

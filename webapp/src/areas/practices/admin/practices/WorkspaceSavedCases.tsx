@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldGroup, FieldError, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateMinute, formatShortDay } from "@/lib/dates";
 import { caseLimitation, type Versions } from "./calibration";
 import { useCalibrationClock } from "./use-calibration-clock";
 
@@ -19,7 +19,8 @@ interface Selection {
 export interface WorkspaceSavedCasesProps {
 	versions: Versions<Selection>;
 	cases: SavedCase[];
-	work?: { itemId: string; versionId?: string; label: string };
+	/** A selection, a URL when omitted, or no new capture while the work is unavailable. */
+	work?: { itemId: string; versionId?: string; label: string } | null;
 	onMore?: () => void;
 	onSave: (
 		request: { trial: StartTrialRequest; note?: string },
@@ -48,7 +49,7 @@ function CaseNote({
 	return (
 		<Field invalid={invalid}>
 			<FieldLabel>Note</FieldLabel>
-			<FieldDescription>Only you can see this. The workflow cannot read it.</FieldDescription>
+			<FieldDescription>Only you can see this. The workflow can’t read it.</FieldDescription>
 			<Textarea
 				value={value}
 				disabled={disabled}
@@ -92,70 +93,76 @@ export function WorkspaceSavedCases({
 					description={version.name}
 				/>
 			))}
-			<Section
-				level={3}
-				size="sm"
-				title="Save work for a test"
-				description="Save up to 16 MiB privately. Saving starts no test. If you lose access to the work, you can no longer test it."
-			>
-				<p>
-					The sources saved depend on {source.name} · {source.title}.
-				</p>
-				{work ? (
-					<p>{work.label}</p>
-				) : (
-					<FieldGroup>
-						<Field orientation="responsive">
-							<FieldLabel>Work URL</FieldLabel>
-							<FieldDescription>Use a pull request, merge request or issue URL.</FieldDescription>
-							<Input
-								className="w-full @md/field-group:w-56"
-								type="url"
-								disabled={pending}
-								value={address}
-								maxLength={2048}
-								onChange={(event) => setAddress(event.target.value)}
-							/>
-						</Field>
-					</FieldGroup>
-				)}
-				<CaseNote value={note} disabled={pending} onChange={setNote} />
-				<Button
-					disabled={
-						(pending && action !== "save") || (!work && !address.trim()) || invalidNote(note)
-					}
-					pending={action === "save"}
-					onClick={() => {
-						onSave(
-							{
-								trial: {
-									practiceSlug: source.practiceSlug,
-									practiceVersionId: source.versionId,
-									...(work
-										? { itemId: work.itemId, versionId: work.versionId }
-										: { itemUrl: address.trim() }),
-								},
-								note: note || undefined,
-							},
-							(ref) => {
-								setAddress("");
-								setNote("");
-								setSelected(ref);
-							},
-						);
-					}}
+			{work !== null && (
+				<Section
+					level={3}
+					size="sm"
+					title="Save work for a test"
+					description="Save up to 16 MiB privately. Saving doesn’t start a test. You’ll still need access to the work to test it."
 				>
-					{action === "save" ? "Saving…" : "Save work"}
-				</Button>
-			</Section>
+					<p>
+						The sources saved depend on {source.name} · {source.title}.
+					</p>
+					{work ? (
+						<p>{work.label}</p>
+					) : (
+						<FieldGroup>
+							<Field orientation="responsive">
+								<FieldLabel>Work URL</FieldLabel>
+								<FieldDescription>Use a pull request, merge request or issue URL.</FieldDescription>
+								<Input
+									className="w-full @md/field-group:w-56"
+									type="url"
+									disabled={pending}
+									value={address}
+									maxLength={2048}
+									onChange={(event) => setAddress(event.target.value)}
+								/>
+							</Field>
+						</FieldGroup>
+					)}
+					<CaseNote value={note} disabled={pending} onChange={setNote} />
+					<Button
+						disabled={
+							(pending && action !== "save") || (!work && !address.trim()) || invalidNote(note)
+						}
+						pending={action === "save"}
+						onClick={() => {
+							onSave(
+								{
+									trial: {
+										practiceSlug: source.practiceSlug,
+										practiceVersionId: source.versionId,
+										...(work
+											? { itemId: work.itemId, versionId: work.versionId }
+											: { itemUrl: address.trim() }),
+									},
+									note: note || undefined,
+								},
+								(ref) => {
+									setAddress("");
+									setNote("");
+									setSelected(ref);
+								},
+							);
+						}}
+					>
+						{action === "save" ? "Saving…" : "Save work"}
+					</Button>
+				</Section>
+			)}
 			<Section level={3} size="sm" title="Your saved work" className="space-y-4">
 				{visible.length === 0 && (
 					<p>
 						{onMore && "No saved work is available on this page."}
 						{!onMore &&
 							cases.length > 0 &&
-							"This saved work is unavailable. Choose work you can still read."}
-						{!onMore && cases.length === 0 && "No saved work yet. Save work above to plan a test."}
+							"This saved work is unavailable. Choose work you can open."}
+						{!onMore &&
+							cases.length === 0 &&
+							(work === null
+								? "No saved work yet."
+								: "No saved work yet. Save work above to plan a test.")}
 					</p>
 				)}
 				{visible.map((row, index) => (
@@ -164,7 +171,8 @@ export function WorkspaceSavedCases({
 							Work {row.itemId} · {row.itemVersion}
 						</h4>
 						<p>
-							Captured {formatDateTime(row.capturedAt)} · Expires by {formatDateTime(row.expiresAt)}
+							Captured {formatDateMinute(row.capturedAt)} · kept until{" "}
+							{formatShortDay(row.expiresAt)}
 						</p>
 						{row.limitations.map((limit) => (
 							<p key={limit}>{caseLimitation(limit)}</p>
@@ -172,7 +180,7 @@ export function WorkspaceSavedCases({
 						{chosen !== row && row.note !== undefined && (
 							<p className="whitespace-pre-wrap">{row.note}</p>
 						)}
-						{row.noteEditedAt && <p>Note last edited {formatDateTime(row.noteEditedAt)}</p>}
+						{row.noteEditedAt && <p>Note last edited {formatDateMinute(row.noteEditedAt)}</p>}
 						<div className="flex flex-wrap gap-2">
 							<Button
 								size="sm"
@@ -230,7 +238,7 @@ export function WorkspaceSavedCases({
 				agentHidden
 				subject={visible.find((row) => row.caseRef === deleting) ?? null}
 				title={(row) => `Delete saved work ${row.itemId}?`}
-				description="This deletes the saved work and your note. You can no longer open its tests here. You cannot undo this."
+				description="This deletes the saved work and your note. You can no longer open its tests here. You can’t undo this."
 				confirmLabel="Delete saved work"
 				onClose={() => setDeleting(undefined)}
 				onConfirm={(row) => onDelete(row.caseRef)}

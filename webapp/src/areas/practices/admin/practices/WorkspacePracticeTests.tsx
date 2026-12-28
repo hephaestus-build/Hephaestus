@@ -19,7 +19,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateMinute } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -47,14 +47,14 @@ export function WorkspacePracticeTests({
 			actions={
 				<Button variant="outline" onClick={onStart}>
 					<FlaskConicalIcon aria-hidden />
-					Test version
+					Test workflow
 				</Button>
 			}
 		>
 			{state.status === "loading" && <Skeleton className="h-24 w-full" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load tests"
+					title="Couldn’t load tests"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -87,7 +87,7 @@ export function WorkspacePracticeTests({
 											)}
 										</ItemTitle>
 										{test.createdAt && (
-											<ItemDescription>{`Requested ${formatDateTime(test.createdAt)}`}</ItemDescription>
+											<ItemDescription>{`Requested ${formatDateMinute(test.createdAt)}`}</ItemDescription>
 										)}
 									</ItemContent>
 									<ItemActions>

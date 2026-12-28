@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 import {
 	getPracticeDefinitionOptionsOptions,
@@ -28,9 +28,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
-import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
+import { requirePracticeAdmin } from "./-require-practice-admin";
+
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import { PracticeCatalogPreview } from "./-PracticeCatalogPreview";
@@ -40,22 +40,7 @@ import { useRefreshPractices } from "./admin/practices/-refresh-practices";
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices_/new")({
 	staticData: { workspaceAccess: { role: "ADMIN", instanceAdmin: true } },
 	validateSearch: practiceSetupSearchSchema,
-	beforeLoad: async ({ context, params }) => {
-		if (context.administrationWorkspace === undefined) {
-			const membership = await resolveWorkspaceMembership(
-				context.queryClient,
-				params.workspaceSlug,
-			);
-			if (!hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
-				throw redirect({
-					to: "/w/$workspaceSlug/practices",
-					params,
-					search: { view: "workspace" },
-					replace: true,
-				});
-			}
-		}
-	},
+	beforeLoad: requirePracticeAdmin,
 	component: AddPracticeRoute,
 });
 
@@ -91,7 +76,7 @@ function AddPracticeRoute() {
 		const { data } = await listAdminPracticePages({ path, ...inlinePasskey, throwOnError: true });
 		const practice = data.find((each) => each.slug === slug);
 		if (!practice) {
-			throw new Error("We could not find the saved practice.");
+			throw new Error("Couldn’t find the saved practice.");
 		}
 		await navigate({
 			to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
@@ -116,7 +101,7 @@ function AddPracticeRoute() {
 			});
 		},
 		onError: (error) =>
-			toast.error("We could not save the practice", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t save the practice", { description: problemDetailOf(error) }),
 	});
 	const failed = (write === true ? [options, groups] : [catalog, groups]).find(
 		(query) => query.isError,
@@ -164,7 +149,7 @@ function AddPracticeRoute() {
 					<InlineAdminPasskey onVerified={retry} />
 				) : (
 					<QueryErrorAlert
-						title="We could not load practices"
+						title="Couldn’t load practices"
 						error={failed.error}
 						pending={failed.isFetching}
 						onRetry={retry}

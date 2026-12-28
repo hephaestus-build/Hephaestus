@@ -27,7 +27,7 @@ export function WorkspacePracticeFormLevel({
 				current={PRACTICE_SETUP_LEVEL_LABELS[creating ? "practice-new" : "practice-edit"]}
 				description={
 					creating
-						? "Define a way of working and choose how it is reviewed."
+						? "Define a way of working and choose how it’s reviewed."
 						: "Update this practice’s review rules and developer guidance."
 				}
 			/>

@@ -131,8 +131,8 @@ export function WorkspacePracticeReviewSchedule({
 			<EmptyState
 				variant="plain"
 				icon={<CalendarClock />}
-				title="Nothing is checked on a schedule"
-				description="Work that never raised a notification is never reviewed, and nothing says so. Add a check below to review the last few days again, or to review repositories regularly."
+				title="No recurring checks"
+				description="Add a recurring check to catch missed events or review repositories on a schedule."
 			/>
 		);
 	} else {
@@ -160,10 +160,9 @@ export function WorkspacePracticeReviewSchedule({
 					Keep checking new work
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Reviews normally start the moment work happens. When a notification is lost, nothing ever
-					arrives, and nothing records the review that did not happen. A recurring check looks again
-					over the last few days, so anything missed still gets reviewed. A repository schedule
-					reviews each repository instead. A repository review never sends feedback to developers.
+					Event notifications can be missed. Recurring checks look back over recent work to catch
+					missed events. Repository schedules review each repository without sending feedback to
+					developers.
 				</p>
 				<p className="text-sm">
 					<InlineLink
@@ -184,8 +183,8 @@ export function WorkspacePracticeReviewSchedule({
 					<AlertCircle />
 					<AlertTitle>
 						{scheduleLoad.status === "error"
-							? "We could not load recurring checks"
-							: "We could not load recent run statuses"}
+							? "Couldn’t load recurring checks"
+							: "Couldn’t load recent run statuses"}
 					</AlertTitle>
 					<AlertDescription>
 						<p>
@@ -245,18 +244,16 @@ function ScheduleRow({
 	const nextRun = formatMoment(schedule.nextRunAt);
 	const lastRun = formatMoment(schedule.lastRunAt);
 
-	let nextCheck = "Paused, so nothing is being checked.";
+	let nextCheck = "Checks paused";
 	if (schedule.enabled) {
 		nextCheck = hasText(nextRun)
 			? `Next check ${nextRun}.`
-			: "The first check happens within the hour.";
+			: "The first check runs within an hour.";
 	}
 	const description = [
 		`${describeSchedule(schedule)}.`,
 		nextCheck,
-		hasText(lastRun)
-			? `Last scheduled attempt ${lastRun}.`
-			: "It has not tried a scheduled check yet.",
+		hasText(lastRun) ? `Last scheduled attempt ${lastRun}.` : "No scheduled check has run yet.",
 	].join(" ");
 
 	return (
@@ -320,8 +317,8 @@ function ScheduleRow({
 				title={() => `Delete the recurring check on ${kindNoun}?`}
 				description={(shown) =>
 					shown.enabled
-						? "This deletes the schedule and its settings. You cannot undo this. To stop checking for a while, pause it instead."
-						: "This deletes the schedule and its settings. You cannot undo this."
+						? "This deletes the schedule and its settings. You can’t undo this. To stop checking for a while, pause it instead."
+						: "This deletes the schedule and its settings. You can’t undo this."
 				}
 				confirmLabel="Delete recurring check"
 				onConfirm={onDelete}
@@ -418,7 +415,7 @@ function ScheduleForm({
 				<Field orientation="responsive">
 					<FieldContent>
 						<FieldLabel id={`${id}-cadence-label`}>How often</FieldLabel>
-						<FieldDescription>Runs on its own. There is nothing to start by hand.</FieldDescription>
+						<FieldDescription>Runs automatically</FieldDescription>
 					</FieldContent>
 					<Select items={CADENCES} value={cadence} onValueChange={requireSelection(changeCadence)}>
 						<SelectTrigger id={`${id}-cadence`} className="w-full @md/field-group:w-56">
@@ -433,8 +430,8 @@ function ScheduleForm({
 						<FieldContent>
 							<FieldLabel>Budget for all repositories (USD)</FieldLabel>
 							<FieldDescription>
-								Each scheduled check reviews one repository at a time, up to this amount in total.
-								Spending it ends only that run.
+								Each run reviews one repository at a time. This limit applies to the whole run.
+								Reaching it stops only that run.
 							</FieldDescription>
 							{showBudgetError ? <FieldError match>{budgetProblem}</FieldError> : null}
 						</FieldContent>
@@ -452,10 +449,10 @@ function ScheduleForm({
 				) : (
 					<Field orientation="responsive">
 						<FieldContent>
-							<FieldLabel id={`${id}-window-label`}>How far back each time</FieldLabel>
+							<FieldLabel id={`${id}-window-label`}>Lookback period</FieldLabel>
 							<FieldDescription>
-								Overlapping on purpose: work missed once still gets a second chance, and work
-								already reviewed is never paid for twice.
+								Overlapping periods catch missed work. You won’t pay twice for work already
+								reviewed.
 							</FieldDescription>
 						</FieldContent>
 						<Select

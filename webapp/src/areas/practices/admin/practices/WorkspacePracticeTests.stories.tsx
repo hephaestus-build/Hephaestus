@@ -13,7 +13,7 @@ const meta = preview.meta({
 			tests: [
 				{
 					version: 7,
-					status: "COMPLETED",
+					status: "COMPLETE",
 					ownTrialId,
 					costUsd: "0.05",
 					createdAt: new Date("2026-10-19T13:00:00Z"),

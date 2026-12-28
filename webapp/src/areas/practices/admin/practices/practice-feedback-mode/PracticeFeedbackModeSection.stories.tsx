@@ -199,7 +199,7 @@ export const WorkspaceDefaultSet = meta.story({
 			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
 		).toHaveAttribute(
 			"data-agent-confirm",
-			"Removes the feedback mode that is set here, so it follows the default again.",
+			"Removes the feedback mode that’s set here, so it follows the default again.",
 		);
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Use the default feedback mode for the workspace" }),
@@ -321,7 +321,7 @@ export const SetByHandOnly = meta.story({
 export const SetByHandOnlyEmpty = meta.story({
 	args: { overridesOnly: true, ...from(nothingSetByHand) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing was set by hand")).toBeVisible();
+		await expect(canvas.getByText("No overrides")).toBeVisible();
 	},
 });
 
@@ -579,7 +579,7 @@ export const NotReviewedByHephaestus = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getAllByText(
-				/Hephaestus does not review it, which is separate from feedback mode Off\./u,
+				/Hephaestus doesn’t review it, which is separate from feedback mode Off\./u,
 			),
 		).toHaveLength(2);
 		await expect(
@@ -622,7 +622,7 @@ export const PracticesLoadFailed = meta.story({
 		tree: { pending: false, status: "error", error: { status: 503 }, onRetry: retryPractices },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load the practices")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the practices")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
 		await expect(args.onSetSending).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));

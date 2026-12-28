@@ -147,7 +147,7 @@ it("keeps the practice Retry focused until the read refuses access", async () =>
 	} finally {
 		practice.finish();
 	}
-	await screen.findByText("We could not find this practice", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Couldn’t find this practice", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: "Edit guide and details" })).toBeNull();
 });
 
@@ -340,9 +340,7 @@ describe("editing a workspace practice", () => {
 
 	async function chooseMove() {
 		renderRouteAt(list);
-		await userEvent.click(
-			await screen.findByRole("button", { name: "Edit list" }, ROUTE_RENDER_WAIT),
-		);
+		await userEvent.click(await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT));
 		await userEvent.click(
 			screen.getByRole("checkbox", { name: `Choose ${currentDefinition(practice).name}` }),
 		);
@@ -372,7 +370,7 @@ describe("editing a workspace practice", () => {
 			{ name: currentDefinition(practice).name },
 			ROUTE_RENDER_WAIT,
 		);
-		destination.getByText("In use · Version 1");
+		destination.getByText("Version 1 · In use");
 	});
 
 	it("keeps the original group when the destination disappears", async () => {
@@ -389,11 +387,7 @@ describe("editing a workspace practice", () => {
 			),
 		);
 		await chooseMove();
-		await screen.findByText(
-			"We could not move the practice. Try again.",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByText("Couldn’t move the practice. Try again.", undefined, ROUTE_RENDER_WAIT);
 		const originalGroup = within(screen.getByRole("list", { name: "Review-ready work" }));
 		originalGroup.getByRole("link", { name: currentDefinition(practice).name });
 	});

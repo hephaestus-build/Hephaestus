@@ -52,7 +52,7 @@ export function ReviewOnEditor({
 				<FieldLegend variant="label">Review on</FieldLegend>
 				{bands.length === 0 ? (
 					<FieldDescription>
-						This kind of work has no events. It is reviewed when someone requests a review.
+						This type of work has no events. Reviews start on request.
 					</FieldDescription>
 				) : (
 					<div className="flex flex-wrap items-start gap-x-6 gap-y-4">
@@ -97,9 +97,7 @@ export function ReviewOnEditor({
 					</div>
 				)}
 				{bands.length > 0 && reviewOn.events.length === 0 && (
-					<FieldDescription>
-						With no event chosen, this practice is reviewed only when someone requests a review.
-					</FieldDescription>
+					<FieldDescription>Without an event, reviews start only on request.</FieldDescription>
 				)}
 			</FieldSet>
 			{itemType.reviewOnStateDimensions.length > 0 && (

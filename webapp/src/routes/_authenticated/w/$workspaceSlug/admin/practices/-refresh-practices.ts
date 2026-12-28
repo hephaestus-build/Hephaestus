@@ -8,6 +8,8 @@ import {
 const PRACTICE_READS = new Set([
 	"listPractices",
 	"listAdminPracticePages",
+	"getReviewOverview",
+	"getPracticeActivity",
 	"listMemberPractices",
 	"getAdminPracticePage",
 	"getMemberPracticePage",

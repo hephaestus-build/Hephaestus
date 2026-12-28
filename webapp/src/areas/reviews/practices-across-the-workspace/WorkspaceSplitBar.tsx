@@ -102,7 +102,7 @@ export function WorkspaceSplitBar({ split, yourStanding, quiet = false }: Worksp
 			<div className="flex w-full min-w-0 flex-col gap-1">
 				<EmptyTrack />
 				<p className={quiet ? "sr-only" : "text-xs text-muted-foreground"}>
-					{split.people === 0 ? NOBODY_YET : TOO_FEW_TO_SPLIT}.
+					{split.people === 0 ? `${NOBODY_YET}.` : TOO_FEW_TO_SPLIT}
 				</p>
 			</div>
 		);

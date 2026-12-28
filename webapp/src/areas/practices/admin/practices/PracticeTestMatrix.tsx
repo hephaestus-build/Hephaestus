@@ -1,4 +1,6 @@
 import {
+	ArrowDown,
+	ArrowRight,
 	Ban,
 	CheckCircle,
 	Clock,
@@ -6,7 +8,7 @@ import {
 	OctagonPause,
 	TriangleAlert,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { ResultOutcome, TrialCitation } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
@@ -16,6 +18,7 @@ import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
+import { Meter } from "@/components/ui/meter";
 import {
 	Table,
 	TableBody,
@@ -27,11 +30,24 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { durationText } from "@/lib/dates";
+import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import { formatCostUsd } from "@/lib/money";
 import type { Comparison, VersionTest } from "./calibration";
 import { SavedWork, SideBySide } from "./CalibrationWork";
 
 const testStatus = {
+	untested: {
+		label: "Not tested",
+		description: "This version has no test on the saved copy.",
+		icon: Hourglass,
+		badgeVariant: "secondary",
+	},
+	failed: {
+		label: "Failed",
+		description: "The test failed.",
+		icon: TriangleAlert,
+		badgeVariant: "destructive",
+	},
 	queued: {
 		label: "Queued",
 		description: "Waiting for a place to run.",
@@ -52,19 +68,19 @@ const testStatus = {
 	},
 	blocked: {
 		label: "Blocked",
-		description: "The test could not run.",
+		description: "The test couldn’t run.",
 		icon: Ban,
 		badgeVariant: "warning",
 	},
 	incomplete: {
 		label: "Incomplete",
-		description: "The test gave no answer.",
+		description: "The test returned no result.",
 		icon: TriangleAlert,
 		badgeVariant: "warning",
 	},
 	budget: {
 		label: "Stopped at the budget",
-		description: "The remaining budget did not cover this test.",
+		description: "The remaining budget didn’t cover this test.",
 		icon: OctagonPause,
 		badgeVariant: "warning",
 	},
@@ -80,7 +96,7 @@ function samePlace(left: TrialCitation, right: TrialCitation) {
 	);
 }
 
-function VersionResult({
+export function VersionResult({
 	test,
 	other,
 	shared,
@@ -103,7 +119,7 @@ function VersionResult({
 				/>
 				{test.elapsedSeconds !== undefined && <span>{durationText(test.elapsedSeconds)}</span>}
 				{test.cost !== undefined && <span>{formatCostUsd(test.cost)}</span>}
-				{test.model && <span className="text-muted-foreground">{test.model}</span>}
+				{test.model !== undefined && <span className="text-muted-foreground">{test.model}</span>}
 			</div>
 			{other && name !== other.name && <p>{name}</p>}
 			{test.onCancel && (
@@ -155,27 +171,10 @@ const outcomes = [
 	"DOES_NOT_APPLY",
 	"COULD_NOT_DETERMINE",
 ] satisfies ResultOutcome[];
-const labels = {
-	worse: "Worse",
-	better: "Better",
-	changed: "Changed",
-	unanswered: "No comparison",
-	same: "Same",
-	unknown: "Without an expected answer",
-};
-type Group = keyof typeof labels;
-const order: Group[] = ["worse", "better", "changed", "unanswered", "same", "unknown"];
-
-function groupOf({ tests, expected, verdict }: Comparison): Group {
-	const before = tests[0]?.outcome?.outcome;
-	const after = tests[1]?.outcome?.outcome;
-	if (!before || !after) return "unanswered";
-	if (expected && verdict) return verdict;
-	return before === after ? "same" : "changed";
-}
-
 function RepeatResults({ outcomes: runs }: { outcomes?: ResultOutcome[] }) {
-	if (!runs || new Set(runs).size < 2) return null;
+	if (!runs || new Set(runs).size < 2) {
+		return null;
+	}
 	return (
 		<ul className="text-sm">
 			{outcomes.map((item) => {
@@ -193,15 +192,21 @@ function RepeatResults({ outcomes: runs }: { outcomes?: ResultOutcome[] }) {
 }
 
 function CaseResults({ report }: { report: Comparison }) {
-	const { saved, tests, expected, onExpect, workTitle } = report;
+	const { saved, tests, expected, onExpect } = report;
 	const [before, after] = tests;
 	const shared =
-		before?.outcome?.citations.filter((citation) =>
-			after?.outcome?.citations.some((other) => samePlace(citation, other)),
+		before?.outcome?.citations.filter(
+			(citation) =>
+				tests.length > 1 &&
+				tests
+					.slice(1)
+					.every(
+						(test) => test.outcome?.citations.some((other) => samePlace(citation, other)) === true,
+					),
 		) ?? [];
 	return (
 		<div className="min-w-0 space-y-5 py-3">
-			<SavedWork title={workTitle} saved={saved} limitations={saved.limitations} />
+			<SavedWork inline={tests.length > 1} saved={saved} limitations={saved.limitations} />
 			<Citations citations={shared} />
 			{onExpect ? (
 				<div className="space-y-2">
@@ -209,12 +214,17 @@ function CaseResults({ report }: { report: Comparison }) {
 					<ToggleGroup
 						aria-label="Expected"
 						variant="outline"
-						className="flex-wrap"
+						spacing={1}
+						className="@max-lg:grid @max-lg:w-full @max-lg:grid-cols-2"
 						value={expected ? [expected] : []}
 						onValueChange={(values) => onExpect(outcomes.find((item) => values.includes(item)))}
 					>
 						{outcomes.map((item) => (
-							<ToggleGroupItem key={item} value={item}>
+							<ToggleGroupItem
+								key={item}
+								value={item}
+								className="@max-lg:h-auto @max-lg:whitespace-normal"
+							>
 								{definitionFor(OUTCOME_DEFS, item).label}
 							</ToggleGroupItem>
 						))}
@@ -227,19 +237,10 @@ function CaseResults({ report }: { report: Comparison }) {
 					</p>
 				)
 			)}
-			{!workTitle &&
-				before?.outcome &&
-				after?.outcome &&
-				before.outcome.outcome !== after.outcome.outcome && (
-					<p className="font-medium">
-						The outcome changed from {definitionFor(OUTCOME_DEFS, before.outcome.outcome).label} to{" "}
-						{definitionFor(OUTCOME_DEFS, after.outcome.outcome).label}.
-					</p>
-				)}
 			<SideBySide>
 				{tests.map((test) => (
 					<VersionResult
-						key={test.reviewId}
+						key={test.reviewId ?? test.title}
 						test={test}
 						other={test === before ? after : before}
 						shared={shared}
@@ -250,197 +251,458 @@ function CaseResults({ report }: { report: Comparison }) {
 	);
 }
 
-type Selection = Group | { before: ResultOutcome; after: ResultOutcome };
-function matches(report: Comparison, selection: Selection) {
-	if (typeof selection !== "string") {
-		return (
-			report.tests[0]?.outcome?.outcome === selection.before &&
-			report.tests[1]?.outcome?.outcome === selection.after
-		);
+const verdicts = [
+	"Now wrong",
+	"Now right",
+	"Still wrong",
+	"Still right",
+	"No expected answer",
+	"No comparison",
+] as const;
+type Verdict = (typeof verdicts)[number];
+interface Pair {
+	before: ResultOutcome;
+	after: ResultOutcome;
+}
+type Selection = Verdict | Pair;
+
+function assess(report: Comparison, candidate: number) {
+	const before = report.tests[0]?.outcome?.outcome;
+	const after = report.tests[candidate]?.outcome?.outcome;
+	const pair = before && after ? { before, after } : undefined;
+	const changed = pair !== undefined && before !== after;
+	const { expected } = report;
+	let verdict: Verdict = "No comparison";
+	if (!expected) {
+		verdict = "No expected answer";
+	} else if (pair && expected === after) {
+		verdict = changed ? "Now right" : "Still right";
+	} else if (pair) {
+		verdict = expected === before ? "Now wrong" : "Still wrong";
 	}
-	if (selection === "unknown") return !report.expected && groupOf(report) !== "unanswered";
-	return groupOf(report) === selection && (selection !== "same" || report.expected !== undefined);
+	let order = 3;
+	if (changed) {
+		order = verdicts.indexOf(verdict);
+		if (order > 2) {
+			order = 2;
+		}
+	}
+	return { report, pair, changed, verdict, order };
+}
+type CaseRow = ReturnType<typeof assess>;
+
+function includesRow(row: CaseRow, selection?: Selection) {
+	if (selection === undefined) {
+		return true;
+	}
+	if (typeof selection === "string") {
+		return row.verdict === selection;
+	}
+	return row.pair?.before === selection.before && row.pair.after === selection.after;
 }
 
-function ComparisonTotals({ reports }: { reports: Comparison[] }) {
+const outcomeLabel = (item: ResultOutcome) => definitionFor(OUTCOME_DEFS, item).label;
+function Movement({
+	rows,
+	selection,
+	select,
+	from,
+	to,
+}: {
+	rows: CaseRow[];
+	selection?: Selection;
+	select: (value?: Selection) => void;
+	from: string;
+	to: string;
+}) {
+	const before = outcomes.filter((item) => rows.some((row) => row.pair?.before === item));
+	const after = outcomes.filter((item) => rows.some((row) => row.pair?.after === item));
+
 	return (
-		<Table aria-label="Test cost and time">
-			<TableHeader>
-				<TableRow>
-					<TableHead scope="col">Version</TableHead>
-					<TableHead scope="col" numeric>
-						Cost
-					</TableHead>
-					<TableHead scope="col" numeric>
-						Sum of test times
-					</TableHead>
-				</TableRow>
-			</TableHeader>
-			<TableBody>
-				{reports[0]?.tests.map(({ title }, index) => {
-					const tests = reports.map((row) => row.tests[index]);
-					const cost = tests.every((test) => test?.cost !== undefined)
-						? tests.reduce((sum, test) => sum + (test?.cost ?? 0), 0)
-						: undefined;
-					const time = tests.every((test) => test?.elapsedSeconds !== undefined)
-						? tests.reduce((sum, test) => sum + (test?.elapsedSeconds ?? 0), 0)
-						: undefined;
-					return (
-						<TableRow key={title}>
-							<TableHead scope="row">{title}</TableHead>
-							<TableCell numeric>{cost === undefined ? "—" : formatCostUsd(cost)}</TableCell>
-							<TableCell numeric>{time === undefined ? "—" : durationText(time)}</TableCell>
+		<Collapsible>
+			<CollapsibleSummary>Counts by original and new outcome</CollapsibleSummary>
+			<CollapsibleContent>
+				<Table aria-label="Counts by original and new outcome">
+					<TableHeader>
+						<TableRow>
+							<TableHead scope="col">
+								{from} → {to}
+							</TableHead>
+							{after.map((item) => (
+								<TableHead scope="col" numeric key={item}>
+									{outcomeLabel(item)}
+								</TableHead>
+							))}
 						</TableRow>
-					);
-				})}
-			</TableBody>
-		</Table>
+					</TableHeader>
+					<TableBody>
+						{before.map((a) => (
+							<TableRow key={a}>
+								<TableHead scope="row">{outcomeLabel(a)}</TableHead>
+								{after.map((b) => {
+									const pair = { before: a, after: b };
+									const count = rows.filter((row) => includesRow(row, pair)).length;
+									return (
+										<TableCell numeric key={b}>
+											{count === 0 ? (
+												"—"
+											) : (
+												<Toggle
+													variant={a === b ? "default" : "outline"}
+													pressed={
+														typeof selection === "object" &&
+														selection.before === a &&
+														selection.after === b
+													}
+													onPressedChange={(pressed) => select(pressed ? pair : undefined)}
+													aria-label={`${count} from ${outcomeLabel(a)} to ${outcomeLabel(b)}`}
+												>
+													{count}
+												</Toggle>
+											)}
+										</TableCell>
+									);
+								})}
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }
 
-export function PracticeTestMatrix({ reports }: { reports: Comparison[] }) {
-	const [selection, select] = useState<Selection>();
-	if (!reports.length) return <p>No test results yet.</p>;
-	if (reports.length === 1) return <CaseResults report={reports[0]} />;
-	const [before, after] = reports[0].tests;
-	const paired = reports.filter((report) => groupOf(report) !== "unanswered");
-	const rows = outcomes.filter((name) =>
-		paired.some(({ tests }) => tests[0]?.outcome?.outcome === name),
-	);
-	const columns = outcomes.filter((name) =>
-		paired.some(({ tests }) => tests[1]?.outcome?.outcome === name),
-	);
-	const ordered = reports.toSorted((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b)));
-	const graded = reports.some((row) => row.onExpect || row.expected);
-	const groups: Group[] = graded
-		? ["better", "worse", "same", "unknown", "unanswered"]
-		: ["changed", "same", "unanswered"];
-	const inGroup = (report: Comparison, group: Selection) =>
-		!graded && group === "same" ? groupOf(report) === "same" : matches(report, group);
-	const cases = ordered.filter((row) =>
-		selection ? inGroup(row, selection) : groupOf(row) !== "same",
-	);
+function ResultChip({ test }: { test: VersionTest }) {
 	return (
-		<div className="@container space-y-5 text-sm wrap-anywhere" data-agent-hidden="">
-			<Section title={after?.title ?? before?.title} description={before?.name}>
-				<div className="flex flex-wrap gap-2">
-					{groups.map((group) => {
-						const count = reports.filter((row) => inGroup(row, group)).length;
-						return (
-							count > 0 && (
-								<Toggle
-									key={group}
-									pressed={selection === group}
-									onPressedChange={(pressed) => select(pressed ? group : undefined)}
-									variant="outline"
-								>
-									<span className="font-semibold tabular-nums">{count}</span> {labels[group]}
-								</Toggle>
-							)
-						);
-					})}
-				</div>
-				<div className="grid items-start gap-6 @3xl:grid-cols-2">
-					{paired.length > 0 && (
-						<Table aria-label="Changes in outcome">
-							<TableHeader>
-								<TableRow>
-									<TableHead scope="col">
-										{before.title} → {after.title}
-									</TableHead>
-									{columns.map((item) => (
-										<TableHead scope="col" numeric key={item}>
-											{definitionFor(OUTCOME_DEFS, item).label}
-										</TableHead>
-									))}
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{rows.map((from) => (
-									<TableRow key={from}>
-										<TableHead scope="row">{definitionFor(OUTCOME_DEFS, from).label}</TableHead>
-										{columns.map((to) => {
-											const pair = { before: from, after: to };
-											const count = paired.filter((row) => matches(row, pair)).length;
-											return (
-												<TableCell numeric key={to}>
-													{count === 0 ? (
-														"—"
-													) : (
-														<Toggle
-															variant={from === to ? "default" : "outline"}
-															pressed={
-																typeof selection === "object" &&
-																selection.before === from &&
-																selection.after === to
-															}
-															onPressedChange={(pressed) => select(pressed ? pair : undefined)}
-															aria-label={`${count} from ${definitionFor(OUTCOME_DEFS, from).label} to ${definitionFor(OUTCOME_DEFS, to).label}`}
-														>
-															{count}
-														</Toggle>
-													)}
-												</TableCell>
-											);
-										})}
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
+		<StatusBadge
+			wrap
+			def={
+				test.outcome
+					? definitionFor(OUTCOME_DEFS, test.outcome.outcome)
+					: definitionFor(testStatus, test.state)
+			}
+		/>
+	);
+}
+
+interface VersionFigures {
+	cost?: number;
+	seconds?: number;
+	costDifferencePerReview?: number;
+}
+
+function Figures({
+	figures,
+	count,
+	titles,
+}: {
+	figures: VersionFigures[];
+	count: number;
+	titles: string[];
+}) {
+	const [a, b] = figures;
+	if (
+		!a ||
+		!b ||
+		(a.cost === undefined &&
+			b.cost === undefined &&
+			a.seconds === undefined &&
+			b.seconds === undefined)
+	) {
+		return null;
+	}
+	const largest = Math.max(a.cost ?? 0, b.cost ?? 0);
+	return (
+		<div className="flex flex-wrap gap-x-6 gap-y-3 tabular-nums">
+			{a.cost !== undefined && b.cost !== undefined && (
+				<div>
+					<p className="hidden text-xs text-muted-foreground @2xl:block">Cost per review</p>
+					<p className="text-lg font-semibold">
+						{formatCostUsd(a.cost / count)} → {formatCostUsd(b.cost / count)}
+						<span className="@2xl:hidden"> per review</span>
+					</p>
+					{b.costDifferencePerReview !== undefined && b.costDifferencePerReview !== 0 && (
+						<p className="hidden text-xs text-muted-foreground @2xl:block">
+							{formatCostUsd(Math.abs(b.costDifferencePerReview))}{" "}
+							{b.costDifferencePerReview > 0 ? "more" : "less"} per review
+						</p>
 					)}
-					<ComparisonTotals reports={reports} />
 				</div>
-			</Section>
-			<Section
-				title="Saved cases"
-				actions={
-					selection ? (
-						<Button variant="ghost" size="sm" onClick={() => select(undefined)}>
+			)}
+			{figures.map(({ cost, seconds }, i) => (
+				<div key={titles[i]} className="hidden space-y-1 @2xl:block">
+					<p className="text-xs text-muted-foreground">{titles[i]}</p>
+					<p className="font-medium">
+						{formatCostUsd(cost)} total{" "}
+						{seconds !== undefined && (
+							<span className="text-muted-foreground"> · {durationText(seconds)} in tests</span>
+						)}
+					</p>
+					{cost !== undefined && largest > 0 && (
+						<Meter
+							aria-label={`Total cost of ${titles[i] ?? "version"} in US dollars`}
+							value={cost}
+							max={largest}
+						/>
+					)}
+				</div>
+			))}
+		</div>
+	);
+}
+
+function headline(changed: number, total: number, compared: number) {
+	if (compared === 0) {
+		return "No results to compare yet";
+	}
+	if (total === 1) {
+		return changed === 1 ? "The outcome changed" : "The outcome stayed the same";
+	}
+	return `${changed} of ${total} cases change`;
+}
+
+export function PracticeTestMatrix({
+	reports,
+	totals,
+	actions,
+}: {
+	reports: Comparison[];
+	totals?: VersionFigures[];
+	actions?: ReactNode;
+}) {
+	const [selection, select] = useState<Selection>();
+	const [onlyChanges, filterChanges] = useState(false);
+	const [selectedVersion, chooseVersion] = useState<number>();
+	const single = reports.length === 1;
+	const [opened, open] = useState(single ? reports[0]?.saved.caseRef : undefined);
+	const prefix = useId();
+	const trigger = useRef<HTMLButtonElement>(null);
+	useFocusedShortcut(trigger, opened === undefined ? null : "ArrowDown ArrowUp", (event) =>
+		move(event.key === "ArrowDown" ? 1 : -1),
+	);
+	const first = reports[0];
+	if (!first) {
+		return <p>No test results yet</p>;
+	}
+	if (first.tests.length === 1) {
+		return <CaseResults report={first} />;
+	}
+	const candidate = selectedVersion ?? first.tests.length - 1;
+	const baseline = first.tests[0];
+	const version = first.tests[candidate];
+	const rows = reports.map((report) => assess(report, candidate)).sort((a, b) => a.order - b.order);
+	const worse = rows.filter((row) => row.verdict === "Now wrong").length;
+	const changed = rows.filter((row) => row.changed);
+	const compared = rows.filter((row) => row.pair !== undefined);
+	const untested = rows.filter(
+		({ report }) =>
+			report.tests[0]?.state === "untested" || report.tests[candidate]?.state === "untested",
+	).length;
+	const unfinished = rows.length - compared.length - untested;
+	const graded = reports.some((row) => row.onExpect !== undefined || row.expected !== undefined);
+	const visible = rows.filter(
+		(row) => (!onlyChanges || row.changed) && includesRow(row, selection),
+	);
+	const changes = visible.filter((row) => row.changed);
+	const breakdown = verdicts.flatMap((label) => {
+		const count = changed.filter((row) => row.verdict === label).length;
+		const words =
+			label === "No expected answer" ? "without an expected answer" : label.toLowerCase();
+		return count > 0 ? [`${count} ${words}`] : [];
+	});
+	function move(direction: number) {
+		const index = changes.findIndex((row) => row.report.saved.caseRef === opened);
+		const next = changes.at((index + direction + changes.length) % changes.length);
+		if (next) {
+			open(next.report.saved.caseRef);
+			window.location.replace(`#${prefix}-${visible.indexOf(next)}`);
+		}
+	}
+	return (
+		<div className="@container space-y-4 text-sm wrap-anywhere" data-agent-hidden="">
+			<div className="flex flex-wrap items-start justify-between gap-4">
+				<div className="space-y-1">
+					{!single && <p className="text-muted-foreground">{baseline?.name}</p>}
+					<h2 className="text-xl font-semibold">
+						{headline(changed.length, rows.length, compared.length)}
+					</h2>
+					{graded && breakdown.length > 0 && <p>{breakdown.join(", ")}</p>}
+					{untested > 0 && <p>{untested} not tested yet</p>}
+					{unfinished > 0 && <p>{unfinished} without a result to compare</p>}
+				</div>
+				{totals && totals[0] && totals[candidate] && baseline && version && (
+					<Figures
+						figures={[totals[0], totals[candidate]]}
+						count={rows.length}
+						titles={[baseline.title, version.title]}
+					/>
+				)}
+			</div>
+			<p className="text-xs text-muted-foreground @2xl:hidden">
+				{baseline?.title} → {version?.title}
+			</p>
+			{first.tests.length > 2 && (
+				<ToggleGroup
+					aria-label="Compare with the version in use"
+					variant="outline"
+					value={[String(candidate)]}
+					onValueChange={(values) => {
+						if (values[0] !== undefined) {
+							chooseVersion(Number(values[0]));
+							select(undefined);
+						}
+					}}
+				>
+					{first.tests.slice(1).map((test, i) => (
+						<ToggleGroupItem key={test.reviewId ?? test.title} value={String(i + 1)}>
+							{test.title}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
+			)}
+			{!single && (
+				<div className="flex flex-wrap items-center gap-1">
+					<Toggle variant="outline" pressed={onlyChanges} onPressedChange={filterChanges}>
+						Only changes
+					</Toggle>
+					{graded &&
+						verdicts.map((label) => {
+							const count = rows.filter(
+								(row) => (!onlyChanges || row.changed) && row.verdict === label,
+							).length;
+							return (
+								(count > 0 || selection === label) && (
+									<Toggle
+										key={label}
+										pressed={selection === label}
+										onPressedChange={(pressed) => select(pressed ? label : undefined)}
+									>
+										{count} {label}
+									</Toggle>
+								)
+							);
+						})}
+					{(selection !== undefined || onlyChanges) && (
+						<Button
+							size="sm"
+							variant="ghost"
+							onClick={() => {
+								select(undefined);
+								filterChanges(false);
+							}}
+						>
 							Clear filter
 						</Button>
-					) : undefined
-				}
-			>
-				{cases.length === 0 && (
-					<p>{selection ? "No cases match this filter." : "All pairs have the same outcome."}</p>
-				)}
-				<div className="divide-y">
-					{cases.map((row) => {
-						const group = groupOf(row);
+					)}
+					{changes.length > 0 && (
+						<Button className="ms-auto" size="sm" variant="outline" onClick={() => move(1)}>
+							Next change <ArrowDown aria-hidden />
+						</Button>
+					)}
+				</div>
+			)}
+			{visible.length === 0 ? (
+				<p>No cases match this filter</p>
+			) : (
+				<Table bordered aria-label="Saved cases">
+					<TableHeader className="@max-2xl:sr-only">
+						<TableRow>
+							<TableHead scope="col">Saved case</TableHead>
+							{first.tests.map((test) => (
+								<TableHead key={test.reviewId ?? test.title} scope="col">
+									{test.title}
+								</TableHead>
+							))}
+							<TableHead scope="col">Against expected</TableHead>
+						</TableRow>
+					</TableHeader>
+					{visible.map(({ report, changed: diff, verdict }, index) => {
+						const id = report.saved.caseRef;
+						const expanded = opened === id;
+						const name =
+							report.workTitle ?? `Work ${report.saved.itemId} · ${report.saved.itemVersion}`;
+
 						return (
-							<Collapsible key={row.saved.caseRef}>
-								<CollapsibleSummary className="w-full py-3 text-start hover:no-underline">
-									<span className="grid min-w-0 flex-1 items-center gap-2 @2xl:grid-cols-[1fr_8rem_19rem]">
-										<span className="font-medium group-hover/summary:underline">
-											{row.workTitle ?? `Work ${row.saved.itemId}`}
-										</span>
-										<span className="text-sm text-muted-foreground">{labels[group]}</span>
-										<span className="flex flex-wrap items-center gap-2">
-											{row.tests.map((test, index) => (
-												<span key={test.reviewId} className="inline-flex items-center gap-2">
-													{index > 0 && <span aria-hidden>→</span>}
-													<span className="sr-only">{test.title}</span>
-													<StatusBadge
-														wrap
-														def={
-															test.outcome
-																? definitionFor(OUTCOME_DEFS, test.outcome.outcome)
-																: definitionFor(testStatus, test.state)
+							<Collapsible
+								key={id}
+								open={expanded}
+								onOpenChange={(show) => open(show ? id : undefined)}
+								render={<tbody />}
+							>
+								<TableRow
+									className="relative @max-2xl:flex @max-2xl:flex-wrap @max-2xl:items-center"
+									divider={expanded ? "none" : "after"}
+								>
+									<TableHead scope="row" variant="body" className="@max-2xl:w-full @max-2xl:pb-0">
+										<CollapsibleSummary
+											id={`${prefix}-${index}`}
+											ref={expanded ? trigger : undefined}
+										>
+											<span className="whitespace-normal after:absolute after:inset-0">{name}</span>
+										</CollapsibleSummary>
+									</TableHead>
+									{report.tests.map((test, i) => (
+										<TableCell
+											key={test.reviewId ?? test.title}
+											className={i === candidate || i === 0 ? "@max-2xl:pt-1" : "@max-2xl:hidden"}
+										>
+											<div className="flex items-center gap-2">
+												{i === candidate && (
+													<ArrowRight
+														className={
+															diff
+																? "size-4 text-foreground"
+																: "size-4 text-muted-foreground @2xl:invisible"
 														}
+														aria-label={diff ? "Changed" : undefined}
 													/>
-												</span>
-											))}
+												)}
+												<span className="sr-only">{test.title}</span>
+												<ResultChip test={test} />
+											</div>
+										</TableCell>
+									))}
+									<TableCell className="@max-2xl:pt-1">
+										<span className={diff ? "font-medium" : "text-muted-foreground"}>
+											{verdict}
 										</span>
-									</span>
-								</CollapsibleSummary>
-								<CollapsibleContent>
-									<CaseResults report={row} />
+									</TableCell>
+								</TableRow>
+								<CollapsibleContent render={<TableRow variant="static" />}>
+									<TableCell colSpan={first.tests.length + 2} className="whitespace-normal">
+										<div className="ps-5.5">
+											<CaseResults report={report} />
+										</div>
+									</TableCell>
 								</CollapsibleContent>
 							</Collapsible>
 						);
 					})}
+				</Table>
+			)}
+			{!single && compared.length > 0 && baseline && version && (
+				<Movement
+					rows={rows}
+					selection={selection}
+					select={(value) => {
+						select(value);
+						filterChanges(false);
+					}}
+					from={baseline.title}
+					to={version.title}
+				/>
+			)}
+			{actions !== undefined && (
+				<div className="flex flex-wrap items-center gap-2">
+					{actions}
+					{worse > 0 && (
+						<p>
+							{worse === 1 ? "1 result gets worse" : `${worse} results get worse`} against the
+							expected answers.
+						</p>
+					)}
 				</div>
-			</Section>
+			)}
 		</div>
 	);
 }

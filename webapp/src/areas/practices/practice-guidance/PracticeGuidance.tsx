@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PracticeStanding } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { hasText } from "@/lib/text";
@@ -28,6 +29,8 @@ export interface PracticeGuidanceProps {
 	guidance: PracticeGuidanceState;
 	/** A sentence about the practice that leads the guidance, such as why it has no standing. */
 	note?: string;
+	afterIntro?: ReactNode;
+	headingLevel?: 2 | 3;
 }
 
 /**
@@ -35,7 +38,13 @@ export interface PracticeGuidanceProps {
  * holds it in its Guide tab, so it never stands between the tab rail and the feedback or an
  * observation a link opened.
  */
-export function PracticeGuidance({ words, guidance, note }: PracticeGuidanceProps) {
+export function PracticeGuidance({
+	words,
+	guidance,
+	note,
+	afterIntro,
+	headingLevel = 3,
+}: PracticeGuidanceProps) {
 	const guide = guidance.status === "ready" ? (guidance.guide ?? undefined) : undefined;
 	// "At a glance" heads the lead and the picture with its caption; without both a lead and a
 	// picture it is left out, and the caption alone keeps its own label.
@@ -51,7 +60,7 @@ export function PracticeGuidance({ words, guidance, note }: PracticeGuidanceProp
 			{glance ? (
 				<Section
 					size="lg"
-					level={3}
+					level={headingLevel}
 					title={<TitleWithReadTime title="At a glance" words={glanceWords} />}
 				>
 					{intro}
@@ -59,14 +68,14 @@ export function PracticeGuidance({ words, guidance, note }: PracticeGuidanceProp
 			) : (
 				intro
 			)}
+			{afterIntro}
 			{guide && (
-				// `h3`: the guide's own headings are `h4`, and the outline may not skip a level.
 				<Section
 					size="lg"
-					level={3}
+					level={headingLevel}
 					title={<TitleWithReadTime title="Practice guide" words={guideWords(guide.markdown)} />}
 				>
-					<PracticeGuideMarkdown guide={guide} />
+					<PracticeGuideMarkdown guide={guide} headingLevel={headingLevel === 2 ? 3 : 4} />
 				</Section>
 			)}
 		</div>

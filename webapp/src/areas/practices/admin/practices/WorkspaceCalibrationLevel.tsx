@@ -1,15 +1,16 @@
+import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
-import { type Comparison, type TestPlan } from "./calibration";
+import type { Comparison, TestPlan } from "./calibration";
 import { SavedWork, SideBySide } from "./CalibrationWork";
 import { useCalibrationClock } from "./use-calibration-clock";
 
@@ -31,6 +32,7 @@ type View =
 
 export interface WorkspaceCalibrationLevelProps {
 	path?: LevelPath;
+	workPicker?: ReactNode;
 	nested?: boolean;
 	action: "Test workflow" | "Compare versions";
 	state: PanelState<{
@@ -40,6 +42,7 @@ export interface WorkspaceCalibrationLevelProps {
 }
 
 export function WorkspaceCalibrationLevel({
+	workPicker,
 	path,
 	nested,
 	action,
@@ -51,6 +54,8 @@ export function WorkspaceCalibrationLevel({
 	const expired = saved !== undefined && saved.expiresAt.getTime() <= now;
 	const refusal = state.status === "ready" ? state.refusal : undefined;
 	const selection = selectionFor(view);
+	const Body = path ? DrawerBody : "div";
+	const Footer = path ? DrawerFooter : "div";
 	return (
 		<>
 			{path && (
@@ -59,15 +64,21 @@ export function WorkspaceCalibrationLevel({
 					title={action}
 					path={path}
 					nested={nested}
-					description="Tests send no feedback. They do not publish a version, put it in use or change live reviews."
+					description={
+						view?.kind === "cases"
+							? "Tests don’t send feedback, publish or activate versions, or change live reviews."
+							: undefined
+					}
 				/>
 			)}
-			{path === undefined && <h2 className="text-lg font-semibold">{action}</h2>}
-			<DrawerBody>
+			{path === undefined && view?.kind !== "report" && (
+				<h2 className="text-lg font-semibold">{action}</h2>
+			)}
+			<Body>
 				<div className="space-y-5 text-sm wrap-anywhere" data-agent-hidden="">
 					<AlertRegion>
 						{state.status === "loading" && <span className="sr-only">Loading the test…</span>}
-						{expired && <p>This saved work is unavailable. Choose work you can still read.</p>}
+						{expired && <p>This saved work is unavailable. Choose work you can open.</p>}
 					</AlertRegion>
 					{state.status === "loading" && (
 						<div className="space-y-3" aria-hidden>
@@ -78,11 +89,11 @@ export function WorkspaceCalibrationLevel({
 						</div>
 					)}
 					{state.status === "error" && (
-						<QueryErrorAlert title="We could not load the test" {...state} />
+						<QueryErrorAlert title="Couldn’t load the test" {...state} />
 					)}
 
 					{view?.kind === "unavailable" && (
-						<p>This saved work is unavailable. Choose work you can still read.</p>
+						<p>This saved work is unavailable. Choose work you can open.</p>
 					)}
 					{view?.kind === "unavailable" && (
 						<Button variant="outline" onClick={view.onChoose}>
@@ -93,12 +104,13 @@ export function WorkspaceCalibrationLevel({
 						<>
 							{refusal !== undefined && (
 								<Alert variant="destructive">
-									<AlertTitle>We could not complete this request</AlertTitle>
+									<AlertTitle>Couldn’t complete this request</AlertTitle>
 									<AlertDescription>{refusal}</AlertDescription>
 								</Alert>
 							)}
 							{selection && (
 								<div hidden={view?.kind === "plan"}>
+									{workPicker}
 									<WorkspaceSavedCases {...selection} />
 								</div>
 							)}
@@ -107,10 +119,10 @@ export function WorkspaceCalibrationLevel({
 						</>
 					)}
 				</div>
-			</DrawerBody>
+			</Body>
 			{view?.kind === "plan" && (
-				<DrawerFooter>
-					<Button variant="outline" disabled={view.starting} onClick={view.onEdit}>
+				<Footer className={path ? undefined : "flex flex-wrap justify-end gap-2"}>
+					<Button variant="ghost" disabled={view.starting} onClick={view.onEdit}>
 						{expired ? "Choose work" : "Change plan"}
 					</Button>
 					{!expired && (
@@ -118,7 +130,7 @@ export function WorkspaceCalibrationLevel({
 							{view.starting === true ? "Starting…" : startLabel(view.plan)}
 						</Button>
 					)}
-				</DrawerFooter>
+				</Footer>
 			)}
 		</>
 	);
@@ -142,23 +154,41 @@ function startLabel({ versions }: TestPlan) {
 function Plan({ plan }: { plan: TestPlan }) {
 	return (
 		<>
-			<SavedWork saved={plan.saved} limitations={plan.limitations} />
 			<SideBySide>
 				{plan.versions.map(({ title, name, scope, model }) => (
-					<Section key={title} level={3} size="sm" title={title} description={name}>
-						<DescriptionList variant="compact">
-							<DescriptionListRow label="Scope">{scope}</DescriptionListRow>
-							<DescriptionListRow label="Model">{model}</DescriptionListRow>
-						</DescriptionList>
-					</Section>
+					<Card key={title} size="sm">
+						<CardHeader band>
+							<CardTitle render={<h3>{title}</h3>} />
+							<CardDescription>{name}</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<DescriptionList variant="compact">
+								<DescriptionListRow label="Scope">{scope}</DescriptionListRow>
+								<DescriptionListRow label="Model">{model}</DescriptionListRow>
+							</DescriptionList>
+						</CardContent>
+					</Card>
 				))}
 			</SideBySide>
-			<p>
-				{plan.estimatedCost === undefined
-					? "No cost estimate is available."
-					: `Estimated total: about ${formatCostUsd(plan.estimatedCost)}.`}
-			</p>
-			<p>Actual costs can vary. A test stops when the budget runs out.</p>
+			<Card size="sm">
+				<CardContent>
+					<SavedWork saved={plan.saved} limitations={plan.limitations} />
+				</CardContent>
+			</Card>
+			<div className="space-y-1">
+				<p className="font-semibold">
+					{plan.estimatedCost === undefined
+						? "No cost estimate is available."
+						: `Estimated total: about ${formatCostUsd(plan.estimatedCost)}.`}
+				</p>
+				<p className="text-muted-foreground">
+					Actual costs can vary. A test stops when the budget runs out.
+				</p>
+				<p className="text-muted-foreground">
+					Tests send no feedback. They do not publish a version, put it in use or change live
+					reviews.
+				</p>
+			</div>
 		</>
 	);
 }

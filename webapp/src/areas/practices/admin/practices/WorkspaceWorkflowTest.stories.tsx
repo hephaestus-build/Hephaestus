@@ -7,7 +7,13 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: { onStart: fn(), pending: false },
 });
-const trial = { status: "COMPLETE", practiceVersionNumber: 4, outcomeRemoved: false };
+const trial = {
+	itemId: "52",
+	itemVersion: "d543a2f",
+	status: "COMPLETE",
+	practiceVersionNumber: 4,
+	outcomeRemoved: false,
+};
 export const Empty = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const start = canvas.getByRole("button", { name: "Start test" });
@@ -57,6 +63,10 @@ export const Stopped = meta.story({
 	},
 });
 export const Finished = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Start test" })).toBeNull();
+		await expect(canvas.getByText("The change has a reason.")).toBeVisible();
+	},
 	args: {
 		result: {
 			status: "ready",
@@ -71,5 +81,14 @@ export const Finished = meta.story({
 				},
 			},
 		},
+	},
+});
+
+export const SelectedReview = meta.story({
+	args: { work: { itemId: "52", label: "Review of the keyboard shortcuts" } },
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Start test" }));
+		await expect(args.onStart).toHaveBeenCalledWith({ itemId: "52" });
 	},
 });

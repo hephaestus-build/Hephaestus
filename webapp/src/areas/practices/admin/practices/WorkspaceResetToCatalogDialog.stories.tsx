@@ -67,7 +67,7 @@ export const GroupDifferences = meta.story({
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).getByRole("heading", { name: "Description" })).toBeVisible();
 		await expect(within(dialog).getByText("Make each change easy to review.")).toBeVisible();
-		await expect(within(dialog).getByText(/practices stay where they are/u)).toBeVisible();
+		await expect(within(dialog).getByText(/practices stay in the group/u)).toBeVisible();
 	},
 });
 
@@ -85,7 +85,7 @@ export const OnlyThePackageDiffers = meta.story({
 			within(dialog).getByText("Resetting removes the workflow package from this practice"),
 		).toBeVisible();
 		await expect(within(dialog).getByText("workflow.ts")).toBeVisible();
-		await expect(within(dialog).queryByText("Nothing differs from the catalog.")).toBeNull();
+		await expect(within(dialog).queryByText("No differences from the catalog")).toBeNull();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeEnabled();
 	},
 });
@@ -97,7 +97,7 @@ export const NoDifferences = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText("Nothing differs from the catalog.")).toBeVisible();
+		await expect(within(dialog).getByText("No differences from the catalog")).toBeVisible();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeDisabled();
 	},
 });
@@ -119,7 +119,7 @@ export const LoadError = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText("We could not load the catalog’s version")).toBeVisible();
+		await expect(within(dialog).getByText("Couldn’t load the catalog’s version")).toBeVisible();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeDisabled();
 	},
 });

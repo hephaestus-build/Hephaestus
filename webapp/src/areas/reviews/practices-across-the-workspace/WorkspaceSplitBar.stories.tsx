@@ -56,11 +56,9 @@ export const SpreadHidden = meta.story({
 	args: { split: totalOnly(28), yourStanding: "STRENGTH" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 people in this workspace. Their split stays hidden to protect small counts.",
+			"28 people in this workspace. Breakdown hidden to protect privacy.",
 		);
-		await expect(
-			canvas.getByText("Their split stays hidden to protect small counts."),
-		).toBeVisible();
+		await expect(canvas.getByText("Breakdown hidden to protect privacy.")).toBeVisible();
 		await expect(canvas.getByText("28 people")).toBeVisible();
 		// No part to stand over, so no bracket: the reader's own standing is on their Practice profile.
 		await expect(canvas.queryByText("You")).toBeNull();
@@ -73,7 +71,9 @@ export const TooFewToSplit = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
 		await expect(
-			canvas.getByText("Fewer than 5 people have a standing here, so the split stays hidden."),
+			canvas.getByText(
+				"Fewer than 5 people have a standing here. The breakdown is hidden for privacy.",
+			),
 		).toBeVisible();
 	},
 });
@@ -94,7 +94,7 @@ export const NobodyYet = meta.story({
 	args: { split: split(0, 0, 0, 0), yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
-		await expect(canvas.getByText("No person has a standing yet.")).toBeVisible();
+		await expect(canvas.getByText("Nobody has a standing yet.")).toBeVisible();
 	},
 });
 

@@ -45,7 +45,7 @@ export const WithResults = meta.story({
 		await expect(canvas.getByRole("link", { name: "34 results" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "23 results" })).toBeVisible();
 		await expect(canvas.getAllByRole("link", { name: "13 feedback" })).toHaveLength(2);
-		await expect(canvas.getByText("11 more than previous 30 days")).toBeVisible();
+		await expect(canvas.getByText("79% met among 29 decided results")).toBeVisible();
 	},
 });
 

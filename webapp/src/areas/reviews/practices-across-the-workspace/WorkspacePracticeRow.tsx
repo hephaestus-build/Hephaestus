@@ -3,16 +3,10 @@ import type { ReactNode } from "react";
 
 import type { Standing, WorkspaceSplit } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemMedia,
-	ItemTitle,
-} from "@/components/ui/item";
+import { TableRow, TableCell, TableHead } from "@/components/ui/table";
 import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
-import { rendersContent } from "@/lib/react-node";
+import { PracticeResultCells, type PracticeResults } from "./PracticeResultCells";
+
 import { hasText } from "@/lib/text";
 
 import { splitTotalText } from "./across-workspace-copy";
@@ -21,7 +15,8 @@ import { WorkspaceSplitBar } from "./WorkspaceSplitBar";
 interface WorkspacePracticeRowProps {
 	sending?: ReactNode;
 	version?: ReactNode;
-	outcomes?: ReactNode;
+	outcomes?: PracticeResults;
+	showResults?: boolean;
 	name: string;
 	kind?: string;
 	/** A link whose visible text is the practice name. */
@@ -43,6 +38,7 @@ export function WorkspacePracticeRow({
 	sending,
 	version,
 	outcomes,
+	showResults: resultsColumn,
 	kind,
 	link,
 	description,
@@ -54,63 +50,64 @@ export function WorkspacePracticeRow({
 	actions,
 	selection,
 }: WorkspacePracticeRowProps) {
+	const showResults = resultsColumn ?? outcomes !== undefined;
 	const Icon = kind === undefined ? ClipboardCheckIcon : itemKindIcon(kind);
 	return (
-		<Item
-			variant="row"
-			size="xs"
-			role="listitem"
-			className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-y-1 sm:grid-cols-[auto_minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] xl:grid-cols-[auto_minmax(0,4fr)_minmax(0,2fr)_minmax(0,2.7fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.4fr)]"
-		>
-			<ItemMedia variant="icon">
-				{selection ? (
-					<Checkbox
-						aria-label={`Choose ${name}`}
-						checked={selection.checked}
-						onCheckedChange={(checked) => selection.onChange(checked)}
-					/>
-				) : (
-					<Icon aria-hidden />
-				)}
-			</ItemMedia>
-			<ItemContent>
-				<ItemTitle>{link}</ItemTitle>
-				{hasText(description) && description.trim() !== name.trim() && (
-					<ItemDescription>{description}</ItemDescription>
-				)}
-				{kind !== undefined && (
-					<span className="text-xs text-muted-foreground">{itemKindLabel(kind)}</span>
-				)}
-				{metadata}
-			</ItemContent>
-			{!selection && split && (
-				<div className="col-start-2 text-xs text-muted-foreground sm:col-start-3 sm:row-start-1">
-					{split.people === null || split.people === 0 ? (
-						<span>{splitTotalText(split)}</span>
+		<TableRow>
+			<TableHead
+				scope="row"
+				className="sticky left-0 z-1 min-w-36 bg-card py-2 whitespace-normal max-sm:max-w-36 sm:min-w-56"
+			>
+				<div className="flex items-start gap-2">
+					{selection ? (
+						<Checkbox
+							aria-label={`Choose ${name}`}
+							checked={selection.checked}
+							onCheckedChange={(checked) => selection.onChange(checked)}
+						/>
 					) : (
-						<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet={quietSplit} />
+						<Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 					)}
+					<div className="min-w-0 space-y-0.5">
+						{link}
+						{kind !== undefined && (
+							<div className="text-xs font-normal text-muted-foreground">{itemKindLabel(kind)}</div>
+						)}
+						{!selection &&
+							!showResults &&
+							hasText(description) &&
+							description.trim() !== name.trim() && (
+								<p className="font-normal text-muted-foreground">{description}</p>
+							)}
+						{metadata}
+					</div>
 				</div>
+			</TableHead>
+			{selection ? (
+				<>
+					<TableCell className="text-xs text-muted-foreground">{sending}</TableCell>
+					<TableCell className="text-xs text-muted-foreground">{version}</TableCell>
+				</>
+			) : (
+				<>
+					<TableCell className="text-xs text-muted-foreground">
+						{split &&
+							(split.people === null || split.people === 0 ? (
+								splitTotalText(split)
+							) : (
+								<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet={quietSplit} />
+							))}
+					</TableCell>
+					{showResults &&
+						(outcomes ? <PracticeResultCells {...outcomes} /> : <TableCell colSpan={6} />)}
+				</>
 			)}
-			{rendersContent(outcomes) && (
-				<div className="col-start-2 min-w-0 sm:col-start-4 sm:row-start-1">{outcomes}</div>
-			)}
-			{rendersContent(sending) && (
-				<div className="col-start-2 text-xs text-muted-foreground xl:col-start-5 xl:row-start-1">
-					{sending}
-				</div>
-			)}
-			{rendersContent(version) && (
-				<div className="col-start-2 text-xs text-muted-foreground xl:col-start-6 xl:row-start-1">
-					{version}
-				</div>
-			)}
-			{(rendersContent(state) || rendersContent(actions)) && (
-				<ItemActions className="col-start-2 justify-start xl:col-start-7 xl:row-start-1 xl:justify-end">
+			<TableCell>
+				<div className="flex flex-wrap items-center justify-end gap-2">
 					{state}
 					{actions}
-				</ItemActions>
-			)}
-		</Item>
+				</div>
+			</TableCell>
+		</TableRow>
 	);
 }

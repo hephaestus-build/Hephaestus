@@ -117,7 +117,7 @@ describe("readSvgFile", () => {
 			new DOMException("Not readable", "NotReadableError"),
 		);
 		await expect(readSvgFile(file)).resolves.toStrictEqual({
-			problem: "We could not read “deleted.svg”. Choose the file again.",
+			problem: "Couldn’t read “deleted.svg”. Choose the file again.",
 		});
 	});
 

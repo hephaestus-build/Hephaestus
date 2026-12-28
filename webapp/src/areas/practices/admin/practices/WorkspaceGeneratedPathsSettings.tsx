@@ -62,7 +62,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 				<p className="text-sm text-muted-foreground">
 					Mark intentionally committed generated output for each repository. Reviews treat it as
 					generated content, not hand-written work. You can save generated paths only for
-					repositories this workspace currently monitors. Review scope changes do not clear these
+					repositories this workspace currently monitors. Review scope changes don’t clear these
 					settings.
 				</p>
 			</div>
@@ -72,11 +72,11 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 					error={repositories.error}
 					pending={repositories.pending}
 					onRetry={repositories.onRetry}
-					title="We could not load generated-path settings"
+					title="Couldn’t load generated-path settings"
 				/>
 			)}
 			{repositories.status === "ready" && repositories.options.length === 0 && (
-				<p className="text-sm text-muted-foreground">No repositories are available in this list.</p>
+				<p className="text-sm text-muted-foreground">No repositories available</p>
 			)}
 			{repositories.status === "ready" && repositories.options.length > 0 && (
 				<>
@@ -182,8 +182,8 @@ function RepositoryGeneratedPaths({
 		description: "Your generated-path changes will be lost if you leave.",
 	});
 	const errorMessage = conflicted
-		? "Saved patterns changed while you were editing. Your draft is not saved. Use the saved patterns, then make your changes again."
-		: "We could not save generated paths. Check the patterns and try again.";
+		? "The saved patterns changed while you were editing. Your draft wasn’t saved. Load the saved patterns and reapply your changes."
+		: "Couldn’t save generated paths. Check the patterns and try again.";
 	const save = async () => {
 		setState("saving");
 		try {
@@ -258,7 +258,7 @@ function RepositoryGeneratedPaths({
 						/>
 						<FieldDescription>
 							{removed ? (
-								"The workspace removed this repository, so its generated paths cannot be saved."
+								"The workspace removed this repository, so its generated paths can’t be saved."
 							) : (
 								<>
 									One repository-root pattern per line, such as <code>src/api/**</code> or{" "}

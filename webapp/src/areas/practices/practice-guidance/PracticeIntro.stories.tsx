@@ -89,9 +89,7 @@ export const LoadFailed = meta.story({
 		guidance: { status: "error", pending: false, error: new Error("Unavailable"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		const failure = canvas.getByText(
-			/We could not load the picture and guide for this practice\./u,
-		);
+		const failure = canvas.getByText(/Couldn’t load the picture and guide for this practice\./u);
 		await expect(failure).toBeVisible();
 		await expect(precedes(canvas.getByText(bundledPractice.whyItMatters), failure)).toBe(true);
 		await expect(

@@ -106,7 +106,7 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 
 it("puts the published version of a draft in use by ID", async () => {
 	const writes = await review({ ...proposal, state: "DRAFT", expectedVersionId: "505" });
-	screen.getByText("Nobody has tried this on real work yet.");
+	screen.getByText("No trials on real work yet");
 	expect(writes).toStrictEqual([]);
 	fireEvent.click(await screen.findByRole("button", { name: "Use this version" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
@@ -161,7 +161,7 @@ it("does not open a trial that gave no answer", async () => {
 		}),
 	);
 	await review({ ...proposal, trialState: "NO_ANSWER", ownTrialId: "own" });
-	screen.getByText("This was tried on real work, but no trial gave an answer.");
+	screen.getByText("Trials ran on real work but returned no result.");
 	// A read of the trial would start before this write and its new list.
 	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);

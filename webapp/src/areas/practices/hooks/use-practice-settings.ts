@@ -42,7 +42,7 @@ export function usePracticeSettingsMutation(workspaceSlug: string) {
 				});
 				return;
 			}
-			toast.error("We could not update the workspace default", {
+			toast.error("Couldn’t update the workspace default", {
 				description: problemDetailOf(error),
 			});
 		},

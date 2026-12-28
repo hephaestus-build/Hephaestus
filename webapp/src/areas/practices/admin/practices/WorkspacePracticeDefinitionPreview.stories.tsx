@@ -37,7 +37,7 @@ const meta = preview.meta({
 export const Complete = meta.story({
 	args: { kind: "scm.pull_request", definition, version: 4 },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Hephaestus does not run this practice")).toBeNull();
+		await expect(canvas.queryByText("Hephaestus doesn’t run this practice")).toBeNull();
 		const settings = canvas.getByRole("region", { name: "Review settings" });
 		const row = (label: string) => within(settings).getByText(label).nextElementSibling;
 		await expect(row("Review on")).toHaveTextContent(/Opened.*Marked ready for review/u);
@@ -50,7 +50,7 @@ export const Complete = meta.story({
 		await expect(row("Version")).toHaveTextContent("Version 4");
 		await expect(canvas.queryByText(/definePracticeScript/u)).not.toBeInTheDocument();
 		// What a screen reader announces: a collapsed button in an `h3`, in Safari's Tab order.
-		const decides = canvas.getByRole("button", { name: "How it decides" });
+		const decides = canvas.getByRole("button", { name: "Review criteria" });
 		const scriptFold = canvas.getByRole("button", { name: "Practice script" });
 		for (const fold of [decides, scriptFold]) {
 			await expect(fold.closest("h3")).not.toBeNull();
@@ -77,9 +77,9 @@ export const NotRunnable = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Hephaestus does not run this practice")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus doesn’t run this practice")).toBeVisible();
 		await expect(
-			canvas.getByText(/Pull request review submitted, which this kind of work does not offer/u),
+			canvas.getByText(/Pull request review submitted, which this kind of work doesn’t offer/u),
 		).toBeVisible();
 	},
 });
@@ -111,7 +111,7 @@ export const NotForRepositoryReviews = meta.story({
 	args: { kind: "scm.issue", definition: definitionOf({ reviewOn: { events: [], state: {} } }) },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Repository reviews do not cover this kind of work"),
+			canvas.getByText("Repository reviews don’t cover this kind of work"),
 		).toBeVisible();
 		await expect(canvas.getByText("Only when someone asks")).toBeVisible();
 	},
@@ -227,7 +227,7 @@ export const CriteriaIsMarkdown = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "How it decides" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Review criteria" }));
 		const standard = await canvas.findByRole("heading", { name: "The standard", level: 4 });
 		await expect(standard).toBeVisible();
 		await expect(canvas.getByText("end to end").tagName).toBe("EM");
@@ -242,7 +242,7 @@ export const RationaleLeadsTheCriteriaFollow = meta.story({
 		await expect(
 			canvas.queryByRole("heading", { name: "The standard", level: 4 }),
 		).not.toBeInTheDocument();
-		const criteria = canvas.getByRole("button", { name: "How it decides" });
+		const criteria = canvas.getByRole("button", { name: "Review criteria" });
 		await expect(precedes(rationale, criteria)).toBe(true);
 	},
 });
@@ -332,8 +332,8 @@ export const UnderASheetSection = meta.story({
 		const guide = canvas.getByRole("region", { name: "Guide" });
 		within(guide).getByRole("heading", { level: 4, name: "Guide" });
 		within(guide).getByRole("heading", { level: 5, name: "How to do it" });
-		await userEvent.click(canvas.getByRole("button", { name: "How it decides" }));
-		canvas.getByRole("heading", { level: 4, name: "How it decides" });
+		await userEvent.click(canvas.getByRole("button", { name: "Review criteria" }));
+		canvas.getByRole("heading", { level: 4, name: "Review criteria" });
 		await expect(
 			await canvas.findByRole("heading", { name: "The standard", level: 5 }),
 		).toBeVisible();
@@ -354,5 +354,12 @@ export const WorkflowNotSupplied = meta.story({
 	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Standard")).toBeNull();
+	},
+});
+
+export const WithRecentWork = meta.story({
+	args: { afterIntro: <p>Review of the retry change</p> },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review of the retry change")).toBeVisible();
 	},
 });

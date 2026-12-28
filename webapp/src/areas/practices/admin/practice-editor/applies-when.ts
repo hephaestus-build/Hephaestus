@@ -22,7 +22,7 @@ export function pathPatternProblem(pattern: string): string | undefined {
 		return `Remove the empty or “.” segment from “${pattern}”.`;
 	}
 	if (components.includes("..")) {
-		return `A pattern cannot leave the repository: remove “..” from “${pattern}”.`;
+		return `A pattern can’t leave the repository: remove “..” from “${pattern}”.`;
 	}
 	if (components.includes(".git")) {
 		return `A review never reads the .git folder: remove it from “${pattern}”.`;
@@ -74,7 +74,7 @@ export function parseAppliesWhen(
 		if (itemType && !itemType.applicabilityClauses.includes(clauseKind(clause))) {
 			return {
 				value: null,
-				clausesError: "This kind of work cannot check one of these conditions.",
+				clausesError: "This kind of work can’t check one of these conditions.",
 			};
 		}
 		if (clause.merged === true) {
@@ -104,7 +104,7 @@ export function parseAppliesWhen(
 	if (!hasText(draft.otherwise.trim())) {
 		return {
 			value: null,
-			otherwiseError: "Say why the practice does not apply when no condition holds.",
+			otherwiseError: "Explain why the practice doesn’t apply when no conditions match.",
 		};
 	}
 	return { value: { anyOf, otherwise: draft.otherwise } };

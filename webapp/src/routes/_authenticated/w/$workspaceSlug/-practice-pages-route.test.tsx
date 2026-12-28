@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
-import { story } from "#screenshot-story";
+import { NOW, story } from "#screenshot-story";
 import { handlers as practices, orbitPracticeSlug } from "#screenshot/areas/practices";
 import { handlers as workspace } from "#screenshot/workspace";
 import type { ReviewOverview } from "@/api/types.gen";
@@ -19,7 +19,17 @@ const add = "/w/orbit/practices/new";
 
 beforeAll(
 	async () =>
-		loadRouteCode(list, guide, add, "/w/orbit/practices/219/versions", "/w/orbit/admin/settings"),
+		loadRouteCode(
+			list,
+			guide,
+			add,
+			"/w/orbit/practices/manage",
+			"/w/orbit/practices/219/versions",
+			"/w/orbit/practices/219/tests",
+			"/w/orbit/practices/results",
+			"/w/orbit/practices/calibration",
+			"/w/orbit/admin/settings",
+		),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -34,7 +44,7 @@ it("takes a member from the workspace list to their guide and refuses Add practi
 		ROUTE_RENDER_WAIT,
 	);
 	expect(router.state.location.pathname).toBe("/w/orbit/practices");
-	expect(screen.queryByRole("button", { name: "Edit list" })).toBeNull();
+	expect(screen.queryByRole("link", { name: "Manage" })).toBeNull();
 	await userEvent.click(link);
 	await screen.findByRole("heading", { name: "State how to verify the change" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole("button", { name: "See your full history" }, ROUTE_RENDER_WAIT);
@@ -66,6 +76,9 @@ it("keeps the result counts and case links the same from the workspace list to t
 			bucket: "DAY",
 			buckets: [],
 			workKinds: {},
+			failedReviews: {},
+			failedFeedback: {},
+			withheldFeedback: {},
 			feedback: null,
 			from,
 			results: null,
@@ -127,7 +140,7 @@ it("opens the admin practice list for an instance admin without reading member d
 		...workspace("MEMBER", true),
 	);
 	const { router } = renderRouteAtWithRouter("/w/orbit/practices?view=yours");
-	await screen.findByRole("button", { name: "Edit list" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.view).toBe("workspace");
 	expect(screen.queryByRole("link", { name: "Yours" })).toBeNull();
 	await userEvent.click(
@@ -166,17 +179,26 @@ it("keeps the active version in use while an admin saves and publishes an edit",
 	await user.type(instructions, " Check the verification command.");
 	await user.click(screen.getByRole("button", { name: "Save draft" }));
 	const publish = await screen.findByRole("button", { name: "Publish version" }, ROUTE_RENDER_WAIT);
-	expect(screen.getAllByText("In use · Version 7").length).toBeGreaterThan(0);
+	expect(screen.getAllByText("Version 7 · In use").length).toBeGreaterThan(0);
+	expect(screen.getByText(/Publishing makes this version available/u)).not.toBeNull();
+	expect(publish.hasAttribute("disabled")).toBe(true);
+	expect(screen.getByRole("button", { name: "Test workflow" }).hasAttribute("disabled")).toBe(
+		false,
+	);
 	await user.click(screen.getByRole("checkbox", { name: "Publish without a test" }));
+	expect(publish.hasAttribute("disabled")).toBe(false);
 	await user.click(publish);
 	const useVersion = await screen.findByRole(
 		"button",
 		{ name: "Use this version" },
 		ROUTE_RENDER_WAIT,
 	);
-	expect(screen.getAllByText("In use · Version 7").length).toBeGreaterThan(0);
+	expect(screen.getAllByText("Version 7 · In use").length).toBeGreaterThan(0);
+	expect(
+		screen.getByText("Select “Use this version” to apply it to future reviews."),
+	).not.toBeNull();
 	await user.click(useVersion);
-	await screen.findByText("In use · Version 8", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Version 8 · In use", undefined, ROUTE_RENDER_WAIT);
 });
 
 it("previews a group's sending changes and undoes each practice's earlier setting", async () => {
@@ -191,6 +213,8 @@ it("previews a group's sending changes and undoes each practice's earlier settin
 	);
 	renderRouteAtWithRouter(list);
 	const user = userEvent.setup();
+	await user.click(await screen.findByRole("link", { name: "Manage" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("heading", { name: "Manage practices" }, ROUTE_RENDER_WAIT);
 	await user.click(
 		await screen.findByRole(
 			"button",
@@ -202,9 +226,9 @@ it("previews a group's sending changes and undoes each practice's earlier settin
 		await screen.findByRole("menuitem", { name: "Change sending for all 3 practices" }),
 	);
 	await user.click(screen.getByRole("radio", { name: "On request" }));
-	expect(
-		(await screen.findByRole("list", { name: "Practices that will change" })).textContent,
-	).toContain("Workspace default → On request");
+	const pendingList = await screen.findByRole("list", { name: "Practices that will change" });
+	expect(pendingList.textContent).toContain("Workspace default → On request");
+	expect(pendingList.textContent).toContain("Stop posting feedback on the work");
 	await user.click(screen.getByRole("button", { name: "Apply sending changes" }));
 	await user.click(await screen.findByRole("button", { name: "Undo sending changes" }));
 	await waitFor(() => expect(changes).toHaveLength(2));
@@ -225,4 +249,71 @@ it("retains a work kind this client does not recognize until the person clears i
 	await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 	await screen.findByRole("link", { name: "State how to verify the change" }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.practiceKind).toBeUndefined();
+});
+
+it("takes the selected practice versions through a saved comparison on the same work", async ({
+	onTestFinished,
+}) => {
+	vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
+	const { router } = renderRouteAtWithRouter("/w/orbit/practices/219/versions?version=21902");
+	const user = userEvent.setup();
+	for (const name of ["Compare versions", /Choose work 52/u, "Review plan", "Start tests"]) {
+		await user.click(await screen.findByRole("button", { name }, ROUTE_RENDER_WAIT));
+	}
+	await screen.findByText("The check stops after the first step.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByText("The check names the expected screen.")).not.toBeNull();
+	expect(router.state.location.pathname).toBe("/w/orbit/practices/219/tests");
+	expect(router.state.location.search).toMatchObject({ version: "21902", compare: true });
+	await user.click(screen.getByRole("button", { name: "Compare saved cases" }));
+	await screen.findByText("1 not tested yet", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getAllByText("Not tested")).toHaveLength(2);
+	expect(screen.getByRole("columnheader", { name: "Version 7 · In use" })).not.toBeNull();
+	expect(screen.getByRole("columnheader", { name: "Version 8 · Published" })).not.toBeNull();
+	expect(screen.getAllByText("No expected answer")).toHaveLength(2);
+	await user.click(screen.getByRole("button", { name: "Only changes" }));
+	expect(screen.queryByText("Not tested")).toBeNull();
+	await user.click(screen.getByRole("button", { name: "Restore keyboard focus" }));
+	await screen.findByText("The check stops after the first step.");
+	await user.click(screen.getByRole("button", { name: "Review version 8" }));
+	await waitFor(() =>
+		expect(router.state.location.pathname).toBe("/w/orbit/practices/219/versions"),
+	);
+	expect(router.state.location.search.version).toBe("21902");
+});
+
+it("keeps the window from results through calibration and opens the test for that practice", async () => {
+	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
+	const { router } = renderRouteAtWithRouter("/w/orbit/practices/results?range=7d");
+	const user = userEvent.setup();
+	await user.click(await screen.findByRole("link", { name: "Calibration" }, ROUTE_RENDER_WAIT));
+	const links = await screen.findAllByRole("link", { name: "Test workflow" }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.search).toMatchObject({ range: "7d" });
+	expect(
+		links.some((link) => link.getAttribute("href")?.includes("/practices/214/tests?") === true),
+	).toBe(true);
+});
+
+it("lets members clear their practice group filter", async () => {
+	server.use(...practices("MEMBER"), ...workspace("MEMBER"));
+	const { router } = renderRouteAtWithRouter(list);
+	const user = userEvent.setup();
+	await user.click(
+		await screen.findByRole("combobox", { name: "Practice group" }, ROUTE_RENDER_WAIT),
+	);
+	await user.click(await screen.findByRole("option", { name: "Packaging work for review" }));
+	await waitFor(() => expect(router.state.location.search.practiceGroup).toBeDefined());
+	await user.click(screen.getByRole("button", { name: "Reset" }));
+	await waitFor(() => expect(router.state.location.search.practiceGroup).toBeUndefined());
+});
+
+it("does not substitute the newest proposal when the requested version is gone", async () => {
+	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
+	renderRouteAtWithRouter("/w/orbit/practices/219/versions?version=21999");
+	await screen.findByText("Couldn’t load versions", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: "Use this version" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Dismiss version" })).toBeNull();
 });

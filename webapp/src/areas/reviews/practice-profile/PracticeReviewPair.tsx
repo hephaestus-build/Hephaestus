@@ -107,7 +107,13 @@ function ReviewExcerpt({
 	);
 }
 
-export function PracticeReviewPair({ first, second, openReview }: PracticeReviewPairProps) {
+export function PracticeReviewPair({
+	first: left,
+	second: right,
+	openReview,
+}: PracticeReviewPairProps) {
+	const [first, second] =
+		left.recordedAt <= right.recordedAt ? ([left, right] as const) : ([right, left] as const);
 	const sameWork = first.item.id === second.item.id;
 	const comparable =
 		first.practiceVersionId !== null &&

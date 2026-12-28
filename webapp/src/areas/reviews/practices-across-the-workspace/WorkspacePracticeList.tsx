@@ -1,22 +1,30 @@
 import { ClipboardCheckIcon } from "lucide-react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react";
 
 import type { GroupRef, Standing, StandingBasis, WorkspaceSplit } from "@/api/types.gen";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
+import { ManagePage } from "@/components/patterns/page/ManagePage";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Section } from "@/components/patterns/page/Section";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { GroupName } from "@/components/practice-vocabulary/GroupName";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
-import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
 import type { PanelState } from "@/lib/panel-state";
+import { PracticeResultHead } from "./PracticeResultCells";
 
 import { NOBODY_YET, splitTotalText } from "./across-workspace-copy";
 import { WorkspacePracticeRow } from "./WorkspacePracticeRow";
@@ -39,6 +47,8 @@ interface WorkspacePracticeListProps {
 	hasFilters: boolean;
 	onReset: () => void;
 	filters?: ReactNode;
+	backTo?: ReactElement;
+	resultsLabel?: string;
 	actions?: ReactElement;
 	editing?: ReactNode;
 	comparison?: ReactNode;
@@ -52,6 +62,8 @@ export function WorkspacePracticeList({
 	onSearch,
 	hasFilters,
 	onReset,
+	backTo,
+	resultsLabel,
 	filters,
 	actions,
 	editing,
@@ -64,13 +76,12 @@ export function WorkspacePracticeList({
 		({ split, rows }) =>
 			(split?.people ?? 0) >= 5 || rows.some(({ split: ownSplit }) => (ownSplit?.people ?? 0) >= 5),
 	);
-	const allExpanded = groups.reduce((count, group) => count + group.rows.length, 0) <= 8;
-	return (
-		<PageLayout className="gap-4 @3xl/surface:gap-4">
-			<PageHeader title="Practices" />
+	const managing = backTo !== undefined;
+	const body = (
+		<>
 			{comparison}
 			{standingError}
-			<FilterToolbar hasFilter={hasFilters} onReset={onReset} actions={actions}>
+			<FilterToolbar hasFilter={hasFilters} onReset={onReset}>
 				<Input
 					type="search"
 					className="sm:w-64"
@@ -90,7 +101,7 @@ export function WorkspacePracticeList({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load practices"
+					title="Couldn’t load practices"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -110,81 +121,129 @@ export function WorkspacePracticeList({
 				/>
 			)}
 			{editing === undefined && hasBars && <SplitLegend scope="practice" />}
-			{groups.map(
-				({ group, rows, split, yourStanding, yourBasis, hidden, actions: groupActions }, index) => {
-					const name = group?.name ?? "Ungrouped";
-					const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
-					const heading = visual ? (
-						<GroupName name={name} icon={visual.Icon} pill={visual.pill} />
-					) : (
-						name
-					);
-					return (
-						<Collapsible
-							key={`${group?.slug ?? ""}:${String(hasFilters)}`}
-							defaultOpen={allExpanded || index === 0 || hasFilters || editing !== undefined}
-						>
-							<Section
-								size="sm"
-								className="space-y-2"
-								title={
-									rows.length > 0 ? (
-										<CollapsibleSummary>
-											{heading}
-											<span className="text-xs text-muted-foreground tabular-nums">
-												{rows.length}
-											</span>
-										</CollapsibleSummary>
-									) : (
-										heading
-									)
-								}
-								actions={
-									<div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-										{hidden === true && (
-											<span className="text-xs text-muted-foreground">Hidden from members</span>
-										)}
-										{editing === undefined && split && (
-											<div className="min-w-36 space-y-0.5">
-												{split.people === null || split.people === 0 ? (
-													<p className="text-xs text-muted-foreground">
-														{split.people === null ? splitTotalText(split) : NOBODY_YET}
-													</p>
-												) : (
-													<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
-												)}
-												{hasFilters && <p className="text-xs text-muted-foreground">Whole group</p>}
-											</div>
-										)}
-										{group !== null && groupDetails?.(group)}
-										{groupActions}
-									</div>
-								}
-							>
-								{editing === undefined && yourBasis && <StandingBasisNote basis={yourBasis} />}
-								{rows.length > 0 && (
-									<CollapsibleContent>
-										<ItemGroup variant="outline" aria-label={name}>
-											{rows.map(({ id, ...row }) => (
-												<WorkspacePracticeRow
-													key={id}
-													{...row}
-													quietSplit
-													split={
-														split?.people === null && row.split?.people === null
-															? undefined
-															: row.split
-													}
-												/>
-											))}
-										</ItemGroup>
-									</CollapsibleContent>
-								)}
-							</Section>
-						</Collapsible>
-					);
-				},
+			{groups.length > 0 && (
+				<Table aria-label="Practices" bordered>
+					<TableHeader>
+						<TableRow>
+							<TableHead scope="col" className="sticky left-0 z-1 bg-card">
+								Practice
+							</TableHead>
+							{managing ? (
+								<>
+									<TableHead scope="col">Sending</TableHead>
+									<TableHead scope="col">Version</TableHead>
+								</>
+							) : (
+								<>
+									<TableHead scope="col" className="min-w-40">
+										Standing
+									</TableHead>
+									{resultsLabel !== undefined && <PracticeResultHead label={resultsLabel} />}
+								</>
+							)}
+							<TableHead scope="col">
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					{groups.map((entry) => (
+						<GroupRows
+							key={entry.group?.slug ?? ""}
+							entry={entry}
+							groupDetails={groupDetails}
+							hasFilters={hasFilters}
+							managing={managing}
+							results={resultsLabel !== undefined}
+						/>
+					))}
+				</Table>
 			)}
+		</>
+	);
+	return backTo ? (
+		<ManagePage
+			title="Manage practices"
+			backTo={{ name: "Practices", render: backTo }}
+			actions={actions}
+		>
+			{body}
+		</ManagePage>
+	) : (
+		<PageLayout>
+			<PageHeader title="Practices" actions={actions} />
+			{body}
 		</PageLayout>
+	);
+}
+
+function GroupRows({
+	entry,
+	groupDetails,
+	hasFilters,
+	managing,
+	results,
+}: Pick<WorkspacePracticeListProps, "groupDetails" | "hasFilters"> & {
+	entry: PracticeListGroup;
+	managing: boolean;
+	results: boolean;
+}) {
+	const { group, rows, split, yourStanding, yourBasis, hidden, actions } = entry;
+	const [collapsed, setCollapsed] = useState(false);
+	const name = group?.name ?? "Ungrouped";
+	const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
+	const heading = visual ? <GroupName name={name} icon={visual.Icon} pill={visual.pill} /> : name;
+	return (
+		<TableBody aria-label={name}>
+			<TableRow variant="highlighted">
+				<TableHead
+					scope="rowgroup"
+					className="sticky left-0 z-1 bg-card py-2 whitespace-normal max-sm:max-w-36"
+				>
+					{rows.length === 0 ? (
+						heading
+					) : (
+						<Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(!open)}>
+							<CollapsibleSummary>
+								{heading}
+								<span className="text-muted-foreground tabular-nums">{rows.length}</span>
+							</CollapsibleSummary>
+						</Collapsible>
+					)}
+					{hidden === true && (
+						<span className="text-xs text-muted-foreground">Hidden from members</span>
+					)}
+					{!managing && yourBasis && <StandingBasisNote basis={yourBasis} />}
+				</TableHead>
+				{!managing && (
+					<TableCell>
+						{split &&
+							(split.people === null || split.people === 0 ? (
+								<span className="text-xs text-muted-foreground">
+									{split.people === null ? splitTotalText(split) : NOBODY_YET}
+								</span>
+							) : (
+								<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet />
+							))}
+						{hasFilters && split && <p className="text-xs text-muted-foreground">Whole group</p>}
+					</TableCell>
+				)}
+				<TableCell colSpan={managing ? 3 : 1 + Number(results) * 6}>
+					<div className="flex items-center justify-end gap-2">
+						{group && groupDetails?.(group)}
+						{actions}
+					</div>
+				</TableCell>
+			</TableRow>
+			{!collapsed &&
+				rows.map(({ id, ...row }) => (
+					<WorkspacePracticeRow
+						key={id}
+						{...row}
+						showResults={results}
+						quietSplit
+						split={split?.people === null && row.split?.people === null ? undefined : row.split}
+					/>
+				))}
+		</TableBody>
 	);
 }

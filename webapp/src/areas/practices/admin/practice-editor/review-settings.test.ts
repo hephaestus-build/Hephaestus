@@ -61,7 +61,7 @@ describe("read needs", () => {
 				[{ source: "scm.repository.tree", need: "OPTIONAL" }],
 				mockPullRequestItemType.readSources,
 			),
-		).toBe("Set at least one source to Required. A review cannot run without one.");
+		).toBe("Set at least one source to Required. A review can’t run without one.");
 		expect(
 			readsProblem(
 				[{ source: "scm.repository.tree", need: "COMPLETE" }],
@@ -132,7 +132,7 @@ describe("reviewSettingsProblem", () => {
 				"HEPHAESTUS",
 				mockIssueItemType,
 			)?.message,
-		).toBe("One chosen source is not offered for this kind of work. Turn it off to continue.");
+		).toBe("One chosen source isn’t offered for this kind of work. Turn it off to continue.");
 	});
 });
 

@@ -277,7 +277,7 @@ describe("practice catalog route", () => {
 			reply.resolve();
 		}
 
-		await screen.findByText("We could not move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
 		const restoredHandle = inDelivery.getByRole("button", handleName);
 		expect(inQuality.queryByRole("button", handleName)).toBeNull();
 		expect(restoredHandle.closest("[data-moving]")).toBeNull();
@@ -333,7 +333,7 @@ describe("practice catalog route", () => {
 		await waitFor(() => expect(document.activeElement).toBe(movedActions));
 		reply.resolve();
 
-		await screen.findByText("We could not move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t move the practice. Try again.", {}, ROUTE_RENDER_WAIT);
 		const deliveryPanelId = screen
 			.getByRole("button", { name: /^Delivery/u })
 			.getAttribute("aria-controls");
@@ -373,7 +373,7 @@ describe("practice catalog route", () => {
 		} finally {
 			response.resolve();
 		}
-		await screen.findByText("We could not update the group. Try again.");
+		await screen.findByText("Couldn’t update the group. Try again.");
 		expect(toggle.getAttribute("aria-checked")).toBe("true");
 	});
 });
@@ -432,7 +432,7 @@ describe.each([
 			}
 			await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
 			await waitFor(() =>
-				expect(screen.queryAllByText("We could not update the group. Try again.")).toHaveLength(
+				expect(screen.queryAllByText("Couldn’t update the group. Try again.")).toHaveLength(
 					Number(!accepted),
 				),
 			);

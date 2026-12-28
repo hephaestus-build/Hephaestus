@@ -73,7 +73,7 @@ export const Create = meta.story({
 		// The level is the full viewport at 320px, so the longest form in the app has to fit it by
 		// scrolling down and never across.
 		await expectNoPanelOverflow(await settledDrawerPanel());
-		await expect(screen.queryByText("What the reviews recorded")).not.toBeInTheDocument();
+		await expect(screen.queryByText("Review results")).not.toBeInTheDocument();
 	},
 });
 

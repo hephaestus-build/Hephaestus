@@ -65,7 +65,7 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 		} catch (error) {
 			// Each new version needs the current source contract, so without it nothing is saved.
 			setBulk(null);
-			toast.error(`We could not change ${practices(changing.length)}. Nothing was saved.`, {
+			toast.error(`Couldn’t change ${practices(changing.length)}. Nothing was saved.`, {
 				description: problemDetailOf(error),
 				action: { label: "Retry", onAction: async () => setManyReviewers(selected, reviewer) },
 			});
@@ -80,7 +80,7 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 					name,
 					reason:
 						definition === null
-							? "Its definition cannot be read."
+							? "Its definition can’t be read."
 							: "Replace the old script in Practice setup before you change the reviewer.",
 					stale: false,
 				});
@@ -129,7 +129,7 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 			failed.every((failure) => failure.stale) ? " Reload the page and try again." : ""
 		}`;
 		if (changed === 0) {
-			toast.error(`We could not change ${practices(failed.length)}.${already}`, { description });
+			toast.error(`Couldn’t change ${practices(failed.length)}.${already}`, { description });
 		} else {
 			toast.warning(
 				`Changed ${changed} of ${changing.length}. ${practices(failed.length)} kept their reviewer.${already}`,

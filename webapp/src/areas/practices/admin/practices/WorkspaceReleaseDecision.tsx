@@ -154,7 +154,9 @@ export function WorkspaceReleaseDecision({
 					{preview.checkChanged ? "The check changes." : "The check stays the same."}
 				</p>
 			)}
-			{changed.length > 0 && <p>Your local edits will be replaced in {changed.join(", ")}.</p>}
+			{changed.length > 0 && (
+				<p>Saving the selected changes replaces your local edits in {changed.join(", ")}.</p>
+			)}
 			{rows.map((row) => (
 				<ReleaseTarget
 					key={row.practiceSlug}
@@ -181,17 +183,17 @@ export function WorkspaceReleaseDecision({
 						checked={confirmed}
 						onCheckedChange={(value) => confirm(value ? preview.etag : undefined)}
 					/>
-					<FieldLabel>Save this combination without a test</FieldLabel>
+					<FieldLabel>Use this combination without a test</FieldLabel>
 				</Field>
 			)}
 			<div className="flex flex-wrap gap-2">
 				<Button
-					data-agent-confirm="Save the selected catalog changes as a version."
+					data-agent-confirm="Put the selected catalog changes in use now."
 					disabled={locked || !canAccept}
 					pending={pending === "accept"}
 					onClick={submit}
 				>
-					{pending === "accept" ? "Saving…" : "Save selected changes"}
+					{pending === "accept" ? "Saving…" : "Use selected changes"}
 				</Button>
 				{offer.pending && (
 					<Button
@@ -206,7 +208,7 @@ export function WorkspaceReleaseDecision({
 				)}
 			</div>
 			{offer.pending && (
-				<p>Declining keeps your practice as it is. You can review this update again.</p>
+				<p>Declining leaves your practice unchanged. You can review this update again.</p>
 			)}
 		</div>
 	);
@@ -226,7 +228,7 @@ function PreviewStatus({
 			{state?.status === "error" && (
 				// QueryErrorAlert offers no Retry for a conflict. Here Retry reads the changed update.
 				<Alert variant="destructive">
-					<AlertTitle>We could not check the selected changes</AlertTitle>
+					<AlertTitle>Couldn’t check the selected changes</AlertTitle>
 					<AlertDescription>{problemDetailOf(state.error)}</AlertDescription>
 					<AlertAction>
 						<Button size="sm" variant="outline" pending={state.pending} onClick={state.onRetry}>

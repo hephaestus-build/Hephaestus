@@ -192,7 +192,7 @@ function FeedbackModeSection({
 		return failure === undefined ? (
 			<FeedbackModeSkeleton />
 		) : (
-			<QueryErrorAlert title="We could not load the review settings" {...failure} />
+			<QueryErrorAlert title="Couldn’t load the review settings" {...failure} />
 		);
 	}
 
@@ -333,12 +333,12 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 
 	const updateReviewSettings = usePracticeReviewSettingsMutation(workspaceSlug, {
 		success: "Review settings updated",
-		error: "We could not update review settings",
+		error: "Couldn’t update review settings",
 		changedElsewhere: "Review settings changed elsewhere",
 	});
 	const updateFeatures = useUpdateWorkspaceFeatures(workspaceSlug, {
 		success: "Practice review settings updated",
-		error: "We could not update practice review settings",
+		error: "Couldn’t update practice review settings",
 	});
 
 	// The server computes schedule timing; invalidate the list rather than predict the next run.
@@ -348,7 +348,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		});
 	const scheduleFailed = (verb: string) => (error: unknown) => {
 		void invalidateSchedules();
-		toast.error(`We could not ${verb} this recurring check`, {
+		toast.error(`Couldn’t ${verb} this recurring check`, {
 			description: problemDetailOf(error),
 		});
 	};
@@ -448,7 +448,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 
 	let reviewSettings: ReactNode;
 	if (failure !== undefined) {
-		reviewSettings = <QueryErrorAlert title="We could not load the review settings" {...failure} />;
+		reviewSettings = <QueryErrorAlert title="Couldn’t load the review settings" {...failure} />;
 	} else if (!reviewSettingsQuery.data || !workspaceQuery.data) {
 		reviewSettings = <ReviewSettingsSkeleton />;
 	} else {
@@ -564,7 +564,7 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 			void invalidate();
 		},
 		onError: (error) => {
-			toast.error("We could not estimate the cost of this review of past work", {
+			toast.error("Couldn’t estimate the cost of this review of past work", {
 				description: problemDetailOf(error),
 			});
 		},
@@ -584,7 +584,7 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 		},
 		onError: (error) => {
 			void invalidate();
-			toast.error("We could not update this review of past work", {
+			toast.error("Couldn’t update this review of past work", {
 				description: problemDetailOf(error),
 			});
 		},

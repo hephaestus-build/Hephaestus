@@ -8,12 +8,8 @@ import { Button } from "@/components/ui/button";
 
 import { PracticePage } from "./PracticePage";
 
-const name = "State how to verify the change";
-const guide = (
-	<Section title="What good looks like">
-		<p className="text-sm">Give reviewers the steps they need to check your change.</p>
-	</Section>
-);
+import { guide, guideTitle as name } from "@/stories/practice-guide-example";
+
 const tabs = (
 	<LineTabsRail render={<nav aria-label="Practice" />}>
 		<div className="flex flex-wrap gap-4">
@@ -54,6 +50,7 @@ export const MemberGuide = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name })).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "Workflow" })).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "Your latest work" })).toBeVisible();
 	},
 });
 
@@ -64,9 +61,14 @@ export const WaitingVersion = meta.story({
 			status: "ready",
 			name: "Describe what changed and why",
 			tabs: adminTabs,
+			actions: (
+				<Button variant="outline" render={<a href="/w/orbit/practices/214/manage" />}>
+					Manage
+				</Button>
+			),
 			adminFacts: (
 				<p className="text-sm">
-					In use <strong>Version 7</strong> · Sending <strong>As the workspace</strong>
+					In use <strong>Version 7</strong> · Sending <strong>Workspace default</strong>
 				</p>
 			),
 			nextStep: <Button onClick={onCompare}>Compare versions</Button>,

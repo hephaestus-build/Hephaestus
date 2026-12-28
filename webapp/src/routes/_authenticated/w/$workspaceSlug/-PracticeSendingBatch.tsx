@@ -58,6 +58,17 @@ function sendingChanges(practices: readonly Practice[], choice: Choice) {
 	});
 }
 
+function workCopy(
+	settings: Change["expected"],
+	defaults: { defaultFeedbackMode: FeedbackMode; workCopyEnabled: boolean },
+) {
+	return (
+		settings.decided &&
+		(settings.mode ?? defaults.defaultFeedbackMode) === "AUTOMATIC" &&
+		defaults.workCopyEnabled &&
+		(settings.mode == null || settings.workCopyEnabled)
+	);
+}
 function modeOf(settings: Change["expected"], fallback: FeedbackMode | undefined) {
 	if (!settings.decided) {
 		return "Not sending yet";
@@ -147,15 +158,21 @@ export function usePracticeSendingBatch(workspaceSlug: string) {
 						{choice !== "workspace" && (
 							<p className="text-sm text-muted-foreground">{FEEDBACK_MODE_DESCRIPTIONS[choice]}</p>
 						)}
-						{defaults.isError ? (
-							<Button variant="outline" onClick={() => void defaults.refetch()}>
+						{defaults.isError && (
+							<Button
+								variant="outline"
+								onClick={() => {
+									void defaults.refetch();
+								}}
+							>
 								Retry loading workspace settings
 							</Button>
-						) : defaults.isPending ? (
-							<p role="status">Loading workspace settings…</p>
-						) : changes.length === 0 ? (
+						)}
+						{defaults.isPending && <p role="status">Loading workspace settings…</p>}
+						{defaults.isSuccess && changes.length === 0 && (
 							<p className="text-sm">No practices would change.</p>
-						) : (
+						)}
+						{defaults.isSuccess && changes.length > 0 && (
 							<ul
 								className="max-h-52 space-y-2 overflow-auto text-sm"
 								aria-label="Practices that will change"
@@ -164,7 +181,15 @@ export function usePracticeSendingBatch(workspaceSlug: string) {
 									<li key={practice.id}>
 										<strong>{practice.currentVersion.name ?? practice.slug}</strong> ·{" "}
 										{modeOf(change.expected, practice.feedbackMode.effective)} →{" "}
-										{modeOf(change.next, defaults.data?.defaultFeedbackMode)}
+										{modeOf(change.next, defaults.data.defaultFeedbackMode)}
+										{workCopy(change.expected, defaults.data) !==
+											workCopy(change.next, defaults.data) && (
+											<p>
+												{workCopy(change.next, defaults.data)
+													? "Start posting feedback on the work"
+													: "Stop posting feedback on the work"}
+											</p>
+										)}
 									</li>
 								))}
 							</ul>

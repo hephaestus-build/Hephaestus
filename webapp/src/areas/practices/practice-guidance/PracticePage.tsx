@@ -1,5 +1,5 @@
 import { ClipboardCheckIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -14,6 +14,7 @@ interface PracticePageProps {
 	state: PanelState<{
 		name: string;
 		adminFacts?: ReactNode;
+		actions?: ReactElement;
 		tabs: ReactNode;
 		nextStep?: ReactNode;
 		content: ReactNode;
@@ -28,6 +29,7 @@ export function PracticePage({ back, state }: PracticePageProps) {
 			<div className="flex flex-col gap-3">
 				{back}
 				<PageHeader
+					actions={state.status === "ready" ? state.actions : undefined}
 					title={state.status === "ready" ? state.name : "Practice"}
 					tabs={state.status === "ready" ? state.tabs : undefined}
 				/>
@@ -43,12 +45,12 @@ export function PracticePage({ back, state }: PracticePageProps) {
 				(isMissing ? (
 					<EmptyState
 						icon={<ClipboardCheckIcon />}
-						title="We could not find this practice"
+						title="Couldn’t find this practice"
 						description="Check the link or return to Practices."
 					/>
 				) : (
 					<QueryErrorAlert
-						title="We could not load this practice"
+						title="Couldn’t load this practice"
 						error={state.error}
 						pending={state.pending}
 						onRetry={state.onRetry}

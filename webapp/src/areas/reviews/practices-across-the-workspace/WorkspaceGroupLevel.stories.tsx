@@ -137,7 +137,7 @@ export const NobodyYet = meta.story({
 	},
 	play: async () => {
 		const level = within(await settledDrawerPanel());
-		await expect(level.getAllByText("No person has a standing yet.")).toHaveLength(2);
+		await expect(level.getAllByText("Nobody has a standing yet.")).toHaveLength(2);
 	},
 });
 

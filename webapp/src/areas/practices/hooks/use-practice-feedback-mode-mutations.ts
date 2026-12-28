@@ -29,7 +29,7 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 		// practice would leave a pile to close. A single change made meanwhile still reports itself.
 		onError: (error, { path }) => {
 			if (!bulkPractices.current.has(path.practiceSlug)) {
-				toast.error("We could not change the practice", { description: problemDetailOf(error) });
+				toast.error("Couldn’t change the practice", { description: problemDetailOf(error) });
 			}
 		},
 		// Bulk writes share one final refetch instead of refetching after each member write.
@@ -74,11 +74,11 @@ export function usePracticeFeedbackModeMutations(workspaceSlug: string) {
 			toast.success(`Changed ${changed} ${changed === 1 ? "practice" : "practices"}`);
 		} else if (changed === 0) {
 			toast.error(
-				`We could not change ${failed} ${failed === 1 ? "practice" : "practices"}. Try again.`,
+				`Couldn’t change ${failed} ${failed === 1 ? "practice" : "practices"}. Try again.`,
 			);
 		} else {
 			toast.warning(
-				`Changed ${changed} of ${practiceSlugs.length}. ${failed} could not be changed.`,
+				`Changed ${changed} of ${practiceSlugs.length}. ${failed} couldn’t be changed.`,
 			);
 		}
 	};

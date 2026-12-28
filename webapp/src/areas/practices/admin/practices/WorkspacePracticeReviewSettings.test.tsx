@@ -211,8 +211,8 @@ describe("WorkspacePracticeReviewSettings", () => {
 
 		fireEvent.click(screen.getByRole("radio", { name: "Selected repositories" }));
 		fireEvent.click(screen.getByRole("radio", { name: "Selected people" }));
-		screen.getByText(/With no repositories selected, Hephaestus reviews no repository work/u);
-		screen.getByText(/With no people selected, Hephaestus reviews nobody’s work/u);
+		screen.getByText(/Select at least one repository to include repository work in reviews/u);
+		screen.getByText(/Select at least one person to include anyone’s work in reviews/u);
 		fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
 
 		await act(async () => {
@@ -313,7 +313,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
 
 		const alert = await screen.findByRole("alert");
-		expect(alert.textContent).toMatch(/^We could not save the review scope\./u);
+		expect(alert.textContent).toMatch(/^Couldn’t save the review scope\./u);
 		expect(
 			screen.getByRole("radio", { name: "Selected repositories" }).getAttribute("aria-checked"),
 		).toBe("true");

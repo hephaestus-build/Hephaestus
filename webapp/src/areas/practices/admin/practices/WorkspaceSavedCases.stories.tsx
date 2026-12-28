@@ -48,6 +48,10 @@ export const Empty = meta.story({
 		/>
 	),
 	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText(/Saving doesn’t start a test/u)).toBeVisible();
+		await expect(
+			canvas.getByText("Only you can see this. The workflow can’t read it."),
+		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save work" })).toBeDisabled();
 		const itemUrl = "https://github.com/example/project/pull/12";
 		await userEvent.type(canvas.getByRole("textbox", { name: "Work URL" }), itemUrl);
@@ -147,3 +151,11 @@ export const Expired = meta.story({
 	},
 });
 export const Saving = meta.story({ args: { pending: "save" } });
+
+export const NoCapture = meta.story({
+	args: { work: null },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Save work" })).not.toBeInTheDocument();
+		await expect(canvas.getByRole("heading", { name: "Your saved work" })).toBeVisible();
+	},
+});

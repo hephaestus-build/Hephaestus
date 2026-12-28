@@ -1,8 +1,28 @@
-import { useMutation } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { EllipsisIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
+import {
+	listReviewItemsInfiniteOptions,
+	getReviewResultOptions,
+	listReviewResultsOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { PracticeTestWork, workLabel } from "@/areas/practices/admin/practices/PracticeTestWork";
+import {
+	WorkspacePracticeWorkflow,
+	WorkflowChange,
+} from "@/areas/practices/admin/practices/WorkspacePracticeWorkflow";
+import { WorkspaceWorkflowTest } from "@/areas/practices/admin/practices/WorkspaceWorkflowTest";
+import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { InlineLink } from "@/components/ui/inline-link";
+import { useWorkflowTest } from "./admin/practices/-use-workflow-test";
+import { workflowPreview } from "./admin/practices/-workflow-preview";
 
 import {
 	deletePractice,
@@ -64,6 +84,7 @@ import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote"
 import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { ManagePage, ManageButton } from "@/components/patterns/page/ManagePage";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -94,7 +115,7 @@ import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { formatDate } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
-import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
+import { ITEM_KIND, itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
 import { pageTitle } from "@/lib/page-title";
 import { combinePanelStates, type LoadState, panelState, queryLoadState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
@@ -107,7 +128,7 @@ import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { loadedPages, pageContents } from "@/runtime/tanstack-query/list-pages";
+import { loadedPages, pageContents, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { PersonalPracticeHistory, SelectedPracticeResults } from "./-PersonalPracticeHistory";
 import { PracticeCatalogUpdate } from "./-PracticeCatalogUpdate";
 import {
@@ -116,9 +137,10 @@ import {
 	usePracticePageReads,
 	usePracticeReviewPeriods,
 	useOwnPracticeResults,
+	useOwnPracticeResult,
 	useOwnPracticeStanding,
 } from "./-workspace-practices-reads";
-import { Calibration } from "./admin/practices/-Calibration";
+import { Calibration, SavedComparisons } from "./admin/practices/-Calibration";
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
 
 const TABS = [
@@ -128,15 +150,16 @@ const TABS = [
 	{ key: "tests", label: "Tests" },
 	{ key: "versions", label: "Versions" },
 ] as const;
-type Tab = (typeof TABS)[number]["key"];
+type Tab = (typeof TABS)[number]["key"] | "manage";
 
 const paramsSchema = z.object({
 	workspaceSlug: z.string(),
 	practiceId: z.string().regex(/^[1-9][0-9]{0,18}$/u),
-	practiceTab: z.enum(["feedback", "workflow", "tests", "versions"]).optional(),
+	practiceTab: z.enum(["feedback", "workflow", "tests", "versions", "manage"]).optional(),
 });
 
 const practiceSearch = z.object({
+	manageFrom: z.enum(["feedback", "workflow", "tests", "versions"]).optional().catch(undefined),
 	returnTo: z.string().max(2000).optional().catch(undefined),
 	version: z
 		.string()
@@ -150,6 +173,7 @@ const practiceSearch = z.object({
 	historyAgainst: z.uuid().optional().catch(undefined),
 	editGuide: z.boolean().optional().catch(undefined),
 	compare: z.boolean().optional().catch(undefined),
+	matrix: z.boolean().optional().catch(undefined),
 	comparisonId: z.uuid().optional().catch(undefined),
 	baseline: z
 		.string()
@@ -228,6 +252,7 @@ function PracticeRoute() {
 		tab,
 		search.testPage ?? 0,
 		search.trial,
+		search.version,
 	);
 	const member = reads.member.isError ? undefined : reads.member.data;
 	const admin = isAdmin && !reads.admin.isError ? reads.admin.data : undefined;
@@ -268,6 +293,33 @@ function PracticeRoute() {
 			/>
 		);
 	}
+	if (tab === "manage" && admin) {
+		const { manageFrom, ...prior } = search;
+		return (
+			<ManagePage
+				title={`Manage ${name}`}
+				width="focused"
+				backTo={{
+					name,
+					render: (
+						<Link
+							to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+							params={{ workspaceSlug, practiceId, practiceTab: manageFrom }}
+							search={prior}
+						/>
+					),
+				}}
+			>
+				<PracticeSending
+					admin={admin}
+					name={name}
+					workspaceSlug={workspaceSlug}
+					reads={reads}
+					go={go}
+				/>
+			</ManagePage>
+		);
+	}
 	const tabs = (
 		<LineTabsRail render={<nav aria-label="Practice" />}>
 			<div className="flex flex-wrap gap-x-5 gap-y-1">
@@ -306,14 +358,17 @@ function PracticeRoute() {
 					member={member}
 					standings={reads.standings.data}
 					options={reads.guideOptions.data}
+					afterIntro={
+						canReadOwn &&
+						member && (
+							<PrivateGuideHistory
+								workspaceSlug={workspaceSlug}
+								practiceSlug={member.practice.slug}
+								go={go}
+							/>
+						)
+					}
 				/>
-				{canReadOwn && (admin !== undefined || member !== undefined) && (
-					<PrivateGuideHistory
-						workspaceSlug={workspaceSlug}
-						practiceSlug={admin?.slug ?? member?.practice.slug ?? ""}
-						go={go}
-					/>
-				)}
 				{admin && canReadOwn && admin.state !== "DRAFT" && (
 					<PracticeReviewHistory workspaceSlug={workspaceSlug} practiceSlug={admin.slug} />
 				)}
@@ -359,14 +414,25 @@ function PracticeRoute() {
 				name,
 				tabs,
 				content,
+				actions:
+					admin && tab !== "manage" ? (
+						<ManageButton
+							render={
+								<Link
+									to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+									params={{ workspaceSlug, practiceId, practiceTab: "manage" }}
+									search={{ ...search, manageFrom: tab === "guide" ? undefined : tab }}
+								/>
+							}
+						/>
+					) : undefined,
 				adminFacts: admin && (
-					<PracticeSending
+					<PracticeFacts
 						admin={admin}
-						name={name}
 						workspaceSlug={workspaceSlug}
+						practiceId={practiceId}
+						workflow={workflow}
 						tab={tab}
-						reads={reads}
-						candidate={workflow?.candidate}
 						go={go}
 					/>
 				),
@@ -375,12 +441,64 @@ function PracticeRoute() {
 	);
 }
 
+function PracticeFacts({
+	admin,
+	workspaceSlug,
+	practiceId,
+	workflow,
+	tab,
+	go,
+}: {
+	admin: Practice;
+	workspaceSlug: string;
+	practiceId: string;
+	workflow: PracticeReads["workflow"]["data"];
+	tab: Tab;
+	go: GoToTab;
+}) {
+	return (
+		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+			<span>
+				{admin.state === "DRAFT" ? "Draft" : `Version ${admin.currentVersion.number} · In use`}
+			</span>
+			<span>
+				Sending <strong className="text-foreground">{practiceSendingLabel(admin)}</strong>
+			</span>
+			<InlineLink
+				render={
+					<Link
+						to="/w/$workspaceSlug/practices/calibration"
+						params={{ workspaceSlug }}
+						search={{ practiceId }}
+					/>
+				}
+			>
+				Calibration
+			</InlineLink>
+			{workflow?.candidate?.status &&
+				workflow.candidate.status.state !== "IN_USE" &&
+				tab !== "versions" && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => {
+							void go("versions");
+						}}
+					>
+						Compare version {workflow.candidate.number}
+					</Button>
+				)}
+		</div>
+	);
+}
 function PracticeGuidePanel({
 	admin,
 	member,
 	standings,
 	options,
+	afterIntro,
 }: {
+	afterIntro: ReactNode;
 	admin: Practice | undefined;
 	member: MemberPracticePage | undefined;
 	standings: PracticeReads["standings"]["data"];
@@ -400,6 +518,8 @@ function PracticeGuidePanel({
 	const useFullDefinition = definition != null && options !== undefined && admin !== undefined;
 	const basicGuide = guidance && practiceSlug !== undefined && (
 		<PracticeGuidance
+			headingLevel={2}
+			afterIntro={afterIntro}
 			words={guidance}
 			guidance={{ status: "ready", practiceSlug, guide: guidance.guide, visual: guidance.visual }}
 		/>
@@ -414,6 +534,8 @@ function PracticeGuidePanel({
 			{useFullDefinition ? (
 				<WorkspacePracticeDefinitionPreview
 					slug={admin.slug}
+					afterIntro={afterIntro}
+					version={admin.currentVersion.number}
 					kind={admin.kind}
 					definition={definition}
 					options={options}
@@ -422,7 +544,7 @@ function PracticeGuidePanel({
 				basicGuide
 			)}
 			{!useFullDefinition && (
-				<Section title="How it is checked">
+				<Section title="Review method">
 					<dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
 						{kind !== undefined && (
 							<>
@@ -466,27 +588,38 @@ function PrivateGuideHistory({
 }) {
 	const history = useOwnPracticeResults(workspaceSlug, practiceSlug);
 	const latest = pageContents(loadedPages(history.data)).slice(0, 3);
+	const newest = useOwnPracticeResult(workspaceSlug, latest[0]?.id);
 	if (latest.length === 0) {
 		return null;
 	}
 	return (
-		<PracticeWorkReviewHistory
-			state={{ status: "ready", results: latest }}
-			feedback={[]}
-			onSelect={(id) => {
-				void go("feedback", { historyResult: id });
-			}}
-			more={
-				<Button
-					variant="outline"
-					onClick={() => {
-						void go("feedback");
-					}}
+		<>
+			{newest.isSuccess && newest.data.id === latest[0]?.id && (
+				<Section
+					title="Your latest work"
+					description={newest.data.item.title ?? newest.data.item.label}
 				>
-					See your full history
-				</Button>
-			}
-		/>
+					<ReviewResultDetails result={newest.data} />
+				</Section>
+			)}
+			<PracticeWorkReviewHistory
+				state={{ status: "ready", results: latest }}
+				feedback={[]}
+				onSelect={(id) => {
+					void go("feedback", { historyResult: id });
+				}}
+				more={
+					<Button
+						variant="outline"
+						onClick={() => {
+							void go("feedback");
+						}}
+					>
+						See your full history
+					</Button>
+				}
+			/>
+		</>
 	);
 }
 
@@ -500,22 +633,128 @@ function PracticeReviewHistory({
 	const { previous, current } = usePracticeReviewPeriods(workspaceSlug);
 	const load = combinePanelStates([queryLoadState(previous), queryLoadState(current)]);
 	return (
-		<PracticeReviewPeriods
-			workspaceSlug={workspaceSlug}
-			practiceSlug={practiceSlug}
-			state={
-				load.status === "ready" && previous.data && current.data
-					? {
-							status: "ready",
-							previous: practiceReviewPeriod(previous.data, practiceSlug),
-							current: practiceReviewPeriod(current.data, practiceSlug),
-						}
-					: loadPracticePage(load)
-			}
-		/>
+		<>
+			<PracticeReviewPeriods
+				workspaceSlug={workspaceSlug}
+				practiceSlug={practiceSlug}
+				state={
+					load.status === "ready" && previous.data && current.data
+						? {
+								status: "ready",
+								previous: practiceReviewPeriod(previous.data, practiceSlug),
+								current: practiceReviewPeriod(current.data, practiceSlug),
+							}
+						: loadPracticePage(load)
+				}
+			/>
+			<TeachingCases workspaceSlug={workspaceSlug} practiceSlug={practiceSlug} />
+		</>
 	);
 }
 
+function TeachingCases({
+	workspaceSlug,
+	practiceSlug,
+}: {
+	workspaceSlug: string;
+	practiceSlug: string;
+}) {
+	const params = { workspaceSlug };
+	const recent = useQuery(
+		listReviewResultsOptions({
+			path: params,
+			query: {
+				practiceSlug,
+				outcome: ["NOT_MET"],
+				markedIncorrect: false,
+				sort: "NEWEST",
+				size: 3,
+			},
+		}),
+	);
+	const first = recent.data?.content[0];
+	const detail = useQuery({
+		...getReviewResultOptions({ path: { workspaceSlug, resultId: first?.id ?? "" } }),
+		enabled: first !== undefined,
+	});
+	const latest =
+		detail.isSuccess && detail.data.id === first?.id && detail.data.markedIncorrectAt === null
+			? detail.data
+			: undefined;
+	const problem = latest?.problems[0];
+	return (
+		<Section
+			title="Recent work that did not meet the practice"
+			actions={
+				<div className="flex flex-wrap gap-3">
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews/results"
+								params={params}
+								search={{ practiceSlug }}
+							/>
+						}
+					>
+						All results
+					</InlineLink>
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews/problems"
+								params={params}
+								search={{ practiceSlug }}
+							/>
+						}
+					>
+						Problems
+					</InlineLink>
+				</div>
+			}
+		>
+			{recent.isError && (
+				<QueryErrorAlert
+					title="We could not load recent results"
+					error={recent.error}
+					pending={recent.isFetching}
+					onRetry={() => {
+						void recent.refetch();
+					}}
+				/>
+			)}
+			{recent.isPending && <Skeleton className="h-16 w-full" />}
+			{recent.isSuccess && recent.data.content.length === 0 && (
+				<p className="text-sm text-muted-foreground">No matching results</p>
+			)}
+			{recent.isSuccess &&
+				recent.data.content.map((item) => (
+					<div key={item.id} className="space-y-2 text-sm">
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/admin/practices/reviews/results"
+									params={params}
+									search={{ practiceSlug, detail: [detailStackKey(resultLevel(item.id))] }}
+								/>
+							}
+						>
+							{item.item.title ?? item.item.label}
+						</InlineLink>
+						{item.id === latest?.id && (
+							<>
+								{problem && <p>{problem.summary}</p>}
+								{problem && problem.citations.length > 0 && (
+									<ResultEvidence citations={problem.citations} hidden={latest.evidenceHidden} />
+								)}
+								{problem?.nextStep != null && <p>{problem.nextStep}</p>}
+								{problem && <WrittenByHephaestusNote />}
+							</>
+						)}
+					</div>
+				))}
+		</Section>
+	);
+}
 function PracticeGuideEditor({
 	admin,
 	workspaceSlug,
@@ -556,9 +795,7 @@ function PracticeGuideEditor({
 	);
 	const workflow = workflowRead.data;
 	if (failure) {
-		return (
-			<PracticePartState state={queryLoadState(failure)} title="We could not load the editor" />
-		);
+		return <PracticePartState state={queryLoadState(failure)} title="Couldn’t load the editor" />;
 	}
 	if (definition.data === undefined || groups.data === undefined || workflow === undefined) {
 		return <Skeleton className="h-28 w-full" />;
@@ -582,7 +819,7 @@ function PracticeGuideEditor({
 				change.reset();
 			}
 		} catch (error) {
-			toast.error("We could not load the latest version", { description: problemDetailOf(error) });
+			toast.error("Couldn’t load the latest version", { description: problemDetailOf(error) });
 		}
 		setReloading(false);
 	}
@@ -765,7 +1002,7 @@ function PracticeFeedbackPanel({
 						/>
 					)}
 					{view === "feedback" && feedback.state.status !== "ready" && (
-						<PracticePartState state={feedback.state} title="We could not load your feedback" />
+						<PracticePartState state={feedback.state} title="Couldn’t load your feedback" />
 					)}
 				</TabsContent>
 			</Tabs>
@@ -779,7 +1016,7 @@ function usePracticeChange(workspaceSlug: string) {
 		mutationFn: async (operation: () => Promise<unknown>) => operation(),
 		onSuccess: refresh,
 		onError: (error) =>
-			toast.error("We could not save the practice", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t save the practice", { description: problemDetailOf(error) }),
 	});
 }
 
@@ -794,24 +1031,20 @@ function practiceSendingLabel(practice: Practice) {
 		return "Not sending yet";
 	}
 	const { override, effective } = practice.feedbackMode;
-	return override === null ? "As the workspace" : FEEDBACK_MODE_LABELS[effective];
+	return override === null ? "Workspace default" : FEEDBACK_MODE_LABELS[effective];
 }
 
 function PracticeSending({
 	admin,
 	workspaceSlug,
 	name,
-	tab,
 	reads,
-	candidate,
 	go,
 }: {
 	admin: Practice;
 	workspaceSlug: string;
 	name: string;
-	tab: Tab;
 	reads: PracticeReads;
-	candidate: PracticeVersion | undefined;
 	go: GoToTab;
 }) {
 	const [sending, setSending] = useState(false);
@@ -867,17 +1100,7 @@ function PracticeSending({
 		});
 	};
 	let actions: ReactNode = null;
-	if (candidate?.status && candidate.status.state !== "IN_USE" && tab !== "versions") {
-		actions = (
-			<Button
-				onClick={() => {
-					void go("versions");
-				}}
-			>
-				Compare version {candidate.number}
-			</Button>
-		);
-	} else if (admin.state === "STOPPED") {
+	if (admin.state === "STOPPED") {
 		actions = (
 			<Button pending={change.isPending} onClick={() => setState("ACTIVE")}>
 				Resume practice
@@ -898,7 +1121,7 @@ function PracticeSending({
 				</Button>
 				{!admin.sendingDecided && (
 					<Button variant="ghost" disabled={change.isPending} onClick={() => setMode("OFF")}>
-						Keep it so
+						Keep feedback off
 					</Button>
 				)}
 			</>
@@ -907,7 +1130,7 @@ function PracticeSending({
 	return (
 		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
 			<span>
-				{admin.state === "DRAFT" ? "Draft" : `In use · Version ${admin.currentVersion.number}`}
+				{admin.state === "DRAFT" ? "Draft" : `Version ${admin.currentVersion.number} · In use`}
 			</span>
 			<span>
 				Sending <strong className="text-foreground">{practiceSendingLabel(admin)}</strong>
@@ -944,14 +1167,16 @@ function PracticeSending({
 				title={(practice) => `Start sending for ${practice}?`}
 				description={
 					deliveryStatus === "PAUSED"
-						? "This practice can send once the workspace resumes sending feedback."
-						: "Feedback can go out after new reviews."
+						? "This practice can send feedback when the workspace resumes delivery."
+						: "New reviews can send feedback."
 				}
 
 				details={() => (
 					<div className="space-y-3">
 						{latestTrialId === undefined ? (
-							<p className="text-sm text-muted-foreground">No test of this version to preview.</p>
+							<p className="text-sm text-muted-foreground">
+								No test preview available for this version
+							</p>
 						) : (
 							<TrialResult
 								title="Preview from your test"
@@ -975,7 +1200,7 @@ function PracticeSending({
 							}}
 						>
 							<RadioGroupCard value="follow" disabled={!workspaceSends}>
-								Follow the workspace
+								Use workspace default
 							</RadioGroupCard>
 							<RadioGroupCard value="send">Send after reviews of this practice</RadioGroupCard>
 						</RadioGroup>
@@ -1004,7 +1229,7 @@ function PracticeSending({
 						pending={change.isPending}
 						onClick={() => setMode(null)}
 					>
-						Follow the workspace
+						Use workspace default
 					</Button>
 				)}
 			{admin.state === "ACTIVE" &&
@@ -1016,15 +1241,13 @@ function PracticeSending({
 						pending={change.isPending}
 						onClick={() => setMode("AUTOMATIC", !admin.feedbackMode.workCopyEnabled)}
 					>
-						{admin.feedbackMode.workCopyEnabled ? "Stop posting on work" : "Post on the work"}
+						{admin.feedbackMode.workCopyEnabled ? "Stop posting on the work" : "Post on the work"}
 					</Button>
 				)}
 
-			{tab === "versions" && (
-				<Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-					{admin.state === "DRAFT" ? "Delete draft" : "Delete practice"}
-				</Button>
-			)}
+			<Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
+				{admin.state === "DRAFT" ? "Delete draft" : "Delete practice"}
+			</Button>
 			<ConfirmDialog
 				subject={deleting ? name : null}
 				title={(practice) => `Delete ${practice}?`}
@@ -1061,8 +1284,19 @@ function PracticeAdminPanel({
 	const path = { workspaceSlug, practiceSlug: admin.slug };
 	const workflow = reads.workflow.isError ? undefined : reads.workflow.data;
 	const change = usePracticeChange(workspaceSlug);
-	const current = admin.currentVersion;
+	const current =
+		[workflow?.current, workflow?.candidate].find(
+			(version) => version?.id === admin.currentVersion.id,
+		) ?? admin.currentVersion;
 	const candidate = workflow?.candidate ?? (admin.state === "DRAFT" ? current : undefined);
+	if (tab === "tests" && search.version === undefined && workflow === undefined) {
+		return (
+			<PracticePartState
+				state={queryLoadState(reads.workflow)}
+				title="Couldn’t load the workflow"
+			/>
+		);
+	}
 	if (tab === "tests") {
 		const target =
 			search.version === undefined
@@ -1075,6 +1309,11 @@ function PracticeAdminPanel({
 		}
 		return (
 			<PracticeTestsPanel
+				key={[target.id, search.startTest, search.compare, search.comparisonId, search.matrix].join(
+					"-",
+				)}
+				practiceId={admin.id}
+				kind={admin.kind}
 				workspaceSlug={workspaceSlug}
 				name={name}
 				slug={admin.slug}
@@ -1090,15 +1329,92 @@ function PracticeAdminPanel({
 		return (
 			<PracticePartState
 				state={queryLoadState(reads.workflow)}
-				title={tab === "versions" ? "We could not load versions" : "We could not load the workflow"}
+				title={tab === "versions" ? "Couldn’t load versions" : "Couldn’t load the workflow"}
 			/>
 		);
 	}
+	if (tab === "versions" && search.version !== undefined && candidate?.id !== search.version) {
+		return (
+			<Section title="Version unavailable">
+				<Button
+					variant="outline"
+					onClick={() => {
+						void go("versions");
+					}}
+				>
+					All versions
+				</Button>
+			</Section>
+		);
+	}
+	const setup = workflowPreview(workflow, {
+		onSave: (edit) =>
+			change.mutate(async () => {
+				const { expectedVersionId } = workflow;
+				const body =
+					"files" in edit
+						? { ...edit, expectedVersionId }
+						: { ...edit, expectedVersionId, baseVersionId: candidate?.id ?? workflow.current?.id };
+				const { data } = await savePracticeDraft({
+					path,
+					body,
+					...inlinePasskey,
+					throwOnError: true,
+				});
+				const saved = data.find((row) => row.slug === admin.slug);
+				if (!saved) {
+					throw new Error("The updated version is unavailable.");
+				}
+				for (const row of data) {
+					for (const warning of row.warnings) {
+						if (warning.message !== undefined) {
+							toast.warning(warning.message);
+						}
+					}
+				}
+				await go("versions", { version: saved.versionId });
+			}),
+		onPublish: (targets, confirmNotTested) =>
+			change.mutate(async () =>
+				publishPracticeVersions({
+					path,
+					...inlinePasskey,
+					body: { targets, confirmNotTested },
+					throwOnError: true,
+				}),
+			),
+		onUse: (targets) =>
+			change.mutate(async () => {
+				await putPracticeVersionsInUse({
+					path,
+					...inlinePasskey,
+					body: { targets },
+					throwOnError: true,
+				});
+				await go("versions");
+			}),
+	});
 	if (tab === "workflow") {
 		const instructions = workflow.standardInstructions;
+		const base = candidate ?? workflow.current;
+		const customCheck =
+			base?.definition?.script != null || base?.status?.workflow.kind === "PACKAGE";
+		const packageOptions = customCheck || setup.choices.length > 0 || setup.shared.length > 0;
+
 		return (
 			<>
-				{instructions !== undefined && (
+				{packageOptions && (
+					<WorkspacePracticeWorkflow
+						state={{
+							...setup,
+							status: "ready",
+							pending: change.isPending,
+							candidate: null,
+							previous: undefined,
+						}}
+					/>
+				)}
+				{!packageOptions && instructions !== undefined && (
 					<WorkspacePracticeInstructions
 						key={candidate?.id ?? workflow.expectedVersionId}
 						instructions={instructions}
@@ -1130,7 +1446,7 @@ function PracticeAdminPanel({
 						files={reads.files.data}
 						pending={change.isPending}
 						onSave={
-							candidate === undefined
+							candidate === undefined && !customCheck
 								? async (filename, source) => {
 										try {
 											await change.mutateAsync(async () =>
@@ -1164,7 +1480,7 @@ function PracticeAdminPanel({
 												throwOnError: true,
 											});
 											if (!(data instanceof Blob)) {
-												throw new Error("The download did not return a ZIP archive.");
+												throw new Error("The download didn’t return a ZIP archive.");
 											}
 											saveBlobFile(data, `${admin.slug}.zip`);
 										});
@@ -1174,19 +1490,8 @@ function PracticeAdminPanel({
 				) : (
 					<PracticePartState
 						state={queryLoadState(reads.files)}
-						title="We could not load workflow files"
+						title="Couldn’t load workflow files"
 					/>
-				)}
-				{workflow.targets.length > 1 && (
-					<Section title="Shared workflow">
-						<ul className="list-inside list-disc text-sm">
-							{workflow.targets
-								.filter((row) => row.practiceSlug !== admin.slug)
-								.map((row) => (
-									<li key={row.practiceSlug}>{row.name}</li>
-								))}
-						</ul>
-					</Section>
 				)}
 			</>
 		);
@@ -1194,6 +1499,7 @@ function PracticeAdminPanel({
 	return (
 		<>
 			<PracticeVersionsPanel
+				shared={setup.shared.length > 0 ? setup.candidate : null}
 				key={candidate?.id ?? current.id}
 				admin={admin}
 				workspaceSlug={workspaceSlug}
@@ -1261,23 +1567,73 @@ function PracticeCatalogOrigin({
 function MissingTestVersion({ reads, go }: { reads: PracticeReads; go: GoToTab }) {
 	if (!reads.versions.isSuccess) {
 		return (
-			<PracticePartState
-				state={queryLoadState(reads.versions)}
-				title="We could not load versions"
-			/>
+			<PracticePartState state={queryLoadState(reads.versions)} title="Couldn’t load versions" />
 		);
 	}
 	return (
 		<div className="space-y-3">
 			<p>The selected versions are unavailable for this test.</p>
-			<Button variant="outline" onClick={() => void go("tests")}>
+			<Button
+				variant="outline"
+				onClick={() => {
+					void go("tests");
+				}}
+			>
 				Back to tests
 			</Button>
 		</div>
 	);
 }
 
+function useTestWork(workspaceSlug: string, kind: string, search: TabSearch, hasResult: boolean) {
+	const allowUrl = kind === ITEM_KIND.pullRequest || kind === ITEM_KIND.issue;
+	const supportsWork = allowUrl || kind === ITEM_KIND.pullRequestReview;
+	const choosing =
+		supportsWork &&
+		search.startTest === true &&
+		search.comparisonId === undefined &&
+		search.matrix !== true &&
+		!hasResult;
+
+	const [selected, select] = useState<string>();
+	const items = useInfiniteQuery({
+		...listReviewItemsInfiniteOptions({
+			path: { workspaceSlug },
+			query: { itemKind: kind, size: 25 },
+		}),
+		...offsetPageParams,
+		enabled: choosing,
+	});
+	const available = items.isSuccess
+		? pageContents(loadedPages(items.data)).filter(
+				(item) => item.removedAt === undefined && item.kind === kind,
+			)
+		: [];
+	const chosen = available.find((item) => item.id === selected);
+	const fallback = allowUrl && selected === undefined ? undefined : null;
+	const work = chosen ? { itemId: chosen.id, label: workLabel(chosen) } : fallback;
+	const picker = choosing && (
+		<PracticeTestWork
+			allowUrl={allowUrl}
+			selected={selected}
+			onSelect={select}
+			state={panelState(items, () => ({
+				status: "ready" as const,
+				items: available,
+				pending: items.isFetchingNextPage,
+				onMore: items.hasNextPage
+					? () => {
+							void items.fetchNextPage();
+						}
+					: undefined,
+			}))}
+		/>
+	);
+	return { supportsWork, choosing, work, picker };
+}
 function PracticeTestsPanel({
+	practiceId,
+	kind,
 	workspaceSlug,
 	slug,
 	name,
@@ -1290,6 +1646,8 @@ function PracticeTestsPanel({
 	workspaceSlug: string;
 	slug: string;
 	name: string;
+	kind: string;
+	practiceId: string;
 	target: PracticeVersion;
 	current: PracticeVersion;
 	reads: PracticeReads;
@@ -1297,12 +1655,23 @@ function PracticeTestsPanel({
 	go: GoToTab;
 }) {
 	const page = search.testPage ?? 0;
+	const [source, chooseSource] = useState<"live" | "saved">("live");
+	const test = useWorkflowTest(workspaceSlug, slug, target.id);
+	const { supportsWork, choosing, work, picker } = useTestWork(
+		workspaceSlug,
+		kind,
+		search,
+		test.result !== undefined,
+	);
+	const live = choosing && source === "live" && search.compare !== true;
 	if (search.startTest === true) {
-		const selectionOf = ({ id, number }: PracticeVersion) => ({
-			title: `Version ${number}`,
+		const selectionOf = ({ id, number, status, name: versionName }: PracticeVersion) => ({
+			title: status
+				? `Version ${number} · ${versionStatus[status.state].label}`
+				: `Version ${number}`,
 			versionId: id,
 			practiceSlug: slug,
-			name,
+			name: versionName ?? name,
 		});
 		const selection = selectionOf(target);
 		const baseline =
@@ -1311,6 +1680,36 @@ function PracticeTestsPanel({
 				: reads.versions.data?.find(({ id }) => id === search.baseline);
 		if (!baseline || (search.compare === true && baseline.id === target.id)) {
 			return <MissingTestVersion reads={reads} go={go} />;
+		}
+		const pair = search.compare === true && target.id !== baseline.id;
+		const decision =
+			target.id === current.id ? undefined : (
+				<Button
+					variant="outline"
+					onClick={() => {
+						void go("versions", { version: target.id });
+					}}
+				>
+					Review version {target.number}
+				</Button>
+			);
+		if (pair && search.matrix === true) {
+			return (
+				<SavedComparisons
+					workspaceSlug={workspaceSlug}
+					practiceId={practiceId}
+					versions={[selectionOf(baseline), selection]}
+					actions={decision}
+					onBack={() => {
+						void go("tests", {
+							startTest: true,
+							compare: true,
+							version: target.id,
+							baseline: baseline.id,
+						});
+					}}
+				/>
+			);
 		}
 		return (
 			<>
@@ -1322,27 +1721,66 @@ function PracticeTestsPanel({
 				>
 					Back to tests
 				</Button>
-				<Calibration
-					key={[slug, baseline.id, target.id, search.compare].join("-")}
-					workspaceSlug={workspaceSlug}
-					comparison={{
-						id: search.comparisonId,
-						onChange: (comparisonId) => {
+				{pair && (
+					<Button
+						variant="outline"
+						onClick={() => {
 							void go("tests", {
 								startTest: true,
-								compare: search.compare,
-								comparisonId,
+								compare: true,
+								matrix: true,
 								version: target.id,
 								baseline: baseline.id,
 							});
-						},
-					}}
-					versions={
-						search.compare === true && target.id !== baseline.id
-							? [selectionOf(baseline), selection]
-							: [selection]
-					}
-				/>
+						}}
+					>
+						Compare saved cases
+					</Button>
+				)}
+				{!supportsWork && search.comparisonId === undefined && (
+					<p className="text-sm">Tests cannot read this kind of work yet.</p>
+				)}
+				{choosing && search.compare !== true && !test.pending && (
+					<FilterToggle
+						label="Test on"
+						value={source}
+						options={[
+							{ value: "live", label: "Current work" },
+							{ value: "saved", label: "Saved case" },
+						]}
+						onChange={chooseSource}
+					/>
+				)}
+				{live && !test.pending && picker}
+				{test.result && <WorkspaceWorkflowTest {...test} work={work ?? undefined} />}
+				{live && work !== null && (
+					<Section title={selection.title} description={selection.name}>
+						<WorkspaceWorkflowTest {...test} work={work} />
+					</Section>
+				)}
+				{!live && !test.result && (
+					<Calibration
+						practiceId={practiceId}
+						workPicker={picker}
+						work={work}
+						key={[slug, baseline.id, target.id, search.compare].join("-")}
+						workspaceSlug={workspaceSlug}
+						comparison={{
+							id: search.comparisonId,
+							onChange: (comparisonId) => {
+								void go("tests", {
+									startTest: true,
+									compare: search.compare,
+									comparisonId,
+									version: target.id,
+									baseline: baseline.id,
+								});
+							},
+						}}
+						versions={pair ? [selectionOf(baseline), selection] : [selection]}
+					/>
+				)}
+				{(test.result !== undefined || search.comparisonId !== undefined) && decision}
 			</>
 		);
 	}
@@ -1378,6 +1816,7 @@ function PracticeTestsPanel({
 }
 
 function PracticeVersionsPanel({
+	shared,
 	admin,
 	workspaceSlug,
 	candidate,
@@ -1388,6 +1827,7 @@ function PracticeVersionsPanel({
 	admin: Practice;
 	workspaceSlug: string;
 	candidate: PracticeVersion | undefined;
+	shared: ReturnType<typeof workflowPreview>["candidate"];
 	history: PracticeReads["versions"];
 	workflow: NonNullable<PracticeReads["workflow"]["data"]>;
 	go: GoToTab;
@@ -1403,14 +1843,15 @@ function PracticeVersionsPanel({
 		expectedVersionId: current.id,
 	});
 	const putInUse = (version: PracticeVersion) =>
-		change.mutate(async () =>
-			putPracticeVersionsInUse({
+		change.mutate(async () => {
+			await putPracticeVersionsInUse({
 				path,
 				...inlinePasskey,
 				body: { targets: [target(version)] },
 				throwOnError: true,
-			}),
-		);
+			});
+			await go("versions");
+		});
 	const status = candidate?.status;
 	const publish = (version: PracticeVersion) =>
 		change.mutate(async () =>
@@ -1432,10 +1873,34 @@ function PracticeVersionsPanel({
 		);
 	return (
 		<>
-			{candidate && status && status.state !== "IN_USE" && (
+			{shared && candidate && (
+				<Section
+					title={shared.title}
+					actions={
+						<Button
+							onClick={() => {
+								void go("tests", { startTest: true, version: candidate.id });
+							}}
+						>
+							Test workflow
+						</Button>
+					}
+				>
+					<WorkflowChange
+						candidate={shared}
+						practiceSlug={admin.slug}
+						disabled={change.isPending}
+					/>
+				</Section>
+			)}
+			{!shared && candidate && status && status.state !== "IN_USE" && (
 				<Section
 					title={`Version ${candidate.number}`}
-					description={status.state === "DRAFT" ? "Draft" : "Waits to be used"}
+					description={
+						status.state === "DRAFT"
+							? "Publishing makes this version available. It doesn’t change which version reviews use."
+							: "Select “Use this version” to apply it to future reviews."
+					}
 				>
 					<div className="flex flex-wrap gap-2">
 						<StatusBadge def={versionStatus[status.state]} />
@@ -1450,12 +1915,20 @@ function PracticeVersionsPanel({
 								key={field}
 								label={label}
 								versions={[
-									{ label: `In use · Version ${current.number}`, value: before ?? "—" },
-									{ label: `Proposed · Version ${candidate.number}`, value: after ?? "—" },
+									{ label: `Version ${current.number} · In use`, value: before ?? "—" },
+									{ label: `Version ${candidate.number} · Proposed`, value: after ?? "—" },
 								]}
 							/>
 						);
 					})}
+					{status.state === "DRAFT" && (
+						<p className="text-sm text-muted-foreground">
+							Publishing makes version {candidate.number} available.{" "}
+							{admin.state === "DRAFT"
+								? "Choose it after publishing to start using it."
+								: `Version ${current.number} stays in use.`}
+						</p>
+					)}
 					{status.needsExpectation && status.state === "DRAFT" && (
 						<WorkspaceExpectation
 							name={candidate.name ?? admin.slug}
@@ -1526,13 +1999,14 @@ function PracticeVersionsPanel({
 								variant="ghost"
 								pending={change.isPending}
 								onClick={() =>
-									change.mutate(async () =>
-										dismissPracticeProposal({
+									change.mutate(async () => {
+										await dismissPracticeProposal({
 											path: { workspaceSlug, versionId: candidate.id },
 											...inlinePasskey,
 											throwOnError: true,
-										}),
-									)
+										});
+										await go("versions");
+									})
 								}
 							>
 								Dismiss version
@@ -1541,41 +2015,74 @@ function PracticeVersionsPanel({
 					</div>
 				</Section>
 			)}
-			<Section title="Version history">
-				{history.isSuccess ? (
-					<ItemGroup variant="outline" aria-label="Versions">
-						{history.data.map((entry) => (
-							<Item key={entry.id} variant="row" role="listitem">
-								<ItemContent>
-									<ItemTitle>
-										{`Version ${entry.number}`}
-										{entry.id === current.id && admin.state !== "DRAFT" ? " · In use" : ""}
-									</ItemTitle>
-									<ItemDescription>{`Saved ${formatDate(entry.createdAt)}`}</ItemDescription>
-								</ItemContent>
-								{entry.id !== current.id &&
-									entry.id !== candidate?.id &&
-									entry.status?.state === "PUBLISHED" &&
-									!entry.status.removed &&
-									entry.status.blockedReason === undefined && (
-										<ItemActions>
-											<Button
-												variant="outline"
-												size="sm"
-												pending={change.isPending}
-												onClick={() => putInUse(entry)}
-											>
-												Use again
-											</Button>
-										</ItemActions>
-									)}
-							</Item>
-						))}
-					</ItemGroup>
-				) : (
-					<PracticePartState state={queryLoadState(history)} title="We could not load versions" />
-				)}
-			</Section>
+			{admin.state !== "DRAFT" && (
+				<Section title="Version history">
+					{history.isSuccess ? (
+						<ItemGroup variant="outline" aria-label="Versions">
+							{history.data.map((entry) => (
+								<Item key={entry.id} variant="row" role="listitem">
+									<ItemContent>
+										<ItemTitle>
+											{`Version ${entry.number}`}
+											{entry.id === current.id && admin.state !== "DRAFT" ? " · In use" : ""}
+										</ItemTitle>
+										<ItemDescription>
+											Saved {formatDate(entry.createdAt)}
+											{entry.createdBy?.displayName !== undefined &&
+												` by ${entry.createdBy.displayName}`}
+										</ItemDescription>
+										{entry.id !== current.id && entry.status?.removed === false && (
+											<div className="flex flex-wrap gap-2">
+												<Button
+													size="sm"
+													variant="ghost"
+													onClick={() => {
+														void go("versions", { version: entry.id });
+													}}
+												>
+													Inspect version {entry.number}
+												</Button>
+												<Button
+													size="sm"
+													variant="outline"
+													onClick={() => {
+														void go("tests", {
+															startTest: true,
+															compare: true,
+															version: entry.id,
+															baseline: current.id,
+														});
+													}}
+												>
+													Compare with version {entry.number}
+												</Button>
+											</div>
+										)}
+									</ItemContent>
+									{entry.id !== current.id &&
+										entry.id !== candidate?.id &&
+										entry.status?.state === "PUBLISHED" &&
+										!entry.status.removed &&
+										entry.status.blockedReason === undefined && (
+											<ItemActions>
+												<Button
+													variant="outline"
+													size="sm"
+													pending={change.isPending}
+													onClick={() => putInUse(entry)}
+												>
+													Use again
+												</Button>
+											</ItemActions>
+										)}
+								</Item>
+							))}
+						</ItemGroup>
+					) : (
+						<PracticePartState state={queryLoadState(history)} title="Couldn’t load versions" />
+					)}
+				</Section>
+			)}
 		</>
 	);
 }

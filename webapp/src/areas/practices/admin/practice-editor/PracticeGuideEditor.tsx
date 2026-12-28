@@ -130,13 +130,13 @@ export function PracticeGuideEditor({
 							{hasText(value.markdown) ? (
 								<PracticeGuideMarkdown guide={value} />
 							) : (
-								<p className="text-muted-foreground">Nothing to preview yet.</p>
+								<p className="text-muted-foreground">Nothing to preview</p>
 							)}
 						</div>
 					</TabsContent>
 				</Tabs>
 				<FieldDescription>
-					The Hephaestus guides use four headings: How to do it, When it does not apply, Common
+					The Hephaestus guides use four headings: How to do it, When it doesn’t apply, Common
 					mistakes, and Sources. You can use your own.
 				</FieldDescription>
 				{hasText(error) && <FieldError match>{error}</FieldError>}

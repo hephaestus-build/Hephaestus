@@ -101,7 +101,7 @@ function CatalogUpdatesRoute() {
 		},
 		onError: async (error, { action }) => {
 			await refreshIfChanged(error);
-			toast.error(`We could not ${action} the update`, { description: problemDetailOf(error) });
+			toast.error(`Couldn’t ${action} the update`, { description: problemDetailOf(error) });
 		},
 	});
 	let preview: WorkspaceReleaseActions["preview"];

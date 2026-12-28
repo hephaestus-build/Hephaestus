@@ -141,8 +141,8 @@ export function WorkspacePracticeAdoptionPanel({
 									<ItemContent>
 										<ItemTitle>Create a copy this workspace owns</ItemTitle>
 										<ItemDescription>
-											Edit it freely. Later catalog changes do not change your copy unless you
-											accept them, and your edits never reach the catalog.
+											You can edit your copy without changing the catalog. Catalog updates apply
+											only when you accept them.
 										</ItemDescription>
 									</ItemContent>
 								</Item>
@@ -217,7 +217,7 @@ function PracticeAdoptionPlaceholder({
 				) : (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the adoption preview"
+						title="Couldn’t load the adoption preview"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>

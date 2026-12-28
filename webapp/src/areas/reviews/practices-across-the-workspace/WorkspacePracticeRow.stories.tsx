@@ -1,10 +1,8 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ItemGroup } from "@/components/ui/item";
+import { Table, TableBody } from "@/components/ui/table";
 import { totalOnly } from "@/stories/practices-across-the-workspace-story-data";
 
 import { WorkspacePracticeRow } from "./WorkspacePracticeRow";
@@ -15,9 +13,11 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	decorators: [
 		(Story) => (
-			<ItemGroup variant="outline" aria-label="Practices">
-				<Story />
-			</ItemGroup>
+			<Table aria-label="Practices">
+				<TableBody>
+					<Story />
+				</TableBody>
+			</Table>
 		),
 	],
 	args: {
@@ -60,23 +60,45 @@ export const Editing = meta.story({
 
 export const RecentReviews = meta.story({
 	args: {
-		sending: "Automatic",
-		version: "In use · Version 7",
-		outcomes: (
-			<div className="space-y-1">
-				<OutcomeStrip
-					label="Outcomes in the last 30 days"
-					slots={[
-						{ key: "met", def: OUTCOME_DEFS.MET, count: 9, link: <InlineLink href="#met" /> },
-						{ key: "not met", def: OUTCOME_DEFS.NOT_MET, count: 5 },
-					]}
-				/>
-				<p>4 more than previous 30 days</p>
-			</div>
-		),
+		outcomes: {
+			workspaceSlug: "orbit",
+			practiceSlug: "verify",
+			label: "30 days",
+			period: {
+				from: new Date("2026-03-01T00:00:00Z"),
+				to: new Date("2026-03-31T00:00:00Z"),
+				reviews: {
+					practiceSlug: "verify",
+					practiceName: name,
+					group: null,
+					feedback: null,
+					resultsMarkedIncorrect: 0,
+					results: { met: 9, notMet: 5, couldNotDetermine: 6, doesNotApply: 0 },
+				},
+			},
+			weeks: [
+				{
+					start: new Date("2026-03-02T00:00:00Z"),
+					met: 4,
+					notMet: 3,
+					couldNotDetermine: 6,
+					doesNotApply: 0,
+				},
+				{
+					start: new Date("2026-03-09T00:00:00Z"),
+					met: 5,
+					notMet: 2,
+					couldNotDetermine: 0,
+					doesNotApply: 0,
+				},
+			],
+		},
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "9 met" })).toBeVisible();
-		await expect(canvas.getByText("4 more than previous 30 days")).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "9 met results" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /^Weekly results for/u }));
+		await expect(await screen.findByText("57%")).toBeVisible();
+		await expect(screen.getByText("71%")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
 	},
 });

@@ -16,6 +16,19 @@ export function formatDateTime(date: Date): string {
 	return DATE_TIME_FORMAT.format(date);
 }
 
+const DATE_MINUTE_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+	hour: "2-digit",
+	minute: "2-digit",
+	hour12: false,
+});
+
+export function formatDateMinute(date: Date): string {
+	return DATE_MINUTE_FORMAT.format(date);
+}
+
 export type DateLike = Date | string | undefined | null;
 
 /**
