@@ -48,7 +48,7 @@ export interface ReviewController {
 	/** Set while the connection or the server fails, so the parts that are ready show their last known state. */
 	refreshFailure: RefreshFailure | undefined;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
-	coverage: PanelState<{ coverage: ReviewFileCoverage }>;
+	coverage: PanelState<{ coverage: ReviewFileCoverage }> | undefined;
 	steps: PanelState<{ steps: ReviewStep[] }>;
 	/** Absent where the review shows no observations, so there is nothing to add to its list. */
 	trace: PanelState<{ trace: ReviewTrace }> | undefined;
@@ -164,11 +164,9 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 			status: "ready" as const,
 			checks: contentEnded ? [] : checks,
 		})),
-		coverage: lastReadState(coverageQuery, (coverage) =>
-			contentEnded && coverage.contentState === "SHOWN"
-				? { status: "loading" as const }
-				: { status: "ready" as const, coverage },
-		),
+		coverage: contentEnded
+			? undefined
+			: lastReadState(coverageQuery, (coverage) => ({ status: "ready" as const, coverage })),
 		steps: lastReadState(stepsQuery, ({ contentState, steps }) => ({
 			status: "ready" as const,
 			steps: contentEnded && contentState === "SHOWN" ? [] : steps,

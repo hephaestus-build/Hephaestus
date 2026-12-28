@@ -392,6 +392,7 @@ describe("a loaded review whose next read fails", () => {
 		try {
 			await waitFor(() => expect(result.current.review.status).toBe("ready"));
 			await waitFor(() => expect(stepStateOf(result.current)).toBe("SUCCEEDED"));
+			await waitFor(() => expect(result.current.coverage?.status).toBe("ready"));
 			const become = (later: () => Response) => {
 				review.become(later);
 				for (const [, part] of parts) {
@@ -461,6 +462,7 @@ describe("a loaded review whose next read fails", () => {
 			);
 			expect(stepStateOf(current())).toBeUndefined();
 			expect(current().trace).toBeUndefined();
+			expect(current().coverage).toBeUndefined();
 			expect(current().nothingPosted).toBeUndefined();
 		});
 	});
