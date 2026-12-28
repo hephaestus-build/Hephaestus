@@ -96,3 +96,24 @@ export const MeasuredSpend = meta.story({
 		await expect(canvas.queryByText("$0.24")).toBeNull();
 	},
 });
+
+/** Each date is a real link. Arrow keys move within the chart, Tab leaves it. */
+export const LinkedDays = meta.story({
+	args: {
+		inspectable: true,
+		linkFor: (start) => <a href={`#day-${start}`} />,
+		rows: days([3, 5, 0]).map((row) => ({
+			...row,
+			summary: "Reviews by state",
+			detail: <span>Reviews by state</span>,
+		})),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		const links = canvas.getAllByRole("link");
+		await expect(links[0]).toHaveFocus();
+		await userEvent.keyboard("{ArrowRight}");
+		await expect(links[1]).toHaveFocus();
+		await expect(canvas.getByText("Reviews by state")).toBeVisible();
+	},
+});

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "cn";
 
 import type { TimeBucketSize } from "@/api/types.gen";
 import { Slider, SliderControl, SliderThumb, SliderTrack } from "@/components/ui/slider";
+import { Toolbar, ToolbarLink } from "@/components/ui/toolbar";
 import { useNow } from "@/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
 
@@ -15,7 +16,9 @@ export interface BucketBarsProps {
 	 * One count per bucket, oldest first, each keyed by its start in milliseconds; `null` for a
 	 * count the server withholds.
 	 */
-	rows: readonly { start: number; count: number | null }[];
+	rows: readonly { start: number; count: number | null; detail?: ReactNode; summary?: string }[];
+	/** Each link opens the records for the exact interval shown. */
+	linkFor?: (start: number) => ReactElement;
 	bucket: TimeBucketSize;
 	/** What a withheld bucket reads as, in its tooltip and under the chart. */
 	withheldLabel?: string;
@@ -42,6 +45,7 @@ export interface BucketBarsProps {
  */
 export function BucketBars({
 	rows,
+	linkFor,
 	bucket,
 	span,
 	name,
@@ -79,6 +83,14 @@ export function BucketBars({
 		const end = new Date(span.to.getTime() - 1);
 		lastDay = formatUtcShortDay(end);
 	}
+	const description = (row: BucketBarsProps["rows"][number]) =>
+		[
+			`${name} · ${utcBucketLabel(new Date(row.start), bucket, span)}`,
+			row.count === null ? withheldLabel : formatValue(row.count),
+			row.summary,
+		]
+			.filter(Boolean)
+			.join(", ");
 	const chart = (
 		<div
 			aria-hidden
@@ -138,9 +150,9 @@ export function BucketBars({
 			)}
 			{detail !== undefined && (
 				<div
-					className="pointer-events-none absolute bottom-full left-(--tooltip-left) z-10 grid w-max max-w-full -translate-x-1/2 gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-lg"
+					className="pointer-events-none absolute bottom-full left-(--tooltip-left) z-10 grid w-max max-w-[min(18rem,100%)] -translate-x-1/2 gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-lg"
 					style={{
-						"--tooltip-left": `clamp(min(7rem, 50%), ${((shown + 0.5) / rows.length) * 100}%, max(calc(100% - 7rem), 50%))`,
+						"--tooltip-left": `clamp(min(9rem, 50%), ${((shown + 0.5) / rows.length) * 100}%, max(calc(100% - 9rem), 50%))`,
 					}}
 				>
 					<span className="text-sm font-semibold tabular-nums">
@@ -149,6 +161,7 @@ export function BucketBars({
 					<span className="text-muted-foreground">
 						{name} · {utcBucketLabel(new Date(detail.start), bucket, span)}
 					</span>
+					{detail.detail}
 					{earlier != null && (
 						<span className="text-muted-foreground">Previous period: {formatValue(earlier)}</span>
 					)}
@@ -159,50 +172,76 @@ export function BucketBars({
 
 	return (
 		<div className="min-w-0 space-y-1 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-ring">
-			{(inspectable || onSelect) && position !== -1 && rows.length > 1 ? (
-				<Slider<number>
-					min={0}
-					max={rows.length - 1}
-					value={position}
-					thumbAlignment="center"
-					onFocus={() => setFocused(true)}
-					onBlur={() => {
-						setFocused(false);
-						setCursor(undefined);
-					}}
-					format={(index) => {
-						const row = rows[index];
-						return row
-							? `${utcBucketLabel(new Date(row.start), bucket, span)}, ${name} ${row.count === null ? withheldLabel : formatValue(row.count)}`
-							: "";
-					}}
-					onValueChange={(index) => {
-						const row = rows[index];
-						if (row) {
-							if (inspectable) {
-								setHovered(undefined);
-								setCursor(index);
-								setFocused(true);
-							}
-							onSelect?.(row.start);
-						}
-					}}
-				>
-					<SliderControl className="relative h-16 pointer-coarse:data-horizontal:h-16">
-						{chart}
-						<div
-							className="pointer-events-none absolute inset-x-(--inset) opacity-0"
-							style={{ "--inset": `${50 / rows.length}%` }}
-						>
-							<SliderTrack>
-								<SliderThumb aria-label={`Date for ${name.toLowerCase()}`} />
-							</SliderTrack>
-						</div>
-					</SliderControl>
-				</Slider>
-			) : (
-				chart
+			{linkFor && (
+				<div className="relative">
+					{chart}
+					<div className="absolute inset-0 flex" onPointerLeave={() => setHovered(undefined)}>
+						<Toolbar variant="bare" loop={false} aria-label={`${name} by date`}>
+							{rows.map((row, index) => (
+								<ToolbarLink
+									key={row.start}
+									className="min-w-0 flex-1"
+									render={linkFor(row.start)}
+									aria-label={description(row)}
+									onPointerEnter={() => setHovered(row.start)}
+									onFocus={() => {
+										setHovered(undefined);
+										setCursor(index);
+										setFocused(true);
+									}}
+									onBlur={() => {
+										setCursor(undefined);
+										setFocused(false);
+									}}
+								/>
+							))}
+						</Toolbar>
+					</div>
+				</div>
 			)}
+			{!linkFor &&
+				((inspectable || onSelect) && position !== -1 && rows.length > 1 ? (
+					<Slider<number>
+						min={0}
+						max={rows.length - 1}
+						value={position}
+						thumbAlignment="center"
+						onFocus={() => setFocused(true)}
+						onBlur={() => {
+							setFocused(false);
+							setCursor(undefined);
+						}}
+						format={(index) => {
+							const row = rows[index];
+							return row ? description(row) : "";
+						}}
+						onValueChange={(index) => {
+							const row = rows[index];
+							if (row) {
+								if (inspectable) {
+									setHovered(undefined);
+									setCursor(index);
+									setFocused(true);
+								}
+								onSelect?.(row.start);
+							}
+						}}
+					>
+						<SliderControl className="relative h-16 pointer-coarse:data-horizontal:h-16">
+							{chart}
+							<div
+								className="pointer-events-none absolute inset-x-(--inset) opacity-0"
+								style={{ "--inset": `${50 / rows.length}%` }}
+							>
+								<SliderTrack>
+									<SliderThumb aria-label={`Date for ${name.toLowerCase()}`} />
+								</SliderTrack>
+							</div>
+						</SliderControl>
+					</Slider>
+				) : (
+					chart
+				))}
 			{showAxis && first !== undefined && (
 				<div aria-hidden className="flex justify-between text-xs text-muted-foreground">
 					<span>{utcStartLabel(new Date(first.start), bucket, nowMs)}</span>
