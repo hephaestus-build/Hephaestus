@@ -10,11 +10,13 @@ import { capturedFiles } from "./pi-declared-sources.ts";
 import { errorText } from "./pi-error-text.ts";
 import { reviewAgent } from "./review-agent.ts";
 import { AWAY_MS, reviewRedactor, reviewServer } from "./review-server.ts";
+import type { ReviewToolSet } from "./review-tools.ts";
 import { AGENT_DIR, VOLUME } from "./sandbox-paths.ts";
 import {
 	AttemptEndedError,
 	AwayError,
 	type ReviewInput,
+	type RunReview,
 } from "./work/practice-scripts/host/contract.ts";
 import { reviewInputSchema } from "./work/practice-scripts/host/input.ts";
 import { runReview } from "./work/practice-scripts/host/review.ts";
@@ -79,11 +81,19 @@ async function prepareCapture(run: RunContext) {
 	}
 }
 
-export function reviewKind(
-	prepare: (run: RunContext) => Promise<void> = prepareCapture,
+export function reviewKind({
+	prepare = prepareCapture,
 	folder = VOLUME,
 	agentDir = AGENT_DIR,
-): KindRunner {
+	toolSet,
+	runHost = runReview,
+}: {
+	prepare?: (run: RunContext) => Promise<void>;
+	folder?: string;
+	agentDir?: string;
+	toolSet?: ReviewToolSet;
+	runHost?: RunReview;
+} = {}): KindRunner {
 	return async (run) => {
 		try {
 			await prepare(run);
@@ -98,7 +108,7 @@ export function reviewKind(
 				AbortSignal.timeout(Math.min(2_147_483_647, Math.max(0, input.deadline - Date.now()))),
 			]);
 			const server = reviewServer({ ...run, signal });
-			await runReview(input, {
+			await runHost(input, {
 				folder,
 				signal,
 				server,
@@ -108,6 +118,7 @@ export function reviewKind(
 					agentDir,
 					gateway: run.gateway,
 					answerBytes: input.limits.answerBytes,
+					toolSet,
 				}),
 			});
 			return { leaseLost: false, outcome: "completed" };

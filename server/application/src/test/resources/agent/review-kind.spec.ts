@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -32,12 +32,7 @@ function context(url: string): RunContext {
 	};
 }
 
-const realReview = await readFile(
-	new URL("../../../main/resources/workflows/review.ts", import.meta.url),
-	"utf8",
-);
-
-async function folder(t: TestContext, workflow = realReview) {
+async function folder(t: TestContext) {
 	const root = await mkdtemp(path.join(tmpdir(), "review-kind-"));
 	t.after(async () => rm(root, { force: true, recursive: true }));
 	await writeFile(
@@ -47,11 +42,16 @@ async function folder(t: TestContext, workflow = realReview) {
 			name: "Test issue",
 			item: {},
 			scope: "ITEM",
+			trial: false,
 			practices: [],
 			workflows: {},
-			review: { digest: "a".repeat(64), files: { "workflow.ts": workflow } },
+			review: {
+				digest: "a".repeat(64),
+				files: { "workflow.ts": "export default () => undefined;" },
+			},
 			deadline: Date.now() + 30_000,
 			budget: null,
+			models: { strong: { id: "fixture", contextTokens: 32_768, efforts: [] }, quick: null },
 			limits: {
 				agentsAtOnce: 4,
 				calls: 1000,
@@ -89,7 +89,15 @@ void test("the host reads the capture and finalizes an empty review once", async
 	});
 	const address = server.address();
 	assert.ok(address !== null && typeof address !== "string");
-	const kind = reviewKind(async () => undefined, root);
+	const kind = reviewKind({
+		prepare: async () => undefined,
+		folder: root,
+		runHost: async (input, outside) => {
+			assert.equal(input.name, "Test issue");
+			assert.equal(outside.folder, root);
+			await outside.server.finish();
+		},
+	});
 	assert.deepEqual(await kind(context(`http://127.0.0.1:${address.port}`)), {
 		leaseLost: false,
 		outcome: "completed",
@@ -99,9 +107,13 @@ void test("the host reads the capture and finalizes an empty review once", async
 
 void test("an away provider hands off the run without finishing it", async (t) => {
 	const root = await folder(t);
-	const kind = reviewKind(async () => {
-		throw new AwayError("PROVIDER_UNAVAILABLE");
-	}, root);
+	const kind = reviewKind({
+		prepare: async () => undefined,
+		folder: root,
+		runHost: async () => {
+			throw new AwayError("PROVIDER_UNAVAILABLE");
+		},
+	});
 	assert.deepEqual(await kind(context("http://gateway.invalid")), {
 		leaseLost: false,
 		outcome: "handed_on",
@@ -109,15 +121,15 @@ void test("an away provider hands off the run without finishing it", async (t) =
 	});
 });
 
-void test("a fault from the real host reports its masked message for a charged failure", async (t) => {
-	const root = await folder(
-		t,
-		`
-		export const meta = { name: "Review", phases: [] };
-		export default function review() { throw new Error("Cannot finish with token-fixture"); }
-	`,
-	);
-	const kind = reviewKind(async () => undefined, root);
+void test("a fault from the host reports its masked message for a charged failure", async (t) => {
+	const root = await folder(t);
+	const kind = reviewKind({
+		prepare: async () => undefined,
+		folder: root,
+		runHost: async () => {
+			throw new Error("Cannot finish with token-fixture");
+		},
+	});
 	const outcome = await kind(context("http://gateway.invalid"));
 	assert.deepEqual(outcome, {
 		leaseLost: false,
@@ -141,13 +153,13 @@ void test("the server adapter replays transient failures and redacts persisted t
 		}
 		return new Response(null, { status: 204 });
 	});
-	await server.log("id", ["A token-fixture in the log"]);
+	await server.log("id", [{ at: 1, text: "A token-fixture in the log" }]);
 	assert.deepEqual(
 		requests,
 		Array.from({ length: 2 }, () => ({
 			method: "PUT",
 			url: "http://gateway.invalid/internal/agent/runs/run/review/calls/id/log",
-			body: '["A [credential] in the log"]',
+			body: '[{"at":1,"text":"A [credential] in the log"}]',
 		})),
 	);
 });
@@ -161,6 +173,6 @@ void test("the server adapter distinguishes a refused answer from an ended attem
 			: Response.json({ detail: "ATTEMPT_ENDED" }, { status: 409 });
 	});
 	const result = { outcome: "DOES_NOT_APPLY", reason: "No applicable change" } as const;
-	assert.equal(await server.check("practice", result, {}), "The result needs a quote");
+	assert.equal(await server.check("practice", result, []), "The result needs a quote");
 	await assert.rejects(server.finish(), { name: "AttemptEndedError" });
 });

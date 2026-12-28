@@ -1,0 +1,151 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
+import type { AssistantMessage, AssistantMessageEventStream } from "@earendil-works/pi-ai";
+import type { AgentSession } from "@earendil-works/pi-coding-agent";
+
+import {
+	gatewayConnectionFailure,
+	GATEWAY_RECONNECT_MS,
+	PROXY_REFUSAL_HEADER,
+} from "./gateway-connection.ts";
+import { providerFailure } from "./pi-model-failure.ts";
+import { AWAY_MS } from "./review-server.ts";
+import { AttemptEndedError, AwayError } from "./work/practice-scripts/host/contract.ts";
+
+export type ModelStream = AgentSession["agent"]["streamFunction"];
+
+export interface ModelClock {
+	now: () => number;
+	wait: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+const liveClock: ModelClock = {
+	now: () => performance.now(),
+	wait: async (ms, signal) => sleep(ms, undefined, { signal }),
+};
+
+/** One provider outage window across all agents of the review. Pending requests may be waiting in the gateway's pool. */
+export function providerCalls(clock: ModelClock = liveClock) {
+	let open = 0;
+	let failingSince: number | undefined;
+	const progress = () => {
+		failingSince = undefined;
+	};
+	const failed = () => {
+		failingSince ??= clock.now();
+	};
+
+	function check() {
+		if (open === 0 && failingSince !== undefined && clock.now() - failingSince >= AWAY_MS) {
+			throw new AwayError("PROVIDER_UNAVAILABLE");
+		}
+	}
+
+	return async function call(
+		stream: ModelStream,
+		model: Parameters<ModelStream>[0],
+		context: Parameters<ModelStream>[1],
+		options: NonNullable<Parameters<ModelStream>[2]>,
+		count: (message: AssistantMessage) => void,
+	) {
+		const signal = options.signal ?? new AbortController().signal;
+		const fetch = options.fetch ?? globalThis.fetch;
+		for (;;) {
+			signal.throwIfAborted();
+			let transient = false;
+			open += 1;
+			try {
+				const { message, refusal, status } = await receive(
+					stream,
+					model,
+					context,
+					options,
+					fetch,
+					progress,
+				);
+				signal.throwIfAborted();
+				if (refusal !== "CONTEXT_BUSY") {
+					count(message);
+					const failure = providerFailure(message);
+					if (failure.ended || refusal === "ATTEMPT_ENDED") {
+						throw new AttemptEndedError();
+					}
+					if (refusal === "BUDGET" || refusal === "BUDGET_HELD") {
+						throw new AwayError("BUDGET");
+					}
+					if (hasAnswer(message)) {
+						progress();
+						return message;
+					}
+					if (!failure.retry && status !== 429 && (status ?? 0) < 500 && !emptyReply(message)) {
+						throw new Error("The provider could not answer this task.");
+					}
+					transient = true;
+				}
+			} catch (error) {
+				signal.throwIfAborted();
+				if (gatewayConnectionFailure(error) === undefined) {
+					throw error;
+				}
+				transient = true;
+			} finally {
+				open -= 1;
+			}
+			if (transient) {
+				failed();
+			}
+			await clock.wait(GATEWAY_RECONNECT_MS, signal);
+			if (transient) {
+				check();
+			}
+		}
+	};
+}
+
+function emptyReply(message: AssistantMessage) {
+	return message.stopReason === "stop" || message.stopReason === "toolUse";
+}
+
+function hasAnswer(message: AssistantMessage) {
+	return (
+		message.stopReason === "length" ||
+		(emptyReply(message) &&
+			message.content.some(
+				(part) => part.type === "toolCall" || (part.type === "text" && part.text.trim() !== ""),
+			))
+	);
+}
+
+async function receive(
+	stream: ModelStream,
+	model: Parameters<ModelStream>[0],
+	context: Parameters<ModelStream>[1],
+	options: NonNullable<Parameters<ModelStream>[2]>,
+	transport: typeof fetch,
+	progress: () => void,
+) {
+	const responseInfo: { refusal: string | null; status?: number } = { refusal: null };
+	const fetch: typeof globalThis.fetch = async (input, init) => {
+		const response = await transport(input, { ...init, signal: options.signal, redirect: "error" });
+		responseInfo.status = response.status;
+		responseInfo.refusal = response.headers.get(PROXY_REFUSAL_HEADER);
+		return response;
+	};
+	const incoming = await stream(model, context, { ...options, fetch, maxRetries: 0 });
+	const message = await readResponse(incoming, progress);
+	return { message, ...responseInfo };
+}
+
+async function readResponse(incoming: AssistantMessageEventStream, progress: () => void) {
+	// Only tokens reset the failure window. Starting a stream or receiving headers may still end in an empty reply.
+	for await (const event of incoming) {
+		if (
+			event.type === "text_delta" ||
+			event.type === "thinking_delta" ||
+			event.type === "toolcall_delta"
+		) {
+			progress();
+		}
+	}
+	return incoming.result();
+}
