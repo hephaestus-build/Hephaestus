@@ -173,7 +173,9 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 			resultsMarkedIncorrect: 0,
 			results: {
 				met: split(results - notMet - doesNotApply - couldNotDetermine),
-				notMet: split(notMet),
+				notMet:
+					Math.floor(notMet * ((index + 1) / practices.length) ** 2) -
+					Math.floor(notMet * (index / practices.length) ** 2),
 				doesNotApply: split(doesNotApply),
 				couldNotDetermine: split(couldNotDetermine),
 			},

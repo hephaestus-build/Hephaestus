@@ -170,7 +170,7 @@ function Outcomes({
 							key={key}
 							className={
 								places
-									? "grid min-h-6 items-center gap-x-2 gap-y-1 @xl:grid-cols-[8rem_1fr]"
+									? "grid min-h-6 items-center gap-x-2 gap-y-1 @md:grid-cols-[8rem_1fr]"
 									: "inline-flex min-h-6 items-center gap-1.5"
 							}
 						>
@@ -325,7 +325,7 @@ function Places({
 							}
 						>
 							<Icon aria-hidden className="size-3.5" />
-							{n} {labels[location]}
+							{n} {location === "PRACTICE_PAGES" && n === 1 ? "Practice page" : labels[location]}
 						</InlineLink>
 					</li>
 				);
@@ -475,8 +475,8 @@ function MentorWork({ rows, participants }: { rows: WorkspaceRunDay[]; participa
 	return (
 		<div className="space-y-2">
 			{drafts.length > 0 && (
-				<div className="flex flex-wrap items-center gap-x-4">
-					<span className="inline-flex items-center gap-1.5 font-medium">
+				<div className="grid items-start gap-x-3 gap-y-1 @md:grid-cols-[10rem_1fr]">
+					<span className="inline-flex min-h-6 items-center gap-1.5 font-medium">
 						<PenLineIcon aria-hidden className="size-3.5 text-muted-foreground" />
 						{countRuns(drafts)} for feedback
 					</span>
@@ -484,13 +484,13 @@ function MentorWork({ rows, participants }: { rows: WorkspaceRunDay[]; participa
 				</div>
 			)}
 			{replies.length > 0 && (
-				<div className="flex flex-wrap items-center gap-x-4">
-					<span className="inline-flex items-center gap-1.5 font-medium">
+				<div className="grid items-start gap-x-3 gap-y-1 @md:grid-cols-[10rem_1fr]">
+					<span className="inline-flex min-h-6 items-center gap-1.5 font-medium">
 						<MessageCircleIcon aria-hidden className="size-3.5 text-muted-foreground" />
 						{countRuns(replies)} in conversations
 					</span>
 					<Outcomes label="Turn outcomes" slots={runSlots(replies, true)} />
-					<div className="flex w-full flex-wrap gap-x-3 text-xs text-muted-foreground">
+					<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground @md:col-start-2">
 						<span>{participants > 0 ? people : "Participant count unavailable"}</span>
 						{responses.length > 0 && (
 							<span>
@@ -656,7 +656,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 		overview &&
 		stage(
 			"results",
-			<div className="flex flex-wrap items-center gap-x-3">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<Practices overview={overview} scope={scope} workspaceSlug={workspaceSlug} />
 				{overview.resultsMarkedIncorrect !== null && overview.resultsMarkedIncorrect > 0 && (
 					<Outcomes
@@ -670,33 +670,20 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const delivery = stage("feedback");
 	const timeline = props.timeline ?? overview;
 	const hasMentoring = runsFor(props.activity, true).length > 0;
-	const paired = Boolean((reviews ?? results) && (hasMentoring || delivery));
 	return (
-		<div className="@container">
-			<div className={cn("grid gap-x-10 gap-y-6", paired && "@4xl:grid-cols-2")}>
-				{(reviews ?? results) && (
-					<div
-						className={cn(
-							"grid min-w-0 content-start gap-y-6",
-							paired && "@4xl:row-span-2 @4xl:grid-rows-subgrid",
-						)}
-					>
-						{reviews}
-						{results}
-					</div>
-				)}
-				{(hasMentoring || delivery) && (
-					<div
-						className={cn(
-							"grid min-w-0 content-start gap-y-6",
-							paired && "@4xl:row-span-2 @4xl:grid-rows-subgrid",
-						)}
-					>
-						{hasMentoring && <RunActivity {...props} timeline={timeline} mentor />}
-						{delivery}
-					</div>
-				)}
-			</div>
+		<div className="@container divide-y">
+			{(reviews ?? results) && (
+				<div className="grid gap-x-10 gap-y-5 pb-5 @4xl:grid-cols-2">
+					{reviews}
+					{results}
+				</div>
+			)}
+			{(hasMentoring || delivery) && (
+				<div className="grid gap-x-10 gap-y-5 py-5 first:pt-0 @4xl:grid-cols-2">
+					{hasMentoring && <RunActivity {...props} timeline={timeline} mentor />}
+					{delivery}
+				</div>
+			)}
 			<RunActivity {...props} timeline={timeline} mentor={false} />
 		</div>
 	);

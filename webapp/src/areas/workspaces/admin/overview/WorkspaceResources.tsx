@@ -111,7 +111,7 @@ export function WorkspaceResources({
 					</InlineLink>
 				)}
 			</div>
-			<div className="divide-y">
+			<div className="grid gap-x-10 gap-y-5 pb-5 @4xl:grid-cols-2">
 				{timing.status === "error" && (
 					<QueryErrorAlert title="We could not load review time" {...timing} />
 				)}
@@ -122,6 +122,7 @@ export function WorkspaceResources({
 
 				{period && models.length > 0 && (
 					<ActivityRow
+						layout="column"
 						label="AI spend"
 						icon={CoinsIcon}
 						value={cost(period.totals)}
@@ -156,6 +157,7 @@ export function WorkspaceResources({
 				)}
 				{(days.length > 0 || measured) && (
 					<ActivityRow
+						layout="column"
 						label="Run time"
 						icon={ClockIcon}
 						value={measuredTime}
@@ -187,7 +189,7 @@ export function WorkspaceResources({
 							)}
 							{measured && (
 								<p className="w-full text-xs text-muted-foreground">
-									Review medians ·{" "}
+									Median review time ·{" "}
 									{measured.queue.medianSeconds == null
 										? "—"
 										: durationText(measured.queue.medianSeconds)}{" "}

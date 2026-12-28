@@ -59,8 +59,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         assertThat(feedback.delivered()).isEqualTo(5);
         assertThat(feedback.failed()).isOne();
         assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
-        assertThat(Objects.requireNonNull(
-                                overview.buckets().getFirst().breakdown())
+        assertThat(Objects.requireNonNull(overview.buckets().getFirst().breakdown())
                         .feedback())
                 .containsEntry("FAILED", 1);
     }

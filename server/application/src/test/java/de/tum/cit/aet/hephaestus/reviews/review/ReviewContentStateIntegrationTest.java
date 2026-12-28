@@ -408,12 +408,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(1));
-            var totals = overview.buckets(ws, developer, from, to, new Long[] {from.getEpochSecond()}, teams, "{}")
-                    .stream()
-                    .collect(Collectors.toMap(
-                            ReviewOverviewRepository.BucketCount::getKind,
-                            ReviewOverviewRepository.BucketCount::getAmount,
-                            Integer::sum));
+            var totals =
+                    overview.buckets(ws, developer, from, to, new Long[] {from.getEpochSecond()}, teams, "{}").stream()
+                            .collect(Collectors.toMap(
+                                    ReviewOverviewRepository.BucketCount::getKind,
+                                    ReviewOverviewRepository.BucketCount::getAmount,
+                                    Integer::sum));
             assertThat(totals).as(teams).isEqualTo(Map.of("REVIEW", 2, "RESULT", 2, "FEEDBACK", expected));
         }
     }
