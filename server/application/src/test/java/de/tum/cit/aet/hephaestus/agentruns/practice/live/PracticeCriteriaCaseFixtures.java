@@ -147,9 +147,7 @@ final class PracticeCriteriaCaseFixtures {
         // As the capture stages a checkout: the head detached, and the refs the container may see, none here.
         fixtureCommand(workspace, "git", "-C", repo.toString(), "checkout", "-q", "--detach", head);
         Files.writeString(repo.resolve(".git/" + GitRepositoryManager.CAPTURED_REFS), "");
-        Files.write(
-                workspace.resolve("context/change.json"),
-                MAPPER.writeValueAsBytes(Map.of("base_sha", base, "head_sha", head)));
+        LiveCapturedTexts.writeChange(workspace, base, head);
         String description = Files.readString(workspace.resolve("context/description.md"));
         ObjectNode metadata = issue
                 ? LiveWorkRecords.issue(DEFAULT_TITLE, description)

@@ -100,10 +100,13 @@ class PracticeRunnerLiveLlmTest {
         int exitCode;
         try (var runner = LiveRunnerWorkspace.runner(workspace, spec, proxy.baseUrl(), "live-test-job-token")) {
             exitCode = LiveRunnerWorkspace.run(runner, null);
-            // Printed before any assertion, so that a failed case names its model too.
+            // Printed before any assertion, so that a failed case names its model and its answers too.
             System.out.printf(
-                    "[practice-live] %s: requested model=%s, served models=%s%n",
-                    scenario == null ? PRACTICE : scenario.path("id").asString(), creds.model(), proxy.servedModels());
+                    "[practice-live] %s: requested model=%s, served models=%s, answers=%s%n",
+                    scenario == null ? PRACTICE : scenario.path("id").asString(),
+                    creds.model(),
+                    proxy.servedModels(),
+                    proxy.results());
             // A refused model request fails the case even if the final result matches.
             proxy.assertRequestLimitNotSpent();
         }
@@ -138,10 +141,9 @@ class PracticeRunnerLiveLlmTest {
                 actual.put(slug, reason.equals("NO_ACCESS") ? "LINKED_WORK_NOT_ACCESSIBLE" : reason);
                 continue;
             }
-            JsonNode candidate = end.path("result");
-            assertThat(actual.put(slug, candidate.path("outcome").asString()))
-                    .as("one result per practice")
-                    .isNull();
+            assertThat(end.path("results")).as("one result for each practice").hasSize(1);
+            JsonNode candidate = end.path("results").path(0);
+            actual.put(slug, candidate.path("outcome").asString());
             String severity = ProxyStandIn.storedSeverity(candidate);
             if (expectedSeverity.containsKey(slug)) {
                 actualSeverity.put(slug, String.valueOf(severity));
@@ -277,7 +279,7 @@ class PracticeRunnerLiveLlmTest {
                             MAPPER.createObjectNode()
                                     .put("id", UUID.randomUUID().toString()));
                 else if (exchange.getRequestURI().getPath().matches(".*/calls/[^/]+")) {
-                    var end = MAPPER.readTree(exchange.getRequestBody());
+                    var end = MAPPER.readTree(exchange.getRequestBody().readAllBytes());
                     if (end.has("answer")) {
                         var stored = MAPPER.createObjectNode()
                                 .put("tokens", end.path("tokens").asInt(0));
@@ -292,10 +294,13 @@ class PracticeRunnerLiveLlmTest {
                     REVIEW + "/evidence",
                     exchange -> respond(
                             exchange,
-                            evidence(MAPPER.readTree(exchange.getRequestBody()).path("values"))));
+                            evidence(MAPPER.readTree(exchange.getRequestBody().readAllBytes())
+                                    .path("values"))));
             server.createContext(REVIEW + "/results/", exchange -> {
                 var route = exchange.getRequestURI().getPath();
-                saved.put(route.substring(route.lastIndexOf('/') + 1), MAPPER.readTree(exchange.getRequestBody()));
+                saved.put(
+                        route.substring(route.lastIndexOf('/') + 1),
+                        MAPPER.readTree(exchange.getRequestBody().readAllBytes()));
                 empty(exchange);
             });
             server.createContext(REVIEW + "/end", ProxyStandIn::empty);

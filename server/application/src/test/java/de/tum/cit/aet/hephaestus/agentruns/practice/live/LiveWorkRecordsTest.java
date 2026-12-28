@@ -52,6 +52,10 @@ class LiveWorkRecordsTest {
         assertThat(manifest.path("files"))
                 .extracting(file -> file.path("file").path("path").asString())
                 .containsAll(LiveRunnerWorkspace.capturedFiles().keySet());
+        assertThat(manifest.path("citableTexts"))
+                .as("the change that a review reads, and the changed file that it quotes")
+                .extracting(text -> text.path("path").asString())
+                .contains(LiveCapturedTexts.CHANGE + "#/diff", "src/cart.ts");
     }
 
     @Test

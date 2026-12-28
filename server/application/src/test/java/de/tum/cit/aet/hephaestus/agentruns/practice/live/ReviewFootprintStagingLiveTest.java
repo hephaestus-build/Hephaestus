@@ -85,9 +85,7 @@ class ReviewFootprintStagingLiveTest {
         Path context = workspace.resolve(SandboxLayout.CONTEXT_PREFIX);
         Files.createDirectories(context.resolve("docs"));
         Files.writeString(context.resolve("description.md"), "");
-        Files.write(
-                context.resolve("change.json"),
-                MAPPER.writeValueAsBytes(Map.of("base_sha", baseSha, "head_sha", headSha)));
+        LiveCapturedTexts.writeChange(workspace, baseSha, headSha);
         ObjectNode record = LiveWorkRecords.pullRequest(headSha, title, "", additions);
         Files.write(context.resolve("metadata.json"), LiveWorkRecords.staged(record));
         Files.copy(PracticeCriteriaCaseFixtures.FIXTURE_DIR.resolve("comments.json"), context.resolve("comments.json"));

@@ -202,9 +202,7 @@ final class LiveRunnerWorkspace {
 
         Path context = workspace.resolve(SandboxLayout.CONTEXT_PREFIX);
         Files.createDirectories(context);
-        Files.write(
-                context.resolve("change.json"),
-                MAPPER.writeValueAsBytes(Map.of("base_sha", baseSha, "head_sha", headSha)));
+        LiveCapturedTexts.writeChange(workspace, baseSha, headSha);
         ObjectNode record = LiveWorkRecords.pullRequest(headSha, title, "", additions);
         Files.write(context.resolve("metadata.json"), LiveWorkRecords.staged(record));
         Files.copy(FIXTURE_DIR.resolve("comments.json"), context.resolve("comments.json"));
@@ -230,16 +228,19 @@ final class LiveRunnerWorkspace {
     }
 
     static ObjectNode manifest(Path workspace, Map<String, String> files) throws IOException {
+        var captured = LiveCapturedTexts.stage(workspace, files);
         var snapshot = EvidenceSnapshotFixtures.snapshot(MAPPER);
         var sources = new LinkedHashMap<String, ObjectNode>();
-        for (var entry : files.entrySet()) {
+        for (var entry : captured.files().entrySet()) {
             byte[] bytes = Files.readAllBytes(workspace.resolve(entry.getKey()));
             var source = sources.computeIfAbsent(
                     entry.getValue(), kind -> EvidenceSnapshotFixtures.availableSource(snapshot, kind, null));
             EvidenceSnapshotFixtures.file(snapshot, source, entry.getKey(), ProvenanceDigest.sha256Hex(bytes))
                     .put("bytes", bytes.length);
         }
-        return snapshot.withObject("manifest");
+        var manifest = snapshot.withObject("manifest");
+        manifest.set("citableTexts", MAPPER.valueToTree(captured.texts()));
+        return manifest;
     }
 
     private static void writeFiles(Path repo, Map<String, String> files) throws IOException {

@@ -551,8 +551,8 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base + ":" + head,
                 "scm.repository.tree",
                 LiveRunnerWorkspace.treeIdentity(workDir));
-        for (Map.Entry<String, String> captured :
-                LiveRunnerWorkspace.capturedFiles().entrySet()) {
+        var texts = LiveCapturedTexts.stage(workDir, LiveRunnerWorkspace.capturedFiles());
+        for (Map.Entry<String, String> captured : texts.files().entrySet()) {
             String path = captured.getKey();
             String kind = captured.getValue();
             ObjectNode source = sources.computeIfAbsent(
@@ -565,18 +565,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     .put("bytes", bytes.length);
         }
 
-        var texts = snapshot.withObject("manifest").withArray("citableTexts");
-        for (var entry : LiveRunnerWorkspace.capturedFiles().entrySet()) {
-            String path = entry.getKey();
-            String kind = entry.getValue();
-            var text = texts.addObject()
-                    .put("source", kind)
-                    .put("path", path)
-                    .put("side", "NEW")
-                    .put("stagedPath", path)
-                    .put("sha256", ProvenanceDigest.sha256Hex(Files.readAllBytes(workDir.resolve(path))));
-            if (kind.equals("scm.repository.tree")) text.put("commit", head);
-        }
+        snapshot.withObject("manifest").set("citableTexts", objectMapper.valueToTree(texts.texts()));
         Files.write(
                 workDir.resolve(SandboxLayout.MANIFEST_PATH),
                 objectMapper.writeValueAsBytes(snapshot.path("manifest")));
