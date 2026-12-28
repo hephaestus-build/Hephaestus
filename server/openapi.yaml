@@ -9454,6 +9454,96 @@ paths:
       summary: List all of a contributor's work in the range at once
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/activity/summary:
+    get:
+      operationId: getActivitySummary
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivitySummary"
+          description: The counts for the range and each week with activity
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count workspace work by week
+      tags:
+      - Activity
   /workspaces/{workspaceSlug}/activity/work:
     get:
       description: "One member's activity when login is given, otherwise everyone's\
@@ -9675,6 +9765,111 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List all activity of the workspace or a team in the range at once
+      tags:
+      - Activity
+  /workspaces/{workspaceSlug}/activity/work/{workId}/events:
+    get:
+      operationId: getActivityWorkEvents
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: workId
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: repo
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityWorkEvents"
+          description: One page of visible events
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List recorded events on a piece of work in time order
       tags:
       - Activity
   /workspaces/{workspaceSlug}/admin/mentoring-plans:
@@ -25806,6 +26001,25 @@ components:
       required:
       - contributions
       - start
+    ActivitySummary:
+      type: object
+      description: Work in the same scope as the member timeline. Each change reviewed
+        counts once in each bucket.
+      properties:
+        coverage:
+          $ref: "#/components/schemas/ActivityCoverage"
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        total:
+          $ref: "#/components/schemas/Count"
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Count"
     ActivityTeam:
       type: object
       properties:
@@ -25870,6 +26084,17 @@ components:
       - id
       - lastOccurredAt
       - people
+    ActivityWorkEvents:
+      type: object
+      description: "Recorded events on one piece of work, in time order."
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        nextPage:
+          type: integer
+          format: int32
     ActivityWorkList:
       type: object
       description: "All activity in a time range, or none of it when the range holds\
@@ -28587,6 +28812,29 @@ components:
           type: string
       required:
       - notes
+    Count:
+      type: object
+      properties:
+        breakdown:
+          $ref: "#/components/schemas/ActivityBreakdown"
+        comments:
+          type: integer
+          format: int64
+        issuesOpened:
+          type: integer
+          format: int64
+        pullRequestsMerged:
+          type: integer
+          format: int64
+        pullRequestsOpened:
+          type: integer
+          format: int64
+        pullRequestsReviewed:
+          type: integer
+          format: int64
+        start:
+          type: string
+          format: date-time
     CoverageOmission:
       type: object
       properties:
@@ -29703,6 +29951,21 @@ components:
           description: One listed copy or more may still exist. Never with externalCopiesRemoved
       required:
       - externalCopiesRemoved
+    Event:
+      type: object
+      description: "The person the ledger counts this event for, which for a merge\
+        \ or close is the work's author."
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ActivityKind"
+        occurredAt:
+          type: string
+          format: date-time
+        person:
+          $ref: "#/components/schemas/UserInfo"
     EvidenceCitation:
       type: object
       properties:

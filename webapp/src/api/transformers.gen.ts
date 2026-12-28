@@ -69,6 +69,8 @@ import type {
 	GetActivityPersonResponse,
 	GetActivityPersonWorkListResponse,
 	GetActivityPersonWorkResponse,
+	GetActivitySummaryResponse,
+	GetActivityWorkEventsResponse,
 	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
 	GetAllTeamsResponse,
@@ -1632,6 +1634,39 @@ export const getActivityPersonWorkListResponseTransformer = async (
 	return data;
 };
 
+const countSchemaResponseTransformer = (data: any) => {
+	if (data.start) {
+		data.start = new Date(data.start);
+	}
+	return data;
+};
+
+const activitySummarySchemaResponseTransformer = (data: any) => {
+	if (data.coverage) {
+		data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
+	}
+	if (data.from) {
+		data.from = new Date(data.from);
+	}
+	if (data.to) {
+		data.to = new Date(data.to);
+	}
+	if (data.total) {
+		data.total = countSchemaResponseTransformer(data.total);
+	}
+	if (data.weeks) {
+		data.weeks = data.weeks.map((item: any) => countSchemaResponseTransformer(item));
+	}
+	return data;
+};
+
+export const getActivitySummaryResponseTransformer = async (
+	data: any,
+): Promise<GetActivitySummaryResponse> => {
+	data = activitySummarySchemaResponseTransformer(data);
+	return data;
+};
+
 export const getActivityWorkResponseTransformer = async (
 	data: any,
 ): Promise<GetActivityWorkResponse> => {
@@ -1643,6 +1678,27 @@ export const getActivityWorkListResponseTransformer = async (
 	data: any,
 ): Promise<GetActivityWorkListResponse> => {
 	data = activityWorkListSchemaResponseTransformer(data);
+	return data;
+};
+
+const eventSchemaResponseTransformer = (data: any) => {
+	if (data.occurredAt) {
+		data.occurredAt = new Date(data.occurredAt);
+	}
+	return data;
+};
+
+const activityWorkEventsSchemaResponseTransformer = (data: any) => {
+	if (data.events) {
+		data.events = data.events.map((item: any) => eventSchemaResponseTransformer(item));
+	}
+	return data;
+};
+
+export const getActivityWorkEventsResponseTransformer = async (
+	data: any,
+): Promise<GetActivityWorkEventsResponse> => {
+	data = activityWorkEventsSchemaResponseTransformer(data);
 	return data;
 };
 

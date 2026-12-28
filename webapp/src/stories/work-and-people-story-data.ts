@@ -5,13 +5,16 @@ import type {
 	ActivityKind,
 	ActivityPeople,
 	ActivityPersonDetail,
+	ActivitySummary,
 	ActivityWork,
+	ActivityWorkEvents,
 	RepositoryInfo,
 	TeamInfo,
 	UserInfo,
 	WorkspacePerson,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 import { daysAgo, orbitCourse, story } from "#screenshot-story";
 
@@ -106,18 +109,33 @@ const approved = "REVIEW_APPROVED";
 const issue = "ISSUE_OPENED";
 const comment = "COMMENTED";
 const workDays = [18, 8, 3, 1, 4, 8, 3, 5, 14, 7, 2, 6];
-const courseWork = orbitCourse.work.map(({ item, person }, index) => {
-	const isMerged = [0, 1, 4, 5, 9].includes(index);
-	return workRow(
-		Number(item.label.slice(1)),
-		item.title ?? item.label,
-		person,
-		repositories.findIndex(({ nameWithOwner }) => nameWithOwner === item.container),
-		workDays[index] ?? 1,
-		isMerged ? [opened, merged] : [opened],
-		isMerged ? "MERGED" : "OPEN",
+const courseWork = orbitCourse.work
+	.filter(({ item }) => item.kind === ITEM_KIND.pullRequest)
+	.map(({ item, person }, index) => {
+		const isMerged = [0, 1, 4, 5, 9].includes(index);
+		return workRow(
+			Number(item.label.slice(1)),
+			item.title ?? item.label,
+			person,
+			repositories.findIndex(({ nameWithOwner }) => nameWithOwner === item.container),
+			workDays[index] ?? 1,
+			isMerged ? [opened, merged] : [opened],
+			isMerged ? "MERGED" : "OPEN",
+		);
+	});
+
+const courseIssues = orbitCourse.work
+	.filter(({ item }) => item.kind === ITEM_KIND.issue)
+	.map(({ item, person }, index) =>
+		workRow(
+			Number(item.label.slice(1)),
+			item.title ?? item.label,
+			person,
+			repositories.findIndex(({ nameWithOwner }) => nameWithOwner === item.container),
+			4 + index,
+			[issue, comment],
+		),
 	);
-});
 
 const reviewedBy = (row: Wire<ActivityWork>, reviewer: CoursePerson): Wire<ActivityWork> => ({
 	...row,
@@ -200,6 +218,7 @@ function courseHistory(): Wire<ActivityWork>[] {
 
 const sourceWork = [
 	...courseWork,
+	...courseIssues,
 	...courseWork.flatMap((row) => {
 		switch (row.work?.number ?? 0) {
 			case 231:
@@ -248,9 +267,14 @@ export function personWork(accountId: number) {
 		.sort(newestFirst);
 }
 
-export function workspaceWork() {
+type WorkScope = (row: Wire<ActivityWork>, person: UserInfo) => boolean;
+
+export function workspaceWork(include?: WorkScope) {
 	const byWork = new Map<string, Wire<ActivityWork>>();
 	for (const row of sourceWork) {
+		if (include !== undefined && !row.people.some((person) => include(row, person))) {
+			continue;
+		}
 		const prior = byWork.get(row.id);
 		const actions = new Map(prior?.actions.map(({ kind, count }) => [kind, count]));
 		for (const { kind, count } of row.actions) {
@@ -280,8 +304,13 @@ function metrics(rows: readonly Wire<ActivityWork>[]) {
 			.flatMap(({ actions }) => actions)
 			.reduce((count, action) => count + (action.kind === kind ? action.count : 0), 0);
 	const pullRequestsOpened = total(opened);
-	const pullRequestsReviewed =
-		total(approved) + total("REVIEW_CHANGES_REQUESTED") + total("REVIEW_COMMENTED");
+	const reviewed = rows.filter(({ actions }) =>
+		actions.some(
+			({ kind }) =>
+				kind === approved || kind === "REVIEW_CHANGES_REQUESTED" || kind === "REVIEW_COMMENTED",
+		),
+	);
+	const pullRequestsReviewed = new Set(reviewed.map(({ id }) => id)).size;
 	const issuesOpened = total(issue);
 	return {
 		counts: {
@@ -290,7 +319,8 @@ function metrics(rows: readonly Wire<ActivityWork>[]) {
 			pullRequestsMerged: total(merged),
 			pullRequestsReviewed,
 			issuesOpened,
-			peopleHelped: pullRequestsReviewed,
+			peopleHelped: new Set(reviewed.flatMap(({ work }) => (work?.author ? [work.author.id] : [])))
+				.size,
 			comments: total(comment) + total("CODE_COMMENTED"),
 			activeWeeks: new Set(rows.map(({ lastOccurredAt }) => weekOf(lastOccurredAt))).size,
 		} satisfies ActivityCounts,
@@ -304,6 +334,78 @@ function metrics(rows: readonly Wire<ActivityWork>[]) {
 			pullRequestsClosed: total("PULL_REQUEST_CLOSED"),
 		} satisfies ActivityBreakdown,
 	};
+}
+
+const coverage = {
+	totalRepositories: repositories.length,
+	completeRepositories: repositories.length,
+	since: daysAgo(180),
+};
+
+export function workspaceSummary(
+	include: WorkScope,
+	span: typeof storyPeriod,
+): Wire<ActivitySummary> {
+	const content = workspaceWork(include);
+	return {
+		...span,
+		coverage,
+		total: summaryCount(metrics(content)),
+		weeks: weeks(content).map((week) => ({ ...summaryCount(week), start: week.start })),
+	};
+}
+
+function summaryCount({ counts, breakdown }: ReturnType<typeof metrics>) {
+	return {
+		pullRequestsOpened: counts.pullRequestsOpened,
+		pullRequestsMerged: counts.pullRequestsMerged,
+		pullRequestsReviewed: counts.pullRequestsReviewed,
+		issuesOpened: counts.issuesOpened,
+		comments: counts.comments,
+		breakdown,
+	};
+}
+
+export function workspaceEvents(
+	workId: number,
+	include: WorkScope,
+	page: number,
+): Wire<ActivityWorkEvents> {
+	const sourceEvents = sourceWork
+		.filter(({ work }) => work?.id === workId)
+		.flatMap((row) =>
+			row.people.flatMap((person) =>
+				include(row, person)
+					? row.actions.flatMap(({ kind, count }, action) =>
+							Array.from({ length: count }, (_, index) => ({
+								id: `70000000-0000-4000-8000-${String(person.id * 100 + action * 10 + index).padStart(12, "0")}`,
+								kind,
+								person,
+								occurredAt: fixtureEventTime(row.lastOccurredAt, kind),
+							})),
+						)
+					: [],
+			),
+		);
+	const events = sourceEvents.toSorted((left, right) =>
+		left.occurredAt.localeCompare(right.occurredAt),
+	);
+	return {
+		events: events.slice(page * 50, (page + 1) * 50),
+		nextPage: (page + 1) * 50 < events.length ? page + 1 : undefined,
+	};
+}
+
+function fixtureEventTime(last: string, kind: ActivityKind) {
+	const minutesBefore =
+		kind === opened || kind === issue
+			? 300
+			: kind.startsWith("REVIEW_")
+				? 140
+				: kind === comment
+					? 65
+					: 0;
+	return new Date(Date.parse(last) - minutesBefore * 60_000).toISOString();
 }
 
 function weekOf(at: string): string {

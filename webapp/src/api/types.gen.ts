@@ -204,6 +204,17 @@ export type ActivitySparklineWeek = {
 	start: Date;
 };
 
+/**
+ * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
+ */
+export type ActivitySummary = {
+	coverage?: ActivityCoverage;
+	from?: Date;
+	to?: Date;
+	total?: Count;
+	weeks?: Array<Count>;
+};
+
 export type ActivityTeam = {
 	id: number;
 	key: string;
@@ -241,6 +252,14 @@ export type ActivityWork = {
 	 * The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream
 	 */
 	work?: WorkItem;
+};
+
+/**
+ * Recorded events on one piece of work, in time order.
+ */
+export type ActivityWorkEvents = {
+	events?: Array<Event>;
+	nextPage?: number;
 };
 
 /**
@@ -1928,6 +1947,16 @@ export type CopyWords = {
 	summary?: string;
 };
 
+export type Count = {
+	breakdown?: ActivityBreakdown;
+	comments?: number;
+	issuesOpened?: number;
+	pullRequestsMerged?: number;
+	pullRequestsOpened?: number;
+	pullRequestsReviewed?: number;
+	start?: Date;
+};
+
 export type CoverageOmission = {
 	count?: number;
 	items?: Array<string>;
@@ -2679,6 +2708,16 @@ export type ErasureRequest = {
 	 * One listed copy or more may still exist. Never with externalCopiesRemoved
 	 */
 	externalCopiesUnconfirmed?: boolean;
+};
+
+/**
+ * The person the ledger counts this event for, which for a merge or close is the work's author.
+ */
+export type Event = {
+	id?: string;
+	kind?: ActivityKind;
+	occurredAt?: Date;
+	person?: UserInfo;
 };
 
 export type EvidenceCitation = {
@@ -21258,6 +21297,62 @@ export type GetActivityPersonWorkListResponses = {
 export type GetActivityPersonWorkListResponse =
 	GetActivityPersonWorkListResponses[keyof GetActivityPersonWorkListResponses];
 
+export type GetActivitySummaryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: Date;
+		to?: Date;
+		team?: string;
+		repo?: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/summary";
+};
+
+export type GetActivitySummaryErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivitySummaryError = GetActivitySummaryErrors[keyof GetActivitySummaryErrors];
+
+export type GetActivitySummaryResponses = {
+	/**
+	 * The counts for the range and each week with activity
+	 */
+	200: ActivitySummary;
+};
+
+export type GetActivitySummaryResponse =
+	GetActivitySummaryResponses[keyof GetActivitySummaryResponses];
+
 export type GetActivityWorkData = {
 	body?: never;
 	path: {
@@ -21385,6 +21480,65 @@ export type GetActivityWorkListResponses = {
 
 export type GetActivityWorkListResponse =
 	GetActivityWorkListResponses[keyof GetActivityWorkListResponses];
+
+export type GetActivityWorkEventsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		workId: number;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: Date;
+		to?: Date;
+		team?: string;
+		repo?: Array<string>;
+		page?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/work/{workId}/events";
+};
+
+export type GetActivityWorkEventsErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivityWorkEventsError =
+	GetActivityWorkEventsErrors[keyof GetActivityWorkEventsErrors];
+
+export type GetActivityWorkEventsResponses = {
+	/**
+	 * One page of visible events
+	 */
+	200: ActivityWorkEvents;
+};
+
+export type GetActivityWorkEventsResponse =
+	GetActivityWorkEventsResponses[keyof GetActivityWorkEventsResponses];
 
 export type ListMentoringPlansData = {
 	body?: never;

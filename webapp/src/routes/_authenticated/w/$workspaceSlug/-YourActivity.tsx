@@ -241,7 +241,7 @@ export function YourActivity() {
 				}}
 				openWork={openWork}
 				repositoryFilter={
-					availableRepos.length > 0
+					availableRepos.length > 1 || search.repo !== undefined
 						? {
 								options: availableRepos,
 								selected: search.repo ?? [],

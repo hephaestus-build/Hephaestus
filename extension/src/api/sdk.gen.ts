@@ -458,8 +458,14 @@ import type {
 	GetActivityPersonWorkListErrors,
 	GetActivityPersonWorkListResponses,
 	GetActivityPersonWorkResponses,
+	GetActivitySummaryData,
+	GetActivitySummaryErrors,
+	GetActivitySummaryResponses,
 	GetActivityWorkData,
 	GetActivityWorkErrors,
+	GetActivityWorkEventsData,
+	GetActivityWorkEventsErrors,
+	GetActivityWorkEventsResponses,
 	GetActivityWorkListData,
 	GetActivityWorkListErrors,
 	GetActivityWorkListResponses,
@@ -6812,6 +6818,28 @@ export const getActivityPersonWorkList = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Count workspace work by week
+ */
+export const getActivitySummary = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivitySummaryData, ThrowOnError>,
+): RequestResult<GetActivitySummaryResponses, GetActivitySummaryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivitySummaryResponses,
+		GetActivitySummaryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/summary",
+		...options,
+	});
+
+/**
  * List activity by the pull request or issue it happened on, one page at a time
  *
  * One member's activity when login is given, otherwise everyone's in the workspace or the team. With both, the member's activity within the team's scope. Each pull request or issue is listed once, by its latest activity in the range, newest first.
@@ -6850,6 +6878,28 @@ export const getActivityWorkList = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/work/list",
+		...options,
+	});
+
+/**
+ * List recorded events on a piece of work in time order
+ */
+export const getActivityWorkEvents = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityWorkEventsData, ThrowOnError>,
+): RequestResult<GetActivityWorkEventsResponses, GetActivityWorkEventsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivityWorkEventsResponses,
+		GetActivityWorkEventsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/work/{workId}/events",
 		...options,
 	});
 

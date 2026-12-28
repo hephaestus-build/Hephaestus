@@ -8,7 +8,7 @@ import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import type { ProviderType } from "@/lib/provider/provider-terms";
+import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
@@ -122,7 +122,7 @@ export function WorkspaceActivityPage({
 					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
 						{repositoryKeys.length > 1 && (
 							<FacetMultiSelect
-								title="Repository"
+								title={getProviderTerms(providerType).repository}
 								options={repositoryKeys.map((key) => ({ value: key, label: key }))}
 								selected={repo}
 								onChange={(repos) => onRepoChange(repos)}

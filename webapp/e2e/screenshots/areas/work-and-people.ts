@@ -1,6 +1,14 @@
 import { HttpResponse, http } from "msw";
 
-import { daysAgo, NOW, story, WORKSPACE } from "#screenshot-story";
+import {
+	daysAgo,
+	NOW,
+	orbitCourse,
+	seminarCourse,
+	story,
+	studioCourse,
+	WORKSPACE,
+} from "#screenshot-story";
 import type {
 	ActivityWork,
 	ActivityWorkList,
@@ -8,6 +16,7 @@ import type {
 	ProfileReview,
 	TeamInfo,
 	UserInfo,
+	WorkspacePerson,
 	WorkspaceMembership,
 	WorkspaceProviders,
 	WorkspaceSyncProgress,
@@ -15,6 +24,7 @@ import type {
 import { zVisibilityUpdate } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import {
 	alex,
 	facets,
@@ -27,8 +37,12 @@ import {
 	personForWork,
 	personWork,
 	workspaceActivity,
+	workspaceEvents,
+	workspaceSummary,
 	workspaceWork,
 } from "@/stories/work-and-people-story-data";
+
+import { onboarding } from "../workspace.ts";
 
 const path = `*/workspaces/${WORKSPACE}`;
 const teams = new Map(orbitTeams.map((team) => [String(team.id), team]));
@@ -162,9 +176,84 @@ const reader = (cookies: Readonly<Record<string, string>>) => {
 	return identity === "theo" ? personForWork("theo") : alex;
 };
 
+function courseDirectoryHandlers(role: WorkspaceMembership["role"]) {
+	return [studioCourse, seminarCourse].flatMap((course) => {
+		const url = `*/workspaces/${course.slug}`;
+		const people: WorkspacePerson[] = course.people.map(({ id, name, login }) => ({
+			id: String(id),
+			name,
+			login,
+			formerMember: false,
+			teams: [],
+		}));
+		return [
+			http.get(`${url}/onboarding/me`, () => HttpResponse.json({ ...onboarding, enabled: false })),
+			http.get(`${url}/members/me`, ({ cookies }) => {
+				const person = reader(cookies);
+				return HttpResponse.json(
+					ownMembership(role, {
+						account: {
+							id: String(person.id),
+							displayName: person.name,
+							status: "ACTIVE",
+							identities: [],
+						},
+					}),
+				);
+			}),
+			http.get(`${url}/members`, () =>
+				HttpResponse.json({
+					content: people.map((person) =>
+						ownMembership("MEMBER", {
+							account: {
+								id: person.id,
+								displayName: person.name,
+								status: "ACTIVE",
+								identities: [],
+							},
+						}),
+					),
+					page: 0,
+					size: 10,
+					totalElements: people.length,
+					totalPages: 1,
+				}),
+			),
+			http.get(`${url}/teams`, () => HttpResponse.json([])),
+			http.get(`${url}/people`, () =>
+				HttpResponse.json({
+					content: people,
+					page: 0,
+					size: 10,
+					totalElements: people.length,
+					totalPages: 1,
+				}),
+			),
+			http.get(`${url}/people/:personId`, ({ params }) => {
+				const person = people.find(({ id }) => id === params.personId);
+				return person ? HttpResponse.json(person) : new HttpResponse(null, { status: 404 });
+			}),
+		];
+	});
+}
+
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	const mayManage = hasMinimumWorkspaceRole(role, "ADMIN") || instanceAdmin;
 	return [
+		http.get("*/workspaces", () =>
+			HttpResponse.json([
+				workspaceListItem(WORKSPACE, { displayName: orbitCourse.name, practicesEnabled: true }),
+				...[studioCourse, seminarCourse].map((course, index) =>
+					workspaceListItem(course.slug, {
+						id: index + 10,
+						displayName: course.name,
+						providerType: undefined,
+						practicesEnabled: true,
+					}),
+				),
+			]),
+		),
+		...courseDirectoryHandlers(role),
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "SELF_SERVICE",
@@ -280,19 +369,30 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${path}/activity/people`, ({ request }) =>
 			HttpResponse.json(workspaceActivity(teamScope(request), periodOf(request))),
 		),
+		http.get(`${path}/activity/summary`, ({ request }) =>
+			HttpResponse.json(workspaceSummary(teamScope(request), periodOf(request))),
+		),
+		http.get(`${path}/activity/work/:workId/events`, ({ request, params }) =>
+			HttpResponse.json(
+				workspaceEvents(
+					Number(params.workId),
+					teamScope(request),
+					Number(new URL(request.url).searchParams.get("page") ?? 0),
+				),
+			),
+		),
 		http.get(`${path}/activity/work`, ({ request }) => {
-			const included = teamScope(request);
-			const content = workspaceWork().filter((row) =>
-				row.people.some((person) => included(row, person)),
-			);
-			const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
-			return HttpResponse.json({ content: content.slice(0, size) });
+			const content = filtered(request, workspaceWork(teamScope(request)));
+			const params = new URL(request.url).searchParams;
+			const size = Number(params.get("size") ?? 20);
+			const from = Number(params.get("cursor") ?? 0);
+			return HttpResponse.json({
+				content: content.slice(from, from + size),
+				nextCursor: from + size < content.length ? String(from + size) : undefined,
+			});
 		}),
 		http.get(`${path}/activity/work/list`, ({ request }) => {
-			const includes = teamScope(request);
-			const content = workspaceWork().filter((row) =>
-				row.people.some((person) => includes(row, person)),
-			);
+			const content = filtered(request, workspaceWork(teamScope(request)));
 			return HttpResponse.json(wholeWork(request, content));
 		}),
 		http.get(`${path}/activity/people/:userId/work`, ({ params, request }) => {
@@ -345,10 +445,44 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			);
 			return HttpResponse.json({
 				pullRequests: {
-					content: rows.filter(({ type }) => type === "PULL_REQUEST"),
+					content: rows
+						.filter(({ type }) => type === "PULL_REQUEST")
+						.map((work) => {
+							if (work.number === 223) {
+								return {
+									...work,
+									reviewDecision: "APPROVED",
+									reviewers: [{ user: personForWork("jonas"), state: "APPROVED" }],
+								};
+							}
+							if (work.number === 226) {
+								return {
+									...work,
+									reviewDecision: "CHANGES_REQUESTED",
+									reviewers: [{ user: personForWork("mina"), state: "CHANGES_REQUESTED" }],
+								};
+							}
+							return work;
+						}),
 					hasMore: false,
 				},
-				reviewRequests: noWork,
+				reviewRequests:
+					person.id === alex.id
+						? {
+								content: filtered(request, workspaceWork(), false).flatMap(({ work }) =>
+									work?.number === 243
+										? [
+												{
+													...work,
+													reviewDecision: "REVIEW_REQUIRED",
+													reviewers: [{ user: alex, state: "REQUESTED" }],
+												},
+											]
+										: [],
+								),
+								hasMore: false,
+							}
+						: noWork,
 				teamReviewRequests: noWork,
 				issues: { content: rows.filter(({ type }) => type === "ISSUE"), hasMore: false },
 			} satisfies Wire<OpenWork>);

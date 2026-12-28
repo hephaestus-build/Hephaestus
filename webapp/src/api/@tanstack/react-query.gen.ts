@@ -367,11 +367,21 @@ export {
 	getActivityPersonWorkListQueryKey,
 } from "./react-query/getActivityPersonWorkList.gen.js";
 export {
+	getActivitySummaryOptions,
+	getActivitySummaryQueryKey,
+} from "./react-query/getActivitySummary.gen.js";
+export {
 	getActivityWorkInfiniteOptions,
 	getActivityWorkInfiniteQueryKey,
 	getActivityWorkOptions,
 	getActivityWorkQueryKey,
 } from "./react-query/getActivityWork.gen.js";
+export {
+	getActivityWorkEventsInfiniteOptions,
+	getActivityWorkEventsInfiniteQueryKey,
+	getActivityWorkEventsOptions,
+	getActivityWorkEventsQueryKey,
+} from "./react-query/getActivityWorkEvents.gen.js";
 export {
 	getActivityWorkListOptions,
 	getActivityWorkListQueryKey,

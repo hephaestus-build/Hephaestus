@@ -1,18 +1,36 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** Work in the same scope as the member timeline. Each change reviewed counts once in each bucket. */
 public record ActivitySummaryDTO(
-        Instant from, Instant to, ActivityCoverageDTO coverage, Count total, List<Count> weeks) {
+        @NonNull Instant from,
+        @NonNull Instant to,
+        @NonNull ActivityCoverageDTO coverage,
+        @NonNull Count total,
+        @NonNull List<Count> weeks) {
+    @Schema(name = "ActivitySummaryCount")
     public record Count(
             @Nullable Instant start,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long pullRequestsOpened,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long pullRequestsMerged,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long pullRequestsReviewed,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long issuesOpened,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long comments,
-            ActivityBreakdownDTO breakdown) {}
+
+            @NonNull ActivityBreakdownDTO breakdown) {}
 }

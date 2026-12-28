@@ -68,6 +68,7 @@ export function PeopleDirectoryPage({
 	onShowAll,
 	onReset,
 }: PeopleDirectoryPageProps) {
+	const showTeams = teams.length > 0 || people.some((person) => person.teams.length > 0);
 	const personRow = (person: WorkspacePerson) => (
 		<TableRow key={person.id}>
 			<TableCell>
@@ -82,23 +83,25 @@ export function PeopleDirectoryPage({
 				/>
 				{person.formerMember && <p className="text-xs text-muted-foreground">Former member</p>}
 			</TableCell>
-			<TableCell>
-				<ul className="flex flex-wrap gap-x-4 gap-y-1">
-					{person.teams.map(({ id, name }) => (
-						<li key={id} className="min-w-0">
-							<PeopleLink
-								subject={{ kind: "team", name }}
-								render={
-									<Link
-										to="/w/$workspaceSlug/teams/$teamId"
-										params={{ workspaceSlug, teamId: String(id) }}
-									/>
-								}
-							/>
-						</li>
-					))}
-				</ul>
-			</TableCell>
+			{showTeams && (
+				<TableCell>
+					<ul className="flex flex-wrap gap-x-4 gap-y-1">
+						{person.teams.map(({ id, name }) => (
+							<li key={id} className="min-w-0">
+								<PeopleLink
+									subject={{ kind: "team", name }}
+									render={
+										<Link
+											to="/w/$workspaceSlug/teams/$teamId"
+											params={{ workspaceSlug, teamId: String(id) }}
+										/>
+									}
+								/>
+							</li>
+						))}
+					</ul>
+				</TableCell>
+			)}
 		</TableRow>
 	);
 
@@ -130,7 +133,7 @@ export function PeopleDirectoryPage({
 						}
 					>
 						{members.length > 0 ? (
-							<PeopleTable>{members.map(personRow)}</PeopleTable>
+							<PeopleTable showTeams={showTeams}>{members.map(personRow)}</PeopleTable>
 						) : (
 							<p className="text-sm text-muted-foreground">No team members</p>
 						)}
@@ -138,13 +141,13 @@ export function PeopleDirectoryPage({
 				))}
 				{ungrouped.length > 0 && (
 					<Section title="No team">
-						<PeopleTable>{ungrouped.map(personRow)}</PeopleTable>
+						<PeopleTable showTeams={showTeams}>{ungrouped.map(personRow)}</PeopleTable>
 					</Section>
 				)}
 			</div>
 		);
 	} else {
-		body = <PeopleTable>{people.map(personRow)}</PeopleTable>;
+		body = <PeopleTable showTeams={showTeams}>{people.map(personRow)}</PeopleTable>;
 	}
 
 	const hasFilter = search.length > 0 || team !== undefined;
@@ -198,7 +201,9 @@ export function PeopleDirectoryPage({
 					)}
 				</FilterToolbar>
 			)}
-			{state.status === "loading" && !browsingTeams && <PeopleTable loading />}
+			{state.status === "loading" && !browsingTeams && (
+				<PeopleTable showTeams={showTeams} loading />
+			)}
 			{!browsingTeams && state.status === "error" && (
 				<QueryErrorAlert title="We could not load people" {...state} />
 			)}
@@ -235,17 +240,25 @@ export function PeopleDirectoryPage({
 	);
 }
 
-function PeopleTable({ loading, children }: { loading?: boolean; children?: ReactNode }) {
+function PeopleTable({
+	loading,
+	children,
+	showTeams,
+}: {
+	loading?: boolean;
+	children?: ReactNode;
+	showTeams: boolean;
+}) {
 	return (
 		<Table aria-label="People" aria-busy={loading}>
 			<TableHeader>
 				<TableRow variant="static">
 					<TableHead>Name</TableHead>
-					<TableHead>Teams</TableHead>
+					{showTeams && <TableHead>Teams</TableHead>}
 				</TableRow>
 			</TableHeader>
 			{loading === true ? (
-				<TableSkeleton columns={["w-32", "w-20"]} />
+				<TableSkeleton columns={showTeams ? ["w-32", "w-20"] : ["w-32"]} />
 			) : (
 				<TableBody>{children}</TableBody>
 			)}

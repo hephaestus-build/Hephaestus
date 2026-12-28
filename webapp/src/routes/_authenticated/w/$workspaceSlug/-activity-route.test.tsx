@@ -461,7 +461,7 @@ describe("Your activity", () => {
 		]);
 	});
 
-	it("keeps the period while all four charts select the same clipped UTC week", async () => {
+	it("keeps the period while the available charts select the same clipped UTC week", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&range=30d");
 		const charts = await screen.findByRole("group", { name: "Work by week" }, ROUTE_RENDER_WAIT);
@@ -482,7 +482,7 @@ describe("Your activity", () => {
 				]),
 			);
 		});
-		expect(within(charts).getAllByRole("button", { pressed: true })).toHaveLength(4);
+		expect(within(charts).getAllByRole("button", { pressed: true })).toHaveLength(3);
 		expect(router.state.location.search).toMatchObject({ range: "30d", week: "2026-08-31" });
 		await user.click(screen.getByRole("button", { name: "Clear week" }));
 		expect(within(charts).queryByRole("button", { pressed: true })).toBeNull();
@@ -1252,6 +1252,30 @@ describe("Workspace activity", () => {
 				record(request);
 				return HttpResponse.json({ repositories: people.repositories, teams: people.teams });
 			}),
+			http.get("*/workspaces/:workspaceSlug/activity/summary", () =>
+				HttpResponse.json({
+					from: people.from,
+					to: people.to,
+					coverage: people.coverage,
+					total: {
+						pullRequestsOpened: 0,
+						pullRequestsMerged: 0,
+						pullRequestsReviewed: 0,
+						issuesOpened: 0,
+						comments: 0,
+						breakdown: {
+							pullRequestsClosed: 0,
+							approvals: 0,
+							changeRequests: 0,
+							commentReviews: 0,
+							discussionComments: 0,
+							codeComments: 0,
+							issuesClosed: 0,
+						},
+					},
+					weeks: [],
+				}),
+			),
 			http.get(
 				"*/workspaces/:workspaceSlug/teams/:teamId",
 				() => new HttpResponse(null, { status: 404 }),
@@ -1277,6 +1301,74 @@ describe("Workspace activity", () => {
 		// The newest work above the people is the first page of the timeline.
 		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1));
 		expect(router.state.location.href).toBe("/w/acme/work?view=workspace");
+	});
+
+	it("opens the ordered events for the shared work in the current scope", async () => {
+		const user = userEvent.setup();
+		const participants = people.people.map(({ person }) => person);
+		const [bob, ada] = participants;
+		assert(bob);
+		assert(ada);
+		server.use(
+			http.get("*/workspaces/acme/activity/work/21/events", ({ request }) => {
+				record(request);
+				return HttpResponse.json({
+					events: [
+						{
+							id: "40000000-0000-4000-8000-000000000001",
+							person: ada,
+							kind: "PULL_REQUEST_OPENED",
+							occurredAt: "2026-09-25T09:00:00Z",
+						},
+						{
+							id: "40000000-0000-4000-8000-000000000002",
+							person: bob,
+							kind: "REVIEW_APPROVED",
+							occurredAt: "2026-09-27T09:00:00Z",
+						},
+					],
+				});
+			}),
+			http.get("*/workspaces/acme/activity/work", () =>
+				HttpResponse.json({ content: [{ ...workItem(21), people: participants }] }),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&team=5&repo=acme%2Fapi");
+		const heading = await screen.findByRole(
+			"heading",
+			{ name: "Who worked together?" },
+			ROUTE_RENDER_WAIT,
+		);
+		const section = heading.closest("section");
+		assert(section);
+		await user.click(within(section).getByText(/#21.*Pull request 21/u));
+		await within(section).findByRole("link", { name: "Bob" });
+		expect(
+			within(section)
+				.getAllByRole("listitem")
+				.map(({ textContent }) => textContent),
+		).toStrictEqual(
+			expect.arrayContaining([expect.stringContaining("Ada"), expect.stringContaining("Bob")]),
+		);
+		expect(
+			readsOf("/activity/work/21/events").map(({ searchParams }) =>
+				Object.fromEntries(searchParams),
+			),
+		).toStrictEqual([{ range: "90d", team: "5", repo: "acme/api", page: "0" }]);
+	});
+
+	it("explains Work history when the workspace has no code host", async () => {
+		const seminar = workspaceListItem("acme", {
+			providerType: undefined,
+			displayName: "Thesis Seminar",
+		});
+		server.use(http.get("*/workspaces", () => HttpResponse.json([seminar])));
+		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await screen.findByText(/Work history is available for changes/u, undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+		expect(screen.queryByRole("table", { name: "People" })).toBeNull();
+		expect(readsOf("/activity/people")).toHaveLength(0);
+		expect(readsOf("/activity/work")).toHaveLength(0);
 	});
 
 	it("refreshes the filtered people after hiding and showing a member in Members", async () => {

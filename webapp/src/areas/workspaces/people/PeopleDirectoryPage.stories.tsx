@@ -73,7 +73,16 @@ export const Loading = meta.story({
 export const Failed = meta.story({
 	args: {
 		people: [],
+		showAll: true,
 		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+	},
+});
+
+export const PeopleWithoutTeams = meta.story({
+	args: { teams: [], people: orbitPeople.map((person) => ({ ...person, teams: [] })) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
+		await expect(canvas.queryByRole("columnheader", { name: "Teams" })).not.toBeInTheDocument();
 	},
 });
 
