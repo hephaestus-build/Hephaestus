@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -14,7 +15,17 @@ import org.springframework.modulith.NamedInterface;
  *     anything
  */
 @NamedInterface(name = "provider", propagate = false)
-public record ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths) {
+public record ConnectableTool(
+        IntegrationKind kind,
+        boolean turnedOn,
+        Set<String> webhookPaths,
+        @Nullable ScopeWordsDTO scope) {
+    public record ScopeWordsDTO(String one, String many) {}
+
+    public ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths) {
+        this(kind, turnedOn, webhookPaths, null);
+    }
+
     /** No declaration can open the address of another tool or a route outside {@code /webhooks/}. */
     public ConnectableTool {
         String own = "/webhooks/" + kind.path();

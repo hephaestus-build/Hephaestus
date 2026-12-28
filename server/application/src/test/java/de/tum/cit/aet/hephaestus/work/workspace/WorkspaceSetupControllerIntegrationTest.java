@@ -4,13 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -22,22 +31,13 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import java.time.Instant;
-import org.springframework.test.context.TestPropertySource;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
@@ -83,7 +83,8 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     private Connection activate(Connection connection) {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var saved = sourceConnections.saveAndFlush(connection);
-        ConnectionFixtures.storeToken(tokens, sourceConnections, saved.getWorkspaceId(), saved.getKind(), "fixture-token");
+        ConnectionFixtures.storeToken(
+                tokens, sourceConnections, saved.getWorkspaceId(), saved.getKind(), "fixture-token");
         return saved;
     }
 
@@ -91,7 +92,9 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldRequireTheFirstCollectionReadAndKeepItAcrossAnotherSourceFailure() {
         var workspace = workspaceWithReaderRole("setup-docs", Membership.WorkspaceRole.ADMIN);
         var other = workspaceWithReaderRole("setup-other-docs", Membership.WorkspaceRole.ADMIN);
-        var source = activate(new Connection(workspace.getId(), IntegrationKind.OUTLINE,
+        var source = activate(new Connection(
+                workspace.getId(),
+                IntegrationKind.OUTLINE,
                 new OutlineConfig("https://docs.example.test", "docs-team")));
         var collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
@@ -105,9 +108,14 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
         readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
         connectActivitySource(workspace, ensureGitHubProvider());
-        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false)
-                .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready").isEqualTo(List.of(false))
-                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready").isEqualTo(List.of(true));
+        readSetup(workspace)
+                .expectBody()
+                .jsonPath("$.open")
+                .isEqualTo(false)
+                .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready")
+                .isEqualTo(List.of(false))
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready")
+                .isEqualTo(List.of(true));
     }
 
     @Test
@@ -252,16 +260,24 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldOmitTheFactWhenReaderIsMember() {
         var workspace = workspaceWithReaderRole("setup-member", Membership.WorkspaceRole.MEMBER);
         connectActivitySource(workspace, ensureGitHubProvider());
-        client.get().uri("/workspaces/{slug}/work-options", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(READER)).exchange().expectStatus().isOk()
-                .expectBody().jsonPath("$.kinds").isEmpty();
+        client.get()
+                .uri("/workspaces/{slug}/work-options", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(READER))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.kinds")
+                .isEmpty();
 
         readSetup(workspace)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.open")
-                .doesNotHaveJsonPath().jsonPath("$.sources").doesNotHaveJsonPath();
+                .doesNotHaveJsonPath()
+                .jsonPath("$.sources")
+                .doesNotHaveJsonPath();
     }
 
     /** Get started reads both, so neither may refuse a member whom the other answers. */

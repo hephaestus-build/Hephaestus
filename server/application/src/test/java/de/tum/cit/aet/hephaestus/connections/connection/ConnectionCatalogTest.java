@@ -109,6 +109,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITHUB,
                                 "GitHub",
+                                null,
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.PROBLEM,
                                 12L,
@@ -129,6 +130,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.SLACK,
                                 "Slack",
+                                null,
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.NOT_ENABLED,
                                 null,
@@ -272,6 +274,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 .containsExactly(new IntegrationCatalogEntryDTO(
                         IntegrationKind.GITLAB,
                         "GitLab",
+                        null,
                         IntegrationNextAction.NONE,
                         IntegrationNoActionReason.NOT_ENABLED,
                         8L,
@@ -322,6 +325,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITHUB,
                                 "GitHub",
+                                null,
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.NOT_ENABLED,
                                 9L,
@@ -335,6 +339,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITLAB,
                                 "GitLab",
+                                null,
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE,
                                 null,

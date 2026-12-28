@@ -25,6 +25,11 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public WorkWords words() {
+        return new WorkWords(new Words("issue", "issues"), new Words("entry", "entries"));
+    }
+
+    @Override
     public String displayName() {
         return "Issue";
     }

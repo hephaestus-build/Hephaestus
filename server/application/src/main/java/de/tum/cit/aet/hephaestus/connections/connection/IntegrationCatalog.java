@@ -4,22 +4,24 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** The tools that a workspace can connect in this version, from what each tool's folder registers. */
 @Component
 public class IntegrationCatalog {
-    private final Set<IntegrationKind> connectable;
+    private final Map<IntegrationKind, ConnectableTool> connectable;
     private final Set<IntegrationKind> readable;
 
     public IntegrationCatalog(List<ConnectableTool> tools, List<ConnectionSettingsType> settings) {
         readable = settings.stream().map(ConnectionSettingsType::kind).collect(Collectors.toUnmodifiableSet());
-        connectable = tools.stream().map(ConnectableTool::kind).collect(Collectors.toUnmodifiableSet());
-        if (connectable.size() != tools.size()) {
-            throw new IllegalStateException("Two connectable tools of one kind: " + tools);
-        }
+        connectable = tools.stream()
+                .collect(Collectors.toUnmodifiableMap(ConnectableTool::kind, tool -> tool, (first, second) -> {
+                    throw new IllegalStateException("Two connectable tools of one kind: " + tools);
+                }));
     }
 
     /**
@@ -27,7 +29,11 @@ public class IntegrationCatalog {
      * not one of them. It then needs no adapter to end.
      */
     public Set<IntegrationKind> connectableKinds() {
-        return connectable;
+        return connectable.keySet();
+    }
+
+    ConnectableTool.@Nullable ScopeWordsDTO scope(IntegrationKind kind) {
+        return connectable.get(kind).scope();
     }
 
     /**

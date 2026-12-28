@@ -9,6 +9,16 @@ public interface ItemDescriptor {
 
     String displayName();
 
+    WorkWords words();
+
+    record WorkWords(Words name, Words part) {}
+
+    record Words(String one, String many) {
+        public Words {
+            if (one.isBlank() || many.isBlank()) throw new IllegalArgumentException("Work needs both word forms");
+        }
+    }
+
     List<ItemEventDefinition> events();
 
     Set<AboutRole> roles();
