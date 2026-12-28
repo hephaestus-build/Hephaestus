@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.async;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
@@ -46,27 +45,6 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         executor.setThreadNamePrefix("async-");
         executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
         // Let in-flight async DB work finish before the EntityManagerFactory closes on shutdown.
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(30);
-        return executor;
-    }
-
-    /** Adds the authors of commits to Activity once they are known. When it is full, the producer runs the task itself. */
-    @Bean(name = "activityExecutor")
-    public ThreadPoolTaskExecutor activityExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(2);
-        executor.setQueueCapacity(500);
-        executor.setThreadNamePrefix("activity-");
-        executor.setRejectedExecutionHandler((task, pool) -> {
-            if (pool.isShutdown()) {
-                log.error("Activity recording rejected during executor shutdown");
-                throw new RejectedExecutionException("Activity executor is shut down");
-            }
-            task.run();
-        });
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
         return executor;

@@ -12,7 +12,7 @@ public interface ReviewFlowQueries {
           SELECT q.created_at,q.completed_at,q.status,q.stop_reason FROM review q
           WHERE q.workspace_id=:ws AND q.kind IN ('ITEM','SCAN')
             AND (q.created_at>:start OR q.completed_at>:start OR q.status IN ('QUEUED','RUNNING'))
-            AND NOT \s""" + TeamAudience.REVIEW_HIDDEN + """
+            AND NOT \s""" + BoardAudience.REVIEW_HIDDEN + """
         ), events AS (
           SELECT e.at_time,e.event_type,q.stop_reason FROM visible q
           CROSS JOIN LATERAL (VALUES (q.created_at,'REQUEST'),(q.completed_at,q.status)) e(at_time,event_type)
@@ -29,7 +29,7 @@ public interface ReviewFlowQueries {
         LEFT JOIN events ON ceil(extract(epoch FROM (at_time-CAST(:start AS timestamptz)))/3600)-1=h.i
         GROUP BY h.i ORDER BY h.i
         """, nativeQuery = true)
-    List<Hour> traffic(long ws, String readableTeams, Instant start, Instant now);
+    List<Hour> traffic(long ws, Instant start, Instant now);
 
     interface Hour {
         long getArrived();
@@ -110,8 +110,8 @@ public interface ReviewFlowQueries {
         ) span(step,seconds)
         WHERE q.workspace_id=:ws AND q.kind IN ('ITEM','SCAN') AND j.status='COMPLETED'
           AND j.completed_at>:start AND j.completed_at<=:now AND a.lease_epoch=1 AND span.seconds>=0
-          AND NOT \s""" + TeamAudience.REVIEW_HIDDEN + " GROUP BY span.step HAVING count(*)>=10", nativeQuery = true)
-    List<Range> stageRanges(long ws, String readableTeams, Instant start, Instant now);
+          AND NOT \s""" + BoardAudience.REVIEW_HIDDEN + " GROUP BY span.step HAVING count(*)>=10", nativeQuery = true)
+    List<Range> stageRanges(long ws, Instant start, Instant now);
 
     interface Range {
         String getStage();

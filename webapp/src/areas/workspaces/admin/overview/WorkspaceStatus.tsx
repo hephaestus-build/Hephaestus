@@ -16,11 +16,6 @@ import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 
-export type WorkspaceOverviewState =
-	| { status: "loading" }
-	| { status: "error"; error: unknown }
-	| { status: "ready"; overview: WorkspaceOverview; refreshFailed?: boolean };
-
 interface DeliveryWindow {
 	from?: string;
 	to?: string;
@@ -34,7 +29,7 @@ type DeliverySearch = DeliveryWindow & {
 
 export interface WorkspaceStatusProps {
 	workspaceSlug: string;
-	state: WorkspaceOverviewState;
+	state: { status: "ready"; overview: WorkspaceOverview; refreshFailed?: boolean };
 	onRetry: () => void;
 	retrying?: boolean;
 	setupDetails?: ReactNode;
@@ -247,10 +242,7 @@ function repairFault(
 	};
 }
 
-function stoppedFeedback(overview: WorkspaceOverview | undefined, feedbackSupported: boolean) {
-	if (overview === undefined) {
-		return null;
-	}
+function stoppedFeedback(overview: WorkspaceOverview, feedbackSupported: boolean) {
 	if (overview.silentMode === true) {
 		return "Server silent mode stops feedback outside Hephaestus.";
 	}
@@ -338,21 +330,22 @@ export function WorkspaceStatus({
 	setupComplete = false,
 }: WorkspaceStatusProps) {
 	const link = statusLink(workspaceSlug);
-	const overview = state.status === "ready" ? state.overview : undefined;
-	const unchecked = overview
-		? [...uncheckedParts(overview, feedbackSupported), ...(additionalUnchecked ?? [])]
-		: [];
+	const { overview } = state;
+	const unchecked = [
+		...uncheckedParts(overview, feedbackSupported),
+		...(additionalUnchecked ?? []),
+	];
 	const feedbackStopped = stoppedFeedback(overview, feedbackSupported);
 
-	const updates = overview?.practiceUpdates;
+	const updates = overview.practiceUpdates;
 	const updateCount = updates?.total ?? 0;
 	const setupOpen =
-		setupDetails === undefined ? overview?.firstReviewAvailable === false : !setupComplete;
+		setupDetails === undefined ? overview.firstReviewAvailable === false : !setupComplete;
 	const reviewsStopped =
-		overview?.reviews?.automatic === false && overview.reviews.onRequest === false;
-	const connectionFaults = overview?.integrations?.faults ?? [];
-	const refreshFailed = state.status === "ready" && state.refreshFailed === true;
-	const problems = overview ? workspaceFaults(overview) : [];
+		overview.reviews?.automatic === false && overview.reviews.onRequest === false;
+	const connectionFaults = overview.integrations?.faults ?? [];
+	const refreshFailed = state.refreshFailed === true;
+	const problems = workspaceFaults(overview);
 	const needsAttention = [
 		refreshFailed,
 		unchecked.length,
@@ -369,62 +362,60 @@ export function WorkspaceStatus({
 	return (
 		<div className="grid gap-3">
 			{!setupComplete && setupDetails}
-			{overview && (
-				<OverviewAttention
-					checkedAt={overview.checkedAt}
-					unchecked={unchecked}
-					retrying={retrying}
-					refreshFailed={refreshFailed}
-					onRetry={onRetry}
-					allClear={
-						!setupComplete &&
-						!setupOpen &&
-						!reviewsStopped &&
-						feedbackStopped == null &&
-						!checkingDetails &&
-						!integrationNeedsAttention
-					}
-					statusNote={
-						<WorkspaceStatusNote
-							feedback={feedbackStopped}
-							pause={overview.feedback?.pause}
-							reviewsOff={reviewsStopped && !setupOpen}
-							integrationAttention={integrationNeedsAttention && connectionFaults.length === 0}
-							silentMode={overview.silentMode}
-							settings={link("review-settings")}
-							integrations={link("integrations")}
-						/>
-					}
-					decisions={
-						updateCount > 0
-							? [
-									{
-										id: "practice-updates",
-										title:
-											updateCount === 1 ? (
-												<span>
-													Practice update · <strong>{updates?.name ?? "One practice"}</strong>
-												</span>
-											) : (
-												`${updateCount} catalog updates`
-											),
-										action: (
-											<Button variant="outline" size="sm" render={link("practice-updates")}>
-												{updateCount === 1 ? "Review update" : "Review updates"}
-											</Button>
+			<OverviewAttention
+				checkedAt={overview.checkedAt}
+				unchecked={unchecked}
+				retrying={retrying}
+				refreshFailed={refreshFailed}
+				onRetry={onRetry}
+				allClear={
+					!setupComplete &&
+					!setupOpen &&
+					!reviewsStopped &&
+					feedbackStopped == null &&
+					!checkingDetails &&
+					!integrationNeedsAttention
+				}
+				statusNote={
+					<WorkspaceStatusNote
+						feedback={feedbackStopped}
+						pause={overview.feedback?.pause}
+						reviewsOff={reviewsStopped && !setupOpen}
+						integrationAttention={integrationNeedsAttention && connectionFaults.length === 0}
+						silentMode={overview.silentMode}
+						settings={link("review-settings")}
+						integrations={link("integrations")}
+					/>
+				}
+				decisions={
+					updateCount > 0
+						? [
+								{
+									id: "practice-updates",
+									title:
+										updateCount === 1 ? (
+											<span>
+												Practice update · <strong>{updates?.name ?? "One practice"}</strong>
+											</span>
+										) : (
+											`${updateCount} catalog updates`
 										),
-									},
-								]
-							: []
-					}
-					faults={[
-						...connectionFaults.map((fault) =>
-							repairConnection(fault, workspaceSlug, link("integrations")),
-						),
-						...problems.map((fault) => repairFault(fault, deliveryWindow, link)),
-					]}
-				/>
-			)}
+									action: (
+										<Button variant="outline" size="sm" render={link("practice-updates")}>
+											{updateCount === 1 ? "Review update" : "Review updates"}
+										</Button>
+									),
+								},
+							]
+						: []
+				}
+				faults={[
+					...connectionFaults.map((fault) =>
+						repairConnection(fault, workspaceSlug, link("integrations")),
+					),
+					...problems.map((fault) => repairFault(fault, deliveryWindow, link)),
+				]}
+			/>
 		</div>
 	);
 }

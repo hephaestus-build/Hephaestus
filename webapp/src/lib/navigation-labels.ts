@@ -43,7 +43,6 @@ export const PAGE_LABELS = {
 	"workspace-settings": settings,
 	"member-onboarding": `${settings}: Member onboarding`,
 	"workspace-audit-log": `${settings}: ${audit}`,
-	"team-projects": "Team projects",
 	"instance-administration": "Instance administration",
 	"instance-overview": "Overview",
 	"instance-workspaces": workspaces,

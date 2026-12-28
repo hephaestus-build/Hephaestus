@@ -490,8 +490,8 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheStampOnAContinuationAndTakeTheCurrentOneOnAResume() {
-        AgentRunRef run = enqueue(workspace, AgentRunBand.BATCH, "review:resumed");
+    void shouldKeepTheStampOnAContinuation() {
+        AgentRunRef run = enqueue(workspace, AgentRunBand.BATCH, "review:continued-stamp");
         AgentRunLease lease = claim().orElseThrow();
         transactions.executeWithoutResult(status -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
         long requested = Objects.requireNonNull(
@@ -501,15 +501,10 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         Duration window = Duration.ofMinutes(11);
         AgentRunRef continued = Objects.requireNonNull(transactions.execute(
                 status -> runs.continueAs(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
-        AgentRunRef resumed = Objects.requireNonNull(transactions.execute(
-                status -> runs.resume(run, lease.epoch(), AgentRunKind.REVIEW_COMPOSE, window, null)));
 
         assertThat(runs.find(continued).orElseThrow().getAuthorizationStamp().workspace())
                 .as("a continuation is the same work, under the access it was requested with")
                 .isEqualTo(requested);
-        assertThat(runs.find(resumed).orElseThrow().getAuthorizationStamp().workspace())
-                .as("a resume is new work, under the access of now")
-                .isEqualTo(requested + 1);
     }
 
     @Test

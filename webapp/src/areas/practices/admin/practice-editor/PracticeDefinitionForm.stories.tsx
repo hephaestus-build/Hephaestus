@@ -176,18 +176,13 @@ export const ReadsCompleteVersusRequired = meta.story({
 	},
 });
 
-/** The form does not edit a practice's questions, so it says that they exist. A save keeps them and the scan. */
-export const KeepsQuestionsAndScan = meta.story({
+export const KeepsScan = meta.story({
 	args: editing(
 		practiceValueOf({
-			questions: [{ key: "names-goal", text: "Does the description name the goal?" }],
 			scan: mockScan,
 		}),
 	),
 	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.getByText(/This practice also asks questions, and their answers decide the outcome/u),
-		).toBeVisible();
 		await expect(
 			canvas.queryByRole("switch", { name: "Include in scans" }),
 		).not.toBeInTheDocument();
@@ -199,9 +194,6 @@ export const KeepsQuestionsAndScan = meta.story({
 		await userEvent.paste("You keep every change to one purpose.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
 		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
-		await expect(lastSaved()?.definition.questions).toEqual([
-			{ key: "names-goal", text: "Does the description name the goal?" },
-		]);
 		await expect(lastSaved()?.definition.scan).toEqual(mockScan);
 		await expect(lastSaved()?.definition.guidance.goingWell).toBe(
 			"You keep every change to one purpose.",

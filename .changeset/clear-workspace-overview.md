@@ -10,7 +10,8 @@ See how many failures reached the time limit.
 Find changes on hold before reviews start and see when they arrived.
 See active mentoring and Calibration alongside the queue. Conversation text stays in the conversation.
 
-The same period covers live reviews, all their recorded results, feedback, turns and resources.
+The same period covers live reviews, results, feedback, turns and resources.
+Board reviews count as runs. Their results stay on the board.
 See running, waiting and held work together with the reason for a delay when Hephaestus knows it.
 Check which jobs can run next and open a review from its work.
 Compare outcomes by date and check where review feedback arrived or why it was withheld.

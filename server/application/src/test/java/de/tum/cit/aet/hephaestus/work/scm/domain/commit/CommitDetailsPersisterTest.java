@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -78,7 +78,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 commitRepository, new PassThroughTransactionTemplate(), sourceWrites, eventPublisher);
 
         assertThatThrownBy(() -> ended.persist(
-                        details("subject", "file"), repository, origin.authorizedBy(grant), EventAttempt.none()))
+                        details("subject", "file"), repository, origin.authorizedBy(grant), EventSteps.untracked()))
                 .isInstanceOf(ConnectionEndedException.class);
 
         verifyNoInteractions(commitRepository, eventPublisher);
@@ -124,8 +124,8 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
 
-        Outcome outcome =
-                persister.persist(details("m".repeat(2000), "f".repeat(2000)), repository, origin, EventAttempt.none());
+        Outcome outcome = persister.persist(
+                details("m".repeat(2000), "f".repeat(2000)), repository, origin, EventSteps.untracked());
 
         assertThat(outcome).isEqualTo(Outcome.CAPTURED);
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
@@ -164,7 +164,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
 
-        persister.persist(details("subject", "file"), repository, origin, EventAttempt.none());
+        persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked());
 
         ArgumentCaptor<ScmDomainEvent.CommitCreated> event =
                 ArgumentCaptor.forClass(ScmDomainEvent.CommitCreated.class);
@@ -181,7 +181,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         stub.setRepository(repository);
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
+        assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.CAPTURED);
 
         verify(commitRepository)
@@ -230,7 +230,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         any(),
                         eq(true));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
+        assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.FAILED);
 
         verify(eventPublisher, never()).publishEvent(any(Object.class));
@@ -242,7 +242,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         captured.setGitDetailsCapturedAt(Instant.now());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(captured));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
+        assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.ALREADY_CAPTURED);
 
         verify(commitRepository, never())

@@ -25,9 +25,9 @@ record ReviewFlow(
         List<ReviewFlowDTO.Hold> holds,
         List<Running> preview,
         List<ReviewRepository.QueueGroup> distribution) {
-    static ReviewFlow read(ReviewRepository repo, long ws, String teams, UUID[] ids, Instant now) {
+    static ReviewFlow read(ReviewRepository repo, long ws, UUID[] ids, Instant now) {
         Instant start = now.minusSeconds(21600);
-        var traffic = repo.traffic(ws, teams, start, now);
+        var traffic = repo.traffic(ws, start, now);
         var hours = new ArrayList<Hour>();
         long open = traffic.getLast().getPending();
         for (int i = 5; i >= 0; i--) {
@@ -55,7 +55,7 @@ record ReviewFlow(
         var running = repo.activeSteps(ws, ids);
         var ranges = ids.length == 0
                 ? Map.<String, ReviewFlowQueries.Range>of()
-                : repo.stageRanges(ws, teams, now.minusSeconds(30 * 86400L), now).stream()
+                : repo.stageRanges(ws, now.minusSeconds(30 * 86400L), now).stream()
                         .collect(Collectors.toMap(ReviewFlowQueries.Range::getStage, Function.identity()));
         var waitRange = ranges.get("WAITING");
         var distribution = repo.queueGroups(
@@ -148,7 +148,12 @@ record ReviewFlow(
     }
 
     ReviewFlowDTO describe(
-            Instant now, @Nullable Instant oldest, long waiting, long held, Map<UUID, ReviewQueueItemDTO> items) {
+            Instant now,
+            @Nullable Instant oldest,
+            long waiting,
+            long running,
+            long held,
+            Map<UUID, ReviewQueueItemDTO> items) {
         var active = preview.stream()
                 .filter(r -> items.containsKey(r.getJob()))
                 .map(r -> new ReviewFlowDTO.Active(
@@ -177,7 +182,7 @@ record ReviewFlow(
             verdict = Verdict.RECOVERING;
             if (clean && timeouts < 3 && finished >= 10 && last.open() > 0 && last.open() <= net * 6)
                 estimate = Math.round(last.open() * 7200.0 / net);
-        } else if (waiting == 0 && last.open() == 0 && preview.isEmpty()) verdict = Verdict.IDLE;
+        } else if (waiting == 0 && running == 0 && last.open() == 0 && preview.isEmpty()) verdict = Verdict.IDLE;
         else if (finished > 0 && clean && net >= 0) verdict = Verdict.KEEPING_UP;
         else verdict = Verdict.ACTIVE;
         return new ReviewFlowDTO(verdict, pace, stages, holds, active, growing, estimate);

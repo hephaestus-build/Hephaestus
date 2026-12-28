@@ -24,13 +24,13 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "mentor_attempt_basis",
         uniqueConstraints = {
-            // A reference names its owner too: the account and owner kind, and a team row's team and workspace.
+            // A reference names its owner too: the account and owner kind, and a board row's board and workspace.
             @UniqueConstraint(
                     name = "uk_mentor_attempt_basis_owner_kind",
                     columnNames = {"account_id", "owner_kind", "attempt_id"}),
             @UniqueConstraint(
-                    name = "uk_mentor_attempt_basis_team",
-                    columnNames = {"team_id", "workspace_id", "attempt_id"})
+                    name = "uk_mentor_attempt_basis_board",
+                    columnNames = {"board_id", "workspace_id", "attempt_id"})
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -38,21 +38,18 @@ public class MentorAttemptBasis {
     @Id
     private UUID attemptId;
 
-    /** The attempt's account. Only a team's review attempt has none. */
+    /** The attempt's account. Only a board's review attempt has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private OwnerKind ownerKind;
 
-    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
-    private @Nullable UUID teamId;
+    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
+    private @Nullable Long boardId;
 
-    /** The team's workspace, which a team's row always names. */
+    /** The board's workspace, which a board's row always names. */
     private @Nullable Long workspaceId;
-
-    /** A team packet's boundary: it reads the thread's messages at or after it. A person's packet has none. */
-    private @Nullable Instant boundaryAt;
 
     /** The oldest time among the edges, so a retention pass can find a basis that it outlived. */
     private @Nullable Instant oldestEdgeAt;

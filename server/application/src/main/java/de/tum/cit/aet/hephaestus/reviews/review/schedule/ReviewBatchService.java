@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.CreateReviewBatchRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewBatchDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewBatchSkipCountDTO;
@@ -160,9 +160,9 @@ public class ReviewBatchService {
                 targetIds(batch));
     }
 
-    /** A team's kind is never a batch's: its items are reviewed only for their team (ADR 0167 decision 1). */
+    /** A board is never in a batch: it is reviewed only when a member asks (ADR 0167 decision 1). */
     public ItemDescriptor requireKind(String kind) {
-        if (new ItemKind(kind).isSubmittedWork()) throw new InvalidInputException("Choose a reviewable item kind.");
+        if (new ItemKind(kind).isCapturedWork()) throw new InvalidInputException("Choose a reviewable item kind.");
         return catalog.descriptorFor(new ItemKind(kind))
                 .filter(ItemDescriptor::reviewable)
                 .orElseThrow(() -> new InvalidInputException("Choose a reviewable item kind."));
@@ -190,8 +190,8 @@ public class ReviewBatchService {
             @Nullable EntityTagPrecondition precondition) {
         var batch = require(context.id(), id);
         var ofBatch = reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(context.id(), id);
-        // No batch holds a team review (ADR 0167 decision 1), so a batch that does reads as an unknown batch.
-        if (!ofBatch.stream().allMatch(TeamAudience::shown))
+        // No batch holds a board review (ADR 0167 decision 1), so a batch that does reads as an unknown batch.
+        if (!ofBatch.stream().allMatch(BoardAudience::shown))
             throw new EntityNotFoundException("Review batch", id.toString());
         checkVersion(batch.getVersion(), precondition);
         var before = ReviewBatchSnapshot.of(batch);

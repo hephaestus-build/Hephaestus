@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
-import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -32,9 +30,6 @@ public record WorkspaceLlmConnectionDTO(
 
         @NonNull @Schema(description = "Wire protocol", example = "openai-responses")
         LlmApiProtocol apiProtocol,
-
-        @NonNull @Schema(description = "The purposes a model on this connection can serve, from its protocol")
-        List<ModelPurpose> purposes,
 
         @NonNull @Schema(description = "Credential shape") LlmAuthMode authMode,
 
@@ -66,7 +61,6 @@ public record WorkspaceLlmConnectionDTO(
                 connection.getConnectionPlatform(),
                 connection.getBaseUrl(),
                 connection.getApiProtocol(),
-                ModelPurpose.servedBy(connection.getApiProtocol()),
                 connection.getAuthMode(),
                 hasKey,
                 last4,

@@ -70,7 +70,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamBoardDescriptor;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -120,7 +120,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(assignments.admissible(job)).thenReturn(List.of(assigned));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assigned));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 "docs.document",
                 Instant.EPOCH,
@@ -156,8 +156,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of(), null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     private PreparedResults prepare(ReviewJob owned, AdmissionRequestDTO request) {
@@ -243,7 +242,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var whole = new SourceCaptureFacts(Instant.EPOCH, null, null, null);
         var tree = new SourceCaptureFacts(Instant.EPOCH, null, null, PR50_HEAD + ":" + "b".repeat(40));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 "scm.pull_request",
                 Instant.EPOCH,
@@ -305,8 +304,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts, null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     private ObjectNode absenceOutcome(ObjectNode candidate, ResultOutcome outcome) {
@@ -434,7 +432,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         "No inline review comments were captured."),
                 d.about(),
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(new PracticeReadSource(
                                 level == PracticeLevel.MEMBER ? new SourceKind("scm.pull-request.comments") : DIFF,
                                 ReadNeed.REQUIRED))),
@@ -447,15 +445,14 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         List.of(),
                         List.of(),
                         new PracticeReads(
-                                "3.2.0",
+                                "3.3.0",
                                 List.of(new PracticeReadSource(
                                         level == PracticeLevel.MEMBER
                                                 ? DIFF
                                                 : new SourceKind("scm.pull-request.comments"),
                                         ReadNeed.REQUIRED)))),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),
@@ -668,8 +665,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of(), null);
         var prepared = prepare(
                 job,
-                new AdmissionRequestDTO(
-                        3, job.getReviewId(), job.getId(), 0, List.of(valid, malformed), List.of(), null));
+                new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(valid, malformed), List.of()));
         prepared.record(job);
         verifyNoInteractions(results);
         assertThat(staged)
@@ -698,8 +694,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", reason)),
-                null);
+                List.of(new RuntimeNonResultDTO("clear-names", reason)));
         var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
         capture.putArray("unreadIssues")
                 .addObject()
@@ -750,8 +745,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", reason)),
-                null);
+                List.of(new RuntimeNonResultDTO("other-practice", reason)));
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
         prepared.record(job);
@@ -791,8 +785,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.DEADLINE)),
-                null);
+                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.DEADLINE)));
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
         prepared.record(job);
@@ -815,8 +808,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)),
-                null);
+                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)));
         prepare(job, request).record(job);
         assertThat(staged).isEmpty();
         verify(membership)
@@ -838,8 +830,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                     job.getId(),
                     0,
                     submission("clear-names", "docs:one").results(),
-                    List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.BUDGET)),
-                    null);
+                    List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.BUDGET)));
             assertThatThrownBy(() -> prepare(job, request)).isInstanceOf(ResultsRefusedException.class);
         }
         verifyNoInteractions(results, membership);
@@ -905,7 +896,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .satisfies(item -> assertThat(item.reason()).isEqualTo("ROLE_UNAVAILABLE"));
     }
 
-    private static final SourceKind TEAM_ELEMENTS = new SourceKind("team.work.elements");
+    private static final SourceKind BOARD_ELEMENTS = new SourceKind("design.work.elements");
 
     /** What the live Design capture of drill-design-labels left out (FIGMA-DESIGN, JAR b517a490e7). */
     private static final List<String> DESIGN_LIMITS = List.of("HIDDEN", "IMAGE", "PROTOTYPE");
@@ -931,7 +922,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private static JobFolderIndex manifestOf(
             SourceKind source, SourceCompleteness completeness, List<String> limitations) {
         return new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.3.0"),
                 "a".repeat(64),
                 "docs.document",
                 Instant.EPOCH,
@@ -949,9 +940,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 List.of());
     }
 
-    /** A team practice with no special definition: it reads the team's elements, as drill-design-labels does. */
-    private void teamPractice() {
-        itemPractice(TeamBoardDescriptor.BOARD, DefinitionTestFixtures.teamBoard());
+    /** A board practice with no special definition: it reads the board's elements, as drill-design-labels does. */
+    private void boardPractice() {
+        itemPractice(CapturedBoardDescriptor.BOARD, DefinitionTestFixtures.capturedBoard());
     }
 
     private void itemPracticeWith(ItemKind kind, PracticeDefinition definition, SourceKind extra) {
@@ -970,8 +961,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance(),
-                        null));
+                        definition.guidance()));
     }
 
     private void itemPractice(ItemKind kind, PracticeDefinition definition) {
@@ -1002,8 +992,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of(), null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     /** A Not met on the Environmental Impact row with this basis and evidence; the summary is also the explanation. */
@@ -1016,7 +1005,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
              "problems":[{"key":"q1-specific-impact-in-each-row","severity":"MINOR",
                "summary":"The Environmental Impact row describes no specific impact yet",
                "explanation":"%s",
-               "citations":[{"sourceKind":"team.work.elements","sourcePath":"inputs/context/snapshot/main.txt",
+               "citations":[{"sourceKind":"design.work.elements","sourcePath":"inputs/context/snapshot/main.txt",
                  "path":"context/snapshot/main.txt","startLine":4,"endLine":4,
                  "quote":"Row 6, column 1: Environmental Impact"}],
                "basis":%s}],
@@ -1035,16 +1024,16 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"IMAGE, NOT_MET", "HIDDEN, NOT_MET", "'', NOT_MET", "HIDDEN, DOES_NOT_APPLY"})
     void shouldAdmitAnAbsenceWhateverTheCaptureOfTheBoardLeftOut(String code, ResultOutcome outcome) {
-        teamPractice();
-        captureOf(manifestOf(TEAM_ELEMENTS, SourceCompleteness.PARTIAL, code.isEmpty() ? List.of() : List.of(code)));
+        boardPractice();
+        captureOf(manifestOf(BOARD_ELEMENTS, SourceCompleteness.PARTIAL, code.isEmpty() ? List.of() : List.of(code)));
         var request = boardNotMet("No environmental impact is named", DUTY, """
-                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
+                {"search":{"consulted":["design.work.elements"],"lookedFor":"an environmental impact entry",
                  "boundary":"the text on the board"}}""");
         var candidate = absenceOutcome((ObjectNode) request.results().getFirst().candidate(), outcome);
         if (outcome == ResultOutcome.DOES_NOT_APPLY)
             ((ObjectNode) candidate.path("evidence").path("inapplicability"))
                     .putArray("consulted")
-                    .add(TEAM_ELEMENTS.value());
+                    .add(BOARD_ELEMENTS.value());
 
         assertThat(service.check(job, request)).isEmpty();
         prepare(job, request).record(job);
@@ -1056,8 +1045,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     /** "Every interactive element …" over a capture that left out hidden layers, images and prototypes. */
     @Test
     void shouldAdmitALiveMetThatSaysEveryWhenItsCaptureLeftPartOfTheDesignOut() {
-        teamPractice();
-        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
+        boardPractice();
+        captureOf(BOARD_ELEMENTS, DESIGN_LIMITS);
         var request = submitted(live("e79c4683-c91d-45d3-8cd6-382e9c4664d6"));
 
         assertThat(service.check(job, request)).isEmpty();
@@ -1232,8 +1221,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     /** The store refuses a longer detail, and with it the whole stage. The check still gives the correction all of it. */
     @Test
     void shouldStoreNoMoreOfALongRefusalThanTheStoreKeeps() {
-        teamPractice();
-        captureOf(TEAM_ELEMENTS, List.of());
+        boardPractice();
+        captureOf(BOARD_ELEMENTS, List.of());
         var message = "The cited lines context/snapshot/main.txt:1-2 are not within exactly one element; ".repeat(20);
         doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, message, null))
                 .when(verifier)
@@ -1254,8 +1243,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReturnOnlyTheRefusalsThatACorrectionCanAnswerAndWriteNothing() {
-        teamPractice();
-        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
+        boardPractice();
+        captureOf(BOARD_ELEMENTS, DESIGN_LIMITS);
         doThrow(new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
                         "The cited lines context/snapshot/main.txt:1-13 are not within exactly one element: they cross "

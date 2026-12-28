@@ -19,6 +19,6 @@ public record UpdateWorkspaceFeaturesRequestDTO(
 
         @Schema(
                 description =
-                        "Enable team mentoring for the workspace's team projects. While it is on, an AI model can read the work that a team submits.")
+                        "Enable reviews of boards. While they are on, an AI model can read the boards that members send.")
         @Nullable
-        Boolean teamMentorEnabled) {}
+        Boolean boardReviewsEnabled) {}

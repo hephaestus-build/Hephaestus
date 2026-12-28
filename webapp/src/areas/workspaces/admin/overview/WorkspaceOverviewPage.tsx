@@ -6,9 +6,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { WorkspaceStatus, type WorkspaceStatusProps } from "./WorkspaceStatus";
 
-export type { WorkspaceOverviewState } from "./WorkspaceStatus";
+export type WorkspaceOverviewState =
+	| { status: "loading" }
+	| { status: "error"; error: unknown }
+	| WorkspaceStatusProps["state"];
 
-interface WorkspaceOverviewPageProps extends WorkspaceStatusProps {
+interface WorkspaceOverviewPageProps extends Omit<WorkspaceStatusProps, "state"> {
+	state: WorkspaceOverviewState;
 	reviewActivity?: ReactNode;
 	now?: ReactNode;
 }
@@ -46,7 +50,7 @@ export function WorkspaceOverviewPage({
 			)}
 			{state.status === "ready" && (
 				<>
-					<WorkspaceStatus {...status} />
+					<WorkspaceStatus {...status} state={state} />
 					{!onboarding && now}
 					{!onboarding && reviewActivity}
 				</>

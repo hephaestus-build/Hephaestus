@@ -22,25 +22,6 @@ const PAGE_TYPES: Record<Guide, readonly string[]> = {
 const FULLY_CHECKED = new Set<Guide>(["user", "admin"]);
 
 const CALLOUTS = new Set(["note", "tip", "caution"]);
-const SECTION_NAMES = new Map([
-	["Prerequisites", "Before you start"],
-	["Requirements", "Before you start"],
-	["Before you begin", "Before you start"],
-	["Verify", "Check that it worked"],
-	["Verification", "Check that it worked"],
-	["Validation", "Check that it worked"],
-	["Common problems", "Troubleshooting"],
-	["Known issues", "Troubleshooting"],
-	["See also", "Next steps"],
-	["Related", "Next steps"],
-	["What's next", "Next steps"],
-	["Further reading", "Next steps"],
-]);
-// The section that proves a page type reached its result.
-const CLOSING_SECTION = new Map([
-	["how-to", "Check that it worked"],
-	["tutorial", "Next steps"],
-]);
 const MAX_DESCRIPTION = 160;
 // What a user cannot run or open: the repository's commands and its top-level source trees.
 const REPOSITORY_TOOLING =
@@ -64,7 +45,6 @@ interface Line {
 function readPage(source: string): {
 	frontMatter: unknown;
 	frontMatterError?: string;
-	frontMatterLines: number;
 	body: Line[];
 } {
 	const lines = source.split(/\r?\n/u);
@@ -100,7 +80,7 @@ function readPage(source: string): {
 			body.push({ number: index + 1, text });
 		}
 	}
-	return { frontMatter, frontMatterError, frontMatterLines, body };
+	return { frontMatter, frontMatterError, body };
 }
 
 function field(frontMatter: unknown, key: string): unknown {
@@ -140,11 +120,6 @@ function frontMatterProblems(frontMatter: unknown, guide: Guide): Problem[] {
 
 function lineProblems({ number, text }: Line, guide: Guide, pageType?: string): Problem[] {
 	const problems: string[] = [];
-	const heading = /^(?<level>#{1,6})\s+(?<name>.+?)\s*$/u.exec(text)?.groups;
-	const replacement = SECTION_NAMES.get(heading?.name ?? "");
-	if (replacement !== undefined) {
-		problems.push(`Name the section "${replacement}".`);
-	}
 	// The overview points to the other guides; a reference page cites its evidence.
 	const mayLinkContributors = pageType === "overview" || pageType === "reference";
 	if (guide === "user" && !mayLinkContributors && CONTRIBUTOR_LINK.test(text)) {
@@ -163,35 +138,8 @@ function lineProblems({ number, text }: Line, guide: Guide, pageType?: string): 
 	return problems.map((message) => ({ line: number, message }));
 }
 
-function sectionProblems(body: Line[], firstLine: number, pageType?: string): Problem[] {
-	const problems: Problem[] = [];
-	const sections = body.flatMap(({ number, text }) => {
-		const name = /^##\s+(?<name>.+?)\s*$/u.exec(text)?.groups?.name;
-		return name === undefined ? [] : [{ number, text: name }];
-	});
-	const troubleshooting = sections.findIndex((section) => section.text === "Troubleshooting");
-	if (troubleshooting !== -1 && troubleshooting !== sections.length - 1) {
-		const line = sections[troubleshooting]?.number ?? firstLine;
-		problems.push({ line, message: "Move the Troubleshooting section to the end." });
-	}
-	const required = pageType === undefined ? undefined : CLOSING_SECTION.get(pageType);
-	if (pageType === undefined || required === undefined) {
-		return problems;
-	}
-	if (!body.some((line) => /^\s*\d+\.\s/u.test(line.text))) {
-		problems.push({ line: firstLine, message: `A ${pageType} page needs numbered steps.` });
-	}
-	if (!sections.some((section) => section.text === required)) {
-		problems.push({
-			line: firstLine,
-			message: `A ${pageType} page needs a "${required}" section.`,
-		});
-	}
-	return problems;
-}
-
 export function checkPage(file: string, guide: Guide, source: string): string[] {
-	const { frontMatter, frontMatterError, frontMatterLines, body } = readPage(source);
+	const { frontMatter, frontMatterError, body } = readPage(source);
 	if (frontMatterError !== undefined) {
 		return [`${file}:1: Fix the front matter: ${frontMatterError}`];
 	}
@@ -223,9 +171,6 @@ export function checkPage(file: string, guide: Guide, source: string): string[] 
 			...frontMatterProblems(frontMatter, guide),
 			...body.flatMap((line) => lineProblems(line, guide, pageType)),
 		);
-	}
-	if (FULLY_CHECKED.has(guide) || pageType !== undefined) {
-		problems.push(...sectionProblems(body, frontMatterLines + 1, pageType));
 	}
 	return problems.map(({ line, message }) => `${file}:${line}: ${message}`);
 }

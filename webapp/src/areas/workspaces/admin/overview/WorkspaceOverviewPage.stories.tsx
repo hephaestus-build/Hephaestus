@@ -1,20 +1,15 @@
 import { screen, expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import {
 	CompletedOverview,
 	Onboarding,
 } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary.stories";
 import { withStandardPage } from "@/stories/decorators";
-import { Stateful } from "@/stories/stateful";
-import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
+import { monthlyBudget, type Phase } from "@/stories/overview-activity-fixtures";
+import { reviewSections } from "@/stories/workspace-overview-sections";
 import { healthy } from "./overview-fixtures";
-import { loads } from "./review-flow-fixtures";
-import { WorkspaceNow } from "./WorkspaceNow";
-import { InProgress, Idle, Held, Delayed } from "./WorkspaceNow.stories";
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
-import { WorkspaceReviewActivity } from "./WorkspaceReviewActivity";
 import { ThreeFaults } from "./WorkspaceStatus.stories";
 
 const meta = preview.meta({
@@ -35,22 +30,10 @@ const meta = preview.meta({
 
 function sections(phase: Phase) {
 	const setup = phase === "new" ? Onboarding.composed.args : CompletedOverview.composed.args;
-	const now = {
-		busy: InProgress,
-		held: Held,
-		new: Idle,
-		first: Idle,
-		quiet: Idle,
-		recovered: Idle,
-		fault: Delayed,
-	};
-	const current = now[phase].composed.args;
-	const first = phase === "first";
-	const queue = first ? { status: "ready" as const, queue: loads.first } : current.queue;
-	const budget = monthlyBudget(phase);
-	const active = current.mentoring.status === "ready" ? current.mentoring.activity.active : [];
 	const { state } = setup;
+	const first = phase === "first";
 	return {
+		...reviewSections(phase),
 		setupComplete: phase !== "new" && !first,
 		setupDetails: (
 			<WorkspaceSetupSummary
@@ -62,38 +45,6 @@ function sections(phase: Phase) {
 						: state
 				}
 			/>
-		),
-		now: <WorkspaceNow {...current} queue={queue} workspaceSlug="orbit" />,
-		reviewActivity: (
-			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
-				{(range, setRange) => {
-					const { overview, activity, timing, usage, scope, locations, withheldLocations } =
-						activityPeriod(phase, range);
-					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
-					return (
-						<WorkspaceReviewActivity
-							workspaceSlug="orbit"
-							range={range}
-							onRangeChange={setRange}
-							locations={locations}
-							withheldLocations={withheldLocations}
-							scope={range === "all" ? { liveOnly: true } : scope}
-							previous={
-								before
-									? { status: "ready", period: { overview: before.overview } }
-									: { status: "none" }
-							}
-							previousActivity={before?.activity}
-							previousUsage={before?.usage}
-							overview={{ status: "ready", overview, stale: false }}
-							mentoring={{ status: "ready", activity: { ...activity, active } }}
-							usage={{ status: "ready", usage }}
-							budget={budget}
-							timing={{ status: "ready", timing, stale: false }}
-						/>
-					);
-				}}
-			</Stateful>
 		),
 	};
 }

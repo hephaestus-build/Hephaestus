@@ -59,7 +59,7 @@ class FeedbackPublicHistoryTest {
         when(authorization.checkAll(1, List.of(result), purpose))
                 .thenReturn(Map.of(result.id(), new ResultSourceAuthorization.Check(custody, true)));
         var later = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
-        when(practices.facts(1, Set.of(5L)))
+        when(practices.practices(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(later, false, null)))
                 .thenReturn(Map.of());

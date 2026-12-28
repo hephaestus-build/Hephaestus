@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO.Operation;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
@@ -41,8 +41,6 @@ public class ReviewQueueService {
     private final Clock clock;
     private final ReviewProgressService progressService;
     private final ReviewRepository reviews;
-    private final ReviewContentStates contentStates;
-    private final TeamReaders readers;
     private final ReviewSummaryQueryService summaries;
     private final ReviewItemRepository assignments;
     private final WorkItems work;
@@ -53,7 +51,7 @@ public class ReviewQueueService {
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
         var asOf = clock.instant();
         var all = runtime.queue(workspaceId, asOf, 0, reviews.findActiveIds(workspaceId));
-        var readable = runtime.queue(workspaceId, asOf, 0, readableActiveIds(workspaceId, readerAccountId));
+        var readable = runtime.queue(workspaceId, asOf, 0, reviews.findReadableActiveIds(workspaceId, readerAccountId));
         return new ReviewQueueTotals(all, readable.oldestWaitingSince());
     }
 
@@ -65,19 +63,12 @@ public class ReviewQueueService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewQueueDTO queue(long workspaceId, long readerAccountId, boolean profile) {
         // The list can name a hidden review on its UTC day. The head and oldest wait carry exact times.
-        var readable = readableActiveIds(workspaceId, readerAccountId);
+        var readable = reviews.findReadableActiveIds(workspaceId, readerAccountId);
         var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE, readable);
         var now = snapshot.asOf();
         var next = profile ? runtime.nextJobs(workspaceId, now, readable, 3) : List.<ReviewQueueJob>of();
         if (profile) owners.ofWorkspaceJob(workspaceId);
-        var flow = profile
-                ? ReviewFlow.read(
-                        reviews,
-                        workspaceId,
-                        TeamReaders.parameter(readers.readableTeams(workspaceId)),
-                        readable.toArray(UUID[]::new),
-                        now)
-                : null;
+        var flow = profile ? ReviewFlow.read(reviews, workspaceId, readable.toArray(UUID[]::new), now) : null;
         var jobs = Stream.concat(
                         Stream.concat(snapshot.head().stream(), next.stream()),
                         flow == null ? Stream.empty() : flow.jobs().stream())
@@ -96,7 +87,8 @@ public class ReviewQueueService {
                                 (first, second) -> first)));
         var page = reviews.findByWorkspaceIdAndIdIn(
                 workspaceId, jobs.stream().map(job -> job.reviewId()).collect(Collectors.toSet()));
-        var states = contentStates.forReader(workspaceId, page);
+        var shown =
+                page.stream().filter(BoardAudience::shown).map(Review::getId).collect(Collectors.toSet());
         var trials = page.stream()
                 .filter(review -> review.getKind() == ReviewKind.TRIAL)
                 .map(review -> review.getId())
@@ -109,7 +101,7 @@ public class ReviewQueueService {
         var allowed =
                 repositories.confirmedForAll(workspaceId, Set.copyOf(sources.values()), () -> List.of(readerAccountId));
         var visible = jobs.stream()
-                .filter(job -> states.get(job.reviewId()) == ReviewContentState.SHOWN)
+                .filter(job -> shown.contains(job.reviewId()))
                 .filter(job -> !scm.contains(job.itemId())
                         || (sources.containsKey(job.itemId()) && allowed.contains(sources.get(job.itemId()))))
                 .map(job -> job.reviewId())
@@ -124,10 +116,8 @@ public class ReviewQueueService {
                         .stream()
                         .collect(Collectors.toMap(ReviewRepository.JobUsage::getJobId, row -> row));
         var rows = jobs.stream()
-                .filter(job -> !scm.contains(job.itemId()) || visible.contains(job.reviewId()))
+                .filter(job -> visible.contains(job.reviewId()))
                 .map(job -> {
-                    // A job whose review row is gone names no work.
-                    var state = states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN);
                     var item = Objects.requireNonNull(items.get(job.itemId()));
                     var details = usage.get(job.jobId());
                     return new ReviewQueueItemDTO(
@@ -135,14 +125,12 @@ public class ReviewQueueService {
                             job.reviewId(),
                             job.status(),
                             job.heldForBudget(),
-                            state == ReviewContentState.SHOWN ? item : ReviewContentStates.withheld(item, false),
+                            item,
                             job.since(),
-                            state == ReviewContentState.UNAVAILABLE ? null : progress.get(job.reviewId()),
-                            state != ReviewContentState.SHOWN
-                                    ? null
-                                    : trials.contains(job.reviewId())
-                                            ? Operation.CALIBRATION
-                                            : job.composing() ? Operation.MENTORING : Operation.REVIEW,
+                            progress.get(job.reviewId()),
+                            trials.contains(job.reviewId())
+                                    ? Operation.CALIBRATION
+                                    : job.composing() ? Operation.MENTORING : Operation.REVIEW,
                             people.get(job.reviewId()),
                             job.delayReason(),
                             details == null ? null : details.getAttempt(),
@@ -156,6 +144,7 @@ public class ReviewQueueService {
                 .toList();
         Instant oldest = snapshot.oldestWaitingSince();
         ReviewQueueDTO.Profile details = null;
+        long running = count(workspaceId, readerAccountId, ReviewQueueState.RUNNING);
         long waiting = count(workspaceId, readerAccountId, ReviewQueueState.WAITING);
         long held = count(workspaceId, readerAccountId, ReviewQueueState.HELD);
         if (flow != null) {
@@ -182,11 +171,11 @@ public class ReviewQueueService {
                             .map(job -> rows.get(job.jobId()))
                             .filter(Objects::nonNull)
                             .toList(),
-                    flow.describe(now, oldest, waiting, held, rows));
+                    flow.describe(now, oldest, waiting, running, held, rows));
         }
         return new ReviewQueueDTO(
                 snapshot.asOf(),
-                count(workspaceId, readerAccountId, ReviewQueueState.RUNNING),
+                running,
                 waiting,
                 oldest,
                 held,
@@ -217,10 +206,5 @@ public class ReviewQueueService {
     private long count(long workspaceId, long reader, ReviewQueueState queueState) {
         var filter = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, queueState, null);
         return summaries.count(workspaceId, filter, reader);
-    }
-
-    private Set<UUID> readableActiveIds(long workspaceId, long readerAccountId) {
-        return reviews.findReadableActiveIds(
-                workspaceId, TeamReaders.parameter(readers.readableTeams(workspaceId)), readerAccountId);
     }
 }

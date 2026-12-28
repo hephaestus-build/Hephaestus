@@ -560,7 +560,6 @@ This section gives the mechanism for runs.
   `TurnRunsAdapter.enqueue` holds the asker's membership without a wait (`Members.tryHold`), and the question takes its time from the database after that.
   If the membership changes at that moment, nothing is stored, and the person can ask again.
 - A continuation keeps the stamp of the run that it continues: it is the same work.
-  `AgentRuns.resume`, which queues completed work again because something asks for it now, takes the stamp of now.
   A database trigger refuses a change of the stamp.
 - Only a narrowing raises `authority_generation`.
   The trigger `membership_narrows_authority` raises it when a membership ends, is left, moves or loses a role, whatever wrote the row.
@@ -572,7 +571,7 @@ This section gives the mechanism for runs.
   For a run without a workspace, the claim and the recheck compare the stamp with the account's current generation.
 - When the work may not go on, `AgentRunAuthority` ends the run as the reaper does.
   It locks the domain row, calls `AgentRunHandler.refused` with the cause that every reader may learn, and ends the run under the holder's fence.
-  A review records practices that are off, and the team mentor that is off for team work. Every other cause stays unnamed.
+  A review records practices that are off, and board reviews that are off for a board. Every other cause stays unnamed.
   The route answers `409` with the boundary and the reason, so the loop stops.
 - Code that waits or reads again after that check checks again before it reads or answers: a folder rebuild or resume once it holds the folder, a turn's load in its worker, and the answer of `/admit-results`.
   Where ending the run would take a lock that the caller already holds, it uses `AgentRunAuthority.check`, which refuses without ending the run, and the route ends the run once nothing is held.
@@ -798,8 +797,7 @@ For a scan, `ScanDriver` gets the same check each time it locks the scan, before
 If an erasure holds the copy lock, the claim defers the run and the scan waits for a later tick.
 A held review ends at its first claim after the hold.
 The first upgrade marks all unfinished reviews as `before-steps`, including those on hold. Each one thus ends in the same way.
-Hephaestus does not compose feedback again for a completed review of another build. Posted feedback stays.
-The current engine can repair feedback for an older review without a build.
+Hephaestus does not compose feedback again for a completed review. Posted feedback stays.
 A cancellation ends the runs and settles open calls in the same transaction. The old lease cannot write again.
 See [Upgrade the release](../admin/upgrade#upgrade-the-host).
 

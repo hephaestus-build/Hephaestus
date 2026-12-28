@@ -25,7 +25,7 @@
 			"@hephaestus/practice-scripts/scm": ["./docker/agents/practice-scripts/kits/scm/api.ts"],
 			"@hephaestus/practice-scripts/chat": ["./docker/agents/practice-scripts/kits/chat/index.ts"],
 			"@hephaestus/practice-scripts/docs": ["./docker/agents/practice-scripts/kits/docs/index.ts"],
-			"@hephaestus/practice-scripts/team": ["./docker/agents/practice-scripts/kits/team/index.ts"]
+			"@hephaestus/practice-scripts/board": ["./docker/agents/practice-scripts/kits/board/index.ts"]
 		},
 		// Match the runtime's toolkit link so relative imports resolve in source and staged layouts.
 		"rootDirs": [

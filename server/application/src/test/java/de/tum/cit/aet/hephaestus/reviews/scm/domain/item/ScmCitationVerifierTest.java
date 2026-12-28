@@ -42,8 +42,8 @@ class ScmCitationVerifierTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseChangedCapturedBaseAtTheSameHead() throws Exception {
-        range("c".repeat(40), HEAD);
+    void shouldRefuseACaptureOfAnotherHead() throws Exception {
+        range(BASE, "c".repeat(40));
         assertThat(refusals(check(List.of(citation(0, CitationSide.NEW, HEAD)), List.of())))
                 .singleElement()
                 .satisfies(

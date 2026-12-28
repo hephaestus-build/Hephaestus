@@ -6,7 +6,6 @@ import { useSectionOpen } from "@/components/patterns/page/section-folds";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
@@ -20,7 +19,6 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { isScmProvider } from "@/lib/provider/provider-terms";
 
 import {
@@ -30,7 +28,10 @@ import {
 	workspaceSetupRows,
 } from "./workspace-setup";
 
-export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts }>;
+export type WorkspaceSetupSummaryState = PanelState<{
+	facts: WorkspaceSetupFacts;
+	onRetry?: () => void;
+}>;
 
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;
@@ -40,20 +41,21 @@ export interface WorkspaceSetupSummaryProps {
 }
 
 /** The page that changes each fact. */
-function rowLink(
-	id: WorkspaceSetupRowId,
-	workspaceSlug: string,
-	sourceKind?: string,
-): ReactElement {
+function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
+		case "channels": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/slack" params={params} />;
+		}
+		case "collections": {
+			return <Link to="/w/$workspaceSlug/admin/integrations/outline" params={params} />;
+		}
+		case "boards":
+		case "sources": {
+			return <Link to="/w/$workspaceSlug/admin/integrations" params={params} />;
+		}
 		case "repositories": {
-			const to =
-				sourceKind === undefined
-					? "/w/$workspaceSlug/admin/integrations/scm"
-					: (definitionFor(DETAIL_ROUTE, sourceKind, undefined) ??
-						"/w/$workspaceSlug/admin/integrations");
-			return <Link to={to} params={params} />;
+			return <Link to="/w/$workspaceSlug/admin/integrations/scm" params={params} />;
 		}
 		case "practiceReviews": {
 			return (
@@ -85,6 +87,14 @@ function rowLink(
 	}
 }
 
+function supportsRecentWork({ sources }: WorkspaceSetupFacts) {
+	return (
+		sources === undefined ||
+		sources.length === 0 ||
+		sources.some(({ provider }) => isScmProvider(provider))
+	);
+}
+
 /** Links each setup step to its settings. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({
 	workspaceSlug,
@@ -94,7 +104,7 @@ export function WorkspaceSetupSummary({
 }: WorkspaceSetupSummaryProps) {
 	const id = useId();
 	const facts = state.status === "ready" ? workspaceSetupRows(state.facts) : [];
-	const sourceKind = state.status === "ready" ? state.facts.source?.kind : undefined;
+	const canReviewRecent = state.status === "ready" && supportsRecentWork(state.facts);
 	const complete = facts.length > 0 && facts.every(({ status }) => status === "done");
 	const [open, onOpenChange] = useSectionOpen(
 		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
@@ -157,7 +167,7 @@ export function WorkspaceSetupSummary({
 								key={setupRow.id}
 								row={setupRow}
 								workspaceSlug={workspaceSlug}
-								sourceKind={sourceKind}
+								canReviewRecent={canReviewRecent}
 							/>
 						))}
 				</ItemGroup>
@@ -177,34 +187,13 @@ function SetupAction({
 	facts: WorkspaceSetupFacts;
 	workspaceSlug: string;
 }) {
-	const { source } = facts;
-	const recent =
-		row.id === "firstReview" &&
-		row.status === "to-do" &&
-		(source === undefined || isScmProvider(source.kind));
-	const repositoryAction = () => {
-		switch (facts.repositories.status) {
-			case "not-connected": {
-				return source ? `Connect ${source.name}` : "Connect a source";
-			}
-			case "empty": {
-				return `Add a ${source && !isScmProvider(source.kind) ? "source" : "repository"}`;
-			}
-			case "problem": {
-				return `Check ${source?.name ?? "the connection"}`;
-			}
-			case "receiving-events":
-			case "synced":
-			case "syncing":
-			case "unknown":
-			case "waiting":
-			case "waiting-for-event": {
-				return row.title;
-			}
-		}
-	};
+	const recent = row.id === "firstReview" && row.status === "to-do" && supportsRecentWork(facts);
 	const actions = {
-		repositories: repositoryAction(),
+		sources: "Connect a source",
+		channels: row.title,
+		boards: row.title,
+		collections: row.title,
+		repositories: facts.repositories.status === "empty" ? "Add a repository" : row.title,
 		practiceReviews: "Turn on reviews",
 		practices: "Choose practices",
 		reviewModel: "Choose a review model",
@@ -215,10 +204,7 @@ function SetupAction({
 	const pendingIcon = row.status === "in-progress" ? Clock : CircleDashed;
 	const Icon = unknown ? CircleHelp : pendingIcon;
 	const action = unknown ? `Check ${row.title.toLowerCase()}` : actions[row.id];
-	let target = rowLink(row.id, workspaceSlug, source?.kind);
-	if (row.id === "repositories" && source === undefined) {
-		target = <Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />;
-	}
+	let target = rowLink(row.id, workspaceSlug);
 	if (recent) {
 		target = (
 			<Link
@@ -229,9 +215,11 @@ function SetupAction({
 		);
 	}
 	const purpose = {
-		repositories: source
-			? `Choose the work Hephaestus can read in ${source.name}.`
-			: "Bring in work from GitHub, GitLab, Slack or Figma.",
+		sources: "Bring in work from GitHub, GitLab, Slack or Figma.",
+		channels: row.summary,
+		collections: row.summary,
+		boards: row.summary,
+		repositories: row.summary,
 		practiceReviews: "Run reviews automatically or let members request them.",
 		practices: "Choose what Hephaestus checks in each review.",
 		reviewModel: "Select the AI model that checks the work.",
@@ -273,11 +261,11 @@ const SETUP_ROW_COUNT = 6;
 function SetupRow({
 	row,
 	workspaceSlug,
-	sourceKind,
+	canReviewRecent,
 }: {
 	row: WorkspaceSetupRow;
 	workspaceSlug: string;
-	sourceKind?: string;
+	canReviewRecent: boolean;
 }) {
 	const summaryId = useId();
 	const statusId = useId();
@@ -286,7 +274,7 @@ function SetupRow({
 			<ItemContent>
 				<ItemTitle>
 					<InlineLink
-						render={rowLink(row.id, workspaceSlug, sourceKind)}
+						render={rowLink(row.id, workspaceSlug)}
 						className="inline-flex min-h-6 items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
@@ -294,11 +282,9 @@ function SetupRow({
 					</InlineLink>
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-				{row.id === "firstReview" &&
-					row.status === "to-do" &&
-					(sourceKind === undefined || isScmProvider(sourceKind)) && (
-						<RecentWorkNote workspaceSlug={workspaceSlug} />
-					)}
+				{row.id === "firstReview" && row.status === "to-do" && canReviewRecent && (
+					<RecentWorkNote workspaceSlug={workspaceSlug} />
+				)}
 			</ItemContent>
 			<ItemActions>
 				<StatusBadge id={statusId} def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />

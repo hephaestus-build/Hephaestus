@@ -66,17 +66,12 @@ public class FeedbackPreparationService {
     public record Preparation(FeedbackDraft draft, @Nullable UUID replacesId, List<Integer> omittedEvidenceOrdinals) {}
 
     public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing) {
-        return prepare(draft, existing, false);
+        return prepare(draft, existing, null);
     }
 
-    public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing, boolean repair) {
-        return prepare(draft, existing, repair, null);
-    }
-
-    public Preparation prepare(
-            FeedbackDraft draft, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
+    public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing, @Nullable PageAnswerWindow window) {
         var card = existing.isPresent() ? Optional.<Card>empty() : card(draft);
-        return prepare(new Proposal(draft, Optional.empty(), card), Map.of(), existing, repair, window);
+        return prepare(new Proposal(draft, Optional.empty(), card), Map.of(), existing, window);
     }
 
     /** @param held what {@link #hold} answered. Empty for a check, which holds nothing and stores nothing. */
@@ -84,7 +79,6 @@ public class FeedbackPreparationService {
             Proposal proposal,
             Map<UUID, Results.Held> held,
             Optional<Feedback> existing,
-            boolean repair,
             @Nullable PageAnswerWindow window) {
         var draft = proposal.draft();
         var page = draft.page();
@@ -228,8 +222,7 @@ public class FeedbackPreparationService {
                         || row.isMigratedHistory()
                         || !AboutRole.AUTHOR.name().equals(version.about());
             })) reason = FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE;
-            if (!repair
-                    && body != null
+            if (body != null
                     && !notesReply
                     && repeated.repeats(draft.workspaceId(), snapshot.item().itemId(), draft.developerId(), body))
                 reason = FeedbackStopReason.REPEATS_DELIVERED_NOTE;

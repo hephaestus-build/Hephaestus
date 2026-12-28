@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -64,7 +64,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -261,9 +260,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 coordinator,
                 classifier,
                 context.getBean(GitHubUserProcessor.class),
-                sourceWrites,
-                context,
-                Clock.systemUTC());
+                sourceWrites);
         metadata = new CommitMetadataEnrichmentService(
                 commits, contributors, clients, coordinator, classifier, sourceWrites, erased);
     }
@@ -598,23 +595,20 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepOneCommitAndRecordNoActivityWhenAListedCommitIsCaptured(boolean mergeFirst) {
+    void shouldKeepOneCommitWhenAListedCommitIsCaptured(boolean mergeFirst) {
         lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
         PullRequest merged = pullRequest(2, Issue.State.OPEN, LONG_AGO);
         service.readCommits(workspaceId, repository, null);
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
         Runnable merge = () -> observe(merged, "main", commit("a"));
         Runnable clone = () -> capture(commit("a"));
 
         (mergeFirst ? merge : clone).run();
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
         (mergeFirst ? clone : merge).run();
         merge.run();
 
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
     }
 
     /** Git and GitHub keep an erased person, so the list and the enrichment both bring them again. */
@@ -823,8 +817,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     /** What the sync runs after the lists. */
     private void enrich() {
-        people.enrichCommitAuthors(
-                repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()), repository);
+        people.enrichCommitAuthors(repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()));
         metadata.enrichCommitMetadata(repository.getId(), fullName, workspaceId);
     }
 
@@ -929,14 +922,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 repository,
                 new CommitDetailsPersister.Origin(
                         workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
-                EventAttempt.none());
-    }
-
-    private long commitActs() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND event_type = 'COMMIT_CREATED'",
-                Long.class,
-                workspaceId));
+                EventSteps.untracked());
     }
 
     private static String head(PullRequest pullRequest) {

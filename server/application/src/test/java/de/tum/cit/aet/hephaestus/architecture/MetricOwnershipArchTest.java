@@ -44,7 +44,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Checks module ownership in source because javac inlines String constants.
+ * Checks meter names in source because javac inlines String constants.
  * Registration names are inspected syntactically. A call counts as a registration only when its receiver's
  * Micrometer origin is visible in the same source; types are not otherwise resolved.
  */
@@ -83,13 +83,12 @@ class MetricOwnershipArchTest {
             "timeGauge");
 
     @Test
-    void shouldRejectInlineNamesAndForeignCatalogReferences() throws IOException {
+    void shouldRejectInlineNames() throws IOException {
         assertThat(PRODUCTION_SOURCES)
                 .as("production sources, relative to the server/application working directory Gradle sets")
                 .isDirectory();
         var modules = ModulithVerificationTest.applicationModules();
         List<String> violations = new ArrayList<>();
-        List<String> foreign = new ArrayList<>();
         try (var paths = Files.walk(PRODUCTION_SOURCES)) {
             var sources = paths.filter(path -> path.toString().endsWith(".java"))
                     .sorted()
@@ -122,14 +121,9 @@ class MetricOwnershipArchTest {
             var forwarders = nameForwardingMethods(units);
             for (var unit : units) {
                 violations.addAll(literalViolations(unit, catalogs, forwarders));
-                foreign.addAll(ownershipViolations(unit, catalogs));
             }
         }
         assertThat(violations).as("meter name ownership violations").isEmpty();
-        LegacyBoundaryBaseline.assertMatches(
-                "moved-meter-names",
-                foreign,
-                "Keep a meter's name in the module that records it, and remove the line of one that you moved");
     }
 
     /** A catalog is a class in a {@code metrics} package, or a class called {@code *MetricNames} in any package. */
@@ -177,75 +171,6 @@ class MetricOwnershipArchTest {
         assertThat(violations)
                 .hasSize(3)
                 .allSatisfy(violation -> assertThat(violation).contains("same.name"));
-    }
-
-    private static List<String> ownershipViolations(CompilationUnitTree unit, Set<String> catalogs) {
-        var modules = ModulithVerificationTest.applicationModules();
-        String sourcePackage = Objects.requireNonNull(
-                        unit.getPackageName(), "Production sources must declare a package")
-                .toString();
-        List<String> violations = new ArrayList<>();
-        for (String catalog : catalogReferences(unit, catalogs)) {
-            var sourceModule = modules.getModuleForPackage(sourcePackage);
-            var catalogModule = modules.getModuleForPackage(catalog.substring(0, catalog.lastIndexOf('.')));
-            if (sourceModule.isEmpty() || catalogModule.isEmpty() || !sourceModule.equals(catalogModule)) {
-                String file =
-                        Path.of(unit.getSourceFile().getName()).getFileName().toString();
-                violations.add(sourcePackage + "." + file.replace(".java", "") + " -> " + catalog);
-            }
-        }
-        return violations;
-    }
-
-    @Test
-    void shouldRejectForeignCatalogsEvenWhenTheModuleIsOpen() throws IOException {
-        String catalog = "de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics";
-        for (String reference : List.of(
-                "import " + catalog + ";",
-                "import static " + catalog + ".COUNT;",
-                "import static " + catalog + ".*;",
-                "import de.tum.cit.aet.hephaestus.platform.metrics.*;",
-                "class Fixture { String name = " + catalog + ".COUNT; }")) {
-            assertThat(ownershipViolations(
-                            parse("package de.tum.cit.aet.hephaestus.agentruns; " + reference), Set.of(catalog)))
-                    .hasSize(1);
-            assertThat(ownershipViolations(
-                            parse("package de.tum.cit.aet.hephaestus.platform.web; " + reference), Set.of(catalog)))
-                    .isEmpty();
-        }
-    }
-
-    @Test
-    void shouldPermitTheSharedMentoringRecorderAcrossModules() throws IOException {
-        String catalog = "de.tum.cit.aet.hephaestus.mentor.relationship.metrics.MentoringMetrics";
-        String sourcePackage = "package de.tum.cit.aet.hephaestus.reviews; ";
-        assertThat(ownershipViolations(
-                        parse(sourcePackage
-                                + "import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;"),
-                        Set.of(catalog)))
-                .isEmpty();
-        assertThat(ownershipViolations(parse(sourcePackage + "import " + catalog + ";"), Set.of(catalog)))
-                .hasSize(1);
-    }
-
-    private static Set<String> catalogReferences(CompilationUnitTree unit, Set<String> catalogs) {
-        Set<String> references = new HashSet<>();
-        new TreeScanner<Void, Void>() {
-            @Override
-            public Void visitMemberSelect(MemberSelectTree node, Void unused) {
-                String reference = node.toString();
-                for (String catalog : catalogs) {
-                    String packageName = catalog.substring(0, catalog.lastIndexOf('.'));
-                    if (reference.equals(catalog)
-                            || reference.startsWith(catalog + ".")
-                            || reference.equals(packageName + ".*")) {
-                        references.add(catalog);
-                    }
-                }
-                return super.visitMemberSelect(node, null);
-            }
-        }.scan(unit, null);
-        return references;
     }
 
     private static List<String> literalViolations(

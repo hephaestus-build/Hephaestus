@@ -7,6 +7,8 @@
 
 **Amended by:** The [amendment of 2026-12-26](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-26-a-team-and-a-person-get-feedback-from-different-writers) removes the handoff in decision 1.
 
+**Amended:** 2026-12-28: the composer no longer edits its own comments, so the tool `edit_own` of decision 6 is removed.
+
 **Amended:** 2026-12-27: the checks of decision 7 for required problems, statements and Markdown were never connected, and they are removed. The destination rules and the checks at the send stay.
 
 **Amended by:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) for the cutover steps, and its [amendment of 2026-12-14](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) for the practice-page copy of decision 11 and for issue reviews. [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) for shared Slack channels.
@@ -64,7 +66,7 @@ Option 4.
    - the provider thread of Hephaestus's own copies, with replies and thread states.
    - the inbox items of this thread, and the workspace's practice catalog.
 5. **A foreign ID resolves to nothing.** A typed reference resolves only through a composite key with the thread's workspace and place. The composer reads no conversation, practice-page copy, private check or personal record.
-6. **The gateway binds each tool to its place kind.** A work place has `check_package`, `publish_package`, `edit_own` and `reply_on_work`. A tool returns a staged draft. Admission happens at the commit of ADR 0120.
+6. **The gateway binds each tool to its place kind.** A work place has `check_package`, `publish_package` and `reply_on_work`. A tool returns a staged draft. Admission happens at the commit of ADR 0120.
 7. **Four guardrails run on each tool call and again at commit.** They reuse main's validation (`FeedbackGate`, `store.check`, `publication.refusal`).
    1. **Destination rules.** The feedback mode applies, and main's eligibility holds: author only, open, not a draft, no repeat.
    2. **Observation reference validation.** Each cited problem is in the eligible set, and the target's readers can read it. Each outcome or delivery statement matches the facts that the server renders.
@@ -107,7 +109,7 @@ Option 4.
 - [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decision 11 changes. The seal writes an inbox item for the work place. A composer turn on `conversation:<work place id>` composes, not a `REVIEW_COMPOSE` run in the review's sandbox.
 - ADR 0086 decision 2 loses the `REVIEW_COMPOSE` run kind after the cutover.
 - ADR 0086 decision 12 stays and grows. The tools return staged drafts, and `reply_on_work` joins them.
-- ADR 0086 decision 13 stays: one notifying write, at most 3 edits and 12 model calls.
+- ADR 0086 decision 13 stays: one notifying write, and the limits of model calls.
 - ADR 0137 (proposed in #4863) decision 10 points here. The `allowSevereExclusion` policy belongs to the Exclude command of decision 8.
 - [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work runs `review_compose` in the review's sandbox. So does its update on the review run kinds. The composer now runs in the sandbox of its work place.
 
@@ -169,7 +171,6 @@ Step 3 starts, and a workspace turns its rollout on, only when all of these hold
   - a stale head and a stale source
   - the fixed renderer of graded work
   - the deadline and withholding
-  - a quiet correction
   - Withdraw
   - readback after a lost response
 - **Private paths.**
@@ -207,11 +208,10 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    A Problem decision applies to that Problem. A whole-Result decision covers the Problems in its stated scope.
    If policy permits Problem-level validation, a validated Problem with a sealed basis can proceed while the Result waits.
    A hold on an individual Problem continues to apply. A hold on the whole Result holds each of its Problems, validated or not.
-   For a `TEAM` review, the admin must be a current member of the team ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 3).
    A changed version requires a new decision. When the server uses a prior decision, it checks that the person who decided can still validate that item.
    The Results view and a supported host use the same record and command.
    A host validates only with an explicit validate capability. [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) decision 4 grants no such capability today.
-   [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), amendment of 2026-12-06, defines who can act: a workspace admin who can already read the item.
+   A workspace admin who can already read the item can act.
    Validation checks the finding and its evidence. It never approves the wording of a comment.
    When validation is required, only eligible Results or Problems reach consideration.
 3. **The mentor considers eligible findings.**
@@ -233,10 +233,10 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    - **On request** keeps work copies and unprompted feedback off. Authorized private answers can still use the requested Results.
 5. **The recipient can flag the output.**
    Offer one action that reports a problem, such as **Something's wrong**. Before the person sends it, show who will read it.
-   A light **Not helpful** stays private. Keep the two apart only if people understand the difference, and merge them if they do not.
+   A light **Not helpful** is a second signal. Keep the two apart only if people understand the difference, and merge them if they do not.
    Record the shown revision and its link to the review. The case owner can record what needs correction.
    A reaction records usefulness. A flag or reaction alone leaves the Result, standing and delivery eligibility as they were.
-   Keep existing review and delivery signals. Use closed metric labels and apply the disclosure rules of ADR 0125.
+   Keep existing review and delivery signals. Use closed metric labels.
    [ADR 0071](0071-every-user-visible-failure-is-observable.md) governs quality cases.
 
 **Decided.** What a changed practice counts in standing: [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-07-a-new-practice-version-and-standing), amendment of 2026-12-07.

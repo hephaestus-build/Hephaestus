@@ -3,14 +3,15 @@ package de.tum.cit.aet.hephaestus.work.submission.capture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class CapturedContents {
+    /** A stored document is read without its key, which only the capture needs. */
+    private static final UUID BOARD_OF_NO_KEY = new UUID(0, 0);
+
     private final CapturedWorkRepository captures;
     private final SubmittedDraftReader reader;
     private final OwnerScope owners;
@@ -57,15 +61,12 @@ public class CapturedContents {
     }
 
     /** The stored document as the draft that it came from, so that the same reader reads it again. */
-    static Draft draft(ItemKind kind, CapturedWorkRepository.Document stored) {
-        return new Draft(
-                null,
+    static BoardCaptures.Draft draft(ItemKind kind, CapturedWorkRepository.Document stored) {
+        return new BoardCaptures.Draft(
                 kind,
                 stored.getNormalizerId() + "/" + stored.getNormalizerVersion(),
                 stored.getContent(),
                 null,
-                null,
-                null,
-                null);
+                BOARD_OF_NO_KEY);
     }
 }

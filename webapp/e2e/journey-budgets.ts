@@ -19,6 +19,7 @@ export const budgets = {
 			"GET /w/practices/feedback/practice-page",
 			"GET /w/practices/reviewed",
 			"GET /w/practices/standings",
+			"GET /w/work-options",
 			"GET /workspaces",
 		],
 		// The address names no tab, so one more round asks which one to open. A tab that the person
@@ -35,6 +36,7 @@ export const budgets = {
 			"GET /w/conversation/entries",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
+			"GET /w/work-options",
 			"GET /workspaces",
 		],
 		rounds: 4,
@@ -53,6 +55,7 @@ export const budgets = {
 			"GET /w/practices",
 			"GET /w/practices/reviews/feedback?size=25&page=0",
 			"GET /w/practices/reviews/tab-counts",
+			"GET /w/work-options",
 			"GET /workspaces",
 		],
 		rounds: 4,

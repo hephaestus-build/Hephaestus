@@ -67,6 +67,8 @@ public interface ActiveConnections {
     /** Document sources for local reads, also when the operator has disabled calls to the tool. */
     @NamedInterface(name = "connection", propagate = false)
     interface DocumentServers {
+        IntegrationKind kind();
+
         List<DocumentServer> findActive(long workspaceId);
 
         /** The document must belong to this connection, even if another one is active. */

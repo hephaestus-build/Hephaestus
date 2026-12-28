@@ -28,7 +28,6 @@ export const FIELD_ORDER = [
 	"READS",
 	"REVIEWED_BY",
 	"CRITERIA",
-	"QUESTIONS",
 	"SCRIPT",
 	"SCAN",
 	"LINE_NOTES",
@@ -159,14 +158,6 @@ export function definitionFieldText(
 		}
 		case "CRITERIA": {
 			return definition.criteria;
-		}
-		case "QUESTIONS": {
-			const questions = definition.questions ?? [];
-			return questions.length === 0
-				? "No questions"
-				: questions
-						.map((question, index) => `${index + 1}. ${question.text} (key: ${question.key})`)
-						.join("\n");
 		}
 		case "SCRIPT": {
 			return definition.script ?? "Built-in";

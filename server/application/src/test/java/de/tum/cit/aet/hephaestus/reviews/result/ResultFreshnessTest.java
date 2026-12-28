@@ -68,8 +68,8 @@ class ResultFreshnessTest {
 
     @Test
     void shouldReadEachSubmittedVersionWhenResultsOfTheSameBoardShareARead() {
-        var board = new ItemRef(1, 7, new ItemKind("team.board"), 70L, null, null);
-        var elements = new SourceKind("team.work.elements");
+        var board = new ItemRef(1, 7, new ItemKind("design.board"), 70L, null, null);
+        var elements = new SourceKind("design.work.elements");
         var first = result();
         var second = result();
         var firstVersion = new ItemVersion(UUID.randomUUID().toString(), null);

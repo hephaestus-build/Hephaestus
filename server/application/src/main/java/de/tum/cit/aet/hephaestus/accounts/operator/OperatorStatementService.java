@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reads and changes who runs this server (ADR 0125 decision 10). The change and its audit event commit together, or neither
+ * Reads and changes who runs this server. The change and its audit event commit together, or neither
  * does.
  */
 @Service

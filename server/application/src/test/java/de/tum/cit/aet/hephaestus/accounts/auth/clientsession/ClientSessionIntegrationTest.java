@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
-import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSessionDTO;
+import de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient;
+import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostSessionDTO;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -774,7 +774,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         UUID editorSid = sidOf(editor.accessToken());
 
         hostClient
-                .get(extension.accessToken(), "/host/teams")
+                .get(extension.accessToken(), "/host/workspaces")
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
@@ -789,7 +789,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         assertThat(session(editorSid).getRevokedAt()).isNull();
         assertThat(session(extensionSid).getRevokedAt()).isNull();
         hostClient
-                .get(editor.accessToken(), "/host/teams")
+                .get(editor.accessToken(), "/host/workspaces")
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
