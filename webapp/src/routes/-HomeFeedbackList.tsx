@@ -367,7 +367,9 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 			onEditAnswer={
 				canEditNotes ? (resolution) => setDraft({ kind: "answer", resolution }) : undefined
 			}
-			onEditRating={canEditNotes ? (rating) => setDraft({ kind: "rating", rating }) : undefined}
+			onEditRating={
+				canEditNotes ? (usefulness) => setDraft({ kind: "rating", rating: usefulness }) : undefined
+			}
 			onCancel={cancel}
 			onSave={(note) => {
 				if (draft?.kind === "answer") {
