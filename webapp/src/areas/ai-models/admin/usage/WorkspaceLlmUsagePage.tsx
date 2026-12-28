@@ -12,13 +12,14 @@ import type { PanelState } from "@/lib/panel-state";
 
 import { LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 import { MonthNavigator } from "./MonthNavigator";
-import { WorkspaceUsageReport } from "./WorkspaceUsageReport";
+import { hasBreakdown } from "./usage-utils";
+import { MonthlyNumbers, WorkspaceUsageReport } from "./WorkspaceUsageReport";
 
 export type UsageView = PanelState<{ report: WorkspaceLlmUsageReport }>;
 
 export interface WorkspaceLlmUsagePageProps {
 	month: string;
-	resources?: Omit<UsageExplorerProps, "month">;
+	resources?: Omit<UsageExplorerProps, "month" | "numbers" | "children">;
 	isCurrentMonth: boolean;
 	canGoNext: boolean;
 	workspaceSlug: string;
@@ -55,6 +56,8 @@ export function WorkspaceLlmUsagePage({
 			)}
 		/>
 	);
+	const deferNumbers =
+		resources?.state.status === "ready" && view.status === "ready" && hasBreakdown(view.report);
 	const budget = (
 		<div className="space-y-4">
 			{view.status !== "ready" && (
@@ -75,6 +78,7 @@ export function WorkspaceLlmUsagePage({
 			{view.status === "ready" && (
 				<WorkspaceUsageReport
 					monthPicker={picker}
+					deferNumbers={deferNumbers}
 					report={view.report}
 					previous={previous}
 					month={month}
@@ -90,7 +94,12 @@ export function WorkspaceLlmUsagePage({
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["workspace-ai-usage"]} />
 			{resources ? (
-				<UsageExplorer key={month + (resources.range ?? "")} month={month} {...resources}>
+				<UsageExplorer
+					key={month + (resources.range ?? "")}
+					month={month}
+					{...resources}
+					numbers={deferNumbers ? <MonthlyNumbers report={view.report} /> : undefined}
+				>
 					{budget}
 				</UsageExplorer>
 			) : (

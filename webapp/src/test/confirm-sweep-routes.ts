@@ -125,7 +125,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/integrations/": {
 		url: "/w/acme/integrations",
-		heading: "Integrations",
+		heading: "Workspace settings",
 	},
 	"/_authenticated/w/$workspaceSlug/integrations/github": {
 		url: "/w/acme/integrations/github",
@@ -149,7 +149,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/models/": {
 		url: "/w/acme/models",
-		heading: "AI models",
+		heading: "Workspace settings",
 	},
 	"/_authenticated/w/$workspaceSlug/settings/security": {
 		url: "/w/acme/settings/security",
@@ -171,7 +171,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/models/usage": {
 		url: "/w/acme/models/usage",
-		heading: "AI models",
+		heading: "Workspace settings",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
@@ -191,7 +191,7 @@ export const GITLAB_WORKSPACE_ROUTES = {
 export const PRACTICE_REVIEW_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
 		url: "/w/acme/admin/practices/review",
-		heading: "Reviews",
+		heading: "Workspace settings",
 		parts: 12,
 		mustReach: [
 			"Workspace feedback mode",

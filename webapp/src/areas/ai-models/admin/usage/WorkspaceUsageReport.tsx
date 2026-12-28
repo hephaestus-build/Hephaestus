@@ -52,6 +52,8 @@ const WorkspaceUsageTrend = lazy(async () => import("./WorkspaceUsageTrend"));
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;
 	monthPicker?: ReactNode;
+	/** The explorer puts the tables beside the cache details after the review list. */
+	deferNumbers?: boolean;
 	month: string;
 	isCurrentMonth: boolean;
 	workspaceSlug: string;
@@ -63,6 +65,7 @@ export interface WorkspaceUsageReportProps {
 
 export function WorkspaceUsageReport({
 	monthPicker,
+	deferNumbers = false,
 	report,
 	month,
 	isCurrentMonth,
@@ -237,26 +240,7 @@ export function WorkspaceUsageReport({
 				{!isCurrentMonth && <CapIsNotMonthScoped subject="cap" />}
 			</Section>
 
-			{hasTables && (
-				<Collapsible>
-					<CollapsibleSummary>All numbers</CollapsibleSummary>
-					<CollapsibleContent>
-						<div className="space-y-6 pt-3">
-							<Section title="By run type">
-								<LlmUsageByJobTypeTable report={report} purses={purses} />
-							</Section>
-
-							<Section title="By day" id="daily-spend">
-								{report.byDay.length === 0 ? (
-									<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
-								) : (
-									<LlmUsageByDayTable report={report} purses={purses} />
-								)}
-							</Section>
-						</div>
-					</CollapsibleContent>
-				</Collapsible>
-			)}
+			{hasTables && !deferNumbers && <MonthlyNumbers report={report} />}
 			{!hasUsage && (
 				<EmptyState
 					icon={<CircleDollarSign />}
@@ -382,5 +366,29 @@ function PurseTile({
 			)}
 			{trend}
 		</StatTile>
+	);
+}
+
+export function MonthlyNumbers({ report }: { report: WorkspaceLlmUsageReport }) {
+	const purses = pursesOf(report);
+	return (
+		<Collapsible>
+			<CollapsibleSummary>All numbers</CollapsibleSummary>
+			<CollapsibleContent>
+				<div className="space-y-6 pt-3">
+					<Section title="By run type">
+						<LlmUsageByJobTypeTable report={report} purses={purses} />
+					</Section>
+
+					<Section title="By day" id="daily-spend">
+						{report.byDay.length === 0 ? (
+							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
+						) : (
+							<LlmUsageByDayTable report={report} purses={purses} />
+						)}
+					</Section>
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }

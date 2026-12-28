@@ -795,6 +795,30 @@ export function workspaceHandlers() {
 			HttpResponse.json(mockAvailableModels),
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/latest-posts", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/llm/usage/recent-models", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/llm/usage/breakdown", ({ request }) => {
+			const period = new URL(request.url).searchParams;
+			return HttpResponse.json({
+				from: period.get("from"),
+				to: period.get("to"),
+				partialHistory: false,
+				models: [],
+				totals: [],
+			});
+		}),
+		http.get("*/workspaces/:workspaceSlug/overview/mentoring", () =>
+			HttpResponse.json({
+				asOf: CREATED,
+				days: [],
+				testDays: [],
+				turns: 0,
+				knownParticipants: 0,
+				active: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
 		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),

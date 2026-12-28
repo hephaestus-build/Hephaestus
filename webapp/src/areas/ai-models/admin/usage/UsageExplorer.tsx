@@ -4,6 +4,7 @@ import {
 	REVIEW_RANGE_OPTIONS,
 	type ReviewRange,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { SettingGroup } from "@/components/patterns/forms/SettingGroup";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ import { formatMonthLabel } from "./usage-utils";
 
 export interface UsageExplorerProps {
 	children?: ReactNode;
+	numbers?: ReactNode;
 	month: string;
 	range?: ReviewRange;
 	onRangeChange: (range: ReviewRange | undefined) => void;
@@ -83,6 +85,7 @@ function Choice<T extends string>({
 
 export function UsageExplorer({
 	children,
+	numbers,
 	state,
 	previous,
 	range,
@@ -142,6 +145,7 @@ export function UsageExplorer({
 			{state.status === "ready" && (
 				<ResourceDetails
 					budget={children}
+					numbers={numbers}
 					period={state}
 					previous={previous}
 					dimension={group}
@@ -168,6 +172,7 @@ function signedChange(delta: number, format: (value: number) => string) {
 
 function ResourceDetails({
 	budget,
+	numbers,
 	period,
 	previous,
 	dimension,
@@ -177,6 +182,7 @@ function ResourceDetails({
 	reviewList,
 }: {
 	budget?: ReactNode;
+	numbers?: ReactNode;
 	period: UsagePeriod;
 	previous?: UsagePeriod;
 	dimension: Dimension;
@@ -395,25 +401,28 @@ function ResourceDetails({
 					/>
 				</div>
 			)}
-			{share !== null && timeline && (
-				<div className="space-y-3 border-t pt-4">
-					<Collapsible>
-						<CollapsibleSummary>{percent(share)} of input came from cache</CollapsibleSummary>
-						<CollapsibleContent>
-							<BucketBars
-								inspectable
-								name="Cache read share"
-								formatValue={percent}
-								rows={cache}
-								bucket={timeline.bucket}
-								span={timeline}
-								scaleMax={100}
-								fill="var(--color-muted-foreground)"
-								withheldLabel="No input recorded"
-							/>
-						</CollapsibleContent>
-					</Collapsible>
-				</div>
+			{(numbers != null || (share !== null && timeline)) && (
+				<SettingGroup title="Usage details" titleHidden className="border-y">
+					{numbers}
+					{share !== null && timeline && (
+						<Collapsible>
+							<CollapsibleSummary>{percent(share)} of input came from cache</CollapsibleSummary>
+							<CollapsibleContent>
+								<BucketBars
+									inspectable
+									name="Cache read share"
+									formatValue={percent}
+									rows={cache}
+									bucket={timeline.bucket}
+									span={timeline}
+									scaleMax={100}
+									fill="var(--color-muted-foreground)"
+									withheldLabel="No input recorded"
+								/>
+							</CollapsibleContent>
+						</Collapsible>
+					)}
+				</SettingGroup>
 			)}
 		</>
 	);
