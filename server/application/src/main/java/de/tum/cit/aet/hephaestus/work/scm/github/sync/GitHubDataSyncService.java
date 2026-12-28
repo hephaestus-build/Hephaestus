@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchExceptio
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -40,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubC
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.exception.SyncInterruptedException;
-import de.tum.cit.aet.hephaestus.work.scm.github.sync.exception.SyncRetriesExhaustedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
@@ -777,11 +775,7 @@ public class GitHubDataSyncService {
      */
     private void syncIssueTypes(Long scopeId) {
         try {
-            // Wrapped with retry: a deadlock rolls back the sync's write transaction, and only a fresh
-            // invocation can write again.
-            int issueTypesCount = retryOnTransientFailure(
-                    () -> again(scopeId, () -> issueTypeSyncService.syncIssueTypesForScope(scopeId)),
-                    "issue type sync for scopeId=" + scopeId);
+            int issueTypesCount = again(scopeId, () -> issueTypeSyncService.syncIssueTypesForScope(scopeId));
             if (issueTypesCount >= 0) {
                 log.debug("Synced issue types: scopeId={}, issueTypeCount={}", scopeId, issueTypesCount);
             } else {
@@ -824,9 +818,8 @@ public class GitHubDataSyncService {
         }
 
         try {
-            OptionalInt teams = retryOnTransientFailure(
-                    () -> again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin)),
-                    "team sync for scopeId=" + scopeId);
+            OptionalInt teams =
+                    again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin));
             log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
             if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(scopeId, Instant.now());
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
@@ -971,9 +964,7 @@ public class GitHubDataSyncService {
             }
         }
 
-        int count = retryOnTransientFailure(
-                () -> collaboratorSyncService.storeCollaborators(repositoryId, listing),
-                "collaborator sync for repoId=" + repositoryId);
+        int count = collaboratorSyncService.storeCollaborators(repositoryId, listing);
 
         syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.COLLABORATORS, Instant.now());
 
@@ -1001,9 +992,7 @@ public class GitHubDataSyncService {
             return -1;
         }
 
-        int count = retryOnTransientFailure(
-                () -> labelSyncService.syncLabelsForRepository(scopeId, repositoryId),
-                "label sync for repoId=" + repositoryId);
+        int count = labelSyncService.syncLabelsForRepository(scopeId, repositoryId);
 
         syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.LABELS, Instant.now());
 
@@ -1031,9 +1020,7 @@ public class GitHubDataSyncService {
             return -1;
         }
 
-        int count = retryOnTransientFailure(
-                () -> milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId),
-                "milestone sync for repoId=" + repositoryId);
+        int count = milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId);
 
         syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.MILESTONES, Instant.now());
 
@@ -1115,75 +1102,6 @@ public class GitHubDataSyncService {
                     repository.getId(),
                     e.getClass().getSimpleName());
         }
-    }
-
-    /**
-     * Maximum number of retry attempts for transient failures (e.g. deadlocks).
-     * Retries happen at the caller level so each attempt starts a new transaction.
-     */
-    private static final int TRANSIENT_RETRY_MAX_ATTEMPTS = 3;
-
-    /**
-     * Retries a sync operation on transient database failures such as deadlocks.
-     * <p>
-     * The wrapped syncs ask GitHub with no transaction open and write in a transaction of their
-     * own. When a deadlock hits that write, PostgreSQL kills the deadlock victim and the
-     * transaction rolls back; it cannot be salvaged from inside. This method retries the whole
-     * sync from the <em>caller</em> level, so each attempt writes in a fresh transaction.
-     * <p>
-     * Non-transient exceptions (auth errors, not-found, etc.) are NOT retried and propagate
-     * immediately.
-     *
-     * @param operation   the sync operation to execute (must be a call through a Spring proxy)
-     * @param description human-readable label for logging (e.g. "collaborator sync")
-     * @return the result of the operation
-     * @throws InstallationNotFoundException if the installation is not found (propagated immediately)
-     * @throws RuntimeException if all retry attempts are exhausted or a non-retryable error occurs
-     */
-    private <T> T retryOnTransientFailure(Supplier<T> operation, String description) {
-        Exception lastException = null;
-        for (int attempt = 0; attempt < TRANSIENT_RETRY_MAX_ATTEMPTS; attempt++) {
-            try {
-                return operation.get();
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
-                // Never retry auth/installation errors
-                throw e;
-            } catch (Exception e) {
-                var classification = exceptionClassifier.classifyWithDetails(e);
-                if (classification.category() != Category.RETRYABLE) {
-                    // Non-transient error — don't retry, propagate immediately
-                    throw e;
-                }
-                lastException = e;
-                if (attempt + 1 < TRANSIENT_RETRY_MAX_ATTEMPTS) {
-                    log.warn(
-                            "Transient failure in {}, retrying: attempt={}/{}, error={}",
-                            description,
-                            attempt + 1,
-                            TRANSIENT_RETRY_MAX_ATTEMPTS,
-                            classification.message());
-                    try {
-                        ExponentialBackoff.sleep(attempt);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        SyncInterruptedException interrupted =
-                                new SyncInterruptedException("Interrupted while retrying " + description, ie);
-                        interrupted.addSuppressed(e);
-                        throw interrupted;
-                    }
-                } else {
-                    log.error(
-                            "Transient failure in {} after all retries exhausted: attempts={}, error={}",
-                            description,
-                            TRANSIENT_RETRY_MAX_ATTEMPTS,
-                            classification.message());
-                }
-            }
-        }
-        // All retries exhausted — throw the last exception so the outer catch can classify it
-        throw new SyncRetriesExhaustedException(
-                "All " + TRANSIENT_RETRY_MAX_ATTEMPTS + " retries exhausted for " + description,
-                Objects.requireNonNull(lastException));
     }
 
     /**

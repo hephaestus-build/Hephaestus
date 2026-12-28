@@ -59,14 +59,13 @@ const failed: SlackMonitoredChannel = {
 function setup(overrides: Partial<WorkspaceSlackChannelsSettingsProps> = {}) {
 	const props = {
 		hasSlackConnection: true,
-		loading: false,
-		pending: false,
+		state: { status: "ready" } as const,
 		channels: [pending, active],
 		channelCandidates: [],
 		onRegisterChannel: vi.fn<WorkspaceSlackChannelsSettingsProps["onRegisterChannel"]>(),
 		onUpdateConsent: vi.fn<WorkspaceSlackChannelsSettingsProps["onUpdateConsent"]>(),
 		onRemoveChannel: vi.fn<WorkspaceSlackChannelsSettingsProps["onRemoveChannel"]>(),
-		consentHistory: { loading: false, onRetry: vi.fn(), pending: false },
+		consentHistory: { status: "ready" as const, events: [] },
 		onHistoryOpenChange: vi.fn<WorkspaceSlackChannelsSettingsProps["onHistoryOpenChange"]>(),
 		...overrides,
 	};

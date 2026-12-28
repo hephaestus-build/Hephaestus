@@ -8,7 +8,6 @@ import { LlmKeyRefusedAlert } from "./LlmKeyRefusedAlert";
 const meta = preview.meta({
 	component: LlmKeyRefusedAlert,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		connection: {
 			displayName: "OpenAI production",

@@ -1,5 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import type { InputController } from "@ui-sdk/core/input";
 import { type RefObject, useEffect, useRef } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	useProductFeedbackSharing,
@@ -11,7 +13,7 @@ import {
 	ProductFeedbackDialog,
 } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
 import { receiptLine } from "@/areas/operations/product-feedback/sharing-copy";
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 import { toast } from "@/lib/toast";
 
 interface ProductFeedbackComposerProps {
@@ -22,8 +24,7 @@ interface ProductFeedbackComposerProps {
 	workspaceSlug?: string;
 	/** The header button; Close returns focus there. */
 	returnFocus: RefObject<HTMLElement | null>;
-	/** Changes with each request to open the form. */
-	focusRequest: number;
+	messageController: InputController;
 }
 
 /** The composer loads on the first send action, then stays mounted to preserve a closed draft. */
@@ -33,7 +34,7 @@ export default function ProductFeedbackComposer({
 	route,
 	workspaceSlug,
 	returnFocus,
-	focusRequest,
+	messageController,
 }: ProductFeedbackComposerProps) {
 	const navigate = useNavigate();
 	// A refusal the person can read in the panel needs no toast; a minimized or closed panel does.
@@ -76,7 +77,7 @@ export default function ProductFeedbackComposer({
 			}}
 			pagePath={route.slice(0, PAGE_PATH_MAX_LENGTH)}
 			returnFocus={returnFocus}
-			focusRequest={focusRequest}
+			messageController={messageController}
 			sharing={sharing}
 			pending={feedback.isPending}
 			error={feedback.error}
@@ -91,7 +92,7 @@ export default function ProductFeedbackComposer({
 						/>
 					}
 				>
-					Your reports
+					{PAGE_LABELS["feedback-history"]}
 				</InlineLink>
 			}
 		/>

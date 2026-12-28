@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { MODEL_PURPOSE_DEFS, UNKNOWN_MODEL_PURPOSE_DEF } from "./model-purpose-defs";
 

@@ -22,6 +22,4 @@ public interface ReviewEvidence {
 
     JobFolderIndex registerReadReceipts(
             JobFolderIndex manifest, List<ReadReceipt> receipts, ClasspathSourceCatalogRegistry catalogs);
-
-    Optional<String> capturedCheckoutDigest(ReadReceipt search);
 }

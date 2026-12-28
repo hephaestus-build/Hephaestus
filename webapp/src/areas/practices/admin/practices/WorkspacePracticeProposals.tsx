@@ -1,25 +1,39 @@
 import { useState } from "react";
+import { PracticeChange } from "./PracticeChange";
 
 import type { PracticeProposal, PracticeVersion, Trial } from "@/api/types.gen";
 import {
 	FIELD_ORDER,
-	PRACTICE_DEFINITION_FIELDS,
 	definitionDifferences,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
 import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+	CodeBlock,
+	CodeBlockActions,
+	CodeBlockContent,
+	CodeBlockHeader,
+	CodeBlockTitle,
+} from "@/components/ui/code-block";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleSummary,
+	CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
+import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
 
 type TrialState = PanelState<{
 	trial: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
@@ -102,6 +116,7 @@ function TrialResult({ result }: { result?: TrialState }) {
 	);
 }
 
+/** Compare a saved practice with the active version. A trial result belongs to the admin who ran it. */
 export function WorkspacePracticeProposals({
 	state,
 	selected,
@@ -178,37 +193,43 @@ export function WorkspacePracticeProposals({
 						{open && (
 							<div className="space-y-4 text-sm wrap-anywhere">
 								{proposal.trialState === "ANSWERED" && <TrialResult result={result} />}
-								{current && <p>Compare the current and saved values for each change.</p>}
-								<dl className="space-y-3">
-									{fields.map((field) => (
-										<div key={field}>
-											<dt className="mb-1 font-medium">
-												{PRACTICE_DEFINITION_FIELDS[field].label}
-											</dt>
-											<dd className={current ? "grid gap-3 md:grid-cols-2" : undefined}>
-												{current && (
-													<div className="min-w-0 text-muted-foreground">
-														<p>Current</p>
-														<PracticeDefinitionFieldValue field={field} definition={current} />
-													</div>
-												)}
-												<div className="min-w-0">
-													{current && <p>Saved</p>}
-													<PracticeDefinitionFieldValue
-														field={field}
-														definition={proposal.definition}
-													/>
-												</div>
-											</dd>
-										</div>
-									))}
-								</dl>
-								<details>
-									<summary className="cursor-pointer">Complete definition</summary>
-									<pre className="max-h-64 overflow-auto text-xs">
-										{JSON.stringify(proposal.definition, null, 2)}
-									</pre>
-								</details>
+								<div className="divide-y">
+									{fields.map((field) => {
+										const saved = (
+											<PracticeDefinitionFieldValue
+												field={field}
+												definition={proposal.definition}
+											/>
+										);
+										const { label: fieldLabel } = PRACTICE_DEFINITION_FIELDS[field];
+										return current ? (
+											<PracticeChange
+												key={field}
+												label={fieldLabel}
+												versions={[
+													{
+														label: "Current",
+														value: (
+															<PracticeDefinitionFieldValue field={field} definition={current} />
+														),
+													},
+													{ label: "Saved", value: saved },
+												]}
+											/>
+										) : (
+											<div key={field} className="space-y-1 py-3">
+												<h3 className="font-medium">{fieldLabel}</h3>
+												{saved}
+											</div>
+										);
+									})}
+								</div>
+								<Collapsible>
+									<CollapsibleSummary>Complete definition</CollapsibleSummary>
+									<CollapsibleContent>
+										<DefinitionSource definition={proposal.definition} />
+									</CollapsibleContent>
+								</Collapsible>
 								{proposal.trialState !== "ANSWERED" && (
 									<p className="font-medium">{trialState.description}</p>
 								)}
@@ -260,10 +281,12 @@ export function WorkspacePracticeProposals({
 		<section aria-label="Practice drafts" className="space-y-2">
 			{recent.map((proposal) => row(proposal, false))}
 			{earlier.length > 0 && (
-				<details className="space-y-2">
-					<summary className="cursor-pointer">Earlier versions</summary>
-					{earlier.map((proposal) => row(proposal, true))}
-				</details>
+				<Collapsible>
+					<CollapsibleSummary>Earlier versions</CollapsibleSummary>
+					<CollapsibleContent>
+						<div className="space-y-2">{earlier.map((proposal) => row(proposal, true))}</div>
+					</CollapsibleContent>
+				</Collapsible>
 			)}
 			<ConfirmDialog
 				subject={confirming}
@@ -275,5 +298,22 @@ export function WorkspacePracticeProposals({
 				agentHidden
 			/>
 		</section>
+	);
+}
+
+function DefinitionSource({ definition }: { definition: PracticeProposal["definition"] }) {
+	const source = JSON.stringify(definition, null, 2);
+	return (
+		<CodeBlock size="sm">
+			<CodeBlockHeader>
+				<CodeBlockTitle>JSON</CodeBlockTitle>
+				<CodeBlockActions>
+					<CopyButton value={source} aria-label="Copy definition" />
+				</CodeBlockActions>
+			</CodeBlockHeader>
+			<CodeBlockContent className="max-h-64" wrap lineNumbers>
+				{source}
+			</CodeBlockContent>
+		</CodeBlock>
 	);
 }

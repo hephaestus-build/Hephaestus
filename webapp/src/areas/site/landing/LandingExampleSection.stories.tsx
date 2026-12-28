@@ -5,7 +5,6 @@ import { LandingExampleSection } from "./LandingExampleSection";
 const meta = preview.meta({
 	component: LandingExampleSection,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({

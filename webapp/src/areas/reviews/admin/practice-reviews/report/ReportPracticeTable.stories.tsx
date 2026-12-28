@@ -7,11 +7,11 @@ import { COMPLETE_REPORT, METHOD_CHANGED_REPORT, PARTIAL_REPORT } from "./fixtur
 import { ReportPracticeTable } from "./ReportPracticeTable";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReportPracticeTable,
 	decorators: [withStandardPage],
 	args: { practices: COMPLETE_REPORT.practices, progress: "complete" },
 	argTypes: { practices: { control: false } },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({

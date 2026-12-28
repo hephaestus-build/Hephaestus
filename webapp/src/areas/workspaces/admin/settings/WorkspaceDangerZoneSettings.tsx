@@ -1,15 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Section } from "@/components/patterns/page/Section";
 
-import { InlineLink } from "@/components/common/InlineLink";
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
-} from "@/areas/accounts/auth/ConfirmAccessDialog";
+} from "@/components/patterns/access/ConfirmAccessDialog";
 
 import { DeleteWorkspaceAlertDialog } from "./DeleteWorkspaceAlertDialog";
 
@@ -40,10 +41,7 @@ export function WorkspaceDangerZoneSettings({
 	const isOwner = ownerCheck.status === "known" && ownerCheck.owner;
 
 	return (
-		<section aria-labelledby="workspace-danger-zone-heading">
-			<h2 id="workspace-danger-zone-heading" className="mb-4 text-lg font-semibold">
-				Danger zone
-			</h2>
+		<Section size="lg" title="Danger zone">
 			<Card variant="destructive">
 				<CardContent>
 					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:gap-6">
@@ -55,7 +53,7 @@ export function WorkspaceDangerZoneSettings({
 							</p>
 							<p className="text-sm leading-relaxed text-muted-foreground">
 								Hephaestus has no workspace-level export. The{" "}
-								<InlineLink render={<Link to="/settings" />} className="underline">
+								<InlineLink render={<Link to="/settings" />} tone="prose">
 									personal export in User settings
 								</InlineLink>{" "}
 								covers your own account only.
@@ -106,15 +104,21 @@ export function WorkspaceDangerZoneSettings({
 				open={dialogOpen && !confirmation.open}
 				onOpenChange={setDialogOpen}
 				workspaceSlug={workspaceSlug}
-				isDeleting={deleting}
-				onConfirm={() => {
-					onDelete()
-						.then(() => setDialogOpen(false))
-						// The failure has its own notice, and the open confirmation lets the owner try again.
-						.catch(() => undefined);
-				}}
+				deletion={
+					deleting
+						? { status: "pending" }
+						: {
+								status: "ready",
+								onConfirm: () => {
+									onDelete()
+										.then(() => setDialogOpen(false))
+										// The failure has its own notice, and the open confirmation lets the owner try again.
+										.catch(() => undefined);
+								},
+							}
+				}
 			/>
 			<ConfirmAccessDialog {...confirmation} />
-		</section>
+		</Section>
 	);
 }

@@ -10,7 +10,7 @@ import { InstanceResearchPage } from "./InstanceResearchPage";
 const meta = preview.meta({
 	component: InstanceResearchPage,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		program: { status: "ready", organization: "TUM AET", noticeVersion: "2026-10-04" },
 		workspaces: {

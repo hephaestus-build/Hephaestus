@@ -83,16 +83,36 @@ await test("a missing frame takes its reason from the console, and an exception 
 	assert.equal(missingReason(["", " ", threw]), threw);
 });
 
-await test("the index lists stories, not docs", () => {
-	const index = {
-		v: 5,
-		entries: {
-			"button--default": { id: "button--default", type: "story" },
-			"button--docs": { id: "button--docs", type: "docs" },
-		},
+await test("every story is visible in the sidebar and Autodocs and runs in tests", () => {
+	const files = ["src/button.stories.tsx"];
+	const example = {
+		id: "button--default",
+		type: "story",
+		importPath: "./src/button.stories.tsx",
+		title: "Button",
+		tags: ["dev", "autodocs", "test"],
 	};
-	assert.deepEqual(storyIds(index), ["button--default"]);
-	assert.throws(() => storyIds({ entries: [] }), /JSON object/u);
+	const docs = { ...example, id: "button--docs", type: "docs" };
+	const keyboard = { ...example, id: "button--keyboard" };
+	assert.deepEqual(storyIds({ entries: { example, keyboard, docs } }, files), [
+		example.id,
+		keyboard.id,
+	]);
+	assert.throws(
+		() => storyIds({ entries: { example, docs: { ...docs, title: "Icon" } } }, files),
+		/No Autodocs page for Button/u,
+	);
+	for (const tag of example.tags) {
+		const excluded = { ...keyboard, tags: keyboard.tags.filter((entry) => entry !== tag) };
+		assert.throws(() => storyIds({ entries: { example, excluded, docs } }, files), {
+			message: `Story button--keyboard is missing the "${tag}" tag.`,
+		});
+	}
+	assert.throws(() => storyIds({ entries: [] }, files), /JSON object/u);
+	assert.throws(
+		() => storyIds({ entries: { example, docs } }, [...files, "src/ignored.stories.tsx"]),
+		/No story in the index for src\/ignored\.stories\.tsx/u,
+	);
 });
 
 const STORY = "button--default";

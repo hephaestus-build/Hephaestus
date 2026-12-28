@@ -13,7 +13,6 @@ const mockSettings: InstanceLlmSettings = {
 const meta = preview.meta({
 	component: InstanceLlmSettingsCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		settings: mockSettings,
 		loading: false,

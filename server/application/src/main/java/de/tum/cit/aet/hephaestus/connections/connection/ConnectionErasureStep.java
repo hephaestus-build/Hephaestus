@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +30,9 @@ class ConnectionErasureStep {
     private final ConversationContextLocks context;
     private final PrivacyJournal journal;
     private final ConnectionChangeLogWriter history;
+    private final OpenProviderEvents inbox;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public Outcome eraseDue(long workspaceId, long connectionId, long generation, ConnectionDataErasure owner) {
@@ -51,6 +55,8 @@ class ConnectionErasureStep {
     }
 
     void recordErasure(WorkspaceConnectionRef ref) {
+        // An owner can already have deleted the events of its tool in this transaction.
+        inbox.endForDisconnect(ref.workspaceId(), ref.kind().path());
         long connectionId = ref.connectionId();
         journal.record(
                 PrivacyJournalKind.CONNECTION_ERASED, ConnectionErasures.target(ref.workspaceId(), connectionId));
@@ -75,6 +81,7 @@ class ConnectionErasureStep {
                         "Erased after the connection ended"));
         ended.finishErasure();
         connections.save(ended);
+        events.publishEvent(new ConnectionLifecycleEvent.DataErased(ref.connectionId(), ref.workspaceId()));
     }
 
     /** The owners erase by workspace, so an erasure would also take the data of a live connection of the same family. */

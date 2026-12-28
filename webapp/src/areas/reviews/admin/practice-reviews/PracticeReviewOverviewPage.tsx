@@ -6,9 +6,9 @@ import {
 	type ReviewRange,
 	REVIEW_RANGE_OPTIONS,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RangeControls } from "@/components/common/RangeControls";
-import { Section } from "@/components/layout/Section";
+import { Section } from "@/components/patterns/page/Section";
+import { RangeControls } from "@/components/patterns/results/RangeControls";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import type { DeliveryBreakdownReads } from "@/areas/reviews/hooks/use-practice-review-overview";
 import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";
@@ -19,7 +19,6 @@ import type { PreviousReviewPeriodState, ReviewOverviewState } from "./review-st
 import { ReviewPipeline } from "./ReviewPipeline";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 import type { ReviewQueueState } from "./ReviewQueueNow";
-import { ReviewTabIntro } from "./ReviewTabIntro";
 import type { ReviewTimingState } from "./ReviewTimeCard";
 
 /** The overview's long sections fold, each remembered per viewer. */
@@ -73,22 +72,19 @@ export function PracticeReviewOverviewPage({
 	return (
 		<div className="space-y-10">
 			<div className="space-y-4">
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<ReviewTabIntro tab="overview" />
-					<RangeControls
-						options={REVIEW_RANGE_OPTIONS}
-						range={range}
-						onRangeChange={onRangeChange}
-						updating={overview.status === "ready" && overview.stale}
-					/>
-				</div>
+				<RangeControls
+					options={REVIEW_RANGE_OPTIONS}
+					range={range}
+					onRangeChange={onRangeChange}
+					updating={overview.status === "ready" && overview.stale}
+				/>
 				{banner}
 			</div>
 			<Section
 				title="Queue"
 				size="lg"
 				foldKey={`${OVERVIEW_FOLD}queue`}
-				description={`What waits and runs now. What finished and how long reviews took ${rangeDef.during}.`}
+				description={`Current queue, completed reviews and review times ${rangeDef.during}.`}
 			>
 				<ReviewQueueCard
 					workspaceSlug={workspaceSlug}
@@ -159,7 +155,7 @@ export function PracticeReviewOverviewPage({
 					title="Practices"
 					size="lg"
 					foldKey={`${OVERVIEW_FOLD}practices`}
-					description={`How the reviews judged each practice ${rangeDef.during}, the ones that need a look first. The practice rows leave out personal reviews.`}
+					description={`Practice outcomes ${rangeDef.during}. Personal reviews are excluded.`}
 				>
 					<PracticeCountsTable state={overview} practices={practices} filter={practicesFilter} />
 				</Section>

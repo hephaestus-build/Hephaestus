@@ -80,3 +80,16 @@ BEGIN
     END IF;
 END
 $$;
+
+-- Hephaestus in numbers is off, and one half-year is withdrawn.
+DO $$
+BEGIN
+    IF to_regclass('public.public_usage_policy') IS NOT NULL THEN
+        INSERT INTO public_usage_policy (id, public_usage_allowed, public_usage_withdrawn) VALUES (1, FALSE, '["2026-04"]')
+        ON CONFLICT (id) DO UPDATE SET public_usage_allowed = FALSE, public_usage_withdrawn = EXCLUDED.public_usage_withdrawn;
+    ELSE
+        INSERT INTO instance_settings (id, public_usage_allowed, public_usage_withdrawn) VALUES (1, FALSE, '["2026-04"]')
+        ON CONFLICT (id) DO UPDATE SET public_usage_allowed = FALSE, public_usage_withdrawn = EXCLUDED.public_usage_withdrawn;
+    END IF;
+END
+$$;

@@ -227,7 +227,7 @@ class AccountServiceTest extends BaseUnitTest {
         verify(auditWriter).write(event.capture());
         assertThat(event.getValue().type()).isEqualTo(AuthEvent.EventType.APP_ROLE_CHANGED);
         assertThat(event.getValue().details()).contains("\"from\":\"USER\"", "\"to\":\"APP_ADMIN\"");
-        verify(accountRepository, never()).findByAppRoleAndStatusForUpdate(any(), any());
+        verify(accountRepository, never()).lockTargetAndActiveAdmins(anyLong());
         // Promotion does NOT revoke sessions — the new role is picked up on the next silent
         // refresh,
         // so the user is not forced to re-login.
@@ -237,8 +237,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void demotingAnotherAdminSucceedsWhileMoreAdminsRemain() {
         Account account = accountWithRole(2L, Account.AppRole.APP_ADMIN);
-        when(accountRepository.findByAppRoleAndStatusForUpdate(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE))
-                .thenReturn(List.of(new Account(), new Account()));
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(1L, 2L));
 
         service.adminSetRole(2L, "USER", 1L);
 
@@ -254,6 +253,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldNotPublishSecurityChangeWhenRoleIsUnchanged() {
         accountWithRole(2L, Account.AppRole.USER);
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
         service.adminSetRole(2L, "USER", 1L);
         verifyNoInteractions(eventPublisher, auditWriter);
         verify(accountRepository, never()).save(any());
@@ -290,6 +290,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void cannotRevokeYourOwnAdmin() {
         accountWithRole(1L, Account.AppRole.APP_ADMIN);
+        when(accountRepository.lockTargetAndActiveAdmins(1L)).thenReturn(List.of(1L));
 
         assertThatThrownBy(() -> service.adminSetRole(1L, "USER", 1L))
                 .isInstanceOfSatisfying(
@@ -302,9 +303,8 @@ class AccountServiceTest extends BaseUnitTest {
 
     @Test
     void cannotRevokeTheLastRemainingActiveAdmin() {
-        Account account = accountWithRole(2L, Account.AppRole.APP_ADMIN);
-        when(accountRepository.findByAppRoleAndStatusForUpdate(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE))
-                .thenReturn(List.of(account));
+        accountWithRole(2L, Account.AppRole.APP_ADMIN);
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
 
         assertThatThrownBy(() -> service.adminSetRole(2L, "USER", 1L))
                 .isInstanceOfSatisfying(
@@ -373,6 +373,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldRevokeSessionsAndAuditWhenAnAdminBlocksAnAccount() {
         Account account = accountWithRole(2L, Account.AppRole.USER);
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
 
         service.adminSetStatus(2L, Account.Status.BLOCKED, 1L);
 
@@ -381,7 +382,7 @@ class AccountServiceTest extends BaseUnitTest {
                         PrivacyJournalKind.ACCOUNT_SUSPENDED, Map.of("accountId", 2L)));
         assertThat(account.getStatus()).isEqualTo(Account.Status.BLOCKED);
         verify(accountRepository).save(account);
-        verify(sessionRevocation).lockAccount(2L);
+        verify(accountRepository).lockTargetAndActiveAdmins(2L);
         verify(sessionRevocation).revokeAccount(2L, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
         ArgumentCaptor<AuthEventData> event = ArgumentCaptor.forClass(AuthEventData.class);
         verify(auditWriter).write(event.capture());
@@ -411,8 +412,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldRefuseToBlockTheLastActiveInstanceAdmin() {
         accountWithRole(2L, Account.AppRole.APP_ADMIN);
-        when(accountRepository.findByAppRoleAndStatusForUpdate(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE))
-                .thenReturn(List.of(new Account()));
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
 
         assertThatThrownBy(() -> service.adminSetStatus(2L, Account.Status.BLOCKED, 1L))
                 .isInstanceOfSatisfying(
@@ -427,8 +427,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldBlockAnInstanceAdminWhileAnotherActiveAdminRemains() {
         Account account = accountWithRole(2L, Account.AppRole.APP_ADMIN);
-        when(accountRepository.findByAppRoleAndStatusForUpdate(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE))
-                .thenReturn(List.of(new Account(), new Account()));
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(1L, 2L));
 
         service.adminSetStatus(2L, Account.Status.BLOCKED, 1L);
 
@@ -467,6 +466,8 @@ class AccountServiceTest extends BaseUnitTest {
         account.setId(2L);
         when(accountRepository.findById(2L)).thenReturn(Optional.of(account));
 
+        if (requested == Account.Status.BLOCKED)
+            when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
         assertThatThrownBy(() -> service.adminSetStatus(2L, requested, 1L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
@@ -479,6 +480,7 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldChangeNothingWhenTheAccountIsAlreadyBlocked() {
         Account account = accountWithRole(2L, Account.AppRole.USER);
+        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
         account.block();
 
         service.adminSetStatus(2L, Account.Status.BLOCKED, 1L);

@@ -52,6 +52,11 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL ORDER BY m.id.accountId")
     List<Long> findCurrentAccountIds(@Param("workspaceId") long workspaceId);
 
+    /** The accounts that are or were members. A contributor who only was hidden never was one. */
+    @Query(
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.neverJoined = false ORDER BY m.id.accountId")
+    List<Long> findAccountIdsEverJoined(@Param("workspaceId") long workspaceId);
+
     @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);

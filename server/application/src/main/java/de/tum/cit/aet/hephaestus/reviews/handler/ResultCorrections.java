@@ -5,25 +5,23 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewPasses;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * The corrections that review sessions get. A check reads one submitted result as staging would and stores none of it.
  * A check that finds a refusal that a correction can answer grants the correction and records it on the attempt, under
  * {@link #CORRECTIONS}, with the refusal codes and the digest of the checked candidate. An attempt grants a practice at
- * most one for each pass that the runner may make over it ({@link ReviewPasses}); the server does not know which pass
- * asks. The answer's messages can quote the session's own claim and searches; the record holds only codes. A repeat
+ * most one correction. The answer's messages can quote the session's own claim; the record holds only codes. A repeat
  * check of a candidate that has a grant answers as that grant did and takes no other, so a runner that lost the answer
  * to a timeout can ask again. The corrected result is staged as any result is, and admission admits or withholds it.
  */
@@ -38,7 +36,6 @@ public class ResultCorrections {
     private final PracticeResultStaging staging;
     private final ReviewJobRepository jobs;
     private final AttemptCopyReceipts receipts;
-    private final ReviewSnapshotQuery reviews;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
 
@@ -47,14 +44,12 @@ public class ResultCorrections {
             PracticeResultStaging staging,
             ReviewJobRepository jobs,
             AttemptCopyReceipts receipts,
-            ReviewSnapshotQuery reviews,
             ObjectMapper mapper,
             PlatformTransactionManager manager) {
         this.admission = admission;
         this.staging = staging;
         this.jobs = jobs;
         this.receipts = receipts;
-        this.reviews = reviews;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
     }
@@ -78,8 +73,9 @@ public class ResultCorrections {
             if (refusals.isEmpty()) return new ResultCheckResponseDTO(slug, false, List.of());
             String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(entry.candidate()));
             var granted = granted(job, slug);
-            boolean correctable = granted.contains(digest);
-            if (!correctable && granted.size() < mostCorrections(job)) {
+            boolean correctable = granted.stream()
+                    .anyMatch(row -> digest.equals(row.path("candidateDigest").asString()));
+            if (granted.isEmpty()) {
                 grant(identity, slug, digest, refusals);
                 correctable = true;
             }
@@ -93,21 +89,12 @@ public class ResultCorrections {
         }));
     }
 
-    /** A review whose work is gone reads as one pass. */
-    private int mostCorrections(ReviewJob job) {
-        return reviews.audienceFacts(job.getWorkspaceId(), job.getReviewId())
-                .map(review -> ReviewPasses.most(review.item().kind()))
-                .orElse(1);
-    }
-
-    /** The digest of the candidate of each correction that the attempt granted the practice. */
-    private static List<String> granted(ReviewJob job, String slug) {
+    private static List<JsonNode> granted(ReviewJob job, String slug) {
         var capture = job.getCapture();
         if (capture == null) return List.of();
         return capture.path(CORRECTIONS)
                 .valueStream()
                 .filter(used -> slug.equals(used.path("practiceSlug").asString()))
-                .map(used -> used.path("candidateDigest").asString())
                 .toList();
     }
 

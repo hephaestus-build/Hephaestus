@@ -94,21 +94,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
-import java.util.regex.Pattern;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -323,7 +315,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(1));
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
-        when(files.capturedCheckoutDigest(eq(job), any())).thenReturn(Optional.of(CAPTURED_CHECKOUT));
     }
 
     /**
@@ -390,56 +381,25 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         return candidate;
     }
 
-    private static final String CHECKOUT_ROOT = "repos/reviewed/";
-
-    /** The checkout digest that the capture recorded from the server's own copy. */
-    private static final String CAPTURED_CHECKOUT = "5".repeat(64);
-
     private static ReadReceipt searched(String version) {
         return searched(version, "ControllerAdvice|ExceptionHandler");
     }
 
     private static ReadReceipt searched(String version, String pattern) {
-        return searched(version, pattern, 0);
-    }
-
-    private static ReadReceipt searched(String version, String pattern, int matches) {
-        return searchedBytes(version, pattern, matches, CAPTURED_CHECKOUT);
-    }
-
-    /** A search of the whole checkout whose proof read bytes with this checkout digest. */
-    private static ReadReceipt searchedBytes(String version, @Nullable String checkoutDigest) {
-        return searchedBytes(version, "ControllerAdvice|ExceptionHandler", 0, checkoutDigest);
-    }
-
-    private static ReadReceipt searchedBytes(
-            String version, String pattern, int matches, @Nullable String checkoutDigest) {
-        return searchedBytes(".", ReadReceiptStatus.SEARCHED, version, pattern, matches, checkoutDigest);
-    }
-
-    /** A receipt of the checkout at {@code path}; only a search carries its pattern and match count. */
-    private static ReadReceipt searchedBytes(
-            String path,
-            ReadReceiptStatus status,
-            String version,
-            String pattern,
-            int matches,
-            @Nullable String checkoutDigest) {
-        boolean search = status == ReadReceiptStatus.SEARCHED;
         return new ReadReceipt(
                 TREE,
-                CHECKOUT_ROOT + ".git/HEAD",
-                path,
+                "repos/reviewed/.git/HEAD",
+                ".",
                 version,
-                status,
-                checkoutDigest,
+                ReadReceiptStatus.SEARCHED,
+                "5".repeat(64),
                 null,
                 null,
-                search ? pattern : null,
-                search ? matches : null);
+                pattern,
+                0);
     }
 
-    /** The diff alone named as searched: the claim now rests on its words. */
+    /** The diff alone named as searched. */
     private ObjectNode diffOnly(ObjectNode candidate) {
         ((ObjectNode) candidate.path("evidence").path("search"))
                 .set("consulted", mapper.valueToTree(List.of(DIFF.value())));
@@ -462,10 +422,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         verify(membership)
                 .withhold(1, RuntimeReviewTestData.assignment(5L, null).id(), refusal, message);
     }
-
-    private static final String NAMED = "The result names scm.repository.tree as searched";
-    private static final String WORDED = "The result says the repository lacks something beyond its citations";
-    private static final String UNSEARCHED = ", but its receipts hold no search of the whole checkout to the end";
 
     /** ADR 0086 § Update 2026-11-14 accepts that `bash` reads undeclared sources because admission refuses this. */
     @Test
@@ -613,96 +569,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = ResultOutcome.class,
-            names = {"MET", "NOT_MET", "DOES_NOT_APPLY"})
-    void shouldWithholdAClaimAboutTheCheckoutWhenItsSessionNeitherReadNorSearchedIt(ResultOutcome outcome) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(), candidate -> absenceOutcome(candidate, outcome)))
-                .record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldWithholdAClaimAboutTheCheckoutWhenItsSessionReadOnlyTheChangedFile() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        // The stored #50 result read UserController to its end; that is a complete source of one file, not of the tree.
-        var oneFile = List.of(new ReadReceipt(
-                TREE,
-                "repos/reviewed/.git/HEAD",
-                "src/main/java/com/example/userapi/controller/UserController.java",
-                PR50_HEAD,
-                ReadReceiptStatus.COMPLETE,
-                "f77392a044225e8fdda78f2e6da1b952472a1e70f854696c413a88c8ec8aeb67",
-                1,
-                41,
-                null,
-                null));
-
-        prepare(job, pr50ErrorHandling(oneFile, UnaryOperator.identity())).record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED);
-    }
-
-    @ParameterizedTest
-    @EnumSource(ResultOutcome.class)
-    void shouldAdmitEachOutcomeWithItsRequiredSearchEvidence(ResultOutcome outcome) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), candidate -> absenceOutcome(candidate, outcome)))
-                .record(job);
-
-        assertThat(staged)
-                .singleElement()
-                .satisfies(result -> assertThat(result.outcome()).isEqualTo(outcome));
-        verify(membership, never()).withhold(anyLong(), any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"6666666666666666666666666666666666666666666666666666666666666666"})
-    void shouldWithholdAClaimAboutTheCheckoutWhenItsSearchReadOtherBytesThanTheCapture(
-            @Nullable String checkoutDigest) {
-        // One container: a command can change the sandbox's checkout before the loop searches it.
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(searchedBytes(PR50_HEAD, checkoutDigest)), UnaryOperator.identity()))
-                .record(job);
-
-        assertWithheld(
-                CandidateRefusal.COVERAGE_INCONSISTENT,
-                NAMED + ", but its search did not read the checkout as it was captured");
-    }
-
-    @Test
-    void shouldAdmitAClaimAboutTheCheckoutWhenOneOfItsSearchesReadTheCheckoutAsCaptured() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(
-                job,
-                pr50ErrorHandling(
-                        List.of(searchedBytes(PR50_HEAD, "6".repeat(64)), searched(PR50_HEAD)),
-                        UnaryOperator.identity()));
-
-        verify(membership, never()).withhold(anyLong(), any(), any(), any());
-    }
-
-    @Test
-    void shouldWithholdAClaimAboutTheCheckoutWhenTheCaptureRecordedNoCheckoutDigest() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        when(files.capturedCheckoutDigest(eq(job), any())).thenReturn(Optional.empty());
-
-        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()))
-                .record(job);
-
-        assertWithheld(
-                CandidateRefusal.COVERAGE_INCONSISTENT,
-                NAMED + ", but its search did not read the checkout as it was captured");
-    }
-
-    @ParameterizedTest
     @EnumSource(value = SourceCompleteness.class, names = "COMPLETE", mode = EnumSource.Mode.EXCLUDE)
     void shouldWithholdAResultThatNamesAsConsultedASourceCapturedLessThanWhole(SourceCompleteness completeness) {
         pr50Capture(SourceCompleteness.COMPLETE, List.of(), completeness);
@@ -717,60 +583,39 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(gapsOf(DIFF)).containsExactly("none");
     }
 
+    /** No code reads the words of a result to guess what they claim: a search is evidence, not a condition. */
     @ParameterizedTest
     @EnumSource(
             value = ResultOutcome.class,
             names = {"MET", "NOT_MET", "DOES_NOT_APPLY"})
-    void shouldWithholdAClaimAboutTheCheckoutWhenItsSearchNamesSomethingElse(ResultOutcome outcome) {
+    void shouldAdmitAResultThatSaysTheCheckoutLacksSomethingWithoutASearch(ResultOutcome outcome) {
         pr50Capture(SourceCompleteness.COMPLETE);
 
-        prepare(
-                        job,
-                        pr50ErrorHandling(
-                                List.of(searched(PR50_HEAD, "(?i)zzz_absent_marker")),
-                                candidate -> absenceOutcome(candidate, outcome)))
-                .record(job);
-
-        assertWithheld(
-                CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED
-                        + ", but no search of the whole checkout names what it says is absent: \"No @ControllerAdvice exists in the checkout.\"");
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = ResultOutcome.class,
-            names = {"MET", "NOT_MET"})
-    void shouldWithholdAClaimWhoseSearchFoundMatchesItDoesNotExplain(ResultOutcome outcome) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var found = searched(PR50_HEAD, "ControllerAdvice|ExceptionHandler", 2);
-
-        prepare(job, pr50ErrorHandling(List.of(found), candidate -> absenceOutcome(candidate, outcome)))
-                .record(job);
-
-        assertWithheld(
-                CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
-                NAMED + ", but a search that names it found matches, and the result does not say what they are");
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = ResultOutcome.class,
-            names = {"MET", "NOT_MET"})
-    void shouldAdmitAClaimThatExplainsTheMatchesOfItsSearch(ResultOutcome outcome) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var found = searched(PR50_HEAD, "ControllerAdvice|ExceptionHandler", 2);
-
-        prepare(job, pr50ErrorHandling(List.of(found), candidate -> {
-                    candidate = absenceOutcome(candidate, outcome);
-                    ((ObjectNode) candidate.path("evidence").path("search")).put("hits", "Each match is a comment.");
-                    return candidate;
-                }))
+        prepare(job, pr50ErrorHandling(List.of(), candidate -> absenceOutcome(candidate, outcome)))
                 .record(job);
 
         assertThat(staged)
                 .singleElement()
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(outcome));
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAdmitAProblemWhoseWordsSoundUnsure() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+
+        prepare(job, pr50ErrorHandling(List.of(), candidate -> {
+                    var reworded = worded("The page parameter reaches subList.").apply(candidate);
+                    ((ObjectNode) reworded.path("problems").get(0))
+                            .put("summary", "The limit is unverified for 3 of 4 callers")
+                            .put("explanation", "The remaining callers were not read.");
+                    return reworded;
+                }))
+                .record(job);
+
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
         verify(membership, never()).withhold(anyLong(), any(), any(), any());
     }
 
@@ -789,172 +634,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             assertThat(result.evidence().openQuestions()).hasSize(1);
             assertThat(result.problems()).isEmpty();
         });
-        verify(membership, never()).withhold(anyLong(), any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"   "})
-    void shouldWithholdInapplicabilityMatchesWithoutAnExplicitAccount(@Nullable String hits) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        prepare(
-                        job,
-                        pr50ErrorHandling(
-                                List.of(searched(PR50_HEAD, "ControllerAdvice|ExceptionHandler", 2)), candidate -> {
-                                    candidate = absenceOutcome(candidate, ResultOutcome.DOES_NOT_APPLY);
-                                    if (hits != null)
-                                        ((ObjectNode) candidate.path("evidence").path("inapplicability"))
-                                                .put("hits", hits);
-                                    return candidate;
-                                }))
-                .record(job);
-        assertWithheld(
-                CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
-                NAMED + ", but a search that names it found matches, and the result does not say what they are");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"No tests cover Foo.", "No other unit tests cover Foo."})
-    void shouldWithholdTestAbsenceWithoutANamedCheckoutSearch(String claim) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        prepare(job, pr50ErrorHandling(List.of(), candidate -> {
-                    candidate = testAbsence(candidate, claim);
-                    ((ObjectNode) candidate.path("evidence").path("search"))
-                            .set("consulted", mapper.valueToTree(List.of(DIFF.value())));
-                    return candidate;
-                }))
-                .record(job);
-        assertThat(staged).isEmpty();
-        verify(membership).withhold(eq(1L), any(), eq(CandidateRefusal.CONSULTED_SOURCE_UNREAD), any());
-    }
-
-    @Test
-    void shouldWithholdAnAuthServiceClaimAfterAGenericTestSearch() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        prepare(
-                        job,
-                        pr50ErrorHandling(
-                                List.of(searched(PR50_HEAD, "(?i)test")),
-                                candidate -> testAbsence(candidate, "No other tests cover AuthService.")))
-                .record(job);
-        assertWithheld(
-                CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED
-                        + ", but no search of the whole checkout names what it says is absent: \"No other tests cover AuthService.\"."
-                        + " The search \"test\" does not count, because each of its words is too short, too general, or starts or ends with _ or -");
-    }
-
-    @Test
-    void shouldWithholdAnAbsenceWhoseClaimedInflectionWasNotSearched() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        prepare(
-                        job,
-                        pr50ErrorHandling(
-                                List.of(searched(PR50_HEAD, "(?i)retry")),
-                                candidate -> testAbsence(candidate, "The repository has no retries.")))
-                .record(job);
-        assertWithheld(
-                CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                NAMED
-                        + ", but no search of the whole checkout names what it says is absent: \"The repository has no retries.\"");
-    }
-
-    /**
-     * PR 65 of the precision audit: the outcome was right, but the sentence claimed a whole vocabulary absent while the
-     * search held only its literal words. An entity, a repository interface and a controller held that vocabulary. The
-     * search holds a word of each listed subject, so only the claim about a category withholds it.
-     */
-    @Test
-    void shouldWithholdAClaimAboutAVocabularyThatASearchOfItsWordsCannotShow() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        String claim = "The checkout contains no persisted-model, wire-contract, mechanism, auth or removal vocabulary"
-                + " anywhere.";
-
-        prepare(
-                        job,
-                        pr50ErrorHandling(
-                                List.of(searched(PR50_HEAD, "(?i)persisted|contract|auth|removal")), candidate -> {
-                                    absenceOutcome(candidate, ResultOutcome.DOES_NOT_APPLY)
-                                            .put("summary", "No significant decision to record")
-                                            .put("explanation", claim);
-                                    ((ObjectNode) candidate.path("evidence").path("inapplicability"))
-                                            .put("prerequisite", "a persisted model, wire contract, auth or removal")
-                                            .put("ruledOutBy", claim);
-                                    return candidate;
-                                }))
-                .record(job);
-
-        assertWithheldAs(
-                CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                "That names a whole category, and no search of words can show that one is absent");
-    }
-
-    /**
-     * The claim that a practice's prepared search asks for names the symbol that the search held. The runner's
-     * directions rest on this: the same claim in other words names nothing that was searched, so it stays withheld.
-     */
-    @ParameterizedTest
-    @CsvSource({"a separate consumer of RetryPolicy, true", "a separate consumer of the changed declarations, false"})
-    void shouldAdmitAPreparedSearchOnlyWhenTheClaimNamesItsSymbol(String prerequisite, boolean admitted) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var found = searched(PR50_HEAD, "\\bRetryPolicy\\b", 2);
-
-        prepare(job, pr50ErrorHandling(List.of(found), candidate -> {
-                    candidate = absenceOutcome(candidate, ResultOutcome.DOES_NOT_APPLY)
-                            .put("summary", "RetryPolicy is internal to this change")
-                            .put("explanation", "The change declares RetryPolicy and calls it from the same package.");
-                    ((ObjectNode) candidate.path("evidence").path("inapplicability"))
-                            .put("prerequisite", prerequisite)
-                            .put("ruledOutBy", "The change adds the declaration and its only caller.")
-                            .put("hits", "Both matches are the declaration and its caller in this change.");
-                    return candidate;
-                }))
-                .record(job);
-
-        if (admitted) {
-            assertThat(staged)
-                    .singleElement()
-                    .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY));
-            verify(membership, never()).withhold(anyLong(), any(), any(), any());
-        } else {
-            assertThat(staged).isEmpty();
-            assertWithheld(
-                    CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                    NAMED + ", but no search of the whole checkout names what it says is absent: \"" + prerequisite
-                            + "\"");
-        }
-    }
-
-    private ObjectNode testAbsence(ObjectNode candidate, String claim) {
-        candidate.put("summary", "Test coverage").put("explanation", claim);
-        ((ObjectNode) candidate.path("problems").get(0))
-                .put("summary", "Test coverage")
-                .put("explanation", claim)
-                .put("nextStep", "Add coverage.");
-        ((ObjectNode) candidate.path("evidence").path("search"))
-                .put("lookedFor", "test coverage")
-                .put("boundary", "The complete checkout.");
-        return candidate;
-    }
-
-    @Test
-    void shouldAdmitAnInapplicabilityClaimThatAccountsForItsSearchMatches() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var found = searched(PR50_HEAD, "ControllerAdvice|ExceptionHandler", 2);
-
-        prepare(job, pr50ErrorHandling(List.of(found), candidate -> {
-                    candidate = absenceOutcome(candidate, ResultOutcome.DOES_NOT_APPLY);
-                    ((ObjectNode) candidate.path("evidence").path("inapplicability"))
-                            .put(
-                                    "hits",
-                                    "Both matches are comments. No active @ControllerAdvice exists in the checkout.");
-                    return candidate;
-                }))
-                .record(job);
-
-        assertThat(staged)
-                .singleElement()
-                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY));
         verify(membership, never()).withhold(anyLong(), any(), any(), any());
     }
 
@@ -992,101 +671,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
         assertWithheld(
                 CandidateRefusal.SOURCE_UNAVAILABLE,
-                NAMED + ", but the capture does not hold the whole checkout (submodule_excluded),"
-                        + " so no search can show that");
+                "The result names scm.repository.tree as consulted, but its capture left part of it out"
+                        + " (submodule_excluded), so it cannot show that something is absent");
         assertThat(gapsOf(TREE)).containsExactly("submodule_excluded");
-    }
-
-    @Test
-    void shouldWithholdAClaimAboutTheCheckoutWhenTheSearchRanOverAnotherCommit() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(searched("c".repeat(40))), UnaryOperator.identity()))
-                .record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldWithholdAClaimAboutTheCheckoutWhenItsSearchCoveredOnlyOneFolder() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var folder = searchedBytes(
-                "src/main",
-                ReadReceiptStatus.SEARCHED,
-                PR50_HEAD,
-                "ControllerAdvice|ExceptionHandler",
-                0,
-                CAPTURED_CHECKOUT);
-
-        prepare(job, pr50ErrorHandling(List.of(folder), UnaryOperator.identity()))
-                .record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldWithholdAClaimAboutTheCheckoutWhenItsSessionReadTheWholeCheckoutWithoutSearchingIt() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var read = searchedBytes(
-                ".", ReadReceiptStatus.COMPLETE, PR50_HEAD, "ControllerAdvice|ExceptionHandler", 0, CAPTURED_CHECKOUT);
-
-        prepare(job, pr50ErrorHandling(List.of(read), UnaryOperator.identity())).record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldWithholdWordsThatSayTheRepositoryLacksSomethingWhenTheResultLeavesTheTreeUnnamed() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(), worded("The application defines no global exception handler.")))
-                .record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, WORDED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldWithholdWordsThatSayTheRepositoryLacksSomethingWhenOnlyAProblemBasisSaysIt() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(), candidate -> {
-                    var bounded = worded("The pinned file has no @Min, clamp or other check on the path.")
-                            .apply(candidate);
-                    ((ObjectNode) bounded.path("problems").get(0).path("basis"))
-                            .put(
-                                    "explanation",
-                                    "The diff adds the parameter, and no error mapping exists in the checkout.");
-                    return bounded;
-                }))
-                .record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, WORDED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldWithholdWordsThatSayTheRepositoryLacksSomethingWhenOnlyTheSearchBoundarySaysIt() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(job, pr50ErrorHandling(List.of(), candidate -> {
-                    var bounded = worded("The pinned file has no @Min, clamp or other check on the path.")
-                            .apply(candidate);
-                    ((ObjectNode) bounded.path("evidence").path("search"))
-                            .put("boundary", "the changed file; no exception handler exists in the repository");
-                    return bounded;
-                }))
-                .record(job);
-
-        assertWithheld(CandidateRefusal.CONSULTED_SOURCE_UNREAD, WORDED + UNSEARCHED);
-    }
-
-    @Test
-    void shouldAdmitWordsAboutTheCitedLinesWithoutASearch() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(
-                job,
-                pr50ErrorHandling(List.of(), worded("The pinned file has no @Min, clamp or other check on the path.")));
-        verify(membership, never()).withhold(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -2139,43 +1726,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.COULD_NOT_DETERMINE));
     }
 
-    /** What the runner states itself when its reviews of a team's work came to three different outcomes. */
-    @Test
-    void shouldAdmitTheRunnersOwnResultForReviewsThatDisagreed() throws IOException {
-        teamPractice();
-        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
-        var unsettled = live("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
-        unsettled
-                .put("outcome", "COULD_NOT_DETERMINE")
-                .put("summary", runnerText("summary"))
-                .put("explanation", runnerText("explanation"));
-        unsettled.remove("example");
-        ((ArrayNode) unsettled.path("citations")).remove(1);
-        unsettled
-                .putObject("evidence")
-                .putArray("openQuestions")
-                .addObject()
-                .put("openQuestion", runnerText("openQuestion"))
-                .put("wouldSettleIt", runnerText("wouldSettleIt"));
-        var request = submitted(unsettled);
-
-        assertThat(service.check(job, request)).isEmpty();
-        prepare(job, request).record(job);
-
-        verify(membership, never()).withhold(anyLong(), any(), any(), any());
-        assertThat(staged)
-                .singleElement()
-                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.COULD_NOT_DETERMINE));
-    }
-
-    /** A text of `PASSES_UNSETTLED` in the runner. */
-    private static String runnerText(String key) throws IOException {
-        var text = Pattern.compile("\\b" + key + ":\\s*\"([^\"]+)\"")
-                .matcher(Files.readString(Path.of("src/main/resources/agent/pi-review-passes.ts")));
-        assertThat(text.find()).as(key).isTrue();
-        return text.group(1);
-    }
-
     /**
      * The default holds for a practice with no special definition. The words decide: a universal ("every", "only", "the
      * one", "fully") or an absence ("no", "nobody", "free of") speaks for the whole capture; a claim about the cited
@@ -2393,76 +1943,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             """.formatted(summary, source.value())));
     }
 
-    @Test
-    void shouldOfferACorrectionForAnAbsenceThatNoSearchNamesOrWhoseMatchesTheResultLeavesUnexplained() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var unsearched = pr50ErrorHandling(
-                List.of(searched(PR50_HEAD, "(?i)zzz_absent_marker")),
-                candidate -> absenceOutcome(candidate, ResultOutcome.MET));
-        var unexplained = pr50ErrorHandling(
-                List.of(searched(PR50_HEAD, "ControllerAdvice|ExceptionHandler", 2)),
-                candidate -> absenceOutcome(candidate, ResultOutcome.MET));
-
-        assertThat(service.check(job, unsearched)).singleElement().satisfies(refused -> {
-            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_NOT_SEARCHED);
-            assertThat(refused.message()).contains("no search of the whole checkout names");
-        });
-        assertThat(service.check(job, unexplained))
-                .extracting(ReviewOutputService.Refused::reason)
-                .containsExactly(CandidateRefusal.ABSENCE_HITS_UNEXPLAINED);
-        verifyNoInteractions(membership, results);
-    }
-
-    private static Stream<Arguments> searchesThatDoNotCount() {
-        return Stream.of(
-                Arguments.of(
-                        "No design record exists in the repository.",
-                        "charts/base|ADR|design record",
-                        "a slash and a space"),
-                Arguments.of(
-                        "The repository has no container build file.",
-                        "podman compose|buildpack|pack_files",
-                        "a space"),
-                Arguments.of("No code handles an expired badge.", "badge.*expired", "a dot and the character \"*\""),
-                Arguments.of("Nothing in the project catches QueueClosed.", "(queue|Queue)Closed", "a bracket"),
-                Arguments.of(
-                        "The repository has no retry limit.", "retry\\s+limit", "a backslash and the character \"+\""),
-                Arguments.of("No other file uses settings.yaml.", "settings.yaml", "a dot"));
-    }
-
-    @ParameterizedTest
-    @MethodSource("searchesThatDoNotCount")
-    void shouldNameTheClaimAndTheSearchThatDidNotCountWhenItWithholdsAnAbsence(
-            String absence, String pattern, String reason) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var request = pr50ErrorHandling(List.of(searched(PR50_HEAD, "(?i)" + pattern)), worded(absence));
-        String message = WORDED + ", but no search of the whole checkout names what it says is absent: \"" + absence
-                + "\". The search \"" + pattern + "\" does not count, because it holds " + reason;
-
-        assertThat(service.check(job, request))
-                .containsExactly(new ReviewOutputService.Refused(CandidateRefusal.ABSENCE_NOT_SEARCHED, message));
-        verifyNoInteractions(membership, results);
-
-        prepare(job, request).record(job);
-        assertThat(staged).isEmpty();
-        assertWithheld(CandidateRefusal.ABSENCE_NOT_SEARCHED, message);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"(?i)zzz_absent_marker", "(?i)mail queue|badge printer"})
-    void shouldStillWithholdAnAbsenceWhenItsOnlySearchWasForSomethingElse(String pattern) {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        prepare(
-                        job,
-                        pr50ErrorHandling(
-                                List.of(searched(PR50_HEAD, pattern)),
-                                worded("No design record exists in the repository.")))
-                .record(job);
-
-        assertWithheldAs(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No design record exists in the repository.");
-    }
-
     /** Joined here, so that no scanner reads it as a committed key. */
     private static final String KEY = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
 
@@ -2501,23 +1981,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         });
     }
 
-    /** The refusal quotes 100 characters of the search, and that cut goes through the key. */
-    @Test
-    void shouldWithholdWithoutTheKeyOfASearchThatTheMessageCuts() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        String folder = "a".repeat(80);
-        String absence = "No design record exists in the repository.";
-
-        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD, folder + "/" + KEY)), worded(absence)))
-                .record(job);
-
-        assertThat(staged).isEmpty();
-        assertWithheld(
-                CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                WORDED + ", but no search of the whole checkout names what it says is absent: \"" + absence
-                        + "\". The search \"" + folder + "/glpat-***\" does not count, because it holds a slash");
-    }
-
     @Test
     void shouldWithholdWithoutTheKeyThatACheckRepeats() {
         pr50Capture(SourceCompleteness.COMPLETE);
@@ -2530,38 +1993,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .record(job);
 
         assertWithheld(CandidateRefusal.QUOTE_UNVERIFIED, "The lines do not hold glpat-***");
-    }
-
-    /** The store refuses a longer detail, and that would stop the whole attempt. */
-    @Test
-    void shouldKeepTheRefusalWithinTheStoredLengthWhenTheClaimAndTheSearchesAreLong() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-        var searches = IntStream.range(0, 20)
-                .mapToObj(search -> searched(PR50_HEAD, search + "\uD83D\uDE42\uD83D\uDE80\uD83E\uDDED".repeat(80)))
-                .toList();
-        String absence = "No design record exists in the repository" + ", its pages or its archive".repeat(20);
-
-        var refusals = service.check(job, pr50ErrorHandling(searches, worded(absence)));
-
-        assertThat(refusals).singleElement().satisfies(refused -> {
-            assertThat(refused.message())
-                    .contains("No design record exists in the repository", "\uD83D\uDE42…\" does not count")
-                    .endsWith("17 more do not count")
-                    .hasSizeLessThanOrEqualTo(1000);
-            assertThat(refused.message().codePoints())
-                    .as("no half of a character")
-                    .noneMatch(point -> Character.getType(point) == Character.SURROGATE);
-        });
-    }
-
-    @Test
-    void shouldOfferACorrectionWhenAClaimAboutTheCheckoutHasNoSearchOfIt() {
-        pr50Capture(SourceCompleteness.COMPLETE);
-
-        assertThat(service.check(job, pr50ErrorHandling(List.of(), UnaryOperator.identity())))
-                .containsExactly(
-                        new ReviewOutputService.Refused(CandidateRefusal.CONSULTED_SOURCE_UNREAD, NAMED + UNSEARCHED));
-        verifyNoInteractions(membership, results);
     }
 
     /** A left-out example claims nothing, so its note cannot withhold the problem that stays. */
@@ -2612,6 +2043,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             Map.entry(CandidateRefusal.COVERAGE_INCONSISTENT, "The runner writes the receipts, not the session."),
             Map.entry(CandidateRefusal.SOURCE_UNAVAILABLE, "The capture does not hold the source for any answer."),
             Map.entry(CandidateRefusal.UNFINISHED_RUN_CITED, "The cited run has no outcome that an answer could use."),
+            Map.entry(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, "No check refuses for it now."),
+            Map.entry(CandidateRefusal.CONSULTED_SOURCE_UNREAD, "No check refuses for it now."),
+            Map.entry(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No check refuses for it now."),
+            Map.entry(CandidateRefusal.ABSENCE_HITS_UNEXPLAINED, "No check refuses for it now."),
+            Map.entry(CandidateRefusal.PROBLEM_UNCONFIRMED, "No check refuses for it now."),
             Map.entry(CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM, "Admission leaves the example out instead."));
 
     /** A new refusal either has a correction with its own ask in the runner, or says here why it has none. */
@@ -2674,28 +2110,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 message.substring(0, ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL - 1) + "…");
     }
 
-    /** The duty differs from the pinned criteria by one word: one correction, and still no admission without it. */
-    @Test
-    void shouldOfferACorrectionForADutyQuoteThatTheCriteriaDoNotHoldAndWithholdItWhenItStays() {
-        teamPractice();
-        captureOf(TEAM_ELEMENTS, List.of());
-        var message = "problems.0.basis.criterionQuote is absent from the pinned criteria and questions";
-        doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, message, null))
-                .when(verifier)
-                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
-        var request = boardNotMet("The row names no impact", """
-                {"type":"duty","criterionQuote":"at least one specifically named impact","event":0,
-                 "explanation":"The row holds a heading only"}""", "{}");
-
-        assertThat(service.check(job, request))
-                .containsExactly(new ReviewOutputService.Refused(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, message));
-        verifyNoInteractions(membership, results);
-
-        prepare(job, request).record(job);
-        assertThat(staged).isEmpty();
-        assertWithheldAs(CandidateRefusal.DUTY_QUOTE_UNVERIFIED, message);
-    }
-
     @Test
     void shouldAdmitAUniversalMetOnAWholeCapture() {
         captureOf(DOCUMENT, List.of());
@@ -2733,34 +2147,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(staged)
                 .singleElement()
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
-    }
-
-    @Test
-    void shouldWithholdAProblemWhenItsSummaryStatesAPartThatTheReviewDidNotCheck() {
-        captureOf(DOCUMENT, List.of("HIDDEN"));
-        var notMet = mapper.readTree("""
-            {"outcome":"NOT_MET","summary":"The guide's time limit does not hold",
-             "explanation":"The guide says every pull ends within its limit.","citations":[],
-             "problems":[{"severity":"MAJOR",
-               "summary":"The universal time-limit claim is unverified for 38 of 40 connectors",
-               "explanation":"The remaining 38 transports were not read.",
-               "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
-                 "startLine":1,"endLine":1,"quote":"Clear names"}],
-               "basis":{"type":"introduced","head":0,"explanation":"The claim is in the submitted version."}}],
-             "evidence":{},
-             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
-            """);
-        var request = submitted(notMet);
-
-        assertThat(service.check(job, request))
-                .extracting(ReviewOutputService.Refused::reason)
-                .containsExactly(CandidateRefusal.PROBLEM_UNCONFIRMED);
-        verifyNoInteractions(membership, results);
-        prepare(job, request).record(job);
-
-        assertWithheldAs(
-                CandidateRefusal.PROBLEM_UNCONFIRMED,
-                "Problem 1 says \"The universal time-limit claim is unverified for 38 of 40 connectors\"");
     }
 
     @Test

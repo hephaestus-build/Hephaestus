@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -52,7 +52,7 @@ public final class ScriptedGitLabNotes {
     private final ScriptedCommentThreads threads = new ScriptedCommentThreads("gid://gitlab/Note/");
     private final Map<String, Set<String>> commandDiscussions = new ConcurrentHashMap<>();
     private final Set<String> personNotes = ConcurrentHashMap.newKeySet();
-    private final SummaryWriter channel;
+    private final SummaryCommentWriter channel;
     private boolean rejectPositions;
     private final List<Map<String, Object>> drafts = new ArrayList<>();
     // GitLab CE 19.5 answers a draft created without a position with this position, not with null.
@@ -234,7 +234,7 @@ public final class ScriptedGitLabNotes {
         this(egressGuard, ScmFeedbackFixtures.resolver());
     }
 
-    ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+    ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         // The scripted client sends no request, so it asks no write guard.
         when(graphQl.graphQl(any())).thenReturn(client);
         when(graphQl.graphQl(any(), any())).thenReturn(client);
@@ -243,14 +243,14 @@ public final class ScriptedGitLabNotes {
 
     /** A summary writer for a test outside this package, whose provider refuses no edit: it makes no REST call. */
     public static GitLabSummaryWriter summaryWriter(
-            GitLabCalls.Access graphQl, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+            GitLabCalls.Access graphQl, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         return summaryWriter(graphQl, egressGuard, targets, new ScriptedGitLabRest());
     }
 
     private static GitLabSummaryWriter summaryWriter(
             GitLabCalls.Access graphQl,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets,
+            ScmCommentTargetResolver targets,
             ScriptedGitLabRest rest) {
         return new GitLabSummaryWriter(
                 new GitLabNotesApi(egressGuard),
@@ -307,7 +307,7 @@ public final class ScriptedGitLabNotes {
                 .toList();
     }
 
-    public SummaryWriter channel() {
+    public SummaryCommentWriter channel() {
         return channel;
     }
 
@@ -374,6 +374,24 @@ public final class ScriptedGitLabNotes {
         if (pending.matches()) return drafts(call, Integer.parseInt(pending.group(1)), pending.group(2));
         if (call.path().endsWith("/api/v4/user"))
             return ScriptedGitLabRest.respond(200, Map.of("id", number(BOT), "username", "hephaestus-bot"));
+        var item = Pattern.compile(".*/merge_requests/([0-9]+)(?:/notes/([0-9]+))?")
+                .matcher(call.path());
+        if (item.matches()) {
+            int iid = Integer.parseInt(item.group(1));
+            if (item.group(2) == null && HttpMethod.GET.equals(call.method()))
+                return ScriptedGitLabRest.respond(200, Map.of("iid", iid));
+            String parent = mergeRequest(iid);
+            for (var comment : threads.on(parent)) {
+                if (!String.valueOf(number(comment.id())).equals(item.group(2))) continue;
+                if (HttpMethod.GET.equals(call.method()))
+                    return ScriptedGitLabRest.respond(200, note(comment.id(), comment.body()));
+                if (HttpMethod.DELETE.equals(call.method())) {
+                    threads.delete(parent, comment.id());
+                    return ScriptedGitLabRest.respond(204, Map.of());
+                }
+            }
+            return ScriptedGitLabRest.respond(404, Map.of("message", "404 Not found"));
+        }
         var version = VERSIONS.matcher(call.path());
         if (version.matches()) {
             var listed = versions.getOrDefault(Integer.parseInt(version.group(1)), List.of());
@@ -503,7 +521,7 @@ public final class ScriptedGitLabNotes {
         return Collections.unmodifiableMap(position);
     }
 
-    private Map<String, Object> discussion(String id, String body) {
+    private Map<String, Object> note(String id, String body) {
         Map<String, Object> note = new LinkedHashMap<>();
         note.put("id", number(id));
         note.put("type", id.contains("/DiffNote/") ? "DiffNote" : "DiscussionNote");
@@ -514,7 +532,11 @@ public final class ScriptedGitLabNotes {
         note.put("resolvable", true);
         note.put("resolved", resolved.contains(id));
         note.put("resolved_by", resolved.contains(id) ? Map.of("id", number(BOT)) : null);
-        return Map.of("id", "d" + number(id), "individual_note", false, "notes", List.of(note));
+        return note;
+    }
+
+    private Map<String, Object> discussion(String id, String body) {
+        return Map.of("id", "d" + number(id), "individual_note", false, "notes", List.of(note(id, body)));
     }
 
     private Mono<ClientGraphQlResponse> answer(Request request) {

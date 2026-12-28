@@ -1,15 +1,12 @@
-import { cn } from "cn";
 import { InfoIcon, PackageIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { ReleaseStatus } from "@/api/types.gen";
-import { FOCUS_RING } from "@/components/common/focus";
-import { OutboundMark } from "@/components/common/outbound-link";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useNow } from "@/components/common/use-now";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,9 +18,10 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/use-now";
 import { asDate } from "@/lib/dates";
-import { docUrl } from "@/lib/docs-url";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
@@ -52,23 +50,6 @@ export type InstanceReleaseCardState =
 
 export interface InstanceReleaseCardProps {
 	state: InstanceReleaseCardState;
-}
-
-function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-	return (
-		<a
-			href={href}
-			target="_blank"
-			rel="noopener noreferrer"
-			className={cn(
-				"inline-flex items-center gap-1 rounded-xs underline underline-offset-4",
-				FOCUS_RING,
-			)}
-		>
-			{children}
-			<OutboundMark />
-		</a>
-	);
 }
 
 function releaseLabel({ version, channel }: Pick<ReleaseStatus["running"], "version" | "channel">) {
@@ -189,7 +170,11 @@ function CheckSummary({ release }: { release: ReleaseStatus }) {
 			return (
 				<>
 					{description} Set <code>HEPHAESTUS_RELEASE_CHECK_ENABLED=true</code> to resume, or compare
-					with the <ExternalLink href={RELEASES_URL}>published releases</ExternalLink> yourself.
+					with the{" "}
+					<InlineLink external tone="prose" href={RELEASES_URL}>
+						published releases
+					</InlineLink>{" "}
+					yourself.
 				</>
 			);
 		}
@@ -324,8 +309,10 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 					<AlertDescription>
 						<p>{migrationNote(latest.schemaMigrations)}</p>
 						<p className="flex flex-wrap gap-x-4">
-							<ExternalLink href={latest.notesUrl}>Release notes</ExternalLink>
-							<ExternalLink href={docUrl("upgradeGuide")}>Upgrade guide</ExternalLink>
+							<InlineLink external tone="prose" href={latest.notesUrl}>
+								Release notes
+							</InlineLink>
+							<DocLink doc="upgradeGuide">Upgrade guide</DocLink>
 						</p>
 					</AlertDescription>
 				</Alert>
@@ -340,18 +327,23 @@ function ReleaseBody({ state }: InstanceReleaseCardProps) {
 					Show deployment identity
 				</CollapsibleTrigger>
 				<CollapsibleContent className="mt-2">
-					<dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-						<dt className="text-muted-foreground">Environment</dt>
-						<dd className="font-mono break-all">{release.running.environment}</dd>
-						<dt className="text-muted-foreground">Version</dt>
-						<dd className="font-mono break-all">{release.running.version}</dd>
-						<dt className="text-muted-foreground">Commit</dt>
-						<dd className="font-mono break-all">{release.running.commit ?? "not reported"}</dd>
-						<dt className="text-muted-foreground">Image</dt>
-						<dd className="font-mono break-all">{release.running.image ?? "not reported"}</dd>
-						<dt className="text-muted-foreground">Roles</dt>
-						<dd>{release.running.roles.map((role) => role.toLowerCase()).join(", ")}</dd>
-					</dl>
+					<DescriptionList variant="compact">
+						<DescriptionListRow label="Environment">
+							<code className="break-all">{release.running.environment}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Version">
+							<code className="break-all">{release.running.version}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Commit">
+							<code className="break-all">{release.running.commit ?? "not reported"}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Image">
+							<code className="break-all">{release.running.image ?? "not reported"}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Roles">
+							{release.running.roles.map((role) => role.toLowerCase()).join(", ")}
+						</DescriptionListRow>
+					</DescriptionList>
 					<p className="mt-2 text-xs text-muted-foreground">
 						Reported by this server from its release lock, not observed from the container. Other
 						roles report their own identity under <code>release</code> in{" "}

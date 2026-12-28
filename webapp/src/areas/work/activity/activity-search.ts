@@ -4,7 +4,7 @@ import {
 	type DetailStackEntry,
 	detailStackSchema,
 	parseDetailStack,
-} from "@/components/layout/detail-drawer/detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
 

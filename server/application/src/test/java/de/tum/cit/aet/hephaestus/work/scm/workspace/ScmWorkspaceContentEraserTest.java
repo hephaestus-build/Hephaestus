@@ -286,7 +286,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     void erase_dropsOrgTierMirrorOnlyWhenThisIsTheLastWorkspaceForTheOrganization() {
         Workspace workspace = workspaceWithMonitors("acme/alpha");
         workspace.setOrganizationId(7L);
-        when(organizations.find(workspace)).thenReturn(Optional.of(organization(7L, "acme")));
+        when(organizations.find(workspace.getOrganizationId())).thenReturn(Optional.of(organization(7L, "acme")));
         when(workspaceRepository.countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID))
                 .thenReturn(0L);
         Team team = new Team();
@@ -302,7 +302,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     void erase_releasesTheOrganizationLinkAndFlushesItBeforeTheLastTenantGuardCounts() {
         Workspace workspace = workspaceWithMonitors("acme/alpha");
         workspace.setOrganizationId(7L);
-        when(organizations.find(workspace)).thenReturn(Optional.of(organization(7L, "acme")));
+        when(organizations.find(workspace.getOrganizationId())).thenReturn(Optional.of(organization(7L, "acme")));
         when(workspaceRepository.countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID))
                 .thenReturn(0L);
 

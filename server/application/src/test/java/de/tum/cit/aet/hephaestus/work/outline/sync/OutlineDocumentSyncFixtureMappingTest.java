@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -118,6 +119,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access,
                 locks,
+                mock(SyncRunFence.class),
                 documentRepository,
                 collectionRepository,
                 people,
@@ -140,6 +142,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        lenient().when(collectionRepository.databaseNow()).thenReturn(Instant.parse("2026-02-01T00:00:00Z"));
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()

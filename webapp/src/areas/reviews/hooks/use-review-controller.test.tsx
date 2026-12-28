@@ -228,7 +228,7 @@ describe("cancelling a review", () => {
 		try {
 			await waitFor(() => expect(result.current.review.status).toBe("ready"));
 			client.setQueryData(overviewKey, {});
-			act(() => result.current.onCancel());
+			act(() => result.current.cancellation.onCancel());
 			await waitFor(() => expect(cancelled).toBe(1));
 			await waitFor(() => expect(client.getQueryState(overviewKey)?.isInvalidated).toBe(true));
 		} finally {

@@ -23,8 +23,9 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Feedback rests only on observations of its own review's team, or of no team when its review has none (ADR 0167
- * decision 3). The rule is the database's, so it holds for every writer. The rows are written with SQL, because nothing writes team feedback
+ * Feedback rests only on results that its readers may read (ADR 0167 decision 3). Feedback of a team's review rests on
+ * results of that team. Feedback that others read rests on no result of a team and of no private review. The rule is
+ * the database's, so it holds for every writer. The rows are written with SQL, because nothing writes team feedback
  * with a basis yet.
  */
 class FeedbackBasisAudienceIntegrationTest extends BaseIntegrationTest {

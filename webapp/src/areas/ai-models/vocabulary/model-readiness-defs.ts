@@ -1,7 +1,7 @@
 import { CircleDollarSignIcon, CircleOffIcon, GaugeIcon, LockIcon, UnplugIcon } from "lucide-react";
 
 import type { LlmModel } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Whether a registered model can run now, or the first reason it cannot. The server decides it for both consoles. */
 export type ModelReadiness = LlmModel["readiness"];

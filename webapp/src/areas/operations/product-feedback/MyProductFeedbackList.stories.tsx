@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
@@ -29,7 +29,6 @@ const meta = preview.meta({
 		onMakePrivate: fn(),
 		onAllowPublicChange: fn(),
 	},
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story();
@@ -42,6 +41,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", reports: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No reports yet")).toBeVisible();
+		await expect(canvas.getByText(/Choose Send feedback in the header/u)).toBeVisible();
 	},
 });
 
@@ -179,6 +179,7 @@ export const PublicIssue = meta.story({
 		);
 		await userEvent.click(dialog.getByRole("button", { name: "Make private" }));
 		await expect(args.onMakePrivate).toHaveBeenCalledWith(publicIssue);
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 	},
 });
 

@@ -1,4 +1,6 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { accountPages, memberPages } from "./member-pages";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {
@@ -10,8 +12,7 @@ import {
 } from "@/lib/keyboard-shortcuts";
 
 /**
- * The headings that the palette lists commands under, in this order. The sidebar's own group labels
- * name the pages, so a page is under the same heading in both.
+ * List workspace destinations under the same headings as the sidebar.
  */
 export const COMMAND_GROUPS = [
 	"You",
@@ -27,7 +28,7 @@ export const COMMAND_GROUPS = [
 export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 
 /**
- * The letter after G that goes to a page that every member's sidebar offers. Stable across releases:
+ * The letter after G that goes to a page that members can open. Stable across releases:
  * people learn them. Administration pages get none.
  */
 export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
@@ -54,10 +55,7 @@ export type CommandAction =
 interface CommandBase {
 	/** Stable across renders and releases: shortcuts and tools refer to a command by it. */
 	id: string;
-	/**
-	 * The name that the sidebar or the header gives the same page or action. `src/lib` cannot import
-	 * the sidebar's labels, so `sidebar-parity.test.tsx` holds the two spellings together.
-	 */
+	/** The visible name of the page or action. */
 	label: string;
 	group: CommandGroup;
 	/** Other words that find the command. */
@@ -110,8 +108,7 @@ export function commandList({
 }: CommandListInputs): Command[] {
 	const commands: Command[] = [];
 	const page = (
-		id: string,
-		label: string,
+		id: keyof typeof PAGE_LABELS,
 		group: CommandGroup,
 		link: LinkOptions,
 		keywords: readonly string[] = [],
@@ -121,7 +118,7 @@ export function commandList({
 		commands.push({
 			kind: "page",
 			id,
-			label,
+			label: PAGE_LABELS[id],
 			group,
 			keywords,
 			link,
@@ -148,75 +145,43 @@ export function commandList({
 	// Global pages keep the workspace that the app chrome shows (webapp/AGENTS.md § Routing).
 	const chromeWorkspace = activeWorkspace?.workspaceSlug;
 
-	if (activeWorkspace) {
-		const { workspaceSlug, practicesEnabled } = activeWorkspace;
-		const params = { workspaceSlug };
-		if (practicesEnabled) {
-			page(
-				"practice-profile",
-				"Practice profile",
-				"You",
-				linkOptions({ to: "/w/$workspaceSlug/practice-profile", params }),
-				["feedback", "observations"],
-				// Its load records the first read of the feedback on it.
-				{ loadWrites: true },
-			);
-		}
-		page("activity", "Activity", "You", linkOptions({ to: "/w/$workspaceSlug/activity", params }));
+	const destinations = activeWorkspace
+		? memberPages({ ...activeWorkspace, showConversation })
+		: undefined;
+	for (const destination of destinations?.You ?? []) {
 		page(
-			"your-mentoring-plans",
-			"Your Mentoring Plans",
+			destination.id,
 			"You",
-			linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
-			["milestones"],
+			destination.link,
+			destination.keywords,
+			"loadWrites" in destination ? { loadWrites: destination.loadWrites } : undefined,
 		);
-		if (showConversation) {
-			page(
-				"ask-hephaestus",
-				"Ask Hephaestus",
-				"You",
-				linkOptions({ to: "/w/$workspaceSlug/conversation", params }),
-				["conversation", "question", "chat"],
-				// An open conversation marks its answers read.
-				{ loadWrites: true },
-			);
-		}
-		if (practicesEnabled) {
-			page(
-				"practices-across-the-workspace",
-				"Practices across the workspace",
-				"Workspace",
-				linkOptions({ to: "/w/$workspaceSlug/practices-across-the-workspace", params }),
-			);
-		}
-		page(
-			"workspace-activity",
-			"Workspace activity",
-			"Workspace",
-			linkOptions({ to: "/w/$workspaceSlug/workspace-activity", params }),
-		);
-		page("teams", "Teams", "Workspace", linkOptions({ to: "/w/$workspaceSlug/teams", params }));
-
+	}
+	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
+		page(id, "You", link, keywords);
+	}
+	for (const { id, link, keywords } of destinations?.Workspace ?? []) {
+		page(id, "Workspace", link, keywords);
+	}
+	if (activeWorkspace) {
+		const params = { workspaceSlug: activeWorkspace.workspaceSlug };
 		if (isAdmin) {
 			page(
 				"practice-reviews",
-				"Practice reviews",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params }),
 			);
 			page(
 				"practice-setup",
-				"Practice setup",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
 				["practices"],
 			);
-			// The form that Practice setup's own button opens (its detail key, practice-search.ts), so
+			// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts), so
 			// Search and a browser assistant's open_page reach it too. Nothing is created until the
 			// person presses Create practice.
 			page(
 				"create-practice",
-				"Create practice",
 				"Administration",
 				linkOptions({
 					to: "/w/$workspaceSlug/admin/practices",
@@ -227,32 +192,28 @@ export function commandList({
 			);
 			page(
 				"review-settings",
-				"Review settings",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
+				["scope", "automatic reviews"],
 			);
 			page(
 				"members",
-				"Members",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
 				["people", "roles"],
 			);
 			page(
 				"team-setup",
-				"Team setup",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
 			);
 			page(
 				"team-projects",
-				"Team projects",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
 			);
 			page(
 				"mentoring-plans",
-				"Mentoring Plans",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
 				["plan", "milestones"],
@@ -260,41 +221,36 @@ export function commandList({
 			if (isOwner) {
 				page(
 					"member-onboarding",
-					"Member onboarding",
 					"Administration",
 					linkOptions({ to: "/w/$workspaceSlug/admin/onboarding", params }),
 				);
 			}
 			page(
 				"integrations",
-				"Integrations",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params }),
 				["GitHub", "GitLab", "Slack", "Outline"],
 			);
 			page(
 				"workspace-ai-models",
-				"AI models",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/models", params }),
 			);
 			page(
 				"workspace-ai-usage",
-				"AI usage",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/usage", params }),
 			);
 			page(
 				"workspace-audit-log",
-				"Audit log",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
 			);
 			page(
 				"workspace-settings",
-				"Workspace settings",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/settings", params }),
+				["hidden people", "public activity", "delete workspace"],
 			);
 		}
 	}
@@ -302,80 +258,49 @@ export function commandList({
 	if (isAppAdmin) {
 		const search = { chromeWorkspace };
 		const group = "Instance administration";
-		page(
-			"instance-administration",
-			"Instance administration",
-			group,
-			linkOptions({ to: "/admin", search }),
-		);
+		page("instance-administration", group, linkOptions({ to: "/admin", search }));
 		page(
 			"provider-resource-cleanup",
-			"Provider resource cleanup",
 			group,
 			linkOptions({ to: "/admin/provider-resource-cleanup", search }),
 		);
-		page("users", "Users", group, linkOptions({ to: "/admin/users", search }), ["accounts"]);
-		page("person-data", "Person data", group, linkOptions({ to: "/admin/person-data", search }), [
+		page("users", group, linkOptions({ to: "/admin/users", search }), ["accounts"]);
+		page("person-data", group, linkOptions({ to: "/admin/person-data", search }), [
 			"erasure",
 			"access requests",
 		]);
-		page(
-			"research-datasets",
-			"Research datasets",
-			group,
-			linkOptions({ to: "/admin/research", search }),
-		);
-		page(
-			"instance-workspaces",
-			"Workspaces",
-			group,
-			linkOptions({ to: "/admin/workspaces", search }),
-		);
-		page(
-			"github-installations",
-			"GitHub installations",
-			group,
-			linkOptions({ to: "/admin/github-installations", search }),
-		);
-		page(
-			"login-providers",
-			"Login providers",
-			group,
-			linkOptions({ to: "/admin/login-providers", search }),
-			["sign-in"],
-		);
-		page(
-			"practice-catalog",
-			"Practice catalog",
-			group,
-			linkOptions({ to: "/admin/catalog", search }),
-		);
-		page("reports", "Reports", group, linkOptions({ to: "/admin/feedback", search }), [
-			"product feedback",
+		page("research-datasets", group, linkOptions({ to: "/admin/research", search }));
+		page("instance-workspaces", group, linkOptions({ to: "/admin/workspaces", search }));
+		page("github-installations", group, linkOptions({ to: "/admin/github-installations", search }));
+		page("login-providers", group, linkOptions({ to: "/admin/login-providers", search }), [
+			"login",
+			"authentication",
+			"SSO",
+			"OpenID Connect",
+		]);
+		page("practice-catalog", group, linkOptions({ to: "/admin/catalog", search }));
+		page("reports", group, linkOptions({ to: "/admin/feedback", search }), [
+			"reports",
 			"bug reports",
 		]);
-		page("instance-ai-models", "AI models", group, linkOptions({ to: "/admin/models", search }));
-		page("instance-ai-usage", "AI usage", group, linkOptions({ to: "/admin/usage", search }));
+		page("instance-ai-models", group, linkOptions({ to: "/admin/models", search }));
+		page("instance-ai-usage", group, linkOptions({ to: "/admin/usage", search }));
 		page(
 			"instance-audit-log",
-			"Audit log",
 			group,
 			linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
 		);
-		page(
-			"instance-failed-events",
-			"Failed events",
-			group,
-			linkOptions({ to: "/admin/failed-events", search }),
-			["replay", "webhook", "event"],
-		);
-		page(
-			"instance-settings",
-			"Instance settings",
-			group,
-			linkOptions({ to: "/admin/settings", search }),
-			["silent mode"],
-		);
+		page("instance-failed-events", group, linkOptions({ to: "/admin/failed-events", search }), [
+			"replay",
+			"webhook",
+			"event",
+		]);
+		page("instance-settings", group, linkOptions({ to: "/admin/settings", search }), [
+			"silent mode",
+			"public address",
+			"email",
+			"passkeys",
+		]);
 	}
 
 	for (const workspace of workspaces) {
@@ -393,7 +318,6 @@ export function commandList({
 	if (chromeWorkspace !== undefined) {
 		page(
 			"ai-choice",
-			"Your AI choice",
 			"Settings",
 			linkOptions({
 				to: "/w/$workspaceSlug/onboarding",
@@ -403,13 +327,16 @@ export function commandList({
 			["model", "onboarding"],
 		);
 	}
-	page(
-		"user-settings",
-		"User settings",
-		"Settings",
-		linkOptions({ to: "/settings", search: { chromeWorkspace } }),
-		["account", "profile", "notifications"],
-	);
+	page("user-settings", "Settings", linkOptions({ to: "/settings", search: { chromeWorkspace } }), [
+		"account",
+		"profile",
+		"notifications",
+		"passkeys",
+		"sessions",
+		"time zone",
+		"email",
+		"privacy",
+	]);
 
 	action(
 		"toggle-sidebar",

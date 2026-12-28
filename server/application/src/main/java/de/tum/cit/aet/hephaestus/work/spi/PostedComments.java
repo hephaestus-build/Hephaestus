@@ -10,4 +10,7 @@ public interface PostedComments {
 
     /** All recorded comments on this workspace's pull request item. */
     List<DeliveredComment> onPullRequest(long workspaceId, long itemId);
+
+    /** Work confirmed deletion of a comment on this item. The references are exact provider IDs. */
+    void removed(long workspaceId, long itemId, List<String> references);
 }

@@ -3,21 +3,26 @@ import { type ReactNode, useState } from "react";
 
 import type { OutlineCollection, UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import { swallow } from "@/areas/connections/admin/integrations/swallow";
-import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import {
+	TableSkeleton,
+	Table,
+	TableBody,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 import { AddCollectionDialog, type CollectionCandidates } from "./AddCollectionDialog";
 import { OutlineCollectionRow } from "./OutlineCollectionRow";
@@ -44,13 +49,7 @@ function CollectionsTableHeader() {
 
 export interface OutlineCollectionsSectionProps {
 	collections: OutlineCollection[];
-	loading: boolean;
-	/** The collection-list query's error, if it failed — surfaced with a retry instead of the empty state. */
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
-	/** Reading the collections again failed; the collections last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
+	state: RetainedReadState;
 	/** Register a collection for mirroring (lands ENABLED + PENDING). Resolves on success,
 	 * rejects to keep the add dialog open. */
 	onRegisterCollection: (input: { collectionId: string }) => Promise<void> | void;
@@ -82,35 +81,35 @@ function MirroredCollection({
 }) {
 	const [removing, setRemoving] = useState(false);
 	return (
-		<>
-			<OutlineCollectionRow
-				collection={collection}
-				onPause={(c) =>
-					swallow(
-						onUpdateCollectionState({
-							collectionId: c.collectionId,
-							state: "PAUSED",
-						}),
-					)
-				}
-				onResume={(c) =>
-					swallow(
-						onUpdateCollectionState({
-							collectionId: c.collectionId,
-							state: "ENABLED",
-						}),
-					)
-				}
-				onRemove={() => setRemoving(true)}
-			/>
-			<RemoveCollectionAlertDialog
-				collection={collection}
-				open={removing}
-				onOpenChange={setRemoving}
-				onConfirm={onRemoveCollection}
-				removedFocusId={COLLECTIONS_HEADING_ID}
-			/>
-		</>
+		<OutlineCollectionRow
+			collection={collection}
+			onPause={(c) =>
+				swallow(
+					onUpdateCollectionState({
+						collectionId: c.collectionId,
+						state: "PAUSED",
+					}),
+				)
+			}
+			onResume={(c) =>
+				swallow(
+					onUpdateCollectionState({
+						collectionId: c.collectionId,
+						state: "ENABLED",
+					}),
+				)
+			}
+			onRemove={() => setRemoving(true)}
+			removalDialog={
+				<RemoveCollectionAlertDialog
+					collection={collection}
+					open={removing}
+					onOpenChange={setRemoving}
+					onConfirm={onRemoveCollection}
+					removedFocusId={COLLECTIONS_HEADING_ID}
+				/>
+			}
+		/>
 	);
 }
 
@@ -125,11 +124,7 @@ function MirroredCollection({
  */
 export function OutlineCollectionsSection({
 	collections,
-	loading,
-	error,
-	onRetry,
-	pending,
-	refreshFailure,
+	state,
 	onRegisterCollection,
 	onUpdateCollectionState,
 	onRemoveCollection,
@@ -138,26 +133,26 @@ export function OutlineCollectionsSection({
 	collectionCandidates,
 }: OutlineCollectionsSectionProps) {
 	const hasCollections = collections.length > 0;
-	const failed = error != null;
+	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert title="The mirrored collections may be out of date" {...refreshFailure} />
 	);
 
 	let content: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		content = (
-			<Table aria-label="Outline collections">
+			<Table aria-busy aria-label="Outline collections">
 				<CollectionsTableHeader />
-				<TableRowsSkeleton columns={["w-36", "w-16", "w-20", null]} rows={3} />
+				<TableSkeleton columns={["w-36", "w-16", "w-20", null]} rows={3} />
 			</Table>
 		);
-	} else if (failed) {
+	} else if (state.status === "error") {
 		content = (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not load the mirrored collections"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	} else if (hasCollections) {
@@ -183,24 +178,18 @@ export function OutlineCollectionsSection({
 		content = (
 			<>
 				{refreshAlert}
-				<Empty>
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<LibraryIcon />
-						</EmptyMedia>
-						<EmptyTitle>No collections mirrored yet</EmptyTitle>
-						<EmptyDescription>
-							Add the Outline collections that Hephaestus may use in its answers to members. It
-							reads only the collections you add.
-						</EmptyDescription>
-					</EmptyHeader>
-					<EmptyContent>
+				<EmptyState
+					variant="plain"
+					icon={<LibraryIcon />}
+					title="No collections mirrored yet"
+					description="Add the Outline collections that Hephaestus may use in its answers to members. It reads only the collections you add."
+					action={
 						<Button size="sm" onClick={() => onAddOpenChange(true)}>
 							<PlusIcon className="size-4" />
 							Add collection
 						</Button>
-					</EmptyContent>
-				</Empty>
+					}
+				/>
 			</>
 		);
 	}
@@ -209,9 +198,11 @@ export function OutlineCollectionsSection({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading id={COLLECTIONS_HEADING_ID} tabIndex={-1}>
-						Mirrored collections
-					</WorkspaceIntegrationCardHeading>
+					<CardTitle
+						id={COLLECTIONS_HEADING_ID}
+						tabIndex={-1}
+						render={<h2>Mirrored collections</h2>}
+					/>
 					<CardDescription>
 						Documents in mirrored collections are kept in sync, and Hephaestus can use them in its
 						answers to every member of this workspace. A review of a document records its

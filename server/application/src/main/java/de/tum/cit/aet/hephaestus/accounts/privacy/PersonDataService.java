@@ -27,6 +27,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -209,7 +210,8 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Another instance admin must authorize this erasure.");
         hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, person));
-        if (!lockAccountsAndReadEligibility(administratorId, person.accountId()))
+        if (!lockAccountsAndReadEligibility(
+                administratorId, person.accountId(), TeamPersonAddresses.unclaimedAccounts(jdbc, person)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
         if (r.getState() == PersonDataRequest.State.COMPLETE || r.getState() == PersonDataRequest.State.ERASING) {
@@ -224,6 +226,9 @@ public class PersonDataService implements AccountErasure {
                 var found = rebuildStopped(r, true);
                 // A resolution that recovery replays covers a copy that the rebuild found.
                 if (!found.isEmpty() && !(caller == Caller.RECOVERY && resolved)) {
+                    // The request keeps the copies that were found, so a later rebuild does not find them new. The code
+                    // leaves them to the administrator, also in a recovery without a replayed resolution.
+                    r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
                 }
@@ -305,15 +310,17 @@ public class PersonDataService implements AccountErasure {
 
     private record ErasureAdmission(String state, @Nullable String scopeJson) {}
 
-    private boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
-        // Lock in id order. Two administrators with valid tokens must not authorize each other's erasure concurrently.
-        List<Boolean> eligible = jdbc.query(
-                "SELECT id,(status='ACTIVE' AND app_role='APP_ADMIN') FROM account WHERE id"
-                        + " IN (?,?) ORDER BY id FOR NO KEY UPDATE",
-                (rs, row) -> rs.getLong(1) == administratorId && rs.getBoolean(2),
-                administratorId,
-                Objects.requireNonNullElse(personAccountId, -1L));
-        return eligible.contains(true);
+    /** Two administrators with valid tokens must not authorize each other's erasure concurrently. */
+    private boolean lockAccountsAndReadEligibility(
+            long administratorId, @Nullable Long personAccountId, List<Long> unclaimedAccounts) {
+        var ids = new HashSet<>(unclaimedAccounts);
+        ids.add(administratorId);
+        if (personAccountId != null) ids.add(personAccountId);
+        TeamPersonAddresses.lockAccounts(jdbc, ids);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND app_role='APP_ADMIN')",
+                Boolean.class,
+                administratorId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -325,8 +332,10 @@ public class PersonDataService implements AccountErasure {
     private @Nullable PersonDataRequest admitAccount(long accountId) {
         PersonScope held = scopes.resolve(accountId, List.of());
         hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, held));
-        var accountStatus =
-                jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
+        var accountIds = new HashSet<>(TeamPersonAddresses.unclaimedAccounts(jdbc, held));
+        accountIds.add(accountId);
+        TeamPersonAddresses.lockAccounts(jdbc, accountIds);
+        var accountStatus = jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, accountId);
         var active = jdbc.query(
                 """
                 SELECT id FROM person_data_request WHERE state IN ('ERASING','FAILED')
@@ -824,23 +833,29 @@ public class PersonDataService implements AccountErasure {
      * <p>Before the second selection, it compares with the record of the last confirmation, not with what the frozen
      * rows say now: a selected copy that was posted since is new too, because an open page can lack it (#6793). When it
      * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
-     * After the second selection there is no record, and it compares with what the frozen rows say now.
+     * Without a record, as after the second selection, it compares with what the frozen rows say now, and with the lines
+     * of unconfirmed answers that the reply store froze ({@link ListedCopies#added}). The request keeps the rebuilt
+     * rows, so a line that is new now is a frozen one for the next Resume.
      *
      * @param confirming whether a Resume calls it, by an administrator or by recovery. The record then takes that list
      *     also when nothing is new, for a request that an earlier release admitted without a record
-     * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
-     *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
+     * @return the copies outside Hephaestus that the rebuild found and that do not count as shown. No confirmation
+     *     covers them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which
+     *     lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
     List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
-        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
+        var frozen = selections(r);
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId(), scope(r)));
         // A request that selected again, or that an earlier release admitted, has no record.
-        var confirmed = Objects.requireNonNullElse(ListedCopies.recorded(mapper, r), shown);
-        var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
+        var recorded = ListedCopies.recorded(mapper, r);
+        var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
         var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r)));
-        var found = listed.stream()
-                .filter(delivery -> !confirmed.contains(delivery))
-                .toList();
+        var found = recorded == null
+                ? ListedCopies.added(shown, frozen, listed, rebuilt)
+                : listed.stream()
+                        .filter(delivery -> !recorded.contains(delivery))
+                        .toList();
         if (r.getSelectedAgainAt() == null && (confirming || !found.isEmpty()))
             r.setListedCopiesJson(mapper.writeValueAsString(listed));
         return found;
@@ -925,7 +940,7 @@ public class PersonDataService implements AccountErasure {
         var person = mapper.readValue(Objects.requireNonNull(actor.scopeJson()), PersonScope.class);
         if (actor.administratorAccountId() != null) {
             // A step needs the same locks as approval, but keeps the approval it already has.
-            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId());
+            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId(), List.of());
         } else if (person.accountId() != null) {
             // Erasing the administrator clears the reference too. Only a person with an account can self-delete.
             var accountStatus = jdbc.queryForObject(

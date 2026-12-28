@@ -143,9 +143,8 @@ A candidate that code decided stops with the stop reason `unread-evidence` after
 
 Core verifies the quote against captured text and fills coordinates.
 An ambiguous quote is refused.
-A duty basis must quote the words of the practice criteria, or give the whole text of one of its pinned questions.
-It must also cite the captured event.
-[Practice review pipeline](./practice-review-pipeline.mdx) names the differences in form that such a quote can have.
+A duty basis must cite the captured event.
+Its `criterionQuote` names the criteria text that it rests on, and Core does not compare it with the criteria.
 Domain citation verifiers own change-side, version and basis checks.
 
 In `submit_result`, cite the source you read with `path`, `startLine`, optional `endLine`, and a required exact `quote`.
@@ -186,7 +185,6 @@ Replacing a key validates the new body before changing the draft.
 The final `submit_result` selects ordered `problemKeys` or supplies inline `problems`, never both.
 Both paths use the same candidate and evidence checks.
 Drafts belong to one practice session and create no product records.
-For a team's work, one `ctx.review` runs two or three [passes](./practice-review-pipeline.mdx#passes-over-a-teams-work), each with new sessions and new drafts.
 Only the complete candidate returned by the script reaches admission.
 Removing a draft does not repair or remove a recorded Problem.
 
@@ -235,8 +233,7 @@ The answer that ends the questions decides the result, so the host keeps that re
 Before the runner keeps the first result of a practice, admission checks it.
 A correction that admission asks for is a refusal too.
 
-An answer that is missing, incomplete or refused gets the one correction of that review of the practice.
-On a team's work, each pass is such a review.
+An answer that is missing, incomplete or refused gets the practice's one correction.
 The next session names the refusal.
 A second such answer stops the review: `off-format` for a missing or incomplete answer, `unchecked-answer` for one that the runner refused.
 After the correction, a refusal of admission does not stop the review.
@@ -260,14 +257,14 @@ The first answer that is not `yes` ends the questions, and the host derives the 
 | All `yes` | `MET`, citing the lines of every answer |
 | `no` | `NOT_MET` with one problem: its basis is a duty whose `criterionQuote` is the question's text |
 | `open` | `COULD_NOT_DETERMINE`, with the question as the open question |
-| `inapplicable` at the first question, with a `prerequisite` quoted from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
-| `inapplicable` at a later question, or without a verified prerequisite | `COULD_NOT_DETERMINE` |
+| `inapplicable` at the first question, with a `prerequisite` | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
+| `inapplicable` at a later question, or without a prerequisite | `COULD_NOT_DETERMINE` |
 
 Admission checks the kept result again as any result.
 If it refuses the result, staging withholds it with the refusal code of admission.
 
 A `NOT_MET` that names a question says that the work lacks something.
-Thus, the absence rule of admission applies to it, through the source of each citation of its duty problem.
+Thus, the partial-capture rule of admission applies to it, through the source of each citation of its duty problem.
 If the capture of that source left out content, admission withholds the result with `source_unavailable` or `absence_unbounded`.
 The left-out content could hold the answer.
 

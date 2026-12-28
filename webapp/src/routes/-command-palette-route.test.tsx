@@ -39,6 +39,7 @@ describe("command palette", () => {
 			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
 				HttpResponse.json(null, { status: 503 }),
 			),
+			...new ConversationFake("acme").handlers(),
 		);
 	});
 
@@ -192,7 +193,7 @@ describe("keyboard shortcuts without a modifier", () => {
 			expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeNull();
 		}, ROUTE_RENDER_WAIT);
 		const sheet = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
-		expect(within(sheet).getByRole("region", { name: "You" })).not.toBeNull();
+		expect(within(sheet).getByRole("region", { name: "Navigation" })).not.toBeNull();
 		expect(within(sheet).getByText("Teams")).not.toBeNull();
 		expect(within(sheet).queryByText("Members")).toBeNull();
 
@@ -331,7 +332,7 @@ describe("character key shortcuts turned off", () => {
 
 		// Search still reaches the sheet, which says the shortcuts are off and turns them back on.
 		const sheet = await openSheetFromSearch(user);
-		expect(within(sheet).getByText(/Letters and the question mark are off/u)).not.toBeNull();
+		expect(within(sheet).getByRole("region", { name: "Navigation shortcuts off" })).not.toBeNull();
 		await user.click(within(sheet).getByRole("switch", { name: "Character key shortcuts" }));
 		await closeSheet(user);
 

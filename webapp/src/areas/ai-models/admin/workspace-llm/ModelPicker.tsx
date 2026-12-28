@@ -1,4 +1,4 @@
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { AvailableLlmModel } from "@/api/types.gen";
 import { priceLabel } from "@/areas/ai-models/lib/llm-pricing";
@@ -11,6 +11,7 @@ import {
 	type DataHandlingTier,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectGroup,
@@ -19,7 +20,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { hasText } from "@/lib/text";
 
 export interface ModelSelection {
 	scope: "SHARED" | "WORKSPACE";
@@ -38,6 +38,7 @@ export interface ModelPickerProps {
 	 */
 	tier?: DataHandlingTier;
 	disabled?: boolean;
+	required?: boolean;
 	invalid?: boolean;
 	"aria-describedby"?: string;
 	/** Points at the caller's visible label; only the caller can say what the listbox is a list of. */
@@ -126,6 +127,7 @@ export function ModelPicker({
 	onChange,
 	tier,
 	disabled = false,
+	required,
 	invalid = false,
 	"aria-describedby": ariaDescribedBy,
 	"aria-labelledby": ariaLabelledBy,
@@ -136,18 +138,21 @@ export function ModelPicker({
 
 	return (
 		<Select
+			required={required}
 			// A saved model excluded by the current tier filter must still be named in the trigger.
 			items={availableModels.map((model) => ({
 				value: encode(model.scope, model.id),
 				label: model.displayName,
 			}))}
 			value={value ? encode(value.scope, value.id) : null}
-			onValueChange={(next) => {
-				const selection = hasText(next) ? decode(next) : null;
+			onValueChange={requireSelection((next, details) => {
+				const selection = decode(next);
 				if (selection) {
 					onChange(selection);
+				} else {
+					details.cancel();
 				}
-			}}
+			})}
 			disabled={disabled || listed.length === 0}
 		>
 			<SelectTrigger

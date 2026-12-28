@@ -5,17 +5,15 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrRes
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -39,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
+public class GitLabFeedbackCopyReader implements CommentCopyReader {
     private static final JsonMapper PROVIDER_JSON = new JsonMapper();
     private static final int PAGE_SIZE = 100;
     static final int MAX_PAGES = 3;
@@ -47,10 +45,10 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     /** The notes whose positions are read at the same time. */
     static final int CONCURRENT_POSITION_READS = 8;
 
-    private final ScmFeedbackTargetResolver targets;
+    private final ScmCommentTargetResolver targets;
     private final GitLabCalls gitlab;
 
-    public GitLabFeedbackCopyReader(ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
+    public GitLabFeedbackCopyReader(ScmCommentTargetResolver targets, GitLabCalls gitlab) {
         this.targets = targets;
         this.gitlab = gitlab;
     }
@@ -61,7 +59,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     @Override
-    public void checkEditLimit(FeedbackTarget target) {
+    public void checkEditLimit(CommentTarget target) {
         var access = gitlab.ofWorkspace(target.item().workspaceId());
         var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
         GitLabNotesApi.account(access).checkLimit(HttpMethod.GET);
@@ -71,7 +69,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     @Override
-    public List<CopyReadback> read(FeedbackTarget target, List<CopyReadRequest> copies) {
+    public List<CopyReadback> read(CommentTarget target, List<CopyReadRequest> copies) {
         if (copies.isEmpty()) return List.of();
         if (copies.size() > 31) throw new IllegalArgumentException("A package has at most 31 copies");
         var found = new HashMap<Long, JsonNode>();
@@ -83,7 +81,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);
             var requested = copies.stream()
-                    .map(copy -> GitLabSyncConstants.extractNumericId(copy.externalRef()))
+                    .map(copy -> GitLabCalls.extractNumericId(copy.externalRef()))
                     .toList();
             var access = gitlab.ofWorkspace(workspace);
             var client = access.graphQl(GRAPHQL_TIMEOUT);
@@ -114,7 +112,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 for (var note : notes.path("nodes")) {
                     String id = text(note, "id");
                     if (id == null) throw new UnreadableCopyException("A GitLab note has no identity");
-                    long numeric = GitLabSyncConstants.extractNumericId(id);
+                    long numeric = GitLabCalls.extractNumericId(id);
                     if (requested.contains(numeric) && found.put(numeric, note) != null)
                         throw new UnreadableCopyException("GitLab answered with one note twice");
                 }
@@ -134,8 +132,8 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                             target,
                             issue,
                             copy,
-                            found.get(GitLabSyncConstants.extractNumericId(copy.externalRef())),
-                            positioned.get(GitLabSyncConstants.extractNumericId(copy.externalRef())),
+                            found.get(GitLabCalls.extractNumericId(copy.externalRef())),
+                            positioned.get(GitLabCalls.extractNumericId(copy.externalRef())),
                             verifiedAuthor,
                             fullyRead))
                     .toList();
@@ -152,7 +150,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
 
     /** One unreadable note leaves the other copies of its package readable. */
     private static CopyReadback read(
-            FeedbackTarget target,
+            CommentTarget target,
             boolean issue,
             CopyReadRequest copy,
             @Nullable JsonNode note,
@@ -185,7 +183,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     private static CopyReadback snapshot(
-            FeedbackTarget target,
+            CommentTarget target,
             boolean issue,
             CopyReadRequest copy,
             @Nullable JsonNode note,
@@ -215,7 +213,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         String rendered = text(note, "bodyHtml");
         if (body == null || rendered == null || body.length() > 128_000 || rendered.length() > 128_000)
             throw new UnreadableCopyException("The note has no body, or one that is too long");
-        if (!ScmFeedbackFormatter.carries(body, copy.writeMarker()))
+        if (!ScmCommentFormatter.carries(body, copy.writeMarker()))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
         if (!note.path("resolved").isBoolean()) throw new UnreadableCopyException("The note has no resolved state");
         boolean resolved = note.path("resolved").asBoolean();
@@ -248,7 +246,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 throw new UnreadableCopyException("The note's thread has no resolved state");
             resolved |= discussion.path("resolved").asBoolean();
         }
-        FeedbackAnchor anchor = null;
+        CommentAnchor anchor = null;
         var status = CopyReadback.Status.FOUND;
         boolean outdated = false;
         var position = note.path("position");
@@ -335,12 +333,12 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     /** An unchanged line has a number on each side, and the copy's own anchor says which of them it cites. */
-    private static FeedbackAnchor anchor(JsonNode position, @Nullable FeedbackAnchor cited, boolean moved) {
+    private static CommentAnchor anchor(JsonNode position, @Nullable CommentAnchor cited, boolean moved) {
         Integer next = line(position, "new_line");
         Integer previous = line(position, "old_line");
-        boolean old = next == null || (previous != null && cited != null && cited.side() == CitationSide.OLD);
-        CitationSide side = old ? CitationSide.OLD : CitationSide.NEW;
-        String path = text(position, side == CitationSide.NEW ? "new_path" : "old_path");
+        boolean old = next == null || (previous != null && cited != null && cited.side() == CommentAnchor.Side.OLD);
+        CommentAnchor.Side side = old ? CommentAnchor.Side.OLD : CommentAnchor.Side.NEW;
+        String path = text(position, side == CommentAnchor.Side.NEW ? "new_path" : "old_path");
         if (path == null) throw new UnreadableCopyException("The provider omitted the note's path");
         var range = position.path("line_range");
         Integer end = old ? previous : next;
@@ -355,7 +353,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 throw new UnreadableCopyException("The moved note does not retain the posted range");
             return cited;
         }
-        if (end == null) return new FeedbackAnchor(path, null, null, null);
+        if (end == null) return new CommentAnchor(path, null, null, null);
         Integer start = null;
         if (!range.isNull() && !range.isMissingNode()) {
             start = line(range.path("start"), field);
@@ -363,7 +361,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             if (start == null || last == null || !end.equals(last))
                 throw new UnreadableCopyException("The provider returned an incomplete range");
         }
-        return new FeedbackAnchor(path, start == null ? end : start, end, side);
+        return new CommentAnchor(path, start == null ? end : start, end, side);
     }
 
     private static @Nullable Integer line(JsonNode node, String field) {

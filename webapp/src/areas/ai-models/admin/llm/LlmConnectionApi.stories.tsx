@@ -8,7 +8,6 @@ import { LlmConnectionApi } from "./LlmConnectionApi";
 const meta = preview.meta({
 	component: LlmConnectionApi,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		connection: { apiProtocol: "openai-responses", purposes: ["PRACTICE_REVIEW", "CONVERSATION"] },
 	},

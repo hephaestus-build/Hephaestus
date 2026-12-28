@@ -37,7 +37,6 @@ const FINISHED = version(1, {
 
 const meta = preview.meta({
 	component: SubmittedVersions,
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",

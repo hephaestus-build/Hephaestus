@@ -2,12 +2,12 @@ import { ChevronDownIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { TEAM_DECISION_STATE_DEFS } from "@/areas/workspaces/vocabulary/team-decision-state-defs";
-import { HIT_AREA_24 } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { HIT_AREA_24 } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
 import { formatDateTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

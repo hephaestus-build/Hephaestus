@@ -9,7 +9,6 @@ import { MessageStatus } from "./MessageStatus";
 const meta = preview.meta({
 	component: MessageStatus,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { state: { kind: "queued", next: true, onStop: fn() }, subject: "Ada Lovelace, 10:42" },
 });
 
@@ -29,7 +28,7 @@ function iconStandsOut(canvasElement: HTMLElement): boolean {
 /** A follow-up waits while Hephaestus answers the question before it, and can be stopped before it runs. */
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByText("Queued. This is answered next.")).toBeVisible();
+		await expect(canvas.getByText("Next in queue")).toBeVisible();
 		const stop = canvas.getByRole("button", { name: "Stop queued message (Ada Lovelace, 10:42)" });
 		await expect(stop).toBeVisible();
 		// On a line of its own, so the inline-text exception to WCAG 2.5.8 does not apply.
@@ -42,7 +41,7 @@ export const Default = meta.story({
 export const QueuedBehindAnother = meta.story({
 	args: { state: { kind: "queued", next: false, onStop: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Queued.")).toBeVisible();
+		await expect(canvas.getByText("Queued")).toBeVisible();
 		await expect(canvas.queryByText(/answers this next/u)).toBeNull();
 	},
 });

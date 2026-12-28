@@ -1,15 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import {
 	createColumnHelper,
-	FlexRender,
 	functionalUpdate,
 	type SortingState,
 	useTable,
 } from "@tanstack/react-table";
-import { ChevronDown, ChevronRight, CircleDollarSign, Info, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleDollarSign, Info } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
-import { type ReactNode, useMemo } from "react";
-import type { PanelState } from "@/components/common/panel-state";
+import { type ReactNode, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import type { PanelState } from "@/lib/panel-state";
 
 import { cn } from "cn";
 import type {
@@ -20,25 +20,29 @@ import type {
 } from "@/api/types.gen";
 import { CAP_STATE_DEFS, type CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
 import type { Purse } from "@/areas/ai-models/vocabulary/purse-defs";
-import { type DataTableFeatures, dataTableFeatures } from "@/components/common/data-table";
-import { DataTableHeader } from "@/components/common/DataTableHeader";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TablePagination } from "@/components/common/TablePagination";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
-import { Section } from "@/components/layout/Section";
-import { Button } from "@/components/ui/button";
+import { Section } from "@/components/patterns/page/Section";
 import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+	type DataTableFeatures,
+	dataTableFeatures,
+} from "@/components/patterns/results/data-table";
+import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCaption, TableCell, TableRow } from "@/components/ui/table";
+import { Pagination } from "@/components/ui/pagination";
+import {
+	TableSkeleton,
+	Table,
+	TableBody,
+	TableCaption,
+	TableCell,
+	TableRow,
+} from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
@@ -93,10 +97,6 @@ export interface AdminInstanceLlmUsageTableProps {
 	detail: UsageDetail;
 	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
 	onEditSharedModelBudget: (workspace: AdminWorkspaceLlmUsage) => void;
-}
-
-function detailPanelId(workspaceSlug: string): string {
-	return `workspace-usage-details-${workspaceSlug}`;
 }
 
 /**
@@ -174,6 +174,7 @@ export function AdminInstanceLlmUsageTable({
 	onToggleDetails,
 	onEditSharedModelBudget,
 }: AdminInstanceLlmUsageTableProps) {
+	const [detailHost, setDetailHost] = useState<HTMLDivElement | null>(null);
 	const rows = usage.status === "ready" ? usage.rows : NO_WORKSPACES;
 	const loading = usage.status === "loading";
 	const purses = pursesOf({ ownProviderInUse: rows.some((row) => row.ownProviderInUse) });
@@ -263,15 +264,13 @@ export function AdminInstanceLlmUsageTable({
 					cell: ({ row }) => (
 						<RowActions
 							workspace={row.original}
-							isExpanded={expandedWorkspaceSlug === row.original.workspaceSlug}
 							isCurrentMonth={isCurrentMonth}
-							onToggleDetails={onToggleDetails}
 							onEditSharedModelBudget={onEditSharedModelBudget}
 						/>
 					),
 				}),
 			]),
-		[purses, fx, isCurrentMonth, expandedWorkspaceSlug, onToggleDetails, onEditSharedModelBudget],
+		[purses, fx, isCurrentMonth, onEditSharedModelBudget],
 	);
 
 	const table = useTable({
@@ -306,15 +305,11 @@ export function AdminInstanceLlmUsageTable({
 	}
 	if (rows.length === 0 && !loading) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<CircleDollarSign />
-					</EmptyMedia>
-					<EmptyTitle>No workspaces on this instance yet</EmptyTitle>
-					<EmptyDescription>Usage appears here after you create a workspace.</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<CircleDollarSign />}
+				title="No workspaces on this instance yet"
+				description="Usage appears here after you create a workspace."
+			/>
 		);
 	}
 
@@ -331,37 +326,41 @@ export function AdminInstanceLlmUsageTable({
 		(page + 1) * INSTANCE_USAGE_PAGE_SIZE,
 	);
 	const hasFilter = view.q.trim() !== "";
+	const details = expandedRow != null && (
+		<WorkspaceUsageDetails
+			workspace={expandedRow}
+			detail={detail}
+			fx={fx}
+			month={month}
+			now={now}
+			isCurrentMonth={isCurrentMonth}
+		/>
+	);
 
 	return (
 		<div className="space-y-8">
 			<div className="space-y-4">
 				<FilterToolbar hasFilter={hasFilter} onReset={() => onViewChange({ q: "", page: 0 })}>
-					<InputGroup className="w-full sm:w-72">
-						<Label htmlFor="instance-usage-search" className="sr-only">
-							Search workspaces
-						</Label>
-						<InputGroupAddon>
-							<Search aria-hidden />
-						</InputGroupAddon>
-						<InputGroupInput
-							id="instance-usage-search"
-							type="search"
-							placeholder="Search by name…"
-							maxLength={INSTANCE_USAGE_SEARCH_MAX_LENGTH}
-							value={view.q}
-							onChange={(event) => table.setGlobalFilter(event.target.value)}
-						/>
-					</InputGroup>
+					<Label htmlFor="instance-usage-search" className="sr-only">
+						Search workspaces
+					</Label>
+					<SearchInput
+						id="instance-usage-search"
+						className="w-full sm:w-72"
+						placeholder="Search by name…"
+						maxLength={INSTANCE_USAGE_SEARCH_MAX_LENGTH}
+						value={view.q}
+						onChange={(event) => table.setGlobalFilter(event.target.value)}
+					/>
 				</FilterToolbar>
 				{!isCurrentMonth && <CapIsNotMonthScoped subject="budget" />}
-				<Table bordered>
+				<Table bordered aria-busy={loading || undefined}>
 					<TableCaption className="sr-only">
 						Per-workspace AI spend for the selected month
 					</TableCaption>
 					<DataTableHeader table={table} />
 					{loading ? (
-						<TableRowsSkeleton
-							rows={5}
+						<TableSkeleton
 							columns={table.getVisibleLeafColumns().map((column) => ({
 								width: column.id === "actions" ? null : "w-16",
 								numeric: column.columnDef.meta?.numeric,
@@ -381,40 +380,32 @@ export function AdminInstanceLlmUsageTable({
 								</TableRow>
 							)}
 							{visibleRows.map((row) => (
-								<TableRow key={row.id} variant="static">
-									{row.getVisibleCells().map((cell) => {
-										const { meta } = cell.column.columnDef;
-										return (
-											<TableCell
-												key={cell.id}
-												numeric={meta?.numeric}
-												className={cn(meta?.numeric === true && "text-right", meta?.className)}
-											>
-												<FlexRender cell={cell} />
-											</TableCell>
-										);
-									})}
-								</TableRow>
+								<Collapsible
+									key={row.id}
+									render={<TableRow variant="static" />}
+									open={row.original === expandedRow}
+									onOpenChange={() => onToggleDetails(row.original)}
+								>
+									<DataTableCells cells={row.getVisibleCells()} />
+									{row.original === expandedRow &&
+										detailHost &&
+										createPortal(<CollapsibleContent>{details}</CollapsibleContent>, detailHost)}
+								</Collapsible>
 							))}
 						</TableBody>
 					)}
 				</Table>
-				<TablePagination
-					page={page}
-					totalPages={pageCount}
-					onPageChange={(next) => onViewChange({ page: next })}
+				<Pagination
+					page={page + 1}
+					pageCount={pageCount}
+					onPageChange={(next) => onViewChange({ page: next - 1 })}
 				/>
 			</div>
 
-			{expandedRow != null && (
-				<WorkspaceUsageDetails
-					workspace={expandedRow}
-					detail={detail}
-					fx={fx}
-					month={month}
-					now={now}
-					isCurrentMonth={isCurrentMonth}
-				/>
+			{expandedRow && (
+				<div ref={setDetailHost}>
+					{!visibleRows.some((row) => row.original === expandedRow) && details}
+				</div>
 			)}
 
 			{hasConversion && <FxDisclosure fx={fx} isCurrentMonth={isCurrentMonth} />}
@@ -424,35 +415,26 @@ export function AdminInstanceLlmUsageTable({
 
 interface RowActionsProps {
 	workspace: AdminWorkspaceLlmUsage;
-	isExpanded: boolean;
 	isCurrentMonth: boolean;
-	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
 	onEditSharedModelBudget: (workspace: AdminWorkspaceLlmUsage) => void;
 }
 
-function RowActions({
-	workspace,
-	isExpanded,
-	isCurrentMonth,
-	onToggleDetails,
-	onEditSharedModelBudget,
-}: RowActionsProps) {
+function RowActions({ workspace, isCurrentMonth, onEditSharedModelBudget }: RowActionsProps) {
 	const budgetAction =
 		unchosenState(workspace.instanceBudgetChoice) == null ? "Change budget" : "Choose budget";
 	return (
 		<div className="flex justify-end gap-2">
-			<Button
-				variant="outline"
-				size="sm"
-				aria-expanded={isExpanded}
-				// The panel is unmounted while collapsed; a constant IDREF would dangle.
-				aria-controls={isExpanded ? detailPanelId(workspace.workspaceSlug) : undefined}
+			<CollapsibleTrigger
+				render={<Button variant="outline" size="sm" />}
 				aria-label={`Details for ${workspace.displayName}`}
-				onClick={() => onToggleDetails(workspace)}
 			>
-				{isExpanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
-				Details
-			</Button>
+				{({ open }) => (
+					<>
+						{open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+						Details
+					</>
+				)}
+			</CollapsibleTrigger>
 			{/* Current month only: a budget is not month-scoped, so editing one from a closed month
 			    would quietly change what runs today. */}
 			{isCurrentMonth && (
@@ -495,7 +477,6 @@ function WorkspaceUsageDetails({
 	const hasTables = report == null || hasBreakdown(report) || !detailsExpired;
 	return (
 		<Section
-			id={detailPanelId(workspace.workspaceSlug)}
 			title={workspace.displayName}
 			description="Usage details"
 			size="lg"
@@ -601,7 +582,7 @@ interface CapCellProps {
 function CapCell({ purse, usage, label, workspace }: CapCellProps) {
 	const percent = usage.percent ?? 0;
 	return (
-		<div className="ml-auto flex min-w-28 flex-col items-end gap-1">
+		<div className="ml-auto flex min-w-34 flex-col items-end gap-1">
 			{usage.cap == null ? (
 				<CapAbsent choice={usage.choice} />
 			) : (

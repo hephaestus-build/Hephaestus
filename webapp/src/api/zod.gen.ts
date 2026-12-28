@@ -6508,7 +6508,7 @@ export const zPracticeScriptRun = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	durationMs: z.int().nullable(),
 	error: z.string().nullable(),
-	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	jobId: z.uuid(),
 	noResultCause: zScriptNoResultCause.nullable(),
 	practiceId: z.string().regex(/^[1-9][0-9]*$/),
@@ -9199,6 +9199,17 @@ export const zOffsetPageDtoWorkspaceMembership = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * A problem for the admins of the workspace, open until Hephaestus sees the recovery
+ */
+export const zWorkspaceNotice = z.object({
+	action: zConnectionProblemAction,
+	cause: zConnectionProblemType,
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tool: zIntegrationKind,
 });
 
 export const zWorkspaceOnboardingLink = z.object({

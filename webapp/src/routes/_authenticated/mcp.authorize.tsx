@@ -121,7 +121,7 @@ function McpAuthorizeRoute() {
 	} else if (
 		request === undefined ||
 		consent.isPending ||
-		(needsPasskey && passkeys.section.loading)
+		(needsPasskey && passkeys.section.state.status === "loading")
 	) {
 		state = { status: "loading" };
 	} else if (consent.isError) {
@@ -147,11 +147,17 @@ function McpAuthorizeRoute() {
 				void consent.refetch();
 			},
 		};
+	} else if (needsPasskey && passkeys.section.state.status === "error") {
+		state = {
+			status: "error",
+			message: problemDetailOf(passkeys.section.state.error, "We could not load your passkeys."),
+			onRetry: passkeys.section.state.onRetry,
+		};
 	} else {
 		const path = { requestId: request };
 		// A successful answer stays pending while the browser leaves for the client.
 		let pending: "passkey" | "approve" | "refuse" | undefined;
-		if (passkeys.section.pending && passkeys.section.pendingAction === "verify") {
+		if (passkeys.section.pendingAction === "verify") {
 			pending = "passkey";
 		} else if (approve.isPending || approve.isSuccess) {
 			pending = "approve";
@@ -162,7 +168,10 @@ function McpAuthorizeRoute() {
 		if (needsPasskey) {
 			if (!passkeys.section.supported) {
 				passkey = { status: "unsupported" };
-			} else if (passkeys.section.status?.credentials.length === 0) {
+			} else if (
+				passkeys.section.state.status === "ready" &&
+				passkeys.section.state.passkeys.credentials.length === 0
+			) {
 				passkey = {
 					status: "add",
 					// Adding a passkey ends the account's other sessions and pending client requests, this one
@@ -172,7 +181,7 @@ function McpAuthorizeRoute() {
 					},
 				};
 			} else {
-				passkey = { status: "confirm", error: passkeys.section.error };
+				passkey = { status: "confirm", error: passkeys.section.operationError };
 			}
 		}
 		state = {
@@ -210,12 +219,7 @@ function McpAuthorizeRoute() {
 					}
 				},
 				maxAgeSeconds: challenge?.maxAgeSeconds,
-				providers: confirmAccess.providers,
-				loading: confirmAccess.loading,
-				error: confirmAccess.error,
-				onRetry: confirmAccess.retry,
-				retrying: confirmAccess.retrying,
-				onSignIn: confirmAccess.signIn,
+				...confirmAccess,
 			}}
 		/>
 	);

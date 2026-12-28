@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import { cn } from "cn";
 import type {

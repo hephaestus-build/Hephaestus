@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "cn";
-import { definitionFor, type BadgeVariant, statusToneClass } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type BadgeVariant,
+	statusToneClass,
+} from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 
 import type { LineageFeedback, NumberedResult } from "./lineage-chain";

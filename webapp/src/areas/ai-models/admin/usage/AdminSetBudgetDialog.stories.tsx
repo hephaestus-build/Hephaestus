@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { expectAmountRejected } from "@/stories/budget-amount-field";
 
@@ -7,8 +8,18 @@ import { AdminSetBudgetDialog } from "./AdminSetBudgetDialog";
 
 const meta = preview.meta({
 	component: AdminSetBudgetDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<AdminSetBudgetDialog
+					{...args}
+					workspace={open ? args.workspace : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		workspace: {
 			workspaceSlug: "example-workspace",

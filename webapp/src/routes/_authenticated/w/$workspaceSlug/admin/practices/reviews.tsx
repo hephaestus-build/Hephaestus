@@ -5,6 +5,7 @@ import {
 	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
 import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
@@ -23,9 +24,9 @@ import {
 import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
-import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { PageBack, workspaceSettingsBackParent } from "@/components/patterns/details/PageBack";
 import { useSearchState } from "@/lib/search-params";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	search: {
 		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
 	},
-	head: practiceReviewsHead("Practice reviews"),
+	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
 	component: ReviewsLayoutRoute,
 });
 

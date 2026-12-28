@@ -1,21 +1,22 @@
 import { MilestoneIcon } from "lucide-react";
 import { type ReactNode, type Ref, useId, useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
 import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { EmptyState } from "@/components/common/EmptyState";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatDate, formatUtcDayRange } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import {
@@ -53,20 +54,23 @@ export interface OwnMentoringPlansPageProps {
 	state: PanelState<OwnMentoringPlansReady>;
 }
 
-/** The published Mentoring Plans of the person, with their own dates. Only they see what they change here. */
+/** Milestones and dates are private to the member. Changes to the contact affect the shared plan. */
 export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 	const headingId = useId();
 	return (
-		<PageLayout className="max-w-4xl space-y-10">
+		<PageLayout width="focused">
 			<PageHeader
-				icon={<MilestoneIcon />}
-				title="Your Mentoring Plans"
-				description="What you work toward, with your own dates. What you change here is only for you. Nobody else sees it, and the plan stays the same for everybody else."
+				title={PAGE_LABELS["your-mentoring-plans"]}
+				description={
+					state.status === "ready" && state.plans.length > 0
+						? "Only you can see your progress and changes to milestone dates."
+						: undefined
+				}
 				headingId={headingId}
 			/>
 			{state.status === "loading" && (
 				<div role="region" aria-label="Loading your plans" aria-busy="true" className="space-y-3">
-					<Skeleton className="h-8 w-64" />
+					<Skeleton className="h-8 w-64 max-w-full" />
 					<Skeleton className="h-48 w-full" />
 				</div>
 			)}
@@ -82,9 +86,9 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 				(state.plans.length === 0 ? (
 					<EmptyState
 						icon={<MilestoneIcon />}
-						title="No Mentoring Plans yet"
+						title="No mentoring plans yet"
 						headingLevel={2}
-						description="A plan says what you work toward, with milestones and their dates. It appears here when an admin of this workspace publishes it for you."
+						description="A workspace admin can publish a plan for you or the whole workspace."
 					/>
 				) : (
 					<Plans {...state} headingId={headingId} />
@@ -121,7 +125,7 @@ function Plans({
 			<ConfirmDialog
 				subject={leaving}
 				title={({ plan }) => `Take your name off “${plan.name ?? PLAN_WITHOUT_NAME}”?`}
-				description="Nobody sees you as the person to ask any more. You still see the plan only if it is also for you. Only an admin can name you again."
+				description="Your name disappears from the plan. You lose access unless the plan also applies to you. Only a workspace admin can add you back."
 				confirmLabel="Take my name off"
 				onConfirm={({ id }) => onLeaveContact(id)}
 				onClose={() => setLeaving(null)}
@@ -149,7 +153,7 @@ function PlanSection({
 			{contact}
 			<p className="text-sm wrap-anywhere">
 				{next === undefined ? (
-					"You have no open milestone in this plan."
+					"No open milestones."
 				) : (
 					<>
 						Next: <strong className="font-medium">{next.name}</strong>, {dateText(next.date)}
@@ -186,7 +190,7 @@ function PlanContact({
 		return (
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 				<p className="max-w-2xl text-sm">
-					You are the person to ask about this plan. The people who see the plan see your name.
+					Everyone who can open this plan sees your name as the person to ask.
 				</p>
 				<Button
 					ref={leaveRef}
@@ -204,7 +208,7 @@ function PlanContact({
 	return (
 		hasText(contactName) && (
 			<p data-agent-hidden className="text-sm wrap-anywhere">
-				If you have a question about this plan, ask {contactName}.
+				Questions about this plan? Ask {contactName}.
 			</p>
 		)
 	);
@@ -256,12 +260,12 @@ function MilestoneRow({
 			tabIndex={-1}
 			className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 focus-visible:outline-hidden"
 		>
-			<div className="min-w-0 space-y-1">
+			<div className="min-w-0 flex-1 basis-52 space-y-1">
 				<div className="flex flex-wrap items-center gap-2">
 					<h3 className="text-sm font-medium wrap-anywhere">{name}</h3>
 					{!open && <StatusBadge def={definitionFor(OWN_MILESTONE_STATUS_DEFS, status)} />}
 				</div>
-				<p className="text-sm">
+				<p className="text-sm tabular-nums">
 					{dateText(date)}
 					{daysLater > 0 && (
 						<span className="text-muted-foreground">
@@ -270,8 +274,8 @@ function MilestoneRow({
 					)}
 				</p>
 				{doneAt != null && (
-					<p className="text-sm text-muted-foreground">
-						You marked it as done on {formatDate(doneAt)}.
+					<p className="text-sm text-muted-foreground tabular-nums">
+						Marked as done on {formatDate(doneAt)}.
 					</p>
 				)}
 			</div>

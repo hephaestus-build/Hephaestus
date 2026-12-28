@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -30,6 +31,7 @@ public class PracticePageSupportReader {
     private final Practices practices;
     private final FeedbackQueryRepository queries;
     private final ReviewContextResults context;
+    private final FeedbackReviews reviews;
 
     public record Selection(Optional<PreviousPracticePageFeedback.Previous> previous, List<Result> evidence) {
         public Selection {
@@ -62,9 +64,9 @@ public class PracticePageSupportReader {
         if (support.stream().anyMatch(row -> row.getWorkspaceId() != workspaceId))
             throw new IllegalArgumentException("Support must belong to this workspace.");
         var reviewIds = support.stream().map(Result::getReviewId).distinct().toList();
-        var origins = queries.reviewOrigins(workspaceId, reviewIds);
-        if (origins.size() != reviewIds.size())
+        var facts = reviews.sendFacts(workspaceId, reviewIds);
+        if (facts.size() != reviewIds.size())
             throw new NoSuchElementException("Selected support has missing review authority.");
-        return origins.stream().allMatch(origin -> origin == ReviewOrigin.BACKFILL);
+        return facts.stream().allMatch(review -> review.origin() == ReviewOrigin.BACKFILL);
     }
 }

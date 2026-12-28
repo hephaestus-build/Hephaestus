@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import type { SlackChannelCandidate } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
+import type { SlackChannelCandidate } from "@/api/types.gen";
 import { parseSlackChannelReference } from "@/areas/connections/lib/slack-channel-reference";
-import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,10 +17,9 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { hasText } from "@/lib/text";
 
-import { SlackChannelCombobox } from "./SlackChannelCombobox";
 import { SlackChannelPasteField } from "./SlackChannelPasteField";
+import { SlackChannelSelect } from "./SlackChannelSelect";
 
 export interface AddChannelDialogProps {
 	open: boolean;
@@ -55,7 +54,7 @@ export function AddChannelDialog({
 	const [channelReference, setChannelReference] = useState("");
 	const [channelName, setChannelName] = useState("");
 	const [pasteOpen, setPasteOpen] = useState(false);
-	const [submitError, setSubmitError] = useState<string | null>(null);
+	const [missingChannel, setMissingChannel] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
 
 	const hasCandidates =
@@ -67,7 +66,9 @@ export function AddChannelDialog({
 	// Without a list to pick from, pasting is the way in, so it is shown rather than offered.
 	const showPaste = pasteOpen || (!hasCandidates && !candidatesLoading);
 	const parsedReference = parseSlackChannelReference(channelReference);
-	const referenceInvalid = channelReference.trim().length > 0 && parsedReference == null;
+	const referenceInvalid =
+		(channelReference.trim().length > 0 || (missingChannel && !hasCandidates)) &&
+		parsedReference == null;
 
 	let resolved: { slackChannelId: string; channelName?: string } | null = null;
 	if (selectedCandidate) {
@@ -88,7 +89,7 @@ export function AddChannelDialog({
 			setChannelReference("");
 			setChannelName("");
 			setPasteOpen(false);
-			setSubmitError(null);
+			setMissingChannel(false);
 			setSubmitting(false);
 		}
 		onOpenChange(next);
@@ -99,15 +100,14 @@ export function AddChannelDialog({
 			return;
 		}
 		if (!resolved) {
-			setSubmitError(
-				hasCandidates
-					? "Select a channel from the list, or paste a channel link or ID."
-					: "Paste a Slack channel link or ID to add it.",
-			);
+			if (!hasCandidates) {
+				setPasteOpen(true);
+			}
+			setMissingChannel(channelReference.trim().length === 0);
 			return;
 		}
 
-		setSubmitError(null);
+		setMissingChannel(false);
 		setSubmitting(true);
 		try {
 			await onSubmit(resolved);
@@ -158,14 +158,14 @@ export function AddChannelDialog({
 							<Skeleton className="h-9 w-full" />
 						)}
 						{hasCandidates && (
-							<Field invalid={submitError != null}>
+							<Field invalid={missingChannel}>
 								<FieldLabel htmlFor="add-slack-channel">Channel</FieldLabel>
-								<SlackChannelCombobox
+								<SlackChannelSelect
 									id="add-slack-channel"
 									aria-label="Search available Slack channels"
 									candidates={candidates}
 									disabled={submitting}
-									invalid={submitError != null}
+									invalid={missingChannel}
 									selectedChannelId={
 										selectedCandidate?.slackChannelId ?? parsedReference?.channelId
 									}
@@ -182,13 +182,17 @@ export function AddChannelDialog({
 										setSelectedId(candidate.slackChannelId);
 										setChannelReference("");
 										setChannelName("");
-										setSubmitError(null);
+										setMissingChannel(false);
 									}}
 								/>
 								<FieldDescription>
 									Private channels appear here after someone invites Hephaestus to them in Slack.
 								</FieldDescription>
-								{hasText(submitError) && <FieldError match>{submitError}</FieldError>}
+								{missingChannel && (
+									<FieldError match role="alert">
+										Select a channel from the list, or paste a channel link or ID.
+									</FieldError>
+								)}
 							</Field>
 						)}
 
@@ -204,7 +208,7 @@ export function AddChannelDialog({
 								onChange={(value) => {
 									setChannelReference(value);
 									setSelectedId(null);
-									setSubmitError(null);
+									setMissingChannel(false);
 								}}
 							/>
 						) : (
@@ -217,12 +221,6 @@ export function AddChannelDialog({
 							>
 								Paste a channel link or ID instead
 							</Button>
-						)}
-
-						{!hasCandidates && hasText(submitError) && (
-							<div role="alert" className="text-sm font-normal text-destructive">
-								{submitError}
-							</div>
 						)}
 
 						{parsedReference && !selectedCandidate && (

@@ -1,5 +1,5 @@
 import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
-import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/common/status-def";
+import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/patterns/status/status-def";
 
 import type { FeedbackResponse } from "@/api/types.gen";
 

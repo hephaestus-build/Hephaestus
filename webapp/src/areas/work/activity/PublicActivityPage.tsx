@@ -1,15 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { Globe } from "lucide-react";
 import { useId } from "react";
 
 import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
-import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { InlineLink } from "@/components/common/InlineLink";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
@@ -80,10 +79,9 @@ export function PublicActivityPage({
 	// A repository the URL names but the workspace does not list stays in the picker, so it can be cleared.
 	const repositoryKeys = [...new Set([...repositories.map(({ key }) => key), ...repo])];
 	return (
-		<PageLayout className="space-y-8">
+		<PageLayout>
 			<PageHeader
 				headingId={headingId}
-				icon={<Globe />}
 				title={workspaceName === undefined ? "Public activity" : `${workspaceName} activity`}
 				description={
 					<>
@@ -92,7 +90,7 @@ export function PublicActivityPage({
 						{viewer.status === "signed-out" ? (
 							<>
 								On this page?{" "}
-								<InlineLink onClick={viewer.onSignIn} className="underline">
+								<InlineLink onClick={viewer.onSignIn} tone="prose">
 									Sign in
 								</InlineLink>{" "}
 								to hide yourself.
@@ -100,10 +98,7 @@ export function PublicActivityPage({
 						) : (
 							<>
 								On this page? Hide yourself in{" "}
-								<InlineLink
-									render={<Link to="/settings" hash="public-activity" />}
-									className="underline"
-								>
+								<InlineLink render={<Link to="/settings" hash="public-activity" />} tone="prose">
 									User settings
 								</InlineLink>
 								.

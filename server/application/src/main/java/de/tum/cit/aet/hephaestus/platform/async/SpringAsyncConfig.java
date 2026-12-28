@@ -75,11 +75,21 @@ public class SpringAsyncConfig implements AsyncConfigurer {
     /** Long-running provider reconciliations must not queue behind or starve ordinary async work. */
     @Bean(name = "syncJobExecutor")
     public AsyncTaskExecutor syncJobExecutor() {
+        return syncExecutor("sync-job-");
+    }
+
+    /** The jobs that continue after a restart. Their scheduled reads must not refuse a manual sync of another tool. */
+    @Bean(name = "syncRunExecutor")
+    public AsyncTaskExecutor syncRunExecutor() {
+        return syncExecutor("sync-run-");
+    }
+
+    private static AsyncTaskExecutor syncExecutor(String threadNamePrefix) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(4);
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(0);
-        executor.setThreadNamePrefix("sync-job-");
+        executor.setThreadNamePrefix(threadNamePrefix);
         executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
         // SyncJobService (a lifecycle phase above) records cooperative cancellation first; runners
         // observe it and unwind on their own. shutdownNow is the backstop that bounds context close

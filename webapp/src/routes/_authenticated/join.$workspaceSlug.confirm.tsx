@@ -76,7 +76,7 @@ const refuses = (error: unknown) => {
 	return status === 400 || status === 404;
 };
 
-const NO_ANSWER = "We got no answer that we could read.";
+const NO_ANSWER = "The server did not confirm your membership.";
 
 /**
  * What a join that failed says. A server answer below 500 rejected the change, so the person did not join. No answer,
@@ -92,7 +92,7 @@ const joinProblemOf = (error: unknown, unconfirmedBefore: boolean): TeamProjectJ
 	if (answered && !unconfirmedBefore) {
 		return {
 			kind: "rejected",
-			message: problemDetailOf(error, "Something went wrong. Try again."),
+			message: problemDetailOf(error, "Try joining the team project again."),
 		};
 	}
 	// The detail of an answer below 500 may say that the join was rejected, under a title that says it is not known.
@@ -270,7 +270,7 @@ function TeamProjectJoinFlow({
 	} else if (preview.isError) {
 		state = {
 			status: "error",
-			message: problemDetailOf(preview.error, "The link could not be checked."),
+			message: problemDetailOf(preview.error, "We could not check this link. Try again."),
 			onRetry: () => {
 				const current = tokenToSend();
 				if (current !== undefined) {

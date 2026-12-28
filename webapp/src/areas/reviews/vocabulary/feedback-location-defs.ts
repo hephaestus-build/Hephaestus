@@ -1,6 +1,6 @@
 import type { ReviewFeedback, ItemRef } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { itemName } from "@/lib/item-kinds";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";

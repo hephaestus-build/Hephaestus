@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { adminListWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	adminListWorkspacesQueryKey,
+	listMembershipsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
 	AppointOwnerRequest,
@@ -211,6 +214,11 @@ describe("instance workspaces route", () => {
 		await waitFor(() => expect(screen.queryByRole("link", administration("AET"))).toBeNull());
 		expect(screen.queryByRole("link", administration("Design Lab"))).toBeNull();
 		screen.getByRole("link", administration("Fixture Workshop"));
+		await user.keyboard("{Escape}");
+		await screen.findByRole("link", administration("AET"));
+		expect(document.activeElement).toBe(
+			screen.getByRole("searchbox", { name: "Search workspaces" }),
+		);
 	});
 
 	it("takes refused workspaces away and lists only what a later authorized read returns", async () => {
@@ -285,6 +293,34 @@ describe("instance workspaces route", () => {
 			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
 		);
 		screen.getByText("grace");
+	});
+
+	it("withdraws a selected owner when the member list can no longer be verified", async () => {
+		serveWorkspaces([ownerlessDesignLab]);
+		serveMembers([member("21", "Grace Hopper")]);
+		const queryClient = renderRouteAt("/admin/workspaces");
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("button", { name: "Appoint owner of Design Lab" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("radio", { name: /Grace Hopper/u }));
+		screen.getByRole("button", { name: "Make Grace Hopper the owner" });
+
+		server.use(
+			http.get("*/workspaces/design-lab/members", () =>
+				HttpResponse.json({ status: 503, title: "Members unavailable" }, { status: 503 }),
+			),
+		);
+		await act(async () => {
+			await queryClient.invalidateQueries({
+				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
+			});
+		});
+		await screen.findByText("We could not load the members");
+		expect(screen.queryByText(/Grace Hopper/u)).toBeNull();
+		expect(screen.getByRole("button", { name: "Appoint owner" }).hasAttribute("disabled")).toBe(
+			true,
+		);
 	});
 
 	it("offers the appointment in a closed workspace, not in one that an admin suspended", async () => {

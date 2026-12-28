@@ -476,7 +476,6 @@ const READY_ONLY = [
 	"Quality / Webapp stories (1 of 2)",
 	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp story plays",
-	"Quality / Windows",
 	"Server tests / Integration (review)",
 ];
 

@@ -1,5 +1,5 @@
 import type { PracticeScriptRun } from "@/api/types.gen";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import type { DocKey } from "@/lib/doc-targets";
 
 export type PracticeScriptRunStatus = PracticeScriptRun["status"];

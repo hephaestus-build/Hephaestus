@@ -3,11 +3,12 @@ import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { ItemRef, OwnFeedbackRef, ResultList } from "@/api/types.gen";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { InlineLink } from "@/components/common/InlineLink";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { TimelineTitle } from "@/components/ui/timeline";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatShortDay, formatTime } from "@/lib/dates";
@@ -83,22 +84,33 @@ export function ReviewCard({
 		>
 			<div className="min-w-0 overflow-hidden rounded-xl border bg-background">
 				{!merged && <ReviewedItem item={review.review.item} tone="head" />}
-				<ul className="divide-y">
+				<CurrentList currentId={selectedResultId} render={<ul className="divide-y" />}>
 					{visibleResults.map((result) => (
-						<ReviewResultRow
+						<CurrentListItem
+							itemId={result.id}
+							className={cn(marksSearchMatches && "relative")}
 							// A row whose arrival state changes starts again from it: the open state is the
 							// row's own, so a filter that moves the target must remount the row to move it.
 							key={`${result.id}:${String(openOnArrival?.(result) ?? true)}`}
-							result={result}
-							selected={result.id === selectedResultId}
-							matched={marksSearchMatches}
-							details={renderObservation?.(result)}
-							defaultOpen={openOnArrival?.(result) ?? true}
-							showPracticeName={showPracticeName}
-							work={merged ? <ReviewedItem item={review.review.item} tone="line" /> : undefined}
-						/>
+						>
+							{marksSearchMatches && (
+								<span
+									aria-hidden
+									data-selected-rail
+									className="absolute inset-y-0 start-0 z-10 w-0.5 bg-brand"
+								/>
+							)}
+							<ReviewResultRow
+								result={result}
+
+								details={renderObservation?.(result)}
+								defaultOpen={openOnArrival?.(result) ?? true}
+								showPracticeName={showPracticeName}
+								work={merged ? <ReviewedItem item={review.review.item} tone="line" /> : undefined}
+							/>
+						</CurrentListItem>
 					))}
-				</ul>
+				</CurrentList>
 				{hiddenCount > 0 && (
 					<div className="border-t px-4 py-2">
 						<Button
@@ -141,7 +153,7 @@ function ReviewedItem({ item, tone }: { item: ItemRef; tone: "head" | "line" }) 
 		<Tooltip>
 			<TooltipTrigger
 				render={
-					<InlineLink href={item.url} external className={cn("flex min-w-0", typography)}>
+					<InlineLink href={item.url} external size={isHead ? "sm" : "xs"} className="flex min-w-0">
 						<TimelineTitle render={<span className="truncate" />}>{identity}</TimelineTitle>
 					</InlineLink>
 				}
@@ -175,7 +187,7 @@ function ReviewedItem({ item, tone }: { item: ItemRef; tone: "head" | "line" }) 
 			{hasText(item.container) && (
 				<>
 					<DotSeparator />
-					<span className="truncate">{item.container}</span>
+					<span className="min-w-0 flex-1 truncate">{item.container}</span>
 				</>
 			)}
 		</span>

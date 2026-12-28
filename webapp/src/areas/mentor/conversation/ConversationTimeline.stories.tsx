@@ -156,17 +156,19 @@ const BUSY_COMPOSER = (
 	/>
 );
 
+const onRead = fn<(id: string) => void>();
+const onReply = fn<(id: string) => void>();
+
 const meta = preview.meta({
 	component: ConversationTimeline,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	args: {
 		label: "Your conversation",
 		workspaceSlug: WORKSPACE_SLUG,
 		workspaceName: WORKSPACE_NAME,
 		state: ready(),
 		developer: DEVELOPER,
-		onCopy: fn(),
+
 		actions: {
 			onVote: fn(),
 			onDelete: fn(),
@@ -174,7 +176,7 @@ const meta = preview.meta({
 			onDiscardSend: fn(),
 			ask: { onRetrySend: fn(), onTryAgain: fn() },
 		},
-		threads: { panelId: "thread-panel", onOpen: fn() },
+		threadActions: (id) => ({ onRead: () => onRead(id), onReply: () => onReply(id) }),
 		empty: <Greeting />,
 		composer: (
 			<ConversationComposer
@@ -198,7 +200,7 @@ const meta = preview.meta({
  * thread summary on the message that has replies. Opening it puts focus on the thread's heading.
  */
 export const Default = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("region", { name: "Your conversation" })).toBeVisible();
 		await expect(canvas.getByText("Yesterday")).toBeVisible();
 		await expect(canvas.getByText("Today")).toBeVisible();
@@ -212,7 +214,7 @@ export const Default = meta.story({
 		);
 		await expectTargetSize(summary);
 		await userEvent.click(summary);
-		await expect(args.threads.onOpen).toHaveBeenCalledWith(SLACK_QUESTION.id, "heading");
+		await expect(onRead).toHaveBeenCalledWith(SLACK_QUESTION.id);
 	},
 });
 
@@ -221,7 +223,7 @@ export const Default = meta.story({
  * message, so a screen reader's list of buttons tells them apart.
  */
 export const ReplyInThread = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		const replies = canvas.getAllByRole("button", { name: /^Reply in thread \(/u });
 		const names = replies.map((button) => button.getAttribute("aria-label"));
 		await expect(new Set(names).size).toBe(names.length);
@@ -230,7 +232,7 @@ export const ReplyInThread = meta.story({
 			throw new Error("Expected a Reply in thread on the first message");
 		}
 		await userEvent.click(first);
-		await expect(args.threads.onOpen).toHaveBeenCalledWith(CONVERSATION[0]?.id, "composer");
+		await expect(onReply).toHaveBeenCalledWith(CONVERSATION[0]?.id);
 	},
 });
 
@@ -274,7 +276,7 @@ const retryLoad = fn();
 export const LoadError = meta.story({
 	args: { state: { status: "error", onRetry: retryLoad } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load these messages")).toBeVisible();
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load these messages");
 		await expect(canvas.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
 		await expect(canvas.getByText(DISCLOSURE)).toBeVisible();
 		await userEvent.click(await canvas.findByRole("button", { name: "Retry" }));
@@ -348,7 +350,7 @@ export const QueuedFollowUp = meta.story({
 		}),
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("Queued. This is answered next.")).toBeVisible();
+		await expect(canvas.getByText("Next in queue")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /^Stop queued message \(/u }));
 		await expect(args.actions.onStop).toHaveBeenCalledWith(FOLLOW_UP.turnId);
 		await userEvent.click(canvas.getByRole("button", { name: "Stop answer" }));
@@ -388,8 +390,8 @@ export const FollowUpsQueued = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Queued. This is answered next.")).toHaveLength(1);
-		await expect(canvas.getAllByText("Queued.")).toHaveLength(1);
+		await expect(canvas.getAllByText("Next in queue")).toHaveLength(1);
+		await expect(canvas.getAllByText("Queued")).toHaveLength(1);
 		const stops = canvas.getAllByRole("button", { name: /^Stop queued message \(/u });
 		const names = stops.map((button) => button.getAttribute("aria-label"));
 		await expect(new Set(names).size).toBe(2);
@@ -400,8 +402,8 @@ const WAITING_FOR_CAPACITY =
 	"Hephaestus is answering other questions. Yours starts when one finishes.";
 
 /**
- * Every Hephaestus slot answers another question, so the developer's question waits for a free Hephaestus. Its
- * place in the conversation says so, for sighted readers and screen readers alike.
+ * While Hephaestus answers other questions, the conversation and the live region both explain
+ * the delay. The queue position would give a misleading impression of when the answer can start.
  */
 export const WaitingForCapacity = meta.story({
 	args: {
@@ -419,7 +421,7 @@ export const WaitingForCapacity = meta.story({
 		await expect(
 			await canvas.findByText(WAITING_FOR_CAPACITY, { selector: "p" }, { timeout: 3000 }),
 		).toHaveAttribute("role", "status");
-		await expect(canvas.queryByText(/^Queued\./u)).toBeNull();
+		await expect(canvas.queryByText(/^(?:Queued|Next in queue)$/u)).toBeNull();
 	},
 });
 
@@ -1131,7 +1133,7 @@ export const FollowUpQueued = meta.story({
 			row,
 			{ at: "end" },
 			async () => userEvent.click(canvas.getByRole("button", { name: "Next" })),
-			async () => expect(row).toHaveTextContent("Queued. This is answered next."),
+			async () => expect(row).toHaveTextContent("Next in queue"),
 		);
 	},
 });
@@ -1268,8 +1270,13 @@ export const NotSent = meta.story({
 		await expect(args.actions.ask?.onRetrySend).toHaveBeenCalledWith("r-unsent");
 		// The composer was cleared on send, so the words stay reachable here: Copy them, or delete the
 		// message from this device instead of retrying.
-		await userEvent.click(pending.getByRole("button", { name: /^Copy message \(/u }));
-		await expect(args.onCopy).toHaveBeenCalledWith("Can you check my newest one?");
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(pending.getByRole("button", { name: /^Copy message \(/u }));
+			await expect(write).toHaveBeenCalledWith("Can you check my newest one?");
+		} finally {
+			write.mockRestore();
+		}
 		await userEvent.click(pending.getByRole("button", { name: /^Delete message \(/u }));
 		await expect(args.actions.onDiscardSend).toHaveBeenCalledWith("r-unsent");
 	},
@@ -1401,7 +1408,7 @@ export const DeleteMessage = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Delete this message?" });
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			"Hephaestus forgets it and erases its own later answers that used it. If it has not answered yet, it does not answer. Your replies in its thread stay. It stays in Slack. Hephaestus's answer leaves Slack if it is less than 24 hours old. You cannot undo this.",
+			"Hephaestus deletes this message and any later answers that used it. It cancels any pending answer to this message. Your replies stay in the thread. Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old. You cannot undo this.",
 		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
 		await expect(args.actions.onDelete).toHaveBeenCalledWith(SLACK_QUESTION);

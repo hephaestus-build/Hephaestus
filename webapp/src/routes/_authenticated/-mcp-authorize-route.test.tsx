@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -265,7 +265,7 @@ describe("the MCP consent route", () => {
 		fireEvent.click(allow);
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" }, ROUTE_RENDER_WAIT);
-		expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+		await within(ask).findByText(/within 5 minutes/u);
 		expect(screen.queryByText("We could not load this request")).toBeNull();
 		expect(assigned).toStrictEqual([]);
 	});

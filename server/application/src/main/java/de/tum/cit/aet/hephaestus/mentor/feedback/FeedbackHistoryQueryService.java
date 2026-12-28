@@ -259,11 +259,6 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
         return publication.refusal(workspaceId, itemId, reviewId, developerId, publicationContext);
     }
 
-    @Override
-    public boolean repeatsLastSummary(long workspaceId, long itemId, long developerId, String summary) {
-        return publication.repeatsLastSummary(workspaceId, itemId, developerId, summary);
-    }
-
     private List<FeedbackHistoryEntry> read(
             long workspaceId,
             Specification<Feedback> selected,

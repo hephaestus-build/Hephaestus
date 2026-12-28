@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { type ReactNode, useId, useState } from "react";
 
 import type { GitLabRepositorySelection } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -13,29 +13,20 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 type ProjectSelection = GitLabRepositorySelection["repositorySelection"];
 
 interface WorkspaceGitLabProjectSelectionProps {
 	/** The choice as the server stores it; absent until it reads. */
 	selection: ProjectSelection | undefined;
-	loading: boolean;
-	/** The choice could not be read, and none is shown. */
-	error: unknown;
-	/** Reading the choice again failed; the choice last read stays, with the failure above it. */
-	refreshFailure?: RefreshFailure;
-	onRetry?: () => void;
-	retryPending: boolean;
-	pending: boolean;
-	saveError: unknown;
+	state: RetainedReadState;
+	saveState: { status: "idle" | "pending" } | { status: "error"; error: unknown };
 	/** Resolves once the server answered; the shown choice follows the server, not the request. */
 	onSelectionChange: (selection: ProjectSelection) => Promise<boolean>;
 }
@@ -46,16 +37,13 @@ interface WorkspaceGitLabProjectSelectionProps {
  */
 export function WorkspaceGitLabProjectSelection({
 	selection,
-	loading,
-	error,
-	refreshFailure,
-	onRetry,
-	retryPending,
-	pending,
-	saveError,
+	state,
+	saveState,
 	onSelectionChange,
 }: WorkspaceGitLabProjectSelectionProps) {
 	const id = useId();
+	const pending = saveState.status === "pending";
+	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	const [confirmingWidening, setConfirmingWidening] = useState(false);
 	// The question exists only while the stored choice is SELECTED. `onOpenChange` reports what the
 	// dialog asks for, not a change of the `open` prop, so a change read from the server withdraws the
@@ -81,7 +69,7 @@ export function WorkspaceGitLabProjectSelection({
 	};
 
 	let body: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		body = (
 			<div className="grid gap-3" aria-busy="true">
 				<span className="sr-only">Loading the project choice…</span>
@@ -96,16 +84,17 @@ export function WorkspaceGitLabProjectSelection({
 				))}
 			</div>
 		);
+	} else if (state.status === "error") {
+		body = (
+			<QueryErrorAlert
+				error={state.error}
+				title="We could not load the project choice"
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
 	} else if (selection === undefined) {
-		body =
-			error == null ? null : (
-				<QueryErrorAlert
-					error={error}
-					title="We could not load the project choice"
-					pending={retryPending}
-					onRetry={onRetry}
-				/>
-			);
+		body = null;
 	} else {
 		body = (
 			<>
@@ -157,8 +146,8 @@ export function WorkspaceGitLabProjectSelection({
 						</>
 					)}
 				</p>
-				{saveError != null && (
-					<QueryErrorAlert error={saveError} title="We could not change the project choice" />
+				{saveState.status === "error" && (
+					<QueryErrorAlert error={saveState.error} title="We could not change the project choice" />
 				)}
 			</>
 		);
@@ -167,7 +156,7 @@ export function WorkspaceGitLabProjectSelection({
 	return (
 		<Card className="max-w-full">
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading>Projects to follow</WorkspaceIntegrationCardHeading>
+				<CardTitle render={<h2>Projects to follow</h2>} />
 				<CardDescription>
 					Choose whether new projects in the GitLab group are added to this workspace. With only the
 					listed projects, members come from those projects and the subgroups that contain them,

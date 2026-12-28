@@ -1,4 +1,7 @@
-import { ariaKeyshortcuts, formatShortcut, matchesShortcut } from "@ui-sdk/core/shortcuts";
+import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
+import { useShortcut, type ShortcutHandler } from "@ui-sdk/react/shortcuts";
+import type { RefObject } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 /** Whether the reader's keyboard has Command keys. */
 export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
@@ -14,8 +17,6 @@ export interface KeyboardShortcut {
 	 * keys that do the same, such as `["mod+b ctrl+b"]`; the key cap shows the first.
 	 */
 	keys: readonly [string] | readonly [string, string];
-	/** Command and Control both work on every platform. The key cap names the platform's own. */
-	eitherCommandKey?: boolean;
 }
 
 /** Opens the command palette. Only the platform's key: on a Mac, Ctrl+K deletes to the end of the line. */
@@ -25,13 +26,16 @@ export const SIDEBAR_SHORTCUT = {
 	keys: ["mod+b ctrl+b meta+b"],
 } as const satisfies KeyboardShortcut;
 export const FEEDBACK_SHORTCUT = {
-	keys: ["mod+shift+f"],
-	eitherCommandKey: true,
+	keys: ["mod+shift+f ctrl+shift+f meta+shift+f"],
 } as const satisfies KeyboardShortcut;
-/** Sends what a person wrote in a composer, such as the feedback form. */
+/** On touch screens Enter starts a new line. A hardware keyboard can still send with Ctrl or Command. */
+export function useMessageSubmitShortcut() {
+	return useMediaQuery("(pointer: coarse)") ? "mod+enter" : "enter";
+}
+
+/** Sends feedback with either modifier on every platform. */
 export const SEND_SHORTCUT = {
-	keys: ["mod+enter"],
-	eitherCommandKey: true,
+	keys: ["mod+enter ctrl+enter meta+enter"],
 } as const satisfies KeyboardShortcut;
 /** Opens the sheet that lists every shortcut. */
 export const SHORTCUTS_SHEET_SHORTCUT = { keys: ["?"] } as const satisfies KeyboardShortcut;
@@ -51,8 +55,12 @@ export function isPlainKeyShortcut(shortcut: KeyboardShortcut): boolean {
 }
 
 /** What each key cap shows on this platform, in the order of the presses: `["⌘K"]` or `["G", "P"]`. */
-export function shortcutKeyCaps(shortcut: KeyboardShortcut, apple = APPLE): string[] {
-	return shortcut.keys.map((keys) => formatShortcut(keys, apple));
+export function shortcutKeyCaps(
+	{ keys: [first, second] }: KeyboardShortcut,
+	apple = APPLE,
+): [string, string?] {
+	const key = formatShortcut(first, apple);
+	return second === undefined ? [key] : [key, formatShortcut(second, apple)];
 }
 
 /** The key caps as one line of text, such as `Ctrl+K` or `G P`. */
@@ -69,40 +77,24 @@ export function shortcutAria(shortcut: KeyboardShortcut, apple = APPLE): string 
 		return undefined;
 	}
 	const [keys] = shortcut.keys;
-	return shortcut.eitherCommandKey === true
-		? [...new Set([ariaKeyshortcuts(keys, false), ariaKeyshortcuts(keys, true)])].join(" ")
-		: [...new Set(ariaKeyshortcuts(keys, apple).split(" "))].join(" ");
+	return [...new Set(ariaKeyshortcuts(keys, apple).split(" "))].join(" ");
 }
 
 /**
- * Whether the key press is this one press of a shortcut. Letters follow the layout, and a layout
- * without Latin letters falls back to the physical key (UI SDK's `matchesShortcut`). A key named by its
- * character, such as `?`, matches with or without Shift: the layout decides whether it needs Shift.
+ * The shell reserves its browser shortcuts even inside a modal. Register them in the focused
+ * layer so the SDK consumes the key before the shell checks whether a dialog holds it. After
+ * a click on the backdrop, focus can sit on the body while a dialog still blocks the page.
  */
-export function matchesPress(
-	event: KeyboardEvent,
-	keys: string,
-	{ eitherCommandKey = false, apple = APPLE }: { eitherCommandKey?: boolean; apple?: boolean } = {},
-): boolean {
-	const variants = /(?:^|\+)[^\sa-z0-9+]$/iu.test(keys) ? [keys, `shift+${keys}`] : [keys];
-	const platforms = eitherCommandKey ? [apple, !apple] : [apple];
-	return variants.some((variant) =>
-		platforms.some((platform) => matchesShortcut(event, variant, platform)),
-	);
+export function useShellShortcut(shortcut: { keys: readonly [string] }, run: ShortcutHandler) {
+	useShortcut(shortcut.keys[0], run, { layer: shellShortcutLayer });
 }
 
-/** Whether the key press runs a one-press shortcut. A press that an input method composes never does. */
-export function isShortcut(
-	event: KeyboardEvent,
-	shortcut: KeyboardShortcut,
-	apple = APPLE,
-): boolean {
-	const [keys, second] = shortcut.keys;
-	return (
-		second === undefined &&
-		!isComposing(event) &&
-		matchesPress(event, keys, { eitherCommandKey: shortcut.eitherCommandKey, apple })
-	);
+function shellShortcutLayer() {
+	const active = document.activeElement;
+	if (active && active !== document.body && active !== document.documentElement) {
+		return active;
+	}
+	return [...document.querySelectorAll('[aria-modal="true"]')].at(-1) ?? document.body;
 }
 
 /**
@@ -128,12 +120,15 @@ export function isInModalDialog(event: KeyboardEvent): boolean {
 	return target instanceof Element && target.closest(MODAL_DIALOG) !== null;
 }
 
-/**
- * Whether this key press belongs to an input method's composition, such as the Enter that confirms a
- * Japanese conversion: it is not a request to submit. Safari can send that Enter after
- * `compositionend`, without `isComposing` but with key code 229, which every composition key carries.
- */
-export function isComposing(event: KeyboardEvent): boolean {
-	// oxlint-disable-next-line typescript/no-deprecated -- Safari reports the confirming Enter only through keyCode 229.
-	return event.isComposing || event.keyCode === 229;
+/** A form or side panel owns its shortcut only while focus stays inside, including in its text fields. */
+export function useFocusedShortcut(
+	region: RefObject<HTMLElement | null>,
+	keys: string | null,
+	run: ShortcutHandler,
+) {
+	useShortcut(keys, run, {
+		layer: region,
+		allowInInput: true,
+		when: () => region.current?.contains(document.activeElement) === true,
+	});
 }

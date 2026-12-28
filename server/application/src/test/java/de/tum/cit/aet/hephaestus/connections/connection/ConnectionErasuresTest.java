@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -334,7 +335,9 @@ class ConnectionErasuresTest extends BaseUnitTest {
                         fence,
                         journal,
                         new ConnectionChangeLogWriter(connections, audits),
-                        clock),
+                        mock(OpenProviderEvents.class),
+                        clock,
+                        mock()),
                 clock);
     }
 

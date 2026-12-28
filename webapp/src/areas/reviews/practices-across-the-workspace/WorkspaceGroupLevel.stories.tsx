@@ -1,7 +1,8 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {
@@ -13,7 +14,7 @@ import {
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import { ACROSS_THE_WORKSPACE, GROUPS_LOAD_ERROR } from "./across-workspace-copy";
+import { GROUPS_LOAD_ERROR } from "./across-workspace-copy";
 import { CAME_FROM_YOUR_PROFILE } from "./WorkspaceComparisonTable";
 import { WorkspaceGroupLevel } from "./WorkspaceGroupLevel";
 
@@ -22,8 +23,7 @@ const EARLIER_PACKAGING = EARLIER_REVIEWS_WORKSPACE.groups.find(
 );
 
 /**
- * A practice group's practices over Practices across the workspace. The level has no page of its
- * own, so every story mounts a real drawer over a page.
+ * A group on Workspace practices opens in a drawer. Each story mounts the drawer over a page.
  */
 const meta = preview.meta({
 	// A level slides in; the accessibility check reads it only once it has landed.
@@ -31,10 +31,13 @@ const meta = preview.meta({
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: WorkspaceGroupLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path: { behind: [{ label: ACROSS_THE_WORKSPACE, depth: 0 }], onClose: fn() },
+		path: {
+			behind: [{ label: PAGE_LABELS["practices-across-the-workspace"], depth: 0 }],
+			onClose: fn(),
+		},
 		state: { status: "ready", group: PACKAGING_GROUP },
 		onGoToPractice: fn(),
 	},
@@ -60,7 +63,7 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 });
 
 export const Default = meta.story({
@@ -209,7 +212,7 @@ export const UnknownGroup = meta.story({
 export const ClosesToThePage = meta.story({
 	play: async ({ args }) => {
 		const level = within(await settledDrawerPanel());
-		await userEvent.click(level.getByRole("button", { name: /Across the workspace/u }));
+		await userEvent.click(level.getByRole("button", { name: "Workspace practices" }));
 		await expect(args.path.onClose).toHaveBeenCalledWith(0);
 	},
 });

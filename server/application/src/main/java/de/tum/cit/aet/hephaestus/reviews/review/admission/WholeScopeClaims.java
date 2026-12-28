@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * screens", "the only control", "the design's one button", "fully labelled") or an absence ("no element lacks a label",
  * "nothing else is interactive", "free of"). Only a whole capture can show such a claim. "The Borrow button has the
  * label Borrow" speaks for one element and stays bounded to what its citation shows. This is a short list of markers,
- * not a reading of the prose, as {@link AbsenceClaims} is.
+ * not a reading of the prose.
  *
  * <p>A marker is a word between characters that are not letters or digits, so emphasis ("_every_"), inline code
  * ("`all`") and a hyphen ("fully-labelled") do not hide it. Only the compounds "no-op" and "all-in-…", such as
@@ -45,12 +45,16 @@ final class WholeScopeClaims {
             + "|lacks?|lacking|missing|absent|zero|free" + SPACE + "of|not" + SPACE + "(?:a" + SPACE
             + "single|any|one)");
 
+    private static final String CLAUSE_END =
+            "(?<=[.;:])[ \\t\\r\\n\\u00A0]+|,[ \\t\\r\\n\\u00A0]+(?=(?:but|and|so|yet|while|though|"
+                    + "although)[ \\t\\r\\n\\u00A0])|[ \\t\\r\\n\\u00A0]+[—–-][ \\t\\r\\n\\u00A0]+|[ \\t\\r\\n\\u00A0]*[()][ \\t\\r\\n\\u00A0]*";
+
     /**
-     * Where a clause ends, as for absences, and at every comma and joining word, so a refusal quotes only the segment
-     * that holds its marker.
+     * Where a clause ends, and at every comma and joining word, so a refusal quotes only the segment that holds its
+     * marker.
      */
-    private static final Pattern SEGMENTS = Pattern.compile(AbsenceClaims.CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*|" + SPACE
-            + "(?i:and|so|but|then|yet|while)(?=[ \\t\\r\\n\\u00A0])");
+    private static final Pattern SEGMENTS = Pattern.compile(
+            CLAUSE_END + "|,[ \\t\\r\\n\\u00A0]*|" + SPACE + "(?i:and|so|but|then|yet|while)(?=[ \\t\\r\\n\\u00A0])");
 
     /** Typographic apostrophes, read as the plain one: "it’s one" reads as "it's one" does. */
     private static final Pattern APOSTROPHES = Pattern.compile("[\\u2018\\u2019\\u02BC]");

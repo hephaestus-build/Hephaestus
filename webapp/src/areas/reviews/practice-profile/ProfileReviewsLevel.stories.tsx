@@ -1,13 +1,13 @@
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { ProfileReview } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { withPageBehind } from "@/stories/decorators";
-import { settledDrawerPanel } from "@/stories/overlay";
+import { settledDrawerPanel, settledPopup } from "@/stories/overlay";
 import {
 	openProfileReview,
 	reviewsLevel,
@@ -47,7 +47,7 @@ const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 /** Opened from the header's chip, so every story mounts it as a drawer's first level. */
 const meta = preview.meta({
 	component: ProfileReviewsLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
@@ -67,7 +67,7 @@ const meta = preview.meta({
 			{(_entry, level) => <ProfileReviewsLevel {...args} nested={level.nested} />}
 		</DetailDrawerStack>
 	),
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 });
 
 export const Default = meta.story({
@@ -75,7 +75,7 @@ export const Default = meta.story({
 		const panel = await settledDrawerPanel();
 		await expect(screen.getAllByText("Latest review")).toHaveLength(1);
 		await expect(screen.getAllByText("Requested")).toHaveLength(1);
-		// The timeframe is the segmented range of Practices across the workspace.
+		// Workspace practices uses the same timeframe control.
 		await expect(
 			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
 				name: "All time",
@@ -507,7 +507,7 @@ export const ManyReviews = meta.story({
 			throw new Error("Expected the table to stand in its own frame.");
 		}
 		await expect(frame.scrollHeight).toBeLessThanOrEqual(frame.clientHeight + 1);
-		await userEvent.click(screen.getByRole("button", { name: "View earlier reviews" }));
+		await userEvent.click(screen.getByRole("button", { name: "Show earlier reviews" }));
 		await expect(onLoadMoreOf(args.feed)).toHaveBeenCalled();
 	},
 });
@@ -540,7 +540,7 @@ export const EarlierReviewsFailed = meta.story({
 	},
 	play: async ({ args }) => {
 		await settledDrawerPanel();
-		await expect(screen.getByText("We could not load earlier reviews.")).toBeVisible();
+		await expect(screen.getByText("We could not load earlier reviews")).toBeVisible();
 		await expect(onLoadMoreOf(args.feed)).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(onLoadMoreOf(args.feed)).toHaveBeenCalledOnce();
@@ -617,9 +617,9 @@ export const PartialReview = meta.story({
 		);
 		// A tap on it opens the sentence, not the review.
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
-		await waitFor(async () => {
-			await expect(badge).toHaveAttribute("aria-expanded", "true");
-		});
+		await expect(await settledPopup()).toHaveTextContent(
+			"The review’s observations cover only the work it reached.",
+		);
 		await expect(args.onOpenReview).not.toHaveBeenCalled();
 		await expect(screen.queryByText("Stopped before it finished")).toBeNull();
 	},

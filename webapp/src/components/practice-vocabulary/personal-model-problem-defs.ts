@@ -1,7 +1,7 @@
 import { CircleDollarSignIcon, CircleOffIcon, GaugeIcon } from "lucide-react";
 
 import type { PersonalAiModel } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type PersonalModelProblem = NonNullable<PersonalAiModel["problem"]>;
 

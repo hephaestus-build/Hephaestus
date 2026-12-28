@@ -39,8 +39,8 @@ export const ACCOUNT_ROUTES = {
 			"New product feedback",
 		],
 	},
-	"/_authenticated/product-feedback": { url: "/product-feedback", heading: "Your reports" },
-	"/_authenticated/our-work": { url: "/our-work", heading: "Our work" },
+	"/_authenticated/product-feedback": { url: "/product-feedback", heading: "Feedback you sent" },
+	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
@@ -90,8 +90,8 @@ export const INSTANCE_ROUTES = {
 	},
 	"/_authenticated/admin/login-providers": {
 		url: "/admin/login-providers",
-		heading: "Login providers",
-		mustReach: ["Disable GitHub", "Enable University login"],
+		heading: "Sign-in providers",
+		mustReach: ["GitHub", "University login"],
 	},
 	"/_authenticated/admin/models": {
 		url: "/admin/models",
@@ -177,7 +177,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
 		url: "/w/acme/admin/mentoring-plans",
-		heading: "Mentoring Plans",
+		heading: "Manage mentoring plans",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
 		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
@@ -265,19 +265,14 @@ export const PRACTICE_ADMIN_ROUTES = {
 
 const PROJECT_REVIEWS_URL = `/w/acme/team-projects/${TEAM_PROJECT_ID}/reviews`;
 
-/** Opening it marks the conversation as read, and its code loads after the page. */
-const CONVERSATION_DRAWER = "Ask Hephaestus, new answer";
-
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/activity": {
 		url: "/w/acme/activity",
-		heading: "Activity",
-		mustReach: [CONVERSATION_DRAWER],
+		heading: "Your activity",
 	},
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
-		heading: "Your Mentoring Plans",
-		mustReach: [CONVERSATION_DRAWER],
+		heading: "Mentoring plans",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
@@ -287,62 +282,52 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/example": {
 		url: "/w/acme/example",
 		heading: "Example: from feedback to its evidence",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",
 		heading: "Your feedback on this work",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {
 		url: "/w/acme/onboarding",
 		heading: "Your AI choice",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/practice-profile": {
 		url: "/w/acme/practice-profile",
 		heading: "Practice profile",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace": {
 		url: "/w/acme/practices-across-the-workspace",
-		heading: "Practices across the workspace",
-		mustReach: [CONVERSATION_DRAWER],
+		heading: "Workspace practices",
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/": {
 		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}`,
 		heading: "Team Wayfinding",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/": {
 		url: PROJECT_REVIEWS_URL,
 		heading: "\u2068Journey map\u2069, version 1",
-		mustReach: [CONVERSATION_DRAWER, "Your question", "Decision", "Note"],
+		mustReach: ["Your question", "Decision", "Note"],
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/": {
 		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}`,
 		heading: "\u2068Journey map\u2069, version 1",
-		mustReach: [CONVERSATION_DRAWER, "Your question", "Decision", "Note"],
+		mustReach: ["Your question", "Decision", "Note"],
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage": {
 		url: `${PROJECT_REVIEWS_URL}/${TEAM_REVIEW_ID}/coverage`,
 		heading: "What this review covered",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId": {
 		url: `/w/acme/team-projects/${TEAM_PROJECT_ID}/versions/${TEAM_VERSION_ID}`,
 		heading: "\u2068Journey map\u2069, version 1",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/teams/": {
 		url: "/w/acme/teams",
 		heading: "Teams",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 	"/_authenticated/w/$workspaceSlug/workspace-activity": {
 		url: "/w/acme/workspace-activity",
 		heading: "Workspace activity",
-		mustReach: [CONVERSATION_DRAWER],
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

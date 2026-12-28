@@ -71,6 +71,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
+            "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
@@ -78,7 +80,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
             // The switch of the public usage page and its withdrawals, no account.
-            "instance_settings",
+            "public_usage_policy",
             // What an admin wrote for everybody: who runs the server and where people find help. These texts can name a
             // person, but no column refers to an account or a contributor, so no erasure can select them. An instance
             // admin changes them. The map describes them.
@@ -203,7 +205,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",
-            "release_start",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             // Rounded instance totals of a half-year that passed the floors of 5 people and 5 workspaces (ADR 0153).
@@ -319,7 +320,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_llm_model.operated_by",
             "Who operates the model: the own organisation or the provider",
             "workspace.public_activity_contributors_without_account",
-            "Whether the public activity page names contributors without an account: a workspace setting");
+            "Whether the public activity page names contributors without an account: a workspace setting",
+            "sync_job.held_by",
+            "The random value of the claim of the server that runs the job");
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {

@@ -12,7 +12,6 @@ import { TeamDecisionRecord } from "./TeamDecisionRecord";
 const meta = preview.meta({
 	component: TeamDecisionRecord,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { decisions: ACTED_ON_DECISIONS, questionLink: <a href="#decision-thread" /> },
 	decorators: [
 		(Story) => (

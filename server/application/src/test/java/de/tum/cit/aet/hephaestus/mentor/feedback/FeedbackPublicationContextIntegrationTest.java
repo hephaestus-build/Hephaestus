@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -25,9 +27,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
@@ -75,7 +76,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -364,7 +364,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
      * Stages a package as private drafts that notify nobody, then publishes it with one submission, as GitHub and
      * GitLab do. A stop before the submission deletes the drafts; readback deletes a draft that a stop left behind.
      */
-    private static final class StagingProvider implements LineNoteWriter {
+    private static final class StagingProvider implements InlineCommentWriter {
         final Map<UUID, String> drafts = new LinkedHashMap<>();
         final Map<UUID, String> published = new LinkedHashMap<>();
         final Map<UUID, String> inFlight = new LinkedHashMap<>();
@@ -388,12 +388,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
-        public LiveHead liveHead(FeedbackTarget target) {
+        public LiveHead liveHead(CommentTarget target) {
             return LiveHead.CURRENT;
         }
 
         @Override
-        public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+        public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
             if (!fence.beforeCreate(publication.copyIds(), List.of())) return CopyWriteResult.of(List.of());
             if (loseStaging) {
                 publication.copyIds().forEach(id -> lateDrafts.put(id, "draft"));
@@ -429,7 +429,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
-        public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
+        public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
             return discard(publication.copyIds()) ? receipts(publication) : null;
         }
 
@@ -439,7 +439,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             return true;
         }
 
-        private List<CopyReceipt> receipts(OnWorkPackage publication) {
+        private List<CopyReceipt> receipts(CommentBatch publication) {
             return publication.copyIds().stream()
                     .filter(published::containsKey)
                     .map(id -> new CopyReceipt(
@@ -448,22 +448,22 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
-        public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+        public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+        public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
+        public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> editOwn(FeedbackTarget target, List<OwnedEdit> notes) {
+        public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
             throw new UnsupportedOperationException();
         }
     }
@@ -940,11 +940,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             public Optional<FeedbackStopReason> publicationRefusal(
                     long workspaceId, long item, UUID review, long developer, @Nullable String context) {
                 return history.publicationRefusal(workspaceId, item, review, developer, context);
-            }
-
-            @Override
-            public boolean repeatsLastSummary(long workspaceId, long item, long developer, String summary) {
-                return history.repeatsLastSummary(workspaceId, item, developer, summary);
             }
 
             @Override

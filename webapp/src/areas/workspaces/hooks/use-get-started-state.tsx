@@ -6,14 +6,14 @@ import {
 	getOwnPracticeProfileOverviewOptions,
 	getWorkspaceSetupOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
-import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
-import { queryLoadState } from "@/components/common/panel-state";
+import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { queryLoadState } from "@/lib/panel-state";
 import { useWorkProvider } from "@/lib/work-provider-context";
 
 /**
@@ -63,7 +63,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 					content:
 						readiness === null
 							? undefined
-							: firstRunContent(
+							: firstReviewContent(
 									{
 										workspaceName,
 										readiness,
@@ -71,7 +71,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 										finishedWithoutObservations:
 											overview.data?.finishedWithoutObservations ?? undefined,
 										reviewed: false,
-										...firstRunLinks({ workspaceSlug, isAdmin, returnTo: here }),
+										...firstReviewLinks({ workspaceSlug, isAdmin, returnTo: here }),
 									},
 									provider,
 								),

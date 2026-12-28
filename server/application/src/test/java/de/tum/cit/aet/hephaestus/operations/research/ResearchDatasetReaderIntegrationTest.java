@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -94,6 +95,9 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResearchDatasetRepository datasetRows;
+
+    @Autowired
+    private MembershipPageQuery members;
 
     @Autowired
     private Practices practices;
@@ -329,6 +333,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private ResearchDatasetReader reader(ResearchResults results, MentorFigures mentor, WorkItems items) {
         var proxy = new ProxyFactory(new ResearchDatasetReader(
                 datasetRows,
+                members,
                 ResearchConsentTestSupport.forOrganization(context, "AET"),
                 results,
                 mentor,

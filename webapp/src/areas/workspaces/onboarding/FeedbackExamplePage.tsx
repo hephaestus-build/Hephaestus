@@ -1,11 +1,17 @@
 import { ArrowRightIcon, CheckIcon, FlaskConicalIcon } from "lucide-react";
-import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactElement, type ReactNode, useId, useRef } from "react";
 
 import type { ResultDetail } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import { InlineLink } from "@/components/ui/inline-link";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { itemKindNoun } from "@/lib/item-kinds";
 
 import type { FeedbackExample } from "./feedback-example";
 
@@ -47,43 +53,36 @@ export function FeedbackExamplePage({
 	const next = FEEDBACK_EXAMPLE_VIEWS.at(at + 1);
 	const titleId = useId();
 	const heading = useRef<HTMLHeadingElement>(null);
-	const arrived = useRef(view);
-	// A step change moves focus to the new step's heading, as a page change does; the first view
-	// leaves focus where the router puts it.
-	useEffect(() => {
-		if (arrived.current !== view) {
-			arrived.current = view;
-			heading.current?.focus({ preventScroll: false });
-		}
-	}, [view]);
+	const focusStep = useFocusOnLeave(heading);
 	const work = example.work.label;
 
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+		<PageLayout width="reading">
+			<PageHeader
+				back={<PageBackLink render={leaveLink}>Leave the example</PageBackLink>}
+				title="Example: from feedback to its evidence"
+				description="See which lines prompted the feedback and how the author fixed the problem."
+			/>
 			<Alert role="region" aria-labelledby={titleId}>
 				<FlaskConicalIcon aria-hidden />
 				<AlertTitle id={titleId}>This is an example, not your work</AlertTitle>
-				<AlertDescription className="flex flex-col items-start gap-2">
-					<p>
-						A made-up pull request in a made-up web shop. Nothing you do here is sent, and your own
-						feedback is not opened.
-					</p>
-					<Button variant="outline" size="sm" render={leaveLink}>
-						Leave the example
-					</Button>
+				<AlertDescription>
+					A made-up {itemKindNoun(example.work.kind, 1, example.work.provider)} in a made-up web
+					shop. Nothing you do here is sent, and your own feedback stays private.
 				</AlertDescription>
 			</Alert>
-			<header className="flex flex-col gap-1">
-				<h1 className="type-display text-3xl">Example: from feedback to its evidence</h1>
-				<p className="text-muted-foreground">
-					Follow one piece of feedback back to the lines it is about, then see the work after the
-					author changed it.
-				</p>
-			</header>
 			<nav aria-label="Steps of the example">
-				<ol className="flex flex-col gap-1 sm:flex-row sm:gap-4">
+				<CurrentList
+					currentId={view}
+					kind="step"
+					render={<ol className="flex flex-col gap-1 sm:flex-row sm:gap-4" />}
+				>
 					{FEEDBACK_EXAMPLE_VIEWS.map((step, index) => (
-						<li key={step} className="flex items-center gap-2 text-sm">
+						<CurrentListItem
+							itemId={step}
+							key={step}
+							render={<li className="flex items-center gap-2 text-sm" />}
+						>
 							<span
 								aria-hidden
 								className="flex size-6 shrink-0 items-center justify-center rounded-full border text-xs tabular-nums"
@@ -91,15 +90,15 @@ export function FeedbackExamplePage({
 								{index < at ? <CheckIcon className="size-3.5" /> : index + 1}
 							</span>
 							{step === view ? (
-								<span aria-current="step" className="font-medium">
-									{STEP_NAMES[step]}
-								</span>
+								<span className="font-medium">{STEP_NAMES[step]}</span>
 							) : (
-								<InlineLink render={viewLink(step)}>{STEP_NAMES[step]}</InlineLink>
+								<InlineLink ref={focusStep} render={viewLink(step)}>
+									{STEP_NAMES[step]}
+								</InlineLink>
 							)}
-						</li>
+						</CurrentListItem>
 					))}
-				</ol>
+				</CurrentList>
 			</nav>
 			<section aria-labelledby={`${titleId}-step`} className="flex flex-col gap-4">
 				<h2
@@ -114,22 +113,17 @@ export function FeedbackExamplePage({
 			</section>
 			<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
 				{next === undefined ? (
-					<>
-						<p className="text-muted-foreground">
-							That is the whole way: a card, the lines it cites, and the work after it.
-						</p>
-						<Button size="sm" render={leaveLink}>
-							Leave the example
-						</Button>
-					</>
+					<Button size="sm" render={leaveLink} className="ms-auto">
+						Finish the example
+					</Button>
 				) : (
-					<Button size="sm" render={viewLink(next)} className="ml-auto">
+					<Button key={next} ref={focusStep} size="sm" render={viewLink(next)} className="ms-auto">
 						Next: {STEP_NAMES[next]}
-						<ArrowRightIcon aria-hidden />
+						<ArrowRightIcon aria-hidden className="rtl:rotate-180" />
 					</Button>
 				)}
 			</div>
-		</div>
+		</PageLayout>
 	);
 }
 
@@ -159,8 +153,7 @@ function StepBody({
 				<Lead
 					words={
 						<>
-							When reviews find the same problem in two pieces of work, Hephaestus can show a
-							feedback card. This one is about tests, and {work} is one of its two pieces of work.
+							Two reviews found missing tests in separate changes. One of those changes was {work}.
 						</>
 					}
 				>
@@ -173,8 +166,8 @@ function StepBody({
 				<Lead
 					words={
 						<>
-							The first review of {work}, “{example.work.title}”. Each problem cites the lines it is
-							about, and says what the review looked for and where.
+							The first review of {work}, “{example.work.title}”, found a missing test. The cited
+							lines show which case the author missed.
 						</>
 					}
 				>
@@ -184,14 +177,7 @@ function StepBody({
 		}
 		case "revision": {
 			return (
-				<Lead
-					words={
-						<>
-							The author added a test and pushed again. The next review of {work} found the test and
-							cites it.
-						</>
-					}
-				>
+				<Lead words={<>The next review of {work} cites the test the author added.</>}>
 					<ResultCard>{renderObservation(example.revised)}</ResultCard>
 				</Lead>
 			);
@@ -209,5 +195,9 @@ function Lead({ words, children }: { words: ReactNode; children: ReactNode }) {
 }
 
 function ResultCard({ children }: { children: ReactNode }) {
-	return <ul className="rounded-xl border bg-card">{children}</ul>;
+	return (
+		<ul className="rounded-xl border bg-card">
+			<li>{children}</li>
+		</ul>
+	);
 }

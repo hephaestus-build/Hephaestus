@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyScan;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerPages;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerReader.ReadFailure;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
-import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -66,7 +66,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
         String subject = pullRequestNodes.resolve(workspaceId, purpose, pr.owner(), pr.name(), pr.number());
         var client = gitHub.ofWorkspace(workspaceId, purpose).graphQl(READ_TIMEOUT);
-        var read = new ReplyRead(marker);
+        var read = new ReplyScan(marker);
         WorkMarkerPages.pages(
                 after -> {
                     var response = WorkMarkerPages.request(client, COMMENTS, Map.of("id", subject), "after", after);

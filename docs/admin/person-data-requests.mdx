@@ -84,7 +84,8 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    Record it as `not found`, as step 10 of that page says.
    In step 4, select **I could not confirm that every copy is gone**.
    A line that says that answers **may still be in Slack** stands for all such answers in one direct message.
-   Slack never confirmed them, and Hephaestus cannot delete them.
+   For each answer, Slack did not confirm a post. This can be an earlier post of an answer that Hephaestus sent again.
+   Hephaestus has no timestamp to delete that post.
    Hephaestus deletes its own Slack replies that the preview lists under **Slack replies that Hephaestus deletes**. Do not remove them by hand.
 3. Select **Erase data…**.
 4. If the preview lists copies for you, select in the dialog what happened to them:
@@ -115,14 +116,16 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    Then the delete tries again for up to 24 hours after the erasure asked for it.
    The page shows the same while an answer to the person is still on its way to Slack.
    That wait ends at most 24 hours after Hephaestus queued the answer.
-   If Slack never confirmed the answer, the erasure stops and lists it for you.
+   If Slack never confirmed the answer, or Hephaestus posted it again, the erasure stops and lists it for you.
    The page shows the same while the mentor removes its own Slack posts to the person.
    That wait ends at most 24 hours after each removal was requested, even if the removal never ran.
    If Hephaestus could not delete a reply or a post, the erasure stops and lists it. Follow [The erasure stops for a Slack reply](#the-erasure-stops-for-a-slack-reply).
 8. Tell the requester what stays outside the control of Hephaestus:
    - The original records at the provider, and provider comments that you did not remove.
    - A Slack reply of Hephaestus that it could not delete, and that you could not find. Only the person who received it sees it.
-   - An answer of Hephaestus in the person's own Slack direct messages that Slack never confirmed. Hephaestus does not know whether Slack has it.
+   - A post that Slack did not confirm in a direct message to the person or a teammate.
+     This can be an earlier post of an answer that Hephaestus sent again.
+     Hephaestus can list an earlier post only while it keeps the record of that send.
    - The person's name inside text that another person wrote, for example in a comment, a commit message or a document. Hephaestus keeps the text as its author wrote it. Only a correction at the source changes it: the next sync brings the corrected text.
    - Delivered emails.
    - Backups, until they expire ([Backup retention](./backup-restore#backup-retention)).
@@ -544,11 +547,13 @@ This happens even if you confirmed them before the upgrade.
    Resume finds the person's data again, and adds what matched since the confirmation.
    If Resume finds a copy outside Hephaestus that you did not confirm, it stops and the request lists that copy.
    This can also be a copy that the page showed only after your last confirmation.
+   The failure code is then `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
    Remove the copy, and then resume again.
    If you already removed it, resume again and confirm the removal.
    This does not apply to a new Slack reply that Hephaestus deletes itself: Resume continues and deletes it.
    Reload the page before you resume, so that it shows each copy.
    Once the erasure has found the data again, Resume can accept a copy that an older page does not show.
+   Resume can also stop for new answers that Slack never confirmed. The request then lists them.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.
@@ -810,7 +815,7 @@ ORDER BY c.workspace_id, c.feedback_id;
 **Cause:** The person deleted their account, and a copy of feedback that the erasure removes may be outside Hephaestus, for example a provider comment.
 The feedback can be about another person in a workspace where the person was active.
 Hephaestus deletes its own Slack replies itself, and the account deletion waits for them.
-It stops for a reply that Hephaestus could not delete, and for answers that Slack never confirmed.
+It stops for a reply that Hephaestus could not delete or an answer with a post that Slack did not confirm.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
 Hephaestus can also have deleted the feedback before, for example after its retention.
@@ -836,7 +841,8 @@ The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and li
 After a restore, erasure recovery also stops an erasure here for a reply whose delete had not run.
 For such a reply, skip step 1: Resume tries to delete it again.
 
-The erasure also stops for answers that Slack never confirmed.
+The erasure also stops for answers with a post that Slack did not confirm.
+If Hephaestus sent the answer again, Slack may have the earlier post even after Hephaestus deletes the confirmed one.
 One line stands for all of them in one direct message, and the page says that they **may still be in Slack**.
 Its locator is `slack:<team>/<channel>?after=<ts>&answers=<count>`.
 

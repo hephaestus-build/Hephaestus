@@ -5,10 +5,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
@@ -31,13 +31,13 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     private final GitLabNotesApi http;
     private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
+    private final ScmCommentTargetResolver targets;
 
     GitLabThreadResolutionWriter(
             GitLabNotesApi http,
             GitLabCalls gitlab,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets) {
+            ScmCommentTargetResolver targets) {
         this.http = http;
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
@@ -50,7 +50,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public @Nullable String actor(FeedbackTarget target) {
+    public @Nullable String actor(CommentTarget target) {
         long workspaceId = target.item().workspaceId();
         try {
             return actor(gitlab.ofWorkspace(workspaceId));
@@ -72,7 +72,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
 
     // A discussion is resolved when its resolvable notes are; the owned note starts it, so its flag is the thread's.
     @Override
-    public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
+    public ThreadChange resolveThread(CommentTarget target, CopyReceipt copy, boolean resolved, String actor) {
         String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         var locator = locator(copy);
@@ -151,7 +151,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+    public @Nullable Boolean readResolved(CommentTarget target, CopyReceipt copy) {
         String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         var locator = locator(copy);

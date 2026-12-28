@@ -102,7 +102,6 @@ import {
 	answerOf,
 	answerToolSchema,
 	checkRefusal,
-	dutyQuoted,
 	type KeepRefusal,
 	type PracticeQuestion,
 	type QuestionAnswer,
@@ -135,7 +134,6 @@ import {
 	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { isTeamWork, type ReviewPassesTrace } from "./pi-review-passes.ts";
 import {
 	type Work,
 	callBudgetText,
@@ -169,14 +167,7 @@ import {
 	stopSession,
 	scheduleDeadline,
 } from "./pi-session-lifecycle.ts";
-import {
-	REPAIR_LIMIT,
-	type SessionReads,
-	insideRoot,
-	scanAbsenceQuestion,
-	uncheckedPart,
-	unreadCheckoutClaim,
-} from "./pi-session-reads.ts";
+import { REPAIR_LIMIT, type SessionReads, insideRoot } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
 import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task-paths.ts";
 import { hasText, isBlank } from "./pi-text.ts";
@@ -400,32 +391,6 @@ class UnreadEvidenceError extends RefusalError {
 	}
 }
 
-/** Refuses a problem that states a part of the work that the review did not read, not a defect that it confirmed. */
-function validateConfirmedProblems(problems: readonly Problem[], briefOnly: boolean): void {
-	for (const problem of problems) {
-		const clause = uncheckedPart(problem);
-		if (clause !== undefined) {
-			throw new Error(
-				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not read, not a defect it confirmed. ${briefOnly ? ANSWER_ONLY_A_SHOWN_DEFECT : CONFIRM_THE_PROBLEM}`,
-			);
-		}
-	}
-}
-
-/** What a session does with a problem that states a part it did not read. */
-const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the problem again with what you read; or retract the problem. What the review did not read goes in the result's evidence.openQuestions, never in a problem. If the words describe what the code does, say so, for example "the handler never verifies the signature". When this review must record its result and confirmed no other problem, submit ${NO_RESULT}.`;
-
-/** The same for a question session, which can neither read nor end without an answer. */
-const ANSWER_ONLY_A_SHOWN_DEFECT =
-	"Answer no only for a defect that the brief shows; otherwise answer open and name the part in nextStep.";
-
-/**
- * How a correction leaves out a claim about the whole checkout that no search backs. Naming another source would keep the
- * claim where no marker finds it, and nothing compares the corrected outcome with the first one.
- */
-const WITHOUT_THE_SEARCH =
-	"Without that search, also remove what only it could show, whatever source you name. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE.";
-
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
@@ -434,29 +399,16 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 		"Cite within one element, in every citation that the refusal names: it also names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified:
 		"Quote the cited lines exactly as they read, in every citation that the refusal names.",
-	duty_quote_unverified:
-		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
-	consulted_source_unread: `This session has no search of the whole checkout to the end that counts. Call the grep tool, not grep in bash, on the root of the checkout, with ignoreCase, without a glob, and with single words of what the result says is absent, joined by |. If the search is cut, raise limit or use a longer word. Then submit the result again. Or submit it without the claim about the rest of the repository, and name as consulted only the sources that you searched. ${WITHOUT_THE_SEARCH}`,
-	absence_not_searched: `Search again with single words: call the grep tool on the root of the checkout, with ignoreCase, without a glob, and with words that the claim holds, joined by |. A pattern with a space, a slash, a dot or a bracket does not count, and a claim that lists several things needs a searched word for each. For a claim that names a whole category, do not search again: reword it to say that no file in the repository contains the words that you searched for and did not find, as in "no file in the repository contains the words persisted, contract or auth". Then submit the result again; or submit it without the absence claim. ${WITHOUT_THE_SEARCH}`,
-	absence_hits_unexplained: "Say in the result what the matches of the search are.",
-	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
 		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board, without its images". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
-/** The asks that differ for a question session, which cannot search and gives an answer, not a result. */
+/** The asks that differ for a question session, which gives an answer, not a result. */
 const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	...CORRECTION_ASKS,
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
-	consulted_source_unread:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	absence_not_searched:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	absence_hits_unexplained:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	problem_unconfirmed: ANSWER_ONLY_A_SHOWN_DEFECT,
 	absence_unbounded:
 		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
 };
@@ -470,7 +422,7 @@ function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): 
 	if (briefOnly) {
 		return `admission would withhold the result of this answer — ${named}. ${asks}`;
 	}
-	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
+	return `admission would withhold this result — ${named}. ${asks} Submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
 }
 
 function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: boolean): string {
@@ -531,13 +483,13 @@ function validateDomainBasis(
 		}
 		if (!scan && change && problem.basis.type === "state") {
 			throw new Error(
-				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with an exact criterionQuote and event index. Otherwise remove the problem.`,
+				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with a criterionQuote and event index. Otherwise remove the problem.`,
 			);
 		}
 		// The server accepts a state basis only in a scan.
 		if (!scan && assignment !== undefined && problem.basis.type === "state") {
 			throw new Error(
-				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the part of the criteria that the problem rests on>", event: 0, explanation: problem.basis.explanation } })}. Use duty with a criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
 		if (
@@ -547,31 +499,9 @@ function validateDomainBasis(
 			(problem.basis.type === "introduced" || problem.basis.type === "worsened")
 		) {
 			throw new Error(
-				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the part of the criteria that the problem rests on>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with a criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
-	}
-}
-
-/**
- * Refuses each duty whose quote admission would not find in the practice. One refusal names them all, so that a session
- * corrects them in one submission.
- */
-function validateDutyQuotes(
-	problems: readonly Problem[],
-	criteria: string,
-	questions: readonly PracticeQuestion[],
-): void {
-	const inexact = problems.flatMap(({ basis }, index) =>
-		basis.type === "duty" && !dutyQuoted(basis.criterionQuote, criteria, questions)
-			? [{ field: `problems.${index}.basis.criterionQuote`, basis }]
-			: [],
-	);
-	const [first] = inexact;
-	if (first !== undefined) {
-		throw new Error(
-			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
-		);
 	}
 }
 
@@ -1025,6 +955,11 @@ async function runReview(): Promise<void> {
 		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
 	);
 	const capturedTexts = citableTextIndex(folderIndex);
+	const recordPaths = new Map(
+		capturedTexts
+			.filter((text) => sourceFileSources.get(text.stagedPath) === text.source)
+			.map((text) => [text.stagedPath, text.path]),
+	);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
 	/** A practice's position in the practice index: what a diagnostic names it by. */
@@ -1088,11 +1023,8 @@ async function runReview(): Promise<void> {
 		open?: OpenSession[];
 		/** Each correction that a practice's sessions had, in order, as the admission refusal codes that it answered. */
 		corrections?: Record<string, string[][]>;
-		/** Each practice of a team's work: the outcome of each pass, and which one was kept. */
-		reviewPasses: ReviewPassesTrace[];
 	} = {
 		practiceSources: {},
-		reviewPasses: [],
 		attempts: [],
 		turns: [],
 		usageTotals,
@@ -1110,10 +1042,6 @@ async function runReview(): Promise<void> {
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
-	/** The transcript of each closed session of a team review, by its path, until the run ends. */
-	const heldTranscripts = new Map<string, Buffer>();
-	/** Why a closed session's transcript is still on the disk, by its practice. */
-	const exposedTranscripts = new Map<string, Error>();
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
 	/** The answers to each practice's questions; a trial keeps them beside its result. */
 	const questionAnswers = new Map<string, StoredAnswer[]>();
@@ -1242,36 +1170,17 @@ async function runReview(): Promise<void> {
 			};
 		});
 	}
-	function reviewedInPasses(slug: string | null | undefined): boolean {
-		const inputs = slug == null ? undefined : assignedInputs.get(slug);
-		return inputs !== undefined && isTeamWork(inputs.kind);
-	}
-	/**
-	 * Until the practice or the run ends, the file leaves out what a team review's refusals and corrections say: they
-	 * quote the result of a pass or tell its outcome, and a later pass has a shell in the same workspace.
-	 */
-	function persistRunnerDebug(runEnded = false) {
-		const withheld = (slug: string | undefined) =>
-			!runEnded && slug !== undefined && !executions.has(slug) && reviewedInPasses(slug);
-		const turns = runnerDebug.turns
-			.toSorted((a, b) =>
-				a.practiceSlug !== undefined && b.practiceSlug !== undefined
-					? compareSlugs(a.practiceSlug, b.practiceSlug)
-					: 0,
-			)
-			.map((turn) =>
-				withheld(turn.practiceSlug) ? { ...turn, refusalReasons: [], toolErrorReasons: [] } : turn,
-			);
-		const corrections =
-			runnerDebug.corrections &&
-			Object.fromEntries(
-				Object.entries(runnerDebug.corrections).filter(([slug]) => !withheld(slug)),
-			);
+	function persistRunnerDebug() {
+		const turns = runnerDebug.turns.toSorted((a, b) =>
+			a.practiceSlug !== undefined && b.practiceSlug !== undefined
+				? compareSlugs(a.practiceSlug, b.practiceSlug)
+				: 0,
+		);
 		// Rewritten while sessions run, and a stopped sandbox uploads what is there: a whole file or the last one.
 		const temporaryPath = `${RUNNER_DEBUG_PATH}.tmp`;
 		writeFileSync(
 			temporaryPath,
-			JSON.stringify({ ...runnerDebug, turns, corrections, open: openSessions() }, null, 2),
+			JSON.stringify({ ...runnerDebug, turns, open: openSessions() }, null, 2),
 		);
 		renameSync(temporaryPath, RUNNER_DEBUG_PATH);
 	}
@@ -1322,68 +1231,25 @@ async function runReview(): Promise<void> {
 	// out/ is the sandbox's own claim, so the runner writes every file in it last, from memory, and
 	// removes whatever else a session left there.
 	function finalizeOutput(): void {
-		try {
-			const written = new Set<string>();
-			const persist = (path: string, write: () => unknown) => {
-				if (write() !== false) {
-					written.add(path);
-				}
-			};
-			persist(REVIEW_STATE_PATH, persistReviewState);
-			persist(RESULT_PATH, maybeWriteResultFile);
-			persist(USAGE_PATH, persistUsage);
-			persist(RUNNER_DEBUG_PATH, () => persistRunnerDebug(true));
-			if (practiceCoverageLedger !== null) {
-				persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
+		const written = new Set<string>();
+		const persist = (path: string, write: () => unknown) => {
+			if (write() !== false) {
+				written.add(path);
 			}
-			persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
-			for (const entry of readdirSync(OUTPUT)) {
-				const path = `${OUTPUT}/${entry}`;
-				if (!written.has(path)) {
-					rmSync(path, { recursive: true, force: true });
-				}
-			}
-		} finally {
-			// A run whose output fails needs its traces most.
-			returnTranscripts();
+		};
+		persist(REVIEW_STATE_PATH, persistReviewState);
+		persist(RESULT_PATH, maybeWriteResultFile);
+		persist(USAGE_PATH, persistUsage);
+		persist(RUNNER_DEBUG_PATH, persistRunnerDebug);
+		if (practiceCoverageLedger !== null) {
+			persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
 		}
-	}
-
-	/** The run's traces are taken from these files. The run's own end does not depend on them. */
-	function returnTranscripts(): void {
-		for (const [file, transcript] of heldTranscripts) {
-			try {
-				mkdirSync(nodePath.dirname(file), { recursive: true });
-				// A session's shell can leave a link at this path, which the write must not follow.
-				writeFileSync(file, transcript, { flag: "wx" });
-			} catch (error) {
-				diagnose("output.failed", { error: errorKind(error) });
+		persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
+		for (const entry of readdirSync(OUTPUT)) {
+			const path = `${OUTPUT}/${entry}`;
+			if (!written.has(path)) {
+				rmSync(path, { recursive: true, force: true });
 			}
-		}
-		heldTranscripts.clear();
-	}
-
-	/**
-	 * Takes a closed session's transcript off the disk when its practice is reviewed in passes: a later pass has a shell
-	 * in the same workspace, and must not find what an earlier one decided. `finalizeOutput` writes it back. If it cannot
-	 * be taken, no later pass starts.
-	 */
-	function holdTranscript(session: AgentSession): void {
-		const slug = sessionState().activePractice;
-		const file = session.sessionManager.getSessionFile();
-		if (slug === null || !reviewedInPasses(slug) || file === undefined) {
-			return;
-		}
-		try {
-			const transcript = readFileSync(file);
-			rmSync(file);
-			heldTranscripts.set(file, transcript);
-		} catch (error) {
-			// The SDK creates the file with the first message, so a session that never got one has none.
-			if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-				return;
-			}
-			exposedTranscripts.set(slug, error instanceof Error ? error : new Error(String(error)));
 		}
 	}
 
@@ -1494,18 +1360,8 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
-		validateConfirmedProblems(problems, questionsOf(slug) !== undefined);
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
-		const criteria = criteriaFileOf(slug);
-		// A session that was shown no criteria cannot quote them: admission decides.
-		if (criteria !== null) {
-			validateDutyQuotes(
-				problems,
-				criteria,
-				practiceIndex.find((practice) => practice.slug === slug)?.questions ?? [],
-			);
-		}
 		validateChangeBasis(
 			submission,
 			existsSync(`${CWD}/${CHANGE_ROOT}/diff.patch`)
@@ -1612,30 +1468,6 @@ async function runReview(): Promise<void> {
 			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
 		);
 		const coverage = measureCoverage(citations);
-		// A scan's search covers its assigned file, which it must read whole.
-		const unread = scan
-			? undefined
-			: unreadCheckoutClaim(submission, coverage, {
-					checkout: citationCapabilities.has(TREE_SOURCE)
-						? {
-								root: existsSync(`${INPUT_PATHS.repositoryRoot}/.git`)
-									? INPUT_PATHS.repositoryRoot
-									: undefined,
-								complete: completeSourceKinds.has(TREE_SOURCE),
-							}
-						: undefined,
-					ask: !askedAboutCheckout.has(slug),
-					askUntied: !askedAboutCheckout.has(`${slug}:untied`),
-					askHits: !askedAboutCheckout.has(`${slug}:hits`),
-				});
-		if (unread !== undefined) {
-			askedAboutCheckout.add(unread.kind === undefined ? slug : `${slug}:${unread.kind}`);
-			throw new UnreadEvidenceError(
-				briefOnly
-					? "the answer says that the repository lacks something beyond the cited lines, and you cannot search it. Claim only what the brief shows, or answer open."
-					: unread.text,
-			);
-		}
 		const parsed = parseCandidate({ ...submission, coverage });
 		if (!parsed.ok) {
 			if (parsed.reasonCode === "met_coverage_incomplete") {
@@ -2078,9 +1910,6 @@ async function runReview(): Promise<void> {
 	}
 
 	const refusals = new Map<string, number>();
-	// Practices already asked about a claim that the checkout lacks something, once for each reason. Admission withholds
-	// a repeat in an item review, and decides nothing on it in a scan.
-	const askedAboutCheckout = new Set<string>();
 	// Per practice, across its review sessions: the execution report carries these.
 	const reviewSessions = new Map<
 		string,
@@ -2124,16 +1953,6 @@ async function runReview(): Promise<void> {
 		refusals.set(slug, count);
 		if (count >= MAX_REFUSALS_PER_PRACTICE) {
 			blockedPractices.set(slug, "off-format");
-		}
-	}
-
-	function forgetRefusals(slug: string): void {
-		refusals.delete(slug);
-		blockedPractices.delete(slug);
-		hostCheckFailures.delete(slug);
-		checkedPractices.delete(slug);
-		for (const asked of [slug, `${slug}:untied`, `${slug}:hits`]) {
-			askedAboutCheckout.delete(asked);
 		}
 	}
 
@@ -2310,7 +2129,7 @@ async function runReview(): Promise<void> {
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
-		const correction = (await correctionFor(slug, candidate)) ?? scanCorrection(slug, candidate);
+		const correction = await correctionFor(slug, candidate);
 		review.draft = candidate;
 		if (correction !== null) {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
@@ -2326,30 +2145,11 @@ async function runReview(): Promise<void> {
 		};
 	}
 
-	/** Asks a scan once about a claim that its reads cannot show. The result is kept, whatever the session answers. */
-	function scanCorrection(slug: string, candidate: Candidate): string | null {
-		if (assignedInputs.get(slug)?.scope.kind !== "SCAN" || askedAboutCheckout.has(slug)) {
-			return null;
-		}
-		const question = scanAbsenceQuestion(candidate);
-		if (question === undefined) {
-			return null;
-		}
-		askedAboutCheckout.add(slug);
-		return question;
-	}
-
-	/** The practices whose kept result admission answered a check for: each pass gets at most one correction. */
+	/** The practices whose check the server answered. Until then, the next submission is checked. */
 	const checkedPractices = new Set<string>();
-	/** The practices whose check is in flight, so a second submission does not check again meanwhile. */
 	const checkingPractices = new Set<string>();
 
-	/**
-	 * Before a practice keeps its first result, admission checks it read-only. When it would refuse the result for a
-	 * reason that a correction can answer, the session gets that one correction, with the codes and the facts the
-	 * refusal names. A practice counts as checked only once admission answered. The corrected result is not checked
-	 * again: staging admits or withholds it. A check that fails leaves the result to staging, as before.
-	 */
+	/** The server grants corrections. A failed check leaves the submitted result to staging. */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
 		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
@@ -2401,12 +2201,13 @@ async function runReview(): Promise<void> {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
+		const briefOnly = questionsOf(slug) !== undefined;
 		runnerDebug.corrections = {
 			...runnerDebug.corrections,
 			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
 		};
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
-		return correctionText(check.refusals, questionsOf(slug) !== undefined);
+		return correctionText(check.refusals, briefOnly);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2725,7 +2526,7 @@ ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
 ## Question ${index + 1} of ${questions.length}
 ${question.text}
 ${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again from the brief alone. This is the only correction of this practice.\n`}
-Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and quote those words of the criteria as the prerequisite. The host derives the result from your answers.`;
+Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and name that subject as the prerequisite. The host derives the result from your answers.`;
 	}
 
 	function accumulateUsage(report: UsageReport): void {
@@ -2764,6 +2565,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			treeSourceFile: `${taskEnvelope.paths.repositoryRoot}/.git/HEAD`,
 			contextDir: existsSync(INPUT_PATHS.contextRoot) ? INPUT_PATHS.contextRoot : null,
 			contextReference: taskEnvelope.paths.contextRoot,
+			records: { root: CWD, paths: recordPaths },
 			change,
 			sourceKindOf: (sourcePath) => sourceFileSources.get(sourcePath),
 			derivedKindOf: (sourcePath) => derivedFileSources.get(sourcePath),
@@ -3737,7 +3539,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			opened.session.abortCompaction();
 			try {
 				await stopBeforeSwitching(opened.session);
-				holdTranscript(opened.session);
 			} finally {
 				opened.unsubscribe();
 				if (sessionState().activeSession === opened.session) {
@@ -3819,7 +3620,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				checkDerived,
 				submitDerived,
 				citedSourceKinds,
-				criteriaTextOf: (slug) => criteriaFileOf(slug) ?? "",
 			},
 			records: {
 				reviewState,
@@ -3831,7 +3631,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
 				questionAnswers,
-				reviewPasses: runnerDebug.reviewPasses,
 			},
 			persistence: {
 				persistReviewState,
@@ -3848,14 +3647,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				owedPractices,
 				sessionFacts,
 				countRefusal,
-				forgetRefusals,
 			},
 			sessions: {
 				sessionState,
 				openSession,
 				closeSession,
 				settleSession,
-				exposedTranscripts,
 				stopFailure: { error: null },
 			},
 		};

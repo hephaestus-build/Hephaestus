@@ -1,5 +1,5 @@
 import type { ReviewOverviewResultCounts } from "@/api/types.gen";
-import type { BadgeVariant } from "@/components/common/status-def";
+import type { BadgeVariant } from "@/components/patterns/status/status-def";
 
 import { PRACTICE_MARKER_THRESHOLDS } from "./review-attention-thresholds";
 

@@ -14,16 +14,11 @@ const meta = preview.meta({
 		layout: "padded",
 		chromatic: { viewports: [1440] },
 	},
-	tags: ["autodocs"],
 	args: {
 		batches: [],
 		totalBatches: 0,
-		loading: false,
-		isError: false,
-		onRetry: fn(),
-		isEstimating: false,
+		load: { status: "ready" },
 		onEstimate: fn(),
-		isUpdating: false,
 		onChangeStatus: fn(),
 	},
 	decorators: [
@@ -58,6 +53,19 @@ export const AwaitingConfirmation = meta.story({
 			canvas.getByRole("button", { name: /review 128 pull or merge requests/iu }),
 		);
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");
+	},
+});
+
+export const DiscardingEstimate = meta.story({
+	args: { batches: [batch()], pending: "CANCELLED" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Discard estimate" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+		const start = canvas.getByRole("button", { name: /review 128 pull or merge requests/iu });
+		await expect(start).toBeDisabled();
+		await expect(start).not.toHaveAttribute("aria-busy");
 	},
 });
 
@@ -191,14 +199,14 @@ export const OlderReviewsNotListed = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { loading: true },
+	args: { load: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeDisabled();
 	},
 });
 
 export const Error = meta.story({
-	args: { isError: true },
+	args: { load: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load reviews of past work/iu)).toBeVisible();
 		await expect(canvas.getByText(/running review is not affected/iu)).toBeVisible();

@@ -1,5 +1,5 @@
 import { CircleAlertIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ReviewProblem } from "@/api/types.gen";
 import {
@@ -9,11 +9,11 @@ import {
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { useNow } from "@/components/common/use-now";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";

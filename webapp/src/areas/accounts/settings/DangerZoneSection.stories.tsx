@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -38,19 +38,17 @@ const deliveredRecords: DeliveredRecordsState = {
 const noSignInAsked = {
 	open: false,
 	onOpenChange: fn(),
-	providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
-	loading: false,
-	error: false,
+	state: {
+		status: "ready" as const,
+		providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+	},
 	onSignIn: fn(),
-	retrying: false,
-	onRetry: fn(),
 };
 
 const meta = preview.meta({
 	component: DangerZoneSection,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		dataExport: exportIn("idle"),
 		deletion: {

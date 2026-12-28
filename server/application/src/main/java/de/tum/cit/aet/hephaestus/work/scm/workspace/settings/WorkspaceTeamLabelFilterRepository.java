@@ -15,15 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Queried by explicit workspace ID - settings queries always workspace-scoped")
 public interface WorkspaceTeamLabelFilterRepository
         extends JpaRepository<WorkspaceTeamLabelFilter, WorkspaceTeamLabelFilter.Id> {
-    List<WorkspaceTeamLabelFilter> findByWorkspaceId(Long workspaceId);
-
-    List<WorkspaceTeamLabelFilter> findByWorkspaceIdAndTeamId(Long workspaceId, Long teamId);
+    List<WorkspaceTeamLabelFilter> findByIdWorkspaceIdAndIdTeamId(Long workspaceId, Long teamId);
 
     @Query("""
         SELECT wtlf.label
         FROM WorkspaceTeamLabelFilter wtlf
         JOIN FETCH wtlf.label.repository
-        WHERE wtlf.workspace.id = :workspaceId
+        WHERE wtlf.id.workspaceId = :workspaceId
           AND wtlf.team.id = :teamId
         """)
     Set<Label> findLabelsByWorkspaceAndTeam(@Param("workspaceId") Long workspaceId, @Param("teamId") Long teamId);
@@ -33,7 +31,7 @@ public interface WorkspaceTeamLabelFilterRepository
         FROM WorkspaceTeamLabelFilter wtlf
         JOIN FETCH wtlf.label l
         JOIN FETCH l.repository
-        WHERE wtlf.workspace.id = :workspaceId
+        WHERE wtlf.id.workspaceId = :workspaceId
           AND wtlf.team.id IN :teamIds
         """)
     List<WorkspaceTeamLabelFilter> findByWorkspaceIdAndTeamIds(
@@ -43,7 +41,7 @@ public interface WorkspaceTeamLabelFilterRepository
     @Transactional
     @Query("""
         DELETE FROM WorkspaceTeamLabelFilter wtlf
-        WHERE wtlf.workspace.id = :workspaceId
+        WHERE wtlf.id.workspaceId = :workspaceId
           AND wtlf.team.id = :teamId
           AND wtlf.label.id = :labelId
         """)
@@ -52,6 +50,6 @@ public interface WorkspaceTeamLabelFilterRepository
 
     @Modifying
     @Transactional
-    @Query("DELETE FROM WorkspaceTeamLabelFilter wtlf WHERE wtlf.workspace.id = :workspaceId")
+    @Query("DELETE FROM WorkspaceTeamLabelFilter wtlf WHERE wtlf.id.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 }

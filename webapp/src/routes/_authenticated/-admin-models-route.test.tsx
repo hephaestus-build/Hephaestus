@@ -257,26 +257,28 @@ describe("instance AI models route", () => {
 		await waitFor(() => expect(slowToggleCalls).toBe(1));
 		await confirmTurnOff("Fast provider");
 		await waitFor(() =>
-			expect(screen.getByRole("switch", { name: "Fast provider" }).getAttribute("aria-busy")).toBe(
-				"false",
-			),
+			expect(
+				screen.getByRole("switch", { name: "Fast provider" }).getAttribute("aria-busy"),
+			).toBeNull(),
 		);
 
 		expect(screen.getByRole("switch", { name: "Slow provider" }).getAttribute("aria-busy")).toBe(
 			"true",
 		);
 		expect(
-			screen.getByRole<HTMLButtonElement>("button", { name: "Edit Slow provider" }).disabled,
-		).toBe(true);
+			screen.getByRole("button", { name: "Edit Slow provider" }).getAttribute("aria-disabled"),
+		).toBe("true");
 		expect(
-			screen.getByRole<HTMLButtonElement>("button", { name: "Edit Fast provider" }).disabled,
+			screen
+				.getByRole("button", { name: "Edit Fast provider" })
+				.matches(":disabled, [aria-disabled=true]"),
 		).toBe(false);
 
 		slowToggle.resolve();
 		await waitFor(() =>
-			expect(screen.getByRole("switch", { name: "Slow provider" }).getAttribute("aria-busy")).toBe(
-				"false",
-			),
+			expect(
+				screen.getByRole("switch", { name: "Slow provider" }).getAttribute("aria-busy"),
+			).toBeNull(),
 		);
 	});
 
@@ -358,13 +360,13 @@ describe("instance AI models route", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Cache rates for GPT Test" }, ROUTE_RENDER_WAIT),
 		);
-		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates of GPT Test" });
+		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates for GPT Test" });
 		const rate = await within(dialog).findByLabelText("Cache write (USD)");
 		expect(within(dialog).queryByLabelText("Cache read (USD)")).toBeNull();
 		fireEvent.change(rate, { target: { value: "3.75" } });
 		fireEvent.click(within(dialog).getByRole("button", { name: "Save rates" }));
 
-		await within(dialog).findByText("No price of this model lacks a cache rate.");
+		await within(dialog).findByText("All prices include cache rates.");
 		expect(saved).toStrictEqual([{ per1mCacheWriteUsd: 3.75 }]);
 	});
 
@@ -393,7 +395,7 @@ describe("instance AI models route", () => {
 		);
 		fireEvent.click(open);
 		const first = await screen.findByRole("dialog");
-		await within(first).findByText("No price of this model lacks a cache rate.");
+		await within(first).findByText("All prices include cache rates.");
 		fireEvent.click(within(first).getByRole("button", { name: "Close" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
@@ -442,7 +444,7 @@ describe("instance AI models route", () => {
 		fireEvent.click(within(form).getByRole("button", { name: "Add connection" }));
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+		await within(ask).findByText(/within 5 minutes/u);
 		expect(screen.getByRole("button", { name: "Continue with GitLab" })).not.toBeNull();
 		// Signing in with GitHub here would resolve a different account and end this session.
 		expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
@@ -589,7 +591,7 @@ describe("instance AI models route", () => {
 			await user.click(first.getByRole("button", { name: "Save changes" }));
 			await waitFor(() => expect(writes).toStrictEqual(["PATCH 1"]));
 			// The save has no timeout, so its form may close while it runs; its row stays fenced.
-			expect(editFirst.disabled).toBe(true);
+			expect(editFirst.getAttribute("aria-disabled")).toBe("true");
 			await user.click(first.getByRole("button", { name: "Cancel" }));
 			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
@@ -607,7 +609,7 @@ describe("instance AI models route", () => {
 				slowSave.resolve();
 			});
 			// Its row unlocks only once the refusal has settled and every handler of it has run.
-			await waitFor(() => expect(editFirst.disabled).toBe(false));
+			await waitFor(() => expect(editFirst.matches(":disabled, [aria-disabled=true]")).toBe(false));
 			expect({
 				signInAsked: screen.queryByRole("dialog", { name: "Confirm access" }) !== null,
 				dialogs: screen.queryAllByRole("dialog").length,
@@ -762,7 +764,7 @@ describe("instance AI models route", () => {
 				slowToggle.resolve();
 			});
 			// The switch stops being busy only once the refusal has settled and every handler of it has run.
-			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBe("false"));
+			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBeNull());
 			expect({
 				signInAsked: screen.queryByRole("dialog", { name: "Confirm access" }) !== null,
 				dialogs: screen.queryAllByRole("dialog").length,
@@ -826,7 +828,7 @@ describe("instance AI models route", () => {
 				slowToggle.resolve();
 			});
 			// The switch stops being busy only once the refusal has settled and every handler of it has run.
-			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBe("false"));
+			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBeNull());
 			expect({
 				signInAsked: screen.queryByRole("dialog", { name: "Confirm access" }) !== null,
 				dialogs: screen.queryAllByRole("dialog").length,
@@ -936,7 +938,7 @@ describe("instance AI models route", () => {
 
 			await clearPersonBudgetAndSave(user);
 
-			await screen.findByText("Not set up: a budget is missing.");
+			await screen.findByText("Set both monthly budgets to finish setup.");
 			expect(saves).toStrictEqual([
 				{
 					from: '"1"',
@@ -1026,7 +1028,7 @@ describe("instance AI models route", () => {
 
 			await screen.findByText("These settings changed elsewhere");
 			screen.getByText("They changed since you opened them. Your changes are still in the form.");
-			screen.getByText("Paused: a budget is 0.");
+			screen.getByText("Questions are paused because a budget is $0.");
 			expect(personBudget().value).toBe("");
 			await user.click(saveButton());
 			expect(from).toStrictEqual(['"1"']);
@@ -1034,7 +1036,7 @@ describe("instance AI models route", () => {
 			await user.click(screen.getByRole("button", { name: "Keep editing my changes" }));
 			await user.click(saveButton());
 
-			await screen.findByText("Not set up: a budget is missing.");
+			await screen.findByText("Set both monthly budgets to finish setup.");
 			expect(from).toStrictEqual(['"1"', '"2"']);
 			expect(bodies).toStrictEqual([
 				{
@@ -1069,7 +1071,7 @@ describe("instance AI models route", () => {
 					slowSave.resolve();
 				});
 
-				await screen.findByText("Not set up: a budget is missing.");
+				await screen.findByText("Set both monthly budgets to finish setup.");
 				expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
 				expect(personBudget().value).toBe("9");
 				await user.click(saveButton());
@@ -1111,14 +1113,14 @@ describe("instance AI models route", () => {
 				await act(async () => {
 					slowSave.resolve();
 				});
-				await screen.findByText("Not set up: a budget is missing.");
+				await screen.findByText("Set both monthly budgets to finish setup.");
 
 				act(() => {
 					slowRead.resolve();
 				});
 				await waitFor(() => expect(queryClient?.isFetching()).toBe(0));
 
-				screen.getByText("Not set up: a budget is missing.");
+				screen.getByText("Set both monthly budgets to finish setup.");
 				expect(personBudget().value).toBe("");
 			} finally {
 				slowSave.resolve();
@@ -1143,7 +1145,7 @@ describe("instance AI models route", () => {
 
 			await screen.findByText("This model has no complete price.");
 			expect(screen.getByRole<HTMLInputElement>("textbox", { name: PERSON_BUDGET }).value).toBe("");
-			screen.getByText(/^Setup is complete only for people who allow cloud models/u);
+			screen.getByText(/^Only people who allow cloud models have a working model/u);
 		});
 	});
 });

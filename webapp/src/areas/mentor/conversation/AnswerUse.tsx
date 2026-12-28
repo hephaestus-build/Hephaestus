@@ -5,9 +5,12 @@ import type {
 	ConversationAnswerUse,
 	ConversationUsedSource,
 } from "@/api/types.gen";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
-import { AnswerUseDisclosure, UseGroup } from "./AnswerUseDisclosure";
+import {
+	AnswerUseDisclosure,
+	UseGroup,
+} from "@/components/patterns/conversation/AnswerUseDisclosure";
 
 /** The documents that Hephaestus prepares about the person's work, in the person's terms. */
 const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
@@ -96,7 +99,7 @@ function Sources({ refs }: { refs: readonly ConversationAnswerRef[] }) {
 	return (
 		<section className="flex flex-col gap-1" aria-label="Sources">
 			<p className="font-medium text-foreground">Sources</p>
-			<ul className="list-disc pl-5 text-muted-foreground">
+			<ul className="list-disc ps-5 text-muted-foreground">
 				{refs.map((ref, index) => (
 					// The list is ordered by first use and can name one kind twice, so its position is its identity.
 					<li key={index} className="break-words">
@@ -125,13 +128,15 @@ function closingLine(used: ConversationAnswerUse): string {
 }
 
 export interface AnswerUseProps {
+	/** What the server recorded for this answer, including any sources it could not check. */
 	used: ConversationAnswerUse;
+	/** Identify the answer by author, time and position when two answers share a timestamp. */
 	subject: string;
 }
 
 /**
- * What Hephaestus used for one answer (ADR 0157 decision 8), closed until the person opens it. The server derives it
- * from rows; nothing here is model text. It never claims to be complete: every answer also read the conversation.
+ * Shows the sources for one answer. A source that is no longer available keeps its kind and loses its name.
+ * The record covers what Hephaestus opened in addition to the conversation.
  */
 export function AnswerUse({ used, subject }: AnswerUseProps) {
 	return (

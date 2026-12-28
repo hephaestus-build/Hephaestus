@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -42,8 +43,8 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -75,7 +76,7 @@ const HEADING_ID = "workspace-activity-heading";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/workspace-activity")({
 	component: WorkspaceActivity,
-	head: pageHead("Workspace activity"),
+	head: pageHead(PAGE_LABELS["workspace-activity"]),
 	validateSearch: workspaceActivitySearchSchema,
 	search: {
 		// The team and the repositories are this workspace's; only the period carries over.

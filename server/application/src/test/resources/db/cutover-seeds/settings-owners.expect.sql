@@ -46,3 +46,12 @@ BEGIN
     END IF;
 END
 $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM public_usage_policy WHERE id = 1 AND NOT public_usage_allowed
+            AND public_usage_withdrawn = '["2026-04"]') THEN
+        RAISE EXCEPTION 'The stored switch or withdrawal of Hephaestus in numbers did not survive the upgrade';
+    END IF;
+END
+$$;

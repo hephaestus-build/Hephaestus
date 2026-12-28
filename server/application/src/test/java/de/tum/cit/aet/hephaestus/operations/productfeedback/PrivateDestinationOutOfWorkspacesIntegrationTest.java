@@ -58,6 +58,8 @@ import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -143,6 +145,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private SyncedWorkspaces syncedWorkspaces;
 
     @Autowired
     private ConnectionRepository connections;
@@ -841,7 +846,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void aManualAddIsRefusedInWordsThatDoNotSayWhatTheRepositoryHolds() {
         save(PRIVATE);
 
-        assertThatThrownBy(() -> manualMonitors.add(workspace, PRIVATE))
+        var team = syncedWorkspaces
+                .findTeam(Objects.requireNonNull(workspace.getId()))
+                .orElseThrow();
+        assertThatThrownBy(() -> manualMonitors.add(team, PRIVATE))
                 .isInstanceOfSatisfying(RepositoryExcludedFromWorkspacesException.class, refused -> {
                     assertThat(refused.getBody().getDetail()).contains("out of workspaces");
                     assertThat(refused.getBody().getDetail()).doesNotContainIgnoringCase("feedback");
@@ -852,39 +860,38 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void aManualAddUnderANewNameIsRefusedByTheId() {
         save(PRIVATE);
-        Workspace manual = manualWorkspace();
+        var manual = manualWorkspace();
         doReturn(Optional.of(new RepositoryIdentity(PRIVATE_ID, "acme/renamed")))
                 .when(githubIdentities)
-                .resolve(Objects.requireNonNull(manual.getId()), "acme/renamed");
+                .resolve(manual.id(), "acme/renamed");
 
         assertThatThrownBy(() -> manualMonitors.add(manual, "acme/renamed"))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.getId()))
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
     }
 
-    private Workspace manualWorkspace() {
+    private SyncedWorkspace manualWorkspace() {
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
         var connection = new Connection(manual.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.save(connection);
-        return manual;
+        return syncedWorkspaces.findTeam(Objects.requireNonNull(manual.getId())).orElseThrow();
     }
 
     @Test
     void shouldRefuseAManualAddWhenTheDestinationChangesDuringItsLookup() {
-        Workspace manual = manualWorkspace();
-        long manualId = Objects.requireNonNull(manual.getId());
+        var manual = manualWorkspace();
         doAnswer(call -> {
                     save(PRIVATE);
                     return Optional.of(new RepositoryIdentity(PRIVATE_ID, PRIVATE));
                 })
                 .when(githubIdentities)
-                .resolve(manualId, PRIVATE);
+                .resolve(manual.id(), PRIVATE);
 
         assertThatThrownBy(() -> manualMonitors.add(manual, PRIVATE))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.getId()))
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
         assertThat(destination().getPrivateRepository()).isEqualTo(PRIVATE);
     }

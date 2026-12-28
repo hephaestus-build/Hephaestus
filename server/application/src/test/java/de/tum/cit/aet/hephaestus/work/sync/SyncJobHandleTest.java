@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -30,14 +31,17 @@ class SyncJobHandleTest extends BaseUnitTest {
     private static final class RecordingWriter implements SyncJobHandle.ProgressWriter {
 
         private final List<Map<String, Object>> writes = new ArrayList<>();
+        private final List<UUID> holds = new ArrayList<>();
         private final List<Integer> processed = new ArrayList<>();
 
         @Override
         public void writeProgress(
                 long jobId,
+                UUID hold,
                 @Nullable Integer itemsProcessed,
                 @Nullable Integer itemsTotal,
                 Map<String, Object> progressDetail) {
+            holds.add(hold);
             processed.add(itemsProcessed);
             writes.add(progressDetail);
         }
@@ -48,7 +52,13 @@ class SyncJobHandleTest extends BaseUnitTest {
     }
 
     private SyncJobHandle newHandle(RecordingWriter writer) {
-        return new SyncJobHandle(JOB_ID, writer, clock);
+        return newHandle(writer, UUID.randomUUID());
+    }
+
+    private SyncJobHandle newHandle(RecordingWriter writer, UUID hold) {
+        var handle = new SyncJobHandle(JOB_ID, writer, clock);
+        handle.claimed(hold, null);
+        return handle;
     }
 
     private static SyncProgress progress(String step) {
@@ -108,6 +118,23 @@ class SyncJobHandleTest extends BaseUnitTest {
         // Suppressed does not mean discarded — the newest state is buffered and readable.
         assertThat(handle.currentItemsProcessed()).isEqualTo(50);
         assertThat(handle.currentProgressDetail()).containsEntry(SyncProgress.KEY_CURRENT_STEP, "page 50");
+    }
+
+    /** A server can lose a job and take it again while the first body still ends. */
+    @Test
+    void shouldFlushEachUpdateUnderTheClaimThatReportedIt() {
+        RecordingWriter writer = new RecordingWriter();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        SyncJobHandle earlier = newHandle(writer, first);
+        earlier.progress(1, 10, progress("first"));
+        earlier.progress(2, 10, progress("buffered"));
+        newHandle(writer, second).progress(1, 10, progress("again"));
+
+        clock.advance(THROTTLE_WINDOW);
+        earlier.flushIfDue();
+
+        assertThat(writer.holds).containsExactly(first, second, first);
     }
 
     @Test

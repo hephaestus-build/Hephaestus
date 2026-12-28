@@ -16,11 +16,9 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,9 +48,6 @@ public class WorkspaceOrganizationMembershipAdapter {
     private final ActiveConnections sources;
     private final GitProviderRegistry providers;
     private final OtherLinks otherLinks;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     public WorkspaceOrganizationMembershipAdapter(
             WorkspaceLookup workspaceLookup,
@@ -102,15 +97,13 @@ public class WorkspaceOrganizationMembershipAdapter {
         if (sourceType != IdentityProviderType.GITLAB) {
             return true;
         }
-        Workspace workspace = sync.workspace();
-        long workspaceId = workspace.getId();
+        long workspaceId = sync.workspaceId();
         if (locks.holdActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
             return false;
         }
         // Read what the lock now guards, not what this transaction loaded before it.
-        EntityManager em = Objects.requireNonNull(entityManager);
-        em.refresh(workspace);
-        Long linked = workspace.getOrganizationId();
+        var workspace = workspaceLookup.refreshTeam(workspaceId).orElseThrow();
+        Long linked = workspace.organizationId();
         Organization linkedGroup = linked == null
                 ? null
                 : organizationRepository
@@ -118,7 +111,7 @@ public class WorkspaceOrganizationMembershipAdapter {
                         .filter(organization -> Objects.equals(organization.getProviderId(), providerId)
                                 && organization.getLogin().equalsIgnoreCase(root))
                         .orElse(null);
-        boolean ownsGroup = linked == null ? root.equalsIgnoreCase(workspace.getAccountLogin()) : linkedGroup != null;
+        boolean ownsGroup = linked == null ? root.equalsIgnoreCase(workspace.accountLogin()) : linkedGroup != null;
         Long linkedGroupId = linkedGroup != null ? linkedGroup.getNativeId() : null;
         // The caller writes the grants of the group it names, not of the group the workspace is linked to now: a link
         // that changed while this waited must agree with a named source, never stand in for it.
@@ -166,7 +159,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     @Transactional
     public void onOrganizationMembershipsSynced(OrganizationSyncedEvent event) {
-        Optional<Workspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
+        Optional<SyncedWorkspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
         Optional<Organization> organization = organizationRepository.findById(event.organizationId());
 
         if (workspaceOpt.isEmpty() || organization.isEmpty()) {
@@ -174,7 +167,7 @@ public class WorkspaceOrganizationMembershipAdapter {
             return;
         }
 
-        long workspaceId = workspaceOpt.get().getId();
+        long workspaceId = workspaceOpt.get().id();
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, grantedUsers(event.organizationId()));
         if (sync.isEmpty()
                 || !holdConnection(workspaceId, organization.get())
@@ -207,7 +200,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     // A one-person roster event must not remove other workspace members.
     private void syncWorkspaceFromOrganization(MembershipChangedEvent event, String action) {
-        Optional<Workspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
+        Optional<SyncedWorkspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
         Optional<Organization> organization = organizationRepository.findById(event.organizationId());
 
         if (workspaceOpt.isEmpty() || organization.isEmpty()) {
@@ -218,7 +211,7 @@ public class WorkspaceOrganizationMembershipAdapter {
             return;
         }
 
-        long workspaceId = workspaceOpt.get().getId();
+        long workspaceId = workspaceOpt.get().id();
         // Read the grants under the lock that the membership write takes, so a roster sync cannot end the membership
         // between this read and the write.
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, List.of(event.userId()));
@@ -244,15 +237,24 @@ public class WorkspaceOrganizationMembershipAdapter {
                         event.userId());
                 return;
             }
-            providerMembers.apply(sync.get(), new ProviderMembers.One(event.userId(), role));
+            // The workspace can be paused or disconnected while this event is handled. The event then adds no member
+            // and raises no role.
+            boolean onlyLowers =
+                    role.isPresent() && !(sync.get().active() && holdConnection(workspaceId, organization.get()));
+            providerMembers.apply(
+                    sync.get(),
+                    onlyLowers
+                            ? new ProviderMembers.AtMost(event.userId(), role.get())
+                            : new ProviderMembers.One(event.userId(), role));
             log.info(
                     "Synced workspace member after member change: workspaceId={}, organizationId={},"
-                            + " action={}, userId={}, role={}",
+                            + " action={}, userId={}, role={}, onlyLowers={}",
                     workspaceId,
                     event.organizationId(),
                     action,
                     event.userId(),
-                    role.orElse(null));
+                    role.orElse(null),
+                    onlyLowers);
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace member after member change: workspaceId={}, organizationId={}, action={}",
@@ -294,20 +296,20 @@ public class WorkspaceOrganizationMembershipAdapter {
     }
 
     // Disconnected or re-bound organization events cannot grant workspace membership.
-    private Optional<Workspace> findWorkspace(Long organizationId, String organizationLogin) {
+    private Optional<SyncedWorkspace> findWorkspace(Long organizationId, String organizationLogin) {
         Optional<Long> organizationProvider =
                 organizationRepository.findById(organizationId).map(organization -> organization.getProviderId());
         if (organizationProvider.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Workspace> linked = workspaceLookup.findByOrganization(organizationId);
+        Optional<SyncedWorkspace> linked = workspaceLookup.findByOrganization(organizationId);
         if (linked.isPresent()) {
             return linked.filter(
-                    workspace -> organizationProvider.equals(actorSelector.connectedProviderId(workspace.getId())));
+                    workspace -> organizationProvider.equals(actorSelector.connectedProviderId(workspace.id())));
         }
-        List<Workspace> unlinked = workspaceLookup.findByAccountLogin(organizationLogin).stream()
-                .filter(workspace -> workspace.getOrganizationId() == null)
-                .filter(workspace -> organizationProvider.equals(actorSelector.connectedProviderId(workspace.getId())))
+        List<SyncedWorkspace> unlinked = workspaceLookup.findByAccountLogin(organizationLogin).stream()
+                .filter(workspace -> workspace.organizationId() == null)
+                .filter(workspace -> organizationProvider.equals(actorSelector.connectedProviderId(workspace.id())))
                 .toList();
         return unlinked.size() == 1 ? Optional.of(unlinked.getFirst()) : Optional.empty();
     }

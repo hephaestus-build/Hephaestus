@@ -19,7 +19,6 @@ const URL = "https://hephaestus.example.org/join/acme#made-up-token-for-the-stor
 const meta = preview.meta({
 	component: TeamProjectJoinLink,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		teamName: "Wayfinding",
 		state: {

@@ -1,7 +1,7 @@
 import { ArchiveIcon, CircleCheckIcon, PencilLineIcon } from "lucide-react";
 
 import type { MentoringPlanPreview, MentoringPlanSummary, WeeklyPlanMoment } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 import type { MilestoneRow, MomentRow } from "./plan-form";
 
@@ -13,19 +13,19 @@ export const PLAN_STATUS_DEFS = {
 		label: "Draft",
 		icon: PencilLineIcon,
 		badgeVariant: "outline",
-		description: "Only the admins of this workspace see the plan.",
+		description: "Only workspace admins can see the draft.",
 	},
 	PUBLISHED: {
 		label: "Published",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "The plan counts for the people it is for.",
+		description: "Members included in this plan can see it.",
 	},
 	WITHDRAWN: {
 		label: "Withdrawn",
 		icon: ArchiveIcon,
 		badgeVariant: "secondary",
-		description: "The plan counts for nobody until an admin publishes it again.",
+		description: "Members cannot see the plan until an admin publishes it again.",
 	},
 } satisfies StatusDefs<MentoringPlanSummary["status"]>;
 

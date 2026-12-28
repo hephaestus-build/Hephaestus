@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { Practice, ReviewedBy } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
-import { mockPracticeOf } from "@/areas/practices/admin/practices/fixtures";
 import { ToastHost } from "@/components/ui/ToastHost";
-import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import {
+	definitionOf,
+	mockPracticeOf,
+	mockPracticeDefinitionOptions,
+} from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
 import { useBulkReviewerChange } from "./use-bulk-reviewer-change";
 

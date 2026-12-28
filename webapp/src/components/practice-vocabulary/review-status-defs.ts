@@ -22,7 +22,11 @@ import type {
 	ReviewSummary,
 } from "@/api/types.gen";
 
-import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 
 import { BOT_REVIEW_REFUSAL_SENTENCE } from "./bot-review-refusal";
 

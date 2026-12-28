@@ -30,6 +30,24 @@ Workspace admins see their connections under **Administration → Integrations**
   alt="The Integrations page: GitHub shows Healthy and a recent sync. Slack and Outline show Not connected, each with a Connect button."
 />
 
+## Connection notices
+
+Open **Workspace settings** to see which connections need attention, even if email is off.
+Under **Connection notices**, select an open problem to go to the tool in **Integrations**.
+If there is no notice, the section does not appear.
+Hephaestus shows one notice per tool and problem, with open problems first.
+When the problem ends, the notice shows when Hephaestus saw the recovery.
+If the problem returns, it replaces the previous notice.
+
+When you disconnect a tool, Hephaestus removes its notices.
+
+If Slack removes the app, the Slack notice stays while you can still reconnect to keep your data.
+You can ask for earlier deletion or let the time to reconnect expire.
+After that, the Slack notice can stay until Hephaestus deletes the data or checks the list again.
+
+Hephaestus checks the list when you resume a workspace and once an hour.
+A problem that the server finds when it tries to read a stored credential can take until the next check to appear.
+
 ## What each integration can do
 
 A workspace can connect GitHub, GitLab, Slack, and Outline.
@@ -234,6 +252,7 @@ This stays:
 - The workspace, its members, its practices, and all other messages in conversations with Hephaestus
 - The practice results and feedback about work in other tools
 - The record that a review ran, and the history of the connection
+- For GitHub, GitLab and Outline, a receipt for each unfinished event, without its content, until the receipt expires
 - For GitHub and GitLab, synced work that another workspace also uses
 - For Slack, each person's choice about their channel messages, and the record of who activated or removed a channel
 
@@ -338,8 +357,8 @@ For those, replay the event:
 3. When the cause is fixed, select **Replay**.
 
 If the event fails again, the page marks it as **Failed again**.
-Hephaestus deletes a failed event 30 days after it failed, unless your instance operator changed this time.
-The warning stays until you replay the event or Hephaestus deletes it, also after a sync.
+By default, Hephaestus keeps failed events for up to 30 days.
+A sync leaves the warning in place. It goes away when you replay the event or Hephaestus deletes the event or its content.
 If the page says "We could not check for failed events", select **Retry**.
 
 ### GitLab shows "New work shows only after a sync"

@@ -34,8 +34,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
@@ -61,6 +65,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -92,10 +98,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A Slack disconnect erases the Slack data at once, the conversation-derived practice rows included. A removal of the
@@ -136,6 +144,18 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProviderEventStore eventStore;
+
+    @Autowired
+    private ProviderEventDispatch dispatch;
+
+    @Autowired
+    private ProviderEventHandlerResolver resolver;
+
+    @Autowired
+    private FailedEventReplayService replays;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private SlackOAuthClient slackOAuthClient;
@@ -265,8 +285,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                     workspace_id, provider, subject, scope_key, delivery_key, producer, payload,
                     state, attempt, failures, lease_epoch, available_at, ended_at)
                 VALUES (?, 'slack', 'slack.TERASE.DERASE.message_im', 'mentor-fixture', 'mentor-receipt',
-                    'MENTOR', ''::bytea, 'DONE', 0, 0, 0, now(), now())
-                """, workspaceId);
+                    'MENTOR', 'words'::bytea, 'DONE', 0, 0, 0, now(), now()),
+                    (?, 'slack', 'slack.TERASE.DERASE.message_im', 'other-fixture', 'other-receipt',
+                    'OTHER', ''::bytea, 'DONE', 0, 0, 0, now(), now())
+                """, workspaceId, workspaceId);
 
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -280,11 +302,161 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(Connection::getState)
                 .isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM provider_event WHERE workspace_id = ? AND delivery_key = 'mentor-receipt'",
-                        Long.class,
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT delivery_key FROM provider_event WHERE workspace_id = ? AND provider = 'slack'",
+                        String.class,
                         workspaceId))
-                .isZero();
+                .containsExactly("other-receipt");
+    }
+
+    private long failed(long workspace, String subject) {
+        long id = StoredEventHandling.leased(eventStore, jdbcTemplate, workspace, subject);
+        assertThat(eventStore.dead(id, 1, "Failure", Duration.ZERO)).isTrue();
+        return id;
+    }
+
+    @Test
+    void shouldEraseOnlyThisWorkspacesFailedAndHeldSlackEventsWhenAnAdminDisconnects() {
+        long other = workspaceRepository
+                .save(WorkspaceTestFixtures.activeWorkspace("other-slack"))
+                .getId();
+        String slack = "slack.TERASE.CERASE.message";
+        String github = "github.acme.app.push";
+        long dead = failed(workspaceId, slack);
+        long held = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, slack);
+        long otherDead = failed(other, slack);
+        long otherHeld = StoredEventHandling.leased(eventStore, jdbcTemplate, other, slack);
+        long githubDead = failed(workspaceId, github);
+        long githubHeld = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, github);
+        long unassigned = StoredEventHandling.leased(eventStore, jdbcTemplate, null, slack);
+
+        disconnect(connection);
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM provider_event WHERE id IN (?, ?, ?, ?, ?, ?, ?)",
+                        Long.class,
+                        dead,
+                        held,
+                        otherDead,
+                        otherHeld,
+                        githubDead,
+                        githubHeld,
+                        unassigned))
+                .containsExactlyInAnyOrder(otherDead, otherHeld, githubDead, githubHeld, unassigned);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseALateSlackWriteWhenTheDisconnectCommitsDuringHandling(boolean namedStep) {
+        long held = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.TERASE.CERASE.message");
+        var meeting = meetings.meet(
+                Tx.stopping(() -> finishMessage(held, namedStep), "SELECT payload FROM provider_event"),
+                Tx.running(() -> {
+                    disconnect(connection);
+                    return stored().getState();
+                }));
+
+        assertThat(meeting.secondWaited()).isFalse();
+        assertThat(meeting.second()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(meeting.first()).isFalse();
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, held))
+                .isEmpty();
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isFalse();
+    }
+
+    private boolean finishMessage(long held, boolean namedStep) {
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                        dispatch,
+                        held,
+                        1,
+                        Instant.now(),
+                        attempt -> transactions.executeWithoutResult(status -> {
+                            byte[] payload = Objects.requireNonNull(jdbcTemplate.queryForObject(
+                                    "SELECT payload FROM provider_event WHERE id = ?", byte[].class, held));
+                            if (namedStep && !attempt.claim("slack.message.ingest")) return;
+                            new SlackThreadTestSupport(jdbcTemplate)
+                                    .seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, new String(payload, UTF_8));
+                        })))
+                .hasMessage("erased-during-processing");
+        return eventStore.complete(held, 1);
+    }
+
+    @Test
+    void shouldEraseTheDataWhenAnAdminDisconnectsDuringARemovalStep() {
+        var conversation = seedConversation();
+        assertThat(receiveRemoval("EvMeeting")).isEqualTo(new Stored(1));
+
+        var claimed = StoredEventHandling.claim(eventStore, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
+        var handler = resolver.dispatch(claimed.event().subject()).orElseThrow();
+        var meeting = meetings.meet(
+                Tx.stopping(
+                        () -> new IntegrationDispatchScope(workspaceId).call(() -> handleRemoval(claimed, handler)),
+                        "INSERT INTO provider_event_step"),
+                Tx.running(() -> {
+                    disconnect(connection);
+                    return stored().getState();
+                }));
+
+        assertThat(meeting.secondWaited()).isTrue();
+        assertThat(meeting.first()).isFalse();
+        assertThat(meeting.second()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(stored().getEraseAfter()).isNull();
+        assertErased(conversation);
+        // Both ends committed: the one of the removal step and the one of the admin.
+        assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_REMOVED", "CONNECTION_ERASED");
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, claimed.id()))
+                .isEmpty();
+    }
+
+    /**
+     * Tests run asynchronous listeners on the thread of the handler. After the removal commits, such a listener can write
+     * while the disconnect deletes the event or after that, and the inbox refuses the write.
+     */
+    private boolean handleRemoval(ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+        try {
+            return StoredEventHandling.dispatch(dispatch, claimed, handler);
+        } catch (RuntimeException refused) {
+            assertThat(refused.getMessage()).isIn("lease-row-busy", "erased-during-processing");
+            return false;
+        }
+    }
+
+    @Test
+    void shouldHandleANewMessageButRefuseReplayWhenTheSameTeamReconnectsAfterTheErasure() {
+        long dead = failed(workspaceId, "slack.TERASE.CERASE.message");
+        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        makeDue();
+        sweeper.sweepNow();
+        reconnect();
+        assertThatThrownBy(() -> replays.replayWorkspace(workspaceId, dead, memberId))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        new SlackThreadTestSupport(jdbcTemplate).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
+        jdbcTemplate.update("""
+                UPDATE slack_monitored_channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
+                WHERE workspace_id = ?
+                """, workspaceId);
+        String envelope = """
+                {"type":"event_callback","team_id":"TERASE","event_id":"EvNew",
+                 "event":{"type":"message","channel_type":"channel","channel":"CERASE",
+                          "ts":"1700000000.000100","text":"new words"}}
+                """;
+        assertThat(receiver.receive(
+                        IntegrationKind.SLACK,
+                        fromSlack("slack.TERASE.CERASE.message", false),
+                        "EvNew",
+                        envelope.getBytes(UTF_8)))
+                .isEqualTo(new Stored(1));
+
+        assertThat(consumer.claimAndHandle()).isTrue();
+
+        assertThat(eventState("EvNew")).isEqualTo("DONE");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT text FROM slack_message WHERE workspace_id = ?", String.class, workspaceId))
+                .containsExactly("new words");
     }
 
     @ParameterizedTest
@@ -577,6 +749,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheDataWhenTheTeamReconnectsBeforeTheErasure() {
+        long dead = failed(workspaceId, "slack.TERASE.CERASE.message");
+        long held = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.TERASE.CERASE.message");
         var conversation = seedConversation();
         uninstall(TEAM, "app_uninstalled", "EvRemoved");
 
@@ -585,6 +759,12 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertKept(conversation);
         assertThat(stored().getEraseAfter()).isNull();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT state FROM provider_event WHERE id IN (?, ?) AND octet_length(payload) > 0 ORDER BY id",
+                        String.class,
+                        dead,
+                        held))
+                .containsExactly("DEAD", "LEASED");
         assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_KEPT");
     }
 

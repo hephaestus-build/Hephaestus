@@ -6,14 +6,18 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,13 +26,28 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, WorkspaceLocks {
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
     private final WorkspaceRepository workspaces;
     private final MembershipService memberships;
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Workspace> find(long workspaceId) {
+        return teamWorkspace(workspaceId);
+    }
+
+    private Optional<Workspace> teamWorkspace(long workspaceId) {
         return workspaces.findById(workspaceId).filter(workspace -> !workspace.isPersonal());
+    }
+
+    @Override
+    public Optional<SyncedWorkspace> refreshTeam(long workspaceId) {
+        return teamWorkspace(workspaceId).map(workspace -> {
+            Objects.requireNonNull(entityManager).refresh(workspace);
+            return SyncedWorkspacesAdapter.synced(workspace);
+        });
     }
 
     @Override
@@ -41,20 +60,25 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Workspace> findBySlug(String slug) {
-        return workspaces.findByWorkspaceSlug(slug);
+    public Optional<SyncedWorkspace> findBySlug(String slug) {
+        return workspaces.findByWorkspaceSlug(slug).map(SyncedWorkspacesAdapter::synced);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Workspace> findByOrganization(long organizationId) {
-        return workspaces.findByOrganizationId(organizationId).filter(workspace -> !workspace.isPersonal());
+    public Optional<SyncedWorkspace> findByOrganization(long organizationId) {
+        return workspaces
+                .findByOrganizationId(organizationId)
+                .filter(workspace -> !workspace.isPersonal())
+                .map(SyncedWorkspacesAdapter::synced);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Workspace> findByAccountLogin(String accountLogin) {
-        return workspaces.findAllByAccountLoginIgnoreCase(accountLogin);
+    public List<SyncedWorkspace> findByAccountLogin(String accountLogin) {
+        return workspaces.findAllByAccountLoginIgnoreCase(accountLogin).stream()
+                .map(SyncedWorkspacesAdapter::synced)
+                .toList();
     }
 
     @Override
@@ -65,18 +89,20 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Workspace> findAny() {
-        return workspaces.findFirstByKindOrderByIdAsc(WorkspaceKind.TEAM);
+    public Optional<Workspace> findDefault(String slug) {
+        return workspaces
+                .findByWorkspaceSlug(slug)
+                .or(() -> workspaces.findFirstByKindOrderByIdAsc(WorkspaceKind.TEAM));
     }
 
     @Override
-    public Optional<Workspace> lock(long workspaceId) {
-        return workspaces.findByIdForUpdate(workspaceId);
+    public Optional<SyncedWorkspace> lock(long workspaceId) {
+        return workspaces.findByIdForUpdate(workspaceId).map(SyncedWorkspacesAdapter::synced);
     }
 
     @Override
-    public Optional<Workspace> lockActive(long workspaceId) {
-        return lock(workspaceId).filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
+    public Optional<SyncedWorkspace> lockActive(long workspaceId) {
+        return lock(workspaceId).filter(SyncedWorkspace::active);
     }
 
     @Override
@@ -131,11 +157,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public void linkOrganization(long workspaceId, long organizationId) {
-        var workspace = locked(workspaceId);
-        if (Objects.equals(workspace.getOrganizationId(), organizationId)) return;
+    public boolean linkOrganization(long workspaceId, long organizationId) {
+        var workspace = workspaces.findConnectableByIdForUpdate(workspaceId).orElse(null);
+        if (workspace == null) return false;
+        // The caller can have loaded the workspace before the lock, and the query then returns that earlier state.
+        Objects.requireNonNull(entityManager).refresh(workspace);
+        Long linked = workspace.getOrganizationId();
+        if (linked != null) return linked == organizationId;
         workspace.setOrganizationId(organizationId);
         workspaces.save(workspace);
+        return true;
     }
 
     @Override

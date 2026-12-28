@@ -31,10 +31,10 @@
             "platform::tenancy",
             "platform::web",
             "work::evidence",
-            "work::gitlab-common",
             "work::items",
-            "work::scm-spi",
-            "work::spi",
+            "workspaces::authorization",
+            "workspaces::context",
+            "workspaces::events",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

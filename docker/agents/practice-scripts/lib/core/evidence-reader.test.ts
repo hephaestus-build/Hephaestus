@@ -269,6 +269,53 @@ void test("a search and a read leave out the repository's .git folder, as a list
 });
 
 void describe("captured records", () => {
+	void test("a name listed in both contexts cannot be read or cited", async (t) => {
+		const { root, sources } = await captures(t);
+		const input = "inputs/context/metadata.json";
+		await mkdir(path.dirname(path.join(root, input)), { recursive: true });
+		await writeFile(path.join(root, input), "Other metadata");
+		const reader = new EvidenceReader(
+			{
+				...sources,
+				records: { root, paths: new Map() },
+				sourceKindOf: (file) => (file === input ? RECORD_SOURCE : sources.sourceKindOf(file)),
+			},
+			noReceipts(),
+		);
+		await unrated(
+			reader.answer({ op: "record", name: "metadata.json" }),
+			"refused",
+			/both captured contexts/u,
+		);
+		await unrated(
+			reader.answer({ op: "cite", source: "record", name: "metadata.json", startLine: 1 }),
+			"refused",
+			/both captured contexts/u,
+		);
+		assert.deepEqual(reader.readReceipts, []);
+	});
+
+	void test("a listed record cannot escape the captured inputs through a symlink", async (t) => {
+		const { root, sources } = await captures(t);
+		const input = "inputs/context/document.md";
+		await mkdir(path.dirname(path.join(root, input)), { recursive: true });
+		await symlink(path.join(root, "context", "metadata.json"), path.join(root, input));
+		const reader = new EvidenceReader(
+			{
+				...sources,
+				records: { root, paths: new Map() },
+				sourceKindOf: (file) => (file === input ? "docs.document.core" : undefined),
+			},
+			noReceipts(),
+		);
+		await unrated(
+			reader.answer({ op: "record", name: "document.md" }),
+			"refused",
+			/outside the captured source/u,
+		);
+		assert.deepEqual(reader.readReceipts, []);
+	});
+
 	void test("a record is FOUND or ABSENT, and a name outside the context folder is refused", async (t) => {
 		const { reader, sources, receipts } = await captures(t);
 		assert.deepEqual(await reader.answer({ op: "record", name: "metadata.json" }), {

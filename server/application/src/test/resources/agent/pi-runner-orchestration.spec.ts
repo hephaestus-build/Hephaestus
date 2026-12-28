@@ -367,9 +367,6 @@ const RUNS: readonly Run[] = [
 			"scope-native-no-result",
 			"scope-native-problem-not-reached",
 			"scope-native-problem-not-reached-batch",
-			"scope-native-problem-unchecked",
-			"scope-native-problem-unchecked-submit",
-			"scope-native-problem-unchecked-corrected",
 		],
 		status: 0,
 	},
@@ -387,7 +384,6 @@ const RUNS: readonly Run[] = [
 		modelCalls: 36,
 	},
 	{ stages: ["scope-native-problem-isolation"], status: 0, modelCalls: 12, paced: true },
-	{ stages: ["scope-native-search-repair"], status: 0, modelCalls: 12 },
 	{
 		stages: ["scope-native-diff-review", "scope-native-diff-drafts"],
 		status: 0,
@@ -1025,7 +1021,6 @@ if (run !== undefined) {
 					if (
 						scenario === "scope-native-submission-repair" ||
 						scenario === "scope-native-submit-nudge" ||
-						scenario === "scope-native-search-repair" ||
 						scenario === "scope-native-record-only" ||
 						scenario === "scope-native-refused-twice" ||
 						scenario === "scope-native-read-between" ||
@@ -1222,37 +1217,6 @@ if (run !== undefined) {
 									text: "Evidence remains unresolved; no result was submitted.",
 								});
 							}
-						} else if (scenario.startsWith("scope-native-problem-unchecked")) {
-							// After the request to record, the model states as a problem a part that it did not read.
-							const unchecked = {
-								...original,
-								key: "unchecked-gap",
-								summary: "The documented time limit is unverified for 38 of 40 connectors",
-								explanation: "Only two transports were opened; the other 38 were not read.",
-							};
-							if (sessionNumber === 2) {
-								content.push(submitCall("healthy-sibling", candidate));
-							} else if (requests === 2) {
-								content.push(
-									scenario.endsWith("-submit")
-										? submitCall("unchecked", { ...candidate, problems: [unchecked] })
-										: modelToolCall("upsert_problem", "unchecked", unchecked),
-								);
-							} else if (requests === 3 && scenario.endsWith("-corrected")) {
-								// The same problem, now a defect that the review read.
-								content.push(
-									modelToolCall("upsert_problem", "corrected", {
-										...unchecked,
-										summary: "The documented time limit is not enforced in vantree",
-										explanation: "vantree/transport.py renews its timeout for each page.",
-									}),
-									submitCall("recorded", { ...result, problemKeys: ["unchecked-gap"] }),
-								);
-							} else if (requests === 3) {
-								content.push(submitCall("ended", { outcome: "NOT_REACHED" }));
-							} else if (requests > 3) {
-								content.push(submitCall("recorded", { ...result, problemKeys: ["unchecked-gap"] }));
-							}
 						} else if (scenario.startsWith("scope-native-problem-not-reached")) {
 							// After the request to record, the model ends without a result although it drafted a problem.
 							const batch = scenario.endsWith("-batch");
@@ -1312,32 +1276,6 @@ if (run !== undefined) {
 											quote: `+ notInTheDiff${requests}();`,
 										}),
 							),
-						);
-					} else if (scenario === "scope-native-search-repair") {
-						// The model does what its provider makes it do: it sends the result again when a submission is
-						// required, and runs the search that the refusal names when it may call any tool.
-						const replies = context.messages.filter((message) => message.role === "toolResult");
-						const last = replies.at(-1);
-						if (last?.isError === true) {
-							record(`native-refused:${sessionNumber}:${JSON.stringify(last.content)}`);
-						}
-						content.push(
-							last?.isError === true && !submissionRequired
-								? modelToolCall("grep", `search-${requests}`, {
-										pattern: "ratelimiter",
-										ignoreCase: true,
-										path: "repos/primary",
-									})
-								: submitCall(`unlimited-${requests}`, {
-										...notMet(`No file holds a ratelimiter for ${slug}`),
-										evidence: {
-											search: {
-												consulted: ["scm.repository.tree", "scm.pull-request.diff"],
-												lookedFor: "ratelimiter",
-												boundary: "every file of the checkout",
-											},
-										},
-									}),
 						);
 					} else if (scenario === "scope-native-read-between") {
 						// The model reads a part of what each refusal names, then sends the same result again.
@@ -1632,7 +1570,6 @@ if (run !== undefined) {
 						scenario !== "scope-native-submission-repair" &&
 						scenario !== "scope-native-submit-nudge" &&
 						scenario !== "scope-native-record-only" &&
-						scenario !== "scope-native-search-repair" &&
 						scenario !== "scope-native-never-corrects" &&
 						scenario !== "scope-native-refused-twice" &&
 						scenario !== "scope-native-read-between" &&
@@ -3001,16 +2938,8 @@ if (run === undefined) {
 			"native review that drafted a problem cannot end without a result, and records the problem",
 		"scope-native-problem-not-reached-batch":
 			"native review that drafts a problem and ends without a result in one response still records the problem",
-		"scope-native-problem-unchecked":
-			"native review at its limit cannot draft a part it did not read as a problem, and ends without a result",
-		"scope-native-problem-unchecked-submit":
-			"native review at its limit cannot submit a part it did not read as a problem, and ends without a result",
-		"scope-native-problem-unchecked-corrected":
-			"native review whose problem about a part it did not read is refused records the confirmed defect that it sends again",
 		"scope-native-unread-change":
 			"native review refused for an unread change reads it, and the same result sent again is checked anew and recorded",
-		"scope-native-search-repair":
-			"native review whose result is refused for a missing search runs that search, then records the result",
 		"scope-native-record-only":
 			"native review that reads on after it was asked to record has its reads blocked, with one round to repair a refused result",
 		"scope-native-submission-repair":
@@ -3134,7 +3063,6 @@ export default definePracticeScript({
 	const stageRun = (review: Run, practices: ReadonlyMap<string, readonly string[]>): string => {
 		const cwd = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "pi-orchestration-")));
 		const plays = (stage: string) => review.stages.includes(stage);
-		const searchable = plays("scope-native-search-repair");
 		const verification = plays("verification-git");
 		mkdirSync(nodePath.join(cwd, "catalog/practices"), { recursive: true });
 		mkdirSync(nodePath.join(cwd, "evidence"), { recursive: true });
@@ -3164,13 +3092,8 @@ export default definePracticeScript({
 				"fixture-match\n".repeat(200_000),
 			);
 		}
-		if (searchable || verification || plays("search-signal-stall") || plays("tree-citation")) {
+		if (verification || plays("search-signal-stall") || plays("tree-citation")) {
 			checkOut(cwd);
-		}
-		if (searchable) {
-			// The grep tool prefers the agent's own ripgrep, so this one, which finds nothing, needs no install.
-			mkdirSync(nodePath.join(cwd, "bin"));
-			writeFileSync(nodePath.join(cwd, "bin/rg"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 		}
 		writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
 		symlinkSync(LIB, nodePath.join(cwd, nodePath.dirname(PRACTICES_DIR), "lib"));
@@ -3212,7 +3135,7 @@ export default definePracticeScript({
 						citation: { side: "FORBIDDEN", commit: "OPTIONAL" },
 						state: {
 							availability: "AVAILABLE",
-							...(verification || searchable ? { completeness: "COMPLETE" } : {}),
+							...(verification ? { completeness: "COMPLETE" } : {}),
 						},
 						files: [
 							{ path: "repos/primary/.git/HEAD" },
@@ -3706,48 +3629,6 @@ export default definePracticeScript({
 						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
 						break;
 					}
-					case "scope-native-problem-unchecked":
-					case "scope-native-problem-unchecked-submit": {
-						const replies = events
-							.filter((event) => event.startsWith("native-problem-reply:1:"))
-							.map((event) => recordOf(JSON.parse(event.slice("native-problem-reply:1:".length))));
-						const unchecked = replies.find((reply) => reply.id === "unchecked");
-						assert.equal(unchecked?.isError, true, JSON.stringify(replies));
-						assert.match(
-							JSON.stringify(unchecked),
-							/unverified for 38 of 40 connectors\\": that is a part of the work this review did not read, not a defect it confirmed/u,
-						);
-						assert.match(JSON.stringify(unchecked), /evidence\.openQuestions, never in a problem/u);
-						assert.equal(replies.find((reply) => reply.id === "ended")?.isError, false);
-						assert.match(log, /practice\.not_reached .*reason=budget/u);
-						const candidates = results();
-						assert.equal(candidates.has(one), false);
-						reached({ [one]: "NOT_REACHED", [two]: "EVALUATED" });
-						break;
-					}
-					case "scope-native-problem-unchecked-corrected": {
-						const replies = events
-							.filter((event) => event.startsWith("native-problem-reply:1:"))
-							.map((event) => recordOf(JSON.parse(event.slice("native-problem-reply:1:".length))));
-						assert.equal(
-							replies.find((reply) => reply.id === "unchecked")?.isError,
-							true,
-							JSON.stringify(replies),
-						);
-						assert.deepEqual(
-							JSON.parse(problemReplyText(replies.find((reply) => reply.id === "corrected"))),
-							{ state: "local-draft", action: "added", key: "unchecked-gap", problemCount: 1 },
-						);
-						const candidate = results().get(one);
-						assert.ok(candidate);
-						assert.equal(candidate.outcome, "NOT_MET");
-						assert.deepEqual(
-							listOf(candidate.problems).map((problem) => recordOf(problem).summary),
-							["The documented time limit is not enforced in vantree"],
-						);
-						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
-						break;
-					}
 					case "scope-native-unread-change": {
 						const answers = events.filter((event) => event.startsWith("native-answer:1:"));
 						assert.match(answers[0] ?? "", /must show it read the change/u);
@@ -3762,26 +3643,6 @@ export default definePracticeScript({
 						assert.doesNotMatch(log, /stopped_by=loop/u);
 						const candidates = results();
 						assert.equal(candidates.get(one)?.outcome, "DOES_NOT_APPLY");
-						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
-						break;
-					}
-					case "scope-native-search-repair": {
-						assert.match(
-							events.find((event) => event.startsWith("native-refused:1:")) ?? "",
-							/ran no search of the whole checkout/u,
-						);
-						// submit, search, submit: no more calls than the repair needs.
-						assert.deepEqual(
-							events.filter((event) => event.startsWith("native-choice:1:")),
-							["native-choice:1:1:free", "native-choice:1:2:free", "native-choice:1:3:free"],
-						);
-						// Admission withholds this claim without the receipt of its search.
-						assert.match(
-							readFileSync(nodePath.join(cwd, "out/result.json"), "utf8"),
-							/"status":\s*"SEARCHED"/u,
-						);
-						const candidates = results();
-						assert.equal(candidates.get(one)?.summary, `No file holds a ratelimiter for ${one}`);
 						reached({ [one]: "EVALUATED", [two]: "EVALUATED" });
 						break;
 					}

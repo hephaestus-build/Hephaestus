@@ -36,7 +36,7 @@ function LinkAccess({
 	);
 }
 
-const meta = preview.meta({
+const meta = preview.type<{ args: { triggerDisabled?: boolean } }>().meta({
 	component: Popover,
 	subcomponents: {
 		PopoverTrigger,
@@ -46,14 +46,17 @@ const meta = preview.meta({
 		PopoverDescription,
 		PopoverClose,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "centered" },
-	args: { onOpenChange: fn() },
+	argTypes: { presentation: { control: "inline-radio", options: ["popover", "sheet", "auto"] } },
+	parameters: { controls: { include: ["presentation"] }, layout: "centered" },
+	args: { presentation: "popover", onOpenChange: fn() },
 	render: (args) => <LinkAccess {...args} />,
 });
 
 /** The popover has a name, a description and a focusable close action. */
 export const Default = meta.story({
+	parameters: { controls: { include: ["presentation", "openOnHover"] } },
+	args: { openOnHover: false },
+	argTypes: { openOnHover: { control: "boolean" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
 		const dialog = await screen.findByRole("dialog", { name: "Link access" });
@@ -71,7 +74,6 @@ export const Default = meta.story({
 
 /** Escape reports the dismissal and restores focus to the trigger. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent, args }) => {
 		const trigger = canvas.getByRole("button", { name: "Who has access?" });
 		await userEvent.tab();
@@ -89,7 +91,6 @@ export const Keyboard = meta.story({
 
 /** An explanation that opens on hover fades into view without scaling. */
 export const Fade = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { openOnHover: true, delay: 0 },
 	render: (args) => <LinkAccess {...args} motion="fade" />,
 	play: async ({ canvas, userEvent, args }) => {
@@ -144,15 +145,26 @@ export const Sheet = meta.story({
 /** The popup surface remains distinct from the dark page. */
 export const DarkMode = meta.story({
 	...Fade.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The unavailable trigger announces its state and ignores the keyboard. */
 export const Disabled = meta.story({
-	render: (args) => (
+	args: { triggerDisabled: true },
+	argTypes: {
+		triggerDisabled: {
+			description: "Keep the trigger focusable while disabled.",
+			control: "boolean",
+		},
+	},
+	parameters: { controls: { include: ["triggerDisabled", "presentation"] } },
+	render: ({ triggerDisabled, ...args }) => (
 		<Popover {...args}>
-			<PopoverTrigger disabled focusableWhenDisabled render={<Button variant="outline" />}>
+			<PopoverTrigger
+				disabled={triggerDisabled}
+				focusableWhenDisabled
+				render={<Button variant="outline" />}
+			>
 				Who has access?
 			</PopoverTrigger>
 			<PopoverContent>

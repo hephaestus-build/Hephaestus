@@ -1,10 +1,11 @@
-import { MessageSquareTextIcon } from "lucide-react";
-
 import type { ReactElement, ReactNode } from "react";
 
 import type { ItemRef } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
@@ -32,11 +33,29 @@ export interface ItemFeedbackPageProps {
 export const NO_ITEM_FEEDBACK = {
 	title: "You have no feedback on this work",
 	description:
-		"Feedback on a piece of work goes to its author, so only they can answer it here. If this is your work, its observations can be hidden when access to their sources cannot be verified.",
+		"Only the author can respond to feedback here. Hephaestus hides observations when it cannot verify access to their sources.",
 };
 
-const RESPONSE_GUIDE =
-	"Mark feedback addressed or not applicable, or disagree. Only you see your answers and notes. A card on your Practice profile closes when you disagree with it, until you take your answer back. While your disagreement stands, later private feedback does not raise the same point again. If you answered a comment on the work, a later comment on the work does not raise it either. A conversation raises it only when you ask about it.";
+function DisagreementGuide() {
+	return (
+		<Collapsible>
+			<CollapsibleSummary>What happens if I disagree?</CollapsibleSummary>
+			<CollapsibleContent>
+				<ul className="max-w-prose list-disc space-y-2 ps-4 text-muted-foreground">
+					<li>
+						Your feedback card closes. Taking back your disagreement reopens the card unless
+						something else closed it.
+					</li>
+					<li>
+						While you disagree, later reviews of this work omit that point from private feedback. If
+						you disagree with a comment, future comments also omit that point.
+					</li>
+					<li>In conversation, Hephaestus leaves that point out unless you ask about it.</li>
+				</ul>
+			</CollapsibleContent>
+		</Collapsible>
+	);
+}
 
 /**
  * "Your feedback on pull request #16", so a reader who arrives from a comment on the work can tell
@@ -51,6 +70,7 @@ function feedbackTitle(item: ItemRef | undefined): string {
 	return numbered ? `Your feedback on ${noun} ${item.label}` : `Your feedback on this ${noun}`;
 }
 
+/** Links a review to the original work. Show response guidance only when there is feedback to answer. */
 export function ItemFeedbackPage({
 	item,
 	answerable,
@@ -59,28 +79,29 @@ export function ItemFeedbackPage({
 }: ItemFeedbackPageProps) {
 	const name = item && (hasText(item.title) ? item.title : item.label);
 	return (
-		<div className="flex max-w-4xl min-w-0 flex-col gap-6">
+		<PageLayout width="focused">
 			<div className="space-y-2">
 				<PageHeader
-					icon={<MessageSquareTextIcon />}
 					title={feedbackTitle(item)}
-					// Read-only, the page offers no responses, so it does not describe them.
-					description={answerable ? RESPONSE_GUIDE : undefined}
-					actions={profileLink}
-				/>
-				{item !== undefined && hasText(name) && (
-					<p className="ps-9 text-sm font-medium break-words">
-						{hasText(item.url) ? (
+					description={
+						item !== undefined && hasText(name) ? (
 							<InlineLink href={item.url} external>
 								{name}
 							</InlineLink>
-						) : (
-							name
-						)}
-					</p>
+						) : undefined
+					}
+					back={
+						profileLink && <PageBackLink render={profileLink}>See all your feedback</PageBackLink>
+					}
+				/>
+				{answerable && (
+					<div className="max-w-prose space-y-1 text-sm">
+						<p>Only you see your answers and notes.</p>
+						<DisagreementGuide />
+					</div>
 				)}
 			</div>
 			{reviews}
-		</div>
+		</PageLayout>
 	);
 }

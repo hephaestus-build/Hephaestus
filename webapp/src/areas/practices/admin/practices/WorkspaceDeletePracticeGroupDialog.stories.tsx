@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import type { PracticeGroup } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,18 @@ const communication = practiceGroup({ id: "2", slug: "communication", name: "Com
 /** Confirms deleting a practice group on the workspace's practices page. */
 const meta = preview.meta({
 	component: WorkspaceDeletePracticeGroupDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<WorkspaceDeletePracticeGroupDialog
+					{...args}
+					group={open ? args.group : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: {
 		group: reviewReady,
 		pending: false,

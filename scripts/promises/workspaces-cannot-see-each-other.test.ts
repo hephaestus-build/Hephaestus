@@ -6,7 +6,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
+import { asArray, asRecord } from "../lib/json.ts";
+import { OPERATIONS, requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { join } from "./state.ts";
@@ -81,10 +82,51 @@ const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
 	};
 };
 
+type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
+
+const deletions = [
+	`DELETE ${HERE}/llm/models/{id} path id`,
+	`DELETE ${HERE}/mcp-grants/{grantId} path grantId`,
+	`DELETE ${HERE}/practices/review-schedules/{scheduleId} path scheduleId`,
+].map((key) => {
+	const target = inputs.get(key);
+	assert.ok(target, key);
+	return target;
+});
+
+async function recordsOf(home: Workspace, expected: "present" | "absent") {
+	return Promise.all(
+		deletions.map(async ({ operation, kind }) => {
+			const collection = operation.route.slice(HERE.length, operation.route.lastIndexOf("/"));
+			const rows = asArray(
+				await home.people.owner.json("GET", home.place + collection),
+				collection,
+			);
+			const record = rows.find((row) => String(asRecord(row, collection).id) === home.values[kind]);
+			assert.equal(
+				record !== undefined,
+				expected === "present",
+				`${collection}: expected ${kind} to be ${expected}`,
+			);
+			return record;
+		}),
+	);
+}
+
+async function deleteOwnRecords(home: Workspace) {
+	await Promise.all(
+		deletions.map(async ({ operation, input }) => {
+			const request = requestFor(operation, (one) => valueOf(home.values, operation, one), input);
+			await home.people.owner.json(operation.method, request.at, request.body, request.headers);
+		}),
+	);
+}
+
 void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
+	const before = await recordsOf(other, "present");
 	const theirs = other.values;
 	const unknown = unknownFor(theirs);
 
@@ -104,7 +146,6 @@ void test("workspaces cannot see each other", async (t) => {
 		assert.deepEqual(hidden, []);
 	});
 
-	type Workspace = typeof own;
 	const findsNothingOf = async (foreign: Workspace, home: Workspace) => {
 		const unknownThings = unknownFor(foreign.values);
 		const things = [...inputs.values()].filter(({ kind }) => kind !== "workspace");
@@ -132,6 +173,8 @@ void test("workspaces cannot see each other", async (t) => {
 	await t.test("in the own workspace, a thing of theirs is like one that nothing has", async () =>
 		findsNothingOf(other, own),
 	);
+
+	assert.deepEqual(await recordsOf(other, "present"), before);
 
 	await t.test(
 		"to its own people, a thing of the workspace is not like one that nothing has",
@@ -164,6 +207,17 @@ void test("workspaces cannot see each other", async (t) => {
 		await join(own.workspace, other.people.developer, "MEMBER");
 		await other.people.owner.json("GET", own.place);
 		await other.people.developer.json("GET", own.place);
+		const original = await recordsOf(own, "present");
 		await findsNothingOf(own, other);
+		assert.deepEqual(await recordsOf(own, "present"), original);
+	});
+
+	await t.test("each owner can delete the same records at home", async () => {
+		await Promise.all(
+			[own, other].map(async (home) => {
+				await deleteOwnRecords(home);
+				await recordsOf(home, "absent");
+			}),
+		);
 	});
 });

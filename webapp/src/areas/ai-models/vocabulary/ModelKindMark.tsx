@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,

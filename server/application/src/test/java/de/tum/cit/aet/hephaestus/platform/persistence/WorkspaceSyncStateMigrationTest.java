@@ -40,10 +40,6 @@ class WorkspaceSyncStateMigrationTest {
 
     private static final String IN_ITS_TABLE = STORED.formatted("workspace_id", "workspace_sync_state");
 
-    /** The repositories that an admin excluded. A workspace that follows every repository must not get them back. */
-    private static final String EXCLUDED =
-            "SELECT concat_ws(' ', workspace_id, native_id) FROM stopped_repository ORDER BY 1";
-
     /** The schema before the table. */
     private static final TestDatabase BEFORE = before();
 
@@ -98,8 +94,6 @@ class WorkspaceSyncStateMigrationTest {
                         "979943 - - - - 14",
                         "979944 - - - - -",
                         "979945 SELECTED 15 - - -");
-        var excluded = PracticeMigrationFixture.column(owner, EXCLUDED);
-        assertThat(excluded).containsExactly("979941 701", "979942 702");
 
         upgrade(owner, CHANGELOG);
 
@@ -107,7 +101,6 @@ class WorkspaceSyncStateMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, IN_ITS_TABLE))
                 .as("a workspace that stored nothing and a purged one get no row")
                 .isEqualTo(moved);
-        assertThat(PracticeMigrationFixture.column(owner, EXCLUDED)).isEqualTo(excluded);
         assertThat(PracticeMigrationFixture.column(
                         PostgreSQLTestContainer.asApplication(owner), "SELECT workspace_id FROM workspace_sync_state"))
                 .as("the server reads no row without its workspace")
@@ -129,7 +122,6 @@ class WorkspaceSyncStateMigrationTest {
                         "979945 - - - - -");
         assertThat(PracticeMigrationFixture.column(owner, "SELECT count(users_synced_at) FROM workspace"))
                 .containsExactly("0");
-        assertThat(PracticeMigrationFixture.column(owner, EXCLUDED)).isEqualTo(excluded);
         upgrade(owner, CHANGELOG);
         assertThat(PracticeMigrationFixture.column(owner, IN_ITS_TABLE)).isEqualTo(moved);
     }
@@ -204,13 +196,7 @@ class WorkspaceSyncStateMigrationTest {
                         NULL, NULL, NULL, '2026-12-14T00:00Z', NULL),
                        (979944, 'nothing', 'Nothing', 'nothing', 'ORG', 'ACTIVE', NULL, NULL, NULL, NULL, NULL, now()),
                        (979945, 'purged', 'Purged', 'purged', 'ORG', 'PURGED', 'SELECTED',
-                        '2026-12-15T00:00Z', NULL, NULL, NULL, NULL);
-                INSERT INTO identity_provider (type, server_url) VALUES ('GITLAB', 'https://gitlab.example.test')
-                ON CONFLICT (type, server_url) DO NOTHING;
-                INSERT INTO stopped_repository (workspace_id, provider_id, native_id)
-                SELECT stop.workspace_id, p.id, stop.native_id
-                FROM (VALUES (979941, 701), (979942, 702)) AS stop(workspace_id, native_id)
-                JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
+                        '2026-12-15T00:00Z', NULL, NULL, NULL, NULL)
                 """);
     }
 

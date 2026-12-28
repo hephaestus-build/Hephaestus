@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import type { MyProductFeedback } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Where one of the person's reports is, as Your product feedback badges it. */
 export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {

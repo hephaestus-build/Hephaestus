@@ -5,11 +5,19 @@ import {
 	GET_STARTED_STATUS_DEFS,
 	type GetStartedStatus,
 } from "@/areas/workspaces/vocabulary/get-started-status-defs";
-import { InlineLink } from "@/components/common/InlineLink";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import { InlineLink } from "@/components/ui/inline-link";
+import {
+	ItemGroup,
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemTitle,
+} from "@/components/ui/item";
 import {
 	Popover,
 	PopoverClose,
@@ -19,6 +27,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 /** One step to first value. Its status is a fact from the server, so it changes by itself. */
 export interface GetStartedSetupRow {
@@ -113,6 +122,7 @@ export interface GetStartedProps {
  */
 export function GetStarted({ state, pageLink, onHide }: GetStartedProps) {
 	const [open, setOpen] = useState(false);
+	const focusPage = useFocusOnLeave("main-content");
 	const progress = getStartedProgress(state);
 	const count = progress === undefined ? undefined : `${progress.done} of ${progress.total}`;
 	const next = state.status === "ready" ? state.next : undefined;
@@ -124,6 +134,7 @@ export function GetStarted({ state, pageLink, onHide }: GetStartedProps) {
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
+				ref={focusPage}
 				render={
 					<Button
 						variant="outline"
@@ -167,13 +178,14 @@ export function GetStarted({ state, pageLink, onHide }: GetStartedProps) {
 						</p>
 					)}
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<InlineLink render={pageLink} className="text-sm">
+						<InlineLink render={pageLink} size="sm">
 							All of Get started
 						</InlineLink>
 						<div className="flex items-center gap-2">
 							<Button
 								variant="quiet"
 								size="sm"
+								ref={focusPage}
 								onClick={() => {
 									setOpen(false);
 									onHide();
@@ -189,7 +201,7 @@ export function GetStarted({ state, pageLink, onHide }: GetStartedProps) {
 									aria-label={`Continue: ${next.about}`}
 								>
 									Continue
-									<ArrowRightIcon aria-hidden />
+									<ArrowRightIcon aria-hidden className="rtl:rotate-180" />
 								</Button>
 							)}
 						</div>
@@ -212,10 +224,11 @@ export interface GetStartedEntryProps {
  * page, so nothing floats over the page or over a panel.
  */
 export function GetStartedEntry({ state, pageLink, onHide }: GetStartedEntryProps) {
+	const focusPage = useFocusOnLeave("main-content");
 	const progress = getStartedProgress(state);
 	return (
 		<div className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
-			<InlineLink render={pageLink} className="inline-flex min-w-0 items-center gap-2 font-medium">
+			<InlineLink render={pageLink} tone="action">
 				<ListChecksIcon aria-hidden className="size-4 shrink-0" />
 				Get started{" "}
 				{progress !== undefined && (
@@ -223,9 +236,15 @@ export function GetStartedEntry({ state, pageLink, onHide }: GetStartedEntryProp
 						{progress.done} of {progress.total} done
 					</span>
 				)}
-				<ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
+				<ArrowRightIcon aria-hidden className="size-3.5 shrink-0 rtl:rotate-180" />
 			</InlineLink>
-			<Button variant="ghost" size="icon-sm" aria-label="Hide Get started" onClick={onHide}>
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				ref={focusPage}
+				aria-label="Hide Get started"
+				onClick={onHide}
+			>
 				<XIcon aria-hidden />
 			</Button>
 		</div>
@@ -260,9 +279,9 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 				</p>
 			)}
 			{setup.length > 0 && (
-				<RowGroup title="Set up">
+				<RowGroup currentId={current} title="Set up">
 					{setup.map((row) => (
-						<SetupRow key={row.id} row={row} current={row.id === current} />
+						<SetupRow key={row.id} row={row} />
 					))}
 				</RowGroup>
 			)}
@@ -272,9 +291,9 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 				</ReadFailure>
 			)}
 			{learn.length > 0 && (
-				<RowGroup title="Learn">
+				<RowGroup currentId={current} title="Learn">
 					{learn.map((row) => (
-						<LearnRow key={row.id} row={row} current={row.id === current} />
+						<LearnRow key={row.id} row={row} />
 					))}
 				</RowGroup>
 			)}
@@ -293,16 +312,28 @@ function ReadFailure({ failure, children }: { failure: GetStartedFailure; childr
 	);
 }
 
-function RowGroup({ title, children }: { title: string; children: ReactNode }) {
+function RowGroup({
+	title,
+	children,
+	currentId,
+}: {
+	title: string;
+	children: ReactNode;
+	currentId?: string;
+}) {
 	const headingId = useId();
 	return (
 		<div className="flex flex-col gap-1.5">
 			<h3 id={headingId} className="text-sm font-medium text-muted-foreground">
 				{title}
 			</h3>
-			<ol aria-labelledby={headingId} className="rounded-xl border bg-card">
+			<CurrentList
+				currentId={currentId}
+				kind="step"
+				render={<ItemGroup variant="outline" render={<ol aria-labelledby={headingId} />} />}
+			>
 				{children}
-			</ol>
+			</CurrentList>
 		</div>
 	);
 }
@@ -312,56 +343,58 @@ function NextMark() {
 	return <span className="text-xs font-medium text-highlight">Next</span>;
 }
 
-function SetupRow({ row, current }: { row: GetStartedSetupRow; current: boolean }) {
+function SetupRow({ row }: { row: GetStartedSetupRow }) {
 	return (
-		<Item
-			render={<li aria-current={current ? "step" : undefined} />}
-			variant="row"
-			className="items-start"
+		<CurrentListItem
+			itemId={row.id}
+			render={<Item render={<li />} variant="row" className="items-start" />}
 		>
-			<ItemContent className="min-w-0 basis-48">
-				<ItemTitle>{row.title}</ItemTitle>
-				<ItemDescription>{row.summary}</ItemDescription>
-				{row.notes !== undefined && (
-					<div className="flex flex-col gap-2 text-sm text-muted-foreground">{row.notes}</div>
-				)}
-				{row.action !== undefined && <div className="pt-1">{row.action}</div>}
-			</ItemContent>
-			<ItemActions>
-				{current && <NextMark />}
-				<StatusBadge def={definitionFor(GET_STARTED_STATUS_DEFS, row.status)} />
-			</ItemActions>
-		</Item>
+			{({ current }) => (
+				<>
+					<ItemContent className="min-w-0 basis-48">
+						<ItemTitle>{row.title}</ItemTitle>
+						<ItemDescription>{row.summary}</ItemDescription>
+						{row.notes !== undefined && (
+							<div className="flex flex-col gap-2 text-sm text-muted-foreground">{row.notes}</div>
+						)}
+						{row.action !== undefined && <div className="pt-1">{row.action}</div>}
+					</ItemContent>
+					<ItemActions>
+						{current && <NextMark />}
+						<StatusBadge def={definitionFor(GET_STARTED_STATUS_DEFS, row.status)} />
+					</ItemActions>
+				</>
+			)}
+		</CurrentListItem>
 	);
 }
 
-function LearnRow({ row, current }: { row: GetStartedLearnRow; current: boolean }) {
+function LearnRow({ row }: { row: GetStartedLearnRow }) {
 	const summaryId = useId();
 	return (
-		<Item
-			render={<li aria-current={current ? "step" : undefined} />}
-			variant="row"
-			className="items-start"
+		<CurrentListItem
+			itemId={row.id}
+			render={<Item render={<li />} variant="row" className="items-start" />}
 		>
-			<ItemContent className="min-w-0 basis-48">
-				<ItemTitle>
-					{/* The arrow says the title leads somewhere, as the steps' own links do. */}
-					<InlineLink
-						render={row.render}
-						aria-describedby={summaryId}
-						className="inline-flex items-center gap-1 font-medium"
-					>
-						{row.title}
-						<ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
-					</InlineLink>
-				</ItemTitle>
-				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-			</ItemContent>
-			{current && (
-				<ItemActions>
-					<NextMark />
-				</ItemActions>
+			{({ current }) => (
+				<>
+					<ItemContent className="min-w-0 basis-48">
+						<ItemTitle>
+							{/* The arrow says the title leads somewhere, as the steps' own links do. */}
+							<InlineLink render={row.render} aria-describedby={summaryId} tone="action">
+								{row.title}
+								<ArrowRightIcon aria-hidden className="size-3.5 shrink-0 rtl:rotate-180" />
+							</InlineLink>
+						</ItemTitle>
+						<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
+					</ItemContent>
+					{current && (
+						<ItemActions>
+							<NextMark />
+						</ItemActions>
+					)}
+				</>
 			)}
-		</Item>
+		</CurrentListItem>
 	);
 }

@@ -6,12 +6,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
@@ -65,6 +68,33 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
         SyncResult result = service.syncRemainingReviews(SCOPE, pullRequest(), "after-first-page", 0);
 
         assertThat(result.status()).isNotEqualTo(SyncResult.Status.COMPLETED);
+    }
+
+    @Test
+    void shouldRepeatOnlyTheWriteOfAPageWhenAnotherTransactionHoldsTheLock() {
+        when(clients.forScope(eq(SCOPE), any())).thenReturn(client);
+        when(clients.getRateLimitRemaining(SCOPE)).thenReturn(5000);
+        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
+        var page = page();
+        page.getNodes().getFirst().getComments().getPageInfo().setHasNextPage(false);
+        stub("GetPullRequestReviews", "repository.pullRequest.reviews", GHPullRequestReviewConnection.class, page);
+        var processor = mock(GitHubPullRequestReviewProcessor.class);
+        when(processor.process(any(), eq(500L), any()))
+                .thenThrow(new CannotAcquireLockException("Concurrent write"))
+                .thenReturn(new PullRequestReview());
+        var service = new GitHubPullRequestReviewSyncService(
+                clients,
+                processor,
+                properties,
+                mock(GitHubExceptionClassifier.class),
+                mock(GitHubGraphQlSyncCoordinator.class),
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))));
+
+        SyncResult result = service.syncRemainingReviews(SCOPE, pullRequest(), "after-first-page", 0);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.count()).isEqualTo(1);
+        verify(client).documentName("GetPullRequestReviews");
     }
 
     @Test

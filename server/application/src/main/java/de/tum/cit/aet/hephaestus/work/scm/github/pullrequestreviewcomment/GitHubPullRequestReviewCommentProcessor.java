@@ -236,7 +236,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
     /** Deletes the comment and remembers its ID, so no later delivery stores the comment again. */
     @Transactional
-    public void processDeleted(Long commentId, Long prId, @NonNull ProcessingContext context) {
+    public void processDeleted(Long commentId, Long prId, @Nullable String nodeId, @NonNull ProcessingContext context) {
         deletedItems.add(
                 Objects.requireNonNull(context.repository()).getId(),
                 DeletedItemKind.REVIEW_COMMENT,
@@ -245,7 +245,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                 commentId, Objects.requireNonNull(context.providerId()));
         if (deleted > 0) {
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, EventContext.from(context)));
+                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, EventContext.from(context)));
             log.debug("Deleted review comment: commentId={}", commentId);
         }
     }

@@ -6597,7 +6597,10 @@ export type PracticeScriptRun = {
 	attempt: number;
 	durationMs: null | number;
 	error: string | null;
-	finishedAt: Date;
+	/**
+	 * When the practice finished. Absent in the review of a person's own work.
+	 */
+	finishedAt: Date | null;
 	jobId: string;
 	/**
 	 * Why a run that stopped as OFF_FORMAT has no result, when the runner's counts or the built-in's contract prove it. Absent otherwise; then the stop reason stands alone.
@@ -12216,6 +12219,17 @@ export type WorkspaceMembership = {
 	 * Who decided the role: PROVIDER while the organization or group roster sets it at each sync, PERSON after a person set it. An owner role is always PERSON.
 	 */
 	roleSource: MembershipRoleSource;
+};
+
+/**
+ * A problem for the admins of the workspace, open until Hephaestus sees the recovery
+ */
+export type WorkspaceNotice = {
+	action: ConnectionProblemAction;
+	cause: ConnectionProblemType;
+	closedAt?: Date;
+	openedAt: Date;
+	tool: IntegrationKind;
 };
 
 /**
@@ -25365,6 +25379,50 @@ export type AssignModelResponses = {
 };
 
 export type AssignModelResponse = AssignModelResponses[keyof AssignModelResponses];
+
+export type ListWorkspaceNoticesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/notices";
+};
+
+export type ListWorkspaceNoticesErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceNoticesError =
+	ListWorkspaceNoticesErrors[keyof ListWorkspaceNoticesErrors];
+
+export type ListWorkspaceNoticesResponses = {
+	/**
+	 * The latest notice for each tool and cause
+	 */
+	200: Array<WorkspaceNotice>;
+};
+
+export type ListWorkspaceNoticesResponse =
+	ListWorkspaceNoticesResponses[keyof ListWorkspaceNoticesResponses];
 
 export type GetMemberOnboardingData = {
 	body?: never;

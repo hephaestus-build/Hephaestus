@@ -1,5 +1,5 @@
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import { MODEL_READINESS_DEFS, type ModelReadiness } from "./model-readiness-defs";
 

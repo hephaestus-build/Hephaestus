@@ -6,16 +6,16 @@ import {
 	getRepositoriesToMonitorOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
-import { CommandPalette } from "@/components/command-palette/CommandPalette";
+import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
 	type DataPage,
 	type DataPageGroup,
 	dataPages,
 	memberSearchPage,
 	type PalettePage,
-} from "@/components/command-palette/palette-pages";
+} from "@/components/patterns/navigation/command-palette/palette-pages";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
@@ -32,8 +32,9 @@ interface CommandPaletteContainerProps {
 	onSendFeedback: () => void;
 	/** Opens the keyboard shortcuts sheet. */
 	onShowKeyboardShortcuts: () => void;
-	/** Opens the conversation with the question in its draft. Absent where the palette offers none. */
+	/** An empty question opens the conversation without changing the existing draft. */
 	onAskHephaestus?: (draft: string) => void;
+	canAskAboutPage: boolean;
 }
 
 /**
@@ -46,6 +47,7 @@ export default function CommandPaletteContainer({
 	onSendFeedback,
 	onShowKeyboardShortcuts,
 	onAskHephaestus,
+	canAskAboutPage,
 }: CommandPaletteContainerProps) {
 	const { commands: allCommands, run } = useCommands({ onSendFeedback, onShowKeyboardShortcuts });
 	// A row names its shortcut, in its key cap and `aria-keyshortcuts`, only while the shortcut works.
@@ -142,6 +144,7 @@ export default function CommandPaletteContainer({
 			recent={recent}
 			onRun={runEntry}
 			onAsk={answers ? onAskHephaestus : undefined}
+			canAskAboutPage={canAskAboutPage}
 		/>
 	);
 }

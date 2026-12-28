@@ -44,7 +44,6 @@ const FINISHED_LIST: ReviewListTarget = {
 const meta = preview.meta({
 	component: ReviewQueueCard,
 	decorators: [withWidePage],
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		queue: { status: "ready", queue: busyReviewQueue },

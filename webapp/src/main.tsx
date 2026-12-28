@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
 import { client } from "@/api/client.gen";
-import { PageSkeleton } from "@/components/layout/PageSkeleton";
+import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { usePublicExamplePath } from "@/lib/use-public-example-path";

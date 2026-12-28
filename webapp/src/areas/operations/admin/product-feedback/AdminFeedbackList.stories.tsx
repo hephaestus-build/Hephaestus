@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { FeedbackItem } from "@/api/types.gen";
@@ -27,7 +27,6 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: { pendingIds: new Set<string>(), onTriage: fn(), onFile: fn() },
 	argTypes: { pendingIds: { control: false } },
-	tags: ["autodocs"],
 });
 
 const ready = (
@@ -222,6 +221,7 @@ export const CanFile = meta.story({
 		const confirm = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(confirm.getByRole("button", { name: "File on GitHub" }));
 		await expect(args.onFile).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 	},
 });
 
@@ -274,7 +274,14 @@ export const Saving = meta.story({
 export const Empty = meta.story({
 	args: { state: ready([], "OPEN") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing waits for you")).toBeVisible();
+		await expect(canvas.getByText("No reports need your attention")).toBeVisible();
+	},
+});
+
+export const EmptyResolved = meta.story({
+	args: { state: ready([], "RESOLVED") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No closed reports yet")).toBeVisible();
 	},
 });
 

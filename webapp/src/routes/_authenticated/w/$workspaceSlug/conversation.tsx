@@ -1,17 +1,20 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
+import { createInputController } from "@ui-sdk/core/input";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import { conversationSearchSchema } from "@/areas/mentor/lib/conversation-search";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
+import { cn } from "cn";
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { ConversationMenu } from "@/areas/mentor/conversation/ConversationMenu";
-import type { ThreadFocus } from "@/areas/mentor/conversation/ConversationTimeline";
 import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
 import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
 import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
-import { PageBack } from "@/components/layout/PageBack";
+import { PageBack } from "@/components/patterns/details/PageBack";
+import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
@@ -25,7 +28,7 @@ import { MainConversation, ThreadConversation } from "@/routes/-ConversationView
  */
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversation")({
-	head: pageHead("Ask Hephaestus"),
+	head: pageHead(PAGE_LABELS["ask-hephaestus"]),
 	staticData: { surface: "fullscreen" },
 	validateSearch: conversationSearchSchema,
 	// A draft, an open thread and the live stream belong to one workspace.
@@ -48,10 +51,9 @@ function ConversationPage() {
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
 	const { thread, entry } = Route.useSearch();
-	const returnTo = useLocation().href;
+	const { href: returnTo, state } = useLocation();
 	const setSearch = useSearchState();
-	const panelId = useId();
-	const [threadFocus, setThreadFocus] = useState<ThreadFocus>();
+	const [reply] = useState(createInputController);
 	// The region the conversation and its thread share. Its width does not change with how the
 	// thread shows, so the choice between a column and a drawer cannot flip back and forth, and it
 	// already leaves out the sidebar, collapsed or open, and the rest of the page.
@@ -71,8 +73,12 @@ function ConversationPage() {
 		return () => observer.disconnect();
 	}, []);
 	const livePaused = useConversationLive(workspaceSlug);
+	const replyInThread = (id: string) => {
+		void setSearch((previous) => ({ ...previous, thread: id, entry: undefined }), {
+			state: { replyInThread: true },
+		});
+	};
 	const closeThread = () => {
-		setThreadFocus(undefined);
 		void setSearch((previous) => ({ ...previous, thread: undefined, entry: undefined }));
 	};
 	const deletion = useDeleteConversation(workspaceSlug, closeThread);
@@ -88,13 +94,12 @@ function ConversationPage() {
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<div className="flex items-start justify-between gap-2 pe-3">
+				<div className={cn("flex items-center justify-between gap-2 pt-2", PAGE_GUTTERS)}>
 					<PageBack
 						parent={preferProfile ? profile : home}
 						alternateParent={preferProfile ? home : profile}
-						className="ms-3 mt-2"
 					/>
-					<div className="mt-1 max-w-sm min-w-0">
+					<div className="max-w-sm min-w-0">
 						<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
 					</div>
 				</div>
@@ -113,25 +118,23 @@ function ConversationPage() {
 					canAsk={canAsk}
 					livePaused={livePaused}
 					jumpTo={thread === undefined ? entry : undefined}
-					threads={{
-						panelId,
-						...(thread === undefined ? {} : { openParentId: thread }),
-						onOpen: (parentEntryId, focus) => {
-							setThreadFocus(focus);
-							void setSearch((previous) => ({
-								...previous,
-								thread: parentEntryId,
-								entry: undefined,
-							}));
-						},
-					}}
+					threadActions={(id) => ({
+						link: (
+							<Link
+								to="/w/$workspaceSlug/conversation"
+								params={{ workspaceSlug }}
+								search={{ thread: id }}
+								resetScroll={false}
+							/>
+						),
+						onReply: id === thread ? reply.focus : () => replyInThread(id),
+					})}
 				/>
 			</div>
 			{thread !== undefined && (
 				<ThreadPanel
 					key={thread}
-					id={panelId}
-					focusHeading={threadFocus === "heading"}
+					focusHeading={state.replyInThread !== true && entry === undefined}
 					availableRem={availableRem}
 					onClose={closeThread}
 				>
@@ -140,7 +143,8 @@ function ConversationPage() {
 						parentEntryId={thread}
 						canAsk={canAsk}
 						livePaused={livePaused}
-						focusComposer={threadFocus === "composer"}
+						focusComposer={state.replyInThread === true}
+						replyController={reply}
 						jumpTo={entry}
 					/>
 				</ThreadPanel>

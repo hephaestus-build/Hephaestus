@@ -1,8 +1,8 @@
-import { TimeInput as TimeInputPrimitive } from "@ui-sdk/react/time-input";
+import { TimeInput as TimeInputPrimitive, TimeInputSegment } from "@ui-sdk/react/time-input";
 import type { ComponentProps } from "react";
 
 import { partClass } from "@/components/ui/part-class";
-import { segmentedEntry } from "@/components/ui/segmented-entry";
+import { linkedSegments, segmentedEntry } from "@/components/ui/segmented-entry";
 
 /**
  * A time of day that a person types one part at a time, kept as a 24-hour string such as `14:30`.
@@ -20,14 +20,24 @@ import { segmentedEntry } from "@/components/ui/segmented-entry";
  *
  * [APG spin button](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/) · [UI SDK](https://ui-sdk.dev/docs/react/components/time-input)
  */
-function TimeInput({ className, ...props }: ComponentProps<typeof TimeInputPrimitive>) {
+function TimeInput({
+	className,
+	firstSegmentId,
+	children,
+	...props
+}: ComponentProps<typeof TimeInputPrimitive> & {
+	/** Target of a link from a form error. */
+	firstSegmentId?: string;
+}) {
 	return (
 		<TimeInputPrimitive
 			// A clock time reads from the hour to the minute on a right-to-left page too.
 			dir="ltr"
 			className={partClass(segmentedEntry, className)}
 			{...props}
-		/>
+		>
+			{firstSegmentId === undefined ? children : linkedSegments(TimeInputSegment, firstSegmentId)}
+		</TimeInputPrimitive>
 	);
 }
 

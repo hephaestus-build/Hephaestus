@@ -1,18 +1,10 @@
 import { MessageSquareOffIcon, XIcon } from "lucide-react";
-import {
-	type ComponentProps,
-	type KeyboardEvent,
-	type ReactNode,
-	useEffect,
-	useId,
-	useRef,
-	useState,
-} from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 
-import { cn } from "cn";
-import { FOCUS_RING } from "@/components/common/focus";
-import { useArrived } from "@/components/layout/detail-drawer/use-arrived";
+import { useArrived } from "@/components/patterns/details/drawer/use-arrived";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
 	Drawer,
 	DrawerBody,
@@ -21,17 +13,9 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@/components/ui/drawer";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { FOCUS_RING } from "@/components/ui/focus";
 
 export interface ThreadPanelProps {
-	/** The panel's `id`, which the summary button that opened it controls. */
-	id: string;
 	/** Moves focus to the heading on open, for a thread opened to read rather than to reply in. */
 	focusHeading?: boolean;
 	/**
@@ -60,13 +44,10 @@ export function pixelsPerRem(): number {
 
 /**
  * One thread beside the conversation. Where the region leaves the conversation at least
- * {@link CONVERSATION_MIN_REM} beside the column, it is a side column, not a dialog: the
- * conversation stays readable and usable next to it, so the thread has its own log and Escape or
- * Close hands focus back to the control that opened it. With less room, or before the region is
- * measured, it is a drawer over the conversation.
+ * {@link CONVERSATION_MIN_REM} beside the column, the thread opens in a non-modal dialog in the
+ * page layout. The main conversation stays usable. With less room, the thread opens in a drawer.
  */
 export function ThreadPanel({
-	id,
 	focusHeading = false,
 	availableRem,
 	onClose,
@@ -74,17 +55,15 @@ export function ThreadPanel({
 }: ThreadPanelProps) {
 	const beside = availableRem !== undefined && availableRem >= COLUMN_REM + CONVERSATION_MIN_REM;
 	return beside ? (
-		<ThreadAside id={id} focusHeading={focusHeading} onClose={onClose}>
+		<ThreadAside focusHeading={focusHeading} onClose={onClose}>
 			{children}
 		</ThreadAside>
 	) : (
-		<ThreadDrawer id={id} onClose={onClose}>
-			{children}
-		</ThreadDrawer>
+		<ThreadDrawer onClose={onClose}>{children}</ThreadDrawer>
 	);
 }
 
-/** Takes the props of `DrawerClose` when it renders it, so the drawer's own close runs. */
+/** Both layouts pass the close action through the same button. */
 function CloseButton(props: ComponentProps<typeof Button>) {
 	return (
 		<Button variant="ghost" size="icon" aria-label="Close thread" {...props}>
@@ -93,63 +72,41 @@ function CloseButton(props: ComponentProps<typeof Button>) {
 	);
 }
 
-function ThreadAside({
-	id,
-	focusHeading,
-	onClose,
-	children,
-}: Omit<ThreadPanelProps, "availableRem">) {
+function ThreadAside({ focusHeading, onClose, children }: Omit<ThreadPanelProps, "availableRem">) {
 	const headingId = useId();
-	const headingRef = useRef<HTMLHeadingElement>(null);
-	// The control that opened the thread, read once when the panel mounts.
-	const [opener] = useState(() =>
-		document.activeElement instanceof HTMLElement ? document.activeElement : null,
-	);
-
-	useEffect(() => {
-		if (focusHeading === true) {
-			headingRef.current?.focus();
-		}
-	}, [focusHeading]);
-
-	const close = () => {
-		onClose();
-		opener?.focus();
-	};
-
-	const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-		if (event.key === "Escape" && !event.defaultPrevented) {
-			event.preventDefault();
-			close();
-		}
-	};
-
 	return (
-		// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The landmark listens for a key its controls do not handle; it takes no focus or clicks itself.
 		<aside
-			id={id}
 			aria-labelledby={headingId}
 			className="flex min-h-0 w-[26rem] shrink-0 flex-col border-l border-border"
-			onKeyDown={handleKeyDown}
 		>
-			<div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
-				<h2
-					id={headingId}
-					ref={headingRef}
-					tabIndex={-1}
-					className={cn("rounded-sm text-base font-semibold", FOCUS_RING)}
+			<Dialog
+				modal={false}
+				defaultOpen
+				onOpenChangeComplete={(open) => {
+					if (!open) {
+						onClose();
+					}
+				}}
+			>
+				<DialogContent
+					placement="inline"
+					showCloseButton={false}
+					initialFocus={focusHeading === true ? `#${headingId}` : "none"}
 				>
-					Thread
-				</h2>
-				<CloseButton onClick={close} />
-			</div>
-			<div className="flex min-h-0 flex-1 flex-col">{children}</div>
+					<div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+						<DialogTitle id={headingId} tabIndex={-1} className={FOCUS_RING}>
+							Thread
+						</DialogTitle>
+						<DialogClose render={<CloseButton />} />
+					</div>
+					<div className="flex min-h-0 flex-1 flex-col">{children}</div>
+				</DialogContent>
+			</Dialog>
 		</aside>
 	);
 }
 
 function ThreadDrawer({
-	id,
 	onClose,
 	children,
 }: Omit<ThreadPanelProps, "focusHeading" | "availableRem">) {
@@ -179,7 +136,7 @@ function ThreadDrawer({
 				}
 			}}
 		>
-			<DrawerContent id={id} size="panel" finalFocus={() => opener}>
+			<DrawerContent size="panel" finalFocus={() => opener}>
 				<DrawerHeader className="flex-row items-center justify-between gap-2 px-4 py-2">
 					<DrawerTitle>Thread</DrawerTitle>
 					<DrawerClose render={<CloseButton />} />
@@ -199,14 +156,11 @@ function ThreadDrawer({
  */
 export function ThreadGone() {
 	return (
-		<Empty>
-			<EmptyHeader>
-				<EmptyMedia variant="icon">
-					<MessageSquareOffIcon />
-				</EmptyMedia>
-				<EmptyTitle>We could not find this thread</EmptyTitle>
-				<EmptyDescription>The link may be wrong, or the thread is not yours.</EmptyDescription>
-			</EmptyHeader>
-		</Empty>
+		<EmptyState
+			variant="plain"
+			icon={<MessageSquareOffIcon />}
+			title="We could not find this thread"
+			description="The link may be wrong, or the thread is not yours."
+		/>
 	);
 }

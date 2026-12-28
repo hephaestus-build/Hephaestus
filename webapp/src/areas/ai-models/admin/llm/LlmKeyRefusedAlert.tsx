@@ -1,7 +1,7 @@
 import { KeyRoundIcon } from "lucide-react";
 
 import type { LlmConnection } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export interface LlmKeyRefusedAlertProps {

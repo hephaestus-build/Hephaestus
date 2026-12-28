@@ -12,10 +12,8 @@ import { LazyRecordTeamDecisionForm } from "@/areas/workspaces/team-place/LazyRe
 import { ProblemDecisionAction } from "@/areas/workspaces/team-place/ProblemDecisionAction";
 import { ProblemDecisionUnavailable } from "@/areas/workspaces/team-place/ProblemDecisionUnavailable";
 import {
-	problemAnchorId,
 	type ProjectDiscussionState,
 	ProjectReviewPage,
-	type ProjectReviewPageProps,
 	type ProjectObservationsState,
 	type ProjectReviewState,
 	REVIEW_HEADING_ID,
@@ -23,9 +21,9 @@ import {
 import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
 import { TeamDecisionList } from "@/areas/workspaces/team-place/TeamDecisionList";
 import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
@@ -169,12 +167,6 @@ function ProjectReviewRoute() {
 	);
 	// A form names the team that reads the record.
 	const teamName = team.data?.name;
-	// A problem's form can open once the read of its decisions has answered. That read answers only for a problem that
-	// the review lists and the server shows, so this one test also covers a problem that is not listed or not shown.
-	// The problem's own button and the choice on that problem share it.
-	const formReady = (problemId: string) => answered.has(problemId);
-	// A form opens from its problem's button or from the choice that Hephaestus offers on that problem. Either way it
-	// starts on the decision that the page shows, with no note: only the member writes one.
 	const openForm = (problemId: string) => {
 		record.setDraft(problemId, {
 			state: currentDecisions.get(problemId)?.state ?? "OPEN",
@@ -223,7 +215,7 @@ function ProjectReviewRoute() {
 								return <ProblemDecisionUnavailable />;
 							}
 							// A form replaces the decision that the page shows, so it waits for the problem's own read.
-							if (!formReady(problem.id)) {
+							if (!answered.has(problem.id)) {
 								return null;
 							}
 							const current = currentDecisions.get(problem.id);
@@ -277,12 +269,12 @@ function ProjectReviewRoute() {
 							);
 						}
 			}
-			choiceAction={choiceActionFor({
-				enabled: teamName !== undefined,
-				formReady,
-				hasDraft: (problemId) => record.draftOf(problemId) !== undefined,
-				openForm,
-			})}
+			choiceAction={(problemId) => {
+				if (teamName === undefined || !answered.has(problemId)) {
+					return;
+				}
+				return record.draftOf(problemId) ? "resume" : () => openForm(problemId);
+			}}
 			anchorLink={(anchor) => (
 				<Link
 					to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
@@ -304,7 +296,7 @@ function ProjectReviewRoute() {
 				/>
 			}
 			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
-			versionsLink={
+			teamLink={
 				<Link
 					to="/w/$workspaceSlug/team-projects/$teamProjectId"
 					params={{ workspaceSlug, teamProjectId }}
@@ -319,35 +311,6 @@ function ProjectReviewRoute() {
 			)}
 		/>
 	);
-}
-
-/**
- * What a member does about a choice: opens the form of its problem, or nothing while the page has no form for it. An
- * open form keeps the member's words, and focus moves to the problem, where its form is.
- */
-function choiceActionFor({
-	enabled,
-	formReady,
-	hasDraft,
-	openForm,
-}: {
-	enabled: boolean;
-	formReady: (problemId: string) => boolean;
-	hasDraft: (problemId: string) => boolean;
-	openForm: (problemId: string) => void;
-}): ProjectReviewPageProps["choiceAction"] {
-	if (!enabled) {
-		return undefined;
-	}
-	return ({ problemId }) =>
-		formReady(problemId)
-			? () => {
-					if (!hasDraft(problemId)) {
-						openForm(problemId);
-					}
-					document.getElementById(problemAnchorId(problemId))?.focus();
-				}
-			: undefined;
 }
 
 /** The problems that a composed message of Hephaestus offers the team a choice on. */

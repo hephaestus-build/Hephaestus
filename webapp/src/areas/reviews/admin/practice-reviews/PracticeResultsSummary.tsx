@@ -1,17 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 
-import { cn } from "cn";
 import type { ReviewPracticeCounts } from "@/api/types.gen";
-import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { STALE } from "@/areas/work/activity/activity-tones";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -63,7 +61,7 @@ export function PracticeResultsSummary({
 				<p className="text-xs text-muted-foreground">Personal reviews are not counted.</p>
 				<p className="text-sm">
 					<InlineLink
-						className="font-medium"
+						tone="action"
 						render={
 							<Link
 								to="/w/$workspaceSlug/admin/practices"
@@ -125,10 +123,8 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 	return (
 		<dl
 			aria-busy={state.stale || undefined}
-			className={cn(
-				"grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:flex sm:flex-wrap",
-				state.stale && STALE,
-			)}
+			className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:flex sm:flex-wrap"
+			data-stale={state.stale}
 		>
 			<Figure label="Observations" value={sumText(total)}>
 				{slots

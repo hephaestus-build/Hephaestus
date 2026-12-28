@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -125,7 +127,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         dispatchIssue(target);
         dispatchIssue(other);
 
-        assertIssueAndScope(target);
+        assertEachDeliveryHasItsScope(target, other);
     }
 
     @Test
@@ -140,7 +142,11 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         dispatchIssue(target);
         dispatchIssue(other);
 
-        assertIssueAndScope(target);
+        assertEachDeliveryHasItsScope(target, other);
+        // Both deliveries offer the opening, and each workspace records it once.
+        for (var workspace : List.of(target, other)) {
+            new OpeningAssertions(jdbc, workspace.getId(), repository.getId()).assertOpenings(false, 1);
+        }
     }
 
     @Test
@@ -306,13 +312,13 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("DONE");
     }
 
-    private void assertIssueAndScope(Workspace workspace) {
+    private void assertEachDeliveryHasItsScope(Workspace first, Workspace second) {
         var issue = issues.findByRepositoryIdAndNumber(repository.getId(), 20).orElseThrow();
         assertThat(events.of(
                         ScmDomainEvent.IssueCreated.class,
                         event -> event.issue().id(),
                         issue.getId()))
-                .singleElement()
-                .satisfies(event -> assertThat(event.context().scopeId()).isEqualTo(workspace.getId()));
+                .extracting(event -> event.context().scopeId())
+                .containsExactly(first.getId(), second.getId());
     }
 }

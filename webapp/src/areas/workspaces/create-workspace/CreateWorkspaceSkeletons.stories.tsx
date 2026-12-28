@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import {
@@ -16,12 +17,11 @@ import {
  */
 const meta = preview.meta({
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	decorators: [
 		(Story) => (
-			<div className="mx-auto w-full max-w-2xl">
+			<PageLayout width="reading">
 				<Story />
-			</div>
+			</PageLayout>
 		),
 	],
 });
@@ -39,7 +39,7 @@ export const ProviderChoice = meta.story({
 	},
 });
 
-/** The full-width install button of the GitHub page. */
+/** The instructions and install button on the GitHub page. */
 export const InstallAction = meta.story({
 	render: () => <InstallActionSkeleton />,
 	play: async ({ canvas }) => {
@@ -49,7 +49,7 @@ export const InstallAction = meta.story({
 	},
 });
 
-/** The GitLab wizard's first step: heading, progress, instance and token fields. */
+/** The GitLab wizard's first step: description, progress, instance and token fields. */
 export const GitLabWizard = meta.story({
 	render: () => <GitLabWizardSkeleton />,
 	play: async ({ canvas }) => {

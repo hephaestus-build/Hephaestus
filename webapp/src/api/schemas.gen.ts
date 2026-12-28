@@ -12892,8 +12892,9 @@ export const PracticeScriptRunSchema = {
 			type: ["string", "null"],
 		},
 		finishedAt: {
-			type: "string",
+			type: ["string", "null"],
 			format: "date-time",
+			description: "When the practice finished. Absent in the review of a person's own work.",
 		},
 		jobId: {
 			type: "string",
@@ -25532,6 +25533,31 @@ export const WorkspaceMembershipSchema = {
 		"role",
 		"roleSource",
 	],
+} as const;
+
+export const WorkspaceNoticeSchema = {
+	type: "object",
+	description: "A problem for the admins of the workspace, open until Hephaestus sees the recovery",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionProblemAction",
+		},
+		cause: {
+			$ref: "#/components/schemas/ConnectionProblemType",
+		},
+		closedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		openedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["action", "cause", "openedAt", "tool"],
 } as const;
 
 export const WorkspaceOnboardingSchema = {

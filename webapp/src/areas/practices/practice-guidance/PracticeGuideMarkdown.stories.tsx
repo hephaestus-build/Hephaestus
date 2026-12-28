@@ -20,7 +20,6 @@ const meta = preview.meta({
 		// Markdown and its figures as one record: a text box per figure would let them disagree.
 		guide: { control: false },
 	},
-	tags: ["autodocs"],
 });
 type StoryCanvas = StoryContext["canvas"];
 

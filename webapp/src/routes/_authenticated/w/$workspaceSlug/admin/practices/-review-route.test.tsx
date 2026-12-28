@@ -36,7 +36,6 @@ import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
 	renderRouteAtWithRouter,
-	testQueryClient,
 	loadRouteCode,
 } from "@/test/router-harness";
 
@@ -211,7 +210,7 @@ async function openPractice(name: string): Promise<HTMLElement> {
 /** A reader whose role in `acme` the chrome can resolve: it reads the role through the workspace list. */
 function stubReaderWithRole(role: WorkspaceMembership["role"]) {
 	stubWorkspace([
-		http.get("*/user", () => HttpResponse.json(currentUser)),
+		http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_USER" })),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),
@@ -284,25 +283,15 @@ describe("review route", () => {
 		]);
 	});
 
-	it("leads an owner to AI models when no review model is ready", async () => {
-		stubReaderWithRole("OWNER");
-		renderRouteAt("/w/acme/admin/practices/review");
-		const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
-		expect(link.getAttribute("href")).toContain("/w/acme/admin/models");
-	});
-
-	it("tells an admin who chooses the review model, since AI models is an owner's page", async () => {
-		stubReaderWithRole("ADMIN");
-		renderRouteAt("/w/acme/admin/practices/review");
-		await screen.findByText(
-			/A workspace owner chooses the review model/u,
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		// The role must have arrived, or this says nothing about an admin.
-		await waitFor(() => expect(testQueryClient().isFetching()).toBe(0));
-		expect(screen.queryByRole("link", { name: "Open AI models" })).toBeNull();
-	});
+	it.each(["OWNER", "ADMIN"] as const)(
+		"links a workspace %s to the missing review model",
+		async (role) => {
+			stubReaderWithRole(role);
+			renderRouteAt("/w/acme/admin/practices/review");
+			const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
+			expect(link.getAttribute("href")).toBe("/w/acme/admin/models?purpose=PRACTICE_REVIEW");
+		},
+	);
 
 	it("answers 'what is this workspace doing' from the rollup rather than from the rows", async () => {
 		stubWorkspace([]);

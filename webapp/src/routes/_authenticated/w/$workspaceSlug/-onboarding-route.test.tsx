@@ -126,13 +126,13 @@ describe("workspace member onboarding route", () => {
 		renderRouteAtWithRouter("/w/acme/onboarding");
 		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
 		// Every page behind the app's links would send the member back here, so there are none.
-		expect(screen.queryByRole("link", { name: "Activity" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Your activity" })).toBeNull();
 		expect(screen.queryByRole("button", { name: /^Ask Hephaestus/u })).toBeNull();
 
 		cleanup();
 		mockWorkspace({ ...firstVisit, aiChoice: "IN_HOUSE_ONLY", needsSetup: false });
 		renderRouteAtWithRouter("/w/acme/onboarding");
-		await screen.findByRole("link", { name: "Activity" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: "Your activity" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("saves No AI before linking required accounts without completing or leaving setup", async () => {
@@ -164,9 +164,7 @@ describe("workspace member onboarding route", () => {
 				{ choice: "NO_AI", wordingVersion: AI_CHOICE_WORDING_VERSION },
 			]),
 		);
-		await screen.findByText(
-			"Your AI choice is set and holds in all your workspaces. Connect Slack and you’re in.",
-		);
+		await screen.findByText("Connect Slack to finish setup.");
 		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
 		expect(checked(/^No AI /u)).toBe(true);
 		expect(disabled("Save AI choice")).toBe(true);
@@ -495,7 +493,7 @@ describe("workspace member onboarding route", () => {
 			getOwnPracticeProfileOverviewQueryKey({ path: { workspaceSlug } }),
 		);
 		for (const key of overviews) {
-			queryClient.setQueryData(key, { latestReview: null });
+			queryClient.setQueryData(key, { ...OVERVIEW_FIXTURE, latestReview: null });
 		}
 		await screen.findByRole("radio", { name: /^No AI /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
@@ -572,7 +570,7 @@ describe("workspace member onboarding route", () => {
 				params: { workspaceSlug: "other" },
 			});
 		});
-		await screen.findByText(/start in Other workspace/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/Set up Hephaestus for Other workspace/u, undefined, ROUTE_RENDER_WAIT);
 		expect(checked(/^No AI /u)).toBe(false);
 	});
 
@@ -590,10 +588,12 @@ describe("workspace member onboarding route", () => {
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
-		const alert = await within(
-			await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
-		).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
-		expect(alert.textContent).toContain("We could not save your AI choice");
+		const alert = within(screen.getByRole("main")).getByRole("alert");
+		await within(alert).findByText(
+			"We could not save your AI choice",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		expect(
 			queryClient.getQueryData<WorkspaceOnboarding>(
 				getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
@@ -626,7 +626,7 @@ describe("onboarding mutations across workspace navigation", () => {
 				params: { workspaceSlug: "other" },
 			});
 		});
-		await screen.findByText(/start in Other workspace/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/Set up Hephaestus for Other workspace/u, undefined, ROUTE_RENDER_WAIT);
 		await act(async () => {
 			release();
 		});
@@ -667,7 +667,7 @@ describe("onboarding mutations across workspace navigation", () => {
 				params: { workspaceSlug: "other" },
 			});
 		});
-		await screen.findByText(/start in Other workspace/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/Set up Hephaestus for Other workspace/u, undefined, ROUTE_RENDER_WAIT);
 		await act(async () => {
 			release();
 		});

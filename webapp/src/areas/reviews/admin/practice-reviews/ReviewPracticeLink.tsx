@@ -2,9 +2,9 @@ import { Link, useParams } from "@tanstack/react-router";
 
 import { cn } from "cn";
 import type { GroupRef, Practice } from "@/api/types.gen";
-import { WorkspacePracticeDetailHoverCard } from "@/areas/practices/admin/practice-editor/WorkspacePracticeDetailHoverCard";
-import { InlineLink } from "@/components/common/InlineLink";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { PracticeDetailHoverCard } from "@/components/practice-vocabulary/PracticeDetailHoverCard";
+import { InlineLink } from "@/components/ui/inline-link";
 
 export interface ReviewPracticeLinkProps {
 	practiceSlug: string;
@@ -34,7 +34,8 @@ export function ReviewPracticeLink({
 					search={{ practiceSlug: [practiceSlug] }}
 				/>
 			}
-			className={cn("relative inline-flex max-w-full min-w-0 items-center gap-1.5", className)}
+			tone="action"
+			className={cn("relative max-w-full", className)}
 		>
 			<PracticeGroupMark group={group} />
 			<span className="min-w-0 break-words">{practiceName}</span>
@@ -42,7 +43,7 @@ export function ReviewPracticeLink({
 	);
 
 	return practice ? (
-		<WorkspacePracticeDetailHoverCard practice={practice}>{link}</WorkspacePracticeDetailHoverCard>
+		<PracticeDetailHoverCard practice={practice}>{link}</PracticeDetailHoverCard>
 	) : (
 		link
 	);

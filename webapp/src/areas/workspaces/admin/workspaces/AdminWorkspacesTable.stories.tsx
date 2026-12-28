@@ -59,10 +59,9 @@ const workspaces = [activeWorkspace, suspendedWorkspace, deletedWorkspace];
 const meta = preview.meta({
 	component: AdminWorkspacesTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		workspaces,
-		loading: false,
+		state: { status: "ready" },
 		hasSearch: false,
 		onAppointOwner: fn(),
 	},
@@ -161,7 +160,7 @@ export const Closed = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { loading: true },
+	args: { state: { status: "loading" } },
 });
 
 export const Empty = meta.story({
@@ -182,7 +181,8 @@ export const EmptyWithSearch = meta.story({
 export const LoadError = meta.story({
 	args: {
 		workspaces: [],
-		loadFailure: {
+		state: {
+			status: "error",
 			error: { status: 503, detail: "The workspace directory is temporarily unavailable." },
 			onRetry: fn(),
 			pending: false,
@@ -199,7 +199,7 @@ export const LoadError = meta.story({
 export const Refused = meta.story({
 	args: {
 		workspaces: [],
-		loadFailure: { error: { status: 403 }, onRetry: fn(), pending: false },
+		state: { status: "error", error: { status: 403 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to workspaces");
@@ -210,7 +210,12 @@ export const Refused = meta.story({
 
 /** A failed refresh keeps the workspaces last read, with their actions, under the failure. */
 export const RefreshFailed = meta.story({
-	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false } },
+	args: {
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
+		},
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("These workspaces may be out of date");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -219,7 +224,12 @@ export const RefreshFailed = meta.story({
 });
 
 export const RefreshRetrying = meta.story({
-	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: true } },
+	args: {
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: true },
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
 			"aria-disabled",

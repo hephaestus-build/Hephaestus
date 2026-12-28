@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -18,7 +15,7 @@ class ReviewStatusProjectionTest {
     @Test
     void shouldGiveADonePracticeTheCodeOfItsRefusedCandidate() {
         assertThat(ReviewStatusProjection.of(practice(ReviewPracticeStatus.DONE, "quote_unverified")))
-                .isEqualTo(new ReviewStatusProjection("slug", "DONE", "QUOTE_UNVERIFIED"));
+                .isEqualTo(new ReviewStatusProjection("slug", "DONE", "QUOTE_UNVERIFIED", 3, 2));
         assertThat(ReviewStatusProjection.of(practice(ReviewPracticeStatus.DONE, null))
                         .reasonCode())
                 .isNull();
@@ -30,17 +27,7 @@ class ReviewStatusProjectionTest {
                 .isEqualTo("UNKNOWN");
     }
 
-    private static ReviewPracticeDTO practice(ReviewPracticeStatus status, @Nullable String reason) {
-        return new ReviewPracticeDTO(
-                "slug",
-                "slug",
-                "1",
-                1,
-                status,
-                reason,
-                new ReviewItemCountsDTO(1, 0, 0, 1, 0),
-                new ReviewResultCountsDTO(0, 0, 0, 0),
-                null,
-                PracticeLevel.ITEM);
+    private static ReviewLivePracticeDTO practice(ReviewPracticeStatus status, @Nullable String reason) {
+        return new ReviewLivePracticeDTO("slug", "Private name", status, reason, 3, 2);
     }
 }

@@ -1,12 +1,11 @@
 import { Eye, EyeOff, Settings } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import { cn } from "cn";
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
-import { LabelBadge } from "@/components/common/LabelBadge";
-import { OutboundMark } from "@/components/common/outbound-link";
+import { LabelBadge } from "@/areas/workspaces/admin/teams/LabelBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { hasText } from "@/lib/text";
 
@@ -60,23 +59,20 @@ export function RepositoryCard({
 				<div className="flex items-start justify-between">
 					<div className="min-w-0 flex-1">
 						<div className="flex min-w-0 items-center gap-2">
-							<a
+							<InlineLink
+								external
 								href={repository.htmlUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={cn(
-									"flex min-w-0 items-center text-sm font-medium hover:underline",
-									team.hidden || repository.hiddenFromContributions ? "text-muted-foreground" : "",
-								)}
+								size="sm"
+								tone={team.hidden || repository.hiddenFromContributions ? "muted" : "default"}
+								className="flex min-w-0 items-center"
 								title={repository.nameWithOwner}
 							>
 								<span className="min-w-0 truncate">{repository.nameWithOwner}</span>
-								<OutboundMark />
-							</a>
+							</InlineLink>
 						</div>
 						{repository.hiddenFromContributions && (
 							<div className="mt-1 flex flex-wrap items-center gap-1">
-								<span className="rounded bg-muted px-1.5 py-0.5 text-2xs tracking-wide text-muted-foreground uppercase">
+								<span className="rounded bg-muted px-1.5 py-0.5 text-xs tracking-wide text-muted-foreground uppercase">
 									Hidden in contributions
 								</span>
 							</div>

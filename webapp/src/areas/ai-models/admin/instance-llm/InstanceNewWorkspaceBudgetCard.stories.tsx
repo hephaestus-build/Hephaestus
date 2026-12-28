@@ -6,7 +6,6 @@ import { InstanceNewWorkspaceBudgetCard } from "./InstanceNewWorkspaceBudgetCard
 const meta = preview.meta({
 	component: InstanceNewWorkspaceBudgetCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",

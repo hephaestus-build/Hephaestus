@@ -18,7 +18,6 @@ const PLACES = { workspaces: [GARDEN, LIBRARY], openWorkspaceSlug: GARDEN.worksp
 const meta = preview.meta({
 	component: GoalEditor,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", goal: { revision: 0 }, ...PLACES },
 		onSave: fn(),

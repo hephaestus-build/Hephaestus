@@ -17,9 +17,9 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
-import { dateRangeLabel } from "@/components/common/DateRangeFacet";
-import { panelState } from "@/components/common/panel-state";
+import { dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
 import { toDateRange, utcDayWindow } from "@/lib/date-range-search";
+import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";

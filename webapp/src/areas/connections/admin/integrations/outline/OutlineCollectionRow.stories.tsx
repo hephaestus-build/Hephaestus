@@ -19,7 +19,6 @@ import { OutlineCollectionRow } from "./OutlineCollectionRow";
 const meta = preview.meta({
 	component: OutlineCollectionRow,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	decorators: [
 		(Story) => (
 			<Table>

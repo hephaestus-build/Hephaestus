@@ -152,8 +152,7 @@ function WeeklyComparison(props: ComponentProps<typeof ChartContainer>) {
 const meta = preview.meta({
 	component: ChartContainer,
 	subcomponents: { ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent },
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "padded", controls: { exclude: ["role"] } },
 	args: {
 		role: "figure",
 		"aria-label": "Daily review requests for this week and last week",
@@ -165,10 +164,25 @@ const meta = preview.meta({
 });
 
 /** A solid area shows the current week. A dashed line marks the comparison. Focus the plot and use the arrow keys to inspect both values. */
-export const Default = meta.story({});
+export const Default = meta.story({
+	parameters: { controls: { include: ["className"] } },
+	argTypes: {
+		className: {
+			name: "Plot height",
+			control: {
+				type: "inline-radio",
+				labels: {
+					"aspect-auto h-48 w-full": "Compact",
+					"aspect-auto h-64 w-full": "Default",
+					"aspect-auto h-80 w-full": "Tall",
+				},
+			},
+			options: ["aspect-auto h-48 w-full", "aspect-auto h-64 w-full", "aspect-auto h-80 w-full"],
+		},
+	},
+});
 
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const plot = await canvas.findByRole("application");
 		await userEvent.tab();
@@ -303,7 +317,7 @@ export const ChangedFiles = meta.story({
 						<ChartLabel
 							position="center"
 							value={totalFiles}
-							className="fill-foreground type-display text-3xl"
+							className="fill-foreground text-3xl type-display"
 						/>
 					</Pie>
 					<ChartTooltip isAnimationActive={false} content={<ChartTooltipContent hideLabel />} />
@@ -329,6 +343,5 @@ export const ChangedFiles = meta.story({
 
 export const DarkMode = meta.story({
 	...Keyboard.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

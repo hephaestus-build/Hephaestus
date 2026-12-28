@@ -1,0 +1,492 @@
+package de.tum.cit.aet.hephaestus.delivery.notices;
+
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.core.EventPublicationRegistry;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private ReplaceToken tokens;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionProblemService problems;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaces;
+
+    @Autowired
+    private WorkspaceNoticesPurgeContributor notices;
+
+    @Autowired
+    private ConnectionNotices updates;
+
+    @Autowired
+    private NoticeUpdates listener;
+
+    @Autowired
+    private NoticeRepository rows;
+
+    @Autowired
+    private AgentActions actions;
+
+    @Autowired
+    private SqlRequestTrace requests;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private EventPublicationRegistry publications;
+
+    @Autowired
+    private ApplicationEventPublisher events;
+
+    private Workspace workspace;
+    private Connection slack;
+
+    @BeforeEach
+    void setUp() {
+        workspace = createWorkspace("notice-team", "Team", "team", AccountType.ORG, persistUser("owner"));
+        slack = connectSlack("T1");
+    }
+
+    @Test
+    void shouldShowOnlyTheProblemOfThisWorkspaceWhenManyPrivateMessagesWait() {
+        var admin = persistUser("notice-admin");
+        ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+        var other = createWorkspace("notice-other", "Other", "other", AccountType.ORG, admin);
+        String token = "mock-jwt-member-" + accountId(admin);
+        for (int i = 0; i < 12; i++) {
+            String key = UUID.randomUUID().toString();
+            actions.enqueue(ActionRequest.keyedByIdempotency(
+                    ActionKind.SLACK_NOTICE,
+                    workspace.getId(),
+                    key,
+                    key,
+                    JsonNodeFactory.instance
+                            .objectNode()
+                            .put("text", "My private question")
+                            .put("name", "Taylor Example"),
+                    new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
+            report(slack, CREDENTIAL_REFUSED, false);
+        }
+
+        var one = requests.measure(
+                http,
+                client -> get(client, workspace, token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .value(body -> {
+                            assertThat(body.size()).isOne();
+                            var row = body.get(0);
+                            assertThat(row.propertyNames())
+                                    .containsExactlyInAnyOrder("tool", "cause", "action", "openedAt");
+                            assertThat(row.get("tool").asString()).isEqualTo("SLACK");
+                            assertThat(row.get("cause").asString()).isEqualTo("CREDENTIAL_REFUSED");
+                            assertThat(body.toString())
+                                    .doesNotContain("My private question", "Taylor Example", "notice-admin");
+                        }));
+        get(http, other, token).expectStatus().isOk().expectBody().json("[]");
+
+        report(slack, CREDENTIAL_REFUSED, true);
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNotNull());
+        // A sort by opening time alone would put the closed notice first.
+        transactions.executeWithoutResult(tx -> {
+            var current = connections
+                    .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
+                    .orElseThrow();
+            ConnectionFixtures.report(current, PROVIDER_SUSPENDED, Instant.now().minus(Duration.ofDays(1)));
+        });
+        updates.refresh(workspace.getId());
+        var two = requests.measure(
+                http,
+                client -> get(client, workspace, token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBodyList(WorkspaceNoticeDTO.class)
+                        .value(rows -> assertThat(rows)
+                                .extracting(WorkspaceNoticeDTO::cause)
+                                .containsExactly(PROVIDER_SUSPENDED, CREDENTIAL_REFUSED)));
+        assertThat(two.statements()).isEqualTo(one.statements());
+        var reads =
+                two.sql().stream().filter(sql -> sql.contains("from notice ")).toList();
+        assertThat(reads).hasSize(1);
+        assertThat(plans.fullScans(reads)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseMembersAndHideTheWorkspaceFromAnAdminOfAnotherOne() {
+        var member = persistUser("notice-member");
+        ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        var outsider = persistUser("notice-outsider");
+        createWorkspace("notice-outside", "Other", "outside", AccountType.ORG, outsider);
+        report(slack, CREDENTIAL_REFUSED, false);
+
+        get(http, workspace, "mock-jwt-member-" + accountId(member))
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        get(http, workspace, "mock-jwt-member-" + accountId(outsider))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldFillMissingNoticesRepairMissedRecoveriesAndIgnoreLateEvents() {
+        problems.reportUnconfirmedWebhooks(slack.fencingToken(), workspace.getId(), Set.of(), false);
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+        report(slack, CREDENTIAL_REFUSED, false);
+        var opened = list().getFirst();
+        var old = new ConnectionProblemChangedEvent(
+                slack.getId(),
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                CREDENTIAL_REFUSED,
+                false,
+                1,
+                opened.openedAt());
+        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        assertThat(list()).isEmpty();
+        transactions.executeWithoutResult(tx -> {
+            var check = new NoticeUpdates.CheckDue();
+            events.publishEvent(check);
+            // Before commit the publication is still pending. Read the stored event through Modulith.
+            assertThat(publications.findIncompletePublications())
+                    .filteredOn(publication -> publication
+                            .getTargetIdentifier()
+                            .getValue()
+                            .startsWith(NoticeUpdates.class.getName() + ".reconcile("))
+                    .extracting(publication -> publication.getEvent())
+                    .singleElement()
+                    .isEqualTo(check)
+                    .isNotSameAs(check);
+        });
+        assertThat(list()).containsExactly(opened);
+        report(slack, CREDENTIAL_REFUSED, true);
+        // The recovery did not reach the list.
+        transactions.executeWithoutResult(tx -> {
+            notices.deleteBoundRows(workspace.getId());
+            rows.open(
+                    workspace.getId(),
+                    opened.tool().name(),
+                    slack.getId(),
+                    new Report(opened.cause(), opened.action(), 1, opened.openedAt()),
+                    opened.openedAt());
+        });
+        assertThat(list()).containsExactly(opened);
+        updates.refresh(workspace.getId());
+        var closed = list().getFirst();
+        assertThat(closed.closedAt()).isNotNull();
+        listener.onProblem(old);
+        listener.onProblem(old);
+        assertThat(list()).containsExactly(closed);
+        report(slack, CREDENTIAL_REFUSED, false);
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNull());
+    }
+
+    @Test
+    void shouldUseTheUnreadableTimeUntilANewTokenRestoresAccess() {
+        ConnectionFixtures.storeToken(tokens, connections, workspace.getId(), IntegrationKind.SLACK, "first");
+        var first = Instant.parse("2026-01-03T11:00:00Z");
+        markUnreadable(first);
+        updates.refresh(workspace.getId());
+        var opened = list().getFirst();
+        assertThat(opened.cause()).isEqualTo(ConnectionProblemType.CREDENTIAL_UNREADABLE);
+        assertThat(opened.openedAt()).isEqualTo(first);
+        updates.refresh(workspace.getId());
+        assertThat(list()).containsExactly(opened);
+        var next = first.plusSeconds(60);
+        markUnreadable(next);
+        updates.refresh(workspace.getId());
+        assertThat(list().getFirst().openedAt()).isEqualTo(next);
+
+        ConnectionFixtures.storeToken(tokens, connections, workspace.getId(), IntegrationKind.SLACK, "second");
+        assertThat(list().getFirst().closedAt()).isNotNull();
+    }
+
+    private void markUnreadable(Instant since) {
+        jdbc.update(
+                "UPDATE connection SET credentials_reencryption_failed_at = ? WHERE workspace_id = ? AND id = ?",
+                Timestamp.from(since),
+                workspace.getId(),
+                slack.getId());
+    }
+
+    @Test
+    void shouldDropTheRemovalWhenRetentionEnds() {
+        removeApp(Instant.now().plus(Duration.ofDays(7)));
+        report(slack, PROVIDER_SUSPENDED, false);
+        assertThat(list()).extracting(WorkspaceNoticeDTO::cause).containsExactly(CREDENTIAL_REFUSED);
+        // A restore can bring back an end whose retention period has already passed.
+        var ended = connections
+                .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
+                .orElseThrow();
+        assertThat(lifecycle.endAgain(
+                        ended,
+                        new Cause("RESTORE", "SYSTEM", null, "restored", null),
+                        Instant.now().minusSeconds(1),
+                        false))
+                .isTrue();
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldDropTheRemovalOnErasureAndIgnoreTheOldConnectionThereafter() {
+        removeApp(Instant.now().plus(Duration.ofDays(7)));
+        disconnectRemovedApp();
+        assertThat(erasures.eraseDue(workspace.getId(), slack.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(list()).isEmpty();
+        lifecycle.requireNothingToErase(workspace.getId(), IntegrationKind.SLACK, "T2");
+        var replacement = connectSlack("T2");
+        problems.reportEnded(slack.getId(), workspace.getId());
+        assertThat(list()).isEmpty();
+        report(replacement, CREDENTIAL_REFUSED, false);
+        var current = list().getFirst();
+        transactions.executeWithoutResult(tx -> {
+            var source = problems.holdAnnounced(workspace.getId()).orElseThrow().getFirst();
+            assertThat(source.connectionId()).isEqualTo(replacement.getId());
+            // PostgreSQL keeps microseconds.
+            assertThat(current.openedAt())
+                    .isCloseTo(
+                            Objects.requireNonNull(source.reports().getFirst().since()), within(1, ChronoUnit.MICROS));
+            owners.ofWorkspaceJob(workspace.getId());
+            assertThat(rows.hold(workspace.getId()))
+                    .extracting(Notice::connectionId)
+                    .containsExactly(replacement.getId());
+        });
+        report(slack, CREDENTIAL_REFUSED, true);
+        assertThat(list()).containsExactly(current);
+        var race = meetings.meet(refreshWithLocks(), Tx.running(() -> {
+            ConnectionFixtures.end(lifecycle, replacement);
+            return true;
+        }));
+        assertThat(race.secondWaited()).isTrue();
+        assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldUpdateBothToolsWhenTwoConnectionsReportAtTheSameTime() {
+        var gitlab = new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.com", 42L, null));
+        ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
+        var stored = connections.save(gitlab);
+        var race = meetings.meet(
+                Tx.stopping(
+                        () -> {
+                            report(slack, CREDENTIAL_REFUSED, false);
+                            return true;
+                        },
+                        "SELECT id FROM connection WHERE id ="),
+                Tx.running(() -> {
+                    report(stored, PROVIDER_SUSPENDED, false);
+                    return true;
+                }));
+        assertThat(race.secondWaited()).isTrue();
+        assertThat(list())
+                .extracting(WorkspaceNoticeDTO::cause)
+                .containsExactlyInAnyOrder(CREDENTIAL_REFUSED, PROVIDER_SUSPENDED);
+    }
+
+    @Test
+    void shouldDropOpenAndClosedNoticesOnPurgeAndIgnoreLaterRepair() {
+        report(slack, PROVIDER_SUSPENDED, false);
+        report(slack, PROVIDER_SUSPENDED, true);
+        report(slack, CREDENTIAL_REFUSED, false);
+        assertThat(list()).hasSize(2);
+        var race = meetings.meet(
+                refreshWithLocks(), Tx.running(() -> workspaces.purgeWorkspace(workspace.getWorkspaceSlug())));
+        assertThat(race.secondWaited()).isTrue();
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldHoldTheConnectionUntilTheFirstInsertCommits() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        var race = meetings.meet(refreshWithLocks(), Tx.running(() -> {
+            report(slack, CREDENTIAL_REFUSED, true);
+            return true;
+        }));
+        assertThat(race.secondWaited()).isTrue();
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNotNull());
+    }
+
+    @Test
+    void shouldOpenOneNoticeWhenTwoRefreshesSeeTheSameMissingRow() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        var original = list().getFirst();
+        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        var race = meetings.meet(refreshWithLocks(), refreshWithLocks());
+        assertThat(race.secondWaited()).isFalse();
+        assertThat(list()).containsExactly(original);
+    }
+
+    @Test
+    void shouldReadTheCurrentProblemsOnResumeAndIgnoreALateResumeDuringAnotherPause() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        var open = list().getFirst();
+        var slug = workspace.getWorkspaceSlug();
+        workspaces.suspendWorkspace(slug);
+        report(slack, CREDENTIAL_REFUSED, true);
+        assertThat(list()).containsExactly(open);
+        workspaces.resumeWorkspace(slug);
+        var closed = list().getFirst();
+        assertThat(closed.closedAt()).isNotNull();
+        var retry = new WorkspaceResumedEvent(workspace.getId());
+        listener.onResume(retry);
+        assertThat(list()).containsExactly(closed);
+
+        workspaces.suspendWorkspace(slug);
+        report(slack, CREDENTIAL_REFUSED, false);
+        listener.onResume(retry);
+        assertThat(list()).containsExactly(closed);
+    }
+
+    @Test
+    void shouldSkipPersonalSpacesForEventsAndTheRegularCheck() {
+        long space = PersonalSpaceFixtures.insert(jdbc, accountId(persistUser("notice-person")));
+        var connection = new Connection(space, IntegrationKind.SLACK, new SlackConfig("TP", "Personal", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        var stored = connections.save(connection);
+        problems.report(stored.getId(), space, CREDENTIAL_REFUSED, false);
+        assertThat(notices.list(space)).isEmpty();
+        updates.refresh(space);
+        assertThat(notices.list(space)).isEmpty();
+    }
+
+    private Tx<Boolean> refreshWithLocks() {
+        return Tx.stopping(
+                () -> {
+                    updates.refresh(workspace.getId());
+                    return true;
+                },
+                "from notice ");
+    }
+
+    private void removeApp(Instant expiry) {
+        var removal = new ProviderUninstalls.Report("APP_UNINSTALLED", "removed", "Slack removed the app");
+        lifecycle.recordRefusedCredential(workspace.getId(), slack.fencingToken(), removal, expiry);
+        problems.reportEnded(slack.getId(), workspace.getId());
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNull());
+    }
+
+    private void disconnectRemovedApp() {
+        var ended = connections
+                .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
+                .orElseThrow();
+        lifecycle.disconnect(
+                ended, new Cause("DISCONNECT", "SYSTEM", null, "disconnect", null), mock(ConnectionStrategy.class));
+    }
+
+    private Connection connectSlack(String team) {
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connections.save(connection);
+    }
+
+    private void report(Connection source, ConnectionProblemType cause, boolean recovered) {
+        problems.report(source.getId(), workspace.getId(), cause, recovered);
+    }
+
+    private List<WorkspaceNoticeDTO> list() {
+        return notices.list(workspace.getId());
+    }
+
+    private static WebTestClient.ResponseSpec get(WebTestClient client, Workspace target, String token) {
+        return client.get()
+                .uri("/workspaces/{workspaceSlug}/notices", target.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
+    }
+}

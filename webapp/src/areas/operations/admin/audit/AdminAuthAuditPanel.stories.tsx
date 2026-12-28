@@ -60,7 +60,6 @@ function loaded(rows: AuthEventView[]) {
 const meta = preview.meta({
 	component: AdminAuthAuditPanel,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		search: { tab: "signins" },
 		onSearchChange: fn(),
@@ -126,7 +125,7 @@ export const LoadFailed = meta.story({
 export const Exporting = meta.story({
 	args: { exporting: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /export csv/iu })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Exporting…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);

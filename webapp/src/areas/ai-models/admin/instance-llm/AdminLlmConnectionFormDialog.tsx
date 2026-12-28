@@ -53,11 +53,10 @@ export interface AdminLlmConnectionFormDialogProps {
 		},
 		callbacks: { onSuccess: (result: LlmProbeResult) => void; onError: (message: string) => void },
 	) => void;
-	onProbeSaved?: (
+	onProbeSaved: (
 		id: number,
 		callbacks: { onSuccess: (result: LlmProbeResult) => void; onError: (message: string) => void },
 	) => void;
-	isProbing: boolean;
 	onProbed?: (models: string[]) => void;
 }
 
@@ -103,7 +102,6 @@ function AdminLlmConnectionFormDialogContent({
 	onUpdate,
 	onProbe,
 	onProbeSaved,
-	isProbing,
 	onProbed,
 }: AdminLlmConnectionFormDialogContentProps) {
 	const isEdit = editing !== null;
@@ -111,8 +109,11 @@ function AdminLlmConnectionFormDialogContent({
 	const [fields, setFields] = useState<LlmConnectionFieldsValue>(() =>
 		connectionFieldsValueOf(editing),
 	);
-	const [probeResult, setProbeResult] = useState<LlmProbeResult | null>(null);
-	const [probeError, setProbeError] = useState<string | null>(null);
+	const [probe, setProbe] = useState<
+		| { status: "idle" | "pending" }
+		| { status: "success"; result: LlmProbeResult }
+		| { status: "error"; message: string }
+	>({ status: "idle" });
 	const [errors, setErrors] = useState<FieldErrors<LlmConnectionFormField>>({});
 	// Invalidates an in-flight probe whose inputs have since changed, so a slow answer about the old
 	// endpoint cannot land as if it were about the new one.
@@ -129,8 +130,7 @@ function AdminLlmConnectionFormDialogContent({
 	const { apiProtocol } = fields;
 	const clearProbe = () => {
 		probeGeneration.current += 1;
-		setProbeResult(null);
-		setProbeError(null);
+		setProbe({ status: "idle" });
 		onProbed?.([]);
 	};
 
@@ -144,27 +144,26 @@ function AdminLlmConnectionFormDialogContent({
 	const handleTest = () => {
 		const generation = probeGeneration.current + 1;
 		probeGeneration.current = generation;
-		setProbeResult(null);
-		setProbeError(null);
+		setProbe({ status: "pending" });
 		onProbed?.([]);
 		const callbacks = {
 			onSuccess: (result: LlmProbeResult) => {
 				if (probeGeneration.current !== generation || !isMounted.current) {
 					return;
 				}
-				setProbeResult(result);
+				setProbe({ status: "success", result });
 				if (result.reachable) {
 					onProbed?.(result.models);
 				}
 			},
 			onError: (message: string) => {
 				if (probeGeneration.current === generation && isMounted.current) {
-					setProbeError(message);
+					setProbe({ status: "error", message });
 				}
 			},
 		};
 		if (editing && !fields.apiKey.trim() && !fields.clearApiKey) {
-			onProbeSaved?.(editing.id, callbacks);
+			onProbeSaved(editing.id, callbacks);
 			return;
 		}
 		onProbe(
@@ -193,13 +192,14 @@ function AdminLlmConnectionFormDialogContent({
 		onCreate(connectionCreateBodyOf(fields));
 	};
 
-	let failure = probeError;
+	const probeResult = probe.status === "success" ? probe.result : null;
+	let failure = probe.status === "error" ? probe.message : null;
 	if (probeResult !== null && !probeResult.reachable) {
 		failure = probeResult.message ?? "The provider did not answer.";
 	}
 
 	let testLabel = "Test and fetch models";
-	if (isProbing) {
+	if (probe.status === "pending") {
 		testLabel = "Testing…";
 	} else if (isEdit && !fields.apiKey.trim() && !fields.clearApiKey) {
 		testLabel = "Test saved connection";
@@ -213,7 +213,9 @@ function AdminLlmConnectionFormDialogContent({
 				<DialogHeader>
 					<DialogTitle>{isEdit ? "Edit connection" : "Add connection"}</DialogTitle>
 					<DialogDescription>
-						Connect an AI endpoint. Add and price its models next.
+						{isEdit
+							? "Test your changes before you save them."
+							: "New connections start inactive. Add a model and its price before you activate the connection."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -228,19 +230,13 @@ function AdminLlmConnectionFormDialogContent({
 						apiKeyLast4={editing?.apiKeyLast4}
 					/>
 
-					{!isEdit && (
-						<p className="text-sm text-muted-foreground">
-							New connections start inactive. Save and test the connection, add a priced model, then
-							activate it from the connections table.
-						</p>
-					)}
-
 					<div>
 						<Button
 							type="button"
 							variant="outline"
 							size="sm"
-							disabled={isProbing || !fields.baseUrl.trim()}
+							pending={probe.status === "pending"}
+							disabled={!fields.baseUrl.trim()}
 							onClick={handleTest}
 						>
 							{testLabel}

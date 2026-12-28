@@ -244,9 +244,16 @@ public class ScmItemEventRecorder {
             writer.restore(workspace, item.itemId());
             // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
             writer.lock(workspace, item.itemId());
-            // Under the item lock, so a webhook and a sync that run at once decide one after the other.
-            if (ScmEventIdentity.covers(ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event))
+            boolean withheldOpening = false;
+            // An item opens once, even if a later delivery sees another version or the first record has no key.
+            if (name.equals(ScmItemEvents.PULL_REQUEST_OPENED) || name.equals(ScmItemEvents.ISSUE_OPENED)) {
+                Boolean recorded = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
+                if (Boolean.TRUE.equals(recorded)) continue;
+                withheldOpening = Boolean.FALSE.equals(recorded);
+            } else if (ScmEventIdentity.covers(
+                    ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event)) {
                 continue;
+            }
             ItemVersion version;
             FoundBy foundBy = context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC;
             // The inbox knows how late the event is that a webhook reports. For any other, the time of the act at the
@@ -267,6 +274,7 @@ public class ScmItemEventRecorder {
                     ReviewRefusalRecorder.record(
                             meters, "submission", unavailable.code().name());
                 if (fence == null) {
+                    if (withheldOpening) continue;
                     // A later read cannot prove it describes the original work without a fence.
                     events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;

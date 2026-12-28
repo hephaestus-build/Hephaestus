@@ -590,7 +590,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 }))
                 .isTrue();
 
-        assertThat(context.getBean(PersonConversationReplies.class).ownAnswers(account))
+        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
                 .isEmpty();
         ActionTestSupport.record(
                 context,
@@ -1683,6 +1683,14 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         }
 
         assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+        var inSlack = new ArrayList<>(List.of(ts));
+        deleteFromSlack(inSlack, new ActionResult.Done(null));
+
+        assertThat(inSlack).isEmpty();
+        assertThat(jdbc.queryForMap("SELECT state, wanted, seen FROM agent_action WHERE idempotency_key=?", key(asked)))
+                .containsEntry("state", "DONE")
+                .containsEntry("wanted", "GONE")
+                .containsEntry("seen", "GONE");
     }
 
     @Test
@@ -2258,8 +2266,62 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private void assertListedForErasure(ConversationTurnService.Submission asked) {
         var dm = new ExternalDelivery(
                 workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
-        assertThat(context.getBean(PersonConversationReplies.class).ownAnswers(account))
+        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
                 .containsExactly(dm);
+    }
+
+    @Test
+    void shouldListOnlyTheReceiptWhenSlackConfirmsTheFirstPost() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var ts = answered(asked, "200.1");
+        ConversationReceipts.awaitSettled(jdbc);
+
+        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
+                .containsExactly(new ExternalDelivery(workspace.getId(), locator(asked, ts)));
+    }
+
+    @Test
+    void shouldKeepTheSelectedReceiptWhenTheQuestionIsNoLongerStored() {
+        var receipt = new ExternalDelivery(
+                workspace.getId(),
+                SlackReplyDeletion.locator(
+                        "T1", "D9", "200.1", UUID.randomUUID().toString()));
+
+        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(null, List.of(receipt)))
+                .containsExactly(receipt);
+    }
+
+    @Test
+    void shouldListTheReceiptAndTheDmWhenSlackConfirmsTheNextPost() {
+        var asked = reserveSecondPost();
+        posts();
+        attempt(asked);
+        ConversationReceipts.awaitSettled(jdbc);
+
+        var receipt = new ExternalDelivery(workspace.getId(), locator(asked, "200.1"));
+        var dm = new ExternalDelivery(
+                workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
+        var repliesForErasure = context.getBean(PersonConversationReplies.class);
+        assertThat(repliesForErasure.answersForErasure(account, List.of())).containsExactly(receipt, dm);
+        assertThat(repliesForErasure.answersForErasure(null, List.of(receipt))).containsExactly(receipt, dm);
+    }
+
+    @Test
+    void shouldKeepTheDmOnTheListAfterTakingBackTheAnswerToADeletedQuestion() {
+        var asked = reserveSecondPost();
+        String ts = slackTime(Duration.ofMinutes(1), 1);
+        posts(ts);
+        attempt(asked);
+        ConversationReceipts.awaitSettled(jdbc);
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+        deleteFromSlack(new ArrayList<>(List.of(ts)), new ActionResult.Done(null));
+
+        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
+                .containsExactlyInAnyOrder(
+                        new ExternalDelivery(workspace.getId(), locator(asked, ts)),
+                        new ExternalDelivery(
+                                workspace.getId(),
+                                "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1"));
     }
 
     @Test

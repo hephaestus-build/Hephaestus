@@ -33,7 +33,6 @@ const COVERAGE: Record<string, string> = {
 
 const meta = preview.meta({
 	component: Tree,
-	tags: ["autodocs"],
 	subcomponents: { TreeSkeleton },
 	parameters: { layout: "padded" },
 	args: {
@@ -58,7 +57,6 @@ const meta = preview.meta({
 
 /** The WAI-ARIA tree pattern, checked on the tree with every branch closed. */
 export const FollowsTheTreePattern = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultExpanded: [] },
 	play: async ({ canvas }) => {
 		await checkPattern(canvas.getByRole("tree", { name: "Files" }), "tree");
@@ -67,7 +65,15 @@ export const FollowsTheTreePattern = meta.story({
 
 /** One tab stop, arrow keys between rows, Right opens a branch and Left closes it. */
 export const Default = meta.story({
-	args: { defaultValue: "src/review/pipeline.ts" },
+	parameters: { controls: { include: ["activation", "checkable", "expandOnPress", "disabled"] } },
+	argTypes: { activation: { control: "inline-radio", options: ["manual", "automatic"] } },
+	args: {
+		activation: "manual",
+		checkable: false,
+		expandOnPress: true,
+		disabled: false,
+		defaultValue: "src/review/pipeline.ts",
+	},
 	play: async ({ canvas, userEvent }) => {
 		const review = canvas.getByRole("treeitem", { name: "review" });
 		await expect(review).toHaveAttribute("aria-expanded", "true");
@@ -220,7 +226,6 @@ export const Error = meta.story({
 
 export const Retry = meta.story({
 	...Error.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the files");
@@ -254,14 +259,12 @@ export const Checkable = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The padded story frame and the expanded tree both fit a 320 px screen. */
 export const Reflow = meta.story({
 	...WithTrailingContent.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const tree = canvas.getByRole("tree", { name: "Files" });
@@ -278,11 +281,12 @@ export const Reflow = meta.story({
 
 /** A controlled branch keeps its row description until its owner accepts the change. */
 export const Controlled = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: {
 		defaultExpanded: undefined,
 		expanded: [],
-		onExpandedChange: fn(),
+		onExpandedChange: fn<NonNullable<ComponentProps<typeof Tree>["onExpandedChange"]>>(
+			(_next, details) => details.cancel(),
+		),
 		renderEnd: (item, state) => item.children && (state.expanded ? "Expanded" : "Folded"),
 	},
 	play: async ({ args, canvas, userEvent }) => {

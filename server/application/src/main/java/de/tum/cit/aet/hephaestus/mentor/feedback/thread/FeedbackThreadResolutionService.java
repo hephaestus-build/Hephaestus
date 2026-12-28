@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -39,7 +39,7 @@ public class FeedbackThreadResolutionService {
         long workspaceId = Objects.requireNonNull(attempt.workspaceId());
         var plan = steps.plan(workspaceId, ask);
         if (plan == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        FeedbackTarget target;
+        CommentTarget target;
         try {
             target = targets.resolveExisting(plan.feedback());
         } catch (FeedbackTargetResolver.TargetUnavailable unavailable) {
@@ -89,7 +89,7 @@ public class FeedbackThreadResolutionService {
         }
     }
 
-    private @Nullable ThreadResolutionWriter writerFor(FeedbackTarget target) {
+    private @Nullable ThreadResolutionWriter writerFor(CommentTarget target) {
         var matching = writers.stream()
                 .filter(writer -> writer.kind() == target.integration().kind())
                 .toList();

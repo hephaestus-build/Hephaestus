@@ -1,7 +1,8 @@
 import type { ReviewFeedback } from "@/api/types.gen";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import {
 	clearedFeedbackFacets,
 	clearedFeedbackFilters,
@@ -11,10 +12,8 @@ import {
 import { FeedbackResults, type FeedbackResultsState } from "./FeedbackResults";
 import { clearedScope } from "./review-scope";
 import { type FeedbackSearch, scopeQuery } from "./review-search";
-import { loadingMoreRows, ReviewListEnd } from "./ReviewListEnd";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
-import { ReviewTabIntro } from "./ReviewTabIntro";
 
 export interface FeedbackListPageProps {
 	search: FeedbackSearch;
@@ -63,7 +62,6 @@ export function FeedbackListPage({
 
 	return (
 		<section aria-label="Feedback" className="space-y-4">
-			<ReviewTabIntro tab="feedback" />
 			<FeedbackFilters
 				search={search}
 				onPatch={onSearchChange}
@@ -83,9 +81,9 @@ export function FeedbackListPage({
 					<ReviewListRefresh failure={feedback.refreshFailure} noun="feedback" />
 					<FeedbackResults
 						state={resultsState(rows, hasFilter ? reset : undefined)}
-						loadingMore={loadingMoreRows(feedback)}
+						loadingMore={feedback.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					/>
-					{rows.length > 0 && <ReviewListEnd {...feedback} noun="feedback" />}
+					{rows.length > 0 && <LoadMore {...feedback} items="more feedback" />}
 				</>
 			)}
 		</section>

@@ -1,32 +1,28 @@
-import { CheckIcon, InfoIcon, Link2Icon, SparklesIcon } from "lucide-react";
-import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
+import { CheckIcon, Link2Icon, SparklesIcon } from "lucide-react";
+import { type SubmitEvent, useId, useState } from "react";
+import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceAiModel, WorkspaceOnboarding } from "@/api/types.gen";
-import { LegalLinks } from "@/areas/accounts/auth/LegalLinks";
-import { StepMarker } from "@/areas/accounts/auth/StepMarker";
-import { HephaestusSays } from "@/areas/mentor/conversation/HephaestusSays";
 import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
-import {
-	type WorkspaceCoverage,
-	workspaceCoverage,
-} from "@/areas/workspaces/lib/workspace-coverage";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { AI_CONNECTION_PLATFORM_META } from "@/components/icons/ai-connection-platform-logos";
 import { AI_MODEL_BRAND_META } from "@/components/icons/ai-model-brand-logos";
 import { AiMark } from "@/components/icons/AiMark";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { StepMarker } from "@/components/patterns/page/StepMarker";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	type MemberAiChoice,
 	memberAiChoiceTitle,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import {
 	Item,
 	ItemActions,
@@ -39,7 +35,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { AiChoiceCards } from "./AiChoiceCards";
+import { AiChoiceField } from "@/components/practice-vocabulary/AiChoiceField";
 
 export type OnboardingAction = "save" | "continue";
 export type OnboardingSubmission =
@@ -48,7 +44,7 @@ export type OnboardingSubmission =
 	| { status: "error"; action: OnboardingAction; message: string };
 
 export interface WorkspaceOnboardingPageProps {
-	/** `?step=accounts` after an OAuth round-trip: focus lands on the accounts Section, not the h1. */
+	/** `?step=accounts` after an OAuth round-trip: resume at the accounts section when it loads. */
 	focus?: "accounts";
 	state:
 		| { status: "loading" }
@@ -85,62 +81,17 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 		initialChoice: MemberAiChoice | undefined;
 	}>();
 	const id = useId();
-	const accountsRef = useRef<HTMLElement>(null);
-	const alertRef = useRef<HTMLDivElement>(null);
 
 	const ready = state.status === "ready" ? state : undefined;
 	const data = ready?.data;
 	const saved = data?.aiChoice;
 	// A refetch can replace the group until the member starts a draft.
 	const initialChoice = draft ? draft.initialChoice : saved;
-	const {
-		firstVisit,
-		afterLink,
-		answered,
-		choice,
-		changed,
-		links,
-		openRequiredNames,
-		requiredSatisfied,
-		canSubmit,
-		coverage,
-		conversationSetUp,
-		heading,
-		intro,
-		hint,
-		models,
-	} = memberSetupState(data, draft?.choice, focus);
+	const { firstVisit, answered, choice, changed, links, canSubmit, heading, intro, hint, models } =
+		memberSetupState(data, draft?.choice, focus);
 	const submission: OnboardingSubmission = ready?.submission ?? { status: "idle" };
 	const saving = submission.status === "saving";
 	const savingAction = submission.status === "saving" ? submission.action : undefined;
-	const submissionStatus = submission.status;
-	const accountsMounted = links.length > 0;
-
-	// The Section is not in the DOM until setup has loaded, so this waits for it rather than for
-	// mount: after an OAuth round-trip the page is a fresh document and loads before it renders.
-	useEffect(() => {
-		if (focus === "accounts" && accountsMounted) {
-			accountsRef.current?.focus();
-		}
-	}, [focus, accountsMounted]);
-
-	useEffect(() => {
-		if (submissionStatus === "error") {
-			alertRef.current?.focus();
-		}
-	}, [submissionStatus]);
-
-	const narration = onboardingNarration({
-		status: state.status,
-		changed,
-		firstVisit,
-		answered,
-		requiredSatisfied,
-		choice,
-		coverage: coverage?.level ?? "covered",
-		openRequiredNames,
-		afterLink,
-	});
 
 	let saveLabel = "Save AI choice";
 	if (savingAction === "save") {
@@ -164,33 +115,18 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 	return (
 		<div className="bg-background">
 			<form onSubmit={submit}>
-				<PageLayout className="max-w-4xl px-6 py-10">
-					<header className="space-y-4">
-						<h1 className="type-display text-3xl break-words">{heading}</h1>
-						{/* Hephaestus speaks only where a conversation model is ready; until that is known, the page does. */}
-						{conversationSetUp ? (
-							<HephaestusSays intro={intro} narration={narration} />
-						) : (
-							<div>
-								<p>{intro}</p>
-								<p aria-live="polite" className="mt-2 font-medium">
-									{narration}
-								</p>
-							</div>
-						)}
-					</header>
+				<PageLayout width="focused">
+					<PageHeader title={heading} description={intro} />
 
 					<Separator />
 
 					{state.status === "loading" && (
-						<div className="space-y-6" aria-busy="true">
-							<span className="sr-only">Loading…</span>
-							<Skeleton className="h-20 w-full" />
-							<div className="grid gap-3 md:grid-cols-3">
-								<Skeleton className="h-64" />
-								<Skeleton className="h-64" />
-								<Skeleton className="h-64" />
-							</div>
+						<div className="space-y-3" aria-busy="true">
+							<span className="sr-only">Loading your setup…</span>
+							<Skeleton className="h-6 w-2/3" />
+							<Skeleton className="h-18" />
+							<Skeleton className="h-18" />
+							<Skeleton className="h-18" />
 						</div>
 					)}
 					{state.status === "error" && (
@@ -203,61 +139,24 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					)}
 					{state.status === "ready" && (
 						<>
-							<Field invalidTint="error" disabled={saving} className="flex min-w-0 flex-col gap-4">
-								<div className="space-y-2">
-									<p
-										id={`${id}-ai-choice`}
-										className="flex items-center gap-3 text-base leading-snug font-medium text-pretty"
-									>
-										<StepMarker icon={SparklesIcon} done={answered} />
-										<span>Which AI may answer your questions?</span>
-									</p>
-									<FieldDescription className="text-pretty">
-										Reviews in {state.data.workspaceName} use the model that the workspace chose.
-										Your AI choice covers your own questions to Hephaestus. With In-house, reviews
-										of the work that you submit also run only on a model that your organization
-										runs. Where there is none, your work gets no review. A review of a teammate’s
-										work can still send a commit or a comment of yours to the workspace’s model. The
-										reviews of a team project use the workspace’s model, whatever you choose. No AI
-										stops all reviews of your work. Cloud also allows in-house models. What
-										Hephaestus syncs and stores does not change.
-									</FieldDescription>
-								</div>
-								<AiChoiceCards
-									key={initialChoice}
-									labelledBy={`${id}-ai-choice`}
-									saved={saved}
-									onChoice={(nextChoice) => setDraft({ choice: nextChoice, initialChoice })}
-									workspace={{
-										name: state.data.workspaceName,
-										models: Object.fromEntries(
-											state.data.aiOptions.map((option) => [option.choice, option.models]),
-										),
-										conversationSetUp,
-									}}
-								/>
-								<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
-								{choice !== undefined && models.length > 0 && (
-									<WorkspaceModels
-										workspaceName={state.data.workspaceName}
-										choice={choice}
-										models={models}
-									/>
-								)}
-								{hasText(coverage?.sentence) && (
-									<p className="flex items-start gap-2 text-sm text-muted-foreground">
-										<InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-										{coverage.sentence}
-									</p>
-								)}
-							</Field>
+							<AiChoiceField
+								key={initialChoice}
+								saved={saved}
+								disabled={saving}
+								marker={<StepMarker icon={SparklesIcon} done={answered} />}
+								workspace={state.data}
+								onChoice={(nextChoice) => setDraft({ choice: nextChoice, initialChoice })}
+							/>
+							{choice !== undefined && choice !== "NO_AI" && models.length > 0 && (
+								<WorkspaceModels workspaceName={state.data.workspaceName} models={models} />
+							)}
 
 							{links.length > 0 && (
 								<>
 									<Separator />
 
 									<Section
-										ref={accountsRef}
+										ref={focus === "accounts" ? focusOnArrival : undefined}
 										tabIndex={-1}
 										className="focus-visible:outline-hidden"
 										id={`${id}-accounts`}
@@ -269,11 +168,11 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 										}
 										description={
 											accountsRequired
-												? "Connect the accounts marked Required to finish setup. Your AI choice can be saved without connecting them."
+												? "You can save your AI choice before connecting required accounts."
 												: "Optional. You can do this later from User settings."
 										}
 									>
-										<ItemGroup>
+										<ItemGroup variant="outline">
 											{links.map((link) => {
 												const Icon = getProviderIcon(link.providerType);
 												const team = hasText(link.teamName) ? ` for ${link.teamName}` : "";
@@ -283,7 +182,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 														: `${link.required ? "Required" : "Optional"}${team}`;
 												const descriptionId = `${id}-link-${link.connectionId}`;
 												return (
-													<Item key={link.connectionId} variant="outline" role="listitem">
+													<Item key={link.connectionId} variant="row" role="listitem">
 														<ItemMedia variant="icon">
 															<Icon />
 														</ItemMedia>
@@ -292,7 +191,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 
 															<ItemDescription id={descriptionId}>{rowDescription}</ItemDescription>
 														</ItemContent>
-														<ItemActions className="w-full justify-end sm:w-auto">
+														<ItemActions>
 															{link.linked ? (
 																<Badge variant="secondary">
 																	<CheckIcon aria-hidden="true" /> Connected
@@ -326,8 +225,6 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 						</>
 					)}
 
-					{/* Each alert announces itself on insertion through its role, so nothing else is live;
-					    the focus move that follows a failed write reads it again for anyone who missed it. */}
 					{ready?.refresh?.status === "error" && (
 						<QueryErrorAlert
 							error={ready.refresh.error}
@@ -336,16 +233,18 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 							onRetry={ready.refresh.onRetry}
 						/>
 					)}
-					{submission.status === "error" && (
-						<Alert ref={alertRef} tabIndex={-1} variant="destructive">
-							<AlertTitle>
-								{submission.action === "save"
-									? "We could not save your AI choice"
-									: "We could not continue to your workspace"}
-							</AlertTitle>
-							<AlertDescription>{submission.message}</AlertDescription>
-						</Alert>
-					)}
+					<AlertRegion priority="assertive">
+						{submission.status === "error" && (
+							<Alert variant="destructive">
+								<AlertTitle>
+									{submission.action === "save"
+										? "We could not save your AI choice"
+										: "We could not continue to your workspace"}
+								</AlertTitle>
+								<AlertDescription>{submission.message}</AlertDescription>
+							</Alert>
+						)}
+					</AlertRegion>
 
 					{state.status !== "loading" && (
 						<>
@@ -353,11 +252,13 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 
 							<footer className="flex flex-col gap-4 sm:flex-row-reverse sm:items-center sm:justify-between">
 								<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-									{hasText(hint) && (
-										<p id={`${id}-hint`} className="text-sm text-muted-foreground">
-											{hint}
-										</p>
-									)}
+									<p
+										aria-live="polite"
+										id={`${id}-hint`}
+										className="text-sm text-muted-foreground empty:hidden"
+									>
+										{hint}
+									</p>
 									{ready !== undefined && (
 										<Button
 											pending={savingAction === "save"}
@@ -384,7 +285,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 							</footer>
 							{firstVisit && (
 								<p id={`${id}-skip-hint`} className="text-sm text-muted-foreground">
-									Skipping does not save an answer selected above. {skipHint(data)}
+									Skipping discards unsaved changes. {skipHint(data)}
 								</p>
 							)}
 						</>
@@ -401,70 +302,7 @@ function skipHint(data: WorkspaceOnboarding | undefined): string {
 	if (data?.aiChoice != null) {
 		return `Your saved choice (${memberAiChoiceTitle(data.aiChoice)}) stays in effect.`;
 	}
-	return "Without an answer, Hephaestus does not answer your questions. Practice reviews in this workspace still use the workspace’s model.";
-}
-
-function onboardingNarration({
-	status,
-	changed,
-	firstVisit,
-	answered,
-	requiredSatisfied,
-	choice,
-	coverage,
-	openRequiredNames,
-	afterLink,
-}: {
-	status: WorkspaceOnboardingPageProps["state"]["status"];
-	changed: boolean;
-	firstVisit: boolean;
-	answered: boolean;
-	requiredSatisfied: boolean;
-	choice: MemberAiChoice | undefined;
-	coverage: WorkspaceCoverage["level"];
-	openRequiredNames: string;
-	/** A return visit reached through an OAuth round-trip: nothing is owed, the exit is the ghost button. */
-	afterLink: boolean;
-}): string {
-	if (status === "loading") {
-		return "Loading your setup…";
-	}
-	if (status === "error") {
-		return "Your setup did not load.";
-	}
-	if (changed) {
-		const uncovered =
-			coverage === "none" ? "That is not set up here yet. Nothing switches you elsewhere. " : "";
-		if (firstVisit) {
-			return requiredSatisfied
-				? `${uncovered}Select Save AI choice to apply your choice in every workspace.`
-				: `${uncovered}Save your AI choice now. You can connect your accounts separately.`;
-		}
-		return `${uncovered}Save to apply your new choice in every workspace. Requests already sent cannot be recalled.`;
-	}
-	if (choice === undefined) {
-		return "Compare the three below. Any answer is fine, including none.";
-	}
-	if (coverage === "none") {
-		return "Your choice is not set up here yet. Nothing switches you anywhere else.";
-	}
-	if (coverage === "partial") {
-		return "Part of your choice is not set up here yet. Nothing switches you anywhere else.";
-	}
-	if (firstVisit && answered) {
-		return requiredSatisfied
-			? "Your AI choice is set and holds in all your workspaces. Let’s get to work."
-			: `Your AI choice is set and holds in all your workspaces. Connect ${openRequiredNames} and you’re in.`;
-	}
-	if (firstVisit) {
-		return requiredSatisfied
-			? "That’s everything. Let’s get to work."
-			: `Noted. Connect ${openRequiredNames} and you’re in.`;
-	}
-	if (afterLink) {
-		return "Your accounts are connected. Head back to your workspace whenever you’re ready.";
-	}
-	return `You chose ${memberAiChoiceTitle(choice)}. Change it whenever you like.`;
+	return "Without a choice, Hephaestus cannot answer your questions. Practice reviews still use the workspace’s model.";
 }
 
 function memberSetupState(
@@ -477,8 +315,6 @@ function memberSetupState(
 	const answered = data?.aiChoice != null;
 	const choice = draft ?? data?.aiChoice;
 	const changed = choice !== data?.aiChoice;
-	const coverage =
-		data !== undefined && choice !== undefined ? workspaceCoverage(data, choice) : undefined;
 	const links = data?.links ?? [];
 	const openRequired = openRequiredLinks(links);
 	const openRequiredNames = joinNames(openRequired.map((link) => link.displayName));
@@ -487,37 +323,33 @@ function memberSetupState(
 		choice === undefined ? firstVisit : changed || (firstVisit && requiredSatisfied);
 	const heading = "Your AI choice";
 	const models = data?.aiOptions.find((option) => option.choice === choice)?.models ?? [];
-	const workspaceName = data?.workspaceName ?? "this workspace";
-	// Whether any choice would bring Hephaestus here, so the question names it.
-	const conversationSetUp = data?.aiOptions.some((option) => option.conversationReady) === true;
-	const about =
-		"Your answer controls which AI may answer your questions to Hephaestus, in all your workspaces.";
-	const intro = firstVisit ? `Before you start in ${workspaceName}, one question. ${about}` : about;
+	let intro: string | undefined;
 	let hint: string | undefined;
 	if (data !== undefined) {
+		const about = "Your choice applies to all your workspaces.";
+		intro = firstVisit ? `Set up Hephaestus for ${data.workspaceName}. ${about}` : about;
 		if (choice === undefined) {
 			hint = firstVisit ? "Choose an answer to continue." : "Choose an answer, then save.";
 		} else if (firstVisit && !requiredSatisfied) {
 			hint = changed
 				? `Save your AI choice now. Connect ${openRequiredNames} to finish setup.`
 				: `Connect ${openRequiredNames} to finish setup.`;
-		} else if (!firstVisit && !changed) {
-			hint = "Applies in all your workspaces. You can change your answer at any time.";
+		} else if (!firstVisit && changed) {
+			hint = "Changes apply to future requests. Requests already sent cannot be recalled.";
+		} else if (afterLink) {
+			hint = "You can return to your workspace.";
+		} else if (!firstVisit) {
+			hint = `Current choice: ${memberAiChoiceTitle(choice)}`;
 		}
 	}
 
 	return {
 		firstVisit,
-		afterLink,
 		answered,
 		choice,
 		changed,
 		links,
-		openRequiredNames,
-		requiredSatisfied,
 		canSubmit,
-		coverage,
-		conversationSetUp,
 		heading,
 		intro,
 		hint,
@@ -527,20 +359,18 @@ function memberSetupState(
 
 function WorkspaceModels({
 	workspaceName,
-	choice,
 	models,
 }: {
 	workspaceName: string;
-	choice: MemberAiChoice;
 	models: readonly WorkspaceAiModel[];
 }) {
 	const headingId = useId();
 	return (
 		<section aria-labelledby={headingId} className="space-y-2">
 			<h2 id={headingId} className="text-sm font-medium text-foreground">
-				{memberAiChoiceTitle(choice)} models in {workspaceName}
+				Models in {workspaceName}
 			</h2>
-			<ItemGroup className="grid gap-2 sm:grid-cols-2">
+			<ItemGroup variant="outline">
 				{models.map((model) => {
 					const detail = [
 						model.brand ? AI_MODEL_BRAND_META[model.brand].label : undefined,
@@ -551,7 +381,7 @@ function WorkspaceModels({
 					return (
 						<Item
 							key={`${model.name}-${model.brand ?? "unknown"}-${model.connectionPlatform ?? "unknown"}`}
-							variant="outline"
+							variant="row"
 							size="sm"
 							role="listitem"
 						>
@@ -569,10 +399,7 @@ function WorkspaceModels({
 					);
 				})}
 			</ItemGroup>
-			<p className="text-xs text-muted-foreground">
-				Your admins declare whether each model is in-house or cloud. The icons show who made a model
-				and which service runs it. They do not decide where your work goes.
-			</p>
+			<p className="text-xs text-muted-foreground">Workspace admins specify who runs each model.</p>
 		</section>
 	);
 }

@@ -213,11 +213,9 @@ The rules for the Mentor's own code pass over that package by its role, except t
 `MentorPrivacyArchitectureTest` admits only these adapters and their helpers to it.
 A class that moves gets a home in `homes.json`, so the gate follows its entries to the new name.
 
-For `open-modules.txt` and `moved-cycle-modules.txt`, remove the dependency that opens the module or closes the cycle.
-When you close a module, remove its name from `open-modules.txt`.
-If the module still belongs to a cycle, move its name to `moved-cycle-modules.txt` in the same change.
+No module can be open or part of a cycle. Remove the dependency that needs it.
 
-The gate rejects each new use in `hidden-types.txt`, even when you close a module.
+The gate rejects each new use in `hidden-types.txt`.
 A new name of a listed type also changes its entry.
 Add the name to `names` in `homes.json`, so the gate follows the entry. Without that line the gate refuses the rename.
 

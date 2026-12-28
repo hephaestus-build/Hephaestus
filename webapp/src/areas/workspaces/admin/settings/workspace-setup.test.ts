@@ -125,12 +125,10 @@ describe("workspace setup summary", () => {
 	it("marks the step done once a default mode is chosen, and says whether copies post on the work", () => {
 		expect(automaticAllOffRow(false)?.status).toBe("done");
 		expect(automaticAllOffRow(false)?.summary).toMatch(
-			/Copies on the work are off, so nothing is posted there\.$/u,
+			/Hephaestus posts no copies on the work\.$/u,
 		);
 		// A group or practice turned the copy off for every Automatic practice, under a workspace that has it on.
-		expect(automaticAllOffRow(true)?.summary).toMatch(
-			/Copies on the work are off, so nothing is posted there\.$/u,
-		);
+		expect(automaticAllOffRow(true)?.summary).toMatch(/Hephaestus posts no copies on the work\.$/u);
 	});
 
 	it("says for how many Automatic practices copies post on the work", () => {
@@ -147,7 +145,9 @@ describe("workspace setup summary", () => {
 				defaultWorkCopyEnabled: true,
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
-		expect(row?.summary).toMatch(/Copies on the work are on for 2 of 3 Automatic practices\.$/u);
+		expect(row?.summary).toMatch(
+			/Hephaestus posts copies on the work for 2 of 3 Automatic practices\.$/u,
+		);
 	});
 
 	it("says nothing about copies on the work when no practice is Automatic", () => {
@@ -183,7 +183,7 @@ describe("workspace setup summary", () => {
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.status).toBe("incomplete");
-		expect(row?.summary).toMatch(/nothing is posted on the work\.$/u);
+		expect(row?.summary).toMatch(/Hephaestus posts nothing on the work\.$/u);
 	});
 
 	it("counts Automatic with and without the work copy as one mode", () => {
@@ -201,7 +201,7 @@ describe("workspace setup summary", () => {
 			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.summary).toBe(
-			"Automatic for 3 practices and off for 1 practice. Copies on the work are on for 2 of 3 Automatic practices.",
+			"Automatic for 3 practices and off for 1 practice. Hephaestus posts copies on the work for 2 of 3 Automatic practices.",
 		);
 	});
 
