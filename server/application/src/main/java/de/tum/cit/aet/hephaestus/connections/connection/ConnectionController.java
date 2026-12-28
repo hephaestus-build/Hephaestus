@@ -155,7 +155,7 @@ public class ConnectionController {
             @Valid @RequestBody CreateConnectionRequest body,
             HttpServletResponse response) {
         if (workspace.accountType() == null && body.integration().family() == IntegrationFamily.SCM) {
-            throw new InvalidInputException("To use GitHub or GitLab, create a workspace with that provider.");
+            throw new InvalidInputException("To connect Git, create a workspace with a Git provider.");
         }
         ConnectionStrategy strategy = strategies
                 .find(body.integration())
