@@ -212,18 +212,20 @@ export default function Header({
 									}
 								}}
 							>
-								<DropdownMenuTrigger
-									// The initials show when there is no picture, so the name holds them too (WCAG 2.5.3).
-									aria-label={`Account, ${initials}${waitingFeedback ? `, ${waitingFeedback}` : ""}`}
-									render={<Button className="relative" variant="ghost" size="icon" shape="pill" />}
-								>
-									<Avatar className="hover:brightness-90">
-										<AvatarImage
-											src={firstNonBlank(avatarUrl)}
-											alt={hasText(username) ? `${username}’s avatar` : ""}
-										/>
-										<AvatarFallback>{initials}</AvatarFallback>
-									</Avatar>
+								<div className="relative">
+									<DropdownMenuTrigger
+										// The initials show when there is no picture, so the name holds them too (WCAG 2.5.3).
+										aria-label={`Account, ${initials}${waitingFeedback ? `, ${waitingFeedback}` : ""}`}
+										render={<Button variant="ghost" size="icon" shape="pill" />}
+									>
+										<Avatar className="hover:brightness-90">
+											<AvatarImage
+												src={firstNonBlank(avatarUrl)}
+												alt={hasText(username) ? `${username}’s avatar` : ""}
+											/>
+											<AvatarFallback>{initials}</AvatarFallback>
+										</Avatar>
+									</DropdownMenuTrigger>
 									{waitingFeedback && (
 										<Badge
 											variant="destructive"
@@ -233,7 +235,7 @@ export default function Header({
 											{waitingNumber}
 										</Badge>
 									)}
-								</DropdownMenuTrigger>
+								</div>
 								<DropdownMenuContent
 									className="w-60"
 									align="end"
