@@ -181,10 +181,9 @@ class LlmProxySecurityConfig {
                         .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/turn/**"),
                 new NegatedRequestMatcher(turnPartial));
         RequestMatcher callBodies = new OrRequestMatcher(
-                PathPatternRequestMatcher.withDefaults()
-                        .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/calls"),
-                PathPatternRequestMatcher.withDefaults()
-                        .matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/calls/**"));
+                paths.matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/calls"),
+                paths.matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/calls/{id}"),
+                paths.matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/calls/{id}/log"));
         var sourceLimit =
                 new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
         var authentication = new SandboxTokenAuthenticationFilter(jwtVerifier, sandboxes.getIfAvailable(), accounting);

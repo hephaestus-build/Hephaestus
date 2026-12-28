@@ -183,7 +183,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(Objects.requireNonNull(loss.before()).version()).isEqualTo(2);
         assertThat(loss.after()).isNull();
         assertThat(loss.removed()).containsExactly("lib/next.ts", "prompts/check.ts", "workflow.ts");
-        assertThat(mapper.writeValueAsString(preview)).doesNotContain("Keep this change private.");
+        assertThat(mapper.writeValueAsString(loss)).doesNotContain("Keep this change private.");
         if (!reset) {
             var pending = releases.get(ctx, source.slug(), false);
             assertThat(pending.workflowChoice()).isEqualTo(PracticeReleaseChoice.CURRENT);

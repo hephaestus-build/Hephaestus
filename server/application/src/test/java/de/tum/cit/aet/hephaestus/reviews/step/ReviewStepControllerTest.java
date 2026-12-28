@@ -100,8 +100,10 @@ class ReviewStepControllerTest extends BaseUnitTest {
         routes.end(run, id, body);
         var end = ArgumentCaptor.forClass(ReviewSteps.Finish.class);
         verify(steps).end(eq(fence), eq(id), end.capture());
-        assertThat(end.getValue().content().path("facts")).isEqualTo(body.path("facts"));
-        assertThat(end.getValue().content().path("did")).isEqualTo(body.path("did"));
+        assertThat(end.getValue().content().path("facts"))
+                .hasToString(body.path("facts").toString());
+        assertThat(end.getValue().content().path("did"))
+                .hasToString(body.path("did").toString());
     }
 
     @Test

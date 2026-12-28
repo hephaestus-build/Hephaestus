@@ -95,13 +95,13 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.candidate.status.needsExpectation")
                 .isEqualTo(true)
                 .jsonPath("$.candidate.status.workflow.workflowPackage.practiceKey")
-                .isEqualTo("names-issue")
+                .isEqualTo(slug)
                 .jsonPath("$.previousUse")
                 .doesNotExist()
                 .jsonPath("$.changedFields[*].field")
                 .isEqualTo(List.of("WORKFLOW"))
                 .jsonPath("$.choices[*].practiceKey")
-                .isEqualTo(List.of("names-issue", "verify"))
+                .isEqualTo(List.of(slug, "verify"))
                 .jsonPath("$.targets[*].practiceSlug")
                 .isEqualTo(List.of(slug, "says-how-to-verify"))
                 .jsonPath("$.targets[1].before.id")
@@ -325,7 +325,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("Choose a workflow package of this workspace.");
+                .isEqualTo("Choose a workflow of this workspace.");
         workflow("").expectStatus().isOk().expectBody().jsonPath("$.candidate").doesNotExist();
     }
 
@@ -489,7 +489,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         return files.write(
                 new CatalogPracticeDocument(
                         KIND, null, versions.definitionOf(current(slug).getCurrentVersion())),
-                new FolderWorkflow("hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt)));
+                new FolderWorkflow(slug, slug, DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
     @Autowired
@@ -508,7 +508,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
 
     /** Another practice of the workspace that uses an earlier version of the same package. */
     private void share(String practice, String key) {
-        share(practice, key, "hand-off");
+        share(practice, key, slug);
     }
 
     private void share(String practice, String key, String packageKey) {

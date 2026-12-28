@@ -298,7 +298,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Set<UUID> prefetchedReviews = new HashSet<>();
         private final Map<ReviewItem.Id, ReviewItem> producers = new HashMap<>();
         private final Set<UUID> prefetchedResults = new HashSet<>();
-
         private final Map<ReviewItem.Id, Optional<HistoryCustody>> storedCustody = new HashMap<>();
         private final Map<UUID, List<Problem>> children = new HashMap<>();
         // Registered by prefetchChecks and read in one batch at the first check that asks for one of them, so a read
@@ -329,6 +328,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .toList();
             for (var chunk : chunks(owned.stream()
                     .flatMap(result -> retained(result).stream())
+                    .filter(m -> !storedCustody.containsKey(ReviewItemCustody.id(m)))
                     .distinct()
                     .toList())) readCustody(workspaceId, chunk);
             for (var chunk : chunks(ids)) {

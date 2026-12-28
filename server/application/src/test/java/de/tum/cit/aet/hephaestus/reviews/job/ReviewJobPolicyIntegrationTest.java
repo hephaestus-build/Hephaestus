@@ -2207,8 +2207,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                     var practice = versions.create(new PracticeVersionService.NewPractice(
                             job.getWorkspaceId(), "pool-fixture-" + index, kind, definition, null, 0, null));
                     jdbc.update(
-                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)"
-                                    + " VALUES (?,?,?,?,'READY','ITEM',CAST(? AS jsonb))",
+                            "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,about,method)"
+                                    + " VALUES (?,?,?,?,'READY','ITEM','AUTHOR',CAST(? AS jsonb))",
                             job.getReviewId(),
                             job.getWorkspaceId(),
                             practice.getId(),

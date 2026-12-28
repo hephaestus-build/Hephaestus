@@ -58,6 +58,7 @@ class PracticeDraftRequests {
             Map<String, String> folder,
             @Nullable Long expectedVersionId,
             List<SharedWorkflowTargetDTO> shared) {
+        PracticeFiles.requireSize(folder);
         var read = files.read(slug, folder);
         var document = read.document();
         if (document == null) throw new PracticeFolderInvalidException(read.problems());

@@ -1465,7 +1465,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE review_item SET detail=detail||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                     complete,
                     result.getWorkspaceId(),
                     result.getId());
@@ -1820,7 +1820,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         return resultOn(fixture, pullRef, person(fixture, "developer-" + digit));
     }
 
-    /** A result that a later review reused: each review keeps its own record of the copied people. */
     private boolean stored(Result result) {
         return results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .isPresent();

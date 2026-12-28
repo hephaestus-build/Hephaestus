@@ -880,7 +880,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             if (vouchedByJob) producedByJob(result);
             else
                 jdbc.update(
-                        "UPDATE review_item SET detail=detail||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                        "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                         completeCustody(),
                         result.getWorkspaceId(),
                         result.getId());

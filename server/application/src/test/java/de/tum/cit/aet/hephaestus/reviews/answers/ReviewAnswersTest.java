@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.chat.ChatCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
@@ -240,7 +239,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                     new SourceCaptureFacts(Instant.EPOCH, null, null, null),
                                     limitations,
                                     extent),
-                            EvidenceSnapshotFixtures.citation(source),
+                            capability,
                             paths.stream()
                                     .filter(path -> path.kind().equals(source))
                                     .map(FolderSource::file)

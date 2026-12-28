@@ -1025,9 +1025,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         final Result sourceRefused = row(20, custody(List.of(), List.of()));
         final Result itemRemoved = row(21, custody(List.of(), List.of()));
         final Result incomplete = row(2, new HistoryCustody(false, false, List.of(), List.of(), List.of()));
-        final Result foreign = resultBuilder(row(2, custody(List.of(), List.of())))
-                .workspaceId(2)
-                .build();
+        final Result foreign = row(2, 2, custody(List.of(), List.of()));
 
         Batch() {
             var refusedItem = new ItemRef(1, 20, item.kind(), 4L, null, null);
@@ -1097,7 +1095,12 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         }
 
         private Result row(long itemId, HistoryCustody custody) {
+            return row(1, itemId, custody);
+        }
+
+        private Result row(long workspaceId, long itemId, HistoryCustody custody) {
             var row = resultBuilder(result)
+                    .workspaceId(workspaceId)
                     .id(UUID.randomUUID())
                     .reviewId(UUID.randomUUID())
                     .itemId(itemId)
@@ -1105,7 +1108,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
             retained.put(
                     row.getReviewId(),
                     ReviewItem.builder()
-                            .workspaceId(1)
+                            .workspaceId(workspaceId)
                             .reviewId(row.getReviewId())
                             .practiceId(row.getPracticeId())
                             .itemId(itemId)

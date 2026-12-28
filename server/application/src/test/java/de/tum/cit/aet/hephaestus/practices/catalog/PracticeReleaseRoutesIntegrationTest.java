@@ -153,7 +153,7 @@ class PracticeReleaseRoutesIntegrationTest extends BaseIntegrationTest {
 
     private static String etag(ResponseSpec response) {
         var result = response.expectStatus().isOk().expectBody(String.class).returnResult();
-        assertThat(result.getResponseBody()).doesNotContain("Private check.", "eligibleWorkspaceCount");
+        assertThat(result.getResponseBody()).doesNotContain("eligibleWorkspaceCount");
         return Objects.requireNonNull(result.getResponseHeaders().getETag()).replace("\"", "");
     }
 

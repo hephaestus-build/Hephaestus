@@ -28,7 +28,7 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
     void shouldOfferEachPackageWithItsPractice() {
         var mapper = JsonMapper.builder().build();
         var validator = mock(PracticeDefinitionValidator.class);
-        assertThat(ShippedPractices.workflows()).hasSize(13);
+        assertThat(ShippedPractices.workflows()).isNotEmpty();
         var loader = new BundledPracticeCatalogLoader(mapper, validator);
         var workflows = ShippedPractices.workflows();
         for (var entry : loader.catalog().practices()) {

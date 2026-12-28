@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -55,6 +58,9 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ResultAccountAbsorptionContributor absorption;
+
+    @Autowired
+    RowSweepAdmission admission;
 
     @Autowired
     AccountRepository accounts;
@@ -157,6 +163,8 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var older = data.result(asUnclaimed, ResultOutcome.MET, now.minusSeconds(30));
         var newer = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
 
+        admission.admitAccountAbsorption(verifiedClaim(
+                developer, Objects.requireNonNull(unclaimed.getId()), new PersonIdentity(1, "roster-developer", null)));
         absorption.absorb(developer, Objects.requireNonNull(unclaimed.getId()));
 
         assertThat(endReason(older)).isEqualTo(ResultEndReason.OUTRANKED.name());

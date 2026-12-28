@@ -393,7 +393,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                             "labels",
                             "subIssuesTotal",
                             "subIssuesCompleted",
-                            "subIssuesSource");
+                            "subIssuesSource",
+                            "path");
             assertThat(item.get("number").asInt()).isEqualTo(42);
             assertThat(item.get("how").asString()).isEqualTo("mentions");
             assertThat(item.get("title").asString()).isEqualTo("Add token refresh");

@@ -44,10 +44,10 @@ class ResultItemDatabaseTest {
             VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999831,'READY',1,true,'MEMBER');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
             VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999841,'file-head');
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,outcome,facts,recorded_at)
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,outcome,coverage,recorded_at)
             VALUES('00000000-0000-0000-0000-000000999851',978001,'00000000-0000-0000-0000-000000999811',
                    978004,999831,999841,'file-head','MET','{}',now());
-            UPDATE review_item SET state='JUDGED'
+            UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000999851'
             WHERE workspace_id=978001 AND item_id=999841;
             UPDATE item SET removed_at=now() WHERE workspace_id=978001 AND id=999841;
             COMMIT;

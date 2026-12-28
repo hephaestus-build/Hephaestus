@@ -363,7 +363,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 true,
                 Set.of(file.practice().practiceId()),
                 2,
-                0,
+                1,
                 0)));
 
         verify(queue, never()).enqueue(any(), anyLong(), any());

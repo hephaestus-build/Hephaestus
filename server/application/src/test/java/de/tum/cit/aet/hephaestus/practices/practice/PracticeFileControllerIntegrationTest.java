@@ -81,15 +81,14 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
                 practice, DefinitionTestFixtures.definition(), new WorkflowPin(workflow, "names-issue"), null);
 
         var folder = unzip(download(workspace.getWorkspaceSlug(), "names-issue"), "names-issue/");
-        files.forEach((path, text) -> assertThat(folder).containsEntry("workflow/" + path, text));
+        files.forEach((path, text) -> assertThat(folder).containsEntry(path, text));
         assertThat(check(workspace.getWorkspaceSlug(), folder).problems()).isEmpty();
 
-        folder.computeIfPresent(
-                "workflow/workflow.ts", (path, text) -> text.replace("export const meta", "const meta"));
+        folder.computeIfPresent("workflow.ts", (path, text) -> text.replace("export const meta", "const meta"));
         assertThat(check(workspace.getWorkspaceSlug(), folder).problems())
                 .singleElement()
                 .satisfies(problem -> {
-                    assertThat(problem.file()).isEqualTo("workflow/workflow.ts");
+                    assertThat(problem.file()).isEqualTo("workflow.ts");
                     assertThat(problem.message()).contains("Export a meta object");
                 });
     }
