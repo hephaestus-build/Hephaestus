@@ -516,7 +516,7 @@ function ReviewWhat({
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
-			{review.contentState === "SHOWN" && review.origin !== "TRIAL" && (
+			{review.kind !== "SCAN" && review.contentState === "SHOWN" && review.origin !== "TRIAL" && (
 				<DescriptionListRow label="Review">
 					<InlineLink
 						render={

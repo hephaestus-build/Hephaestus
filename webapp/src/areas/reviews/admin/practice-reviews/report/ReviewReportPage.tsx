@@ -141,7 +141,7 @@ export function ReviewReportPage({
 					<PageBackLink
 						render={
 							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews"
+								to="/w/$workspaceSlug/reviews"
 								params={{ workspaceSlug }}
 								search={detailSearch(reviewLevel(reviewId))}
 							/>

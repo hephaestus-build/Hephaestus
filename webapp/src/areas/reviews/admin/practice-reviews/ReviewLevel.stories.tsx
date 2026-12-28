@@ -860,6 +860,7 @@ export const ScanWithManyRuns = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("Review of the repository");
+		await expect(panel.queryByRole("link", { name: "Open full review" })).toBeNull();
 		await expect(
 			panel.queryByRole("link", { name: "See every review of this work" }),
 		).not.toBeInTheDocument();

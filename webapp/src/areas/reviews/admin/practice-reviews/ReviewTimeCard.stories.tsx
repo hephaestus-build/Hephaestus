@@ -171,7 +171,7 @@ export const FinishedInTheRange = meta.story({
 		// The whole figure is the link, number and word, as the outcome counts are.
 		await expect(canvas.getByRole("link", { name: "34 finished" }).textContent).toBe("34 finished");
 		const link = new URL(canvas.getByRole<HTMLAnchorElement>("link", { name: "34 finished" }).href);
-		await expect(link.pathname).toBe("/w/demo/admin/practices/reviews");
+		await expect(link.pathname).toBe("/w/demo/reviews");
 		await expect(link.searchParams.getAll("status")).toStrictEqual([
 			"COMPLETE",
 			"PARTIAL",

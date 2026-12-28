@@ -10,6 +10,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { expectGenuinelyDisabled } from "@/test/controls";
+import { levelsOpenedBy } from "@/test/detail-stack";
 
 import {
 	CANCELLED_REPORT,
@@ -107,10 +108,9 @@ export const Complete = meta.story({
 				`#${section.id}`,
 			);
 		}
-		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
-			"href",
-			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
-		);
+		const back = canvas.getByRole<HTMLAnchorElement>("link", { name: "Back to the review" });
+		await expect(new URL(back.href).pathname).toBe("/w/aet/reviews");
+		await expect(levelsOpenedBy(back)).toStrictEqual([`review:${COMPLETE_REVIEW.id}`]);
 		await userEvent.click(canvas.getByRole("button", { name: "Export SARIF" }));
 		await expect(args.exportSarif.onRun).toHaveBeenCalledOnce();
 
