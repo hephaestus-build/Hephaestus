@@ -652,9 +652,7 @@ class LlmProxyService {
                 permit.released();
                 if (held.refusal == ProxyRefusal.PRACTICE_BUDGET)
                     return refusals.of(
-                            HttpStatus.FORBIDDEN,
-                            held.refusal,
-                            "A practice has reached the gateway limit for calls or tokens.");
+                            HttpStatus.FORBIDDEN, held.refusal, "This agent has reached its limit for model calls.");
                 if (held.purse == null)
                     return refusals.of(spendingRefusal, held.refusal, "The report draft allowance is unavailable.");
                 accounting.budgetHeld(held.purse, routing.workspaceId());

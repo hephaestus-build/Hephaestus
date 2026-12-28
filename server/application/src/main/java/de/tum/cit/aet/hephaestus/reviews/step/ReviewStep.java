@@ -45,9 +45,6 @@ public class ReviewStep {
     @Column(name = "call_key", nullable = false, length = 64)
     private String callKey;
 
-    @Column(name = "input_digest", nullable = false, length = 64)
-    private String inputDigest;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ReviewStepKind kind;
@@ -55,22 +52,12 @@ public class ReviewStep {
     @Column(name = "parent_id")
     private @Nullable UUID parentId;
 
-    /** Private until feedback can open these calls. Reviews deletes them when feedback or its reader goes. */
-    @Column(name = "reader_id")
-    private @Nullable UUID readerId;
-
-    @Column(name = "practice_id")
-    private @Nullable Long practiceId;
-
     @Enumerated(EnumType.STRING)
     @Column(length = 6)
     private ReviewStepView.@Nullable Model model;
 
     @Column(length = 128)
     private @Nullable String phase;
-
-    @Column(length = 255)
-    private @Nullable String branch;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 6)

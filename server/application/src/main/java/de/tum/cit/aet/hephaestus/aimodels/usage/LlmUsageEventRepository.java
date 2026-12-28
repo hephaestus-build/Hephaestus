@@ -367,38 +367,17 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """)
     int lockPracticeCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
 
-    interface PracticeWork {
-        boolean getChanged();
-
-        long getAgentCalls();
-
-        long getCalls();
-
-        long getInputTokens();
-
-        long getOutputTokens();
-    }
-
-    /**
-     * The agent's calls in this attempt that can have produced an answer, and all practice calls across attempts.
-     */
     @NativeQuery("""
-        SELECT coalesce(bool_or(e.review_step_id=:stepId AND e.practice_id IS DISTINCT FROM :practiceId), false) AS changed,
-               coalesce(sum(e.total_calls) FILTER (WHERE e.review_step_id=:stepId AND e.source_attempt=:attempt AND e.call_failure IS NULL),0)
-                   AS "agentCalls",
-               coalesce(sum(e.total_calls) FILTER (WHERE e.practice_id=:practiceId),0) AS calls,
-               coalesce(sum(e.input_tokens + e.cache_write_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "inputTokens",
-               coalesce(sum(e.output_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "outputTokens"
-        FROM llm_usage_event e
-        WHERE e.workspace_id=:workspaceId AND e.review_id=:reviewId AND e.source_id=:jobId AND e.source_type='REVIEW_JOB'
+        SELECT coalesce(sum(e.total_calls),0) FROM llm_usage_event e
+        WHERE e.workspace_id=:workspaceId AND e.review_id=:reviewId AND e.source_id=:jobId
+          AND e.source_type='REVIEW_JOB' AND e.review_step_id=:stepId AND e.source_attempt=:attempt AND e.call_failure IS NULL
         """)
-    PracticeWork practiceWork(
+    long agentCalls(
             @Param("workspaceId") long workspaceId,
             @Param("reviewId") UUID reviewId,
             @Param("jobId") UUID jobId,
             @Param("attempt") int attempt,
-            @Param("stepId") UUID stepId,
-            @Param("practiceId") long practiceId);
+            @Param("stepId") UUID stepId);
 
     /**
      * The calls of one review attempt on the review's own model, those without reported usage and those still open

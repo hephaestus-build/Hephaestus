@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.State;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -17,13 +18,11 @@ import org.jspecify.annotations.Nullable;
 public record ReviewCallDTO(
         @NonNull UUID id,
         @Nullable String key,
-        @Nullable String input,
         @Nullable UUID parentId,
         @Nullable Integer attempt,
         @NonNull ReviewStepKind kind,
-        @Nullable String practiceSlug,
+        @NonNull List<String> practiceSlugs,
         @Nullable String phase,
-        @Nullable String branch,
         @Nullable String label,
         @NonNull State state,
         @Nullable Model model,

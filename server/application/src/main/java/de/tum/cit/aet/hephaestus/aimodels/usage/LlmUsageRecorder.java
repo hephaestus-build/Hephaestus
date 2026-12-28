@@ -150,34 +150,19 @@ public class LlmUsageRecorder {
         }
     }
 
-    public enum PracticeRoom {
-        FITS,
-        SPENT,
-        CHANGED
-    }
-
-    /**
-     * After the shared locks on the run and step, before the purse. The job lock ends at the insert's commit, before
-     * the provider call. At READ COMMITTED the next reservation then sees this call even if it is still open.
-     */
+    /** Serializes reservations for the same job. The lock ends at the receipt insert, before the provider call. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public PracticeRoom practiceRoom(OpenCall call, AttemptWork limit) {
+    public boolean agentHasRoom(OpenCall call, AttemptWork limit) {
         long workspaceId = Objects.requireNonNull(call.workspaceId());
         var session = Objects.requireNonNull(call.session());
         usageRepository.lockPracticeCalls(workspaceId, call.sourceId());
-        var work = usageRepository.practiceWork(
-                workspaceId,
-                Objects.requireNonNull(call.reviewId()),
-                call.sourceId(),
-                call.sourceAttempt(),
-                Objects.requireNonNull(session.stepId()),
-                session.practiceId());
-        if (work.getChanged()) return PracticeRoom.CHANGED;
-        if (work.getAgentCalls() >= limit.modelCallsOfAgent()
-                || work.getCalls() >= limit.calls()
-                || work.getInputTokens() >= limit.inputTokens()
-                || work.getOutputTokens() >= limit.outputTokens()) return PracticeRoom.SPENT;
-        return PracticeRoom.FITS;
+        return usageRepository.agentCalls(
+                        workspaceId,
+                        Objects.requireNonNull(call.reviewId()),
+                        call.sourceId(),
+                        call.sourceAttempt(),
+                        Objects.requireNonNull(session.stepId()))
+                < limit.modelCallsOfAgent();
     }
 
     /**

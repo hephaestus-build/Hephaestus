@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -11,13 +12,11 @@ public record ReviewStepView(
         UUID id,
         UUID jobId,
         String key,
-        String input,
         int attempt,
         @Nullable UUID parentId,
         ReviewStepKind kind,
-        @Nullable String practiceSlug,
+        List<String> practiceSlugs,
         @Nullable String phase,
-        @Nullable String branch,
         @Nullable Model model,
         @Nullable String modelName,
         @Nullable Effort effort,
