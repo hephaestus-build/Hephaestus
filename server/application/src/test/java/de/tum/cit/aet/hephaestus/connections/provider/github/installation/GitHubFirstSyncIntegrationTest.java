@@ -80,12 +80,14 @@ import reactor.core.publisher.Mono;
 /** Every way to a source connection starts exactly one sync of the workspace. */
 @MockitoBean(
         types = {
+            GitHubDataSyncService.class,
             GitHubDeletionSweepService.class,
             GitHubHeadCheckRunsReread.class,
             GitHubIssueDependencySyncService.class,
             GitHubIssueTypeSyncService.class,
             GitHubSubIssueSyncService.class,
-            GitHubTeamSyncService.class
+            GitHubTeamSyncService.class,
+            GitLabInitializationService.class
         })
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -104,10 +106,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @MockitoSpyBean
     private GitHubAppTokenService appTokens;
 
-    @MockitoBean
+    @Autowired
     private GitHubDataSyncService dataSync;
 
-    @MockitoBean
+    @Autowired
     private GitLabInitializationService gitLabInitialization;
 
     @Autowired
