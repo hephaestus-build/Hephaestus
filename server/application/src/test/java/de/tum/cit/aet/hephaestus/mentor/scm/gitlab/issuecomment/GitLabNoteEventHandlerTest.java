@@ -6,13 +6,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -103,6 +106,16 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     @Test
     void key_returnsNote() {
         assertThat(handler.eventName()).isEqualTo("note");
+    }
+
+    @Test
+    void shouldWriteNothingWhenAnEarlierAttemptCommittedTheEvent() {
+        var steps = mock(EventSteps.class);
+
+        handle(handler, createIssueNoteEvent("create", false, false, false), steps);
+
+        verify(steps).claimEvent();
+        verifyNoInteractions(contextResolver, issueCommentProcessor);
     }
 
     @Nested

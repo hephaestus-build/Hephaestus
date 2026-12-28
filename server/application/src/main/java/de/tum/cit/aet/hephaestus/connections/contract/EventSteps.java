@@ -5,10 +5,13 @@ import org.jspecify.annotations.Nullable;
 
 /** Tracks writes on the thread that handles an event. Retries skip committed steps. */
 public interface EventSteps {
-    /** Claims the handler's default step in the same transaction as its writes. */
+    /** As {@link #claim}, for a handler that writes only once. Connections names the step. */
     boolean claimEvent();
 
-    /** Claims a stable step name in the transaction of its writes. */
+    /**
+     * Claims a step in the same transaction as its writes. False if an earlier attempt committed it. The name of a step
+     * is stored, so a new name lets a step run a second time for an event that an earlier version handled in part.
+     */
     boolean claim(String step);
 
     /** Checks whether a step committed, for example before a provider call. */
@@ -18,7 +21,10 @@ public interface EventSteps {
     @Nullable
     Instant eventReceipt();
 
-    /** Whether the event waited too long for a review or an answer. */
+    /**
+     * Whether the event waited so long, since its receipt or its last replay, that a review or an answer now would
+     * surprise the person. The handler then only updates what is stored.
+     */
     boolean isTooLateToRespond();
 
     /** Whether another counted failure would hold the event for replay. */

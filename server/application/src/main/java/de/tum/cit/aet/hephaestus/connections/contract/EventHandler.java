@@ -6,7 +6,13 @@ public interface EventHandler {
 
     String eventName();
 
-    /** Runs outside a transaction. The inbox retries or holds the event when this method fails. */
+    /**
+     * Runs without a transaction, so a handler can ask the provider first. Each write claims a step in its own
+     * transaction.
+     *
+     * <p>What this method throws decides about the event: the inbox tries it again or keeps it for a replay. So a handler
+     * does not swallow a failure.
+     */
     Answer handle(Event event, EventSteps steps);
 
     /** An event waits while its handler is disabled. */
@@ -17,7 +23,12 @@ public interface EventHandler {
     sealed interface Answer {
         record Done() implements Answer {}
 
-        /** The class name for the failed events list. */
+        /**
+         * The content cannot be read, so the inbox keeps the event for a replay.
+         *
+         * @param failure the class of the failure for the list of failed events. A message can quote the content, so it
+         *     never stands here.
+         */
         record Unreadable(String failure) implements Answer {}
     }
 }
