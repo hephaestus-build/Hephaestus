@@ -153,6 +153,18 @@ public class FeedbackResponseService {
 
     public FeedbackResponseDTO rate(
             WorkspaceContext workspace, UUID feedbackId, FeedbackUsefulness usefulness, @Nullable String note) {
+        return changeRating(workspace, feedbackId, usefulness, note);
+    }
+
+    public FeedbackResponseDTO clearRating(WorkspaceContext workspace, UUID feedbackId) {
+        return changeRating(workspace, feedbackId, null, null);
+    }
+
+    private FeedbackResponseDTO changeRating(
+            WorkspaceContext workspace,
+            UUID feedbackId,
+            @Nullable FeedbackUsefulness usefulness,
+            @Nullable String note) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         var current = lockResponse(workspace.id(), feedbackId, developerId);
         if (current.getUsefulness() == usefulness && Objects.equals(current.ratingNote(), note)) {
@@ -164,13 +176,13 @@ public class FeedbackResponseService {
                 workspace.id(),
                 feedbackId,
                 name(current.getResolution()),
-                usefulness.name(),
+                name(usefulness),
                 current.answerNote(),
                 current.getAnswerId(),
                 current.getAnsweredAt(),
                 false,
                 null,
-                true,
+                usefulness != null,
                 note);
         return stored(workspace.id(), id);
     }

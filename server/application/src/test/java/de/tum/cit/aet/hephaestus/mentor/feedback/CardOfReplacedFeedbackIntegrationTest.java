@@ -217,6 +217,29 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(writes()).isEqualTo(writes);
     }
 
+    @Test
+    void shouldPreviewTheCleanRunWithoutReadingTheCard() {
+        var id = unreadWithAPostedCopy();
+        var preview = json(client.get()
+                .uri("/user/home/feedback")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+
+        assertThat(preview.path("feedback")).anySatisfy(row -> {
+            var card = row.path("feedback");
+            assertThat(card.path("id").asString()).isEqualTo(id.toString());
+            assertThat(card.path("isNew").asBoolean()).isTrue();
+            assertThat(card.path("open").asBoolean()).isTrue();
+            var pattern = card.path("pattern");
+            assertThat(pattern.isObject()).isTrue();
+            assertThat(pattern.path("cleanCount").asInt()).isZero();
+            assertThat(pattern.path("cleanNeeded").asInt()).isEqualTo(3);
+        });
+        assertThat(feedback.findById(id).orElseThrow().getDeliveredAt()).isNull();
+    }
+
     /**
      * Nobody answered the card, so the page shows only its copy, and only while the copy is on the work. A withdrawal of
      * an earlier release whose send still waits leaves the card until the send took the copy off the work.

@@ -127,6 +127,13 @@ public class FeedbackResponseController {
         return responseService.rate(workspace, feedbackId, request.usefulness(), request.note());
     }
 
+    @RecentSignInExempt(reason = "takes back the developer's rating, which they can give again")
+    @DeleteMapping("/{feedbackId}/rating")
+    @Operation(operationId = "clearOwnFeedbackRating", summary = "Take back your rating of feedback")
+    public FeedbackResponseDTO clearRating(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
+        return responseService.clearRating(workspace, feedbackId);
+    }
+
     @PostMapping("/{feedbackId}/comment-removal")
     @Operation(operationId = "removeOwnFeedbackComment", summary = "Ask to remove the comment on your work")
     public ResponseEntity<Void> removeComment(WorkspaceContext workspace, @PathVariable UUID feedbackId) {

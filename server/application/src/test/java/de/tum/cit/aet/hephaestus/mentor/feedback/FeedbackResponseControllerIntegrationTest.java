@@ -61,6 +61,31 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         assertThat(rated.getAnsweredAt()).isEqualTo(answer.getAnsweredAt());
 
         client.delete()
+                .uri(base + "/rating")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.answerId")
+                .isEqualTo(answer.getId().toString())
+                .jsonPath("$.usefulness")
+                .doesNotExist()
+                .jsonPath("$.ratedAt")
+                .doesNotExist()
+                .jsonPath("$.ratingNote")
+                .doesNotExist();
+
+        client.put()
+                .uri(base + "/rating")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("usefulness", "HELPFUL", "note", "Clear next step"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        client.delete()
                 .uri(base + "/answer/" + UUID.randomUUID())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
@@ -107,6 +132,13 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
                 .uri(base + "/rating")
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(Map.of("usefulness", "HELPFUL"))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        client.delete()
+                .uri(base + "/rating")
+                .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isNotFound()
