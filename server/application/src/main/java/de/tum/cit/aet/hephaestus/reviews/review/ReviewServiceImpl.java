@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -37,7 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
-@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewServiceImpl implements ReviewService {
@@ -62,7 +60,6 @@ public class ReviewServiceImpl implements ReviewService {
     private final ReviewRecorder recorder;
     private final ReviewTermination termination;
     private final ReviewOccasions events;
-    private final OwnerScope owners;
 
     /**
      * Admits the request without a lock. Then it pins the item, judges the item's results, reads the sources that the
@@ -84,8 +81,7 @@ public class ReviewServiceImpl implements ReviewService {
                 var unlocked = unlockedRead(request, admitted, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
-                        .invoke(() -> transactions.write(() -> {
-                            owners.ofWorkspaceJob(request.workspaceId());
+                        .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
                             shareContext(request.workspaceId());
                             if (request.eventId() != null)

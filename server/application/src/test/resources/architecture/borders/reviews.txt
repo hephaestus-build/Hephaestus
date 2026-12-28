@@ -47,4 +47,4 @@ Practices ScanDefinition
 Practices UncapturableReads
 Practices UnofferedItemCapabilities
 Practices practice reads
-Practices practice_version reads | The plan of a review reads the frozen role of each version beside its frozen people.
+Practices practice_version reads
