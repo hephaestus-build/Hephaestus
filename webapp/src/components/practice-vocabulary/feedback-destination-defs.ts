@@ -11,7 +11,7 @@ export const FEEDBACK_DESTINATION_DEFS = {
 		label: "On the work",
 		icon: MessageSquareQuoteIcon,
 		badgeVariant: "outline",
-		description: "Posted on the pull request, issue or document the feedback is about.",
+		description: "Posted on the pull request or merge request that the feedback is about.",
 	},
 	CONVERSATION: {
 		label: "In conversation",

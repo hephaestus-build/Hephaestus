@@ -16,7 +16,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 
 | Your data | Other members | Workspace admins | Instance admins | Anyone |
 | --- | --- | --- | --- | --- |
-| Practice profile and its feedback | No | Your feedback: its text, its delivery state and your name. Not your Practice profile | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
+| Your Practices page and its feedback | No | Your feedback: its text, its delivery state and your name. Not your Practices page | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
 | Practice observations | Team findings for current team members, otherwise only unnamed counts | The Observations and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
 | A board that you captured for a private review, and its observations | No | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
@@ -28,12 +28,12 @@ If the notice or the contact is missing, ask the organization that runs your ins
 
 - **Other members** see Activity only for repositories that Hephaestus can confirm they may read.
   A repository that is public on GitHub or GitLab counts too.
-  Only you see your open work in **Your activity**.
-- **[Workspace practices](./practices-across-the-workspace.mdx)** shows your observations to other members only inside counts that name nobody.
+  Only you see your open work, on the **Yours** tab of **Work**.
+- **[The Workspace tab of Practices](./practices-across-the-workspace.mdx)** shows your observations to other members only inside counts that name nobody.
   In a small workspace, a member can sometimes tell from a count where you stand.
 - **Workspace admins** see observations and problems from operational reviews, such as repository reviews.
   The **Observations** and **Problems** tabs and the review trace leave out personal reviews, even for workspace owners.
-  Personal reviews still show in the **Reviews** tab and in the details of a piece of work.
+  Personal reviews still show in the **All reviews** tab and in the details of a piece of work.
   Neither shows how the observations of a personal review came out, and the **Overview** figures leave these observations out.
   Feedback details leave out the personal observations behind a piece of feedback.
   They show your name and the text, for feedback on the work and on your practice pages.
@@ -51,7 +51,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Hephaestus does not tell workspace admins whether you disagreed, marked feedback addressed or not applicable, or rated it.
   It does not show them your notes.
   Disagreeing or marking a point not applicable keeps it out of later feedback on the same work.
-  This applies to comments on the work, your Practice profile, and conversation.
+  This applies to comments on the work, your Practices page, and conversation.
 - **When Hephaestus does not send feedback**, workspace admins see on the feedback screens that it was not sent.
   That can mean an earlier answer, one of your settings or another cause, and the screen does not say which.
   A point missing from a later comment on the work does not show that you answered.
@@ -60,7 +60,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 - **Your own settings are private.**
   Workspace admins do not see your AI choice, or whether you turned off **Comments on your work**.
   If your work never gets a review, a reader can still guess that a setting is the cause.
-- **Instance admins** cannot open your pages, your Practice profile or your conversation.
+- **Instance admins** cannot open your pages, your Practices page or your conversation.
 - **The security log** lists sign-ins and other security events.
   Instance admins can read and export it, so that they can check who did what.
   An event can show your name, email address, IP address and browser. The log keeps events for 12 months, and removes them one month at a time.
@@ -153,7 +153,7 @@ Hephaestus asks again if new text allows more or different research use, or if y
 
 ### Research participation
 
-To change your answer, use [Research participation in User settings](./user-settings.mdx#research-participation).
+To change your answer, use [Research participation in Your settings](./user-settings.mdx#research-participation).
 When you withdraw:
 
 - New research use of your data stops.
@@ -178,7 +178,7 @@ The reviews of a [team project](./practice-reviews.mdx#join-a-team-project) use 
 A private review of a board that you captured is different. It does not start before you choose, and it uses only a model that your choice allows.
 
 **No AI** stops new reviews and feedback about you.
-[Your AI choice in User settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
+[Your AI choice in Your settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
 
 When an AI feature runs, Hephaestus sends the relevant code, discussion, documents, conversation history, and observation evidence to the AI provider.
 For a private review, it sends the text of the board that you captured, with the notes that other people wrote on it.
@@ -204,7 +204,7 @@ These controls change what Hephaestus does with your data:
 - [Show me on public activity pages](./public-activity.mdx#show-or-hide-yourself) adds or removes you from public pages.
 - [Email notifications](./user-settings.mdx#email-notifications) chooses your optional emails.
 
-To disagree with feedback, [respond to it on your Practice profile](./practice-profile.mdx#respond-to-feedback).
+To disagree with feedback, [respond to it on your Practices page](./practice-profile.mdx#respond-to-feedback).
 A disagreement is not erasure.
 
 Turning off comments, leaving a workspace, or never signing in does not stop processing.
@@ -251,7 +251,7 @@ Nobody can open those shares now, and Hephaestus deletes each one 90 days after 
 
 ## Get a copy of your data
 
-[Export your data in User settings](./user-settings.mdx#export-your-data) gives you your account data and your goal.
+[Export your data in Your settings](./user-settings.mdx#export-your-data) gives you your account data and your goal.
 It also gives you your conversations and the feedback delivered to you.
 It includes each board that you captured for a private review, with the observations of that review.
 It also includes what you changed in a Mentoring Plan for yourself.
@@ -280,7 +280,7 @@ The privacy contact answers a request for those outside Hephaestus.
 
 ## Delete your account or request wider erasure
 
-[Delete account in User settings](./user-settings.mdx#delete-your-account) erases your account and the data of the identities connected to it.
+[Delete account in Your settings](./user-settings.mdx#delete-your-account) erases your account and the data of the identities connected to it.
 For anything else, such as another identity or posted feedback, send a request to your instance’s privacy contact.
 You can do this with or without an account.
 

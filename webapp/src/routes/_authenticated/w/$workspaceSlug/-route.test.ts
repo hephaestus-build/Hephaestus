@@ -17,11 +17,11 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			"/w/acme",
-			"/w/acme/activity",
+			"/w/acme/work",
 			"/w/acme/conversation",
-			"/w/acme/practice-profile",
+			"/w/acme/practices",
 			"/w/acme/onboarding",
-			"/w/acme/teams",
+			"/w/acme/people",
 			"/workspaces/new",
 			"/login",
 		),
@@ -30,7 +30,7 @@ beforeAll(
 
 const DEEP_LINK = "/w/foreign/conversation?thread=65ee0cb0-99dd-4b0f-86cb-bc8bfb5bbbed";
 // The fixture workspace does not review practices, so its home is Activity.
-const WORKSPACE_HOME = "/w/acme/activity";
+const WORKSPACE_HOME = "/w/acme/work";
 
 function listWorkspaces(...slugs: string[]) {
 	server.use(
@@ -72,7 +72,7 @@ describe("workspace route gate", () => {
 				HttpResponse.json({ ...workspaceOnboarding(), enabled: true, needsSetup: true }),
 			),
 		);
-		const destination = "/w/acme/teams?view=mine#feedback";
+		const destination = "/w/acme/people?view=mine#feedback";
 		const location = await land(destination);
 		expect(location.pathname).toBe("/w/acme/onboarding");
 		expect(location.search).toMatchObject({ returnTo: destination });
@@ -98,7 +98,7 @@ describe("workspace route gate", () => {
 	it("returns an inaccessible workspace's deep link to an accessible workspace home", async () => {
 		listWorkspaces("acme");
 		const location = await land(DEEP_LINK);
-		expect(location.href).toBe(WORKSPACE_HOME);
+		expect(location.href).toBe(`${WORKSPACE_HOME}?view=yours`);
 	});
 
 	it("returns to the home page when no workspace is accessible", async () => {
@@ -120,7 +120,7 @@ describe("workspace route gate", () => {
 			),
 		);
 		const location = await land("/w/acme?chromeWorkspace=acme");
-		expect(location.pathname).toBe("/w/acme/practice-profile");
+		expect(location.pathname).toBe("/w/acme/practices");
 		expect(location.search).toMatchObject({ chromeWorkspace: "acme" });
 	});
 
@@ -148,7 +148,7 @@ describe("workspace route gate", () => {
 		]);
 
 		const location = await land("/w/brand-new", queryClient);
-		expect(location.href).toBe("/w/brand-new/activity");
+		expect(location.href).toBe("/w/brand-new/work?view=yours");
 	});
 
 	it("reads no notice, and starts membership beside the onboarding gate", async () => {
@@ -204,7 +204,7 @@ describe("workspace route gate", () => {
 			}),
 		);
 		const location = await land(DEEP_LINK);
-		expect(location.href).toBe(WORKSPACE_HOME);
+		expect(location.href).toBe(`${WORKSPACE_HOME}?view=yours`);
 		expect(scoped).toStrictEqual([]);
 	});
 });

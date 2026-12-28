@@ -23,7 +23,6 @@ import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspa
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { PageBack } from "@/components/patterns/details/PageBack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -46,26 +45,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 });
 
 const HEADING_ID = "workspace-settings-heading";
-
-/**
- * An instance operator who administers the workspace without membership returns to the instance list.
- * Every page of a suspended workspace leads its member admins back here, so they get no parent.
- */
-function SettingsHeader({ suspended = false }: { suspended?: boolean }) {
-	const { workspaceSlug } = Route.useParams();
-	const { administrationWorkspaceSlug } = useWorkspaceAccess();
-	let back: ReactNode;
-	if (administrationWorkspaceSlug !== undefined) {
-		back = <PageBack parent={{ path: "/admin/workspaces", name: "Workspaces" }} />;
-	} else if (!suspended) {
-		back = (
-			<PageBack
-				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }}
-			/>
-		);
-	}
-	return <WorkspaceSettingsHeader back={back} headingId={HEADING_ID} />;
-}
 
 function AdminSettings() {
 	const {
@@ -119,7 +98,7 @@ function SuspendedSettings({
 	});
 	return (
 		<PageLayout>
-			<SettingsHeader suspended />
+			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
@@ -224,7 +203,7 @@ function ActiveSettings() {
 
 	return (
 		<PageLayout>
-			<SettingsHeader />
+			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			{settings}
 		</PageLayout>
 	);

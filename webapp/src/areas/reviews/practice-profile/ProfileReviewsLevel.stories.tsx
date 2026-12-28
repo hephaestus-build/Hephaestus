@@ -50,7 +50,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Practices", depth: 0 }], onClose: fn() },
 		feed: feedOf(profileReviews),
 		onOpenReview: fn(),
 		onKindChange: fn(),

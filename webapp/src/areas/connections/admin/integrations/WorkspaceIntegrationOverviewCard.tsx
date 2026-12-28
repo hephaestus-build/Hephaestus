@@ -22,6 +22,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LoadState } from "@/lib/panel-state";
@@ -190,7 +191,7 @@ interface OverviewBodyProps {
 const NO_ACTION_COPY = {
 	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
 	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
-	CHOSEN_WITH_WORKSPACE: "Source control is selected when the workspace is created.",
+	CHOSEN_WITH_WORKSPACE: "A workspace keeps the source control that it was created with.",
 	PROBLEM: undefined,
 } satisfies Record<IntegrationNoActionReason, string | undefined>;
 
@@ -201,7 +202,22 @@ function NextStep({
 }: Pick<OverviewBodyProps, "entry" | "detailTo" | "workspaceSlug">) {
 	if (entry.noActionReason !== undefined) {
 		const copy = definitionFor(NO_ACTION_COPY, entry.noActionReason, undefined);
-		return copy !== undefined && <p className="text-sm text-muted-foreground">{copy}</p>;
+		return (
+			copy !== undefined && (
+				<p className="text-sm text-muted-foreground">
+					{copy}
+					{entry.noActionReason === "CHOSEN_WITH_WORKSPACE" && (
+						<>
+							{" "}
+							<InlineLink render={<Link to="/workspaces/new" />}>
+								Create another workspace
+							</InlineLink>{" "}
+							to use {entry.displayName}.
+						</>
+					)}
+				</p>
+			)
+		);
 	}
 	const reconnects = entry.nextAction === "RECONNECT";
 	// A kind that this build does not know has no page to connect it on.

@@ -438,8 +438,8 @@ function GroupActions({
 					onSetShownToDevelopers(group.slug, shownToPeople);
 				}}
 				disabled={pending}
-				aria-label={`Show ${group.name} on practice profiles`}
-				data-agent-confirm={`Shows or hides ${group.name} on the practice profiles of this workspace.`}
+				aria-label={`Show ${group.name} on Practices pages`}
+				data-agent-confirm={`Shows or hides ${group.name} on the Practices pages of this workspace.`}
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger
@@ -466,7 +466,7 @@ function GroupActions({
 						disabled={pending}
 						onSelect={() => onSetShownToDevelopers(group.slug, !group.shownToPeople)}
 					>
-						{group.shownToPeople ? "Hide from practice profiles" : "Show on practice profiles"}
+						{group.shownToPeople ? "Hide from Practices pages" : "Show on Practices pages"}
 					</DropdownMenuItem>
 					{canResetToCatalog(group.catalogOrigin) && (
 						<DropdownMenuItem disabled={pending} onSelect={() => onReset(group.slug)}>

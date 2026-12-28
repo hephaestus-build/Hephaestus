@@ -84,7 +84,7 @@ export const SavedProbeRefused = meta.story({
 		await expectSettledVisible(message);
 		await expect(dialog.queryByRole("alert")).toBeNull();
 		await expect(failure).toHaveTextContent(
-			"We could not fetch the model list. The provider answered with HTTP 401. You can still save the connection and enter a model ID.",
+			"We could not fetch the model list. The provider answered with HTTP 401. You can still save the provider and enter a model ID.",
 		);
 	},
 });
@@ -119,13 +119,13 @@ export const DiscoveryUnsupported = meta.story({
 		await userEvent.paste("https://example.com");
 		await userEvent.click(screen.getByRole("button", { name: "Test and fetch models" }));
 		await expectSettledVisible(await screen.findByText(/could not fetch the model list/iu));
-		await expect(screen.getByRole("button", { name: "Add connection" })).toBeEnabled();
+		await expect(screen.getByRole("button", { name: "Add provider" })).toBeEnabled();
 	},
 });
 
 export const ValidationError = meta.story({
 	play: async () => {
-		await userEvent.click(await screen.findByRole("button", { name: "Add connection" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
 		await expectSettledVisible(await screen.findByText(/enter a display name/iu));
 	},
 });
@@ -137,7 +137,7 @@ export const MobileReflow = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
-		await screen.findByRole("button", { name: "Add connection" });
+		await screen.findByRole("button", { name: "Add provider" });
 		await expectDialogFitsViewport();
 	},
 });

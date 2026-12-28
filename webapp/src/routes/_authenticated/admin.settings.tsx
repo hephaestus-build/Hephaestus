@@ -85,6 +85,7 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -120,6 +121,7 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
 });
 
 function WorkspaceSettingsPage() {
+	const { getUserId } = useAuth();
 	const passkeys = usePasskeySettings();
 	const queryClient = useQueryClient();
 	const silentModeOptions = adminGetSilentModeOptions();
@@ -504,6 +506,7 @@ function WorkspaceSettingsPage() {
 			!silentModeQuery.isError ||
 			problemIsRetryable(silentModeQuery.error) ? (
 				<SilentModeCard
+					readerId={getUserId()}
 					silentMode={silentMode}
 					reading={silentModeQuery.isPending}
 					pending={silentModeMutation.isPending}

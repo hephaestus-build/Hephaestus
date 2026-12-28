@@ -9,7 +9,7 @@ Admins now see facts that Hephaestus kept from them before.
 - Each workspace admin can read the result of a practice test that another admin started, if the admin may read the repository.
 - An admin can cancel a review whose content the admin cannot read.
 - An admin can export the SARIF report of a private repository that the admin may read.
-- **Workspace practices**, the list of workspaces, and the sign-in providers show real counts, also for 1 to 4 people.
+- The **Workspace** tab of **Practices**, the list of workspaces, and the sign-in providers show real counts, also for 1 to 4 people.
 - A person-data request shows how many records each store holds, also zero.
 - A refused research export says how many participants the dataset has, for example "14 of 20".
 

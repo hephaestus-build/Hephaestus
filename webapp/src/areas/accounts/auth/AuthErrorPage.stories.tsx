@@ -20,7 +20,7 @@ const meta = preview.meta({
 export const NoAccount = meta.story({
 	args: { code: "no_account" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("User settings");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Your settings");
 	},
 });
 
