@@ -609,8 +609,8 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .param("last", count - 1)
                 .update();
         jdbc.sql("""
-            INSERT INTO review_item(review_id, workspace_id, practice_id, item_id,item_kind,item_path, item_version, state, detail)
-            SELECT :review, :ws, :practice, i.id,i.kind,i.path, :version, 'LISTED', '{"developerId":null}'::jsonb
+            INSERT INTO review_item(review_id, workspace_id, practice_id, item_id,item_kind,item_path, item_version, state)
+            SELECT :review, :ws, :practice, i.id,i.kind,i.path, :version, 'LISTED'
             FROM item i WHERE i.workspace_id = :ws AND i.parent_id = :repository AND i.path LIKE 'gen/%'
             """)
                 .param("review", scan.getId())

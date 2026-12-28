@@ -638,6 +638,7 @@ class OwnerFunctionsDatabaseTest {
             app.queryForObject("SELECT set_config('hephaestus.sweep_admission', 'forged', false)", String.class);
             assertRefused(() -> sweep(app, RowSweepRule.WORKSPACE_PURGE, 1L, null));
             assertRefused(() -> sweep(app, RowSweepRule.ACCOUNT_ABSORB, 12L, 11L));
+            assertRefused(() -> app.queryForObject("SELECT public.reassign_review_people(11, 12)", Integer.class));
 
             connection.setAutoCommit(false);
             String proof = RowSweepAdmissionDatabaseFixture.admit(
