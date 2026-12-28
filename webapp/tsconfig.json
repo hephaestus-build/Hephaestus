@@ -1,7 +1,6 @@
 {
 	"include": ["**/*.ts", "**/*.tsx", ".storybook/**/*.ts", ".storybook/**/*.tsx"],
-	// The Playwright tree and the Node modules of `tools/` carry their own `tsconfig.json`; the
-	// browser page of the code editor check in `tools/` is the SPA's.
+	// The Playwright tree and the Node modules of `tools/` carry their own `tsconfig.json`.
 	"exclude": ["e2e", "tools/**/*.ts"],
 	"compilerOptions": {
 		"target": "ES2022",
