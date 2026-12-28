@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { promptFor } from "./host/answers.ts";
 import { hash, openCapture } from "./host/capture.ts";
 import {
 	AttemptEndedError,
@@ -14,6 +15,7 @@ import {
 	type WorkflowPackage,
 } from "./host/contract.ts";
 import { localServer } from "./host/local.ts";
+import { contextSize, packParts } from "./host/parts.ts";
 import { runReview } from "./host/review.ts";
 import { json } from "./lib/core/ipc.ts";
 import type { Json } from "./lib/workflow.ts";
@@ -118,7 +120,13 @@ async function setup(t: TestContext, code: string, text = captured) {
 		review: pack(review),
 		deadline: Date.now() + 10_000,
 		budget: null,
-		limits: { agentsAtOnce: 4, calls: 1000, modelCallsOfAgent: 40, answerBytes: 131_072 },
+		limits: {
+			agentsAtOnce: 4,
+			calls: 1000,
+			modelCallsOfAgent: 40,
+			answerBytes: 131_072,
+			contextTokens: 128_000,
+		},
 	};
 	const local = await localServer(input, root);
 	return {
@@ -412,6 +420,7 @@ void test("parts use the capture of every supported kind and split long files by
 			},
 			item.kind,
 			item.kind === "chat.thread" ? json.parse(JSON.parse(item.text)) : { path: item.path },
+			contextSize(25_000).part,
 		);
 		const shown = await scope.parts([item.source]);
 		const parts = scope.resolveParts(shown.parts.map(({ id }) => id));
@@ -429,4 +438,104 @@ void test("parts use the capture of every supported kind and split long files by
 			assert.ok(parts.every(({ pieces }) => pieces.every(({ text }) => /\n\d+: /u.test(text))));
 		}
 	}
+});
+
+void test("a 422 on save fails the run without turning it into an outage", async (t) => {
+	const scenario = await setup(
+		t,
+		workflowCode('await work.as("docs.document").body();', `return ${JSON.stringify(reviewed)};`),
+	);
+	const refusal = Object.assign(new Error("Result refused"), { status: 422 });
+	scenario.local.server.save = async () => {
+		throw refusal;
+	};
+	await assert.rejects(scenario.run(never), (error) => error === refusal);
+	assert.equal(scenario.local.finished, false);
+});
+
+void test("a well-shaped answer gets all applicable refusals before it can retry", async (t) => {
+	const scenario = await setup(
+		t,
+		workflowCode(
+			'return agent("Check the checklist.", { work: await work.parts(), schema: result, check: (answer) => answer.reason === "Accepted" ? undefined : "Author: add the reason." });',
+		),
+	);
+	const { check } = scenario.local.server;
+	scenario.local.server.check = async (practice, answer, read) => {
+		if (answer.reason === "Try again") {
+			return "Server: say what the checklist asks.";
+		}
+		return check(practice, answer, read);
+	};
+	await scenario.run(async (task) => {
+		const attempted = {
+			...reviewed,
+			reason: "Try again",
+			evidence: [
+				{ path: CAPTURED_PATH, quote: "Absent first quote." },
+				{ path: CAPTURED_PATH, quote: "Absent second quote." },
+			],
+		};
+		const invalid = await task.answer(attempted);
+		assert.ok("refused" in invalid);
+		assert.match(invalid.refused, /Author: add the reason/u);
+		assert.equal(invalid.refused.match(/quote is absent/gu)?.length, 2);
+		assert.doesNotMatch(invalid.refused, /Server: say/u);
+		const proofCorrect = await task.answer({ ...reviewed, reason: "Try again" });
+		assert.deepEqual(proofCorrect, {
+			refused: "Author: add the reason.\nServer: say what the checklist asks.",
+		});
+		return accept(task, {
+			...reviewed,
+			reason: "Accepted",
+			evidence: [
+				{
+					...reviewed.evidence[0],
+					line: 42,
+					path: CAPTURED_PATH,
+					quote: "Run the verified check.",
+				},
+			],
+		});
+	});
+	assert.deepEqual(scenario.local.results.get("P"), {
+		result: { ...reviewed, reason: "Accepted" },
+		read: { [SOURCE]: "WHOLE" },
+	});
+});
+
+void test("model context sizes parts and prompts, and an oversized line keeps its number", () => {
+	assert.deepEqual(contextSize(128_000), { part: 120_000, prompt: 230_400 });
+	assert.deepEqual(contextSize(32_000), { part: 32_000, prompt: 57_600 });
+	assert.equal(contextSize(8000).part, 20_000);
+	const line = "😀".repeat(400);
+	const parts = packParts(
+		[{ source: SOURCE, path: CAPTURED_PATH, title: "Checklist", start: 17, lines: [line] }],
+		480,
+	);
+	const pieces = parts.flatMap((part) => part.pieces);
+	assert.ok(pieces.length > 1);
+	assert.equal(new Set(pieces.map(({ key }) => key)).size, pieces.length);
+	assert.ok(pieces.every(({ text }) => Buffer.byteLength(text) <= 480));
+	assert.match(pieces[0]?.text ?? "", /17 \(line continues\):/u);
+	const restored = pieces
+		.flatMap(({ text }) =>
+			text
+				.split("\n")
+				.flatMap((row) => /^17 \(.*\): (?<fragment>.+)$/u.exec(row)?.groups?.fragment ?? []),
+		)
+		.join("");
+	assert.equal(restored, line);
+	assert.throws(
+		() =>
+			promptFor(
+				"x".repeat(200),
+				parts,
+				{ note: "test" },
+				{ name: "Sam", role: "AUTHOR" },
+				true,
+				100,
+			),
+		/Task: 200, person: \d+, work: \d+, data: \d+/u,
+	);
 });

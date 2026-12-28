@@ -24,7 +24,13 @@ export interface ReviewInput {
 	deadline: number;
 	/** Tokens, null without a limit. */
 	budget: number | null;
-	limits: { agentsAtOnce: number; calls: number; modelCallsOfAgent: number; answerBytes: number };
+	limits: {
+		agentsAtOnce: number;
+		calls: number;
+		modelCallsOfAgent: number;
+		answerBytes: number;
+		contextTokens: number;
+	};
 }
 
 export interface ReviewPractice extends Practice {
@@ -150,7 +156,7 @@ export interface AgentTask {
 /** Runs one agent to its accepted answer. Throws an Error with a {@link Failure} as its cause, or one of the two above. */
 export type RunAgent = (task: AgentTask) => Promise<{ answer: Json; tokens: number }>;
 
-/** What `runReview` in `host/review.ts` gets. It resolves when every practice has its end, and throws only the two errors above. */
+/** What `runReview` in `host/review.ts` gets. It resolves when every practice has its end. AttemptEndedError and AwayError stop the attempt. */
 export interface Outside {
 	server: Server;
 	runAgent: RunAgent;

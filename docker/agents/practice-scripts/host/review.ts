@@ -20,6 +20,7 @@ import {
 	type RunReview,
 	type WorkflowPackage,
 } from "./contract.ts";
+import { contextSize } from "./parts.ts";
 import { endsAttempt, runProgram, type ProgramRequest } from "./program.ts";
 import { agentQueue } from "./queue.ts";
 
@@ -51,6 +52,7 @@ export const runReview: RunReview = async (input, outside) => {
 		Math.max(0, Math.min(2_147_483_647, input.deadline - Date.now())),
 	);
 	const { server } = outside;
+	const sizes = contextSize(input.limits.contextTokens);
 	const runQueued = agentQueue(Math.min(32, Math.max(1, input.limits.agentsAtOnce)));
 	const ordinal = new Map<string, number>();
 	const digests = new WeakMap<WorkflowPackage, string>();
@@ -145,7 +147,7 @@ export const runReview: RunReview = async (input, outside) => {
 				});
 				message.signal.throwIfAborted();
 				if ("refused" in checked) {
-					const reason = checked.refused.slice(0, MAX_LOG_CHARS).toWellFormed();
+					const reason = checked.refused.toWellFormed();
 					const entry = { answer: value, reason };
 					refusalBytes += Buffer.byteLength(JSON.stringify(entry));
 					if (refusalBytes > MAX_REFUSED_BYTES) {
@@ -176,6 +178,7 @@ export const runReview: RunReview = async (input, outside) => {
 					request.data,
 					practice.about,
 					request.schema !== undefined,
+					sizes.prompt,
 				),
 				schema: request.schema,
 			};
@@ -314,7 +317,7 @@ export const runReview: RunReview = async (input, outside) => {
 									throw new Error("review.ts must start a practice with its frozen workflow.");
 								}
 								const work = await capture;
-								const scope = work.scope(practice, input.kind, input.item);
+								const scope = work.scope(practice, input.kind, input.item, sizes.part);
 								handled.set(practice.key, { scope });
 								const name = practice.workflow;
 								const frozen = Object.hasOwn(input.workflows, name)
@@ -505,10 +508,7 @@ export const runReview: RunReview = async (input, outside) => {
 		if (signal.aborted) {
 			throw signal.reason;
 		}
-		if (endsAttempt(error)) {
-			throw error;
-		}
-		throw new AwayError("SERVER_UNAVAILABLE", workflowFailure(error).message);
+		throw error;
 	} finally {
 		clearTimeout(deadline);
 		removeAbort[Symbol.dispose]();

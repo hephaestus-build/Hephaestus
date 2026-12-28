@@ -188,7 +188,7 @@ export async function openCapture(folder: string) {
 			: { place };
 	}
 
-	function scope(practice: ReviewPractice, kind: string, frozenItem: Json) {
+	function scope(practice: ReviewPractice, kind: string, frozenItem: Json, partBytes: number) {
 		const sources = practice.sources.map((source) => source.kind);
 		const declared = new Set(sources);
 		const assigned =
@@ -518,7 +518,7 @@ export async function openCapture(folder: string) {
 						assembled.push(...(await getSections(item)));
 					}
 				}
-				const planned = packParts(assembled);
+				const planned = packParts(assembled, partBytes);
 				for (const part of planned) {
 					parts.set(part.id, part);
 					for (const piece of part.pieces) {
