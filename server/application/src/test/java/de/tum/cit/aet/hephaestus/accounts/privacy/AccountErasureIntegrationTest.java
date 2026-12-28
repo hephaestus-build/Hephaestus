@@ -62,11 +62,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -295,6 +297,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationService conversations;
+
+    @Autowired
+    private ConversationTimeline conversationTimeline;
 
     @Autowired
     private ConversationEntryService conversationEntries;
@@ -1310,12 +1315,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, ?, 'RESULT', ?, 'LOAD', '')
                 """, workspaceId, basisId, turn.turn().getId(), missingResult.toString());
 
-        assertThat(conversationEntryRepository.isShown(workspaceId, copied.getId()))
-                .isTrue();
-        assertThat(conversationEntryRepository.findOwnMessages(readerId)).anySatisfy(message -> {
-            assertThat(message.getId()).isEqualTo(copied.getId());
-            assertThat(message.getText()).isEqualTo(words);
-        });
+        assertThat(conversationTimeline.entries(workspaceId, readerId, null, 20).content())
+                .filteredOn(message -> message.id().equals(copied.getId()))
+                .extracting(ConversationEntryDTO::text)
+                .containsExactly(words);
 
         eraseAndComplete(previewErasure());
 
