@@ -8,6 +8,7 @@ import type {
 	LlmConnection,
 	LlmModel,
 	LoginProviderView,
+	PersonDataRequest,
 	ProductFeedbackDestinations,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -142,6 +143,15 @@ const openReports: FeedbackItem[] = [
 	waitingForModel: false,
 }));
 const emptyPage = { content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 };
+const restoreRequest: PersonDataRequest = {
+	id: "11111111-1111-4111-8111-111111111111",
+	state: "PREVIEW",
+	expiresAt: new Date("2026-10-28T09:30:00Z"),
+	dataFound: true,
+	stores: [{ name: "feedback", state: "NOT_DONE" }],
+	externalDeliveries: [],
+	scope: { accountId: story.people.alex.id, identities: [] },
+};
 const configAuditRows = (request: Request) => {
 	const workspaceId = new URL(request.url).searchParams.get("workspaceId");
 	return workspaceId === null || Number(workspaceId) === orbitAudit.workspaceId ? [orbitAudit] : [];
@@ -156,6 +166,12 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		return [];
 	}
 	return [
+		http.get("http://api.test/api/workspaces/providers", () =>
+			HttpResponse.json({
+				creationPolicy: "ADMIN_ONLY",
+				available: [{ kind: "GITHUB", setupUrl: "https://app.orbit.example/github/install" }],
+			}),
+		),
 		http.get("*/admin/overview", () => HttpResponse.json(pilotServer)),
 		http.get("*/admin/workspaces/health", () => HttpResponse.json(serverHealth)),
 		http.get("*/admin/workspaces", () => HttpResponse.json(pilotWorkspaces)),
@@ -201,6 +217,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 			}),
 		),
 		http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
+		http.get(`*/admin/person-data/${restoreRequest.id}`, () => HttpResponse.json(restoreRequest)),
 		http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 		http.get("*/admin/provider-resource-cleanup", () => HttpResponse.json(emptyPage)),
 		http.get("*/admin/audit", () => HttpResponse.json({ content: authAuditRows })),
