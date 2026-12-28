@@ -2110,7 +2110,7 @@ The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
 A refusal of the provider clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a repair, a retry, a restore or a recheck.
+A send that a person starts has no deadline: a repair, a retry or a recheck.
 
 The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
 The copies' write fence runs inside the action's write fence.
@@ -2300,13 +2300,8 @@ Otherwise, `FeedbackCardService` gives one `copyState` from the rows, and the fi
    While its send runs, that card is also `POSTED`.
    After an end with an unknown write, the card stays like this, with `PARTIAL`.
    It links all comments. If the edit of one comment failed and no result is unknown, it links only those with the new words.
-4. A restore of retracted copies is `POSTING` while its send runs.
-   The send restores only a copy whose result is not marked incorrect.
-   Its start time is the later of the time that its send was queued and the restore decision.
-   No copy records when a restore wrote.
-   The removal of an incorrect mark starts a restore without a decision.
-   While an older send runs, that restore therefore shows the older send's queue time.
-   After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
+4. Retracted copies keep the historical withdrawal when it came from the developer.
+   An earlier withdrawal reversal can still have a send, but that send does not put the copies back.
 5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 
 The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
@@ -2344,32 +2339,15 @@ GitLab gives one answer for a deleted note and for a note that the account canno
 GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
 Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
-Removing the mark leaves the feedback as if the mark had never been set.
-It restores what the mark withdrew and no other copy.
-A copy stays withdrawn until the last mark on its support is gone.
-Feedback that another reason withheld before the mark keeps that reason.
+Removing the last incorrect mark lets the observation support feedback again.
+Private feedback that the mark withheld can show again when the current policy permits it.
+The copies on the work keep their state. The send does not put back a retracted copy or post a withheld one.
 
-A restored note gets its original words back in the same provider note.
-Restoration never reposts an earlier confirmed copy.
-A provider note that no longer exists stays retracted with its recorded reason.
+A pending removal skips a copy when no mark or other removal reason still applies.
+If a provider write has already started, its receipt decides what happened.
+A later review can post new feedback on the same point after Hephaestus took back the earlier comment.
+A comment that a person deleted or asked Hephaestus to remove still counts as prior feedback.
 
-A copy that the mark held back before any write gets its first post.
-It passes every check of a first post: the delivery policy, the current head and the place of the note.
-A copy that a check refuses is not posted, and it records the reason.
-
-Before the first send, the copy goes out in that send, with the same deadline.
-A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
-While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
-When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
-A retry is refused when a read did not find a new comment of the feedback.
-An edit that a read did not find does not refuse the retry of the other copies.
-
-When newer feedback for the same person and work was queued, the removal posts nothing.
-Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
-Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
-Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
-
-A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
 After a restore of the database, a send can find its own copies on the work.
 A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
 
