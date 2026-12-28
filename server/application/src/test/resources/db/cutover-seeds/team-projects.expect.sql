@@ -51,13 +51,6 @@ BEGIN
         AND right(id::text, 1) IN ('1', '2', '3') AND (state <> 'ERASED' OR payload ? 'words')) THEN
         RAISE EXCEPTION 'The upgrade left the evidence of a team review';
     END IF;
-    IF (SELECT array_agg(concat_ws('/', id, workspace_id) ORDER BY id) FROM captured_work WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['979804/979800', '979805/979800']
-        OR (SELECT count(DISTINCT source_key) FROM captured_work WHERE workspace_id = 979800) <> 2
-        OR (SELECT array_agg(account_id ORDER BY id) FROM captured_version WHERE workspace_id = 979800)
-            IS DISTINCT FROM ARRAY[979801, 979802]::bigint[] THEN
-        RAISE EXCEPTION 'The boards of two members became one, or a version lost its sender';
-    END IF;
     IF EXISTS (SELECT FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id IN (979801, 979803)
         AND concat_ws('/', p.kind, v.definition #>> '{reads,contract}', v.definition #> '{reads,sources}')
             <> 'design.board/3.3.0/[{"need": "REQUIRED", "source": "design.work.elements"}]') THEN

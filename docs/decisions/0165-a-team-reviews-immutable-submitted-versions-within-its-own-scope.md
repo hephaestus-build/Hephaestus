@@ -64,6 +64,7 @@ Practice Review already measures a pinned version of an item and verifies each c
     | Project               | `project`                                               | teams, membership, the receiving-team authority                                                             | capture, observations                               |
     | Mentor                | `mentor`                                                | composition over sealed observations under the permitted scope, or silence                                  | evidence, observations, membership                  |
     | Hosts and the web app |                                                         | the same authorized read                                                                                    | state of their own                                  |
+
     - Modules meet through named interfaces and ports. Practice Review reaches work and its audience only through neutral ports in `integration.core`. It depends on no tool package and not on `project`. Tool types stay inside their capture package.
     - This amends ADR 0095 decision 1. `integration` also holds `submission` and one package for each capture tool. These packages have no provider connection.
     - The pull request that adds the first one also adds it to the layout test and the import guards. It also records the change in ADR 0095.

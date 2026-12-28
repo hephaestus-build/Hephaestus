@@ -123,7 +123,7 @@ await test("a second open keeps the open panel: one window, one set of handlers,
 function section(
 	id: string,
 	setRelaunchData: (data: Record<string, string>) => void,
-	shared = new Map<string, string>(),
+	stored = new Map<string, string>(),
 ) {
 	return {
 		id,
@@ -133,12 +133,12 @@ function section(
 		children: [],
 		setRelaunchData,
 		getSharedPluginData: (namespace: string, key: string) =>
-			shared.get(`${namespace}/${key}`) ?? "",
+			stored.get(`${namespace}/${key}`) ?? "",
 		setSharedPluginData: (namespace: string, key: string, value: string) => {
 			if (value === "") {
-				shared.delete(`${namespace}/${key}`);
+				stored.delete(`${namespace}/${key}`);
 			} else {
-				shared.set(`${namespace}/${key}`, value);
+				stored.set(`${namespace}/${key}`, value);
 			}
 		},
 	};
@@ -186,15 +186,14 @@ await test("after a review, the node gets the button, and the panel hears whethe
 
 /** The board key of the last selection that the panel heard of. */
 function boardOf() {
-	const last = posted
-		.filter(
-			(message: unknown) =>
-				typeof message === "object" &&
-				message !== null &&
-				"type" in message &&
-				message.type === "selection",
-		)
-		.at(-1);
+	const selections = posted.filter(
+		(message: unknown) =>
+			typeof message === "object" &&
+			message !== null &&
+			"type" in message &&
+			message.type === "selection",
+	);
+	const last = selections.at(-1);
 	return typeof last === "object" && last !== null && "board" in last ? last.board : undefined;
 }
 

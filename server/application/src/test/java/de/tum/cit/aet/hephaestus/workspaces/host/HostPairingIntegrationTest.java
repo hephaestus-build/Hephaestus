@@ -580,7 +580,10 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(Duration.between(Instant.now(), session.sessionExpiresAt()))
                 .isBetween(
                         Duration.ofDays(30).minusMinutes(1), Duration.ofDays(30).plusMinutes(1));
-        host.get(session.accessToken(), "/host/teams").expectStatus().isOk().expectBody(Void.class);
+        host.get(session.accessToken(), "/host/workspaces")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
     }
 
     // D7: pending, with the right verifier: an accepted answer that says so, and the row is unchanged

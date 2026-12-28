@@ -528,6 +528,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var course = reviewData.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
         var workspace = course.workspace();
         boardData.takesBoardReviews(workspace, true);
+        jdbc.update(
+                "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                course.account().getId());
         runtime.bindReviewModel(workspace);
         return new Board(
                 workspace,

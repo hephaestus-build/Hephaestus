@@ -243,6 +243,17 @@ function feedbackLines(
 	];
 }
 
+/** The answer of a call, or undefined when the signal or the session ended. Nothing says more then. */
+async function ask<T>(signal: AbortSignal, call: () => Promise<Answer<T> | undefined>) {
+	let answer: Answer<T> | undefined;
+	try {
+		answer = await call();
+	} catch {
+		answer = { ok: false, problem: UNREACHABLE };
+	}
+	return signal.aborted ? undefined : answer;
+}
+
 export function createReviewFlow({
 	session,
 	render,
@@ -257,6 +268,7 @@ export function createReviewFlow({
 	let workspace: HostWorkspace | undefined;
 	/** The member chose the workspace, so the panel no longer looks for the one that knows the board. */
 	let picked = false;
+	const pickedMeanwhile = () => picked;
 	/** The key that the open board holds. A board without one was never sent. */
 	let board: string | undefined;
 	let practices: readonly HostPracticeChoice[] = [];
@@ -387,17 +399,6 @@ export function createReviewFlow({
 		message = `Hephaestus no longer lists ${isolated(name)} for you.`;
 		emit();
 		reloadWorkspaces();
-	}
-
-	/** The answer of a call, or undefined when the signal or the session ended. Nothing says more then. */
-	async function ask<T>(signal: AbortSignal, call: () => Promise<Answer<T> | undefined>) {
-		let answer: Answer<T> | undefined;
-		try {
-			answer = await call();
-		} catch {
-			answer = { ok: false, problem: UNREACHABLE };
-		}
-		return signal.aborted ? undefined : answer;
 	}
 
 	async function loadPractices(from: HostWorkspace) {
@@ -552,7 +553,7 @@ export function createReviewFlow({
 			const { signal } = here;
 			for (const next of all) {
 				const answer = await ask(signal, async () => session.listReviews(next.slug, key));
-				if (answer === undefined || picked) {
+				if (answer === undefined || pickedMeanwhile()) {
 					return;
 				}
 				if (answer.ok && answer.value.length > 0) {

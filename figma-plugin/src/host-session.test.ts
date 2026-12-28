@@ -1487,7 +1487,8 @@ await test("a call names the workspace, and the board by its key", async () => {
 	assert.deepEqual(await session.listWorkspaces(), [autumn, winter]);
 	assert.deepEqual(await session.listPractices(winter.slug), { ok: true, value: [] });
 	assert.deepEqual(await session.listReviews(winter.slug, boardKey), { ok: true, value: [] });
-	assert.equal((await session.deleteBoard(boardKey))?.ok, true);
+	const deletion = await session.deleteBoard(boardKey);
+	assert.equal(deletion?.ok, true);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[

@@ -989,11 +989,10 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     /** The asker's closed review of the version, with one observation. */
     private UUID observed(HostCapturedVersionDTO version) {
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT i.id FROM item i JOIN captured_version v ON v.work_id = i.source_id"
-                        + " AND v.workspace_id = i.workspace_id WHERE i.kind = 'design.board' AND v.id = ?",
-                Long.class,
-                version.versionId()));
+        long item = rows.item(
+                course,
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId())));
         UUID result = rows.observation(
                 scenario, asker.account(), item, version.versionId(), "Name who returns the cups", Instant.now());
         return Objects.requireNonNull(

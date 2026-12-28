@@ -274,8 +274,8 @@ export function board<C extends Pick<ScriptContext, "kind" | "item" | "evidence"
 		const at = item.error.issues[0]?.path.join(".") ?? "";
 		throw captureFailure("unavailable", `the record of this ${kind.data} is not valid at ${at}`);
 	}
-	let board: Promise<Board> | undefined;
-	const read = async () => (board ??= readBoard(ctx.evidence));
+	let loading: Promise<Board> | undefined;
+	const read = async () => (loading ??= readBoard(ctx.evidence));
 	const field = async <K extends keyof Board>(key: K): Promise<Board[K]> => {
 		const loaded = await read();
 		return loaded[key];

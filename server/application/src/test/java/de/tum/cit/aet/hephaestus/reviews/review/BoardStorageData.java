@@ -46,8 +46,9 @@ public class BoardStorageData {
 
     /** The Practice Review item of a captured board: the board's id is its source. */
     public long item(Workspace workspace, long boardId) {
-        return jdbc.sql("INSERT INTO item(workspace_id, kind, source_id) VALUES (:ws, 'design.board', :source)"
-                        + " RETURNING id")
+        return jdbc.sql(
+                        "INSERT INTO item(workspace_id, kind, source_id) VALUES (:ws, 'design.board', :source)"
+                                + " ON CONFLICT (workspace_id, kind, source_id) WHERE source_id IS NOT NULL DO UPDATE SET kind = excluded.kind RETURNING id")
                 .param("ws", id(workspace))
                 .param("source", boardId)
                 .query(Long.class)

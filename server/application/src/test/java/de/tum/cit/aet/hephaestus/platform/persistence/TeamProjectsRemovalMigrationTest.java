@@ -40,11 +40,21 @@ class TeamProjectsRemovalMigrationTest {
         update(owner, liquibase -> liquibase.update(new Contexts("prod")));
 
         PracticeMigrationFixture.execute(owner, script("expect"));
-        // The baseline has no such record.
-        if (release.equals("before"))
-            assertThat(PracticeMigrationFixture.column(
-                            owner, "SELECT audience FROM review_feedback WHERE workspace_id = 979800"))
-                    .containsExactly("PERSON");
+        // The baseline has no such record and no captured board.
+        if (release.equals("baseline")) return;
+        assertThat(PracticeMigrationFixture.column(
+                        owner, "SELECT audience FROM review_feedback WHERE workspace_id = 979800"))
+                .containsExactly("PERSON");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws(' ', w.id, v.account_id) FROM captured_work w JOIN captured_version v ON v.work_id = w.id
+                WHERE w.workspace_id = 979800 AND v.workspace_id = 979800 ORDER BY w.id
+                """))
+                .as("each member's board and its sender")
+                .containsExactly("979804 979801", "979805 979802");
+        assertThat(PracticeMigrationFixture.column(
+                        owner, "SELECT DISTINCT source_key FROM captured_work WHERE workspace_id = 979800"))
+                .as("the boards of two members stay two")
+                .hasSize(2);
     }
 
     @Test

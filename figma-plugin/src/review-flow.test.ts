@@ -109,7 +109,9 @@ function setup() {
 				ok(version) as Answer<HostCapturedVersion> | undefined,
 		),
 		requestReview: mock.fn(async (slug: string, _body: HostBoardReviewRequest) => {
-			const key = `${slug} ${session.submitBoard.mock.calls.at(-1)?.arguments[1].sourceKey}`;
+			const sent = session.submitBoard.mock.calls.at(-1)?.arguments[1];
+			assert.ok(sent);
+			const key = `${slug} ${sent.sourceKey}`;
 			stored.set(key, [running, ...(stored.get(key) ?? [])]);
 			return ok({ reviewId: "r-1" }) as Answer<{ reviewId: string }> | undefined;
 		}),
@@ -121,7 +123,7 @@ function setup() {
 			const review = stored
 				.get(`${slug} ${key}`)
 				?.find((candidate) => candidate.reviewId === reviewId);
-			const found: Answer<HostBoardReview> =
+			const found: Answer<HostBoardReview> | undefined =
 				review === undefined
 					? refused({ status: 404 })
 					: ok({
@@ -129,7 +131,7 @@ function setup() {
 							observations: review.feedback === undefined ? [] : [observation, met],
 							...(review.feedback === undefined ? { observationsText: "None yet." } : {}),
 						});
-			return found as Answer<HostBoardReview> | undefined;
+			return found;
 		}),
 		deleteBoard: mock.fn(async (key: string) => {
 			for (const held of stored.keys()) {
@@ -473,12 +475,13 @@ await test("a board that the member leaves while it is sent still gets its revie
 	assert.equal(view.locked, false);
 });
 
+const lost = async () => {
+	throw new Error("The reply was lost.");
+};
+
 await test("a lost reply retries with the same request key, and any change makes a new one", async () => {
 	const h = setup();
 	await ready(h);
-	const lost = async () => {
-		throw new Error("The reply was lost.");
-	};
 	h.session.submitBoard.mock.mockImplementationOnce(lost);
 	await h.flow.submit();
 	assert.match(h.flow.view().message, /could not reach Hephaestus/u);
@@ -495,12 +498,15 @@ await test("a lost reply retries with the same request key, and any change makes
 	assert.equal(h.bodies()[3]?.extent, "PART_OF_PAGE");
 });
 
+/** The answer of a call whose session ended. */
+const signedOut = undefined;
+
 await test("the request key stays when the member has to connect again, and a refused one is dropped", async () => {
 	const h = setup();
 	await ready(h);
 	h.session.submitBoard.mock.mockImplementationOnce(async () => {
 		h.flow.setWorkspaces(undefined);
-		return undefined;
+		return signedOut;
 	});
 	await h.flow.submit();
 	assert.equal(h.flow.view().visible, false);

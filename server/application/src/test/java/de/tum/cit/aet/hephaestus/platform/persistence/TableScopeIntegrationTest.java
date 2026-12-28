@@ -174,7 +174,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                           FROM unnest(c.conkey) WITH ORDINALITY k(num, ordinality)
                           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num
                           JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[k.ordinality::int]
-                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') IN ('account_id,owner_kind','team_id,workspace_id',
+                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') IN ('account_id,owner_kind','board_id,workspace_id',
                                                        'work_place_id,workspace_id')
                     ELSE c.confdeltype IN ('c','n') END
                 """, String.class, relation);
