@@ -273,7 +273,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
                 .getContent();
         // Only feedback on the work, so the page reads no conversation, which has one owner.
         var page = new Page(workspaceId, rows, viewerAccountId, purpose, false);
-        return rows.stream().map(row -> page.facts(row).entry()).toList();
+        return rows.stream().map(row -> page.facts(row, true).entry()).toList();
     }
 
     private List<FeedbackHistoryEntry> readOwn(
@@ -478,6 +478,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
 
         /** One history row as the page's purpose may see it, with the support it was judged on. */
         Facts facts(Feedback row) {
+            return facts(row, false);
+        }
+
+        Facts facts(Feedback row, boolean forPublicReview) {
             var edges = this.edges.getOrDefault(row.getId(), List.of());
             var ids = resultIds(row.getId());
             var support = support(row.getId());
@@ -512,12 +516,17 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
                             && (copy.getState() == FeedbackCopyState.POSTED
                                     || copy.getState() == FeedbackCopyState.RETRACTED))
                     .toList();
+            var said = forPublicReview
+                    ? confirmed.stream()
+                            .filter(FeedbackCopy::countsAsSaidOnWork)
+                            .toList()
+                    : confirmed;
             boolean withdrawn = this.withdrawn.contains(row.getId());
             boolean textAllowed = complete && !withdrawn && !incorrect.contains(row.getId());
             @Nullable String body = null;
             if (textAllowed) {
                 if (row.getDestination() == FeedbackDestination.ON_WORK) {
-                    body = confirmed.stream()
+                    body = said.stream()
                             .filter(copy -> !incorrectCopies.contains(copy.getId()))
                             .map(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY ? row.getBody() : copy.getBody())
                             .filter(Objects::nonNull)
@@ -537,13 +546,14 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, Prepar
             JsonNode publicHistory = row.getDestination() == FeedbackDestination.ON_WORK
                             && complete
                             && row.getDeliveredAt() != null
-                            && !confirmed.isEmpty()
+                            && !said.isEmpty()
                     ? publicHistoryReader.render(
                             row,
                             new FeedbackPublicHistory.PublicSupport(support, authorized, identities, threadStates),
-                            confirmed,
+                            said,
                             withdrawn,
-                            textAllowed)
+                            textAllowed,
+                            forPublicReview)
                     : null;
             var visible = new FeedbackHistoryEntry(
                     row.getId(),

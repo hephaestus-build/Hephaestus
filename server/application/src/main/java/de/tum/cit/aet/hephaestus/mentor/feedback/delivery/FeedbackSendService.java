@@ -106,6 +106,8 @@ public class FeedbackSendService {
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
+        if (action == FeedbackSendAction.RETRACT && !corrector.hasRemoval(attempt, owner))
+            return transactions.finish(workspaceId, feedbackId, owner);
         boolean issueCopyUnconfirmed = false;
         var writes = new FirstWrite(owner);
         try {
