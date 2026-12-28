@@ -42,14 +42,17 @@ The product does not explain what it hides.
 - Good: an admin can see why a review failed, what it cost and whom it reached.
 - Good: one sentence says what is private.
 - Bad: an admin can read all results of one person, and can misuse them. Rule 3 and the [intended purpose](../admin/intended-purpose.mdx) forbid it. No code prevents it.
-- Bad: ADR 0125 said that Hephaestus is not high-risk under the EU AI Act, because no admin sees one person. That reason is gone. The operator must check the intended purpose and a works agreement again.
+- Bad: ADR 0125 placed Hephaestus outside the high-risk class of the EU AI Act because no admin sees one person. The case now rests on rule 3 and the intended purpose. An operator checks its works agreement again.
 - Bad: some people will disagree less, because an admin reads it.
 
 ## Confirmation
 
 `StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal. It still guards more than rule 2.
 `DataIsolationArchitectureTest` guards the separate workspaces of rule 4.
-Not enforced: rules 1 and 3. Review catches a hidden fact, a score or a ranking.
+
+Rule 3 gets one short test with the branch `feat/admins-see-plain-facts`: it fails when a list for admins sorts or totals outcomes by person. Until that test is on main, review catches it.
+
+Not enforced: rule 1. Review catches a hidden fact.
 
 ## Revisit trigger
 
