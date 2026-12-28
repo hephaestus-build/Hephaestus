@@ -48,8 +48,7 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
 
     private final long member = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
 
-    private record Owner(
-            @Nullable Long board, @Nullable Long workspace) {}
+    private record Owner(@Nullable Long board, @Nullable Long workspace) {}
 
     /** One opened review of an owner: its event, request, attempt, and the attempt's basis with one edge. */
     private record Review(UUID event, UUID request, UUID attempt) {
@@ -79,9 +78,7 @@ class MentorBoardAttemptIntegrationTest extends BaseIntegrationTest {
         UUID attempt = opened(workspace, board).attempt();
 
         refused(() -> basisRow(table, attempt, new Owner(null, workspace)), "board_id");
-        refused(
-                () -> basisRow(table, attempt, new Owner(board.board(), null)),
-                "workspace_id");
+        refused(() -> basisRow(table, attempt, new Owner(board.board(), null)), "workspace_id");
         if (table.equals("mentor_attempt_basis_edge")) {
             refused(() -> edge(attempt, 2, board, "TEXT"), "ck_mentor_attempt_basis_edge_kind");
         }

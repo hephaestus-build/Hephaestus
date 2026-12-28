@@ -24,9 +24,7 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_mentor_event_review",
                     columnNames = {"review_id", "workspace_id"})
         },
-        indexes = {
-            @Index(name = "idx_mentor_event_board_request", columnList = "board_id, workspace_id, request_id")
-        })
+        indexes = {@Index(name = "idx_mentor_event_board_request", columnList = "board_id, workspace_id, request_id")})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorEvent {

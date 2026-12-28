@@ -71,9 +71,7 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageMatching("(?s).*\"sfk_" + table + "_(?:request_)?board\".*");
         refused(table, () -> insert(table, board, null), "workspace_id");
-        assertThat(count(table, insert(table, board, workspace)))
-                .as(table)
-                .isOne();
+        assertThat(count(table, insert(table, board, workspace))).as(table).isOne();
     }
 
     /**
@@ -89,9 +87,7 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         UUID otherBoardRequest = boardRequest(otherBoard, workspace);
         UUID otherBoardEventRequest = boardRequest(otherBoard, workspace);
 
-        crossesOwners(
-                "a board attempt of another board's request",
-                () -> attempt(otherBoardRequest, board, workspace));
+        crossesOwners("a board attempt of another board's request", () -> attempt(otherBoardRequest, board, workspace));
         crossesOwners(
                 "a board event of another board's request",
                 () -> openedEvent(workspace, board, otherBoardEventRequest));
@@ -298,8 +294,7 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         return request(as, board, workspace, review);
     }
 
-    private UUID request(
-            JdbcTemplate as, @Nullable Long board, @Nullable Long workspace, UUID review) {
+    private UUID request(JdbcTemplate as, @Nullable Long board, @Nullable Long workspace, UUID review) {
         var request = UUID.randomUUID();
         as.update("""
                 INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,

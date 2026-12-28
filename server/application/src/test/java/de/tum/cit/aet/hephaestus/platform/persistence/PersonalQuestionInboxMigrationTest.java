@@ -39,6 +39,10 @@ class PersonalQuestionInboxMigrationTest {
                     opened_at, deadline, owner_kind, board_id)
                 VALUES ('00000000-0000-4000-8000-000000000003', 'REVIEW', gen_random_uuid(), gen_random_uuid(),
                     979901, 7, 'RUNNING', now(), now() + interval '1 hour', 'BOARD', 979901);
+                INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
+                    opened_at, deadline, owner_kind, work_place_id)
+                VALUES ('00000000-0000-4000-8000-000000000005', 'REVIEW', gen_random_uuid(), gen_random_uuid(),
+                    979901, 3, 'OPEN', now(), now() + interval '1 hour', 'WORK_PLACE', 979901);
                 INSERT INTO personal_goal(account_id, goal_id, words, revision)
                 VALUES (979902, '00000000-0000-4000-8000-000000000004', 'Write smaller tests', 4);
                 INSERT INTO mentor_check_in(id, account_id, request_id, goal_id, weekday, local_time, time_zone,
@@ -57,9 +61,9 @@ class PersonalQuestionInboxMigrationTest {
         }
 
         assertThat(PracticeMigrationFixture.column(database, """
-                SELECT id || ':' || board_id || ':' || version || ':' || state
+                SELECT id || ':' || coalesce(board_id::text, '') || ':' || version || ':' || state
                 FROM mentor_request WHERE id IN ('00000000-0000-4000-8000-000000000002',
-                    '00000000-0000-4000-8000-000000000003')
+                    '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000005')
                 """))
                 .containsExactly("00000000-0000-4000-8000-000000000003:979901:7:RUNNING");
         assertThat(PracticeMigrationFixture.column(database, """

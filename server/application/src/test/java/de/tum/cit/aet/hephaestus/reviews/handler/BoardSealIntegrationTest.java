@@ -146,9 +146,7 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
                         "SELECT board_id, disposition, job_id, admission_digest FROM mentor_event"
                                 + " WHERE review_id = ? AND kind = 'REVIEW_SEALED'",
                         sealing.review()))
-
                 .containsEntry("board_id", board)
-
                 .containsEntry("disposition", "PENDING")
                 .containsEntry("job_id", sealing.job())
                 .containsEntry("admission_digest", DIGEST);

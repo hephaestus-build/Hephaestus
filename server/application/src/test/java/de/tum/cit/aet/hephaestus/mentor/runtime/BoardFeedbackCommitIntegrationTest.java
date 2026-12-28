@@ -301,9 +301,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(intakePass.admit(board, 10)).isZero();
 
         assertThat(row("mentor_request", request()))
-
                 .containsEntry("board_id", board.boardId())
-
                 .containsEntry("review_id", review)
                 .containsEntry("kind", "REVIEW")
                 .containsEntry("state", "OPEN");

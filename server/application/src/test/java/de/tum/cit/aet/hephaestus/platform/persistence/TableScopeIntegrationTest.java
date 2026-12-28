@@ -66,8 +66,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 GROUP BY child.relname, c.oid
                 """, String.class);
         for (String child : List.of("mentor_attempt", "mentor_event")) {
-            assertThat(links)
-                    .containsExactly(child + ":board_id=board_id,workspace_id=workspace_id,request_id=id");
+            assertThat(links).containsExactly(child + ":board_id=board_id,workspace_id=workspace_id,request_id=id");
         }
     }
 
@@ -116,15 +115,15 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             String key = Objects.requireNonNull(raw);
             // A payer funds a call. Payment never grants access to the request.
             boolean ownerFirst = privateRows
-                    ? key.startsWith("account_id,")
-                            || key.startsWith("board_id,workspace_id,")
+                    ? key.startsWith("account_id,") || key.startsWith("board_id,workspace_id,")
                     : key.startsWith("workspace_id,");
             assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))
                     .as("%s unique key %s must include the owner", table, key)
                     .isTrue();
         });
 
-        if (!Set.of("provider_event", "config_audit_event", "mentor_board_owner").contains(table)) {
+        if (!Set.of("provider_event", "config_audit_event", "mentor_board_owner")
+                .contains(table)) {
             assertThat(jdbc.queryForObject("""
                     SELECT EXISTS (
                         SELECT FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]

@@ -356,11 +356,10 @@ public class MentorBoardAttempts {
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
-        @Nullable End refused = use instanceof BoardReviewUse.Refused refusal
+        @Nullable
+        End refused = use instanceof BoardReviewUse.Refused refusal
                 ? End.failed(endReason(refusal))
-                : rules == null
-                        ? End.failed(MentorRequest.EndReason.NOT_ADMITTED)
-                        : authority(rules, request, attempt);
+                : rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request, attempt);
         if (refused != null) return refuse(lease, request, refused, rules);
         @Nullable FrozenRoute route = frozen(attempt);
         if (route == null) {
@@ -408,7 +407,8 @@ public class MentorBoardAttempts {
         // Loaded only now, under the locks, so the kind's hook sees the request's state as this commit found it.
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
-        @Nullable End guarded = use instanceof BoardReviewUse.Refused refusal
+        @Nullable
+        End guarded = use instanceof BoardReviewUse.Refused refusal
                 ? End.failed(endReason(refusal))
                 : rules == null
                         ? End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)

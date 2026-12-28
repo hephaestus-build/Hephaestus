@@ -191,7 +191,14 @@ enum TableScope {
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings",
                         "workspace_team_settings");
-            case BOARD -> Set.of("mentor_board_owner", "mentor_attempt", "mentor_attempt_basis", "mentor_attempt_basis_edge", "mentor_event", "mentor_request");
+            case BOARD ->
+                Set.of(
+                        "mentor_board_owner",
+                        "mentor_attempt",
+                        "mentor_attempt_basis",
+                        "mentor_attempt_basis_edge",
+                        "mentor_event",
+                        "mentor_request");
             case PERSON ->
                 Set.of(
                         "account_export",

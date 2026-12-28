@@ -68,15 +68,17 @@ class StoredRefusalDatabaseTest {
             """;
 
     private static final String FROZEN_ROUTE = """
+            INSERT INTO captured_work(id,workspace_id,kind,source_key,created_at)
+            VALUES(978160,978001,'design.board',gen_random_uuid(),now());
             INSERT INTO mentor_request(id,kind,event_id,review_id,workspace_id,version,state,opened_at,
-                deadline,owner_kind,work_place_id)
+                deadline,board_id)
             VALUES('00000000-0000-0000-0000-000000978160','REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
-                now(),'WORK_PLACE',978001);
+                now(),978160);
             INSERT INTO mentor_attempt(id,request_id,request_version,work_class,state,claims,lease_epoch,
-                due_at,deadline,created_at,owner_kind,work_place_id,workspace_id,route_workspace_id,
+                due_at,deadline,created_at,board_id,workspace_id,route_workspace_id,
                 route_model_catalog,route_model_id,route_connection_id)
             VALUES('00000000-0000-0000-0000-000000978161','00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
-                'QUEUED',0,0,now(),now(),now(),'WORK_PLACE',978001,978001,978001,'INSTANCE',1,1);
+                'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
             """.formatted(REVIEW);
 
     private static final String GITLAB_REVIEW = """
