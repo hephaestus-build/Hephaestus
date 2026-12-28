@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.PracticeCatalogInjector;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeScriptInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -95,6 +94,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -152,9 +152,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PracticeCatalogInjector catalogInputs;
-
-    @Autowired
-    private PracticeScriptInputs scriptInputs;
 
     @Autowired
     private PracticeVersionService runtimePracticeVersions;
@@ -275,7 +272,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @Timeout(value = 20, unit = TimeUnit.MINUTES)
-    void shouldRunAReviewThroughTheProxyAndAdmitWithOneJobToken() throws Exception {
+    void shouldRunAReviewThroughTheProxyAndSaveWithOneSandboxToken() throws Exception {
         LiveLlmCredentials chat = LiveLlmCredentials.fromEnv();
         User developer = persistUser("practice-script-live-developer");
         Workspace workspace = workspace(developer);
@@ -306,13 +303,14 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         ReviewJob job = capture(runningJob(workspace, practice, accountId(developer)), workDir, developer, workspace);
         ConfigSnapshot snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
         Instant workDeadline = Instant.now().plus(Duration.ofSeconds(LiveRunnerWorkspace.TIMEOUT_SECONDS + 300L));
-        String jobToken = jwtIssuer.issueForReview(
-                job.getId(),
-                context.id(),
-                ReviewRunKind.epoch(job.getAttempt()),
-                Objects.requireNonNull(job.getRunId()),
-                workDeadline,
-                workDeadline.plus(Duration.ofMinutes(10)));
+        UUID sandbox = UUID.randomUUID();
+        String subject = ReviewRunKind.subject(job.getReviewId());
+        var expires = workDeadline.plus(Duration.ofMinutes(10));
+        jdbc.update("""
+                INSERT INTO agent_sandbox (id, workspace_id, subject_key, kind, claim_name, shutdown_at)
+                VALUES (?, ?, ?, 'REVIEW', ?, ?)
+                """, sandbox, context.id(), subject, "live-" + sandbox, Timestamp.from(expires));
+        String jobToken = jwtIssuer.issueForSandbox(sandbox, context.id(), subject, expires);
         PracticeSandboxSpec spec = practiceAdapter.buildSandboxSpec(new PracticeAgentRequest(
                 snapshot.model().apiProtocol().wire(),
                 snapshot.model().upstreamModelId(),
@@ -329,34 +327,22 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         LiveRunnerWorkspace.stageSpec(workDir, spec.inputFiles());
 
         var assigned = reviewAssignments.load(job);
-        var frozenReview = reviewAssignments.review(job);
-        var staged = new LinkedHashMap<String, byte[]>();
-        catalogInputs.inject(staged, assigned, Map.of());
-        for (var assignment : assigned)
-            staged.putAll(scriptInputs.stage(
-                    frozenReview,
-                    assignment,
-                    objectMapper.readTree(workDir.resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json")
-                            .toFile()),
-                    Objects.requireNonNull(job.getStartedAt())));
-        for (var entry : staged.entrySet()) {
-            Path target = workDir.resolve(entry.getKey());
-            Files.createDirectories(target.getParent());
-            Files.write(target, entry.getValue());
-        }
-        LiveRunnerWorkspace.stageTask(
-                workDir,
-                "Review merge request #1 in test/fixture against " + SLUG + ".",
-                job.getReviewId(),
-                job.getId(),
-                job.getAttempt(),
-                job.getWorkspaceId());
-        jobRepository.saveAndFlush(job);
+        var record = objectMapper.readTree(
+                workDir.resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json").toFile());
+        var descriptions = assigned.stream()
+                .collect(Collectors.toMap(
+                        assignment -> assignment.practiceSlug(),
+                        assignment -> objectMapper.<JsonNode>valueToTree(
+                                assignment.practice().definition())));
+        Files.write(
+                workDir.resolve("review.json"),
+                objectMapper.writeValueAsBytes(
+                        LiveRunnerWorkspace.reviewInput("scm.pull_request", record, descriptions)));
 
         warmUp(chat, warmUps);
         Path log = workDir.resolve("runner.log");
-        try (var runner = LiveRunnerWorkspace.runner(
-                workDir, spec, "http://127.0.0.1:" + gateway.port() + "/internal/llm", jobToken)) {
+        try (var runner = LiveRunnerWorkspace.runner(workDir, spec, "http://127.0.0.1:" + gateway.port(), jobToken)
+                .withEnv("LIVE_REVIEW_RUN", job.getRunId().toString())) {
             int exitCode = LiveRunnerWorkspace.run(runner, log);
             assertThat(exitCode)
                     .as("the review completed within its budget: %s", log)
@@ -380,16 +366,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
         assertThat(refusal).isNotEqualTo("malformed_admission");
 
-        Path reportFile = workDir.resolve(SandboxLayout.OUTPUT_PREFIX + SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE);
-        assertThat(reportFile).as(runnerLog).exists();
-        String report = Files.readString(reportFile) + "\n" + runnerLog;
-        JsonNode run =
-                objectMapper.readTree(reportFile.toFile()).path("practices").path(0);
-        assertThat(run.path("status").asString()).as(report).isEqualTo("ok");
-        assertThat(run.path("calls").path("review").asInt())
-                .as("one review session: %s", report)
-                .isEqualTo(1);
-        assertThat(run.path("calls").propertyNames()).as(report).containsOnly("review");
+        assertThat(ended.getAdmissionAttempt()).isEqualTo(job.getAttempt());
 
         lifecycle.cancel(context.id(), job.getId());
 

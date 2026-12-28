@@ -340,13 +340,11 @@ class ProxyStandInLifecycleTest {
     }
 
     @Test
-    void shouldStartAPracticeHereAndRefuseAnUnknownRouteWithoutSpendingAModelRequest() throws Exception {
+    void shouldCheckAResultAndRefuseAnUnknownRouteWithoutSpendingAModelRequest() throws Exception {
         try (Harness harness = new Harness(Reply.FINITE_JSON, "1")) {
-            var start = harness.post("/start-practice", "{\"practiceSlug\":\"handles-errors\"}")
+            var check = harness.post("/internal/agent/runs/live-review/review/results/check", "{}")
                     .get(3, TimeUnit.SECONDS);
-            assertThat(start.statusCode()).isEqualTo(200);
-            assertThat(new String(harness.readBody(start), StandardCharsets.UTF_8))
-                    .isEqualTo("{\"practiceSlug\":\"handles-errors\",\"current\":true}");
+            assertThat(check.statusCode()).isEqualTo(204);
 
             var unknown = harness.post("/next-gateway-route", "{}").get(3, TimeUnit.SECONDS);
             assertThat(unknown.statusCode()).isEqualTo(404);
@@ -363,7 +361,7 @@ class ProxyStandInLifecycleTest {
         try (Harness harness = new Harness(Reply.FINITE_JSON, "1")) {
             // Result admission is answered here and spends no model request.
             var admission = harness.admitResults().get(3, TimeUnit.SECONDS);
-            assertThat(admission.statusCode()).isEqualTo(200);
+            assertThat(admission.statusCode()).isEqualTo(204);
             harness.readBody(admission);
 
             var answer = harness.request().get(3, TimeUnit.SECONDS);
@@ -458,7 +456,7 @@ class ProxyStandInLifecycleTest {
         }
 
         CompletableFuture<HttpResponse<InputStream>> admitResults() {
-            return post("/admit-results", ADMISSION);
+            return post("/internal/agent/runs/live-review/review/end", ADMISSION);
         }
 
         CompletableFuture<HttpResponse<InputStream>> post(String path, String body) {

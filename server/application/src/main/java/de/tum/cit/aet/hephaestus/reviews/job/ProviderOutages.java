@@ -112,7 +112,7 @@ public class ProviderOutages {
      * Whether the review is still inside its outage window, counted from its pool's first admission, so a review that
      * waited its turn for a busy pool keeps its whole window. A job that no pool admitted yet counts from its submission.
      */
-    private boolean withinWindow(ReviewJob job) {
+    boolean withinWindow(ReviewJob job) {
         Instant from = job.getAdmittedAt() != null ? job.getAdmittedAt() : job.getSubmittedAt();
         return Instant.now().isBefore(from.plus(capacity.modelOutageWindow()));
     }

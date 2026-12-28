@@ -160,6 +160,19 @@ public class PracticeStagingService implements PracticeStagingStore {
                 != 1) throw conflict();
     }
 
+    @Override
+    @Transactional
+    public void restart(long workspaceId, UUID reviewId, UUID jobId, int attempt) {
+        fence.lock(workspaceId, reviewId, jobId, attempt);
+        for (var entry : staged(workspaceId, reviewId, jobId)) {
+            var id = entry.assignment();
+            var row = items.lockAssignment(workspaceId, reviewId, id.practiceId(), id.itemId())
+                    .orElseThrow();
+            row.restartAfterCopyLoss();
+            if (payloads.write(workspaceId, reviewId, id.practiceId(), id.itemId(), null) != 1) throw conflict();
+        }
+    }
+
     private StagedPractice snapshot(ReviewItem row) {
         var payload = json.readTree(payloads.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         row.getWorkspaceId(), row.getReviewId(), row.getPracticeId(), row.getItemId())

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import static de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits.STANDARD;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
@@ -98,7 +99,7 @@ class ReviewSteps {
 
     record Begun(UUID id, @Nullable Answer answer) {}
 
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Answer(JsonNode value, List<String> searched) {}
 
     record Finish(@Nullable FailureReason reason, ObjectNode content) {}

@@ -17,6 +17,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -203,6 +204,8 @@ public class ProblemComparison {
                 && previous.practiceId() == current.practiceId()
                 && (current.outcome() == ResultOutcome.MET || current.outcome() == ResultOutcome.NOT_MET)
                 && current.coverage() instanceof HostCoverage host
+                && previous.coverage() instanceof HostCoverage earlier
+                && Objects.equals(earlier.workflows(), host.workflows())
                 && ReuseCandidateQuery.trusted(host);
     }
 

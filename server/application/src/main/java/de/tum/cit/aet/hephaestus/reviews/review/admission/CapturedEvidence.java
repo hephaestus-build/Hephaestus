@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
@@ -13,15 +11,14 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** The canonical captured-file inventory; domain version strings remain opaque. */
-final class CapturedEvidence {
-    record FileProof(SourceKind kind, String sha256) {}
+public final class CapturedEvidence {
+    public record FileProof(SourceKind kind, String sha256) {}
 
     private final JobFolderIndex manifest;
     private final Set<SourceKind> available;
@@ -46,11 +43,11 @@ final class CapturedEvidence {
         files = Map.copyOf(indexed);
     }
 
-    static CapturedEvidence of(JobFolderIndex manifest) {
+    public static CapturedEvidence of(JobFolderIndex manifest) {
         return new CapturedEvidence(manifest);
     }
 
-    static CapturedEvidence of(@Nullable JsonNode capture, ObjectMapper mapper) {
+    public static CapturedEvidence of(@Nullable JsonNode capture, ObjectMapper mapper) {
         if (capture == null || !capture.path("manifest").isObject()) {
             throw new JobDeliveryException("The attempt has no captured source manifest");
         }
@@ -61,12 +58,12 @@ final class CapturedEvidence {
         return manifest.contractVersion();
     }
 
-    Set<SourceKind> availableSources() {
+    public Set<SourceKind> availableSources() {
         return available;
     }
 
     /** Whether {@code kind} was captured whole: a partial capture leaves files out of it. */
-    boolean capturedWhole(SourceKind kind) {
+    public boolean capturedWhole(SourceKind kind) {
         return whole(kind) != null;
     }
 
@@ -74,7 +71,7 @@ final class CapturedEvidence {
      * Whether the capture of {@code kind} may have left something out, so its silence shows nothing. A collector can
      * know that it is partial without a limitation to name.
      */
-    boolean leftPartOut(SourceKind kind) {
+    public boolean leftPartOut(SourceKind kind) {
         return manifest.sources().stream()
                 .anyMatch(source -> source.kind().equals(kind)
                         && source.state() instanceof SourceCaptureState.Available available
@@ -91,7 +88,7 @@ final class CapturedEvidence {
     }
 
     /** Whether {@code kind} holds {@link LeftOutWords#MARKER} in place of words that their authors refuse. */
-    boolean leftWordsOut(SourceKind kind) {
+    public boolean leftWordsOut(SourceKind kind) {
         return limitations(kind).contains(LeftOutWords.LIMITATION);
     }
 
@@ -104,13 +101,13 @@ final class CapturedEvidence {
     }
 
     /** Every citable text that the capture holds for {@code kind}, of either side. */
-    List<CitableText> texts(SourceKind kind) {
+    public List<CitableText> texts(SourceKind kind) {
         return manifest.citableTexts().stream()
                 .filter(text -> text.source().equals(kind.value()))
                 .toList();
     }
 
-    Map<String, FileProof> files() {
+    public Map<String, FileProof> files() {
         return files;
     }
 
@@ -119,27 +116,13 @@ final class CapturedEvidence {
         return files.get(path);
     }
 
-    CitableText resolve(SourceKind kind, String path, CitationSide side, @Nullable String commit) {
-        var matches = manifest.citableTexts().stream()
-                .filter(text -> text.source().equals(kind.value())
-                        && text.path().equals(path)
-                        && text.side() == side
-                        && Objects.equals(text.commit(), commit))
-                .toList();
-        if (!available.contains(kind) || matches.size() != 1) {
-            throw new CandidateEvidenceVerifier.Unverified(
-                    CandidateRefusal.SOURCE_UNAVAILABLE, "The citation has no unique captured text", null);
-        }
-        return matches.getFirst();
-    }
-
     /**
      * The source file that a verified citation of {@code proof} names. {@link #requireFile} checks only the file's kind,
      * and a file of that kind can hold another captured text. Such a file is replaced by the text's own record, or else by
      * its staged copy, so the stored citation names the bytes its quote was verified in. A witness that holds no other
      * text, such as the checkout HEAD, stays.
      */
-    String witness(String sourcePath, CitableText proof) {
+    public String witness(String sourcePath, CitableText proof) {
         // ScmCitableTexts stages a string extracted from a record under context/citable-records/ and names it
         // "<record>#/<pointer>"; any other path, a file name with "#" included, is its own record.
         int fragment = proof.path().indexOf("#/");

@@ -886,30 +886,31 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(execution.totalTime(TimeUnit.SECONDS)).isEqualTo(10);
     }
 
-    @Test
-    void shouldRequeueAnAttemptThatNoModelCallAnsweredWithoutSpendingARetry() {
+    @ParameterizedTest
+    @ValueSource(longs = {60, 3600})
+    void shouldWaitWithoutSpendingARetryWhenTheProviderReturns502(long unavailableForSeconds) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
+        jdbc.update(
+                "UPDATE review_job SET admitted_at=clock_timestamp() - make_interval(secs => ?) WHERE id=?",
+                unavailableForSeconds,
+                job.getId());
         var metrics = new SimpleMeterRegistry();
-        var unanswered = results(metrics, new ModelCallFailure("upstream_stalled", null));
+        var unanswered = results(metrics, new ModelCallFailure("upstream_status", 502));
 
-        assertThat(measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE))
-                .isNull();
+        assertThat(transactions.execute(_ -> unanswered.waitForAvailability(
+                        jobs.findById(job.getId()).orElseThrow(), fence, "PROVIDER_UNAVAILABLE")))
+                .isTrue();
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting))
-                .as("an outage spends no retry")
-                .isZero();
+        assertThat(waiting.getAdmissionDigest()).isNull();
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT available_at > clock_timestamp() + interval '10 seconds' FROM agent_run WHERE id=?",
+                        "SELECT available_at > clock_timestamp() FROM agent_run WHERE id=?",
                         Boolean.class,
                         job.getRunId()))
-                .as("the next attempt waits the backoff of its number")
                 .isTrue();
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isEqualTo(1);
     }
 
     @Test
@@ -3082,6 +3083,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+        assertThat(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId()).isNull();
+    }
+
+    @Test
+    void shouldSpendNoCaptureWhenNoAttemptIsLeft() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 1, job.getRunId());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var stopped = jobs.findById(job.getId()).orElseThrow();
+        assertThat(stopped.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(stopped.getEvidenceCopyId()).isNull();
+        assertThat(stopped.getExecutionStartedAt()).isNull();
     }
 
     /** The workspace has a ready review model, but the AI choice of a person of the job keeps every one from it. */

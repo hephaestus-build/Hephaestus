@@ -13,4 +13,9 @@ public interface CitationVerifier {
      * version cites. No refusal means verified.
      */
     CitationVerdict verify(CitationCheck check);
+
+    /** Whether any verified citation intersects a line that the pinned change adds or removes. */
+    default boolean hasChangedLine(CitationCheck check) {
+        return false;
+    }
 }

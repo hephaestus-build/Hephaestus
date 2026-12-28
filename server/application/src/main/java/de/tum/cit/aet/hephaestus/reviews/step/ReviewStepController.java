@@ -55,7 +55,7 @@ public class ReviewStepController {
     private final JsonMapper json;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record BegunCall(UUID id, @Nullable ReviewSteps.Answer answer) {}
+    record BegunCall(UUID id, ReviewSteps.@Nullable Answer answer) {}
 
     @PostMapping
     @ReadsContext

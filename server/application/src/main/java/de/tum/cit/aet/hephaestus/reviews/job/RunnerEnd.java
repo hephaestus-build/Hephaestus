@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -11,6 +12,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Why the review sandbox says its runner stopped, from the closed codes it records as {@code end} in runner-debug.json.
@@ -93,6 +95,16 @@ final class RunnerEnd {
         return parts.matches() && ERRORS.contains(parts.group(2)) ? cause : null;
     }
 
+    static String workflowFailure(int attempt, int spent, @Nullable String answer) {
+        var diagnosis = JsonNodeFactory.instance
+                .objectNode()
+                .put("attempt", attempt)
+                .put("spent", spent)
+                .put("failure", "WORKFLOW_FAILED");
+        if (answer != null && !answer.isBlank()) diagnosis.put("message", CredentialForm.mask(answer));
+        return diagnosis.toString();
+    }
+
     /** The queued job's failure message, with its last attempt's crash when one was recorded. */
     static String retriesExhausted(ReviewJob job, int spentAttempts) {
         String why = describeProgramFailure(job.getCapture(), spentAttempts - 1);
@@ -108,6 +120,8 @@ final class RunnerEnd {
         JsonNode record = capture == null ? null : capture.get(PROGRAM_FAILURE_KEY);
         if (record == null || record.path("spent").asInt(-1) != spentBeforeLastAttempt) return null;
         JsonNode recorded = record.get("failure");
+        if ("WORKFLOW_FAILED".equals(record.path("failure").asString("")))
+            return "The workflow failed in the last attempt.";
         String failure = programFailure(recorded != null && recorded.isString() ? recorded.asString() : null);
         if (failure == null) return null;
         if (failure.equals(UNREADABLE_PROGRAM_FAILURE))

@@ -144,6 +144,18 @@ public class ScmCitationVerifier implements CitationVerifier {
         return List.copyOf(refused);
     }
 
+    @Override
+    public boolean hasChangedLine(CitationCheck check) {
+        if (!ScmItemEvents.CHANGES.contains(check.item().kind())) return false;
+        var head = ScmVersion.reviewedHead(check.version());
+        var base = check.version().baseVersion();
+        var changed = capturedEdits(check, base, head);
+        return check.citations().stream()
+                .anyMatch(citation -> code(citation)
+                        && basisCommit(citation, citation.side(), citation.side() == CitationSide.OLD ? base : head)
+                        && intersectsChange(changed, citation, citation.side()));
+    }
+
     private List<? extends FileHeader> capturedEdits(
             CitationCheck check, @Nullable String base, @Nullable String head) {
         if (head == null || !capturedRange(check, base, head)) return List.of();

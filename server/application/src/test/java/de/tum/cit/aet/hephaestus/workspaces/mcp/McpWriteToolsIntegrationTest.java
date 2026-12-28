@@ -638,15 +638,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("STANDARD");
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .path("workflow/prompts/check.md")
+                        .path("workflow/prompts/check.ts")
                         .asString())
-                .isEqualTo("Read all.");
+                .isEqualTo("// Read all.");
 
         practice(use("mcp-package", packaged, standard));
         assertThat(currentVersion("mcp-package")).isEqualTo(standard);
         assertThat(structured(call(writeToken, "export_practice", Map.of("slug", "mcp-package")))
                         .path("files")
-                        .has("workflow/prompts/check.md"))
+                        .has("workflow/prompts/check.ts"))
                 .isFalse();
     }
 
@@ -842,8 +842,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return files.write(
                 new CatalogPracticeDocument(
                         new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition()),
-                new FolderWorkflow(
-                        "hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request")));
+                new FolderWorkflow("hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
     private void putInUseInTheApp(String slug, String expected) {
@@ -1746,16 +1745,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(customized.path("localEdits").size()).isPositive();
         var practice = practices.getPractice(context(), slug);
         var definition = versions.definitionOf(practice.getCurrentVersion());
-        var packageFiles = DefinitionTestFixtures.workflowFiles(
-                "Private prompt.", practice.getKind().value());
+        var packageFiles = DefinitionTestFixtures.workflowFiles("Private prompt.");
         long workflow = packages.save(workspace.getId(), "hand-off", packageFiles, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, "names-issue"), null);
         JsonNode resetPreview = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
         var changes = resetPreview.path("packageChanges");
         assertThat(changes.path("before").path("key").asString()).isEqualTo("hand-off");
         assertThat(changes.path("after").isNull()).isTrue();
-        assertThat(changes.path("removed"))
-                .isEqualTo(JSON.valueToTree(List.of("prompts/check.md", "workflow.json", "workflow.ts")));
+        assertThat(changes.path("removed")).isEqualTo(JSON.valueToTree(List.of("prompts/check.ts", "workflow.ts")));
         assertThat(resetPreview.toString()).doesNotContain("Private prompt.");
         JsonNode reset = structured(call(writeToken, "reset_practice", resetRequest(slug, resetPreview)));
         AuditedRequestCheck.acceptBulk(

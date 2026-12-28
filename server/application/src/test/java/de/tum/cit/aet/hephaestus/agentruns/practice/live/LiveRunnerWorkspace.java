@@ -14,39 +14,25 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.task.Task;
 import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeCatalogInjector;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeScriptInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
-import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,11 +40,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.io.ClassPathResource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.BindMode;
@@ -309,65 +295,58 @@ final class LiveRunnerWorkspace {
     }
 
     static void stageFixtureInputs(Path workspace, String kind, Map<String, JsonNode> definitions) throws IOException {
-        var task = MAPPER.readValue(
-                workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME).toFile(), TaskEnvelope.class);
-        var work = MAPPER.readTree(workspace
+        var record = MAPPER.readTree(workspace
                 .resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json")
                 .toFile());
-        var item = new ItemRef(Long.parseLong(task.workspaceId()), 1, new ItemKind(kind), 1L, null, null);
-        ItemVersion version;
-        if (kind.equals("scm.pull_request")) {
-            var change = MAPPER.readTree(workspace
-                    .resolve(SandboxLayout.CONTEXT_PREFIX + "change.json")
-                    .toFile());
-            version = ScmVersion.pullRequest(
-                    change.path("base_sha").asString(),
-                    change.path("head_sha").asString(),
-                    work.path("title").asString(),
-                    work.path("body").isNull() ? null : work.path("body").asString());
-        } else version = ScmVersion.ofContentDigest(work.toString());
-        var index = MAPPER.readTree(
-                workspace.resolve(SandboxLayout.PRACTICES_PREFIX + "index.json").toFile());
-        long practiceId = 0;
-        var assignments = new ArrayList<ReviewAssignmentSnapshot>();
-        var staged = new LinkedHashMap<String, byte[]>();
-        for (var entry : index) {
-            practiceId++;
-            var definition =
-                    MAPPER.treeToValue(definitions.get(entry.path("slug").asString()), PracticeDefinition.class);
-            long versionId = Long.parseLong(entry.path("versionId").asString());
-            var pinned = new PinnedPractice(
-                    practiceId,
-                    versionId,
-                    definition,
-                    "a".repeat(64),
-                    new ReviewMethod(1, "b".repeat(64), List.of()),
-                    PracticeLevel.ITEM);
-            var assignment = new ReviewAssignmentSnapshot(
-                    new ReviewAssignmentId(task.reviewId(), practiceId, 1),
-                    item,
-                    version,
-                    definition.about() == null ? null : 1L,
-                    entry.path("slug").asString(),
-                    pinned);
-            assignments.add(assignment);
-            var review = new ReviewSnapshot(
-                    task.reviewId(),
-                    item.workspaceId(),
-                    item,
-                    ReviewKind.ITEM,
-                    version,
-                    ReviewOrigin.REQUEST,
-                    1,
-                    List.of(pinned));
-            staged.putAll(new PracticeScriptInputs(MAPPER).stage(review, assignment, work, LiveWorkRecords.AT));
-        }
-        new PracticeCatalogInjector(MAPPER).inject(staged, assignments, Map.of());
-        for (var file : staged.entrySet()) {
-            Path path = workspace.resolve(file.getKey());
-            Files.createDirectories(path.getParent());
-            Files.write(path, file.getValue());
-        }
+        Files.write(workspace.resolve("review.json"), MAPPER.writeValueAsBytes(reviewInput(kind, record, definitions)));
+    }
+
+    static JsonNode reviewInput(String kind, JsonNode record, Map<String, JsonNode> definitions) throws IOException {
+        var input = MAPPER.createObjectNode()
+                .put("kind", kind)
+                .put("name", record.path("title").asString(kind))
+                .put("scope", "ITEM")
+                .put("deadline", Instant.now().plusSeconds(TIMEOUT_SECONDS).toEpochMilli())
+                .putNull("budget");
+        input.set("item", record);
+        var practices = input.putArray("practices");
+        definitions.forEach((slug, value) -> {
+            var definition = MAPPER.treeToValue(value, PracticeDefinition.class);
+            var practice = practices
+                    .addObject()
+                    .put("key", slug)
+                    .put("slug", slug)
+                    .put("name", definition.name())
+                    .put("criteria", definition.criteria())
+                    .put("workflow", "default")
+                    .putNull("about");
+            practice.set("limits", MAPPER.valueToTree(definition.reviewedBy().limits()));
+            practice.putArray("models").add("strong");
+            var sources = practice.putArray("sources");
+            definition
+                    .reads()
+                    .sources()
+                    .forEach(source -> sources.addObject()
+                            .put("kind", source.source().value())
+                            .put("required", source.need() != ReadNeed.OPTIONAL));
+        });
+        input.set("review", workflowFile("review.ts"));
+        input.putObject("workflows").set("default", workflowFile("default.ts"));
+        input.putObject("limits")
+                .put("agentsAtOnce", 1)
+                .put("calls", 1_000)
+                .put("modelCallsOfAgent", 40)
+                .put("answerBytes", 128 * 1024)
+                .put("contextTokens", 128_000);
+        return input;
+    }
+
+    private static JsonNode workflowFile(String name) throws IOException {
+        var resource = new ClassPathResource("workflows/" + name);
+        byte[] source = resource.getContentAsByteArray();
+        var entry = MAPPER.createObjectNode().put("digest", ProvenanceDigest.sha256Hex(source));
+        entry.putObject("files").put("workflow.ts", new String(source, StandardCharsets.UTF_8));
+        return entry;
     }
 
     /** The task envelope, built from the production record so that a new field fails here at compile time. */
@@ -387,25 +366,26 @@ final class LiveRunnerWorkspace {
         // Testcontainers tunnels only this listener, including a listener bound to loopback on Linux.
         Testcontainers.exposeHostPorts(proxy.getPort());
         Map<String, String> environment = new HashMap<>(spec.environment());
-        environment.put("PI_RUNNER_CWD", SandboxLayout.WORKSPACE_ROOT);
-        environment.put("LLM_PROXY_URL", proxy.toString());
+        environment.put("LLM_PROXY_URL", proxy.toString().replace("/internal/llm", ""));
         environment.put("LLM_PROXY_TOKEN", jobToken);
-        // Neither the stand-in proxy nor a review attempt's token reads the claim; the runner refuses to start
-        // without one.
-        environment.put("LLM_PROXY_CLAIM", "{\"x-agent-run\":\"live-run\",\"x-agent-epoch\":\"1\"}");
-        if (spec.command().isEmpty()) throw new IllegalArgumentException("The live runner has no command");
-        // In a review, gateway-init.ts derives the change view (work/change/) before the plan's command starts. Without
-        // it, every read of the diff and every result that cites the change fails, so the live run does the same.
-        List<String> command = Stream.concat(
-                        Stream.of(
-                                "sh",
-                                "-c",
-                                // The runner takes its token on standard input, as a review's run program passes it.
-                                "node " + SandboxLayout.WORKSPACE_ROOT
-                                        + "/pi-change-view.js && exec \"$@\" <<TOKEN\n$LLM_PROXY_TOKEN\nTOKEN\n",
-                                "sh"),
-                        spec.command().stream())
-                .toList();
+        Files.writeString(workspace.resolve("measure.mjs"), """
+                import { reviewKind } from "/opt/pi-sdk/review-kind.js";
+                import { runReview } from "/opt/pi-sdk/work/practice-scripts/host/review.js";
+                const url = process.env.LLM_PROXY_URL;
+                const runId = process.env.LIVE_REVIEW_RUN ?? "live-review";
+                const run = reviewKind(runReview, async () => {}, "/workspace", "/tmp/live-review-agent");
+                const result = await run({
+                    assignment: { runId, epoch: 1, kind: "REVIEW", deadline: null, leasedUntil: Date.now() + 3_600_000 },
+                    gateway: { url, headers: { authorization: `Bearer ${process.env.LLM_PROXY_TOKEN}`,
+                        "X-Agent-Run": runId, "X-Agent-Epoch": "1" } },
+                    signal: AbortSignal.timeout(600_000)
+                });
+                if (result.leaseLost || result.outcome !== "completed") {
+                    console.error(result);
+                    process.exitCode = 1;
+                }
+                """);
+        var command = List.of("node", "/workspace/measure.mjs");
         return new GenericContainer<>(DockerImageName.parse(spec.image()))
                 // The caller selects a prebuilt image. A missing image fails before a model request.
                 .withImagePullPolicy(ignored -> false)

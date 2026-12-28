@@ -1,11 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
@@ -16,20 +12,16 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.time.Instant;
 import java.util.Base64;
@@ -45,7 +37,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -65,103 +56,75 @@ public class PracticeResultStaging {
     private final PracticeCatalogInjector catalog;
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
-    private final ReviewStepQuery steps;
+
+    boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment, String digest) {
+        var prior = staging.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id());
+        if (prior.isEmpty()) return false;
+        if (!digest.equals(prior.orElseThrow().digest()))
+            throw new JobDeliveryException("Keep the practice answer that this review already saved.");
+        return true;
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public StageResponseDTO stage(
-            ReviewJob job, AdmissionIdentity identity, AdmissionRequestDTO request, Runnable recheckAuthority) {
-        String digest = digest(request);
-        String slug = slug(request);
-        var assignment = assignments.load(job).stream()
-                .filter(value -> value.practiceSlug().equals(slug))
-                .findFirst()
-                .orElseThrow(AdmissionConflictException::new);
-        requirePinnedQuestions(request, assignment.practice().definition());
-        var prior = staging.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id());
-        if (prior.isPresent()) {
-            if (!digest.equals(prior.orElseThrow().digest())) throw new AdmissionConflictException();
-            return new StageResponseDTO(slug, digest);
+    public void save(
+            ReviewJob job,
+            AdmissionIdentity identity,
+            ReviewAssignmentSnapshot assignment,
+            String digest,
+            ResultAdmissionService.PracticeEnd end) {
+        var candidate = end.result();
+        if (candidate == null) {
+            var reason = Objects.requireNonNull(end.failure());
+            String message = Objects.requireNonNull(end.message());
+            membership.fail(
+                    job.getWorkspaceId(),
+                    assignment.id(),
+                    job.getId(),
+                    ReviewWithholdings.unmeasured(reason),
+                    ReviewJobOutput.detail(message));
+            var evidence = mapper.createObjectNode();
+            evidence.putArray("nonResults")
+                    .addObject()
+                    .put("practiceSlug", assignment.practiceSlug())
+                    .put("reason", reason.name());
+            staging.stage(
+                    job.getWorkspaceId(),
+                    job.getId(),
+                    new StagedPractice(assignment.id(), job.getAttempt(), digest, null, evidence, null, null));
+            return;
         }
-        if (ResultAdmissionService.isAdmitted(job)) throw new AdmissionConflictException();
-        String stepPath = request.results().isEmpty()
-                ? null
-                : request.results().getFirst().stepPath();
-        if (!request.results().isEmpty()) requireStep(job, assignment.practice(), stepPath);
-        output.prepareStage(job, request, (owned, candidates) -> {
-                    var original =
-                            reads.originalCompositionInputs(identity).orElseThrow(AdmissionConflictException::new);
-                    var copy = receipts.completeReceipt(identity).orElseThrow(AdmissionConflictException::new);
-                    if (!receipts.holdVouchingReceipt(identity, copy)) throw new StaleAttemptException();
-                    var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
-                    var occasionExpiry = assignments.review(owned).evidenceExpiresAt();
-                    if (occasionExpiry != null && occasionExpiry.isBefore(expires)) expires = occasionExpiry;
-                    var evidence = StagedEvidence.retain(
-                            mapper,
-                            mapper.treeToValue(
-                                    Objects.requireNonNull(owned.getCapture()).path("manifest"), JobFolderIndex.class),
-                            candidates.isEmpty() ? null : candidates.getFirst(),
-                            original,
-                            copy,
-                            expires);
-                    if (!candidates.isEmpty()
-                            && assignments.review(owned).kind().checksOneItem()) {
-                        var pinned = new LinkedHashMap<String, byte[]>();
-                        catalog.inject(pinned, List.of(assignment), Map.of());
-                        evidence.set(
-                                "practice",
-                                mapper.readTree(Objects.requireNonNull(
-                                                pinned.get(SandboxLayout.PRACTICES_PREFIX + "index.json")))
-                                        .get(0));
-                        String path = SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md";
-                        ((ObjectNode) evidence.path("files"))
-                                .put(
-                                        path,
-                                        Base64.getEncoder().encodeToString(Objects.requireNonNull(pinned.get(path))));
-                    }
-                    evidence.set("nonResults", mapper.valueToTree(request.nonResults()));
-                    // Only a trial keeps the answers to a practice's questions.
-                    var questions = request.questions();
-                    if (questions != null
-                            && !questions.isEmpty()
-                            && assignments.review(owned).kind() == ReviewKind.TRIAL)
-                        evidence.set(
-                                "questions",
-                                CredentialForm.withoutValues(mapper.<JsonNode>valueToTree(questions.getFirst())));
-                    recheckAuthority.run();
-                    staging.stage(
-                            owned.getWorkspaceId(),
-                            owned.getId(),
-                            new StagedPractice(
-                                    assignment.id(),
-                                    owned.getAttempt(),
-                                    digest,
-                                    candidates.isEmpty() ? null : candidates.getFirst(),
-                                    evidence,
-                                    null,
-                                    stepPath));
-                    storeCompositionInputs(owned, copy, expires, original);
-                })
-                .record(job);
-        return new StageResponseDTO(slug, digest);
-    }
-
-    /** A result of a practice that a package checks names the step that gave it. Any other result names none. */
-    private void requireStep(ReviewJob job, PinnedPractice practice, @Nullable String stepPath) {
-        var run = assignments.review(job).runOf(practice.practiceId());
-        boolean named = run.isEmpty()
-                ? stepPath == null
-                : stepPath != null && steps.checked(job, run.get(), stepPath, practice.practiceVersionId());
-        if (!named) throw new AdmissionConflictException();
-    }
-
-    /** {@link ReviewOutputService#check}: what a correction of the one submitted result can answer. */
-    public List<ReviewOutputService.Refused> check(ReviewJob job, AdmissionRequestDTO request) {
-        return output.check(job, request);
-    }
-
-    /** What staging answers for a request that it does not store: the practice and the digest of the request. */
-    public StageResponseDTO unstored(AdmissionRequestDTO request) {
-        return new StageResponseDTO(slug(request), digest(request));
+        var original = reads.originalCompositionInputs(identity).orElseThrow(StaleAttemptException::new);
+        var copy = receipts.completeReceipt(identity).orElseThrow(StaleAttemptException::new);
+        if (!receipts.holdVouchingReceipt(identity, copy)) throw new StaleAttemptException();
+        var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
+        var review = assignments.review(job);
+        var occasionExpiry = review.evidenceExpiresAt();
+        if (occasionExpiry != null && occasionExpiry.isBefore(expires)) expires = occasionExpiry;
+        var evidence = StagedEvidence.retain(
+                mapper,
+                mapper.treeToValue(Objects.requireNonNull(job.getCapture()).path("manifest"), JobFolderIndex.class),
+                candidate,
+                original,
+                copy,
+                expires);
+        if (review.kind().checksOneItem()) {
+            var pinned = new LinkedHashMap<String, byte[]>();
+            catalog.inject(pinned, List.of(assignment), Map.of());
+            evidence.set(
+                    "practice",
+                    mapper.readTree(Objects.requireNonNull(pinned.get(SandboxLayout.PRACTICES_PREFIX + "index.json")))
+                            .get(0));
+            String path = SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md";
+            evidence.withObject("files")
+                    .put(path, Base64.getEncoder().encodeToString(Objects.requireNonNull(pinned.get(path))));
+        }
+        staging.stage(
+                job.getWorkspaceId(),
+                job.getId(),
+                new StagedPractice(assignment.id(), job.getAttempt(), digest, candidate, evidence, null, null));
+        storeCompositionInputs(job, copy, expires, original);
+        var capture = (ObjectNode) Objects.requireNonNull(job.getCapture()).deepCopy();
+        job.setCapture(capture.put("answerAttempt", job.getAttempt()));
     }
 
     /** {@link FeedbackProducerSelection#holdTeam}: the team that a seal locks before the submitted version. */
@@ -201,6 +164,24 @@ public class PracticeResultStaging {
         job.setAdmissionDigest(digest);
         job.setAdmissionAttempt(identity.attempt());
         jobs.saveAndFlush(job);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void restart(ReviewJob job) {
+        staging.restart(job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
+        bases.deleteForJob(job.getWorkspaceId(), job.getId());
+    }
+
+    boolean copyLost(ReviewJob job) {
+        var retained = staged(job);
+        return retained.stream().anyMatch(entry -> {
+            String copy = entry.evidence().path("copyId").asString("");
+            if (copy.isEmpty()) return ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE.equals(entry.reason());
+            return !receipts.vouchesForOriginalCopy(
+                            UUID.fromString(copy), job.getId(), job.getWorkspaceId(), entry.attempt())
+                    || !Instant.parse(entry.evidence().path("expiresAt").asString())
+                            .isAfter(Instant.now());
+        });
     }
 
     public List<StagedPractice> staged(ReviewJob job) {
@@ -372,43 +353,5 @@ public class PracticeResultStaging {
         basis.setCopies(mapper.createArrayNode());
         basis.setTools(mapper.createArrayNode());
         bases.save(basis);
-    }
-
-    private String digest(AdmissionRequestDTO request) {
-        return ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
-    }
-
-    /** The one practice that a staging request is about. */
-    private static String slug(AdmissionRequestDTO request) {
-        if (request.results().size() + request.nonResults().size() != 1) throw new AdmissionConflictException();
-        String slug = request.results().isEmpty()
-                ? request.nonResults().getFirst().practiceSlug()
-                : request.results().getFirst().practiceSlug();
-        var questions = request.questions();
-        if (questions != null
-                && questions.stream()
-                        .anyMatch(answers -> !answers.practiceSlug().equals(slug)))
-            throw new AdmissionConflictException();
-        return slug;
-    }
-
-    /**
-     * The runtime asks the pinned questions in order and stops at the first answer that is not yes, so the answers
-     * name a non-empty prefix of the pinned question keys, each key once. Anything else is no answer to these
-     * questions.
-     */
-    private static void requirePinnedQuestions(AdmissionRequestDTO request, PracticeDefinition definition) {
-        var questions = request.questions();
-        if (questions == null) return;
-        var asked = definition.questions();
-        var pinned = asked == null
-                ? List.<String>of()
-                : asked.stream().map(PracticeQuestion::key).toList();
-        for (var answers : questions) {
-            var keys = answers.answers().stream().map(QuestionAnswer::key).toList();
-            if (keys.isEmpty()
-                    || keys.size() > pinned.size()
-                    || !pinned.subList(0, keys.size()).equals(keys)) throw new AdmissionConflictException();
-        }
     }
 }

@@ -3,24 +3,12 @@ package de.tum.cit.aet.hephaestus.agentruns.practice.live;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeScriptInputs;
-import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.UUID;
+import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,30 +75,17 @@ class LiveWorkRecordsTest {
                 .exists();
     }
 
-    private JsonNode staged(String kind, ObjectNode work) throws IOException {
-        var item = new ItemRef(1, 1, new ItemKind(kind), 1L, null, null);
-        var definition = DefinitionTestFixtures.definition(item.kind(), "Live practice", "Review the work.", null);
-        UUID reviewId = UUID.fromString("10000000-0000-4000-8000-000000000001");
-        var pinned = new PinnedPractice(
-                1, 1, definition, "a".repeat(64), new ReviewMethod(1, "b".repeat(64), List.of()), PracticeLevel.ITEM);
-        var version = new ItemVersion("fixture:one", null);
-        var assigned = new ReviewAssignmentSnapshot(
-                new ReviewAssignmentId(reviewId, 1, 1), item, version, 1L, "live-practice", pinned);
-        var review = new ReviewSnapshot(
-                reviewId, 1, item, ReviewKind.ITEM, version, ReviewOrigin.REQUEST, 1, List.of(pinned));
-        var staged = new PracticeScriptInputs(MAPPER).stage(review, assigned, work, LiveWorkRecords.AT);
-        return MAPPER.readTree(staged.values().iterator().next());
+    private static JsonNode staged(String kind, ObjectNode work) throws IOException {
+        var definition =
+                DefinitionTestFixtures.definition(new ItemKind(kind), "Live practice", "Review the work.", null);
+        return LiveRunnerWorkspace.reviewInput(kind, work, Map.of("live-practice", MAPPER.valueToTree(definition)));
     }
 
     private static void assertInputs(JsonNode staged, String kind, ObjectNode work) {
-        assertThat(staged.path("contractVersion").asInt()).isEqualTo(SandboxLayout.PRACTICE_CONTRACT_VERSION);
         assertThat(staged.path("kind").asString()).isEqualTo(kind);
         assertThat(staged.path("item")).isEqualTo(MAPPER.readTree(MAPPER.writeValueAsBytes(work)));
-        assertThat(staged.path("scope").path("kind").asString()).isEqualTo("ITEM");
-        assertThat(staged.path("scope").path("item").path("id").asString()).isEqualTo("1");
-        assertThat(staged.path("scope").path("version").asString()).isEqualTo("fixture:one");
-        assertThat(staged.path("practice").path("versionId").asString()).isEqualTo("1");
-        assertThat(staged.has("previous")).isFalse();
-        assertThat(staged.has("cause")).isFalse();
+        assertThat(staged.path("scope").asString()).isEqualTo("ITEM");
+        assertThat(staged.path("practices").path(0).path("slug").asString()).isEqualTo("live-practice");
+        assertThat(staged.path("practices").path(0).path("workflow").asString()).isEqualTo("default");
     }
 }
