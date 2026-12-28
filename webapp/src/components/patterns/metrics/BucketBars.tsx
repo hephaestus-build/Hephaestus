@@ -33,6 +33,10 @@ export interface BucketBarsProps {
 	name: string;
 	/** The bars' colour: a theme token, which answers to `.dark` itself. */
 	fill: string;
+	/** The aligned preceding counts, when both windows have comparable buckets. */
+	previous?: readonly (number | null)[];
+	selected?: number;
+	onSelect?: (start: number) => void;
 }
 
 /**
@@ -46,10 +50,17 @@ export function BucketBars({
 	span,
 	name,
 	fill,
+	previous,
+	selected,
+	onSelect,
 	withheldLabel = "Count withheld",
 }: BucketBarsProps) {
 	const nowMs = useNow();
 	const tracked = trackRows(rows);
+	const data = tracked.map((row, index) => ({
+		...row,
+		previous: previous?.[index] ?? null,
+	}));
 	const first = rows.at(0);
 	const today = new Date(nowMs).setUTCHours(0, 0, 0, 0);
 	// A span that ends before today, a custom range, names its last day instead of "Today".
@@ -63,10 +74,19 @@ export function BucketBars({
 		<div aria-hidden className="space-y-1">
 			<ChartContainer config={config} className="aspect-auto h-16 w-full">
 				<BarChart
-					data={tracked}
+					data={data}
 					margin={{ top: 16, right: 4, bottom: 0, left: 4 }}
 					barCategoryGap="20%"
 					accessibilityLayer={false}
+					onClick={
+						onSelect &&
+						((event) => {
+							const label = Number(event.activeLabel);
+							if (rows.some(({ start }) => start === label)) {
+								onSelect(label);
+							}
+						})
+					}
 				>
 					<XAxis dataKey="start" hide />
 					<YAxis hide domain={[0, "dataMax"]} />
@@ -80,12 +100,22 @@ export function BucketBars({
 							/>
 						}
 					/>
+					{previous !== undefined && (
+						<Bar
+							dataKey="previous"
+							fill="transparent"
+							stroke="var(--color-muted-foreground)"
+							maxBarSize={MAX_BAR_SIZE}
+							radius={BAR_RADIUS}
+							isAnimationActive={false}
+						/>
+					)}
 					<Bar
 						dataKey="count"
 						stackId="track"
 						fill={fill}
 						maxBarSize={MAX_BAR_SIZE}
-						shape={<CountShape />}
+						shape={<CountShape selected={selected} />}
 						isAnimationActive={false}
 					>
 						<LabelList valueAccessor={peakValue(tracked)} content={<PeakLabel />} />

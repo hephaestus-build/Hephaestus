@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import {
@@ -6,6 +6,7 @@ import {
 	OutcomeStrip,
 	type OutcomeStripSlot,
 } from "@/components/practice-vocabulary/OutcomeStrip";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 
@@ -37,6 +38,7 @@ export interface OutcomeMixProps {
 	 */
 	flags?: { label: string; slots: readonly OutcomeSlot[] };
 	noun: (total: number) => string;
+	totalLink?: ReactElement;
 	/** The legend's accessible name. */
 	label: string;
 	/**
@@ -58,18 +60,29 @@ export interface OutcomeMixProps {
 }
 
 /** The main figure and what it counts, as far as the server shows it. */
-function Total({ total, noun }: Pick<OutcomeMixProps, "total" | "noun">) {
+function Total({ total, noun, totalLink }: Pick<OutcomeMixProps, "total" | "noun" | "totalLink">) {
 	if (total === null || (total.count === 0 && total.missing > 0)) {
 		return <p className={OVERVIEW_TYPE.heroNoun}>{sumText(total)}</p>;
 	}
 	const exact = exactCount(total);
-	return (
-		<p className="flex items-baseline gap-1.5">
-			{exact === undefined && <span className={OVERVIEW_TYPE.heroNoun}>At least</span>}
+	const figure = (
+		<span className="inline-flex items-baseline gap-1.5">
+			{exact === undefined && <span className={OVERVIEW_TYPE.heroNoun}>At least </span>}
 			<span className={cn(OVERVIEW_TYPE.hero, exact === 0 && "text-muted-foreground")}>
 				{total.count}
-			</span>
+			</span>{" "}
 			<span className={OVERVIEW_TYPE.heroNoun}>{noun(total.count)}</span>
+		</span>
+	);
+	return (
+		<p className="flex items-baseline gap-1.5">
+			{totalLink !== undefined && exact !== undefined ? (
+				<InlineLink render={totalLink} tone="count">
+					{figure}
+				</InlineLink>
+			) : (
+				figure
+			)}
 		</p>
 	);
 }
@@ -80,6 +93,7 @@ export function OutcomeMix({
 	slots,
 	flags,
 	noun,
+	totalLink,
 	label,
 	delta,
 	children,
@@ -93,7 +107,7 @@ export function OutcomeMix({
 	return (
 		<div className="flex flex-col gap-3">
 			<div className="space-y-1">
-				<Total total={total} noun={noun} />
+				<Total total={total} noun={noun} totalLink={totalLink} />
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
 			</div>

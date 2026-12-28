@@ -58,7 +58,11 @@ export function BarTooltip({
 }: BarTooltipProps) {
 	const row: unknown = payload?.[0]?.payload;
 	const withheld = typeof row === "object" && row !== null && Reflect.get(row, "withheld") === true;
-	const value = withheld ? withheldLabel : payload?.[0]?.value;
+	const comparison: unknown =
+		typeof row === "object" && row !== null ? Reflect.get(row, "previous") : undefined;
+	const count: unknown =
+		typeof row === "object" && row !== null ? Reflect.get(row, "count") : undefined;
+	const value = withheld ? withheldLabel : (count ?? payload?.[0]?.value);
 	if (
 		active !== true ||
 		(typeof value !== "number" && typeof value !== "string") ||
@@ -72,6 +76,9 @@ export function BarTooltip({
 			<span className="text-muted-foreground">
 				{name} · {bucketLabel(new Date(label))}
 			</span>
+			{typeof comparison === "number" && (
+				<span className="text-muted-foreground">Previous period: {comparison}</span>
+			)}
 		</div>
 	);
 }
@@ -129,13 +136,14 @@ interface CountShapeProps {
 	height?: number;
 	fill?: string;
 	payload?: unknown;
+	selected?: number;
 }
 
 /**
  * A count's column in its track: its data end rounded where it is the top of the track, square
  * where the rest of the track sits on it, so the two read as one column without a notch between.
  */
-export function CountShape({ x, y, width, height, fill, payload }: CountShapeProps) {
+export function CountShape({ x, y, width, height, fill, payload, selected }: CountShapeProps) {
 	const rest: unknown =
 		typeof payload === "object" && payload !== null ? Reflect.get(payload, "rest") : 0;
 	return (
@@ -144,7 +152,14 @@ export function CountShape({ x, y, width, height, fill, payload }: CountShapePro
 			y={y}
 			width={width}
 			height={height}
-			fill={fill}
+			fill={
+				selected !== undefined &&
+				typeof payload === "object" &&
+				payload !== null &&
+				Reflect.get(payload, "start") === selected
+					? "var(--color-foreground)"
+					: fill
+			}
 			radius={rest === 0 ? BAR_RADIUS : 0}
 		/>
 	);

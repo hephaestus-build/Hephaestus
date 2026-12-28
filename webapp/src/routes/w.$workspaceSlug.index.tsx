@@ -30,8 +30,12 @@ import {
 	usePublicPersonActivity,
 	usePublicPersonWork,
 } from "@/areas/work/hooks/use-public-person-activity";
-import { overviewSetupSteps } from "@/areas/workspaces/admin/overview/overview-setup";
+import {
+	overviewSetupSteps,
+	workspaceSetupPreferenceKey,
+} from "@/areas/workspaces/admin/overview/overview-setup";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { sectionIsOpen } from "@/components/patterns/page/section-folds";
 import { pageTitle } from "@/lib/page-title";
 import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
@@ -99,7 +103,10 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 				const onboarding = await context.queryClient
 					.query(memberOnboardingGateOptions(params.workspaceSlug))
 					.catch(() => undefined);
-				if (onboarding?.needsSetup === false && !onboarding.getStartedHidden) {
+				if (
+					onboarding?.needsSetup === false &&
+					sectionIsOpen(workspaceSetupPreferenceKey(String(user.id), params.workspaceSlug))
+				) {
 					const overview = await context.queryClient
 						.query({
 							...getWorkspaceOverviewOptions({ path: params }),

@@ -23,7 +23,7 @@ export const PAGE_LABELS = {
 	"practice-profile": `${practices}: ${yours}`,
 	"practices-across-the-workspace": `${practices}: ${workspace}`,
 	"practice-setup": "Practice setup",
-	"practice-updates": "Practice updates",
+	"practice-updates": "Catalog updates",
 	"create-practice": "Create practice",
 	teams: people,
 	members: `${people}: Members`,

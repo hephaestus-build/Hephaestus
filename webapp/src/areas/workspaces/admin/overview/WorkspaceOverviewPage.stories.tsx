@@ -63,7 +63,7 @@ export const FeedbackStopped = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
 	},
 });
@@ -85,7 +85,7 @@ export const PauseDetailsUnchecked = meta.story({
 export const SilentMode = meta.story({
 	args: { state: { status: "ready", overview: { ...healthy, silentMode: true } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(/Server silent mode holds back feedback outside Hephaestus/u),
 		).toBeVisible();

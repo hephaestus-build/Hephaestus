@@ -1,14 +1,26 @@
 import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon, WorkflowIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
-import { deltaPhrase } from "@/components/patterns/metrics/time-buckets";
+import {
+	deltaPhrase,
+	utcBucketLabel,
+	utcBucketWindow,
+} from "@/components/patterns/metrics/time-buckets";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -47,6 +59,8 @@ export interface ReviewPipelineProps {
 	scope: OutcomeScope;
 	/** The stages to draw, in their order; all three when absent. */
 	stages?: readonly StageKey[];
+	/** Stack the stages against the same horizontal calendar on the workspace overview. */
+	layout?: "calendar";
 	/** The list's accessible name, so two rows of tiles on a page are told apart. */
 	"aria-label"?: string;
 	/** A last tile with its own read, such as the failed deliveries, drawn after the stages. */
@@ -146,45 +160,187 @@ export function ReviewPipeline({
 	previousName,
 	scope,
 	stages,
+	layout,
 	"aria-label": label = "Stages",
 	lastTile,
 	workspaceSlug,
 }: ReviewPipelineProps) {
+	const [picked, setPicked] = useState<number>();
 	const busy = state.status === "loading" || state.stale;
 	const shown = stages === undefined ? STAGES : STAGES.filter(({ key }) => stages.includes(key));
 	const tiles = shown.length + (lastTile === undefined ? 0 : 1);
+	const calendar = layout === "calendar";
+	const overview = state.status === "ready" ? state.overview : undefined;
+	const selected =
+		overview?.buckets.find(({ start }) => start.getTime() === picked) ?? overview?.buckets.at(-1);
+	const comparison =
+		calendar && !busy && overview && previous.status === "ready"
+			? alignedBuckets(overview, previous.period.overview)
+			: undefined;
+	const series = (
+		<ul
+			aria-busy={busy || undefined}
+			data-stale={state.status === "ready" && state.stale}
+			aria-label={label}
+			className={
+				calendar
+					? "divide-y"
+					: cn("grid grid-cols-1 gap-3", GRID_COLUMNS[tiles] ?? "@xl:grid-cols-2 @5xl:grid-cols-4")
+			}
+		>
+			{shown.map((stage) => (
+				<li key={stage.key} className={calendar ? "py-4" : "flex"}>
+					{state.status === "ready" ? (
+						<StageTile
+							stage={stage}
+							overview={state.overview}
+							previous={previous}
+							previousName={previousName}
+							stale={state.stale}
+							scope={scope}
+							workspaceSlug={state.stale ? undefined : workspaceSlug}
+							calendar={calendar}
+							comparison={comparison?.map(stage.perBucket)}
+							selected={calendar ? selected?.start.getTime() : undefined}
+							onSelect={calendar && !busy ? setPicked : undefined}
+						/>
+					) : (
+						<StageSkeleton />
+					)}
+				</li>
+			))}
+			{lastTile !== undefined && <li className="flex">{lastTile}</li>}
+		</ul>
+	);
 	return (
 		<div className="@container">
-			<ul
-				aria-busy={busy || undefined}
-				data-stale={state.status === "ready" && state.stale}
-				aria-label={label}
-				className={cn(
-					"grid grid-cols-1 gap-3",
-					GRID_COLUMNS[tiles] ?? "@xl:grid-cols-2 @5xl:grid-cols-4",
-				)}
-			>
-				{shown.map((stage) => (
-					<li key={stage.key} className="flex">
-						{state.status === "ready" ? (
-							<StageTile
-								stage={stage}
-								overview={state.overview}
-								previous={previous}
-								previousName={previousName}
-								stale={state.stale}
-								scope={scope}
-								workspaceSlug={workspaceSlug}
-							/>
-						) : (
-							<StageSkeleton />
+			{calendar ? (
+				<Card size="sm">
+					<CardHeader>
+						<CardTitle>Review calendar</CardTitle>
+						{comparison !== undefined && (
+							<p className={OVERVIEW_TYPE.note}>
+								Solid bars show this period. Outlined bars show {previousName}.
+							</p>
 						)}
-					</li>
-				))}
-				{lastTile !== undefined && <li className="flex">{lastTile}</li>}
-			</ul>
+					</CardHeader>
+					{series}
+					{!busy && overview && selected && workspaceSlug !== undefined && (
+						<CalendarCases
+							overview={overview}
+							selected={selected}
+							workspaceSlug={workspaceSlug}
+							onSelect={setPicked}
+						/>
+					)}
+				</Card>
+			) : (
+				series
+			)}
 			{busy && <span className="sr-only">Loading what the reviews did</span>}
 		</div>
+	);
+}
+
+function bucketDuration(row: ReviewBucket, overview: ReviewOverview) {
+	const window = utcBucketWindow(row.start, overview.bucket, overview);
+	return window.to.getTime() - window.from.getTime();
+}
+
+/** Use adjacent periods only when their buckets cover the same duration in the same position. */
+function alignedBuckets(
+	current: ReviewOverview,
+	before: ReviewOverview,
+): readonly ReviewBucket[] | undefined {
+	if (
+		current.bucket !== before.bucket ||
+		current.buckets.length !== before.buckets.length ||
+		current.buckets.length === 0
+	) {
+		return undefined;
+	}
+	return current.buckets.every((row, index) => {
+		const previous = before.buckets[index];
+		return (
+			previous !== undefined && bucketDuration(row, current) === bucketDuration(previous, before)
+		);
+	})
+		? before.buckets
+		: undefined;
+}
+
+function CalendarCases({
+	overview,
+	selected,
+	workspaceSlug,
+	onSelect,
+}: {
+	overview: ReviewOverview;
+	selected: ReviewBucket;
+	workspaceSlug: string;
+	onSelect: (date: number) => void;
+}) {
+	const { from, to } = utcBucketWindow(selected.start, overview.bucket, overview);
+	const search = scopeSearch({
+		from: toUtcDayParam(from),
+		to: toUtcDayParam(new Date(to.getTime() - 1)),
+		utcDates: true,
+	});
+	const dates = overview.buckets.map(({ start }) => ({
+		value: String(start.getTime()),
+		label: utcBucketLabel(start, overview.bucket, overview),
+	}));
+	return (
+		<CardContent className="space-y-3">
+			<Select
+				value={String(selected.start.getTime())}
+				items={dates}
+				onValueChange={(value) => {
+					if (value !== null) {
+						onSelect(Number(value));
+					}
+				}}
+			>
+				<SelectTrigger aria-label="Date in review activity">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent aria-label="Dates counted">
+					{dates.map(({ value, label }) => (
+						<SelectItem key={value} value={value}>
+							{label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+			<dl className="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-live="polite">
+				{STAGES.map((stage) => {
+					const count = stage.perBucket(selected);
+					return (
+						<div key={stage.key}>
+							<dt className={OVERVIEW_TYPE.label}>{stage.title}</dt>
+							<dd className={OVERVIEW_TYPE.value}>
+								{count === null ? (
+									REVIEW_FIGURE_WITHHELD
+								) : (
+									<InlineLink
+										tone="count"
+										aria-label={`${count} ${stage.noun(count)} for the selected date`}
+										render={
+											<ReviewListLink
+												workspaceSlug={workspaceSlug}
+												destination={{ list: stage.key, search }}
+											/>
+										}
+									>
+										{count} {stage.noun(count)}
+									</InlineLink>
+								)}
+							</dd>
+						</div>
+					);
+				})}
+			</dl>
+		</CardContent>
 	);
 }
 
@@ -196,6 +352,10 @@ function StageTile({
 	stale,
 	scope,
 	workspaceSlug,
+	calendar,
+	comparison,
+	selected,
+	onSelect,
 }: {
 	stage: StageDef;
 	overview: ReviewOverview;
@@ -205,6 +365,10 @@ function StageTile({
 	stale: boolean;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
+	calendar: boolean;
+	comparison?: readonly (number | null)[];
+	selected?: number;
+	onSelect?: (date: number) => void;
 }) {
 	const Icon = stage.icon;
 	const total = stage.total(overview);
@@ -222,8 +386,8 @@ function StageTile({
 				? undefined
 				: deltaPhrase(now, before, previousName);
 	}
-	return (
-		<Card size="sm" className="w-full">
+	const body = (
+		<>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2 text-sm font-medium">
 					<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -241,6 +405,14 @@ function StageTile({
 					slots={stage.slots(overview, scope)}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
+					totalLink={
+						workspaceSlug === undefined ? undefined : (
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{ list: stage.key, search: scopeSearch(scope) }}
+							/>
+						)
+					}
 					label={OUTCOME_LEGEND_LABELS[stage.key]}
 					delta={delta}
 					workspaceSlug={workspaceSlug}
@@ -261,10 +433,20 @@ function StageTile({
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}
 						fill={VOLUME_FILL}
+						previous={comparison}
+						selected={selected}
+						onSelect={onSelect}
 					/>
 				</OutcomeMix>
 				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
+		</>
+	);
+	return calendar ? (
+		body
+	) : (
+		<Card size="sm" className="w-full">
+			{body}
 		</Card>
 	);
 }

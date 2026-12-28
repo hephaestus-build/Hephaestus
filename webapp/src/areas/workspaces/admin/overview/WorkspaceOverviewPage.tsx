@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -28,7 +29,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries } from "@/lib/commands/member-pages";
-import { toUtcDayParam } from "@/lib/date-range-search";
 import { formatCapUsd } from "@/lib/money";
 import { entryLabel, PAGE_LABELS, type PageId } from "@/lib/navigation-labels";
 import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
@@ -50,6 +50,13 @@ interface WorkspaceOverviewPageProps {
 	member?: boolean;
 	setupHidden?: boolean;
 	onHideSetup?: () => void;
+	onShowSetup?: () => void;
+	reviewActivity?: ReactNode;
+	setupDetails?: ReactNode;
+	integrationStatus?: ReactNode;
+	budgetStatus?: ReactNode;
+	additionalUnchecked?: readonly string[];
+	checkingDetails?: boolean;
 }
 
 interface Fault {
@@ -108,6 +115,14 @@ const reviewFaults = {
 	},
 } satisfies Partial<Record<NonNullable<WorkspaceOverview["reviews"]>["faults"][number], Fault>>;
 
+const repairLabels = {
+	"all-reviews": "Open review queue",
+	"review-settings": "Open review settings",
+	"workspace-ai-models": "Open models",
+	"workspace-ai-usage": "Open usage",
+	"sent-feedback": "Open delivery failures",
+} satisfies Partial<Record<PageId, string>>;
+
 function feedbackStatus(
 	feedback: NonNullable<WorkspaceOverview["feedback"]>,
 	silentMode: WorkspaceOverview["silentMode"],
@@ -163,45 +178,48 @@ function rowIssue(failed: boolean, inactive?: "stopped" | "setup") {
 	return failed ? "problem" : inactive;
 }
 
+function integrationQuickStatus(integrations: WorkspaceOverview["integrations"]) {
+	if (integrations === undefined) {
+		return;
+	}
+	const refused = new Set(integrations.faults.map(({ tool }) => tool));
+	return [
+		...integrations.connected
+			.filter((tool) => !refused.has(tool))
+			.map((tool) => `${getProviderLabel(tool)} works`),
+		...integrations.faults.map(connectionNoticeTitle),
+	].join(" · ");
+}
+
 function overviewRows(
 	{ reviews, feedback, models, integrations, silentMode }: WorkspaceOverview,
 	member: boolean,
 ) {
-	const refused = new Map(integrations?.faults.map((fault) => [fault.tool, fault]));
-	const connectionStatus =
-		integrations &&
-		[
-			...integrations.connected
-				.filter((tool) => !refused.has(tool))
-				.map((tool) => `${getProviderLabel(tool)} works`),
-			...integrations.faults.map(connectionNoticeTitle),
-		].join(" · ");
+	const reviewsOff = reviews?.automatic === false && reviews.onRequest === false;
+	const feedbackOff =
+		feedback?.paused === true || (feedback?.automatic === false && feedback.onRequest === false);
+	const connectionStatus = integrationQuickStatus(integrations);
 	return [
 		{
 			label: "Reviews",
-			page: "all-reviews",
+			page: reviewsOff ? "review-settings" : "all-reviews",
 			icon: pageIcons["practice-reviews"],
-			issue: rowIssue(
-				(reviews?.faults.length ?? 0) > 0,
-				reviews?.automatic === false && reviews.onRequest === false ? "stopped" : undefined,
-			),
+			issue: rowIssue((reviews?.faults.length ?? 0) > 0, reviewsOff ? "stopped" : undefined),
 			value: reviews && reviewStatus(reviews),
 		},
 		{
 			label: "Feedback",
-			page: member ? "sent-feedback" : "review-settings",
+			page: feedbackOff ? "review-settings" : "sent-feedback",
 			icon: pageIcons["sent-feedback"],
-			issue:
-				feedback?.paused === true ||
-				silentMode === true ||
-				(feedback?.automatic === false && feedback.onRequest === false)
-					? "stopped"
-					: undefined,
+			issue: feedbackOff || silentMode === true ? "stopped" : undefined,
 			value: feedback && feedbackStatus(feedback, silentMode),
 		},
 		{
 			label: "Chat",
-			page: member ? "ask-hephaestus" : "workspace-ai-models",
+			page:
+				member && models?.chatReady === true && models.chatUnavailable !== true
+					? "ask-hephaestus"
+					: "workspace-ai-models",
 			icon: pageIcons["ask-hephaestus"],
 			issue: rowIssue(
 				models?.chatUnavailable === true,
@@ -252,7 +270,7 @@ function uncheckedParts(
 		unchecked.push("setup");
 	}
 	if (overview.practiceUpdates?.total == null) {
-		unchecked.push("practice updates");
+		unchecked.push("catalog updates");
 	}
 	if (overview.reviews != null && overview.reviewActivity?.total == null) {
 		unchecked.push("recent review activity");
@@ -263,10 +281,7 @@ function uncheckedParts(
 	return unchecked;
 }
 
-function workspaceFaults(
-	{ reviews, models, commentDeliveryFailed }: WorkspaceOverview,
-	member: boolean,
-): Fault[] {
+function workspaceFaults({ reviews, models, commentDeliveryFailed }: WorkspaceOverview): Fault[] {
 	const budgetReached = models?.budgetReached === true;
 	const budgetBlocked = budgetReached || models?.unpricedUsage === true;
 	const faults = (reviews?.faults ?? [])
@@ -298,7 +313,7 @@ function workspaceFaults(
 	if (commentDeliveryFailed === true) {
 		faults.push({
 			title: "Hephaestus could not post feedback on the work",
-			page: member ? "sent-feedback" : "integrations",
+			page: "sent-feedback",
 		});
 	}
 	return faults;
@@ -317,6 +332,50 @@ function stoppedFeedback(overview: WorkspaceOverview) {
 	return null;
 }
 
+function WorkspaceStatusNote({
+	feedback,
+	reviewsOff,
+	setupOpen,
+	silentMode,
+	settings,
+}: {
+	feedback?: string | null;
+	reviewsOff: boolean;
+	setupOpen: boolean;
+	silentMode?: boolean;
+	settings: ReactElement;
+}) {
+	return (
+		<>
+			{feedback != null && (
+				<span className="block">
+					<span>{feedback}</span>{" "}
+					{silentMode === true ? (
+						"Ask a server admin to turn off silent mode."
+					) : (
+						<InlineLink tone="prose" render={settings}>
+							Open review settings
+						</InlineLink>
+					)}
+				</span>
+			)}
+			{reviewsOff && (
+				<span className="block">
+					Reviews are off.{" "}
+					<InlineLink tone="prose" render={settings}>
+						Open review settings
+					</InlineLink>
+				</span>
+			)}
+			{setupOpen && (
+				<InlineLink tone="prose" href="#workspace-setup">
+					Workspace setup is incomplete
+				</InlineLink>
+			)}
+		</>
+	);
+}
+
 export function WorkspaceOverviewPage({
 	workspaceSlug,
 	state,
@@ -325,6 +384,13 @@ export function WorkspaceOverviewPage({
 	member = true,
 	setupHidden,
 	onHideSetup,
+	onShowSetup,
+	reviewActivity,
+	setupDetails,
+	integrationStatus,
+	budgetStatus,
+	additionalUnchecked,
+	checkingDetails = false,
 }: WorkspaceOverviewPageProps) {
 	const entries = [
 		...workspaceAdminEntries({ workspaceSlug, isOwner: false }),
@@ -339,23 +405,25 @@ export function WorkspaceOverviewPage({
 	const link = (page: PageId) => <Link {...links.get(page)} />;
 	const overview = state.status === "ready" ? state.overview : undefined;
 	const rows = overview ? overviewRows(overview, member) : [];
-	const unchecked = overview ? uncheckedParts(overview, rows) : [];
+	const unchecked = overview
+		? [...uncheckedParts(overview, rows), ...(additionalUnchecked ?? [])]
+		: [];
 	const feedbackStopped = overview && stoppedFeedback(overview);
 	const pause = overview?.feedback?.pause;
 	const activity = overview?.reviewActivity;
 	const budget = overview?.models?.budget;
-	const recentStart = overview && new Date(overview.checkedAt);
-	if (recentStart) {
-		recentStart.setUTCDate(recentStart.getUTCDate() - 29);
-	}
+
 	const updates = overview?.practiceUpdates;
 	const updateCount = updates?.total ?? 0;
-	const steps = overviewSetupSteps(overview).filter(({ page }) => member || page !== "my-reviews");
+	const steps = overviewSetupSteps(overview);
+	const setupOpen = steps.some(({ done }) => done === false);
+	const reviewsStopped =
+		overview?.reviews?.automatic === false && overview.reviews.onRequest === false;
 	const connectionFaults = overview?.integrations?.faults ?? [];
-	const otherFaults = overview ? workspaceFaults(overview, member) : [];
+	const otherFaults = overview ? workspaceFaults(overview) : [];
 	const refreshFailed = state.status === "ready" && state.refreshFailed === true;
 	return (
-		<PageLayout width="focused">
+		<PageLayout>
 			<PageHeader title={PAGE_LABELS["workspace-overview"]} />
 			{state.status === "loading" && (
 				<div role="region" aria-label="Workspace overview" aria-busy="true" className="space-y-5">
@@ -373,38 +441,29 @@ export function WorkspaceOverviewPage({
 			)}
 			{overview && (
 				<>
-					{setupHidden !== true && (
-						<OverviewSetup
-							onHide={onHideSetup}
-							steps={steps.map(({ page, label, done }) => ({
-								id: page,
-								label: <InlineLink render={link(page)}>{label}</InlineLink>,
-								done,
-								action: page === "review-settings" && done === true && (
-									<InlineLink
-										tone="muted"
-										render={<Link {...links.get(page)} search={{ section: "past-work" }} />}
-										className="ms-auto"
-									>
-										Review recent work
-									</InlineLink>
-								),
-							}))}
-						/>
-					)}
 					<OverviewAttention
 						checkedAt={overview.checkedAt}
 						unchecked={unchecked}
 						retrying={retrying}
 						refreshFailed={refreshFailed}
 						onRetry={onRetry}
-						statusNote={feedbackStopped}
+						allClear={!setupOpen && !reviewsStopped && feedbackStopped == null && !checkingDetails}
+						statusNote={
+							<WorkspaceStatusNote
+								feedback={feedbackStopped}
+								reviewsOff={reviewsStopped}
+								setupOpen={setupOpen}
+								silentMode={overview.silentMode}
+								settings={link("review-settings")}
+							/>
+						}
 						faults={[
 							...connectionFaults.map((fault) => {
 								const destination = definitionFor(DETAIL_ROUTE, fault.tool, undefined);
 								const slackRefused = fault.tool === "SLACK" && fault.cause === "CREDENTIAL_REFUSED";
 								return {
 									id: `${fault.tool}-${fault.cause}`,
+									warning: fault.cause === "CREDENTIAL_EXPIRING",
 									title: slackRefused
 										? "Slack refuses the connection"
 										: connectionNoticeTitle(fault),
@@ -451,7 +510,7 @@ export function WorkspaceOverviewPage({
 											)
 										}
 									>
-										Open {entryLabel(page)}
+										{definitionFor(repairLabels, page, `Open ${entryLabel(page)}`)}
 									</Button>
 								),
 							})),
@@ -471,7 +530,7 @@ export function WorkspaceOverviewPage({
 													Update of <em>{updates?.name ?? "a practice"}</em>
 												</>
 											) : (
-												`${updateCount} practice updates`
+												`${updateCount} catalog updates`
 											)}
 										</ItemTitle>
 									</ItemContent>
@@ -484,69 +543,97 @@ export function WorkspaceOverviewPage({
 							</ItemGroup>
 						</OverviewDecisions>
 					)}
+					{reviewActivity}
+					{integrationStatus}
+					<InlineLink
+						tone="prose"
+						render={<Link {...links.get("workspace-settings")} hash="connection-notices" />}
+					>
+						See connection notices
+					</InlineLink>
+					{budgetStatus}
 					<OverviewStatus
-						rows={rows.map(({ label, page, value, icon, issue }) => ({
-							id: label,
-							label,
-							icon,
-							link:
-								page === "sent-feedback" && recentStart ? (
-									<Link
-										{...links.get(page)}
-										search={{
-											from: toUtcDayParam(recentStart),
-											to: toUtcDayParam(overview.checkedAt),
-											state: ["DELIVERED"],
-										}}
-									/>
-								) : (
-									link(page)
-								),
-							status:
-								value == null || issue ? (
-									<StatusBadge
-										def={overviewStatuses[value == null ? "unknown" : (issue ?? "unknown")]}
-										wrap
-									/>
-								) : undefined,
-							value: (
-								<>
-									{value ?? "Could not check"}
-									{label === "Reviews" && activity?.total != null && (
-										<>
-											{" "}
-											· {activity.total} in the last 30 days
-											{activity.latest && (
+						rows={rows
+							.filter(
+								({ label }) =>
+									integrationStatus === undefined || label !== PAGE_LABELS.integrations,
+							)
+							.map(({ label, page, value, icon, issue }) => ({
+								id: label,
+								label,
+								icon,
+								link: link(page),
+								status:
+									value == null || issue ? (
+										<StatusBadge
+											def={overviewStatuses[value == null ? "unknown" : (issue ?? "unknown")]}
+											wrap
+										/>
+									) : undefined,
+								value: (
+									<>
+										{value ?? "Could not check"}
+										{label === "Reviews" &&
+											reviewActivity === undefined &&
+											activity?.total != null && (
 												<>
 													{" "}
-													· last one <RelativeTime value={activity.latest} tooltip={false} />
+													· {activity.total} in the last 30 days
+													{activity.latest && (
+														<>
+															{" "}
+															· last one <RelativeTime value={activity.latest} tooltip={false} />
+														</>
+													)}
 												</>
 											)}
-										</>
-									)}
-									{label === "Feedback" && overview.feedbackSent != null && (
-										<> · {overview.feedbackSent} sent in the last 30 days</>
-									)}
-									{page === "workspace-ai-models" &&
-										label === PAGE_LABELS["workspace-ai-models"] &&
-										budget && (
+										{label === "Feedback" &&
+											reviewActivity === undefined &&
+											overview.feedbackSent != null && (
+												<> · {overview.feedbackSent} sent in the last 30 days</>
+											)}
+										{page === "workspace-ai-models" &&
+											budgetStatus === undefined &&
+											label === PAGE_LABELS["workspace-ai-models"] &&
+											budget && (
+												<>
+													{" "}
+													· {formatCapUsd(budget.spentUsd)} of {formatCapUsd(budget.budgetUsd)} this
+													month
+												</>
+											)}
+										{label === "Feedback" && pause && (
 											<>
 												{" "}
-												· {formatCapUsd(budget.spentUsd)} of {formatCapUsd(budget.budgetUsd)} this
-												month
+												· {pause.by != null && <>by {pause.by} </>}
+												<RelativeTime value={pause.at} tooltip={false} />
 											</>
 										)}
-									{label === "Feedback" && pause && (
-										<>
-											{" "}
-											· {pause.by != null && <>by {pause.by} </>}
-											<RelativeTime value={pause.at} tooltip={false} />
-										</>
-									)}
-								</>
-							),
-						}))}
+									</>
+								),
+							}))}
 					/>
+					<div id="workspace-setup" className="space-y-4">
+						{setupHidden === true ? (
+							setupOpen &&
+							onShowSetup && (
+								<Button variant="outline" size="sm" onClick={onShowSetup}>
+									Show workspace setup
+								</Button>
+							)
+						) : (
+							<OverviewSetup
+								title="Set up this workspace"
+								onHide={onHideSetup}
+								steps={steps.map(({ page, label, done }) => ({
+									id: label,
+									label: <InlineLink render={link(page)}>{label}</InlineLink>,
+									done,
+								}))}
+							/>
+						)}
+						{setupDetails}
+					</div>
 				</>
 			)}
 		</PageLayout>

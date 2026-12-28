@@ -53,6 +53,7 @@ export interface OutcomeSlot {
 export interface OutcomeScope {
 	from?: string;
 	to?: string;
+	utcDates?: true;
 	practiceSlug?: string;
 }
 
@@ -246,15 +247,16 @@ export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {
 
 /** The UTC days from `from` through the day of `nowMs`, as the lists' day params. */
 export function rangeScope(from: Date, nowMs: number): OutcomeScope {
-	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
+	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)), utcDates: true };
 }
 
 export function scopeSearch(
 	scope: OutcomeScope,
-): Pick<FeedbackSearch, "from" | "to" | "practiceSlug"> {
+): Pick<FeedbackSearch, "from" | "to" | "utcDates" | "practiceSlug"> {
 	return {
 		from: scope.from,
 		to: scope.to,
+		utcDates: scope.utcDates,
 		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};
 }

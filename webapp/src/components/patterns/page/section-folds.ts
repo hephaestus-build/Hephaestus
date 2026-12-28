@@ -23,6 +23,14 @@ function storeFolded(key: string, folded: boolean) {
 	}
 }
 
+export function sectionIsOpen(key: string | undefined, defaultOpen = true): boolean {
+	if (key === undefined) {
+		return true;
+	}
+	const folded = readFolded(key);
+	return folded === undefined ? defaultOpen : !folded;
+}
+
 /**
  * Whether a foldable section is open, remembered in this browser per page and section. A reading
  * preference, not part of what a shared link points at. Until the reader opens or folds it, the
@@ -32,13 +40,7 @@ export function useSectionOpen(
 	key: string | undefined,
 	{ defaultOpen = true }: { defaultOpen?: boolean } = {},
 ): [boolean, (open: boolean) => void] {
-	const initial = (forKey: string | undefined) => {
-		if (forKey === undefined) {
-			return true;
-		}
-		const folded = readFolded(forKey);
-		return folded === undefined ? defaultOpen : !folded;
-	};
+	const initial = (forKey: string | undefined) => sectionIsOpen(forKey, defaultOpen);
 	const [state, setState] = useState(() => ({ key, open: initial(key) }));
 	// A key that arrives after the first render, such as one that names the signed-in account, reads
 	// its own stored choice.

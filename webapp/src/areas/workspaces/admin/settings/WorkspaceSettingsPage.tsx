@@ -43,6 +43,7 @@ export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 
 export interface WorkspaceSettingsPageProps {
 	showSetup?: ReactNode;
+	connectionNotices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	security?: ReactNode;
@@ -57,6 +58,7 @@ export interface WorkspaceSettingsPageProps {
 
 export function WorkspaceSettingsPage({
 	showSetup,
+	connectionNotices,
 	supportResources,
 	security,
 	mcpClients,
@@ -87,6 +89,12 @@ export function WorkspaceSettingsPage({
 					practicesEnabled={practicesEnabled}
 				/>
 			),
+		},
+		{
+			id: "connection-notices",
+			label: "Connection notices",
+			icon: <Plug aria-hidden />,
+			content: connectionNotices,
 		},
 		{
 			id: "public-activity",

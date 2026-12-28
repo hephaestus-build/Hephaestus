@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import java.time.Clock;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +13,31 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private WebTestClient client;
+
+    @Autowired
+    private ReviewIntegrationData reviews;
+
+    @Autowired
+    private Clock clock;
+
+    @Test
+    void firstReviewIncludesAnotherMembersWork() {
+        var scenario = reviews.scenario();
+        var admin = persistUser("overview-second-admin");
+        workspaceMembershipService.createMembership(
+                scenario.workspace(), accountId(admin), Membership.WorkspaceRole.ADMIN);
+        reviews.operationalResult(scenario, ResultOutcome.MET, clock.instant().minusSeconds(120));
+
+        client.get()
+                .uri("/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/overview")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(admin)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.firstReviewAvailable")
+                .isEqualTo(true);
+    }
 
     @ParameterizedTest
     @ValueSource(

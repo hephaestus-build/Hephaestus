@@ -55,6 +55,8 @@ export interface PracticeCountsTableProps {
 	state: OverviewRegionState;
 	workspaceSlug?: string;
 	scope?: OutcomeScope;
+	/** Show the first five practices with a warning and link to the full report. */
+	summary?: boolean;
 	/**
 	 * The workspace's practices, to tell which are turned off today; absent while they load, when
 	 * none is hidden.
@@ -146,6 +148,7 @@ export function PracticeCountsTable({
 	state,
 	workspaceSlug,
 	scope,
+	summary = false,
 	practices,
 	filter,
 }: PracticeCountsTableProps) {
@@ -182,10 +185,15 @@ export function PracticeCountsTable({
 	const filtered = inGroups?.filter(
 		(counts) => showTurnedOff || !isTurnedOff(counts.practiceSlug, practices),
 	);
-	const shown = filtered && sort === "ATTENTION" ? needsALookFirst(filtered) : filtered;
+	const ordered = filtered && sort === "ATTENTION" ? needsALookFirst(filtered) : filtered;
+	const shown = summary
+		? ordered?.filter((row) => practiceMarker(row.results)).slice(0, 5)
+		: ordered;
 	// The tiles' own figures under the rows, and a line wherever the rows add up to something else.
 	const totals =
-		state.status === "ready" && shown ? practiceTotals(state.overview, shown) : undefined;
+		!summary && state.status === "ready" && shown
+			? practiceTotals(state.overview, shown)
+			: undefined;
 	const notes = totals ? practiceTotalsNotes(totals) : [];
 	const links =
 		workspaceSlug !== undefined && scope && state.status === "ready" && !state.stale
@@ -237,28 +245,34 @@ export function PracticeCountsTable({
 	}
 	return (
 		<div className="space-y-3">
-			<div role="group" aria-label="Practice filters" className="flex flex-wrap items-center gap-2">
-				<FacetMultiSelect
-					title="Group"
-					options={options}
-					selected={groups}
-					onChange={setGroups}
-					disabled={recorded === undefined}
-					emptyLabel="No groups in this range"
-				/>
-				<ShowTurnedOffSwitch
-					checked={showTurnedOff}
-					onCheckedChange={setShowTurnedOff}
-					hidden={turnedOff}
-				/>
-				<div className="ml-auto">
-					<ReviewSortSelect
-						items={PRACTICE_SORTS}
-						value={sort}
-						onChange={(next) => setSort(next ?? "ATTENTION")}
+			{!summary && (
+				<div
+					role="group"
+					aria-label="Practice filters"
+					className="flex flex-wrap items-center gap-2"
+				>
+					<FacetMultiSelect
+						title="Group"
+						options={options}
+						selected={groups}
+						onChange={setGroups}
+						disabled={recorded === undefined}
+						emptyLabel="No groups in this range"
 					/>
+					<ShowTurnedOffSwitch
+						checked={showTurnedOff}
+						onCheckedChange={setShowTurnedOff}
+						hidden={turnedOff}
+					/>
+					<div className="ml-auto">
+						<ReviewSortSelect
+							items={PRACTICE_SORTS}
+							value={sort}
+							onChange={(next) => setSort(next ?? "ATTENTION")}
+						/>
+					</div>
 				</div>
-			</div>
+			)}
 			{shown ? (
 				<RecordTable
 					aria-label={tableLabel}
@@ -268,7 +282,9 @@ export function PracticeCountsTable({
 					renderRow={(counts) => <PracticeCountsRow counts={counts} links={links} />}
 					empty={
 						<span className="text-muted-foreground">
-							No practice in this range matches these filters.
+							{summary
+								? "No practice needs a look in this range."
+								: "No practice in this range matches these filters."}
 						</span>
 					}
 					totals={totals && <TotalsRow totals={totals} links={links} />}
