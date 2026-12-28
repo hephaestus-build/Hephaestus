@@ -17,7 +17,6 @@ import {
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
@@ -39,7 +38,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNow } from "@/hooks/use-now";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
-import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
@@ -332,20 +330,6 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	className?: string;
 }
 
-interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCardProps, "card"> {
-	card?: never;
-	disclosure: {
-		id: string;
-		headline: string;
-		practice: string;
-		workspace?: string;
-		state: FeedbackState;
-		open: boolean;
-		onOpenChange: (open: boolean) => void;
-		detail: PanelState<{ card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry }>;
-	};
-}
-
 const RESOLVING_ANSWERS: ResolvingAnswer[] = ["ADDRESSED", "NOT_APPLICABLE"];
 
 const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> = {
@@ -411,7 +395,7 @@ const CARD_LINK_STATE =
 const ZONE_HEADING = "text-sm font-semibold text-foreground";
 
 // Keep inner rules lighter than the outer edge so they do not look like the end of the card.
-const CARD_EDGE = "rounded-xl border bg-background";
+export const CARD_EDGE = "rounded-xl border bg-background";
 const INNER_RULE = "border-border/50";
 
 function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
@@ -432,67 +416,8 @@ function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
  * cannot show keeps only its work, its copy on the work and the footer.
  */
 export function PracticeFeedbackCard(
-	props: PracticeFeedbackCardProps | PracticeFeedbackDisclosureProps,
+	props: PracticeFeedbackCardProps & { insideDisclosure?: boolean },
 ) {
-	if ("disclosure" in props) {
-		const { disclosure, ...actions } = props;
-		const { detail } = disclosure;
-		const state =
-			disclosure.state === "new" || detail.status !== "ready" || isCopyOnly(detail.card)
-				? disclosure.state
-				: detail.card.state;
-		return (
-			<div id={disclosure.id} className={cn("overflow-hidden", CARD_EDGE, props.className)}>
-				<Collapsible open={disclosure.open} onOpenChange={disclosure.onOpenChange}>
-					<CollapsibleTrigger
-						className={cn(
-							"group flex w-full items-center gap-3 p-3.5 text-start text-sm hover:bg-muted/50",
-							FOCUS_RING,
-							"focus-visible:-outline-offset-2",
-						)}
-					>
-						<ChevronRightIcon
-							className="size-4 shrink-0 text-muted-foreground group-aria-expanded:rotate-90"
-							aria-hidden
-						/>
-						<span className="min-w-0 grow">
-							<span className="block font-semibold wrap-anywhere">{disclosure.headline}</span>
-							<span className="mt-1 block text-xs text-muted-foreground">
-								{disclosure.practice}
-								{disclosure.workspace === undefined ? "" : ` · ${disclosure.workspace}`}
-							</span>
-						</span>
-						<StatusBadge
-							def={FEEDBACK_STATE_DEFS[state]}
-							className={FEEDBACK_STATE_DEFS[state].className}
-						/>
-					</CollapsibleTrigger>
-					<CollapsibleContent aria-busy={detail.status === "loading"} className="border-t">
-						{detail.status === "loading" && (
-							<PracticeFeedbackCardSkeleton className="rounded-none border-0" />
-						)}
-						{detail.status === "error" && (
-							<div className="p-3.5">
-								<QueryErrorAlert
-									title="We could not open this feedback"
-									error={detail.error}
-									pending={detail.pending}
-									onRetry={detail.onRetry}
-								/>
-							</div>
-						)}
-						{detail.status === "ready" && (
-							<PracticeFeedbackBody {...actions} card={detail.card} insideDisclosure />
-						)}
-					</CollapsibleContent>
-				</Collapsible>
-			</div>
-		);
-	}
-	return <PracticeFeedbackBody {...props} />;
-}
-
-function PracticeFeedbackBody(props: PracticeFeedbackCardProps & { insideDisclosure?: boolean }) {
 	const { card } = props;
 	return isCopyOnly(card) ? (
 		<CopyOnlyCard {...props} card={card} />
