@@ -14,6 +14,8 @@ export interface ReviewInput {
 	/** The frozen record of the reviewed item. */
 	item: Json;
 	scope: "ITEM" | "SCAN";
+	/** A test of a version: the types of its files are checked before any agent runs. */
+	trial: boolean;
 	/** The practices that have no result yet. */
 	practices: readonly ReviewPractice[];
 	/** The files of each workflow, by the practice workflow name, plus the default. They are frozen with the review. */
