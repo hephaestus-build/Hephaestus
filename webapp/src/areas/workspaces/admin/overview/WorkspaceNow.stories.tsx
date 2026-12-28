@@ -36,10 +36,18 @@ export const InProgress = meta.story({
 					{
 						...reviewQueueHead.runningShort,
 						operation: "MENTORING",
+						people: [
+							{ accountId: "2", displayName: "Dana Chen", providerLogin: "dana", avatarUrl: null },
+						],
 						models: "GPT-4o mini",
 						tokens: 1221,
 					},
-					reviewQueueHead.waitingLong,
+					{
+						...reviewQueueHead.waitingLong,
+						people: [
+							{ accountId: "3", displayName: "Ravi Shah", providerLogin: "ravi", avatarUrl: null },
+						],
+					},
 				],
 			},
 		},

@@ -7,6 +7,7 @@ import type {
 } from "@/api/types.gen";
 import {
 	practiceReviewOverview,
+	reviewFeedback,
 	practiceReviewTiming,
 	quietPracticeReviewOverview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -165,5 +166,27 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		liveOnly: true as const,
 		utcDates: true as const,
 	};
-	return { overview, activity, usage, timing, scope };
+	const posted = feedback - withheld;
+	const cards = Math.floor(posted / 3);
+	const notes = Math.floor(posted / 4);
+	const locations =
+		posted === 0
+			? undefined
+			: {
+					status: "ready" as const,
+					counts: [
+						{ reason: "GITHUB", count: posted - cards - notes, description: "On GitHub" },
+						{ reason: "GITLAB", count: notes, description: "On GitLab" },
+						{ reason: "PRACTICE_PAGES", count: cards, description: "On the practice page" },
+					],
+				};
+	const recent = reviewFeedback
+		.filter(
+			(row) =>
+				row.state === "DELIVERED" &&
+				row.item !== null &&
+				(row.location === "GITHUB" || (notes > 0 && row.location === "GITLAB")),
+		)
+		.slice(0, Math.min(2, posted - cards));
+	return { overview, activity, usage, timing, scope, locations, recent };
 }

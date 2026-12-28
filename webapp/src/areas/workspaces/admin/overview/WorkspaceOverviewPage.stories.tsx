@@ -78,7 +78,10 @@ function sections(phase: Phase) {
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {
-					const { overview, activity, timing, usage, scope } = activityPeriod(phase, range);
+					const { overview, activity, timing, usage, scope, locations, recent } = activityPeriod(
+						phase,
+						range,
+					);
 					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
 					return (
 						<WorkspaceReviewActivity
@@ -87,6 +90,8 @@ function sections(phase: Phase) {
 							provider="GITHUB"
 							range={range}
 							onRangeChange={setRange}
+							locations={locations}
+							recent={recent}
 							scope={scope}
 							previous={
 								before
@@ -115,6 +120,9 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("Setup complete")).toBeVisible();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		await expect(canvas.getAllByRole("combobox")).toHaveLength(1);
+		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /posted on GitHub/u });
+		await expect(new URL(github.href).searchParams.get("location")).toBe("GITHUB");
+		await expect(canvas.getByText("Recent comments")).toBeVisible();
 		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
 		await userEvent.click(turn);
 		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();

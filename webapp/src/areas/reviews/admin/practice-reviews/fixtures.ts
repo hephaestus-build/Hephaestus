@@ -3076,7 +3076,7 @@ export const practiceReviewOverview: ShownReviewOverview = {
 
 export const deliveredByLocationCounts: ReasonCount[] = [
 	{ reason: "GITHUB", description: FEEDBACK_LOCATION_DEFS.GITHUB.label, count: 8 },
-	{ reason: "CONVERSATION", description: FEEDBACK_LOCATION_DEFS.CONVERSATION.label, count: 2 },
+	{ reason: "GITLAB", description: FEEDBACK_LOCATION_DEFS.GITLAB.label, count: 2 },
 	{ reason: "PRACTICE_PAGES", description: FEEDBACK_LOCATION_DEFS.PRACTICE_PAGES.label, count: 4 },
 ];
 

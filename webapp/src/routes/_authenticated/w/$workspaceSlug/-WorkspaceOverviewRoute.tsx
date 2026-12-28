@@ -3,6 +3,8 @@ import { getRouteApi } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
 import {
+	countReviewFeedbackByLocationOptions,
+	listReviewFeedbackOptions,
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogOptions,
 	getPeriodUsageOptions,
@@ -42,6 +44,7 @@ import { detailStackKey } from "@/components/patterns/details/drawer/detail-stac
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { useNow } from "@/hooks/use-now";
+import { utcDayWindow } from "@/lib/date-range-search";
 import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
@@ -190,6 +193,25 @@ function OverviewDetails(
 		practiceStatus.status === "ready" &&
 		(practiceStatus.active.length === 0 ||
 			practiceStatus.active.some(({ kind }) => supportsPracticeFeedback(kind)));
+	const deliveredQuery = { ...utcDayWindow(scope), state: ["DELIVERED"] };
+	const hasDeliveries =
+		feedbackSupported &&
+		overview.status === "ready" &&
+		!overview.stale &&
+		(overview.overview.feedback?.delivered ?? 0) > 0;
+	const locations = useQuery({
+		...countReviewFeedbackByLocationOptions({ path, query: deliveredQuery }),
+		enabled: hasDeliveries,
+		refetchInterval: BACKGROUND_POLL_MS,
+	});
+	const recent = useQuery({
+		...listReviewFeedbackOptions({
+			path,
+			query: { ...deliveredQuery, destination: ["ON_WORK"], size: 3 },
+		}),
+		enabled: hasDeliveries,
+		refetchInterval: BACKGROUND_POLL_MS,
+	});
 	const syncStates =
 		integrationStatus.status === "ready"
 			? integrationStatus.connections.flatMap(({ sync }) => sync ?? [])
@@ -260,6 +282,12 @@ function OverviewDetails(
 				}
 				reviewActivity={
 					<WorkspaceReviewActivity
+						locations={
+							hasDeliveries
+								? panelState(locations, (counts) => ({ status: "ready" as const, counts }))
+								: undefined
+						}
+						recent={hasDeliveries && recent.isSuccess ? recent.data.content : undefined}
 						provider={providers.length === 1 ? providers[0] : undefined}
 						feedbackSupported={feedbackSupported}
 						workspaceSlug={workspaceSlug}

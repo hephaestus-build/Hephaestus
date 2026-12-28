@@ -100,7 +100,7 @@ export function WorkspaceRunRow({
 	const operation =
 		item.operation === null
 			? "Work"
-			: { CALIBRATION: "Calibration test", MENTORING: "Feedback", REVIEW: "Review" }[
+			: { CALIBRATION: "Calibration test", MENTORING: "Preparing feedback", REVIEW: "Review" }[
 					item.operation
 				];
 	return (

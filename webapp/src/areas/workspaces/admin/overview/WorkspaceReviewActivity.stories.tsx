@@ -6,6 +6,7 @@ import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { withStandardPage } from "@/stories/decorators";
 
 import {
+	deliveredByLocationCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	practiceReviewTiming,
@@ -23,6 +24,7 @@ const meta = preview.meta({
 		scope: { ...reviewOverviewScope, liveOnly: true },
 		overview: { status: "ready", overview: practiceReviewOverview, stale: false },
 		previous: { status: "none" },
+		locations: { status: "ready", counts: deliveredByLocationCounts },
 		usage: Measured.composed.args.usage,
 		mentoring: {
 			status: "ready",
@@ -106,7 +108,7 @@ export const Loading = meta.story({
 	args: { overview: { status: "loading" }, timing: { status: "loading" } },
 });
 
-/** Document reviews produce results without sending feedback. The calendar omit delivery figures. */
+/** Document reviews produce results without sending feedback. The calendar omits delivery figures. */
 export const DocumentsOnly = meta.story({
 	args: {
 		feedbackSupported: false,
@@ -137,5 +139,13 @@ export const CalendarFailed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load review activity")).toBeVisible();
 		await expect(canvas.getByRole("region", { name: "AI spend" })).toBeVisible();
+	},
+});
+
+/** The period totals remain visible while the destination counts load. */
+export const LoadingDestinations = meta.story({ args: { locations: { status: "loading" } } });
+export const DestinationsUnavailable = meta.story({
+	args: {
+		locations: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
 	},
 });

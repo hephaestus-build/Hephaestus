@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import type { MentoringActivity, PeriodUsage } from "@/api/types.gen";
+import type { MentoringActivity, PeriodUsage, ReasonCount, ReviewFeedback } from "@/api/types.gen";
+import type { PanelState } from "@/lib/panel-state";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import type { MentoringState } from "./WorkspaceNow";
 import { WorkspaceResources, type UsageState } from "./WorkspaceResources";
@@ -41,6 +42,8 @@ export interface WorkspaceReviewActivityProps {
 	onSelect?: (date: number) => void;
 	timing: ReviewTimingState;
 	feedbackSupported?: boolean;
+	locations?: PanelState<{ counts: ReasonCount[] }>;
+	recent?: Pick<ReviewFeedback, "id" | "item" | "location" | "person">[];
 }
 
 export function WorkspaceReviewActivity({
@@ -58,6 +61,8 @@ export function WorkspaceReviewActivity({
 	bucket: controlled,
 	onSelect: change,
 	timing,
+	locations,
+	recent,
 	feedbackSupported = true,
 }: WorkspaceReviewActivityProps) {
 	const [local, setLocal] = useState<number>();
@@ -118,6 +123,8 @@ export function WorkspaceReviewActivity({
 						/>
 					) : (
 						<WorkspaceReviewCalendar
+							locations={locations}
+							recent={recent}
 							provider={provider}
 							bucket={bucket}
 							onSelect={onSelect}
