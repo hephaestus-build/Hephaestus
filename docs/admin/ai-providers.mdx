@@ -191,7 +191,7 @@ Without a reported output limit, it uses a quarter of the context window, at mos
 
 The provider reports limits for Anthropic, OpenRouter, vLLM, LiteLLM, and Ollama.
 OpenAI and Azure OpenAI report none. For an Azure deployment, set both values yourself.
-A test of a saved connection, and a server start, read the reported limits.
+A test of a saved connection reads the reported limits.
 
 A model without an output limit cannot run, and **AI models** marks it **Limits missing**.
 A conversation model needs a context window of at least 32,768 tokens and an output limit of at least 4,096 tokens.
@@ -301,7 +301,7 @@ The **AI usage** pages show it as **Unavailable cost**, and the spend that they 
 Such a call pauses a capped budget, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 Do not edit the database to clear a pause.
 
-Every 15 minutes, Hephaestus recalculates verified calls that have no cost:
+Every 15 minutes, Hephaestus recalculates the cost of verified calls with a saved catalog reference:
 
 - A shared model had no price when the call started: the current price applies.
 - The price of a shared model lacked a rate that the call used: only that price can give the cost. A new price does not change the call.

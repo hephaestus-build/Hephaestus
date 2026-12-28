@@ -79,7 +79,7 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
     List<String> findUpstreamModelIdsByConnectionIdAndWorkspaceId(
             @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
 
-    @WorkspaceAgnostic("Startup limit discovery finds every workspace's enabled models whose limits are unknown")
+    @WorkspaceAgnostic("The model limits health indicator counts unknown limits across workspaces")
     @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection c"
             + " WHERE m.enabled = true AND c.enabled = true ORDER BY m.id")
     List<WorkspaceLlmModel> findAllEnabledWithEnabledConnection();

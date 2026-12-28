@@ -40,7 +40,7 @@ public class LlmUsageRepricer {
         /** A rate was found and applied; the row now counts toward its purse's total. */
         REPRICED,
         STILL_UNPRICEABLE,
-        /** The row named no model, or named one this instance can no longer identify. Nothing was written. */
+        /** No price could be resolved from the stored catalog references. Nothing was written. */
         UNIDENTIFIABLE,
         /**
          * The row measured no billable token, so any rate, a free one included, would price spend nobody
