@@ -10051,35 +10051,121 @@ export const MentoringCommentStateSchema = {
 	enum: ["POSTED", "UPDATED", "REMOVED", "FAILED", "UNCONFIRMED", "REMOVAL_FAILED", "PENDING"],
 } as const;
 
+export const MentoringDeliveryFailureSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		description: {
+			type: "string",
+		},
+		oldestFailure: {
+			type: "string",
+			format: "date-time",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["count", "description", "oldestFailure", "reason"],
+} as const;
+
+export const MentoringDeliveryOutcomeSchema = {
+	type: "object",
+	properties: {
+		currentCount: {
+			type: "integer",
+			format: "int64",
+		},
+		previousCount: {
+			type: "integer",
+			format: "int64",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackState",
+		},
+	},
+	required: ["currentCount", "previousCount", "state"],
+} as const;
+
 export const MentoringDeliverySummarySchema = {
+	type: "object",
+	properties: {
+		current: {
+			$ref: "#/components/schemas/MentoringFeedbackPeriod",
+		},
+		openFailures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringDeliveryFailure",
+			},
+		},
+		postedByDay: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringPostedDay",
+			},
+		},
+		previous: {
+			$ref: "#/components/schemas/MentoringFeedbackPeriod",
+		},
+		publicOutcomes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringDeliveryOutcome",
+			},
+		},
+	},
+	required: ["current", "openFailures", "postedByDay", "previous", "publicOutcomes"],
+} as const;
+
+export const MentoringFeedbackPeriodSchema = {
 	type: "object",
 	properties: {
 		from: {
 			type: "string",
 			format: "date-time",
 		},
-		openFailures: {
+		stages: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ReasonCount",
+				$ref: "#/components/schemas/MentoringFeedbackStageCount",
 			},
-		},
-		sent: {
-			type: "integer",
-			format: "int64",
-			description: "Private feedback sent in the period. Null means fewer than five.",
 		},
 		to: {
 			type: "string",
 			format: "date-time",
 		},
-		withheld: {
-			type: "integer",
-			format: "int64",
-			description: "Private feedback withheld or failed in the period. Null means fewer than five.",
+		withholdingReasons: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReasonCount",
+			},
 		},
 	},
-	required: ["from", "openFailures", "to"],
+	required: ["from", "stages", "to", "withholdingReasons"],
+} as const;
+
+export const MentoringFeedbackStageSchema = {
+	type: "string",
+	enum: ["PREPARED", "SENT", "WITHHELD"],
+} as const;
+
+export const MentoringFeedbackStageCountSchema = {
+	type: "object",
+	properties: {
+		pieces: {
+			type: "integer",
+			format: "int64",
+			description: "Null if the event or the remainder could identify a small group of developers.",
+		},
+		stage: {
+			$ref: "#/components/schemas/MentoringFeedbackStage",
+		},
+	},
+	required: ["stage"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -10323,6 +10409,21 @@ export const MentoringPlanVersionSummarySchema = {
 		},
 	},
 	required: ["number", "publishedAt"],
+} as const;
+
+export const MentoringPostedDaySchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		day: {
+			type: "string",
+			format: "date",
+		},
+	},
+	required: ["count", "day"],
 } as const;
 
 export const ModelAssignmentSchema = {

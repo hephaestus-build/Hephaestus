@@ -137,31 +137,7 @@ export function MentoringFeedbackPage({
 				{defaults.status === "ready" && <WorkspaceDefault {...defaults} />}
 				{exceptions}
 			</Section>
-			{deliveryAvailable &&
-				(summary.status === "error" ||
-					(summary.status === "ready" && summary.summary.openFailures.length > 0)) && (
-					<Section title="Open delivery failures">
-						{summary.status === "error" && (
-							<QueryErrorAlert title="We could not load delivery counts" {...summary} />
-						)}
-						{summary.status === "ready" && summary.summary.openFailures.length > 0 && (
-							<ItemGroup variant="outline" aria-label="Delivery problems">
-								{summary.summary.openFailures.map((cause) => (
-									<Item key={cause.reason} variant="row" role="listitem">
-										<ItemContent>
-											<ItemTitle>{cause.description}</ItemTitle>
-											<ItemDescription>
-												{formatNumber(cause.count)} to check · Oldest{" "}
-												<RelativeTime value={cause.oldestFailure} />
-											</ItemDescription>
-										</ItemContent>
-										<ItemActions>{repairFor(cause.reason)}</ItemActions>
-									</Item>
-								))}
-							</ItemGroup>
-						)}
-					</Section>
-				)}
+			{deliveryAvailable && <OpenDeliveryFailures summary={summary} repairFor={repairFor} />}
 			{deliveryAvailable && activity}
 			{deliveryAvailable && deliveryBreakdown}
 			{deliveryAvailable && summary.status === "ready" && (
@@ -267,6 +243,41 @@ export function MentoringFeedbackPage({
 			</Section>
 			{deliveryAvailable && history}
 		</PageLayout>
+	);
+}
+
+function OpenDeliveryFailures({
+	summary,
+	repairFor,
+}: Pick<MentoringFeedbackPageProps, "summary" | "repairFor">) {
+	if (
+		summary.status === "loading" ||
+		(summary.status === "ready" && summary.summary.openFailures.length === 0)
+	) {
+		return null;
+	}
+	return (
+		<Section title="Open delivery failures">
+			{summary.status === "error" && (
+				<QueryErrorAlert title="We could not load delivery counts" {...summary} />
+			)}
+			{summary.status === "ready" && (
+				<ItemGroup variant="outline" aria-label="Delivery problems">
+					{summary.summary.openFailures.map((cause) => (
+						<Item key={cause.reason} variant="row" role="listitem">
+							<ItemContent>
+								<ItemTitle>{cause.description}</ItemTitle>
+								<ItemDescription>
+									{formatNumber(cause.count)} to check · Oldest{" "}
+									<RelativeTime value={cause.oldestFailure} />
+								</ItemDescription>
+							</ItemContent>
+							<ItemActions>{repairFor(cause.reason)}</ItemActions>
+						</Item>
+					))}
+				</ItemGroup>
+			)}
+		</Section>
 	);
 }
 

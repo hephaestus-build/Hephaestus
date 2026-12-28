@@ -3811,9 +3811,31 @@ export const listMentoringCommentsResponseTransformer = async (
 	return data;
 };
 
-const mentoringDeliverySummarySchemaResponseTransformer = (data: any) => {
+const mentoringFeedbackPeriodSchemaResponseTransformer = (data: any) => {
 	data.from = new Date(data.from);
 	data.to = new Date(data.to);
+	return data;
+};
+
+const mentoringDeliveryFailureSchemaResponseTransformer = (data: any) => {
+	data.oldestFailure = new Date(data.oldestFailure);
+	return data;
+};
+
+const mentoringPostedDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const mentoringDeliverySummarySchemaResponseTransformer = (data: any) => {
+	data.current = mentoringFeedbackPeriodSchemaResponseTransformer(data.current);
+	data.openFailures = data.openFailures.map((item: any) =>
+		mentoringDeliveryFailureSchemaResponseTransformer(item),
+	);
+	data.postedByDay = data.postedByDay.map((item: any) =>
+		mentoringPostedDaySchemaResponseTransformer(item),
+	);
+	data.previous = mentoringFeedbackPeriodSchemaResponseTransformer(data.previous);
 	return data;
 };
 

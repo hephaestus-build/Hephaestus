@@ -12,6 +12,7 @@ import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-d
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { AlertRegion } from "@/components/ui/alert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -235,7 +236,7 @@ function ActivityCell({
 				{count !== null && count > 0 && (
 					<div
 						className="h-(--count-height) w-5 rounded-t-sm bg-primary"
-						style={{ "--count-height": `${(count * 100) / scale}%` } as CSSProperties}
+						style={{ "--count-height": `${(count * 100) / scale}%` } satisfies CSSProperties}
 					/>
 				)}
 			</div>
@@ -294,7 +295,7 @@ function DeliveryComparison({
 			<TableBody>
 				{COMPARED_STATES.filter((state) => outcomes.has(state)).map((state) => (
 					<TableRow key={state}>
-						<TableHead scope="row">{DELIVERY_STATE_DEFS[state].label}</TableHead>
+						<TableHead scope="row">{definitionFor(DELIVERY_STATE_DEFS, state).label}</TableHead>
 						{periods.map(({ period, column }) => {
 							const count = outcomes.get(state)?.[column] ?? 0;
 							return (
@@ -346,7 +347,7 @@ export function MentoringActivity({
 	);
 	const workspace = useQuery(getWorkspaceOverviewOptions({ path }));
 	const faults = workspace.data?.integrations?.faults ?? [];
-	const posted = new Map(summary.postedByDay.map(({ day, count }) => [day, count]));
+	const posted = new Map(summary.postedByDay.map(({ day, count }) => [toUtcDayParam(day), count]));
 	const overview = panelState(reviews, (data) => {
 		const buckets = new Map(data.buckets.map((bucket) => [toUtcDayParam(bucket.start), bucket]));
 		return {

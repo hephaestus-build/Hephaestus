@@ -38,7 +38,7 @@ function Pieces({ pieces, scale }: { pieces: number | undefined; scale: number }
 						<div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
 							<div
 								className="h-full w-(--count-width) rounded-full bg-primary"
-								style={{ "--count-width": `${(pieces * 100) / scale}%` } as CSSProperties}
+								style={{ "--count-width": `${(pieces * 100) / scale}%` } satisfies CSSProperties}
 							/>
 						</div>
 					)}

@@ -234,7 +234,7 @@ export const summary: Wire<MentoringDeliverySummary> = {
 
 function filterRecords(url: URL) {
 	const params = url.searchParams;
-	const from = Date.parse(params.get("from") ?? daysAgo(70).toISOString());
+	const from = Date.parse(params.get("from") ?? daysAgo(70));
 	const to = Date.parse(params.get("to") ?? NOW.toISOString());
 	const states = params.getAll("state").flatMap((state) => state.split(","));
 	const reasons = params.getAll("stopReason").flatMap((reason) => reason.split(","));
@@ -401,7 +401,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${base}/practices/reviews/overview`, ({ request }) => {
 			const params = new URL(request.url).searchParams;
-			const from = Date.parse(params.get("from") ?? daysAgo(60).toISOString());
+			const from = Date.parse(params.get("from") ?? daysAgo(60));
 			const to = Date.parse(params.get("to") ?? new Date(startOfDay + DAY_MS).toISOString());
 			const buckets = Array.from({ length: Math.ceil((to - from) / DAY_MS) }, (_, index) => {
 				const start = from + index * DAY_MS;
@@ -422,7 +422,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${base}/practices/reviews/tab-counts`, ({ request }) => {
 			const url = new URL(request.url);
-			const from = Date.parse(url.searchParams.get("from") ?? daysAgo(70).toISOString());
+			const from = Date.parse(url.searchParams.get("from") ?? daysAgo(70));
 			const to = Date.parse(url.searchParams.get("to") ?? NOW.toISOString());
 			return HttpResponse.json({
 				reviews: orbitCourse.reviews.filter(({ createdAt }) => inPeriod(createdAt, from, to))

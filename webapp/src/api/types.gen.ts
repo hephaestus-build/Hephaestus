@@ -5218,18 +5218,42 @@ export type MentoringCommentState =
 	| "REMOVAL_FAILED"
 	| "PENDING";
 
+export type MentoringDeliveryFailure = {
+	count: number;
+	description: string;
+	oldestFailure: Date;
+	reason: string;
+};
+
+export type MentoringDeliveryOutcome = {
+	currentCount: number;
+	previousCount: number;
+	state: FeedbackState;
+};
+
 export type MentoringDeliverySummary = {
+	current: MentoringFeedbackPeriod;
+	openFailures: Array<MentoringDeliveryFailure>;
+	postedByDay: Array<MentoringPostedDay>;
+	previous: MentoringFeedbackPeriod;
+	publicOutcomes: Array<MentoringDeliveryOutcome>;
+};
+
+export type MentoringFeedbackPeriod = {
 	from: Date;
-	openFailures: Array<ReasonCount>;
-	/**
-	 * Private feedback sent in the period. Null means fewer than five.
-	 */
-	sent?: number;
+	stages: Array<MentoringFeedbackStageCount>;
 	to: Date;
+	withholdingReasons: Array<ReasonCount>;
+};
+
+export type MentoringFeedbackStage = "PREPARED" | "SENT" | "WITHHELD";
+
+export type MentoringFeedbackStageCount = {
 	/**
-	 * Private feedback withheld or failed in the period. Null means fewer than five.
+	 * Null if the event or the remainder could identify a small group of developers.
 	 */
-	withheld?: number;
+	pieces?: number;
+	stage: MentoringFeedbackStage;
 };
 
 /**
@@ -5343,6 +5367,11 @@ export type MentoringPlanVersionSummary = {
 	 * When this version was published for the first time
 	 */
 	publishedAt: Date;
+};
+
+export type MentoringPostedDay = {
+	count: number;
+	day: Date;
 };
 
 /**
@@ -30201,6 +30230,8 @@ export type ListMentoringCommentsData = {
 	};
 	query?: {
 		failed?: boolean;
+		postedFrom?: Date;
+		postedTo?: Date;
 		page?: number;
 		size?: number;
 	};

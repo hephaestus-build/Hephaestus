@@ -3132,6 +3132,29 @@ export const zMentoringComment = z.object({
 	state: zMentoringCommentState,
 });
 
+export const zMentoringDeliveryFailure = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	description: z.string(),
+	oldestFailure: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reason: z.string(),
+});
+
+export const zMentoringDeliveryOutcome = z.object({
+	currentCount: z.int(),
+	previousCount: z.int(),
+	state: zFeedbackState,
+});
+
+export const zMentoringFeedbackStage = z.enum(["PREPARED", "SENT", "WITHHELD"]);
+
+export const zMentoringFeedbackStageCount = z.object({
+	pieces: z.int().optional(),
+	stage: zMentoringFeedbackStage,
+});
+
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -3150,6 +3173,14 @@ export const zMentoringPlanVersionSummary = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zMentoringPostedDay = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	day: z.iso.date().pipe(z.coerce.date()),
 });
 
 /**
@@ -4907,12 +4938,19 @@ export const zReasonCount = z.object({
 	reason: z.string(),
 });
 
-export const zMentoringDeliverySummary = z.object({
+export const zMentoringFeedbackPeriod = z.object({
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	openFailures: z.array(zReasonCount),
-	sent: z.int().optional(),
+	stages: z.array(zMentoringFeedbackStageCount),
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	withheld: z.int().optional(),
+	withholdingReasons: z.array(zReasonCount),
+});
+
+export const zMentoringDeliverySummary = z.object({
+	current: zMentoringFeedbackPeriod,
+	openFailures: z.array(zMentoringDeliveryFailure),
+	postedByDay: z.array(zMentoringPostedDay),
+	previous: zMentoringFeedbackPeriod,
+	publicOutcomes: z.array(zMentoringDeliveryOutcome),
 });
 
 export const zReasoningEffort = z.enum([

@@ -28,6 +28,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { toUtcDayParam } from "@/lib/date-range-search";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -73,7 +74,23 @@ function FeedbackRoute() {
 	const summary = useQuery({ ...summaryOptions, enabled: readDelivery });
 	const commentsOptions = listMentoringCommentsInfiniteOptions({
 		path,
-		query: { failed: failed === true, postedFrom: commentFrom, postedTo: commentTo, size: 25 },
+		query: {
+			failed: failed === true,
+			postedFrom: commentFrom === undefined ? undefined : new Date(commentFrom),
+			postedTo: commentTo === undefined ? undefined : new Date(commentTo),
+			size: 25,
+		},
+		querySerializer: (query) => {
+			const params = new URLSearchParams();
+			for (const [name, value] of Object.entries(query)) {
+				if (value instanceof Date) {
+					params.set(name, toUtcDayParam(value));
+				} else if (typeof value === "number" || typeof value === "boolean") {
+					params.set(name, String(value));
+				}
+			}
+			return params.toString();
+		},
 	});
 	const comments = useInfiniteQuery({
 		...commentsOptions,

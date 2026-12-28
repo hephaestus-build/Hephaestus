@@ -209,9 +209,7 @@ it("keeps the review scope when opening Reviews from feedback history", async ()
 		{ name: /^Reviews behind this feedback/u },
 		ROUTE_RENDER_WAIT,
 	);
-	const href = link.getAttribute("href");
-	assert(href);
-	const address = new URL(href, window.location.origin);
+	const address = new URL(link.getAttribute("href") ?? "", window.location.origin);
 	expect(address.pathname).toBe("/w/acme/admin/practices/reviews");
 	expect(address.searchParams.get("groupSlug")).toContain("review-ready-work");
 	expect(address.searchParams.get("from")).toBe("2026-10-13");
