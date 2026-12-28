@@ -112,6 +112,18 @@ public class ReviewItem {
         moveTo(ReviewItemState.STAGED);
     }
 
+    /** A lost capture takes its unsealed answer with it. */
+    public void restartAfterCopyLoss() {
+        if (stagedAttempt == null || (state != ReviewItemState.STAGED && state != ReviewItemState.WITHHELD))
+            throw new IllegalStateException("Only a saved and unsealed practice can start again");
+        state = ReviewItemState.LISTED;
+        stagedAttempt = null;
+        attemptedAt = null;
+        evidenceCopyId = null;
+        reason = null;
+        detail = null;
+    }
+
     /** Admission wrote this membership's result. */
     public void judge(UUID resultId) {
         moveTo(ReviewItemState.JUDGED);

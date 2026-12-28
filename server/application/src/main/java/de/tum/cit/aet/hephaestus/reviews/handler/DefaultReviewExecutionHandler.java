@@ -84,6 +84,7 @@ public class DefaultReviewExecutionHandler {
     private final AppliesWhenEvaluator applicability;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
     private final AttemptCopies copies;
+    private final ResultAdmissionService admission;
 
     public PreparedJobInputs prepareInputs(ReviewJob job) {
         var review = assignments.review(job);
@@ -144,6 +145,14 @@ public class DefaultReviewExecutionHandler {
                 throw failure;
             }
             return prepared;
+        }
+        if (assignments.hasStaged(job)
+                && admission.restartAfterCopyLoss(
+                        new ResultAdmissionService.AdmissionIdentity(
+                                job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
+                        true)) {
+            job.setCapture(null);
+            return prepareInputs(job);
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.

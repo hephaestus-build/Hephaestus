@@ -4,11 +4,8 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -229,56 +226,27 @@ public class ReviewSandboxRuns implements SandboxRunKind {
      */
     @Override
     public boolean end(SandboxRun run, Outcome outcome, @Nullable String cause) {
-        String failure = RunnerEnd.programFailure(cause);
-        if (failure != null)
-            job(run).ifPresent(job -> {
-                var attempt = ReviewAttemptMeasurements.identity(run, job);
-                // The order of every writer of a review and its job (ReviewRunKind#requeue): the copy fence, the
-                // parent, then the job. The requeue below takes them again in this transaction.
-                receipts.holdCopyAdmission();
-                jobs.lockParentOfJob(job.getId());
-                jobs.recordDiagnosis(
-                        attempt.jobId(),
-                        attempt.workspaceId(),
-                        attempt.attempt(),
-                        attempt.runId(),
-                        RunnerEnd.PROGRAM_FAILURE_KEY,
-                        objectMapper
-                                .createObjectNode()
-                                .put("attempt", attempt.attempt())
-                                .put("spent", runs.requireFacts(job.run()).spentAttempts())
-                                .put("failure", failure)
-                                .toString());
-            });
-        return end(run, outcome);
+        var fence = run.fence();
+        var job = job(run).orElse(null);
+        if (job == null) return true;
+        var attempt = ReviewAttemptMeasurements.identity(run, job);
+        try {
+            if (outcome == Outcome.HANDED_ON
+                    && cause != null
+                    && switch (cause) {
+                        case "PROVIDER_UNAVAILABLE", "SERVER_UNAVAILABLE", "BUDGET" -> true;
+                        default -> false;
+                    }) return results.waitForAvailability(job, fence, cause);
+            var charge = reviewRuns.progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
+            return reviewRuns.requeue(job.getId(), fence, charge, Duration.ZERO, null);
+        } finally {
+            custody.release(attempt);
+        }
     }
 
-    /**
-     * Its result already ended the attempt, or handed it on; a run that sent none hands its attempt on, and spends a
-     * retry, as a lost sandbox does. A job that ended without the attempt, as a cancelled one, takes no write any more,
-     * but the attempt's inputs and session still go here.
-     */
     @Override
     public boolean end(SandboxRun run, Outcome outcome) {
-        AgentRunFence fence = run.fence();
-        Optional<ReviewJob> job = jobs.findByRunIdAndWorkspaceId(fence.runId(), fence.workspaceId())
-                .filter(found ->
-                        found.isHeldBy(fence) || found.endedUnder(fence.runId(), ReviewRunKind.attempt(fence.epoch())));
-        if (job.isEmpty()) return true;
-        var logScope = new ReviewJobLogScope(job.get(), run.fence());
-        try {
-            AdmissionIdentity attempt = ReviewAttemptMeasurements.identity(run, job.get());
-            boolean held =
-                    reviewRuns.requeue(job.get().getId(), run.fence(), AgentRuns.Charge.SPEND, Duration.ZERO, null);
-            custody.release(attempt);
-            return held
-                    || runs.facts(new AgentRunRef(
-                                    run.fence().runId(), run.fence().workspaceId()))
-                            .filter(found -> found.state() == AgentRunState.ENDED)
-                            .isPresent();
-        } finally {
-            logScope.close();
-        }
+        return end(run, outcome, null);
     }
 
     /** The job that the run measures, while the run's claim still holds it. */

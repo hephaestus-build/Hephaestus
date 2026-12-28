@@ -2,29 +2,36 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedResults;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedQuoteProbe;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** Binds review admission to the running attempt and retains its decision only under the same fence. */
 @Component
@@ -34,58 +41,10 @@ public class ReviewJobOutput {
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads files;
     private final ObjectMapper mapper;
-    private final ReviewOutputService output;
-
-    public PreparedResults prepareStage(
-            ReviewJob job, AdmissionRequestDTO submission, BiConsumer<ReviewJob, List<ResultCandidate>> record) {
-        requireAttempt(job, submission);
-        var prepared = output.prepareStage(
-                new AttemptEvidence(job, files),
-                assignments.admissible(job),
-                () -> assignments.review(job).kind(),
-                submission.results(),
-                submission.nonResults());
-        int attempt = job.getAttempt();
-        UUID runId = job.getRunId();
-        JsonNode capture = Objects.requireNonNull(job.getCapture()).deepCopy();
-        return owned -> {
-            if (!job.getId().equals(owned.getId())
-                    || !owned.isHeldBy(runId, attempt)
-                    || !capture.equals(owned.getCapture())) {
-                throw new ResultAdmissionService.StaleAttemptException();
-            }
-            var recorded = prepared.record(owned.getWorkspaceId(), owned.getId());
-            var withheld = recorded.refusals().stream()
-                    .map(refusal -> new ResultAdmissionService.Withheld(
-                            refusal.assignment().practiceSlug(),
-                            Long.toString(refusal.assignment().item().itemId()),
-                            refusal.reason().wireValue()))
-                    .toList();
-            var receipts = submission.results().stream()
-                    .flatMap(entry -> entry.readReceipts().stream())
-                    .toList();
-            ObjectNode retained = (ObjectNode) capture.deepCopy();
-            retained.set("manifest", mapper.valueToTree(recorded.manifest()));
-            retained.set("readReceipts", mapper.valueToTree(receipts));
-            retained.set("withheld", mapper.valueToTree(withheld));
-            retained.set("nonResults", mapper.valueToTree(submission.nonResults()));
-            owned.setCapture(retained);
-            record.accept(owned, recorded.admitted());
-        };
-    }
-
-    public List<ReviewOutputService.Refused> check(ReviewJob job, AdmissionRequestDTO submission) {
-        requireAttempt(job, submission);
-        return output.check(
-                new AttemptEvidence(job, files),
-                assignments.admissible(job),
-                () -> assignments.review(job).kind(),
-                submission.results(),
-                submission.nonResults());
-    }
+    private final ResultStore results;
 
     public AdmissionReceipt seal(ReviewJob job, List<ResultCandidate> staged) {
-        return output.seal(
+        return seal(
                 new AttemptEvidence(job, files),
                 job.getReviewId(),
                 job.getId(),
@@ -94,8 +53,68 @@ public class ReviewJobOutput {
                 staged);
     }
 
-    private static void requireAttempt(ReviewJob job, AdmissionRequestDTO submission) {
-        ResultAdmissionService.requireIdentity(job, submission.reviewId(), submission.jobId(), submission.attempt());
+    static String detail(String message) {
+        int max = ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL;
+        if (message.length() <= max) return message;
+        int end = max - 1;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) end--;
+        return message.substring(0, end) + "…";
+    }
+
+    public AdmissionReceipt seal(
+            ReviewEvidence files,
+            UUID reviewId,
+            UUID jobId,
+            int attempt,
+            List<ReviewAssignmentSnapshot> assigned,
+            List<ResultCandidate> staged) {
+        var capture = Objects.requireNonNull(files.capture());
+        var admitted = new ArrayList<>(staged);
+        var applicability = capture.path("readiness").path("applicability");
+        for (var assignment : assigned) {
+            var recorded = applicability.path(assignment.practiceSlug());
+            if (!recorded.path("absent").asBoolean(false)) continue;
+            var check = mapper.treeToValue(recorded, AppliesWhenCheck.class);
+            admitted.add(new ResultCandidate(
+                    assignment.practice().practiceId(),
+                    assignment.practice().practiceVersionId(),
+                    assignment.item().itemId(),
+                    assignment.version().value(),
+                    assignment.developerId(),
+                    ResultOutcome.DOES_NOT_APPLY,
+                    "This practice does not apply",
+                    check.otherwise(),
+                    new ResultEvidence(
+                            List.of(),
+                            null,
+                            new InapplicabilityWarrant(
+                                    check.clauses().stream()
+                                            .map(AppliesWhenCheck.Clause::readFrom)
+                                            .distinct()
+                                            .toList(),
+                                    "At least one Applies when condition must match",
+                                    check.otherwise(),
+                                    null),
+                            List.of()),
+                    null,
+                    new HostCoverage(true, List.of(), 0, 0, 0, List.of()),
+                    List.of()));
+        }
+        return results.admit(
+                files.workspaceId(), reviewId, jobId, attempt, List.copyOf(admitted), quoteProbe(capture, files));
+    }
+
+    /**
+     * Problem lineage asks whether an earlier problem's quoted text is still in this attempt's capture. An attempt
+     * whose capture no longer reads as a whole manifest answers that it cannot say.
+     */
+    private CapturedTextProbe quoteProbe(JsonNode capture, ReviewEvidence files) {
+        if (!capture.path("manifest").isObject()) return CapturedTextProbe.NONE;
+        try {
+            return new CapturedQuoteProbe(CapturedEvidence.of(capture, mapper), files);
+        } catch (RuntimeException unreadable) {
+            return CapturedTextProbe.NONE;
+        }
     }
 
     public record AttemptEvidence(ReviewJob job, EvidenceFileReads files) implements ReviewEvidence {

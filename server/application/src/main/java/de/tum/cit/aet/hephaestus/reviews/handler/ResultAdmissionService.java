@@ -14,15 +14,12 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
@@ -31,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -39,9 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.Assert;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -86,88 +83,59 @@ public class ResultAdmissionService {
         this.staging = staging;
     }
 
-    /**
-     * Starts one practice if the sources its capture read still hold. The check reads only this server's mirror, so the
-     * mirror is synced first, with no transaction: another server may have captured the work. The check reads the
-     * item's record and holds no lock; the locked start only checks the claim and records its verdict
-     * (docs/contributor/agent-runs.mdx § Locks and slow work). If the provider
-     * cannot be reached, the check finds the sources unverifiable and withholds the practice as
-     * {@code READINESS_REFUSED}, which is true. That reason is carried, so the item's next readiness edge measures the
-     * practice again, also an edge whose occasions do not select it.
-     */
-    public PracticeStartResponseDTO start(AdmissionIdentity identity, PracticeStartRequestDTO request) {
-        Assert.state(
-                !TransactionSynchronizationManager.isActualTransactionActive(),
-                "A practice start syncs its sources with no transaction");
-        // A start of an attempt that no longer runs, or that already admitted its results, is refused before the slow
-        // work, as the locked check would refuse it.
-        // Read with no lock; the locked start repeats these checks.
-        var claimed = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                .orElseThrow(StaleAttemptException::new);
-        if (!claimed.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
-        if (isAdmitted(claimed)) throw new AdmissionConflictException();
-        try {
-            assignments.syncSources(claimed, request.practiceSlug());
-        } catch (RuntimeException unreachable) {
-            log.warn(
-                    "Practice start could not sync its sources: jobId={}, practiceSlug={}, errorType={}",
-                    identity.jobId(),
-                    request.practiceSlug(),
-                    unreachable.getClass().getName());
-        }
-        var checked = assignments.startCurrentness(claimed, request.practiceSlug());
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var job = ownedJob(identity);
-            if (isAdmitted(job)) throw new AdmissionConflictException();
-            return new PracticeStartResponseDTO(
-                    request.practiceSlug(), assignments.start(job, request.practiceSlug(), checked));
-        }));
-    }
-
-    /**
-     * Reads one submitted result as staging would, and answers what a correction can repair. It locks no job and stores
-     * nothing: the runner limits a review of a practice to one correction, and staging checks the result again.
-     */
-    public ResultCheckResponseDTO check(AdmissionIdentity identity, AdmissionRequestDTO request) {
-        receipts.ensureAttemptFolder(identity);
-        return Objects.requireNonNull(transactions.execute(status -> {
-            receipts.holdCopyAdmission();
-            var job = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                    .orElseThrow(StaleAttemptException::new);
-            if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
-            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
-            if (isAdmitted(job)
-                    || request.results().size() != 1
-                    || !request.nonResults().isEmpty()) throw new AdmissionConflictException();
-            // An ended version stores nothing; the seal ends the practice.
-            var refusals = writeGuard.holdsEndedVersion(identity.workspaceId(), job.getReviewId())
-                    ? List.<ReviewOutputService.Refused>of()
-                    : staging.check(job, request);
-            return new ResultCheckResponseDTO(
-                    request.results().getFirst().practiceSlug(),
-                    refusals.stream()
-                            .map(refused -> new ResultCheckResponseDTO.Refusal(
-                                    refused.reason().wireValue(), refused.message()))
-                            .toList());
-        }));
-    }
-
-    /**
-     * Verifies and durably stages one completed practice. A lost acknowledgement can repeat only the same body. Staging
-     * always reads the attempt's folder, so this server builds it first, with no transaction or lock held.
-     */
-    public StageResponseDTO stage(AdmissionIdentity identity, AdmissionRequestDTO request) {
+    public <T> T readAnswer(AdmissionIdentity identity, Function<ReviewJob, T> read) {
         receipts.ensureAttemptFolder(identity);
         return Objects.requireNonNull(transactions.execute(status -> {
             var open = open(identity, false);
-            var job = open.job();
-            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
-            // An ended version stores nothing; the seal ends the practice.
-            if (open.ended()) return staging.unstored(request);
-            var receipt = staging.stage(job, identity, request, () -> ownedJob(identity));
-            jobs.saveAndFlush(job);
-            return receipt;
+            if (open.ended() || isAdmitted(open.job()) || !receipts.vouchesForLiveAttempt(identity))
+                throw new StaleAttemptException();
+            return read.apply(open.job());
         }));
+    }
+
+    public record PracticeEnd(
+            @Nullable ResultCandidate result,
+            @Nullable ReviewStopReason failure,
+            @Nullable String message) {}
+
+    public void saveAnswer(
+            AdmissionIdentity identity,
+            String practice,
+            JsonNode end,
+            Runnable requireAuthority,
+            BiFunction<ReviewJob, ReviewAssignmentSnapshot, PracticeEnd> check) {
+        receipts.ensureAttemptFolder(identity);
+        transactions.executeWithoutResult(status -> {
+            var opened = open(identity, false);
+            var job = opened.job();
+            requireAuthority.run();
+            if (opened.ended() || receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                throw new StaleAttemptException();
+            var assignment = assignments.admissible(job).stream()
+                    .filter(value -> value.practiceSlug().equals(practice))
+                    .findFirst()
+                    .orElseThrow(() -> new JobDeliveryException("Choose a practice assigned to this attempt."));
+            String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(end));
+            if (staging.alreadySaved(job, assignment, digest)) return;
+            if (isAdmitted(job)) throw new StaleAttemptException();
+            var checked = check.apply(job, assignment);
+            requireAuthority.run();
+            staging.save(job, identity, assignment, digest, checked);
+            jobs.saveAndFlush(job);
+        });
+    }
+
+    public void finishAnswers(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
+        withAttemptFolder(identity, open -> {
+            var job = open.job();
+            requireAuthority.run();
+            if (receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                throw new StaleAttemptException();
+            var sealed = seal(
+                    open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
+            complete.accept(sealed.job());
+            return sealed;
+        });
     }
 
     /**
@@ -346,6 +314,20 @@ public class ResultAdmissionService {
         });
     }
 
+    /** Called before the next capture, while none of the saved answers can have reached a reader. */
+    public boolean restartAfterCopyLoss(AdmissionIdentity identity, boolean missing) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var opened = open(identity, false);
+            var job = opened.job();
+            if (opened.ended() || isAdmitted(job) || (!missing && !staging.copyLost(job))) return false;
+            staging.restart(job);
+            jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
+            job.setCapture(null);
+            jobs.saveAndFlush(job);
+            return true;
+        }));
+    }
+
     public boolean hasStaged(ReviewJob job) {
         return staging.hasStaged(job);
     }
@@ -389,9 +371,7 @@ public class ResultAdmissionService {
      * @throws StaleAttemptException when the run no longer holds its lease or drives no job
      */
     public Composing composing(AgentRunFence fence) {
-        UUID jobId = jobs.findIdByRun(fence.runId(), fence.workspaceId()).orElseThrow(StaleAttemptException::new);
-        var identity =
-                new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
+        var identity = identity(fence);
         var job = Objects.requireNonNull(transactions.execute(status -> ownedJob(identity)));
         var deadline = runs.facts(new AgentRunRef(fence.runId(), fence.workspaceId()))
                 .map(AgentRunFacts::deadline)
@@ -409,6 +389,11 @@ public class ResultAdmissionService {
             ReviewJob job,
             AdmissionIdentity identity,
             @Nullable Instant deadline) {}
+
+    public AdmissionIdentity identity(AgentRunFence fence) {
+        UUID jobId = jobs.findIdByRun(fence.runId(), fence.workspaceId()).orElseThrow(StaleAttemptException::new);
+        return new AdmissionIdentity(jobId, fence.workspaceId(), ReviewRunKind.attempt(fence.epoch()), fence.runId());
+    }
 
     public ReviewJob ownedJob(AdmissionIdentity identity) {
         var retained = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);

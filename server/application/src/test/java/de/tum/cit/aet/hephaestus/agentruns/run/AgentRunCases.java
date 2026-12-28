@@ -206,7 +206,7 @@ final class AgentRunCases {
                 "take back",
                 (run, time) -> run.life().takeBack(run.claim(), time, DELAY),
                 (runs, run, time) -> runs.requeueExpired(
-                                run.ref().id(), run.ref().workspaceId(), run.claim(), DELAY.toSeconds(), time)
+                                run.ref().id(), run.ref().workspaceId(), run.claim(), DELAY.toSeconds(), 1, time)
                         == 1);
     }
 

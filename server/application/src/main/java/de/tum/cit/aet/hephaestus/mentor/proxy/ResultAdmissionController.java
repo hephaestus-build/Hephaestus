@@ -16,12 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -67,14 +62,6 @@ public class ResultAdmissionController {
         this.authority = authority;
     }
 
-    @PostMapping("/start-practice")
-    @ReadsContext
-    public PracticeStartResponseDTO startPractice(
-            @Valid @RequestBody PracticeStartRequestDTO request, Authentication authentication) {
-        var identity = attemptOf(authentication);
-        return checked(identity, Request.START, () -> answers.start(identity, request));
-    }
-
     @PostMapping("/admit-results")
     @ReadsContext
     public AdmissionResponseDTO admitResults(
@@ -96,26 +83,6 @@ public class ResultAdmissionController {
         }
         requireAuthority(identity);
         return admitted;
-    }
-
-    @PostMapping("/stage-result")
-    @ReadsContext
-    public StageResponseDTO stageResult(
-            @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
-        var identity = attemptOf(authentication);
-        return checked(identity, Request.STAGE, () -> answers.stage(identity, request));
-    }
-
-    /**
-     * Checks one result before staging. The runner keeps its result when a check fails, so a failed check is no error
-     * of the attempt.
-     */
-    @PostMapping("/check-result")
-    @ReadsContext
-    public ResultCheckResponseDTO checkResult(
-            @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
-        var identity = attemptOf(authentication);
-        return checked(identity, null, () -> answers.check(identity, request));
     }
 
     /** {@code kind} names the request that an unexpected error records on the attempt; null records none. */

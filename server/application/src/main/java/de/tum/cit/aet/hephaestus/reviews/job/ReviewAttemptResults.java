@@ -233,6 +233,32 @@ public class ReviewAttemptResults {
                 result);
     }
 
+    boolean waitForAvailability(ReviewJob job, AgentRunFence fence, String cause) {
+        if (outages.withinWindow(job)) {
+            var hold = cause.equals("BUDGET") ? AgentRunHold.BUDGET : null;
+            return reviewRuns.requeue(
+                    job.getId(), fence, AgentRuns.Charge.FREE, AgentRuns.backoff(job.getAttempt() + 1), hold);
+        }
+        if (cause.equals("PROVIDER_UNAVAILABLE"))
+            return terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null) != 0;
+        if (cause.equals("BUDGET")) {
+            return terminal.transition(
+                            job.getId(),
+                            fence,
+                            ReviewJobStatus.FAILED,
+                            Instant.now(),
+                            "The review window ended while it waited for the model budget.")
+                    != 0;
+        }
+        return terminal.transition(
+                        job.getId(),
+                        fence,
+                        ReviewJobStatus.FAILED,
+                        Instant.now(),
+                        "The review window ended while it waited for the server.")
+                != 0;
+    }
+
     /**
      * Hands on an attempt that measured nothing, whose seal took results that an earlier attempt staged, to the run
      * that composes their feedback, as {@link #measured} does for an admitted attempt. The caller asks only after such

@@ -693,7 +693,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
             UPDATE agent_run r SET state = 'QUEUED', leased_until = NULL,
                    reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
-                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline END, attempt = attempt + 1,
+                   deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline END, attempt = attempt + :charge,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds)
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
                AND leased_until < clock_timestamp() AND NOT\s""" + PAST_DEADLINE, nativeQuery = true)
@@ -702,6 +702,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("epoch") int epoch,
             @Param("delaySeconds") long delaySeconds,
+            @Param("charge") int charge,
             @Param("time") AgentRunTiming.Reading time);
 
     /** Ends only the still-expired lease, spending its attempt once before its successor is inserted. */

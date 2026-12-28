@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -14,7 +15,8 @@ public record HostCoverage(
         int failedReads,
         List<ReadReceipt> receipts,
         @Schema(hidden = true) @Nullable Boolean scopeRequired,
-        @Schema(hidden = true) @Nullable DiffReviewScope scope)
+        @Schema(hidden = true) @Nullable DiffReviewScope scope,
+        @Schema(hidden = true) @Nullable Map<String, String> workflows)
         implements ResultCoverage {
     public HostCoverage(
             boolean complete,
@@ -23,12 +25,24 @@ public record HostCoverage(
             int truncatedReads,
             int failedReads,
             List<ReadReceipt> receipts) {
-        this(complete, omitted, reads, truncatedReads, failedReads, receipts, null, null);
+        this(complete, omitted, reads, truncatedReads, failedReads, receipts, null, null, null);
+    }
+
+    public HostCoverage(
+            boolean complete,
+            @Nullable List<CoverageOmission> omitted,
+            int reads,
+            int truncatedReads,
+            int failedReads,
+            List<ReadReceipt> receipts,
+            @Nullable Boolean scopeRequired,
+            @Nullable DiffReviewScope scope) {
+        this(complete, omitted, reads, truncatedReads, failedReads, receipts, scopeRequired, scope, null);
     }
 
     @Override
     public HostCoverage withoutScope() {
-        return scope == null && scopeRequired == null
+        return scope == null && scopeRequired == null && workflows == null
                 ? this
                 : new HostCoverage(complete, omitted, reads, truncatedReads, failedReads, receipts);
     }
@@ -36,5 +50,6 @@ public record HostCoverage(
     public HostCoverage {
         omitted = omitted == null ? null : List.copyOf(omitted);
         receipts = List.copyOf(receipts);
+        workflows = workflows == null ? null : Map.copyOf(workflows);
     }
 }

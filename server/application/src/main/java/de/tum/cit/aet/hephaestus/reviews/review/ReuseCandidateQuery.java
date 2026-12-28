@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -32,6 +33,7 @@ public class ReuseCandidateQuery {
     private final ResultSourceAuthorization sourceAuthorization;
     private final JsonMapper json;
     private final ReviewDigests reviewDigests;
+    private final ReviewInputFiles workflows;
 
     record ReusableResult(Result result, HistoryCustody custody) {}
 
@@ -57,6 +59,7 @@ public class ReuseCandidateQuery {
         var result = candidate.orElseThrow();
         if (!(ResultCoverage.stored(json, result.getCoverage()) instanceof HostCoverage host)
                 || !trusted(host)
+                || !workflows.provenance(workspaceId, assignment).equals(host.workflows())
                 || !authorization.permits(workspaceId, result, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
             return Optional.empty();
         if (freshness.states(workspaceId, List.of(result)).get(result.getId()) != Currentness.CURRENT)

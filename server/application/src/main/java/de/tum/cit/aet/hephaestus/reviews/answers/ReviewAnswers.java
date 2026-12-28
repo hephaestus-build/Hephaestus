@@ -1,0 +1,625 @@
+package de.tum.cit.aet.hephaestus.reviews.answers;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewJobOutput;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
+import de.tum.cit.aet.hephaestus.reviews.spi.CoverageOmission;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
+import de.tum.cit.aet.hephaestus.reviews.spi.OmissionReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
+import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+@ConditionalOnServerRole
+public class ReviewAnswers {
+    private static final String THREAD = "context/conversation_thread.json";
+    private static final String REVIEW_THREADS = "context/review_threads.json";
+    private static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
+    private static final SourceKind TREE = new SourceKind("scm.repository.tree");
+    private static final Pattern WORD = Pattern.compile("\\S+", Pattern.UNICODE_CHARACTER_CLASS);
+    private final Map<ItemKind, CitationVerifier> verifiers;
+    private final ClasspathSourceCatalogRegistry catalogs;
+    private final ObjectMapper mapper;
+    private final ResultAdmissionService admission;
+    private final ReviewJobAssignments assignments;
+    private final EvidenceFileReads files;
+
+    public ReviewAnswers(
+            List<CitationVerifier> verifiers,
+            ClasspathSourceCatalogRegistry catalogs,
+            ObjectMapper mapper,
+            ResultAdmissionService admission,
+            ReviewJobAssignments assignments,
+            EvidenceFileReads files) {
+        var byKind = new HashMap<ItemKind, CitationVerifier>();
+        for (var verifier : verifiers)
+            for (var kind : verifier.kinds())
+                if (byKind.putIfAbsent(kind, verifier) != null)
+                    throw new IllegalStateException("Multiple citation verifiers handle " + kind.value());
+        this.verifiers = Map.copyOf(byKind);
+        this.catalogs = catalogs;
+        this.mapper = mapper;
+        this.admission = admission;
+        this.assignments = assignments;
+        this.files = files;
+    }
+
+    List<Answer.CheckedEvidence> evidence(AdmissionIdentity identity, Answer.EvidenceRequest request) {
+        return admission.readAnswer(identity, job -> {
+            var assignment = assigned(assignments.admissible(job), request.practice());
+            var captured = new Capture(new ReviewJobOutput.AttemptEvidence(job, files), assignment);
+            return request.values().stream()
+                    .map(value -> {
+                        var reasons = new LinkedHashSet<String>();
+                        var citation = captured.locate(value, reasons);
+                        return citation == null
+                                ? new Answer.CheckedEvidence(null, String.join(" ", reasons))
+                                : new Answer.CheckedEvidence(place(citation), null);
+                    })
+                    .toList();
+        });
+    }
+
+    @Nullable
+    String check(AdmissionIdentity identity, Answer.Check request) {
+        return admission
+                .<Verdict>readAnswer(identity, job -> {
+                    var assignment = assigned(assignments.admissible(job), request.practice());
+                    return assess(
+                            new ReviewJobOutput.AttemptEvidence(job, files),
+                            assignment,
+                            assignments.review(job).kind(),
+                            request.result(),
+                            request.read());
+                })
+                .refused();
+    }
+
+    void save(AdmissionIdentity identity, String practice, Answer.End end, Runnable requireAuthority) {
+        if ((end.failure() == null) == (end.result() == null) || (end.read() == null) != (end.result() == null))
+            throw refuse("Give a result with its reads or give one failure.");
+        admission.saveAnswer(identity, practice, mapper.valueToTree(end), requireAuthority, (job, assignment) -> {
+            if (end.failure() != null) {
+                var failure = end.failure();
+                return new ResultAdmissionService.PracticeEnd(
+                        null,
+                        stop(failure.reason()),
+                        masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
+            }
+            var verdict = assess(
+                    new ReviewJobOutput.AttemptEvidence(job, files),
+                    assignment,
+                    assignments.review(job).kind(),
+                    Objects.requireNonNull(end.result()),
+                    Objects.requireNonNull(end.read()));
+            if (verdict.refused() != null) throw refuse(verdict.refused());
+            return new ResultAdmissionService.PracticeEnd(verdict.candidate(), null, null);
+        });
+    }
+
+    void end(AdmissionIdentity identity, Runnable requireAuthority, Consumer<ReviewJob> complete) {
+        admission.finishAnswers(identity, requireAuthority, complete);
+    }
+
+    private static ReviewStopReason stop(Answer.FailureReason reason) {
+        return switch (reason) {
+            case NOT_CAPTURED -> ReviewStopReason.EVIDENCE_NOT_READ;
+            case NO_ACCESS -> ReviewStopReason.READINESS_REFUSED;
+            case MODEL_FAILED -> ReviewStopReason.MODEL_UNAVAILABLE;
+            case TIME -> ReviewStopReason.TIMED_OUT;
+            case BUDGET -> ReviewStopReason.BUDGET;
+            case LIMIT -> ReviewStopReason.EVIDENCE_TOO_LARGE;
+            case WORKFLOW_FAILED -> ReviewStopReason.WORKFLOW_FAILED;
+        };
+    }
+
+    private static ReviewAssignmentSnapshot assigned(List<ReviewAssignmentSnapshot> assignments, String practice) {
+        return assignments.stream()
+                .filter(value -> value.practiceSlug().equals(practice))
+                .findFirst()
+                .orElseThrow(() -> refuse("Choose a practice assigned to this review."));
+    }
+
+    private static JobDeliveryException refuse(String correction) {
+        return new JobDeliveryException(correction);
+    }
+
+    record Verdict(
+            @Nullable ResultCandidate candidate, @Nullable String refused) {}
+
+    Verdict assess(
+            ReviewEvidence files,
+            ReviewAssignmentSnapshot assignment,
+            ReviewKind kind,
+            Answer.Result result,
+            Map<String, Answer.Read> read) {
+        var captured = new Capture(files, assignment);
+        var errors = new LinkedHashSet<String>();
+        if (result.reason().length() > 10_000) errors.add("Use at most 10,000 characters for the reason.");
+        if (result.outcome() == ResultOutcome.MET && result.citations().isEmpty())
+            errors.add("Quote evidence that shows why the practice is met.");
+        if ((result.outcome() == ResultOutcome.NOT_MET) != !result.findings().isEmpty()
+                || (result.outcome() == ResultOutcome.NOT_MET && result.evidence() != null))
+            errors.add("Give one or more problems for NOT_MET and give problems only for NOT_MET.");
+        if ((result.outcome() == ResultOutcome.COULD_NOT_DETERMINE)
+                != !result.questions().isEmpty())
+            errors.add("Give an open question and what would settle it only for COULD_NOT_DETERMINE.");
+        if (result.example() != null && result.outcome() != ResultOutcome.MET)
+            errors.add("Give an example only for MET.");
+
+        var whole = captured.sources.keySet().stream()
+                .filter(source -> read.get(source.value()) == Answer.Read.WHOLE && captured.whole(source))
+                .toList();
+        var required = captured.sources.entrySet().stream()
+                .filter(entry -> entry.getValue() != ReadNeed.OPTIONAL
+                        || (result.outcome() == ResultOutcome.COULD_NOT_DETERMINE
+                                && catalogs.current()
+                                        .source(entry.getKey())
+                                        .map(source -> source.appliesTo(
+                                                assignment.item().kind().value()))
+                                        .orElse(false)
+                                && captured.evidence.availableSources().contains(entry.getKey())))
+                .map(Map.Entry::getKey)
+                .toList();
+        if (result.outcome() != ResultOutcome.NOT_MET
+                || result.findings().stream().anyMatch(p -> p.missing() != null)) {
+            for (var source : required)
+                if (!whole.contains(source)) errors.add("Read all of " + source.value() + " before making this claim.");
+        }
+
+        Function<Answer.Evidence, @Nullable EvidenceCitation> locate = value -> captured.locate(value, errors);
+        var citations = located(result.citations(), locate);
+        var example = result.example();
+        var exampleCitation = example == null ? null : locate.apply(example.evidence());
+        var problems = new ArrayList<ProblemCandidate>();
+        var missing = new ArrayList<String>();
+        for (var problem : result.findings()) {
+            var witnesses = located(problem.evidence(), locate);
+            if (problem.what().length() > 160) errors.add("Use at most 160 characters for what each problem shows.");
+            if (problem.why().length() > 4_000)
+                errors.add("Use at most 4,000 characters for why each problem matters.");
+            if (problem.next() != null && problem.next().length() > 1_000)
+                errors.add("Use at most 1,000 characters for each next step.");
+            if (problem.evidence().isEmpty()) errors.add("Quote at least one place for each problem.");
+            if (problem.missing() != null && problem.missing().isBlank()) errors.add("Name what is missing.");
+            if (problem.next() != null && problem.next().isBlank()) errors.add("Give a next step or leave it out.");
+            captured.checkProblem(kind, problem, witnesses, errors);
+            if (problem.missing() != null) missing.add(masked(problem.missing()));
+            problems.add(new ProblemCandidate(
+                    problems.size(),
+                    null,
+                    problem.severity(),
+                    masked(problem.what()),
+                    masked(problem.why()),
+                    witnesses,
+                    new StateBasis(""),
+                    maskedNullable(problem.next())));
+        }
+        if (!errors.isEmpty()) return new Verdict(null, String.join(" ", errors));
+        var coverage = captured.coverage(whole, read);
+        var evidence = new ResultEvidence(
+                citations,
+                missing.isEmpty()
+                        ? null
+                        : new SearchWarrant(required, String.join(", ", missing), "Required sources", null),
+                result.outcome() == ResultOutcome.DOES_NOT_APPLY
+                        ? new InapplicabilityWarrant(required, "The practice applies", masked(result.reason()), null)
+                        : null,
+                result.questions().stream()
+                        .map(question ->
+                                new OpenQuestion(masked(question.question()), masked(question.settledBy()), null))
+                        .toList());
+        String reason = masked(result.reason());
+        return new Verdict(
+                new ResultCandidate(
+                        assignment.id().practiceId(),
+                        assignment.practice().practiceVersionId(),
+                        assignment.item().itemId(),
+                        assignment.version().value(),
+                        assignment.developerId(),
+                        result.outcome(),
+                        summary(result.outcome()),
+                        reason,
+                        evidence,
+                        example == null || exampleCitation == null
+                                ? null
+                                : new ResultExample(exampleCitation, masked(example.note())),
+                        coverage,
+                        problems),
+                null);
+    }
+
+    private static List<EvidenceCitation> located(
+            List<Answer.Evidence> evidence, Function<Answer.Evidence, @Nullable EvidenceCitation> locate) {
+        var found = new ArrayList<EvidenceCitation>();
+        for (var value : evidence) {
+            var citation = locate.apply(value);
+            if (citation != null) found.add(citation);
+        }
+        return List.copyOf(found);
+    }
+
+    private static Answer.Place place(EvidenceCitation citation) {
+        return new Answer.Place(
+                citation.path(),
+                citation.startLine(),
+                citation.endLine(),
+                citation.quote(),
+                citation.sourceKind().value(),
+                citation.side() == CitationSide.OLD ? true : null,
+                citation.anchor() == null ? null : citation.anchor().labelAtCapture());
+    }
+
+    private final class Capture {
+        private final ReviewEvidence files;
+        private final ReviewAssignmentSnapshot assignment;
+        private final Map<SourceKind, ReadNeed> sources;
+        private final CapturedEvidence evidence;
+        private final @Nullable CitationVerifier verifier;
+        private final Map<Answer.Evidence, EvidenceCitation> verified = new HashMap<>();
+
+        Capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment) {
+            this.files = files;
+            this.assignment = assignment;
+            var practice = assignment.practice();
+            this.sources = practice.definition().reads(practice.level()).sources().stream()
+                    .collect(Collectors.toMap(source -> source.source(), source -> source.need()));
+            this.evidence = CapturedEvidence.of(files.capture(), mapper);
+            this.verifier = verifiers.get(assignment.item().kind());
+        }
+
+        boolean whole(SourceKind source) {
+            return evidence.capturedWhole(source) && !evidence.leftPartOut(source);
+        }
+
+        HostCoverage coverage(List<SourceKind> whole, Map<String, Answer.Read> read) {
+            var receipts = new ArrayList<ReadReceipt>();
+            var omissions = new ArrayList<CoverageOmission>();
+            for (var source : sources.keySet().stream()
+                    .sorted(java.util.Comparator.comparing(SourceKind::value))
+                    .toList()) {
+                if (!whole.contains(source)) {
+                    var reason = !evidence.availableSources().contains(source)
+                            ? OmissionReason.UNAVAILABLE
+                            : read.get(source.value()) == Answer.Read.PART || evidence.leftPartOut(source)
+                                    ? OmissionReason.TRUNCATED
+                                    : OmissionReason.SELECTION;
+                    omissions.add(new CoverageOmission(source.value(), 1, reason, null));
+                    continue;
+                }
+                evidence.files().entrySet().stream()
+                        .filter(entry -> entry.getValue().kind().equals(source))
+                        .sorted(Map.Entry.comparingByKey())
+                        .forEach(entry -> receipts.add(new ReadReceipt(
+                                source,
+                                entry.getKey(),
+                                entry.getKey(),
+                                assignment.version().value(),
+                                ReadReceiptStatus.COMPLETE,
+                                entry.getValue().sha256(),
+                                null,
+                                null,
+                                null,
+                                null)));
+            }
+            return new HostCoverage(
+                    omissions.isEmpty(),
+                    omissions,
+                    receipts.size(),
+                    0,
+                    0,
+                    receipts,
+                    null,
+                    null,
+                    workflowDigests(files.capture(), assignment.practiceSlug()));
+        }
+
+        @Nullable
+        EvidenceCitation locate(Answer.Evidence value, Set<String> errors) {
+            var prior = verified.get(value);
+            if (prior != null) return prior;
+            String path = value.path().strip();
+            String quote = value.quote().strip();
+            if (Boolean.FALSE.equals(value.removed())) {
+                errors.add("Use removed only when quoting a removed line.");
+                return null;
+            }
+            var side = Boolean.TRUE.equals(value.removed()) ? CitationSide.OLD : CitationSide.NEW;
+            Map<String, CitableText> texts = new LinkedHashMap<>();
+            for (var source : sources.keySet()) {
+                var contract = catalogs.current().source(source).orElse(null);
+                if (contract == null
+                        || !contract.appliesTo(assignment.item().kind().value())
+                        || !catalogs.isSourceUsePermitted(source, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
+                        || !evidence.availableSources().contains(source)) continue;
+                for (var text : evidence.texts(source)) {
+                    if (text.side() != side || !path.equals(text.path())) continue;
+                    if (text.commit() == null && contract.citation().commit() == CitationRequirement.REQUIRED) continue;
+                    if (text.commit() != null && contract.citation().commit() == CitationRequirement.FORBIDDEN)
+                        continue;
+                    if (side == CitationSide.OLD
+                            && (verifier == null || contract.citation().side() == CitationRequirement.FORBIDDEN))
+                        continue;
+                    String key = text.source() + "\n" + text.stagedPath();
+                    texts.merge(key, text, (first, second) -> first.commit() != null ? first : second);
+                }
+            }
+
+            var matches = new ArrayList<EvidenceCitation>();
+            boolean leftOut = false;
+            for (var text : texts.values()) {
+                var body = files.readText(text.stagedPath(), text.sha256()).orElse(null);
+                if (body == null) continue;
+                var source = new SourceKind(text.source());
+                String witness = sourcePath(source, text);
+                if (witness.isEmpty()) continue;
+                for (var match : locations(body, quote)) {
+                    if (evidence.leftWordsOut(source) && touchesLeftOutWords(body, match.start(), match.end())) {
+                        leftOut = true;
+                        continue;
+                    }
+                    String exact = body.substring(match.start(), match.end());
+                    var contract = catalogs.requireSource(source).citation();
+                    var citationSide = contract.side() == CitationRequirement.FORBIDDEN ? null : side;
+                    matches.add(new EvidenceCitation(
+                            source,
+                            witness,
+                            path,
+                            citationSide,
+                            text.commit(),
+                            lineAt(body, match.start()),
+                            lineAt(body, match.end() - 1),
+                            exact,
+                            new CitationProof(
+                                    CitationVerificationStatus.VERIFIED,
+                                    text.sha256(),
+                                    CanonicalDigest.sha256Hex(exact)),
+                            null));
+                }
+            }
+            if (matches.size() > 1 && value.line() != null)
+                matches.removeIf(match -> match.startLine() != value.line().intValue());
+            if (matches.size() != 1) {
+                errors.add(
+                        leftOut && matches.isEmpty()
+                                ? "Quote words that are available to review in " + path + "."
+                                : matches.size() > 1
+                                        ? "Give the line or a longer unique quote in " + path + "."
+                                        : "Quote a unique place in a captured source declared by this practice at "
+                                                + path + ".");
+                return null;
+            }
+            var citation = matches.getFirst();
+            if (verifier != null) {
+                var domain = verifier.verify(domainCheck(List.of(citation)));
+                if (!domain.refusals().isEmpty()) {
+                    domain.refusals()
+                            .forEach(refusal ->
+                                    errors.add("Choose another place for this quote (" + refusal.message() + ")."));
+                    return null;
+                }
+                var anchor = domain.anchors().get(0);
+                if (anchor != null) citation = citation.withAnchor(anchor);
+            }
+            verified.put(value, citation);
+            return citation;
+        }
+
+        private String sourcePath(SourceKind source, CitableText text) {
+            String path = text.path();
+            String record = text.stagedPath().startsWith("context/citable-records/") && path.contains("#/")
+                    ? path.substring(0, path.indexOf("#/"))
+                    : path;
+            for (String own : List.of(record, text.stagedPath())) {
+                var proof = evidence.files().get(own);
+                if (proof != null && proof.kind().equals(source)) return own;
+            }
+            return evidence.files().entrySet().stream()
+                    .filter(entry -> entry.getValue().kind().equals(source))
+                    .map(Map.Entry::getKey)
+                    .sorted()
+                    .findFirst()
+                    .orElse("");
+        }
+
+        private CitationCheck domainCheck(List<EvidenceCitation> citations) {
+            var checked = new ArrayList<CitationToCheck>();
+            for (var citation : citations) {
+                checked.add(new CitationToCheck(
+                        checked.size(),
+                        citation.sourceKind().value(),
+                        citation.path(),
+                        Objects.requireNonNullElse(citation.side(), CitationSide.NEW),
+                        citation.commit(),
+                        citation.startLine(),
+                        citation.endLine(),
+                        citation.quote()));
+            }
+            var version = assignment.version();
+            return new CitationCheck(
+                    files.workspaceId(),
+                    assignment.item(),
+                    version,
+                    version.baseVersion() == null ? null : new ItemVersion(version.baseVersion(), null),
+                    files.verificationDirectory(),
+                    checked,
+                    List.of());
+        }
+
+        void checkProblem(
+                ReviewKind kind, Answer.Problem problem, List<EvidenceCitation> citations, Set<String> errors) {
+            String path = assignment.item().path();
+            if (kind == ReviewKind.SCAN
+                    && path != null
+                    && citations.stream().noneMatch(citation -> path.equals(citation.path())))
+                errors.add("Quote the file this scan reviews.");
+            if (assignment.item().kind().value().startsWith("scm.pull_request")
+                    && verifier != null
+                    && problem.missing() == null
+                    && citations.stream()
+                            .anyMatch(citation -> citation.sourceKind().equals(DIFF)
+                                    || citation.sourceKind().equals(TREE))
+                    && !verifier.hasChangedLine(domainCheck(citations)))
+                errors.add("Quote a line added or removed by this change or name what is missing.");
+            Long person = assignment.developerId();
+            if (person == null) return;
+            String item = assignment.item().kind().value();
+            if (item.equals("chat.thread")
+                    && !authored(citations, THREAD, "/messages/\\d+", "accountId", person.toString()))
+                errors.add("Quote a turn written by the participant under review.");
+            if (item.equals("scm.pull_request_review")
+                    && !authored(
+                            citations,
+                            REVIEW_THREADS,
+                            "/(?:reviewDecisions/\\d+|threads/\\d+/comments/\\d+)",
+                            "authorId",
+                            null)) errors.add("Quote a review or comment written by the reviewer under review.");
+        }
+
+        private boolean authored(
+                List<EvidenceCitation> citations,
+                String record,
+                String entries,
+                String owner,
+                @Nullable String person) {
+            var proof = evidence.files().get(record);
+            if (proof == null) return false;
+            var body = files.readText(record, proof.sha256()).orElse(null);
+            if (body == null) return false;
+            var root = mapper.readTree(body);
+            String author = person != null
+                    ? person
+                    : root.path("reviewRecipient").path(owner).asString("");
+            if (author.isEmpty()) return false;
+            return AuthoredEvidence.contains(mapper, body, record, entries, owner, author, citations);
+        }
+    }
+
+    private @Nullable Map<String, String> workflowDigests(@Nullable JsonNode capture, String practice) {
+        if (capture == null) return null;
+        var encoded = capture.path("program").path("files").path(ReviewInputFiles.FILE);
+        if (!encoded.isString()) return null;
+        var program = mapper.readTree(Base64.getDecoder().decode(encoded.asString()));
+        for (var entry : program.path("practices")) {
+            if (!practice.equals(entry.path("key").asString())) continue;
+            var workflows = program.path("workflows");
+            return Map.of(
+                    "review",
+                    program.path("review").path("digest").asString(),
+                    "default",
+                    workflows.path("default").path("digest").asString(),
+                    "practice",
+                    workflows
+                            .path(entry.path("workflow").asString())
+                            .path("digest")
+                            .asString());
+        }
+        return null;
+    }
+
+    private record Match(int start, int end) {}
+
+    private static List<Match> locations(String text, String quote) {
+        var matches = new ArrayList<Match>();
+        if (quote.isEmpty()) return matches;
+        // A run of white space can differ in a tool's rendering of the same captured text.
+        var tokens = WORD.matcher(quote)
+                .results()
+                .map(match -> Pattern.quote(match.group()))
+                .toList();
+        if (tokens.isEmpty()) return matches;
+        var pattern = Pattern.compile(String.join("\\s+", tokens), Pattern.UNICODE_CHARACTER_CLASS);
+        var matcher = pattern.matcher(text);
+        int next = 0;
+        while (matcher.find(next)) {
+            matches.add(new Match(matcher.start(), matcher.end()));
+            next = matcher.start() + 1;
+        }
+        return matches;
+    }
+
+    private static int lineAt(String text, int offset) {
+        int line = 1;
+        for (int index = 0; index < offset; index++) if (text.charAt(index) == '\n') line++;
+        return line;
+    }
+
+    private static boolean touchesLeftOutWords(String text, int start, int end) {
+        for (int marker = text.indexOf(LeftOutWords.MARKER);
+                marker >= 0 && marker < end;
+                marker = text.indexOf(LeftOutWords.MARKER, marker + 1))
+            if (marker + LeftOutWords.MARKER.length() > start) return true;
+        return false;
+    }
+
+    private static String summary(ResultOutcome outcome) {
+        return switch (outcome) {
+            case MET -> "The practice is met";
+            case NOT_MET -> "The practice is not met";
+            case DOES_NOT_APPLY -> "This practice does not apply";
+            case COULD_NOT_DETERMINE -> "Could not determine whether the practice is met";
+        };
+    }
+
+    private static String masked(String value) {
+        return CredentialForm.withoutValues(value.strip());
+    }
+
+    private static @Nullable String maskedNullable(@Nullable String value) {
+        return value == null ? null : masked(value);
+    }
+}

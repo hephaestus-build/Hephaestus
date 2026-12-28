@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -217,8 +218,8 @@ public class ReviewRunKind implements RunOwner {
                 .filter(found -> found.isHeldBy(lost))
                 .orElse(null);
         if (job == null) return new Requeue();
-        // The lost lease spends one retry, which the run counts once the reaper writes it.
-        int spent = spentAttempts(job) + 1;
+        var charge = progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
+        int spent = spentAttempts(job) + (charge == AgentRuns.Charge.SPEND ? 1 : 0);
         if (!ResultAdmissionService.isAdmitted(job)
                 && spent > runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0)) {
             jobs.transitionStatusOwnedBy(
@@ -229,7 +230,12 @@ public class ReviewRunKind implements RunOwner {
         jobs.requeueRunning(job.getId(), lost.runId(), job.getAttempt());
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
         log.info("Review attempt lost its lease and is queued again: jobId={}", job.getId());
-        return new Requeue();
+        return new Requeue(charge);
+    }
+
+    boolean progressed(ReviewJob job) {
+        var capture = job.getCapture();
+        return capture != null && capture.path("answerAttempt").asInt(-1) == job.getAttempt();
     }
 
     /** Records what the workspace turned off, because an admin did that for everybody. Any other cause stays unnamed. */
@@ -348,6 +354,19 @@ public class ReviewRunKind implements RunOwner {
         if (!runs.requeue(fence, charge, wait, hold))
             throw new IllegalStateException("The attempt's run moved under its lock");
         return true;
+    }
+
+    /** Finishes the sealed answer set under the same attempt fence. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void completeAnswers(ReviewJob job, AgentRunFence fence) {
+        if (composes(job)) {
+            if (continueToCompose(job.getId(), fence).isEmpty()) throw new StaleRunException(fence);
+            return;
+        }
+        job.completeHandedOff(Instant.now());
+        jobs.saveAndFlush(job);
+        if (runs.end(fence, AgentRunStopReason.COMPLETED) == AgentRuns.EndOutcome.STALE)
+            throw new StaleRunException(fence);
     }
 
     /**

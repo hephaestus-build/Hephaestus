@@ -93,6 +93,7 @@ final class StagedEvidence {
             var practice = retained.path("practice");
             if (practice.isObject()) practices.put(practice.path("slug").asString(), practice);
 
+            if (!retained.hasNonNull("expiresAt")) continue;
             Instant expires = Instant.parse(retained.path("expiresAt").asString());
             if (expires.isBefore(basis.getExpiresAt())) basis.setExpiresAt(expires);
             retained.path("files")
@@ -130,6 +131,7 @@ final class StagedEvidence {
         var payload = mapper.createObjectNode();
         var copies = mapper.createArrayNode();
         staged.stream()
+                .filter(entry -> entry.evidence().hasNonNull("copyId"))
                 .map(entry -> Map.of("copyId", entry.evidence().path("copyId").asString(), "attempt", entry.attempt()))
                 .distinct()
                 .forEach(copy -> copies.add(mapper.valueToTree(copy)));

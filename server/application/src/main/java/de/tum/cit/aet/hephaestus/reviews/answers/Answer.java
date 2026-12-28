@@ -1,0 +1,101 @@
+package de.tum.cit.aet.hephaestus.reviews.answers;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+
+final class Answer {
+    private Answer() {}
+
+    record Evidence(
+            @NotBlank String path,
+            @Positive @Nullable Integer line,
+            @NotBlank String quote,
+            @Nullable Boolean removed) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Place(
+            String path,
+            int line,
+            int endLine,
+            String quote,
+            String source,
+            @Nullable Boolean removed,
+            @Nullable String label) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CheckedEvidence(@Nullable Place place, @Nullable String refused) {}
+
+    record EvidenceRequest(@NotBlank String practice, List<@NotNull @Valid Evidence> values) {}
+
+    enum Read {
+        WHOLE,
+        PART,
+        NONE
+    }
+
+    record Check(
+            @NotBlank String practice,
+            @NotNull @Valid Result result,
+            @NotNull Map<String, @NotNull Read> read) {}
+
+    record End(
+            @Valid @Nullable Result result,
+            @Nullable Map<String, @NotNull Read> read,
+            @Valid @Nullable Failure failure) {}
+
+    enum FailureReason {
+        NOT_CAPTURED,
+        NO_ACCESS,
+        MODEL_FAILED,
+        TIME,
+        BUDGET,
+        LIMIT,
+        WORKFLOW_FAILED
+    }
+
+    record Failure(
+            @NotNull FailureReason reason,
+            @NotBlank String message,
+            @Nullable String at) {}
+
+    record Result(
+            @NotNull ResultOutcome outcome,
+            @NotBlank String reason,
+            @Nullable List<@NotNull @Valid Evidence> evidence,
+            @Nullable List<@NotNull @Valid Problem> problems,
+            @Valid @Nullable Example example,
+            @Nullable List<@NotNull @Valid Open> open) {
+        List<Evidence> citations() {
+            return evidence == null ? List.of() : evidence;
+        }
+
+        List<Problem> findings() {
+            return problems == null ? List.of() : problems;
+        }
+
+        List<Open> questions() {
+            return open == null ? List.of() : open;
+        }
+    }
+
+    record Example(
+            @NotNull @Valid Evidence evidence, @NotBlank String note) {}
+
+    record Open(@NotBlank String question, @NotBlank String settledBy) {}
+
+    record Problem(
+            @NotBlank String what,
+            @NotBlank String why,
+            @NotNull Severity severity,
+            @NotNull List<@NotNull @Valid Evidence> evidence,
+            @Nullable String missing,
+            @Nullable String next) {}
+}

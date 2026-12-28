@@ -27,5 +27,7 @@ public interface PracticeStagingStore {
 
     void refuseCopy(long workspaceId, UUID jobId, int attempt, ReviewAssignmentId assignment);
 
+    void restart(long workspaceId, UUID reviewId, UUID jobId, int attempt);
+
     void stage(long workspaceId, UUID jobId, StagedPractice submission);
 }

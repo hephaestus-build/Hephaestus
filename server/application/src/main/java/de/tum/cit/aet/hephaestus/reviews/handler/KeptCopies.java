@@ -77,7 +77,9 @@ class KeptCopies {
                 .collect(Collectors.toSet());
         if (!open.stream().allMatch(assignment -> decided.contains(assignment.practiceSlug()))) return Optional.empty();
         if (choices.anyRefusesAi(kept.writers())) return Optional.empty();
-        for (String practice : decided) if (!current(job, practice)) return Optional.empty();
+        if (!assignments.hasStaged(job)) {
+            for (String practice : decided) if (!current(job, practice)) return Optional.empty();
+        }
         return Optional.of(new Kept(kept, captured));
     }
 

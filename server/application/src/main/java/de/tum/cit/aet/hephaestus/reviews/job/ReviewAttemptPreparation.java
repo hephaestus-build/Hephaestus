@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -79,6 +80,7 @@ public class ReviewAttemptPreparation {
     private final JobEvidenceFiles evidenceFiles;
     private final AgentRunAuthority authority;
     private final RunModelAdmission models;
+    private final ReviewInputFiles reviewInputs;
 
     public ReviewAttemptPreparation(
             ReviewJobRepository jobRepository,
@@ -92,7 +94,8 @@ public class ReviewAttemptPreparation {
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
             AgentRunAuthority authority,
-            RunModelAdmission models) {
+            RunModelAdmission models,
+            ReviewInputFiles reviewInputs) {
         this.jobRepository = jobRepository;
         this.handler = handler;
         this.admission = admission;
@@ -105,6 +108,7 @@ public class ReviewAttemptPreparation {
         this.evidenceFiles = evidenceFiles;
         this.authority = authority;
         this.models = models;
+        this.reviewInputs = reviewInputs;
     }
 
     /** The attempt's job, while {@code fence} still holds it. */
@@ -132,6 +136,10 @@ public class ReviewAttemptPreparation {
         authority.check(fence, AuthorityBoundary.CONTEXT_READ);
         stage.set(PreparationFailure.Stage.INPUTS);
 
+        admission.restartAfterCopyLoss(
+                new ResultAdmissionService.AdmissionIdentity(
+                        jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
+                false);
         // Keeping a result, staging one and withholding a practice commit at capture, at practice start or at staging.
         // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
         // Staging kept the inputs that a staged result's composition reads.
@@ -220,6 +228,17 @@ public class ReviewAttemptPreparation {
                             published.files(),
                             jobToken,
                             published.promptDigest());
+            if (published == null) {
+                var files = new HashMap<>(agentSpec.inputFiles());
+                files.putAll(reviewInputs.build(owned(jobId, fence), preparedInputs, workDeadline, sessionLimit));
+                agentSpec = new PracticeSandboxSpec(
+                        agentSpec.image(),
+                        agentSpec.command(),
+                        agentSpec.environment(),
+                        Map.copyOf(files),
+                        agentSpec.gatewayToken(),
+                        agentSpec.promptDigest());
+            }
             SandboxSpec sandboxSpec = buildSandboxSpec(
                     jobId,
                     preparedInputs.filesOnDisk(),

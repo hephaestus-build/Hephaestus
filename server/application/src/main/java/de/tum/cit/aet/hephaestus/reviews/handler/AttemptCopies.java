@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -21,7 +19,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Prepares the inputs of an attempt from the captured work: from the copy that an earlier attempt of the job kept, or
@@ -34,7 +31,6 @@ class AttemptCopies {
     private final JobEvidenceFiles files;
     private final KeptCopies keptCopies;
     private final ReadyPracticeInputs readyInputs;
-    private final ObjectMapper mapper;
 
     /**
      * Goes on with the kept copy; empty when the {@code open} practices need a new one.
@@ -52,7 +48,7 @@ class AttemptCopies {
             return files.reuse(
                     job,
                     kept.copy(),
-                    attemptFiles(job, review, open, kept.inputs(), report),
+                    attemptFiles(open, kept.inputs(), report),
                     kept.inputs().unreadIssues(),
                     report,
                     expiresAt);
@@ -71,7 +67,7 @@ class AttemptCopies {
             PreparedEvidence evidence,
             CapturedInputs inputs,
             @Nullable Instant expiresAt) {
-        var attemptFiles = attemptFiles(job, review, open, inputs, inputs.readiness());
+        var attemptFiles = attemptFiles(open, inputs, inputs.readiness());
         var staged = new LinkedHashMap<>(evidence.files());
         staged.putAll(attemptFiles);
         return files.prepare(
@@ -87,11 +83,7 @@ class AttemptCopies {
      * follow from the pinned practices and from what the copy holds, and read nothing else.
      */
     private Map<String, byte[]> attemptFiles(
-            ReviewJob job,
-            ReviewSnapshot review,
-            List<ReviewAssignmentSnapshot> open,
-            CapturedInputs inputs,
-            AutomatedReviewReadinessReport report) {
+            List<ReviewAssignmentSnapshot> open, CapturedInputs inputs, AutomatedReviewReadinessReport report) {
         var ready = open.stream()
                 .filter(a -> report.decisions().stream()
                         .anyMatch(d -> d.practiceSlug().equals(a.practiceSlug()) && report.runs(d)))
@@ -102,11 +94,7 @@ class AttemptCopies {
             if (paths != null) grantedContext.put(assignment.id(), paths);
         }
         var staged = new LinkedHashMap<String, byte[]>();
-        readyInputs.stage(staged, job.getId(), review, ready, grantedContext, inputs.item(), inputs.startedAt());
-        staged.put(
-                SandboxLayout.TASK_ENVELOPE_FILENAME,
-                mapper.writeValueAsBytes(
-                        TaskEnvelope.practiceReview(review.id(), job.getId(), job.getAttempt(), job.getWorkspaceId())));
+        readyInputs.stage(staged, ready, grantedContext);
         return staged;
     }
 }

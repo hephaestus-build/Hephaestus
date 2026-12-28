@@ -29,14 +29,14 @@ import java.util.stream.Collectors;
  * Leading and trailing blanks of each line are ignored, so a reindented line is still present. The search of one citation
  * reads at most {@link #SEARCH_BUDGET_CHARS} characters; past that it cannot say.
  */
-final class CapturedQuoteProbe implements CapturedTextProbe {
+public final class CapturedQuoteProbe implements CapturedTextProbe {
     static final long SEARCH_BUDGET_CHARS = 16L * 1024 * 1024;
 
     private final CapturedEvidence captured;
     private final ReviewEvidence files;
     private long read;
 
-    CapturedQuoteProbe(CapturedEvidence captured, ReviewEvidence files) {
+    public CapturedQuoteProbe(CapturedEvidence captured, ReviewEvidence files) {
         this.captured = captured;
         this.files = files;
     }
