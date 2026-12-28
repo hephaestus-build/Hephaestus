@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -28,14 +28,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,7 +42,6 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewScanStoreServiceTest extends BaseUnitTest {
-    private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private final JsonMapper json = new JsonMapper();
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
@@ -64,16 +59,17 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
             .build();
 
     private ReviewScanStoreService service() {
+        var engines = mock(ReviewEngines.class);
+        lenient().when(engines.pin(any())).thenReturn(true);
         return new ReviewScanStoreService(
                 reviews,
+                engines,
                 practices,
                 items,
                 candidates,
                 mock(ReviewAssignmentQuery.class),
-                mock(ResultRepository.class),
+                mock(ReviewScanInventory.class),
                 index,
-                mock(ScanFiles.class),
-                Clock.fixed(NOW, ZoneOffset.UTC),
                 new ReviewSnapshotQueryService(
                         reviews, practices, versions, mock(ProductItemQuery.class), mock(WorkItems.class), json),
                 mock(ReviewRuntimeQuery.class),

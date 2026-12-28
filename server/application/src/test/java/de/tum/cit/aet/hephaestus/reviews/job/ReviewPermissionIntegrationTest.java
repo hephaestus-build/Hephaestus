@@ -32,7 +32,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialStarts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -49,6 +52,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -113,6 +118,9 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Autowired
     private EntityManager entities;
+
+    @Autowired
+    private TrialStarts trialStarts;
 
     private ReviewIntegrationData.Scenario scenario;
     private long workspace;
@@ -483,6 +491,57 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
         assertThat(answer).isEqualTo(AttemptCallFence.Sent.BUSY);
         assertThat(sent).isFalse();
+    }
+
+    private ReviewAdmissionData.Pending queuedTrial() {
+        var pending = admissions.onCloudModel(admissions.pending(
+                scenario, Instant.now(), author, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL));
+        queue(pending);
+        return pending;
+    }
+
+    private boolean trialWaits(ReviewAdmissionData.Pending pending) {
+        return Boolean.TRUE.equals(transactions.execute(
+                status -> trialStarts.mustWait(workspace, pending.review().getId())));
+    }
+
+    /** Queued trials do not count, or two of them would keep each other waiting. */
+    @Test
+    void shouldLeaveATrialQueuedWhileAnotherRuns() {
+        var first = queuedTrial();
+        var second = queuedTrial();
+        assertThat(trialWaits(first)).isFalse();
+        assertThat(trialWaits(second)).isFalse();
+        jdbc.update(
+                "UPDATE review SET status='RUNNING' WHERE id=?", first.review().getId());
+
+        claim(second);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE id=?",
+                        String.class,
+                        second.review().getId()))
+                .isEqualTo("QUEUED");
+        assertThat(trialWaits(second)).isTrue();
+        jdbc.update(
+                "UPDATE review SET status='COMPLETE', completed_at=now() WHERE id=?",
+                first.review().getId());
+        assertThat(trialWaits(second)).isFalse();
+    }
+
+    @Test
+    void shouldLetOnlyOneServerStartATrialAtATime() throws Exception {
+        var first = queuedTrial();
+        var second = queuedTrial();
+        var starting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(trialStarts.mustWait(workspace, first.review().getId()))
+                        .isFalse());
+        var other = CompletableFuture.supplyAsync(() -> trialWaits(second), Thread::startVirtualThread);
+        starting.commitAfter(other);
+        assertThat(other.get(30, TimeUnit.SECONDS)).isTrue();
+        assertThat(trialWaits(second)).isFalse();
     }
 
     /** A running review of the scenario's work whose job froze a cloud model. */

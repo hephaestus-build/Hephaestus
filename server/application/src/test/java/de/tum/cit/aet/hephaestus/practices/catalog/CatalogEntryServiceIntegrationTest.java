@@ -374,6 +374,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var result = customization.applyRelease(
                 original.slug(),
                 Map.of(PracticeDefinitionField.NAME, PracticeReleaseChoice.OFFERED),
+                PracticeReleaseChoice.OFFERED,
                 tag(changed.etag()));
         assertThat(result.base()).isEqualTo(shipped);
         assertThat(result.effective().definition()).isEqualTo(shipped.definition());

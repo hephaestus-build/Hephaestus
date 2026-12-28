@@ -1,10 +1,18 @@
 import { useId } from "react";
 
-import { TimeZoneCombobox } from "@/components/common/TimeZoneCombobox";
+import { TimeZoneSelect } from "@/components/patterns/forms/TimeZoneSelect";
+import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+	FieldGroup,
+	Field,
+	FieldContent,
+	FieldDescription,
+	FieldLabel,
+} from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { timeZoneLabel } from "@/lib/dates";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 export interface TimeZoneSectionProps {
@@ -16,7 +24,7 @@ export interface TimeZoneSectionProps {
 	loading?: boolean;
 	pending?: boolean;
 	/** The last save failed. */
-	error?: boolean;
+	saveFailed?: boolean;
 	onChangeTimeZone: (timeZone: string) => void;
 }
 
@@ -27,34 +35,31 @@ export function TimeZoneSection({
 	zones,
 	loading = false,
 	pending = false,
-	error = false,
+	saveFailed = false,
 	onChangeTimeZone,
 }: TimeZoneSectionProps) {
 	const id = useId();
 	const showSpinner = usePendingSpinner(pending);
 	const busy = pending || showSpinner;
+	const suggestion = timeZoneLabel(suggestedTimeZone);
 	const offerSuggestion = timeZone === undefined && suggestedTimeZone !== "UTC";
 	return (
-		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
-			<div className="space-y-1">
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<h2 id={`${id}-heading`} className="type-display text-xl">
-						Time zone
-					</h2>
-					<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-						{showSpinner && (
-							<>
-								<Spinner />
-								Saving…
-							</>
-						)}
-					</p>
-				</div>
-				<p className="text-sm text-muted-foreground">
-					Hephaestus uses your time zone for the dates in your conversation with Hephaestus. It also
-					sets the time in an email about a change to your role. Until you choose one, it uses UTC.
+		<Section
+			title="Time zone"
+			size="lg"
+			aria-busy={loading || pending}
+			actions={
+				<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+					{showSpinner && (
+						<>
+							<Spinner />
+							Saving…
+						</>
+					)}
 				</p>
-			</div>
+			}
+			description="Conversations and role change emails use this time zone. The default is UTC."
+		>
 			{loading ? (
 				<div className="space-y-2" aria-hidden>
 					<Skeleton className="h-4 w-32" />
@@ -62,44 +67,45 @@ export function TimeZoneSection({
 				</div>
 			) : (
 				<>
-					<Field orientation="responsive">
-						<FieldContent>
-							<FieldLabel htmlFor={`${id}-zone`}>Time zone</FieldLabel>
-							<FieldDescription>
-								A change applies to new answers. It does not change an answer that Hephaestus
-								already gave.
-							</FieldDescription>
-						</FieldContent>
-						<TimeZoneCombobox
-							id={`${id}-zone`}
-							value={timeZone ?? "UTC"}
-							zones={zones}
-							savesOnChange
-							disabled={busy}
-							onChange={onChangeTimeZone}
-						/>
-					</Field>
+					<FieldGroup>
+						<Field orientation="responsive">
+							<FieldContent>
+								<FieldLabel htmlFor={`${id}-zone`}>Time zone</FieldLabel>
+								<FieldDescription>
+									A change applies to new answers. Earlier answers stay the same.
+								</FieldDescription>
+							</FieldContent>
+							<TimeZoneSelect
+								id={`${id}-zone`}
+								value={timeZone ?? "UTC"}
+								zones={zones}
+								savesOnChange
+								disabled={busy}
+								onChange={onChangeTimeZone}
+							/>
+						</Field>
+					</FieldGroup>
 					{offerSuggestion && (
-						<p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-							Your browser reports {suggestedTimeZone}.
+						<p className="flex flex-wrap items-center gap-2 text-sm wrap-anywhere text-muted-foreground">
+							Your browser uses {suggestion}.
 							<Button
 								variant="outline"
 								size="sm"
 								disabled={busy}
-								data-agent-confirm={`Saves ${suggestedTimeZone} as your time zone.`}
+								data-agent-confirm={`Saves ${suggestion} as your time zone.`}
 								onClick={() => onChangeTimeZone(suggestedTimeZone)}
 							>
-								Use {suggestedTimeZone}
+								Use {suggestion}
 							</Button>
 						</p>
 					)}
-					{error && (
+					{saveFailed && (
 						<p className="text-sm text-destructive" role="alert">
 							We could not save your time zone. Try again.
 						</p>
 					)}
 				</>
 			)}
-		</section>
+		</Section>
 	);
 }

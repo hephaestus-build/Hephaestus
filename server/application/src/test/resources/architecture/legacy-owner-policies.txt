@@ -68,7 +68,6 @@ review_composition_basis
 review_item
 review_item_copied_identity
 review_job
-review_job_script_run
 review_practice
 review_schedule
 review_scope_repository
@@ -83,12 +82,7 @@ slack_personal_context_grant
 slack_thread
 support_share
 sync_job
-team_advice
-team_advice_decision_source
-team_advice_revision
-team_advice_source
 team_context
-team_decision
 team_element
 team_item
 team_item_version

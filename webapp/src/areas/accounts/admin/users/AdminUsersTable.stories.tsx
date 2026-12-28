@@ -34,23 +34,17 @@ const unclaimed: AdminAccountView = {
 	status: "UNCLAIMED",
 };
 
-/**
- * Super-admin users table (presentation-only). Rendered against fixtures so every state — loading,
- * error, empty, the self-admin lockout guard, and pagination — is reviewable in isolation.
- */
+const ready = { status: "ready" as const, hasMore: false, isLoadingMore: false, onLoadMore: fn() };
+
 const meta = preview.meta({
 	component: AdminUsersTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		users: [admin, user, blocked, unclaimed],
-		loading: false,
+		state: ready,
 		hasSearch: false,
 		totalLoaded: 4,
 		currentUserId: 1,
-		hasNextPage: false,
-		isFetchingNextPage: false,
-		onLoadMore: fn(),
 		onChangeRole: fn(),
 		onForceSignOut: fn(),
 		onChangeStatus: fn(),
@@ -103,7 +97,8 @@ export const UnblockABlockedAccount = meta.story({
 export const NoName = meta.story({
 	args: { users: [admin, { ...unclaimed, displayName: "" }], totalLoaded: 2 },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("button", { name: "Actions for —" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Actions for account 4" }));
+		await expect(within(await screen.findByRole("menu")).getByText("account 4")).toBeVisible();
 	},
 });
 
@@ -121,16 +116,17 @@ export const ChangeAnotherUsersRole = meta.story({
  * state and not a "0 users" count before the first page is in.
  */
 export const Loading = meta.story({
-	args: { users: [], totalLoaded: 0, loading: true },
+	args: { users: [], totalLoaded: 0, state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Application users" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		const headers = within(table).getAllByRole("columnheader");
 		await expect(headers).toHaveLength(6);
-		const [, ...bodyRows] = within(table).getAllByRole("row");
-		await expect(bodyRows.length).toBeGreaterThan(0);
+		await expect(within(table).getAllByRole("row")).toHaveLength(1);
+		const bodyRows = table.querySelectorAll("tbody tr");
+		await expect(bodyRows).toHaveLength(5);
 		for (const row of bodyRows) {
-			await expect(within(row).getAllByRole("cell")).toHaveLength(headers.length);
+			await expect(row.querySelectorAll("td")).toHaveLength(headers.length);
 		}
 		await expect(canvas.queryByText("No users yet")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
@@ -156,7 +152,7 @@ export const EmptySearch = meta.story({
 export const ErrorState = meta.story({
 	args: {
 		users: [],
-		loadFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load users");
@@ -169,7 +165,7 @@ export const ErrorState = meta.story({
 export const ErrorRetrying = meta.story({
 	args: {
 		users: [],
-		loadFailure: { error: { status: 503 }, onRetry: fn(), pending: true },
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
@@ -183,7 +179,7 @@ export const ErrorRetrying = meta.story({
 export const Refused = meta.story({
 	args: {
 		users: [],
-		loadFailure: { error: { status: 403 }, onRetry: fn(), pending: false },
+		state: { status: "error", error: { status: 403 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to users");
@@ -193,21 +189,21 @@ export const Refused = meta.story({
 	},
 });
 
-/** More pages available — the "Load more" control is offered. */
+/** More pages available — the "Show more users" control is offered. */
 export const HasMore = meta.story({
-	args: { hasNextPage: true },
+	args: { state: { ...ready, hasMore: true } },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Load more" }));
-		await expect(args.onLoadMore).toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("button", { name: "Show more users" }));
+		await expect(args.state.status === "ready" && args.state.onLoadMore).toHaveBeenCalled();
 	},
 });
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
 export const LoadingMore = meta.story({
-	args: { hasNextPage: true, isFetchingNextPage: true },
+	args: { state: { ...ready, hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table", { name: "Application users" }));
-		await expect(canvas.getByRole("button", { name: "Load more" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
@@ -216,7 +212,7 @@ export const LoadingMore = meta.story({
 
 /** A search reads every page before it says nothing matched. */
 export const Searching = meta.story({
-	args: { users: [], hasSearch: true, hasNextPage: true, isFetchingNextPage: true },
+	args: { users: [], hasSearch: true, state: { ...ready, hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Searching all users…");
 		await expect(canvas.queryByText("No users found")).not.toBeInTheDocument();
@@ -236,15 +232,14 @@ export const SearchIncomplete = meta.story({
 		users: [admin],
 		hasSearch: true,
 		totalLoaded: 25,
-		hasNextPage: true,
-		loadMoreError: { status: 503 },
+		state: { ...ready, hasMore: true, loadMoreError: { status: 503 } },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Ada Admin");
 		canvas.getByText("Showing 1 of 25 loaded users");
 		canvas.getByText("Search results may be incomplete");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		await expect(canvas.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Show more users" })).not.toBeInTheDocument();
 	},
 });
 
@@ -254,8 +249,7 @@ export const SearchIncompleteEmpty = meta.story({
 		users: [],
 		hasSearch: true,
 		totalLoaded: 25,
-		hasNextPage: true,
-		loadMoreError: { status: 503 },
+		state: { ...ready, hasMore: true, loadMoreError: { status: 503 } },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("No matches among the loaded users");
@@ -268,7 +262,9 @@ export const SearchIncompleteEmpty = meta.story({
 
 /** A failed refresh keeps the loaded users and says they may be out of date. */
 export const RefreshFailed = meta.story({
-	args: { refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() } },
+	args: {
+		state: { ...ready, refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() } },
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("These users may be out of date");
 		canvas.getByText("Ada Admin");
@@ -277,7 +273,9 @@ export const RefreshFailed = meta.story({
 });
 
 export const RefreshRetrying = meta.story({
-	args: { refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() } },
+	args: {
+		state: { ...ready, refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() } },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
 			"aria-disabled",

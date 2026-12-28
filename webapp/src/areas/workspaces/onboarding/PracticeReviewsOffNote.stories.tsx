@@ -5,7 +5,6 @@ import { PracticeReviewsOffNote } from "./PracticeReviewsOffNote";
 
 const meta = preview.meta({
 	component: PracticeReviewsOffNote,
-	tags: ["autodocs"],
 	args: {
 		workspaceName: "Acme",
 		settingsLink: <a href="/w/acme/admin/settings" />,

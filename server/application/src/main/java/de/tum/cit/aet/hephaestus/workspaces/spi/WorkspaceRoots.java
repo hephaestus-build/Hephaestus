@@ -18,7 +18,13 @@ public interface WorkspaceRoots {
 
     void renameAccount(long workspaceId, String accountLogin);
 
-    void linkOrganization(long workspaceId, long organizationId);
+    /**
+     * Links the organization to a workspace that has none, if {@link #beginConnection} takes that workspace. So a
+     * suspended workspace gets its link too.
+     *
+     * @return whether the workspace has this organization afterwards
+     */
+    boolean linkOrganization(long workspaceId, long organizationId);
 
     /** Unbinds the organization and writes it at once, so a following count of its workspaces sees it. */
     void unlinkOrganization(long workspaceId);

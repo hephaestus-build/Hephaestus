@@ -23,7 +23,6 @@ const KIND: Readonly<Record<string, string>> = {
 	jobId: "job",
 	labelId: "label",
 	login: "login",
-	messageId: "message",
 	milestone: "milestone",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
@@ -43,7 +42,6 @@ const KIND: Readonly<Record<string, string>> = {
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
-	supersedes: "decision",
 	team: "teamNameAtProvider",
 	teamId: "team",
 	teamProjectId: "team",
@@ -64,8 +62,21 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
+	[
+		/^\/practice-trials\//u,
+		{ caseRef: "caseRef", comparisonId: "comparisonId", practiceVersionIds: "practiceVersion" },
+	],
 	[/^\/practice-drafts\/proposals\//u, { versionId: "practiceVersion" }],
-	[/^\/practice-drafts\//u, { practiceSlug: "draft", expectedVersionId: "draftVersion" }],
+	[
+		/^\/practice-drafts\//u,
+		{
+			baseVersionId: "draftVersion",
+			practiceSlug: "draft",
+			expectedVersionId: "draftVersion",
+			versionId: "draftVersion",
+		},
+	],
+	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
 	[/^\/members$/u, { team: "teamAtProvider" }],
 	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
 	// Without a team in the path, the work is the member's own.
@@ -80,7 +91,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
-	[/^\/team-projects\//u, { problemId: "teamProblem", reviewId: "teamReview" }],
+	[/^\/team-projects\//u, { reviewId: "teamReview" }],
 	[/^\/reviews\//u, { reviewId: "teamReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a team was told, and never what one person was told.
@@ -110,6 +121,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"draft",
 		"files",
 		"icon",
+		"instructions",
 		"liveLink",
 		"message",
 		"name",
@@ -126,7 +138,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /llm/connections/{connectionId}/models slug",
 		"POST /practice-groups slug",
 		"POST /practices slug",
-		"PUT /practice-drafts/{practiceSlug} practiceSlug",
 	],
 	"A choice from a list, or a type of work.": [
 		"sort",
@@ -157,6 +168,10 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"token",
 		"upstreamModelId",
 	],
+	"The words of the admin on their own case.": [
+		"POST /practice-trials/cases note",
+		"PUT /practice-trials/cases/{caseRef}/note note",
+	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
 	"A count that the caller has seen.": ["versionsEndedNow", "versionsShortened"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
@@ -175,6 +190,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /practice-catalog/adoption/groups/{slug} slug",
 		"DELETE /practices/releases/{slug} slug",
 		"GET /practices/releases/{slug} slug",
+		"POST /practices/releases/{slug}/preview slug",
 		"PUT /practices/releases/{slug} slug",
 	],
 };
@@ -187,6 +203,8 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"POST /failed-events/{id}/replays id",
 	],
 	"Every model of the instance here is open to every workspace.": ["instanceModelId"],
+	"No workspace here has a workflow package. PracticeWorkflowRoutesIntegrationTest asks for one of another workspace.":
+		["practiceKey", "shared", "workflowVersionId"],
 	"A workspace runs one trial at a time, and no trial here ends.": [
 		"POST /practice-trials practiceVersionId",
 		"POST /practice-trials versionId",
@@ -195,6 +213,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"POST /members/owner accountId",
 	],
 	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
+	"No review of this suite runs a program that stores a step.": ["stepId"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
 };

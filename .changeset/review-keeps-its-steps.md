@@ -2,8 +2,8 @@
 "hephaestus": minor
 ---
 
-The programs of a review can store each step that they finish.
-If a server is lost, the next attempt gets the stored steps back and does not pay for them again, when it goes on with the same copy of the work.
+The programs of a review store the steps that they run.
+If a server is lost, the next attempt does not pay again for a finished model step, when it goes on with the same copy of the work.
 A review uses this only for practices that come from a workflow package.
 Hephaestus deletes the contents of the steps 14 days after a review ends (`AGENT_PAYLOAD_RETENTION`).
 In a review that stays open, they go when the step is 14 days old and its copy of the work expired.

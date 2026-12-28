@@ -1,21 +1,22 @@
 import { Link } from "@tanstack/react-router";
 import { MilestoneIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { MentoringPlanSummary } from "@/api/types.gen";
-import { EmptyState } from "@/components/common/EmptyState";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { PLAN_STATUS_DEFS, PLAN_WITHOUT_NAME } from "./plan-words";
@@ -38,14 +39,13 @@ export function MentoringPlansPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<MilestoneIcon />}
-				title="Mentoring Plans"
-				description="A plan says what people work toward, with milestones and good moments to help. You prepare it as a draft and publish it when it is ready."
+				title={PAGE_LABELS["mentoring-plans"]}
+				description="Set goals and milestones for selected members or the whole workspace."
 			/>
 			{state.status === "loading" && (
 				<div
 					role="region"
-					aria-label="Loading Mentoring Plans"
+					aria-label="Loading mentoring plans"
 					aria-busy="true"
 					className="space-y-3"
 				>
@@ -55,7 +55,7 @@ export function MentoringPlansPage({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the Mentoring Plans"
+					title="We could not load mentoring plans"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -67,12 +67,12 @@ export function MentoringPlansPage({
 					{state.plans.length === 0 ? (
 						<EmptyState
 							icon={<MilestoneIcon />}
-							title="No Mentoring Plans yet"
+							title="No mentoring plans yet"
 							headingLevel={2}
-							description="Name a plan to start its draft. Nobody but the admins of this workspace sees a draft."
+							description="Only workspace admins can see drafts."
 						/>
 					) : (
-						<ul aria-label="Mentoring Plans" className="flex flex-col gap-3">
+						<ul aria-label="Mentoring plans" className="flex flex-col gap-3">
 							{state.plans.map((plan) => (
 								<li key={plan.id}>
 									<PlanItem workspaceSlug={workspaceSlug} plan={plan} />

@@ -14,6 +14,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
@@ -48,9 +55,11 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -130,6 +139,9 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     private AgentRuns agentRuns;
 
     @Autowired
+    private LlmUsageRecorder usage;
+
+    @Autowired
     private ReviewMemberAiPolicy policy;
 
     @Autowired
@@ -179,12 +191,12 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     @Test
     void shouldStoreOneSuccessWhenTwoServersBeginOnePath() {
         var both = meetings.meet(
-                Tx.stopping(() -> steps.begin(fence(), step("read")), INSERT),
-                Tx.running(() -> answer(() -> steps.begin(fence(), step("read")))));
+                Tx.stopping(() -> steps.begin(fence(), step("judge")), INSERT),
+                Tx.running(() -> answer(() -> steps.begin(fence(), step("judge")))));
 
         assertThat(both.secondWaited()).isTrue();
         assertThat(both.second()).as("it calls again").isEqualTo("CONTEXT_BUSY");
-        assertThat(steps.begin(fence(), step("read"))).isEqualTo(both.first());
+        assertThat(steps.begin(fence(), step("judge"))).isEqualTo(both.first());
 
         var id = both.first().stepId();
         steps.succeed(fence(), id, json("{\"a\":1}"));
@@ -192,40 +204,166 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 .as("the answer was lost")
                 .isEqualTo("ok");
         assertThat(answer(() -> succeed(id, "{\"a\":2}"))).isEqualTo("STEP_REFUSED");
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(steps.begin(fence(), step("judge"))).isEqualTo(new ReviewSteps.Begun(id, json("{\"a\":1}")));
+        assertThat(rows()).containsExactly("judge/SUCCEEDED");
     }
 
-    /** The loop stood in its second vote when its server was lost. */
+    /** The program stood in its third step when its server was lost. */
     @Test
-    void shouldAskForNoFinishedStepAgainAfterALostServer() {
+    void shouldPayForNoFinishedModelStepAgainAfterALostServer() {
         var lost = fence();
-        done("list", "[\"a\",\"b\"]");
-        done("judge~1", "\"yes\"", "list");
-        var open = steps.begin(lost, step("judge~2", "list"));
+        done("read", "[\"a\",\"b\"]");
+        done("judge", "\"yes\"");
+        var open = steps.begin(lost, step("other"));
         double interrupted = interrupted();
 
         RuntimeJobTestData.reclaim(jdbc, job());
 
-        assertThat(answer(() -> steps.begin(lost, step("list")))).isEqualTo(ENDED);
+        assertThat(answer(() -> steps.begin(lost, step("judge")))).isEqualTo(ENDED);
         assertThat(answer(() -> steps.succeed(lost, open.stepId(), json("1")))).isEqualTo(ENDED);
-        assertThat(answer(() -> steps.begin(fence(), step("list"))))
+        assertThat(answer(() -> steps.begin(fence(), step("judge"))))
                 .as("the new claim has not opened the run")
                 .isEqualTo("STEP_REFUSED");
         run();
-        assertThat(steps.begin(fence(), step("list")).output()).isEqualTo(json("[\"a\",\"b\"]"));
-        assertThat(steps.begin(fence(), step("judge~1", "list")).output()).isEqualTo(json("\"yes\""));
-        assertThat(answer(() -> steps.succeed(fence(), open.stepId(), json("1"))))
-                .as("a try of the lost claim")
-                .isEqualTo("STEP_REFUSED");
-        var again = steps.begin(fence(), step("judge~2", "list"));
-        assertThat(again.output())
-                .as("the first vote does not count as the second")
+        assertThat(steps.begin(fence(), step("judge")).output()).isEqualTo(json("\"yes\""));
+        assertThat(steps.begin(fence(), step("read")).output())
+                .as("a read runs again")
                 .isNull();
-        assertThat(again.tryNumber()).isEqualTo(2);
-        assertThat(rows())
-                .containsExactly(
-                        "judge~1/1/SUCCEEDED", "judge~2/1/INTERRUPTED", "judge~2/2/RUNNING", "list/1/SUCCEEDED");
+        assertThat(answer(() -> steps.succeed(fence(), open.stepId(), json("1"))))
+                .as("a step that only the lost claim began")
+                .isEqualTo("STEP_REFUSED");
+        assertThat(steps.begin(fence(), step("other"))).isEqualTo(open);
+        assertThat(rows()).containsExactly("judge/SUCCEEDED", "other/RUNNING", "read/RUNNING");
         assertThat(interrupted()).isEqualTo(interrupted + 1);
+    }
+
+    @Test
+    void shouldRetryOnlyTheStepWhoseCallWasLost() {
+        var lost = steps.begin(fence(), step("judge"));
+        var first = call(lost);
+        var known = call(steps.begin(fence(), step("other")));
+        // The current holder can repeat begin while its call is still open.
+        assertThat(steps.begin(fence(), step("judge"))).isEqualTo(lost);
+        loseClaim();
+        measure(known);
+
+        done("judge", "1");
+        done("other", "2");
+        assertThat(rows()).containsExactly("judge/SUCCEEDED", "other/SUCCEEDED");
+        assertThat(lostCalls("judge")).isEqualTo(1);
+        assertThat(lostCalls("other")).isZero();
+        assertThat(charge(first)).isEqualByComparingTo("1");
+        assertThat(charge(known)).isEqualByComparingTo("0.000050");
+    }
+
+    @Test
+    void shouldEndAfterTwoLostCallsAndCorrectOnlyTheLateOne() {
+        var first = call(steps.begin(fence(), step("judge")));
+        loseClaim();
+        var second = call(steps.begin(fence(), step("judge")));
+        loseClaim();
+
+        assertThat(answer(() -> steps.begin(fence(), step("judge")))).isEqualTo("CALL_UNKNOWN");
+        assertThat(answer(() -> steps.begin(fence(), changed("judge"))))
+                .as("another input gets no more tries")
+                .isEqualTo("CALL_UNKNOWN");
+        assertThat(view("judge").reason()).isEqualTo(ReviewStepReason.CALL_UNKNOWN);
+        assertThat(charge(first)).isEqualByComparingTo("1");
+        assertThat(charge(second)).isEqualByComparingTo("1");
+        measure(first);
+        assertThat(charge(first)).isEqualByComparingTo("0.000050");
+        assertThat(charge(second)).isEqualByComparingTo("1");
+        assertThat(answer(() -> steps.begin(fence(), step("judge")))).isEqualTo("CALL_UNKNOWN");
+        assertThat(rows()).containsExactly("judge/FAILED");
+
+        copy(review, "COMPLETE");
+        done("judge", "1");
+        assertThat(lostCalls("judge")).as("the count is of one copy").isZero();
+    }
+
+    @Test
+    void shouldCountCallsThatAreStillOpenWhenTheNextClaimBegins() {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            call(steps.begin(fence(), step("judge")));
+            // Replace the claim without settling its open call.
+            RuntimeJobTestData.reclaim(jdbc, job());
+            run();
+        }
+        assertThat(answer(() -> steps.begin(fence(), step("judge")))).isEqualTo("CALL_UNKNOWN");
+        assertThat(rows()).containsExactly("judge/FAILED");
+    }
+
+    @Test
+    void shouldCountACallThatEndedWithoutUsageBeforeItsClaimWasLost() {
+        var started = steps.begin(fence(), step("judge"));
+        var id = call(started);
+        transactions.executeWithoutResult(
+                status -> assertThat(usage.complete(id, workspace, null)).isTrue());
+        assertThat(answer(() -> steps.fail(fence(), started.stepId(), ReviewStepReason.CALL_UNKNOWN, null)))
+                .isEqualTo("STEP_REFUSED");
+        loseClaim();
+        done("judge", "1");
+        assertThat(lostCalls("judge")).isEqualTo(1);
+    }
+
+    private int lostCalls(String path) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT lost_calls FROM review_step WHERE job_id=? AND path=?",
+                Integer.class,
+                review.jobId(),
+                root() + "/" + path));
+    }
+
+    private UUID call(ReviewSteps.Begun step) {
+        var lease = fence();
+        var price = new LlmPriceSnapshot(
+                UsageFundingSource.INSTANCE,
+                UsagePricingState.PRICED,
+                null,
+                null,
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO);
+        var request = new LlmUsageRecorder.OpenCall(
+                workspace,
+                lease.runId(),
+                lease.epoch(),
+                "PRACTICE_REVIEW",
+                UsageSourceType.REVIEW_JOB,
+                review.jobId(),
+                job().getAttempt(),
+                reviewId(),
+                ModelKind.CHAT,
+                new PracticeSession(step.stepId(), invocation().practiceIds().getFirst()),
+                "model",
+                price,
+                BigDecimal.ONE);
+        return Objects.requireNonNull(transactions.execute(status -> usage.open(request)));
+    }
+
+    private void loseClaim() {
+        var lost = fence();
+        var current = job();
+        transactions.executeWithoutResult(status -> {
+            assertThat(agentRuns.requeue(lost, AgentRuns.Charge.SPEND, Duration.ZERO, null))
+                    .isTrue();
+            RuntimeJobTestData.reclaim(jdbc, current);
+        });
+        run();
+    }
+
+    private void measure(UUID id) {
+        transactions.executeWithoutResult(
+                status -> assertThat(usage.complete(id, workspace, new LlmUsageRecorder.CallUsage(40, 10, 0, 0, 0, 0)))
+                        .isTrue());
+    }
+
+    private BigDecimal charge(UUID id) {
+        return Objects.requireNonNull(owner.queryForObject("""
+                SELECT c.confirmed + c.bounded FROM llm_usage_event e CROSS JOIN LATERAL llm_charge(e) c
+                WHERE e.workspace_id=? AND e.id=?
+                """, BigDecimal.class, workspace, id));
     }
 
     /** The text of a refused name is stored nowhere. */
@@ -236,20 +374,19 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 step("a-word-from-the-work"),
                 step("read/a-word-from-the-work"),
                 step(ReviewStepKind.WORKFLOW, "read"),
-                new ReviewSteps.Begin(
-                        read.path(), read.kind(), "c".repeat(64), read.inputDigest(), read.dependsOn(), null),
+                step(ReviewStepKind.AGENT, "read"),
+                new ReviewSteps.Begin(read.path(), read.kind(), "c".repeat(64), read.inputDigest(), null),
                 new ReviewSteps.Begin(
                         ReviewStepPath.parse("read").orElseThrow(),
                         read.kind(),
                         read.workflowDigest(),
                         read.inputDigest(),
-                        read.dependsOn(),
                         null)))
             assertThat(answer(() -> steps.begin(fence(), refused)))
                     .as(refused.path().value())
                     .isEqualTo("STEP_REFUSED");
         done("read", "1");
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("read/SUCCEEDED");
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM review_step WHERE job_id=?", Integer.class, review.jobId()))
                 .as("the run and its step")
@@ -288,7 +425,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(answer(() -> steps.fail(last, open.stepId(), ReviewStepReason.TIMED_OUT, null)))
                 .isEqualTo(ENDED);
         assertThat(answer(() -> steps.begin(last, step("next")))).isEqualTo(ENDED);
-        assertThat(rows()).containsExactly("judge/1/RUNNING", "read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("judge/RUNNING", "read/SUCCEEDED");
         assertThat(view("judge").state())
                 .isEqualTo(
                         end == End.CANCELLED
@@ -301,51 +438,36 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Test
     void shouldNotMixTheStepsOfTwoCopiesOfTheWork() {
-        done("read", "1");
+        done("judge", "1");
         copy(review, "COMPLETE");
 
-        assertThat(answer(() -> steps.begin(fence(), step("judge", "read")))).isEqualTo("STEP_DEPENDENCY");
-        var second = steps.begin(fence(), step("read"));
+        var second = steps.begin(fence(), step("judge"));
         assertThat(second.output()).isNull();
-        assertThat(second.tryNumber()).isEqualTo(2);
-        steps.succeed(fence(), second.stepId(), json("2"));
-        assertThat(steps.begin(fence(), step("read")).output()).isEqualTo(json("2"));
-    }
-
-    @Test
-    void shouldRefuseAStepThatRestsOnSomethingElseThanBefore() {
-        done("read", "1");
-        done("other", "1");
-        done("judge", "1", "read");
-        steps.begin(fence(), step("open", "read"));
-
-        assertThat(answer(() -> steps.begin(fence(), step("judge", "other")))).isEqualTo("STEP_CHANGED");
-        assertThat(answer(() -> steps.begin(fence(), step("judge", "read", "other"))))
-                .isEqualTo("STEP_CHANGED");
-        assertThat(answer(() -> steps.begin(fence(), step("open")))).isEqualTo("STEP_CHANGED");
-        assertThat(answer(() -> steps.begin(fence(), step("next", "missing")))).isEqualTo("STEP_DEPENDENCY");
-        assertThat(answer(() -> steps.begin(fence(), step("next", "open")))).isEqualTo("STEP_DEPENDENCY");
-        assertThat(steps.begin(fence(), step("judge", "read")).output()).isEqualTo(json("1"));
+        succeed(second.stepId(), "2");
+        assertThat(steps.begin(fence(), step("judge")).output()).isEqualTo(json("2"));
+        assertThat(rows()).containsExactly("judge/SUCCEEDED");
     }
 
     @ParameterizedTest(name = "succeeded: {0}")
     @ValueSource(booleans = {true, false})
-    void shouldRefuseAStepWithAnotherInputThanBefore(boolean succeeded) {
-        var begun = steps.begin(fence(), step("read"));
+    void shouldRunAModelStepAgainWhenTheNextClaimHasAnotherInput(boolean succeeded) {
+        var begun = steps.begin(fence(), step("judge"));
         if (succeeded) succeed(begun.stepId(), "1");
+        assertThat(answer(() -> steps.begin(fence(), changed("judge"))))
+                .as("one claim has one input")
+                .isEqualTo("STEP_REFUSED");
+        RuntimeJobTestData.reclaim(jdbc, job());
+        run();
 
-        var changed = step("read");
-        assertThat(answer(() -> steps.begin(
-                        fence(),
-                        new ReviewSteps.Begin(
-                                changed.path(),
-                                changed.kind(),
-                                changed.workflowDigest(),
-                                "d".repeat(64),
-                                changed.dependsOn(),
-                                null))))
-                .isEqualTo("STEP_CHANGED");
-        assertThat(steps.begin(fence(), step("read")).stepId()).isEqualTo(begun.stepId());
+        var again = steps.begin(fence(), changed("judge"));
+        assertThat(again.output()).isNull();
+        succeed(again.stepId(), "2");
+        assertThat(steps.begin(fence(), changed("judge")).output()).isEqualTo(json("2"));
+    }
+
+    private ReviewSteps.Begin changed(String path) {
+        var step = step(path);
+        return new ReviewSteps.Begin(step.path(), step.kind(), step.workflowDigest(), "d".repeat(64), null);
     }
 
     @Test
@@ -376,7 +498,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     @Test
-    void shouldTakeOnlyTheAgentStepOfAPracticeForItsJobAndTheCopyThatTheJobHasNow() {
+    void shouldTakeOnlyTheReviewOrDecisionOfAPracticeForItsJobAndTheCopyThatTheJobHasNow() {
         String judge = "judge" + round(PRACTICE);
         done(judge, "1");
         done("other" + round("another-practice"), "1");
@@ -385,12 +507,18 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         var read = steps.begin(fence(), step(ReviewStepKind.READ, "read" + round(PRACTICE)));
         succeed(read.stepId(), "1");
 
+        var decision = steps.begin(fence(), step(ReviewStepKind.CODE, "decide" + round(PRACTICE)));
+        succeed(decision.stepId(), "{\"candidate\":{}}");
+        var branch = steps.begin(fence(), step(ReviewStepKind.CODE, "branch" + round(PRACTICE)));
+        succeed(branch.stepId(), "{\"choice\":true}");
+        assertThat(checked("decide" + round(PRACTICE))).isTrue();
+        assertThat(checked("branch" + round(PRACTICE))).isFalse();
         assertThat(checked(judge)).isTrue();
         assertThat(checked("open" + round(PRACTICE))).as("it still runs").isFalse();
         assertThat(checked("missing" + round(PRACTICE))).isFalse();
         assertThat(checked("other" + round("another-practice"))).isFalse();
         assertThat(checked("list")).as("a step of no practice").isFalse();
-        assertThat(checked("read" + round(PRACTICE))).as("no agent step").isFalse();
+        assertThat(checked("read" + round(PRACTICE))).as("a read").isFalse();
         // It pins the version that the practice has before the next one.
         var elsewhere = running(data.onOtherWork(scenario));
         long another = version(scenario, "steps", "export const other = 1;\n");
@@ -423,50 +551,58 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     /** A success whose contents are gone is no empty output, and it is no error of the database. */
     @Test
-    void shouldEndAReviewWhoseSuccessLostItsContents() {
-        done("read", "null");
-        assertThat(steps.begin(fence(), step("read")).output()).isEqualTo(json("null"));
+    void shouldRunAModelStepAgainWhenItsOutputIsGone() {
+        done("judge", "null");
+        assertThat(steps.begin(fence(), step("judge")).output()).isEqualTo(json("null"));
 
         owner.update("UPDATE review_step SET content=NULL WHERE job_id=?", review.jobId());
 
-        assertThat(answer(() -> steps.begin(fence(), step("read")))).isEqualTo("STEP_EXPIRED");
-        assertThat(view("read").content()).isEqualTo(ReviewStepView.Content.EXPIRED);
+        assertThat(view("judge").content()).isEqualTo(ReviewStepView.Content.EXPIRED);
+        RuntimeJobTestData.reclaim(jdbc, job());
+        run();
+        done("judge", "1");
     }
 
     @Test
-    void shouldLimitTheTriesOfAStepAndTheSizeOfItsOutput() {
-        var open = steps.begin(fence(), step("read"));
+    void shouldLimitTheSizeOfAnOutput() {
+        var open = steps.begin(fence(), step("judge"));
         String large = "\"" + "ä".repeat(ReviewStepLimits.OUTPUT_BYTES / 2) + "\"";
         assertThat(answer(() -> succeed(open.stepId(), large))).isEqualTo("LIMIT");
         assertThat(answer(() -> succeed(open.stepId(), "\"a\\u0000\""))).isEqualTo("INVALID_OUTPUT");
         steps.fail(fence(), open.stepId(), ReviewStepReason.LIMIT, "too large");
+        assertThat(rows()).containsExactly("judge/FAILED");
+    }
 
-        for (int tryNumber = 2; tryNumber <= ReviewStepLimits.TRIES; tryNumber++) {
-            var next = steps.begin(fence(), step("read"));
-            assertThat(next.tryNumber()).isEqualTo(tryNumber);
-            steps.fail(fence(), next.stepId(), ReviewStepReason.TIMED_OUT, null);
+    @Test
+    void shouldStartAStepAgainWhenTheJobHasNoRoomForAnotherOne() {
+        var judge = steps.begin(fence(), step("judge"));
+        steps.fail(fence(), judge.stepId(), ReviewStepReason.TIMED_OUT, null);
+        // The run and its step are the other two.
+        owner.update("""
+                INSERT INTO review_step SELECT (jsonb_populate_record(s,
+                  jsonb_build_object('id',gen_random_uuid(),'path',s.path||'-'||n))).*
+                FROM review_step s, generate_series(1,?) n WHERE s.id=?
+                """, ReviewStepLimits.JOB_ROWS - 2, judge.stepId());
+
+        for (int claim = 0; claim < 3; claim++) {
+            RuntimeJobTestData.reclaim(jdbc, job());
+            run();
+            assertThat(steps.begin(fence(), step("judge"))).isEqualTo(judge);
         }
-        assertThat(answer(() -> steps.begin(fence(), step("read")))).isEqualTo("STEP_LIMIT");
-
-        owner.update("UPDATE review_step SET content_bytes=? WHERE id=?", ReviewStepLimits.JOB_BYTES, open.stepId());
         assertThat(answer(() -> steps.begin(fence(), step("next")))).isEqualTo("STEP_LIMIT");
-
         copy(review, "COMPLETE");
-        assertThat(steps.begin(fence(), step("next")).tryNumber())
-                .as("the size counts for one copy")
-                .isEqualTo(1);
-        assertThat(answer(() -> steps.begin(fence(), step("read"))))
-                .as("the tries count for the review")
-                .isEqualTo("STEP_LIMIT");
+        assertThat(steps.begin(fence(), step("next")).output())
+                .as("the limit is of one copy")
+                .isNull();
     }
 
     @Test
     void shouldAcceptTheSameEndAgainWhenTheStepsHaveNoRoomLeft() {
         done("read", "1");
-        var judge = steps.begin(fence(), step("judge", "read"));
+        var judge = steps.begin(fence(), step("judge"));
         succeed(judge.stepId(), "1");
         var open = steps.begin(fence(), step("open"));
-        // One byte is left without the names of the steps that judge rests on.
+        // One byte is left.
         owner.update(
                 "UPDATE review_step SET content_bytes=?-(SELECT sum(content_bytes) FROM review_step WHERE job_id=?"
                         + " AND id<>?) WHERE id=?",
@@ -477,16 +613,6 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
         assertThat(answer(() -> succeed(judge.stepId(), "1"))).isEqualTo("ok");
         assertThat(answer(() -> succeed(open.stepId(), "1"))).isEqualTo("LIMIT");
-        assertThat(answer(() -> steps.begin(fence(), step("next")))).isEqualTo("STEP_LIMIT");
-
-        double interrupted = interrupted();
-        owner.update("UPDATE review_step SET content_bytes=1 WHERE id=?", judge.stepId());
-        RuntimeJobTestData.reclaim(jdbc, job());
-        run();
-        owner.update("UPDATE review_step SET content_bytes=? WHERE id=?", ReviewStepLimits.JOB_BYTES, judge.stepId());
-        assertThat(answer(() -> steps.begin(fence(), step("open")))).isEqualTo("STEP_LIMIT");
-        assertThat(rows()).contains("open/1/RUNNING");
-        assertThat(interrupted()).as("no try ended").isEqualTo(interrupted);
     }
 
     @Test
@@ -503,7 +629,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         expire(Instant.now().minus(Duration.ofDays(1)));
         assertThat(contents()).as("after its time").isZero();
         assertThat(outputs.reviewsHoldingOutput(workspace, reviewIds())).isEmpty();
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("read/SUCCEEDED");
     }
 
     /** A paused workspace holds its jobs open without an end. */
@@ -524,7 +650,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         owner.update("UPDATE review_step SET started_at=started_at-interval '15 days' WHERE job_id=?", review.jobId());
         expire(Instant.now().minus(Duration.ofDays(14)));
         assertThat(contents()).isZero();
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("read/SUCCEEDED");
         assertThat(job().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
     }
 
@@ -554,7 +680,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(outputs.clearSettled(workspace, reviewIds())).isPositive();
 
         assertThat(contents()).isZero();
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("read/SUCCEEDED");
     }
 
     @Test
@@ -578,23 +704,24 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Test
     void shouldKeepTheContentsOfTheCopyThatTheNextAttemptGoesOnWithAndNoOthers() throws Exception {
-        done("read", "1");
+        done("judge", "1");
+        RuntimeJobTestData.reclaim(jdbc, job());
 
         UUID copy = CapturedCopies.publish(captures, inputs, job(), Map.of());
 
         assertThat(contents()).isZero();
         run();
-        done("read", "2");
+        done("judge", "2");
         RuntimeJobTestData.reclaim(jdbc, job());
         captures.adoptCopy(job(), copy, () -> CapturedCopies.noFiles().apply(copy), () -> {});
         run();
-        assertThat(steps.begin(fence(), step("read")).output()).isEqualTo(json("2"));
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED", "read/2/SUCCEEDED");
+        assertThat(steps.begin(fence(), step("judge")).output()).isEqualTo(json("2"));
     }
 
     /** The composition of a sealed review reads another copy, and its steps are still there for readers. */
     @Test
     void shouldKeepTheContentsWhenTheCompositionPublishesItsCopy() throws Exception {
+        RuntimeJobTestData.reclaim(jdbc, job());
         UUID copy = CapturedCopies.publish(captures, inputs, job(), Map.of());
         run();
         done("read", "1");
@@ -623,7 +750,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         expire(Instant.now().minus(Duration.ofDays(14)));
 
         assertThat(contents()).isZero();
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("read/SUCCEEDED");
         assertThat(job().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
 
@@ -651,7 +778,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         settlement.tick();
 
         assertThat(contents()).isZero();
-        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).containsExactly("read/SUCCEEDED");
     }
 
     @Test
@@ -681,7 +808,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                         "SELECT count(*) FROM review_step WHERE job_id=?", Integer.class, erased.jobId()))
                 .isZero();
         assertThat(store.select(person).rows()).isEmpty();
-        assertThat(rows()).as("the steps of other work").containsExactly("read/1/SUCCEEDED");
+        assertThat(rows()).as("the steps of other work").containsExactly("read/SUCCEEDED");
     }
 
     /** Also the steps of a copy that the new attempt replaced, whose receipt alone names the person. */
@@ -690,9 +817,11 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     void shouldEraseTheStepsOfAPersonFromAReviewThatANewAttemptGoesOnWith(boolean newCopy) {
         done("read", "\"a quote of the person\"");
         var person = namedByTheCopies();
-        RuntimeJobTestData.reclaim(jdbc, job());
         if (newCopy) copy(review, "COMPLETE");
-        else run();
+        else {
+            RuntimeJobTestData.reclaim(jdbc, job());
+            run();
+        }
         done("judge", "1");
         var last = fence();
         var receipts = store(copies.contributors(), "person_evidence_copy");
@@ -738,7 +867,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                         reviewRuns.requeue(review.jobId(), next, AgentRuns.Charge.FREE, Duration.ZERO, null)))));
         assertThat(stepFirst.secondWaited()).isTrue();
         assertThat(stepFirst.second()).isEqualTo("ok");
-        assertThat(rows()).containsExactly("read/1/RUNNING");
+        assertThat(rows()).containsExactly("read/RUNNING");
     }
 
     @Test
@@ -769,41 +898,35 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         });
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ReviewAudience.class, names = "TEAM", mode = EnumSource.Mode.EXCLUDE)
-    void shouldKeepTheContentsOfAPersonsOwnReviewFromStaff(ReviewAudience audience) {
+    @Test
+    void shouldReadTheStepsWithTheContentsOfOnlyOne() {
         review = admissions.onCloudModel(
-                admissions.about(scenario, scenario.account().getId(), audience));
+                admissions.about(scenario, scenario.account().getId(), ReviewAudience.OPERATIONAL));
         copy(review, "COMPLETE");
         String check = "check" + round("src/App.java");
         done(check, "{\"quote\":\"text\"}");
-        var failed = steps.begin(fence(), step(check + "/judge~2", check));
+        var failed = steps.begin(fence(), step(check + "/judge"));
         steps.fail(fence(), failed.stepId(), ReviewStepReason.MODEL_FAILED, "The model said: text");
-        boolean personal = audience == ReviewAudience.PERSONAL;
-        var content = personal ? ReviewStepView.Content.HIDDEN : ReviewStepView.Content.STORED;
-
-        String shown = personal ? "steps[1]/check[2]" : root() + "/" + check;
+        String shown = "steps[1]/check[2]";
 
         var read = view(check);
-        assertThat(read.content()).isEqualTo(content);
+        assertThat(read.content()).isEqualTo(ReviewStepView.Content.STORED);
         assertThat(read.path()).isEqualTo(shown);
-        assertThat(read.outputDigest() == null).isEqualTo(personal);
-        assertThat(read.startedAt() == null).isEqualTo(personal);
-        assertThat(read.output()).isEqualTo(personal ? null : json("{\"quote\":\"text\"}"));
-        var judge = view(check + "/judge~2");
+        assertThat(read.endedAt()).isNotNull();
+        assertThat(read.output()).isEqualTo(json("{\"quote\":\"text\"}"));
+        var judge = view(check + "/judge");
         assertThat(judge.reason()).isEqualTo(ReviewStepReason.MODEL_FAILED);
-        assertThat(judge.path()).isEqualTo(shown + "/judge~2");
+        assertThat(judge.path()).isEqualTo(shown + "/judge");
         assertThat(judge.parentPath()).isEqualTo(shown);
-        assertThat(judge.dependsOn()).containsExactly(shown);
-        assertThat(judge.error()).isEqualTo(personal ? null : "The model said: text");
+        assertThat(judge.error()).isEqualTo("The model said: text");
         assertThat(query.ofReview(workspace, reviewId()))
                 .as("the list")
                 .extracting(ReviewStepView::path)
-                .containsExactly(personal ? "steps[1]" : root(), shown, shown + "/judge~2");
+                .containsExactly("steps[1]", shown, shown + "/judge");
         assertThat(query.ofReview(workspace, reviewId())).allSatisfy(each -> {
             assertThat(each.output()).isNull();
             assertThat(each.error()).isNull();
-            assertThat(each.content()).isEqualTo(content);
+            assertThat(each.content()).isEqualTo(ReviewStepView.Content.STORED);
         });
     }
 
@@ -821,7 +944,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     private long version(ReviewIntegrationData.Scenario of, String key, String program) {
         long id = Objects.requireNonNull(of.workspace().getId());
         var definition = DefinitionTestFixtures.definition();
-        var names = Stream.of("read", "judge", "list", "other", "open", "next", "missing", "check");
+        var names = Stream.of("decide", "branch", "read", "judge", "list", "other", "open", "next", "missing", "check");
         var manifest = JSON.writeValueAsString(Map.of(
                 "format",
                 "hephaestus.workflow/1",
@@ -830,18 +953,27 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 "runsTogether",
                 true,
                 "steps",
-                names.map(name -> Map.of("name", name, "label", name)).toList(),
+                names.map(name -> {
+                            var listed = new HashMap<>(Map.of(
+                                    "name",
+                                    name,
+                                    "label",
+                                    name,
+                                    "kind",
+                                    kindOf(name).name()));
+                            if (kindOf(name) == ReviewStepKind.WORKFLOW) listed.put("file", "lib/child.ts");
+                            return listed;
+                        })
+                        .toList(),
                 "practices",
                 Map.of(
                         PRACTICE,
-                        Map.of(
-                                "itemKind",
-                                of.item().getKind().value(),
-                                "modelPurposes",
-                                List.of("review-agent"),
-                                "reads",
-                                definition.reads()))));
-        long workflow = packages.save(id, key, Map.of("workflow.json", manifest, "workflow.ts", program), null);
+                        Map.of("itemKind", of.item().getKind().value(), "modelPurposes", List.of("review-agent")))));
+        long workflow = packages.save(
+                id,
+                key,
+                Map.of("workflow.json", manifest, "workflow.ts", program, "lib/child.ts", "export {};\n"),
+                null);
         var version = versions.appendWithWorkflow(of.practice(), definition, new WorkflowPin(workflow, PRACTICE), null);
         return Objects.requireNonNull(version.getId());
     }
@@ -856,7 +988,6 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                         ReviewStepKind.WORKFLOW,
                         practice.workflow().digest(),
                         CanonicalDigest.sha256Hex(identity),
-                        List.of(),
                         identity));
     }
 
@@ -875,8 +1006,12 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         return "[" + CanonicalDigest.sha256Hex(key).substring(0, 32) + "]";
     }
 
-    /** A copy of the work whose receipt names nobody yet, as the job's current one, and the open run on it. */
+    /**
+     * A copy of the work whose receipt names nobody yet, as the job's current one, and the open run on it. A claim keeps
+     * its copy, so another copy comes with another claim.
+     */
     private void copy(ReviewAdmissionData.Pending of, String dependencies) {
+        if (job().getEvidenceCopyId() != null) RuntimeJobTestData.reclaim(jdbc, job());
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',
@@ -927,23 +1062,31 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         return List.of(reviewId());
     }
 
-    private ReviewSteps.Begin step(String path, String... dependsOn) {
-        return step(ReviewStepKind.AGENT, path, dependsOn);
+    private ReviewSteps.Begin step(String path) {
+        return step(kindOf(ReviewStepPath.parse(path).orElseThrow().name()), path);
+    }
+
+    private static ReviewStepKind kindOf(String name) {
+        return switch (name) {
+            case "check" -> ReviewStepKind.WORKFLOW;
+            case "read" -> ReviewStepKind.READ;
+            case "branch", "decide" -> ReviewStepKind.CODE;
+            default -> ReviewStepKind.AGENT;
+        };
     }
 
     /** @param path the place inside the run, as each path of these tests */
-    private ReviewSteps.Begin step(ReviewStepKind kind, String path, String... dependsOn) {
+    private ReviewSteps.Begin step(ReviewStepKind kind, String path) {
         return new ReviewSteps.Begin(
                 ReviewStepPath.parse(root() + "/" + path).orElseThrow(),
                 kind,
                 practice.workflow().digest(),
                 CanonicalDigest.sha256Hex(path),
-                Stream.of(dependsOn).map(each -> root() + "/" + each).toList(),
                 null);
     }
 
-    private void done(String path, String output, String... dependsOn) {
-        var begun = steps.begin(fence(), step(path, dependsOn));
+    private void done(String path, String output) {
+        var begun = steps.begin(fence(), step(path));
         assertThat(begun.output()).isNull();
         succeed(begun.stepId(), output);
     }
@@ -976,16 +1119,15 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     /** The steps inside the run. */
     private List<String> rows() {
         return owner.query("""
-                SELECT substr(path,length(parent_path)+2)||'/'||try_number||'/'||status FROM review_step
-                WHERE job_id=? AND parent_path IS NOT NULL ORDER BY path,try_number
+                SELECT substr(path,position('/' in path)+1)||'/'||status FROM review_step
+                WHERE job_id=? AND path LIKE '%/%' ORDER BY path
                 """, (rs, row) -> Objects.requireNonNull(rs.getString(1)), review.jobId());
     }
 
     private int contents() {
         return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(*) FROM review_step WHERE job_id=? AND parent_path IS NOT NULL AND content IS NOT NULL",
-                Integer.class,
-                review.jobId()));
+                "SELECT count(*) FROM review_step WHERE job_id=? AND path LIKE '%/%' AND content IS NOT NULL",
+                Integer.class, review.jobId()));
     }
 
     private double interrupted() {

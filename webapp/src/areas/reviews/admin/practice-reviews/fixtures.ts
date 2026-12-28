@@ -16,7 +16,6 @@ import type {
 	OpenQuestion,
 	Practice,
 	PracticeGroup,
-	PracticeScriptRun,
 	PracticeVersion,
 	Problem,
 	ReasonCount,
@@ -47,29 +46,39 @@ import type {
 	ReviewSummary,
 	ReviewTiming,
 	ReviewTrace,
+	ReviewCost,
 	ReviewUsage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import {
+	definitionOf,
 	chosenFeedbackMode,
 	mockPracticeOf,
 	OWN_ORIGIN,
 	practiceVersion,
-} from "@/areas/practices/admin/practices/fixtures";
+} from "@/mocks/fixtures/practice";
 
 import {
 	REVIEW_RANGE_DEFS,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { deniedFeedbackCheck, itemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import {
+	deniedFeedbackCheck,
+	itemTrace,
+	itemRef,
+	reviewItem,
+	gitlabMergeRequest,
+	slackConversation,
+	outlineDocument,
+	trackerIssue,
+} from "@/areas/reviews/practice-trace/fixtures";
 import {
 	DELIVERY_STATE_DEFS,
 	type KnownDeliveryState,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { definitionFor, isKnownValue } from "@/components/common/status-def";
+import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import {
 	adminWithheldText,
 	type FEEDBACK_DESTINATION_DEFS,
@@ -155,64 +164,6 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 		publicActivityAnswered: null,
 	}),
 );
-
-export function itemRef(
-	fields: Pick<ItemRef, "id" | "kind" | "label"> & Partial<ItemRef>,
-): ItemRef {
-	return {
-		...fields,
-	};
-}
-
-// Every list row and every detail header draws its glyph from the provider and its words from the
-// kind, so a fixture on a single provider would let a wrong mark or a missing label ship.
-
-export const reviewItem = itemRef({
-	id: "42",
-	kind: ITEM_KIND.pullRequest,
-	provider: "GITHUB",
-	label: "#1423",
-	title: "Cache the workspace member lookup on the review path",
-	container: "ls1intum/Hephaestus",
-	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
-});
-
-export const gitlabMergeRequest = itemRef({
-	id: "43",
-	kind: ITEM_KIND.pullRequest,
-	provider: "GITLAB",
-	label: "!88",
-	title: "Move invoice numbering behind the billing boundary",
-	container: "platform/billing-service",
-	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/88",
-});
-
-export const slackConversation = itemRef({
-	id: "81",
-	kind: ITEM_KIND.thread,
-	provider: "SLACK",
-	label: "#engineering",
-	title: "How should we roll back the pricing migration?",
-	url: "https://example.slack.com/archives/C01/p1721400000",
-});
-
-export const outlineDocument = itemRef({
-	id: "96",
-	kind: ITEM_KIND.document,
-	provider: "OUTLINE",
-	label: "Runbook: restoring a workspace from backup",
-	url: "https://docs.example.com/doc/runbook-restore",
-});
-
-export const trackerIssue = itemRef({
-	id: "204",
-	kind: ITEM_KIND.issue,
-	provider: "GITHUB",
-	label: "#204",
-	title: "Reviews of documents do not record which version they read",
-	container: "ls1intum/Hephaestus",
-	url: "https://github.com/ls1intum/Hephaestus/issues/204",
-});
 
 export const pullRequestReviewItem = itemRef({
 	id: "47",
@@ -1838,6 +1789,7 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 				})),
 		// The fixtures review repository work, whose citations name no team element.
 		anchors: [],
+		notRead: null,
 		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
 	};
 }
@@ -2410,7 +2362,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 				notReviewed: results.length === 0 && review.status !== "RUNNING" ? 1 : 0,
 			},
 			results: resultCounts(results.map((result) => result.outcome)),
-			script: null,
 			level: levelOf(review),
 		};
 	});
@@ -2423,7 +2374,6 @@ function practicesOf(review: ReviewSpec): ReviewPractice[] {
 		reason,
 		itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 1, notReviewed: 0 },
 		results: resultCounts([]),
-		script: null,
 		level: levelOf(review),
 	}));
 	return [...reviewed, ...withheld];
@@ -2503,6 +2453,7 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 	return (
 		runtime && {
 			...runtime,
+			firstStartedAt: utcDayOrNull(runtime.firstStartedAt),
 			jobs: runtime.jobs.map((job) => ({
 				...job,
 				availableAt: utcDayOf(job.availableAt),
@@ -2518,8 +2469,12 @@ export function personalReview<T extends ReviewSummary>(review: T): T {
 	return {
 		...review,
 		audience: { kind: "PERSONAL", teamProjectId: null },
-		practices: review.practices.map((practice) => ({ ...practice, results: null })),
+		practices: review.practices.map((practice) => ({
+			...practice,
+			results: null,
+		})),
 		results: null,
+		...(isDetail(review) && { usage: null, runtime: null }),
 	};
 }
 
@@ -2653,6 +2608,11 @@ function usageOf(jobs: readonly ReviewJob[]): ReviewUsage {
 		calls: attempts.length * 3,
 		inputTokens: attempts.length * 11_000,
 		outputTokens: attempts.length * 300,
+	};
+}
+
+function costOf({ attempts }: ReviewUsage): ReviewCost {
+	return {
 		costUsd: (attempts.length * 0.0125).toFixed(4),
 		priced: true,
 		includesUpperBound: false,
@@ -2660,12 +2620,15 @@ function usageOf(jobs: readonly ReviewJob[]): ReviewUsage {
 }
 
 function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetail {
+	const usage = usageOf(jobs ?? []);
 	return {
 		...summary,
-		runtime: jobs === null ? null : { jobs },
-		usage: usageOf(jobs ?? []),
+		runtime: jobs === null ? null : { firstStartedAt: null, jobs },
+		cost: costOf(usage),
+		usage,
 		generatedPaths: null,
-		live: { cursor: "cursor", status: summary.status, stopping: false, practices: [] },
+		live: { status: summary.status, stopping: false, practices: [] },
+		linkedIssueNotes: [],
 	};
 }
 
@@ -2723,6 +2686,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 			runtime: review.runtime,
 			startedBy: review.startedBy,
 			stopReason: review.stopReason,
+			cost: review.cost,
 			usage: review.usage,
 			results: { shown, total: shown.length },
 			feedback: {
@@ -2857,6 +2821,7 @@ export const reviewDetailPreparationFailed: ReviewDetail = {
 		{ status: "FAILED", stopReason: "PREPARATION_FAILED" },
 		(summary) => jobsOf(summary, 1),
 	),
+	cost: costOf(usageOf([])),
 	usage: usageOf([]),
 };
 
@@ -2892,6 +2857,9 @@ export const reviewUsageTwoAttempts: ReviewUsage = {
 	calls: 7,
 	inputTokens: 24_000,
 	outputTokens: 914,
+};
+
+export const reviewCostTwoAttempts: ReviewCost = {
 	costUsd: "0.0425",
 	priced: true,
 	includesUpperBound: false,
@@ -3361,127 +3329,19 @@ export const practiceVersions: PracticeVersion[] = [
 	}),
 ];
 
-const scriptRun = (
-	practiceSlug: string,
-	fields: Pick<PracticeScriptRun, "scriptKind" | "status"> & Partial<PracticeScriptRun>,
-): PracticeScriptRun => {
-	const practice = workspacePractices.find((entry) => entry.slug === practiceSlug);
-	return {
-		jobId: "11111111-1111-1111-1111-111111111000",
-		attempt: 1,
-		practiceId: practice?.id ?? "999",
-		practiceVersionId: practice?.currentVersion.id ?? "99901",
-		stopReason: null,
-		noResultCause: null,
-		startedAt: new Date("2026-07-28T13:36:00Z"),
-		finishedAt: new Date("2026-07-28T13:39:30Z"),
-		durationMs: 4200,
-		error: null,
-		reviewModelCalls: null,
-		...fields,
-	};
-};
-
-export const reviewPracticeScripts = {
-	fromCode: scriptRun("thin-controllers", {
-		scriptKind: "CUSTOM",
-		status: "OK",
-	}),
-	tookLonger: scriptRun("errors-carry-context", {
-		scriptKind: "CUSTOM",
-		status: "OK",
-		durationMs: 12_840,
-	}),
-	builtIn: scriptRun("the-change-explains-itself", {
-		scriptKind: "BUILTIN",
-		status: "OK",
-		durationMs: 900,
-		reviewModelCalls: 4,
-	}),
-	/** Six submissions, no reads: the evidence check refused four, the tool schema one, then the loop guard ended it. */
-	evidenceNotRead: scriptRun("the-change-explains-itself", {
-		scriptKind: "BUILTIN",
-		status: "FAILED",
-		stopReason: "OFF_FORMAT",
-		noResultCause: "EVIDENCE_NOT_READ",
-		durationMs: 48_300,
-		reviewModelCalls: 6,
-	}),
-	/** Recorded before the runner counted review sessions. */
-	builtInUnrecorded: scriptRun("the-change-explains-itself", {
-		scriptKind: "BUILTIN",
-		status: "FAILED",
-		stopReason: "OFF_FORMAT",
-		noResultCause: "SESSION_ENDED",
-		durationMs: 21_000,
-	}),
-	withheld: scriptRun("product-language", {
-		scriptKind: "CUSTOM",
-		status: "WITHHELD",
-		stopReason: "UNAVAILABLE",
-		durationMs: null,
-	}),
-	failed: scriptRun("tests-name-the-behaviour", {
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "ERROR",
-		durationMs: 40,
-		error: "TypeError: change.files is not iterable at run (tests-name-the-behaviour.ts:14:23)",
-	}),
-	outOfTime: scriptRun("review-comments-explain", {
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "DEADLINE",
-		durationMs: 15_000,
-	}),
-	notFinished: scriptRun("decisions-are-written-down", {
-		scriptKind: "CUSTOM",
-		status: "NOT_FINISHED",
-		startedAt: null,
-		durationMs: null,
-	}),
-	notReached: scriptRun("decisions-are-written-down", {
-		scriptKind: "CUSTOM",
-		status: "NOT_REACHED",
-		startedAt: null,
-		durationMs: null,
-		reviewModelCalls: 0,
-	}),
-	removedPractice: scriptRun("retired-practice", {
-		scriptKind: "CUSTOM",
-		status: "FAILED",
-		stopReason: "DEADLINE",
-		durationMs: 15_000,
-	}),
-} satisfies Record<string, PracticeScriptRun>;
-
-/** The completed review with the time and the model calls of each practice, which ran side by side. */
+/** The completed review with the end of its job and all its model calls. */
 export const reviewDetailTimed: ReviewDetail = {
 	...reviewDetailCompleted,
 	runtime: reviewDetailCompleted.runtime && {
+		...reviewDetailCompleted.runtime,
 		jobs: reviewDetailCompleted.runtime.jobs.map((job) => ({
 			...job,
 			completedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
 		})),
 	},
-	usage: {
+	usage: reviewDetailCompleted.usage && {
 		...reviewDetailCompleted.usage,
 		calls: 18,
 		attempts: reviewDetailCompleted.usage.attempts.map((attempt) => ({ ...attempt, calls: 18 })),
 	},
-	practices: reviewDetailCompleted.practices.map((practice, index) =>
-		practice.status === "WITHHELD"
-			? practice
-			: {
-					...practice,
-					script: {
-						...reviewPracticeScripts.builtIn,
-						startedAt: new Date(
-							reviewDetailCompleted.createdAt.getTime() + (45 + index * 6) * 1000,
-						),
-						durationMs: 60_000 + index * 40_000,
-						reviewModelCalls: 3 + index,
-					},
-				},
-	),
 };

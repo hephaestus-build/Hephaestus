@@ -26,7 +26,7 @@ public class ActivityWorkspacePurgeAdapter implements WorkspacePurgeContributor 
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        automation.deleteAllByWorkspace_Id(workspaceId);
+        automation.deleteAllById_WorkspaceId(workspaceId);
         activityEventRepository.deleteAllByWorkspaceId(workspaceId);
     }
 

@@ -40,7 +40,7 @@ class ProductFeedbackRestoreScopeIntegrationTest extends BaseIntegrationTest {
 
             assertThat(jdbc.queryForList("""
                     SELECT kind || ':' || restore_outcome FROM agent_action WHERE lane_key = ?
-                    """, String.class, ReportIssues.lane(reportId)))
+                    """, String.class, IssueActionKeys.lane(reportId)))
                     .containsExactly("FILE_ISSUE:PENDING", "FILE_ISSUE:PENDING");
             status.setRollbackOnly();
         });

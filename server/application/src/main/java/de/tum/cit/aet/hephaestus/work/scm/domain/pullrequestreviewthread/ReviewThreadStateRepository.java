@@ -51,6 +51,11 @@ interface ReviewThreadStateRepository extends Repository<PullRequestReviewThread
         JOIN pull_request_review_thread t ON t.pull_request_id = i.source_id
         WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds) AND i.kind = 'scm.pull_request'
           AND t.node_id IN (:threadRefs) AND t.state IS NOT NULL
+          AND (EXISTS (SELECT 1 FROM pull_request_review_comment c WHERE c.thread_id = t.id)
+            OR NOT EXISTS (
+              SELECT 1 FROM pull_request_review_thread other
+              JOIN pull_request_review_comment c ON c.thread_id = other.id
+              WHERE other.pull_request_id = t.pull_request_id AND other.node_id = t.node_id))
         """, nativeQuery = true)
     List<StateRow> states(
             @Param("workspaceId") long workspaceId,

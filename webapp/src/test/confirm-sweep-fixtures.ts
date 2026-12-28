@@ -43,7 +43,6 @@ import type {
 	ReviewFileCoverage,
 	ReviewResult,
 	ReviewSummary,
-	TeamDecision,
 	WorkspaceProviders,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
@@ -538,17 +537,11 @@ const teamReview = {
 const teamReviewDetail = {
 	...teamReview,
 	generatedPaths: null,
+	linkedIssueNotes: [],
 	runtime: null,
-	usage: {
-		attempts: [],
-		calls: 0,
-		costUsd: null,
-		includesUpperBound: false,
-		inputTokens: 0,
-		outputTokens: 0,
-		priced: false,
-	},
-	live: { cursor: "cursor", status: teamReview.status, stopping: false, practices: [] },
+	cost: { costUsd: null, priced: false, includesUpperBound: false },
+	usage: { attempts: [], calls: 0, inputTokens: 0, outputTokens: 0 },
+	live: { status: teamReview.status, stopping: false, practices: [] },
 } satisfies Wire<ReviewDetail>;
 
 const teamReviewObservation = {
@@ -565,6 +558,7 @@ const teamReviewObservation = {
 	practiceName: "Name the people the journey serves",
 	practiceSlug: "name-people",
 	problemCount: 1,
+	notRead: null,
 	problems: [{ id: TEAM_PROBLEM_ID, severity: "MAJOR", summary: "The caregiver has no lane." }],
 	recordedAt: sealedAt,
 	reviewId: teamReview.id,
@@ -573,19 +567,6 @@ const teamReviewObservation = {
 	unverifiableReason: null,
 	withheld: false,
 } satisfies Wire<ReviewResult>;
-
-const teamDecision = {
-	chainId: "d1000000-0000-4000-8000-000000000001",
-	decidedAt: sealedAt,
-	id: "d1000000-0000-4000-8000-000000000001",
-	note: "We will add a lane for the caregiver.",
-	problem: {
-		problemId: TEAM_PROBLEM_ID,
-		summary: "The caregiver has no lane.",
-		versionId: "v-1",
-	},
-	state: "ACTED_ON",
-} satisfies Wire<TeamDecision>;
 
 const teamVersion = {
 	available: true,
@@ -847,7 +828,7 @@ const ownActivity = {
 
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
- * answer that the reader has not read, the state in which opening the drawer writes the read.
+ * answer that the reader has not read, so opening the conversation records a read.
  */
 export function workspaceHandlers() {
 	const conversations = [WORKSPACE, GITLAB_WORKSPACE].map((slug) => {
@@ -1078,31 +1059,12 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
 			HttpResponse.json({
-				// The reader's own question, so the sweep reaches its Take back.
-				entries: {
-					content: [
-						{
-							id: "7b000000-0000-4000-8000-000000000002",
-							seq: 1,
-							kind: "MEMBER",
-							createdAt: "2026-01-01T00:00:00Z",
-							member: {
-								author: { accountId: 1, displayName: "Ada", you: true, former: false },
-								text: "Which part should we test first?",
-								deleted: false,
-								answerState: "WAITING",
-							},
-						},
-					],
-				},
+				entries: { content: [] },
 				threadId: "7b000000-0000-4000-8000-000000000001",
 			} satisfies Wire<TeamDiscussion>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/decisions`, () =>
-			HttpResponse.json([teamDecision]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/versions`, () =>
 			HttpResponse.json({ content: [teamVersion] }),
@@ -1182,6 +1144,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
+		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json(practiceStandings),
 		),

@@ -15,6 +15,10 @@ import type {
 import { formatDay } from "@/lib/dates";
 import { capitalise, hasText } from "@/lib/text";
 
+export const CARD_TRIGGER =
+	"A card appears when reviews find the same problem in at least two pieces of your work.";
+export const CARD_GUIDANCE = `${CARD_TRIGGER} Comments stay on the original work.`;
+
 /** Newest first, by the timestamp the card shows. */
 export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {
 	return [...cards].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());

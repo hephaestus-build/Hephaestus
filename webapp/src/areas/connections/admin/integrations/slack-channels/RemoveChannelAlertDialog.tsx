@@ -15,7 +15,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export interface RemoveChannelAlertDialogProps {
 	/** Non-null drives the open state and names the channel being erased. */

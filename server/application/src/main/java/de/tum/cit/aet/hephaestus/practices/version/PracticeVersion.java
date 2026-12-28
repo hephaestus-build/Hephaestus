@@ -109,9 +109,9 @@ public class PracticeVersion {
     }
 
     /**
-     * Whether this version was saved as a proposal, beside the practice's current version. It never becomes current, and
-     * history views leave it out (ADR 0118 decision 7). The column is called {@code tried}, but it says nothing about a
-     * trial.
+     * Whether this version was saved as a proposal, beside the practice's current version. It can come into use once it is
+     * published. The history leaves it out until then (ADR 0118 decision 7). The column is called {@code tried}, but it
+     * says nothing about a trial.
      */
     @ColumnDefault("false")
     @Column(name = "tried", nullable = false, updatable = false)
@@ -145,8 +145,9 @@ public class PracticeVersion {
 
     /**
      * What this version expects: versions of one practice with the same key expect the same. The value is the id of the
-     * first of them, which can be gone by now. The database gives a new version the key of the earlier versions with its
-     * review digest, and its own id if there are none.
+     * first of them, which can be gone by now. The database gives a new version the key of a version with its review
+     * digest and package: the current one, or else the one that was in use last. Without one it gets its own id. Its
+     * publication can still change that.
      */
     @Generated(event = EventType.INSERT)
     @Column(name = "meaning_key", nullable = false, insertable = false, updatable = false)
@@ -166,6 +167,11 @@ public class PracticeVersion {
         return workflowVersionId == null
                 ? null
                 : new WorkflowPin(workflowVersionId, Objects.requireNonNull(workflowPracticeKey));
+    }
+
+    /** Keep this immutable instance in sync with the publication's SQL update in the same transaction. */
+    void publishedWithKey(long key) {
+        meaningKey = key;
     }
 
     public long getMeaningKey() {
@@ -230,5 +236,10 @@ public class PracticeVersion {
         this.number = number;
         this.definition = definition.deepCopy();
         this.createdByAccountId = createdByAccountId;
+    }
+
+    /** A version from before workflows keeps its script as history. A save refuses one, and nothing runs it. */
+    public boolean hasScript() {
+        return definition.path("script").isString();
     }
 }

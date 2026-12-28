@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedJob;
 import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackModels;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.LockModeType;
@@ -29,13 +30,23 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 @Repository
-public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
+public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, ReviewFeedbackModels {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory$RetainedJob(
             j.id, j.runId, j.reviewId, j.status, j.processingStatus, j.startedAt, j.completedAt, j.input)
         FROM ReviewJob j WHERE j.workspaceId = :workspaceId AND j.runId IN :runIds
         """)
     List<RetainedJob> findRetainedJobs(long workspaceId, Collection<UUID> runIds);
+
+    /** Only the producer that writes from the job's frozen model depends on that model for feedback. */
+    @Override
+    @NativeQuery("""
+        SELECT j.review_id FROM review_job j WHERE j.workspace_id = :workspaceId AND j.review_id IN (:reviews)
+         AND j.feedback_producer = 'LEGACY'
+         AND j.config_snapshot -> 'programsOnly' = 'true'::jsonb
+         AND j.config_snapshot -> 'feedback' IS NULL
+        """)
+    List<UUID> reviewsWithoutFeedbackModel(long workspaceId, Collection<UUID> reviews);
 
     /** The runs of the jobs that did not end before {@code endedSince}, team reviews aside. */
     @Query("""
@@ -841,6 +852,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
             + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
             + " OR j.outcome IS NOT NULL OR j.measuredStatus IS NOT NULL"
+            + " OR function('jsonb_exists',j.capture,'unreadIssues') = true"
             + " OR EXISTS (SELECT 1 FROM ReviewCompositionBasis b"
             + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id)"
             + " OR EXISTS (SELECT 1 FROM ReviewStep s"
@@ -855,10 +867,12 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      */
     @Modifying(flushAutomatically = true)
     @Query(
-            value = "UPDATE review_job SET output = NULL, outcome = NULL, measured_status = NULL, measured_error = NULL"
+            value = "UPDATE review_job SET capture = capture - 'unreadIssues',"
+                    + " output = NULL, outcome = NULL, measured_status = NULL, measured_error = NULL"
                     + " WHERE workspace_id = :workspaceId"
                     + " AND review_id = ANY(CAST(:reviewIds AS uuid[]))"
-                    + " AND (output IS NOT NULL OR outcome IS NOT NULL OR measured_status IS NOT NULL)"
+                    + " AND (output IS NOT NULL OR outcome IS NOT NULL OR measured_status IS NOT NULL"
+                    + " OR capture->'unreadIssues' IS NOT NULL)"
                     + " AND processing_status IN ('DONE','FAILED')",
             nativeQuery = true)
     int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);

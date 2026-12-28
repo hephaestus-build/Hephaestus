@@ -11,6 +11,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 interface PracticesPrivacyRepository extends Repository<Result, UUID> {
+    /** The function deletes only the captures of this workspace. */
+    @Query(
+            value = "SELECT public.erase_calibration_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))",
+            nativeQuery = true)
+    long eraseCases(long workspaceId, String kinds, Long @Nullable [] items);
+
+    @Query(value = "SELECT public.erase_calibration_sources(:workspaceId,NULL,NULL)", nativeQuery = true)
+    long eraseWorkspaceCases(long workspaceId);
+
     /**
      * Locks every review of the work, in the id order of every result deletion: a review of an item, one that lists an
      * item, and one that a result about the person belongs to.
@@ -29,6 +38,12 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
     List<LockedReview> lockReviews(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
+
+    @Query(value = """
+        SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND item_kind LIKE :kinds
+          AND (:everySource OR item_id=ANY(CAST(:itemIds AS bigint[]))) ORDER BY id FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockSavedTrials(long ws, String kinds, boolean everySource, Long[] itemIds);
 
     interface LockedReview {
         UUID getId();
@@ -89,18 +104,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT id FROM result WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceResults(long ws);
 
-    @Query(
-            value = "SELECT EXISTS(SELECT 1 FROM team_advice_revision WHERE workspace_id=:ws AND text IS NOT NULL)",
-            nativeQuery = true)
-    boolean hasTeamGuidanceText(long ws);
-
     @Query(value = "SELECT EXISTS(SELECT 1 FROM review WHERE workspace_id=:ws AND audience='TEAM')", nativeQuery = true)
     boolean hasTeamReview(long ws);
-
-    /** Deletes the workspace's team guidance; its revisions and sources go with it (ON DELETE CASCADE). */
-    @Modifying
-    @Query(value = "DELETE FROM team_advice WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceTeamAdvice(long ws);
 
     @Modifying
     @Query(value = "DELETE FROM growth_point WHERE workspace_id=:ws", nativeQuery = true)
@@ -133,7 +138,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
 
     @WorkspaceAgnostic("Locks attribution parents for two globally locked, verified accounts during absorption")
     @Query(
-            value = "SELECT id FROM review WHERE id IN(SELECT review_id FROM result WHERE person_account_id IN"
+            value = "SELECT id FROM review WHERE (requested_by_id=:unclaimed AND saved_case_id IS NOT NULL)"
+                    + " OR id IN(SELECT review_id FROM result WHERE person_account_id IN"
                     + " (:claimed,:unclaimed)) ORDER BY id::text FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockAccountReviews(long claimed, long unclaimed);

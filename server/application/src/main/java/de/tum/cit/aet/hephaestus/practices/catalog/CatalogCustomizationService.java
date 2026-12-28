@@ -10,15 +10,20 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogOfferPreviewDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeInputDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
+import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,8 +45,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class CatalogCustomizationService {
     private final CatalogService catalogService;
     private final CatalogEntryRepository entries;
+    private final PracticeRepository practices;
     private final SourceContractPins pins;
     private final PracticeFiles files;
+    private final StoredWorkflows workflows;
     private final CatalogLock lock;
     private final JsonMapper mapper;
     private final AuditLog audit;
@@ -55,11 +62,40 @@ public class CatalogCustomizationService {
         return writePractice(
                 catalog,
                 input.slug(),
-                new CatalogPracticeDocument(
-                        new ItemKind(input.content().kind()),
-                        input.content().groupSlug(),
-                        input.content().definition().toDefinition()),
+                checked(catalog, input.slug(), input.content()),
                 input.content().position());
+    }
+
+    public CatalogOfferPreviewDTO preview(String slug, CatalogPracticeUpdateDTO input) {
+        var catalog = catalogService.effectiveCatalog();
+        var current = practice(catalog, slug);
+        var proposed = checked(catalog, slug, input);
+        var shipped = current.shipped();
+        var fields = pins.changes(
+                shipped == null ? null : shipped.definition(),
+                current.effective().definition(),
+                proposed.definition());
+        return new CatalogOfferPreviewDTO(
+                slug,
+                shipped == null ? null : shipped.definition(),
+                current.effective().definition(),
+                proposed.definition(),
+                fields.stream().map(PracticeReleaseFieldDTO::of).toList(),
+                workflows.describe(proposed.workflow()),
+                WorkflowComparison.catalog(current.effective().workflow(), proposed.workflow()),
+                current.offered() ? practices.countWorkspacesByCatalogSlug(slug) : 0,
+                previewTag(current, proposed, input.position()));
+    }
+
+    private String previewTag(
+            CatalogOffer<CatalogPracticeDocument> current,
+            CatalogPracticeDocument proposed,
+            @Nullable Integer position) {
+        return new CanonicalDigest()
+                .add(current.etag())
+                .add(mapper.writeValueAsString(proposed))
+                .addNullable(position == null ? null : position.toString())
+                .hex();
     }
 
     @Transactional
@@ -67,31 +103,45 @@ public class CatalogCustomizationService {
             String slug, CatalogPracticeUpdateDTO input, @Nullable EntityTagPrecondition precondition) {
         lock.acquire();
         var catalog = catalogService.effectiveCatalog();
-        EntityTagPrecondition.requireExact(precondition, practice(catalog, slug).etag());
-        return writePractice(
-                catalog,
-                slug,
-                new CatalogPracticeDocument(
-                        new ItemKind(input.kind()),
-                        input.groupSlug(),
-                        input.definition().toDefinition()),
-                input.position());
+        var current = practice(catalog, slug);
+        var proposed = checked(catalog, slug, input);
+        // Existing text edits can use the entry ETag. Replacing a package requires the exact preview.
+        if (input.workflow() != null
+                || input.useStandard()
+                || precondition == null
+                || !precondition.matchesExact(current.etag()))
+            EntityTagPrecondition.requireExact(precondition, previewTag(current, proposed, input.position()));
+        return writePractice(catalog, slug, proposed, input.position());
+    }
+
+    private CatalogPracticeDocument checked(EffectiveCatalog catalog, String slug, CatalogPracticeUpdateDTO input) {
+        var current = catalog.practice(slug);
+        ItemKind kind = new ItemKind(input.kind());
+        if (current.isPresent() && !current.get().effective().kind().equals(kind))
+            throw new InvalidInputException("A catalog practice keeps its item kind.");
+        if (input.workflow() != null && input.useStandard())
+            throw new InvalidInputException("Choose a package or Standard.");
+        var requested = input.definition().toDefinition();
+        var definition = current.map(entry -> pins.forEdit(entry.effective().definition(), requested))
+                .orElseGet(() -> pins.forNew(requested));
+        var workflow = input.useStandard()
+                ? null
+                : input.workflow() == null
+                        ? current.map(entry -> entry.effective().workflow()).orElse(null)
+                        : workflows.checked(input.workflow());
+        var document = new CatalogPracticeDocument(kind, input.groupSlug(), definition, workflow);
+        if (workflow != null) workflows.requireFit(kind, definition, workflow);
+        pins.validateKeepingPin(kind, definition);
+        files.requireSavable(document, workflow == null ? Map.of() : workflow.files());
+        if (document.groupSlug() != null) group(catalog, document.groupSlug());
+        return document;
     }
 
     private CatalogOffer<CatalogPracticeDocument> writePractice(
-            EffectiveCatalog catalog, String slug, CatalogPracticeDocument requested, @Nullable Integer position) {
+            EffectiveCatalog catalog, String slug, CatalogPracticeDocument document, @Nullable Integer position) {
         var current = catalog.practice(slug);
-        ItemKind kind = requested.kind();
-        if (current.isPresent() && !current.get().effective().kind().equals(kind))
-            throw new InvalidInputException("A catalog practice keeps its item kind.");
-        var definition = current.map(entry -> pins.forEdit(entry.effective().definition(), requested.definition()))
-                .orElseGet(() -> pins.forNew(requested.definition()));
-        var document = new CatalogPracticeDocument(kind, requested.groupSlug(), definition);
-        pins.validateKeepingPin(kind, definition);
-        files.requireSavable(document, Map.of());
-        if (document.groupSlug() != null) group(catalog, document.groupSlug());
         var entry = authoredEntry(catalog, CatalogEntryType.PRACTICE, slug, position, document.groupSlug());
-        entry.setKind(kind);
+        entry.setKind(document.kind());
         entry.setDefinition(mapper.valueToTree(document.content()));
         entries.saveAndFlush(entry);
         var result = practice(catalogService.effectiveCatalog(), slug);
@@ -265,6 +315,7 @@ public class CatalogCustomizationService {
     public CatalogOffer<CatalogPracticeDocument> applyRelease(
             String slug,
             Map<PracticeDefinitionField, PracticeReleaseChoice> choices,
+            PracticeReleaseChoice workflowChoice,
             @Nullable EntityTagPrecondition precondition) {
         lock.acquire();
         var catalog = catalogService.effectiveCatalog();
@@ -281,13 +332,19 @@ public class CatalogCustomizationService {
                 shipped.definition(),
                 choices);
         definition = pins.forCatalog(current.effective().definition(), definition);
+        if (workflowChoice == PracticeReleaseChoice.OFFERED) definition = definition.withoutScript();
         pins.validateKeepingPin(current.effective().kind(), definition);
+        var selected = workflowChoice == PracticeReleaseChoice.OFFERED
+                ? shipped.workflow()
+                : current.effective().workflow();
+        if (selected != null) workflows.requireFit(current.effective().kind(), definition, selected);
+        var merged = new CatalogPracticeDocument(
+                current.effective().kind(), current.effective().groupSlug(), definition, selected);
+        if (!pins.same(merged, shipped)) files.requireSavable(merged, selected == null ? Map.of() : selected.files());
         var before = snapshot(current);
         var entry = row(CatalogEntryType.PRACTICE, slug);
         entry.setKind(current.effective().kind());
-        entry.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(
-                        current.effective().kind(), current.effective().groupSlug(), definition)
-                .content()));
+        entry.setDefinition(mapper.valueToTree(merged.content()));
         entry.setBase(mapper.valueToTree(shipped));
         entries.saveAndFlush(entry);
         var result = catalogService.practice(slug);
@@ -308,7 +365,8 @@ public class CatalogCustomizationService {
         var document = current.effective();
         entry.setKind(document.kind());
         entry.setDefinition(mapper.valueToTree(
-                new CatalogPracticeDocument(document.kind(), groupSlug, document.definition()).content()));
+                new CatalogPracticeDocument(document.kind(), groupSlug, document.definition(), document.workflow())
+                        .content()));
         if (entry.getBase() == null)
             entry.setBase(current.shipped() == null ? null : mapper.valueToTree(current.shipped()));
         entries.saveAndFlush(entry);

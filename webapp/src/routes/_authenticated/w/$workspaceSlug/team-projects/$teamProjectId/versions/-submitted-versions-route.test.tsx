@@ -1,9 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listTeamReviewsInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	listTeamReviewsInfiniteQueryKey,
+	listTeamVersionsInfiniteQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	CursorPageDtoReviewSummary,
 	CursorPageDtoTeamVersion,
@@ -11,9 +14,11 @@ import type {
 	TeamProjectView,
 	TeamVersion,
 } from "@/api/types.gen";
+import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,
@@ -21,6 +26,7 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
+import { serve } from "@/test/serve";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const PAGE = `/w/acme/team-projects/${TEAM}`;
@@ -289,6 +295,123 @@ describe("the team's submitted versions", () => {
 		renderRouteAtWithRouter(PAGE);
 
 		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+	});
+});
+
+describe("the submitted versions of a page that stays open", () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("keeps each state and the request with its error while the reviews are read again", async () => {
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		const reviews = serve("get", REVIEWS, () => reviewsOf([review(2, "RUNNING"), FINISHED]));
+		server.use(http.post(REVIEWS, () => problem(500)));
+		renderRouteAtWithRouter(PAGE);
+		const request = await screen.findByRole(
+			"button",
+			{ name: `Request review of ${named(3)}` },
+			ROUTE_RENDER_WAIT,
+		);
+		await user.click(request);
+		const newest = await row(named(3));
+		await within(newest).findByRole("alert");
+		request.focus();
+
+		const again = deferred();
+		reviews.answer = async () => {
+			await again.promise;
+			return problem(500);
+		};
+		const before = reviews.requests.length;
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await waitFor(() => expect(reviews.requests.length).toBeGreaterThan(before));
+		const expectKept = async () => {
+			within(newest).getByText(NONE);
+			within(newest).getByRole("alert");
+			expect(document.activeElement).toBe(request);
+			within(await row(named(2))).getByText("Running");
+			within(await row(named(1))).getByText("Completed");
+		};
+		await expectKept();
+
+		again.resolve();
+		await screen.findByText(/Reviews are not updating/u);
+		await expectKept();
+
+		reviews.answer = () => reviewsOf([review(2, "COMPLETE"), FINISHED]);
+		await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+		await waitFor(() => expect(screen.queryByText("Running")).toBeNull());
+		expect(screen.queryByText(/Reviews are not updating/u)).toBeNull();
+	});
+
+	it("claims nothing of a new version until the reviews are read after it", async () => {
+		const reviews = serve("get", REVIEWS, () => reviewsOf([review(2, "COMPLETE"), FINISHED]));
+		const versions = serve("get", VERSIONS, () => versionsOf(version(3), version(2), version(1)));
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		await within(await row(named(3))).findByText(NONE);
+
+		const again = deferred();
+		const before = reviews.requests.length;
+		versions.answer = () => versionsOf(version(4), version(3), version(2), version(1));
+		reviews.answer = async () => {
+			await again.promise;
+			return problem(500);
+		};
+		void queryClient.invalidateQueries({
+			queryKey: listTeamVersionsInfiniteQueryKey({
+				path: { workspaceSlug: "acme", teamProjectId: TEAM },
+			}),
+		});
+		const newest = await row(named(4));
+		// The page reads the reviews again at once, not at the next minute.
+		await waitFor(() => expect(reviews.requests).toHaveLength(before + 1));
+		const expectNoClaim = async () => {
+			expect(within(newest).queryByText(NONE)).toBeNull();
+			expect(screen.queryByRole("button", { name: /^Request review/u })).toBeNull();
+			within(await row(named(3))).getByText(NONE);
+		};
+		await expectNoClaim();
+
+		again.resolve();
+		await within(newest).findByText(/could not check/u);
+		await expectNoClaim();
+
+		reviews.answer = () => reviewsOf([review(4, "QUEUED"), review(2, "COMPLETE"), FINISHED]);
+		await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS);
+		await within(newest).findByText("Waiting");
+	});
+
+	it("does not offer a request again that the server accepted when the reviews then fail", async () => {
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		const reviews = serve("get", REVIEWS, () => reviewsOf([review(3, "FAILED"), FINISHED]));
+		server.use(http.post(REVIEWS, () => HttpResponse.json({ reviewId: review(3, "QUEUED").id })));
+		renderRouteAtWithRouter(PAGE);
+		const name = `Request review of ${named(3)}`;
+		const request = await screen.findByRole("button", { name }, ROUTE_RENDER_WAIT);
+
+		reviews.answer = () => problem(500);
+		await user.click(request);
+		await within(await row(named(3))).findByText(/could not check/u);
+		expect(screen.queryByRole("button", { name })).toBeNull();
+	});
+
+	it.each([403, 404])("hides the versions for good when the reviews answer %i", async (status) => {
+		const reviews = serve("get", REVIEWS, () => reviewsOf([FINISHED]));
+		renderRouteAtWithRouter(PAGE);
+		await within(await row(named(3))).findByText(NONE);
+
+		reviews.answer = () => problem(status);
+		await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS);
+		const name = "We could not find this page";
+		await screen.findByRole("heading", { name });
+		const refused = reviews.requests.length;
+		await vi.advanceTimersByTimeAsync(2 * BACKGROUND_POLL_MS);
+		screen.getByRole("heading", { name });
+		expect(reviews.requests).toHaveLength(refused);
 	});
 });
 

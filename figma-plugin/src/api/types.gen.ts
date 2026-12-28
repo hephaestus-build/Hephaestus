@@ -4,6 +4,19 @@ export type ClientOptions = {
 	baseUrl: `${string}://${string}/api` | (string & {});
 };
 
+export type AccountRef = {
+	avatarUrl?: string;
+	displayName?: string;
+	id: string;
+	identities: Array<ProviderIdentityRef>;
+	status: AccountStatus;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type AccountStatus = string;
+
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
 export type ClientRefreshRequest = {
@@ -178,6 +191,10 @@ export type HostPrivateCitation = {
  */
 export type HostPrivateObservation = {
 	citations: Array<HostPrivateCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -277,6 +294,10 @@ export type HostReview = {
  */
 export type HostReviewObservation = {
 	citations: Array<HostObservationCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
 	observationId: string;
 	outcome: HostReviewOutcome;
 	outcomeText: string;
@@ -562,6 +583,44 @@ export type LabelParam = {
 };
 
 /**
+ * A practice that changed after the client read it
+ */
+export type PracticeConflict = {
+	/**
+	 * Who saved the current version; absent when nobody is recorded
+	 */
+	by?: AccountRef;
+	/**
+	 * What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions
+	 */
+	changed?: Array<PracticeFieldChange>;
+	currentVersionId: string;
+	/**
+	 * The version that the request named
+	 */
+	expectedVersionId: string;
+	practiceSlug: string;
+};
+
+/**
+ * One field that differs between two versions of a practice
+ */
+export type PracticeFieldChange = {
+	/**
+	 * The later value; absent when there is none
+	 */
+	after?: string;
+	/**
+	 * The earlier value; absent when there was none
+	 */
+	before?: string;
+	/**
+	 * Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.
+	 */
+	field: string;
+};
+
+/**
  * One reason why a practice folder cannot become a practice
  */
 export type PracticeFileProblem = {
@@ -587,14 +646,24 @@ export type PracticeFileProblem = {
 	message?: string;
 };
 
+/**
+ * One file of a practice folder with its size
+ */
+export type PracticeFileSize = {
+	path: string;
+	sizeBytes: number;
+};
+
 export type ProblemDetail = {
 	activeReviewId?: string;
-	by?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	connectionId?: number;
+	/**
+	 * The practices that changed after the client read them
+	 */
+	conflicts?: Array<PracticeConflict>;
 	currentVersion?: string;
 	currentVersionId?: string;
 	declaredTier?: string;
@@ -605,18 +674,23 @@ export type ProblemDetail = {
 	errors?: {
 		[key: string]: Array<string>;
 	};
-	field?: string;
 	instance?: string;
-	jobId?: number;
+	keepUntil?: string;
 	label?: Label;
+	/**
+	 * The largest files of a practice that is too large, the largest first
+	 */
+	largestFiles?: Array<PracticeFileSize>;
+	limitBytes?: number;
 	maxAgeSeconds?: number;
 	minPeople?: number;
+	practiceSlug?: string;
 	/**
 	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
 	 */
 	problems?: Array<PracticeFileProblem>;
 	/**
-	 * Which refusal of a team submission this is, such as ITEM_UNAVAILABLE
+	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
 	reason?: string;
 	/**
@@ -629,23 +703,33 @@ export type ProblemDetail = {
 	requestId?: string;
 	retryAfterSeconds?: number;
 	reviewId?: string;
+	sizeBytes?: number;
 	slackError?: string;
-	state?: string;
 	status: number;
 	stop?: string;
 	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
+	versionsEndedNow?: number;
+	versionsShortened?: number;
 	what?: string;
-	withholdingReason?: string;
-	workspaceByteBudget?: number;
-	workspaceBytes?: number;
+	withheldReason?: string;
 };
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name. The problem's kind. A client branches on it, never on the title or the detail. A problem without a type is about:blank: its status is its kind.
  */
 export type ProblemType = string;
+
+export type ProviderIdentityRef = {
+	avatarUrl?: string;
+	displayName?: string;
+	login?: string;
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	provider: string;
+};
 
 /**
  * The editor's proof that it created the pairing request

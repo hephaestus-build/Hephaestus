@@ -7,7 +7,6 @@ import { StandingCountsList } from "./StandingCountsList";
 
 const meta = preview.meta({
 	component: StandingCountsList,
-	tags: ["autodocs"],
 	args: {
 		counts: { DEVELOPING: 12, MIXED: 14, STRENGTH: 18, NOT_OBSERVED: 10 },
 		"aria-label": "Practices by standing",

@@ -156,7 +156,7 @@ class FeedbackService {
         Set<UUID> undrafted = new HashSet<>();
         Map<UUID, ProductFeedbackFiling> byId = new HashMap<>();
         List<UUID> ids = list.stream().map(ProductFeedback::getId).toList();
-        Map<UUID, IssuePlace> places = issues.current(ids);
+        var places = issues.latest(ids);
         for (ProductFeedbackFiling filing : filings.findAllById(ids)) {
             byId.put(filing.getFeedbackId(), filing);
             if (filing.canFileAt(destination)) fileable.add(filing.getFeedbackId());
@@ -173,7 +173,7 @@ class FeedbackService {
     private FeedbackItemDTO item(
             ProductFeedback f,
             @Nullable ProductFeedbackFiling filing,
-            @Nullable IssuePlace issue,
+            ReportIssues.@Nullable Latest issue,
             FeedbackRefs.Resolved resolved,
             Set<UUID> fileable,
             Set<UUID> undrafted,
@@ -194,6 +194,7 @@ class FeedbackService {
                 undrafted.contains(f.getId()),
                 shown.state(),
                 shown.route(),
+                shown.visibility(),
                 shown.reason(),
                 shown.allowPublic(),
                 shown.filedAfter(),

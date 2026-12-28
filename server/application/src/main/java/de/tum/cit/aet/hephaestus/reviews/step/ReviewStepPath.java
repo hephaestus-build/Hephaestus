@@ -9,8 +9,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The place of a step in its program, as the client of the runner builds it ({@code review-steps.ts}). A segment is a
- * fixed word of the package, then the first 32 characters of the digest of the loop key, then the number of the vote:
- * {@code check-files/read[…]/judge~2}. The path stays longer than the contents, so it never holds the loop key itself.
+ * fixed word of the package, then the first 32 characters of the digest of the loop key: {@code
+ * check-files/read[…]/judge}. The path stays longer than the contents, so it never holds the loop key itself.
  *
  * @param names the fixed word of each segment
  */
@@ -20,8 +20,7 @@ record ReviewStepPath(
         List<String> names,
         @Nullable String keyDigest) {
     private static final int KEY_DIGEST = 32;
-    private static final Pattern SEGMENT =
-            Pattern.compile("([a-z0-9]++(?:-[a-z0-9]++)*+)(?:\\[([0-9a-f]{32})])?(?:~[1-9][0-9]{0,5})?");
+    private static final Pattern SEGMENT = Pattern.compile("([a-z0-9]++(?:-[a-z0-9]++)*+)(?:\\[([0-9a-f]{32})])?");
 
     static Optional<ReviewStepPath> parse(String value) {
         if (value.length() > ReviewStepLimits.PATH) return Optional.empty();
@@ -50,8 +49,8 @@ record ReviewStepPath(
         return first < 0 ? value : value.substring(0, first);
     }
 
-    /** The last fixed word. Public, because the insert of a step calls it in an expression, which finds no other method. */
-    public String name() {
+    /** The last fixed word. */
+    String name() {
         return names.getLast();
     }
 

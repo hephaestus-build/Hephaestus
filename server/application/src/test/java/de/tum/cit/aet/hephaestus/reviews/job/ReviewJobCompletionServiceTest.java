@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,6 +20,8 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -60,6 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
+    private final ReviewOccasionPass occasions = mock(ReviewOccasionPass.class);
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
@@ -96,6 +100,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(runs.requireFacts(any())).thenReturn(RuntimeJobTestData.facts(RuntimeReviewTestData.job(), 0));
         return new ReviewJobCompletionService(
+                occasions,
                 jobs,
                 runs,
                 mock(ReviewWriteGuard.class),
@@ -212,12 +217,17 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void terminalScanProcessingSettlesBeforeTheDriverClosesTheProductReview() {
+    void shouldSettleFinishedScanEvenIfCheckingDueOccasionsFails() {
+        doThrow(new IllegalStateException()).when(occasions).tick();
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         service(job, ReviewKind.SCAN).tick();
+        assertThat(meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
         assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.DONE);
         verify(jobs).saveAndFlush(job);
         verifyNoInteractions(members, reviews);
@@ -288,7 +298,8 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TIMED_OUT));
+                                && completion.reason() == ReviewStopReason.TIMED_OUT
+                                && !completion.completedAndSealed()));
     }
 
     @Test
@@ -488,12 +499,20 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "BUDGET,false,EXECUTION_INCOMPLETE",
-        "EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
-        "EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
+        "DEADLINE,NOT_RUN,false,DEADLINE",
+        "DEADLINE,NOT_RUN,true,EXECUTION_INCOMPLETE",
+        "EXECUTION_FAILED,EXECUTION_FAILED,false,EXECUTION_INCOMPLETE",
+        "EXECUTION_INCOMPLETE,NOT_RUN,false,EXECUTION_INCOMPLETE",
+        "BUDGET,BUDGET,false,EXECUTION_INCOMPLETE",
+        "WORKFLOW_FAILED,WORKFLOW_FAILED,false,EXECUTION_INCOMPLETE",
+        "EVIDENCE_NOT_READ,EVIDENCE_NOT_READ,false,EXECUTION_INCOMPLETE",
+        "LINKED_WORK_NOT_ACCESSIBLE,LINKED_WORK_NOT_ACCESSIBLE,false,LINKED_WORK_NOT_ACCESSIBLE",
+        "LINKED_WORK_NOT_ACCESSIBLE,LINKED_WORK_NOT_ACCESSIBLE,true,EXECUTION_INCOMPLETE",
+        "EVIDENCE_TOO_LARGE,EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
+        "EVIDENCE_TOO_LARGE,EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
     })
     void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason(
-            ReviewStopReason reason, boolean separateRefusal, ReviewStopReason expected) {
+            ReviewStopReason reason, ReviewStopReason practice, boolean separateRefusal, ReviewStopReason expected) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
@@ -504,7 +523,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .put("practiceSlug", "clear-names")
                 .put("reason", reason.name());
         var withheld = capture.putArray("withheld");
-        withheld.addObject().put("practiceSlug", "clear-names").put("reason", reason.name());
+        withheld.addObject().put("practiceSlug", "clear-names").put("reason", practice.name());
         if (separateRefusal) withheld.addObject().put("practiceSlug", "other").put("reason", "malformed_candidate");
         job.setCapture(capture);
         var service = service(job, ReviewKind.ITEM);
@@ -516,12 +535,13 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         assignment.id(),
                         job.getId(),
-                        reason,
+                        practice,
                         "Runtime execution ended without a result for this practice (" + reason.name() + ").");
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(expected);
+        assertThat(completion.getValue().completedAndSealed()).isTrue();
     }
 
     /**
@@ -547,6 +567,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(reason);
+        assertThat(completion.getValue().completedAndSealed()).isFalse();
     }
 
     /**
@@ -835,6 +856,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         when(jobs.findActiveId(eq(job.getReviewId()), eq(1L), anyCollection())).thenReturn(Optional.of(job.getId()));
         var lifecycle = mock(ReviewJobLifecycleService.class);
         var service = new ReviewJobCompletionService(
+                occasions,
                 jobs,
                 runs,
                 mock(ReviewWriteGuard.class),

@@ -58,6 +58,8 @@ import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -143,6 +145,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private SyncedWorkspaces syncedWorkspaces;
 
     @Autowired
     private ConnectionRepository connections;
@@ -288,8 +293,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 parent,
                 issueId);
         jdbc.update(
-                "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, decided_at, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK', now(),"
+                "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
+                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK',"
                         + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
                 UUID.randomUUID(),
                 holder.getId(),
@@ -640,8 +645,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 workspace.getId(),
                 item);
         jdbc.update(
-                "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, decided_at, item_version,"
-                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.file.changed', now(), 'WEBHOOK', now(),"
+                "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
+                        + " evidence, evidence_expires_at) VALUES (?, ?, ?, 'scm.file.changed', now(), 'WEBHOOK',"
                         + " 'v1', '{\"body\":\"The words\"}'::jsonb, now() + interval '1 day')",
                 UUID.randomUUID(),
                 workspace.getId(),
@@ -674,15 +679,15 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         false)
                 .id();
         jdbc.update(
-                "UPDATE product_feedback_filing SET state = 'FILED', route = 'PRIVATE', repository = ?,"
-                        + " repository_id = 1, repository_node_id = 'node', issue_open = true, followed_at = NULL"
+                "UPDATE product_feedback_filing SET state = 'HANDED_OVER', issue_open = true, route = 'PRIVATE', repository = ?,"
+                        + " repository_id = 1, repository_node_id = 'node', followed_at = NULL"
                         + " WHERE feedback_id = ?",
                 PRIVATE,
                 report);
         var place = IssuePlace.in(new ProductFeedbackIssues.Repository(1, "node", PRIVATE, 7, true), Instant.now());
         var issue = new ProductFeedbackIssues.Issue(91, "I_91", "https://github.com/" + PRIVATE + "/issues/91");
         new IssueRows(jdbc, actions, reportIssues, transactions)
-                .filed(report, ReportIssues.key(report), place.at(issue), reporter);
+                .filed(report, IssueActionKeys.key(report), place.at(issue), reporter);
         heldIn(workspace, PRIVATE_ID, 91L);
         when(updates.states(any()))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState("I_91", false, "completed", List.of(), null)));
@@ -698,7 +703,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
         assertThat(seen.message()).isEqualTo("The list jumps");
         assertThat(seen.issueClosedAs()).isEqualTo("completed");
-        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.FILED);
+        assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @Test
@@ -841,7 +846,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void aManualAddIsRefusedInWordsThatDoNotSayWhatTheRepositoryHolds() {
         save(PRIVATE);
 
-        assertThatThrownBy(() -> manualMonitors.add(workspace, PRIVATE))
+        var team = syncedWorkspaces
+                .findTeam(Objects.requireNonNull(workspace.getId()))
+                .orElseThrow();
+        assertThatThrownBy(() -> manualMonitors.add(team, PRIVATE))
                 .isInstanceOfSatisfying(RepositoryExcludedFromWorkspacesException.class, refused -> {
                     assertThat(refused.getBody().getDetail()).contains("out of workspaces");
                     assertThat(refused.getBody().getDetail()).doesNotContainIgnoringCase("feedback");
@@ -852,39 +860,38 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void aManualAddUnderANewNameIsRefusedByTheId() {
         save(PRIVATE);
-        Workspace manual = manualWorkspace();
+        var manual = manualWorkspace();
         doReturn(Optional.of(new RepositoryIdentity(PRIVATE_ID, "acme/renamed")))
                 .when(githubIdentities)
-                .resolve(Objects.requireNonNull(manual.getId()), "acme/renamed");
+                .resolve(manual.id(), "acme/renamed");
 
         assertThatThrownBy(() -> manualMonitors.add(manual, "acme/renamed"))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.getId()))
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
     }
 
-    private Workspace manualWorkspace() {
+    private SyncedWorkspace manualWorkspace() {
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
         var connection = new Connection(manual.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.save(connection);
-        return manual;
+        return syncedWorkspaces.findTeam(Objects.requireNonNull(manual.getId())).orElseThrow();
     }
 
     @Test
     void shouldRefuseAManualAddWhenTheDestinationChangesDuringItsLookup() {
-        Workspace manual = manualWorkspace();
-        long manualId = Objects.requireNonNull(manual.getId());
+        var manual = manualWorkspace();
         doAnswer(call -> {
                     save(PRIVATE);
                     return Optional.of(new RepositoryIdentity(PRIVATE_ID, PRIVATE));
                 })
                 .when(githubIdentities)
-                .resolve(manualId, PRIVATE);
+                .resolve(manual.id(), PRIVATE);
 
         assertThatThrownBy(() -> manualMonitors.add(manual, PRIVATE))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.getId()))
+        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
         assertThat(destination().getPrivateRepository()).isEqualTo(PRIVATE);
     }

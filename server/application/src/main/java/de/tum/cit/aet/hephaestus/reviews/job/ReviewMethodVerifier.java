@@ -22,12 +22,18 @@ public class ReviewMethodVerifier {
     private final RunModelAdmission models;
     private final PracticeReviewProperties properties;
 
+    public static boolean programsOnly(List<ReviewAssignmentSnapshot> assignments) {
+        return !assignments.isEmpty()
+                && assignments.stream()
+                        .allMatch(a -> a.practice().method().models().isEmpty());
+    }
+
     public FrozenModel freeze(ModelRoute route) {
         return freeze(route, models.pin(route));
     }
 
     @Nullable
-    FrozenModel freezeIfAvailable(ModelRoute route) {
+    public FrozenModel freezeIfAvailable(ModelRoute route) {
         return models.pinIfAvailable(route).map(model -> freeze(route, model)).orElse(null);
     }
 

@@ -12,7 +12,7 @@ import {
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { SyncLivenessProvider } from "@/areas/connections/hooks/use-sync-liveness";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { server } from "@/mocks/server";
 import { type Deferred, deferred } from "@/test/async";
@@ -31,14 +31,14 @@ function renderContainer({ livePushUnavailable = false } = {}) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	render(
+	const { unmount } = render(
 		<QueryClientProvider client={queryClient}>
 			<SyncLivenessProvider livePushUnavailable={livePushUnavailable}>
 				<OutlineIntegrationTestContainer />
 			</SyncLivenessProvider>
 		</QueryClientProvider>,
 	);
-	return { queryClient };
+	return { queryClient, unmount };
 }
 
 function OutlineIntegrationTestContainer() {
@@ -195,7 +195,47 @@ beforeEach(() => {
 	server.use(serveCatalog({ nextAction: "CONNECT" }));
 });
 
-describe("Outline integration — connect happy path", () => {
+describe("Outline integration — connect", () => {
+	const detail = "Outline refused this key.";
+
+	async function submitKey() {
+		const response = deferred<Response>();
+		server.use(
+			http.get("*/workspaces/demo/connections", () => HttpResponse.json([])),
+			http.post("*/workspaces/demo/connections", async () => response.promise),
+		);
+		const { unmount } = renderContainer();
+		fireEvent.input(await screen.findByLabelText("API key"), { target: { value: "ol_api_test" } });
+		fireEvent.change(screen.getByLabelText(/server url/iu), {
+			target: { value: "https://wiki.acme.dev" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Connect Outline" }));
+		await screen.findByRole("button", { name: /Connecting/u });
+		return {
+			unmount,
+			refuse: () => response.resolve(HttpResponse.json({ status: 400, detail }, { status: 400 })),
+		};
+	}
+
+	it("reports a refused key once in the form", async () => {
+		const { refuse } = await submitKey();
+		const alert = screen.getByRole("alert");
+		refuse();
+		await within(alert).findByText(detail);
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it("reports a refused key in a toast after the admin leaves", async () => {
+		const { unmount, refuse } = await submitKey();
+		unmount();
+		refuse();
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith("We could not connect Outline", {
+				description: detail,
+			}),
+		);
+	});
+
 	it("connects with server URL + token only (no allow-list field) and flips to the connected state", async () => {
 		let connections: unknown[] = [];
 		let connectBody: unknown;
@@ -235,7 +275,7 @@ describe("Outline integration — connect happy path", () => {
 		// Outline Cloud if they only pasted the key. Connect stays disabled until it is typed.
 		const serverUrl = screen.getByLabelText<HTMLInputElement>(/server url/iu);
 		expect(serverUrl.value).toBe("");
-		fireEvent.change(screen.getByLabelText("API key"), {
+		fireEvent.input(screen.getByLabelText("API key"), {
 			target: { value: "ol_api_secret" },
 		});
 		expect(

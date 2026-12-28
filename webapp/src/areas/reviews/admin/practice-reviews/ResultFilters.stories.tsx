@@ -1,4 +1,4 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -17,9 +17,8 @@ const UNFILTERED = {
 
 const meta = preview.meta({
 	component: ResultFilters,
-	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
+	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		search: UNFILTERED,
 		onPatch: fn(),
@@ -117,8 +116,8 @@ export const SortIsNotAFilter = meta.story({
 
 export const WhileTheCatalogueLoads = meta.story({
 	args: {
-		groups: { options: [], loading: true, isError: false },
-		practices: { options: [], loading: true, isError: false },
+		groups: { options: [], status: "pending" },
+		practices: { options: [], status: "pending" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "Group" })).toBeDisabled();
@@ -128,8 +127,8 @@ export const WhileTheCatalogueLoads = meta.story({
 
 export const TheCatalogueCouldNotBeLoaded = meta.story({
 	args: {
-		groups: { options: [], loading: false, isError: true },
-		practices: { options: [], loading: false, isError: true },
+		groups: { options: [], status: "error" },
+		practices: { options: [], status: "error" },
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
@@ -260,12 +259,14 @@ export const ScopeCarriedFromAnotherTab = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
+		await waitFor(async () => expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus());
 		await expect(within(scope).getByRole("button", { name: /Recorded/u })).toHaveTextContent(
 			"1 Sep – 10 Sep 2026",
 		);
 
 		await userEvent.click(within(scope).getByRole("button", { name: "Clear scope" }));
 		await expect(args.onClearScope).toHaveBeenCalledTimes(1);
+		await waitFor(async () => expect(scope).toHaveFocus());
 		await expect(
 			within(scope).queryByRole("button", { name: "Clear scope" }),
 		).not.toBeInTheDocument();

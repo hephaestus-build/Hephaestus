@@ -2,7 +2,7 @@ import { Landmark } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
 import type { OperatorStatementSettings, UpdateOperatorStatementRequest } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -45,13 +45,18 @@ export function InstanceOperatorStatementCard({
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<Landmark className="size-4 text-muted-foreground" aria-hidden />
-					Who runs this server
-				</CardTitle>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							<Landmark className="size-4 text-muted-foreground" aria-hidden />
+							Who runs this server
+						</h2>
+					}
+				/>
 				<CardDescription>
-					Every signed-in person reads this in their settings, also before they join a workspace.
-					Say who runs the server and where people find human help.
+					Tell people who runs this instance and where to get help. Anyone signed in can read this
+					in User settings before joining a workspace.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
@@ -153,7 +158,7 @@ function StatementForm({
 						onChange={(event) => setStatementUrl(event.target.value)}
 					/>
 					<FieldDescription>
-						An http or https page where the operator explains how it runs this server.
+						Link to a page that explains how the operator runs this instance. Use HTTP or HTTPS.
 					</FieldDescription>
 				</Field>
 				<Field orientation="horizontal">
@@ -175,7 +180,7 @@ function StatementForm({
 						onChange={(event) => setSupportResources(event.target.value)}
 					/>
 					<FieldDescription>
-						Plain text. Web addresses become links. Hephaestus includes this text in its reply to
+						Use plain text. Web addresses become links. Hephaestus includes this text in replies to
 						Slack direct messages about self-harm. Slack guests and non-members can receive it.
 					</FieldDescription>
 				</Field>

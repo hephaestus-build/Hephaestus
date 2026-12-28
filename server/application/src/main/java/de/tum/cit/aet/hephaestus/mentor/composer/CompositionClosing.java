@@ -88,6 +88,7 @@ public class CompositionClosing {
             case BUDGET,
                     DEADLINE,
                     MODEL_UNAVAILABLE,
+                    NO_MODEL,
                     MODEL_REFUSED,
                     CONTEXT_WINDOW,
                     PUBLICATION_REFUSED,
@@ -127,20 +128,92 @@ public class CompositionClosing {
             ReviewJob job,
             ResultAdmissionService.AdmissionIdentity identity,
             Map<FeedbackDestination, CompositionStop> stops) {
-        var plan = plans.plan(job, identity);
-        if (plan == null) return null;
+        return close(job, identity, stops, Map.of());
+    }
+
+    /** A keyless loop never decides another person's open session, even during a rolling upgrade. */
+    public @Nullable CompositionStop close(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            Map<FeedbackDestination, CompositionStop> stops,
+            Map<String, CompositionStop> sessions) {
+        var scopes = plans.privateScopes(job, sessions.keySet());
+        var attempt = new Attempt();
+        attempt.tryClose(() -> closePlan(job, identity, null, stops, attempt));
+        for (String scope : scopes) {
+            var own = new LinkedHashMap<FeedbackDestination, CompositionStop>();
+            for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
+                var cause = sessions.get(scope + "/" + destination);
+                if (cause != null) {
+                    own.put(destination, cause);
+                    continue;
+                }
+                // Only an early end to the loop can stop sessions the server never offered.
+                var shared = stops.get(destination);
+                if (shared != null
+                        && (shared.passing()
+                                || shared == CompositionStop.NO_AI
+                                || shared == CompositionStop.BUDGET
+                                || shared == CompositionStop.INPUTS_GONE
+                                || shared == CompositionStop.INPUTS_ERASED)) own.put(destination, shared);
+            }
+            attempt.tryClose(() -> closePlan(job, identity, scope, own, attempt));
+        }
+        return finish(job.getReviewId(), identity, attempt);
+    }
+
+    /** The run can pass on or end unrecorded only after every person's writes have had a chance. */
+    private static final class Attempt {
+        final List<Withholding> deferred = new ArrayList<>();
+
+        @Nullable
+        CompositionStop handedOn;
+
+        boolean unrecorded;
+
+        @Nullable
+        RuntimeException failure;
+
+        @SuppressWarnings("ReferenceEquality") // Throwable.addSuppressed rejects the same exception instance.
+        void tryClose(Runnable close) {
+            try {
+                close.run();
+            } catch (StaleRunException
+                    | ResultAdmissionService.StaleAttemptException
+                    | AdmissionConflictException lost) {
+                // The route reports a stale run. A later attempt closes the remaining feedback.
+                throw lost;
+            } catch (RuntimeException failed) {
+                if (failure == null) failure = failed;
+                else if (failure != failed) failure.addSuppressed(failed);
+            }
+        }
+    }
+
+    private void closePlan(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            @Nullable String scope,
+            Map<FeedbackDestination, CompositionStop> stops,
+            Attempt attempt) {
+        var plan = plans.current(job, identity, scope, false);
+        if (plan == null) return;
         var confirmed = confirmed(job, plan, stops);
         var projected = routes(plan);
         var original = (confirmed.values().stream().anyMatch(CompositionClosing::failed)
                         || plan.state().nothingNew().keySet().stream()
                                 .anyMatch(destination -> followsPrivateSession(projected, destination, confirmed)))
-                ? plans.beforeAnswers(job, identity)
+                ? plans.current(job, identity, scope, true)
                 : null;
-        return close(job, projected, original == null ? projected : routes(original), confirmed);
+        close(job.getReviewId(), projected, original == null ? projected : routes(original), confirmed, attempt);
     }
 
-    private @Nullable CompositionStop close(
-            ReviewJob job, Routes projected, Routes unfiltered, Map<FeedbackDestination, CompositionStop> stops) {
+    private void close(
+            UUID reviewId,
+            Routes projected,
+            Routes unfiltered,
+            Map<FeedbackDestination, CompositionStop> stops,
+            Attempt attempt) {
         var plan = projected.plan();
         boolean last = lastAttempt(plan.identity());
         var destinations = new LinkedHashSet<>(projected.open().keySet());
@@ -148,9 +221,6 @@ public class CompositionClosing {
         destinations.addAll(projected.plan().state().nothingNew().keySet());
         destinations.addAll(unfiltered.plan().state().nothingNew().keySet());
         destinations.addAll(stops.keySet());
-        var deferred = new ArrayList<Withholding>();
-        CompositionStop handedOn = null;
-        boolean unrecorded = false;
         for (var destination : destinations) {
             var cause = stops.getOrDefault(destination, CompositionStop.NO_DECISION);
             var routes = failed(cause) || followsPrivateSession(projected, destination, stops) ? unfiltered : projected;
@@ -160,21 +230,24 @@ public class CompositionClosing {
             if (destination == FeedbackDestination.ON_WORK
                     && routes.plan().state().publicReviewed()) {
                 if (cause == CompositionStop.INPUTS_GONE || cause == CompositionStop.INPUTS_ERASED)
-                    stopRepair(job, cause);
+                    stopRepair(plan.identity().workspaceId(), reviewId, cause);
                 else if (projected.plan().state().nothingNew().containsKey(destination))
-                    stopRepair(job, CompositionStop.NO_DECISION);
+                    stopRepair(plan.identity().workspaceId(), reviewId, CompositionStop.NO_DECISION);
                 continue;
             }
             if (owed.isEmpty() && pending.isEmpty()) continue;
+            // The read that next skipped may have recovered. Retry only if the server still owes a session.
+            if (plan.scope() != null && !stops.containsKey(destination) && !owed.isEmpty())
+                cause = CompositionStop.UNEXPECTED;
             var stop = owed.isEmpty()
                     ? new Stop(CompositionStop.NO_DECISION, FeedbackStopReason.NOTHING_NEW)
-                    : owed.getFirst().routingUnavailable()
+                    : cause != CompositionStop.NO_MODEL && owed.getFirst().routingUnavailable()
                             ? Stop.of(CompositionStop.ROUTING_UNAVAILABLE)
                             : stop(plan.identity(), destination, cause);
             var batches = batches(destination, stop.reason(), owed, pending);
             if (stop.cause().passing() && !last) {
-                deferred.add(new Withholding(routes.plan(), destination, stop, batches));
-                if (handedOn == null) handedOn = stop.cause();
+                attempt.deferred.add(new Withholding(routes.plan(), destination, stop, batches));
+                if (attempt.handedOn == null) attempt.handedOn = stop.cause();
                 continue;
             }
 
@@ -183,22 +256,28 @@ public class CompositionClosing {
                 if (write == Write.RECORDED) continue;
                 if (write == Write.CHECKS_FULL || last) {
                     count(stop.cause(), "unrecorded", batch.composition().size());
-                    unrecorded = true;
+                    attempt.unrecorded = true;
                 } else {
-                    deferred.add(new Withholding(routes.plan(), destination, stop, List.of(batch)));
-                    handedOn = CompositionStop.UNEXPECTED;
+                    attempt.deferred.add(new Withholding(routes.plan(), destination, stop, List.of(batch)));
+                    attempt.handedOn = CompositionStop.UNEXPECTED;
                 }
             }
         }
-        if (unrecorded) {
+    }
+
+    private @Nullable CompositionStop finish(
+            UUID reviewId, ResultAdmissionService.AdmissionIdentity identity, Attempt attempt) {
+        if (attempt.failure != null) throw attempt.failure;
+        if (attempt.unrecorded) {
             // A retry cannot free space in the review history. Finish any smaller writes that still fit.
-            for (var withholding : deferred) settle(withholding);
-            stopRepair(job, CompositionStop.UNEXPECTED);
-            compositionAdmissions.markCompositionUnrecorded(plan.identity());
+            for (var withholding : attempt.deferred) attempt.tryClose(() -> settle(withholding));
+            if (attempt.failure != null) throw attempt.failure;
+            stopRepair(identity.workspaceId(), reviewId, CompositionStop.UNEXPECTED);
+            compositionAdmissions.markCompositionUnrecorded(identity);
             return null;
         }
-        if (handedOn != null) count(handedOn, "handed_on", 1);
-        return handedOn;
+        if (attempt.handedOn != null) count(attempt.handedOn, "handed_on", 1);
+        return attempt.handedOn;
     }
 
     private void settle(Withholding withholding) {
@@ -211,9 +290,8 @@ public class CompositionClosing {
         }
     }
 
-    private void stopRepair(ReviewJob job, CompositionStop cause) {
-        if (repairs.pending(job.getWorkspaceId(), job.getReviewId()))
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), cause.name());
+    private void stopRepair(long workspaceId, UUID reviewId, CompositionStop cause) {
+        if (repairs.pending(workspaceId, reviewId)) repairs.stop(workspaceId, reviewId, cause.name());
     }
 
     private static List<FeedbackPackage> batches(
@@ -283,13 +361,26 @@ public class CompositionClosing {
     /** Closes every open destination with one cause, without composing. */
     public @Nullable CompositionStop withholdOpen(
             ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, CompositionStop stop) {
-        repairs.stop(job.getWorkspaceId(), job.getReviewId(), stop.name());
+        var reviewId = job.getReviewId();
+        repairs.stop(job.getWorkspaceId(), reviewId, stop.name());
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
-        var plan = plans.beforeAnswers(job, identity);
-        if (plan == null) return null;
+        var attempt = new Attempt();
+        var scopes = compositionAdmissions.privateScopes(job);
+        attempt.tryClose(() -> withholdPlan(job, plans.current(job, identity, null, true), all, attempt));
+        for (String scope : scopes)
+            attempt.tryClose(() -> withholdPlan(job, plans.current(job, identity, scope, true), all, attempt));
+        return finish(reviewId, identity, attempt);
+    }
+
+    private void withholdPlan(
+            ReviewJob job,
+            CompositionPlans.@Nullable Plan plan,
+            Map<FeedbackDestination, CompositionStop> all,
+            Attempt attempt) {
+        if (plan == null) return;
         var routes = routes(plan);
-        return close(job, routes, routes, confirmed(job, plan, all));
+        close(job.getReviewId(), routes, routes, confirmed(job, plan, all), attempt);
     }
 
     /**
@@ -298,7 +389,8 @@ public class CompositionClosing {
      */
     private Stop stop(
             ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination, CompositionStop cause) {
-        if (cause != CompositionStop.PUBLICATION_REFUSED) return Stop.of(cause);
+        if (destination != FeedbackDestination.ON_WORK || cause != CompositionStop.PUBLICATION_REFUSED)
+            return Stop.of(cause);
         try {
             return toolTrace.decisions(identity).stream()
                     .filter(decision -> decision.destination() == destination && decision.refusal() != null)

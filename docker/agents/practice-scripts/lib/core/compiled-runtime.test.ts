@@ -7,14 +7,11 @@ import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
 
-import { REQUESTED_PULL_REQUEST } from "../../stage.ts";
-
 const install = path.resolve(import.meta.dirname, "../..");
 const repository = path.resolve(install, "../../..");
 let root = "";
 let source = "";
 let artifact = "";
-let practices = "";
 let dependencies = "";
 
 function runNode(entry: string, flags: string[] = [], args: string[] = []) {
@@ -45,11 +42,6 @@ before(async () => {
 	);
 	assert.equal(built.status, 0, built.stderr);
 	artifact = path.join(source, "dist");
-	practices = path.join(root, "stage/practices");
-	await mkdir(practices, { recursive: true });
-	for (const name of ["lib", "kits"]) {
-		await symlink(path.join(artifact, name), path.join(root, "stage", name));
-	}
 });
 
 after(async () => {
@@ -81,22 +73,19 @@ void test("compiled public imports work and private imports remain refused", asy
 		...allowed,
 		"node:fs",
 		"@hephaestus/practice-scripts/lib/core/script-run.js",
-		path.relative(practices, privateFile),
+		path.relative(root, privateFile),
 		pathToFileURL(privateFile).href,
 	];
 	for (const [index, specifier] of specifiers.entries()) {
-		const program = path.join(practices, `import-${index}.js`);
 		const entry = path.join(root, `import-${index}.mjs`);
-		await writeFile(
-			program,
-			`await import(${JSON.stringify(specifier)}); console.log("public import loaded");\n`,
-		);
+		const code = {
+			"workflow.ts": `await import(${JSON.stringify(specifier)}); console.log("public import loaded");`,
+		};
 		await writeFile(
 			entry,
-			`import { guardScriptImports } from ${JSON.stringify(guard)}; guardScriptImports(); await import(${JSON.stringify(pathToFileURL(program).href)});\n`,
+			`import { guardWorkflowImports, workflowFile } from ${JSON.stringify(guard)}; guardWorkflowImports(${JSON.stringify(code)}); await import(workflowFile());\n`,
 		);
 		const result = runNode(entry, [
-			"--no-experimental-strip-types",
 			"--permission",
 			`--allow-fs-read=${root}`,
 			`--allow-fs-read=${path.join(repository, "node_modules")}`,
@@ -107,18 +96,33 @@ void test("compiled public imports work and private imports remain refused", asy
 			assert.match(result.stdout, /public import loaded/u);
 		} else {
 			assert.notEqual(result.status, 0);
-			assert.match(result.stderr, /A practice script can import only/u);
+			assert.match(result.stderr, /A workflow package can import only/u);
 		}
 	}
 });
 
-void test("the compiled toolkit runs a workflow package", async () => {
+void test("the compiled toolkit runs a workflow package that reaches nothing outside its context", async () => {
+	const outside = path.join(root, "outside.txt");
+	await writeFile(outside, "private");
 	const code = {
 		"lib/step.ts": `export const step: string = "check-practice";\n`,
 		"workflow.ts": `import { defineWorkflow } from "@hephaestus/practice-scripts";
 import { step } from "./lib/step.ts";
+const { spawnSync } = process.getBuiltinModule("node:child_process");
+const { readFileSync, writeFileSync } = process.getBuiltinModule("node:fs");
+const net = process.getBuiltinModule("node:net");
+const attempt = (action: () => unknown) => { try { action(); return "allowed"; } catch (error) { return (error as { code: string }).code; } };
 export default defineWorkflow(async (ctx) => {
-  await ctx.each(ctx.assignments, async (each) => ctx.answer(each, await ctx.review(step, each)));
+  const network = await new Promise((resolve) => net.connect({ host: "127.0.0.1", port: 1 })
+    .on("error", (error: { code: string }) => resolve(error.code)).on("connect", () => resolve("allowed")));
+  ctx.log(JSON.stringify({
+    environment: Object.keys(process.env).filter((name) => name !== "__CF_USER_TEXT_ENCODING"),
+    network,
+    read: attempt(() => readFileSync(${JSON.stringify(outside)})),
+    write: attempt(() => writeFileSync(${JSON.stringify(outside)}, "changed")),
+    program: attempt(() => spawnSync("true")),
+  }));
+  await ctx.each(ctx.assignments, async (each) => await ctx.review(step, each));
 });\n`,
 	};
 	const entry = path.join(root, "workflow.mjs");
@@ -126,78 +130,27 @@ export default defineWorkflow(async (ctx) => {
 		entry,
 		`import { forkedProgram } from ${JSON.stringify(pathToFileURL(path.join(artifact, "lib/core/script-run.js")).href)};
 import { runWorkflow } from ${JSON.stringify(pathToFileURL(path.join(artifact, "lib/core/workflow-host.js")).href)};
+const logs = [];
 const { outcomes, failure } = await runWorkflow(
   { code: ${JSON.stringify(code)}, kind: "scm.issue", item: {}, files: null, assignments: [{ key: "k", practice: "p" }], deadline: Date.now() + 15000 },
-  { start: forkedProgram, signal: new AbortController().signal, log: () => {}, read: async () => {}, review: async ({ name, assignment }) => ({ summary: name + " " + assignment.practice }) },
+  { start: forkedProgram, signal: new AbortController().signal, log: (line) => logs.push(line.trim().replace("[workflow] ", "")), read: async () => {}, review: async ({ name, assignment }) => ({ summary: name + " " + assignment.practice }) },
 );
-console.log(JSON.stringify([failure ?? null, [...outcomes]]));\n`,
+console.log(JSON.stringify([failure ?? null, [...outcomes], logs.map((line) => JSON.parse(line))]));\n`,
 	);
 	const result = runNode(entry);
 	assert.equal(result.status, 0, result.stderr);
 	assert.deepEqual(JSON.parse(result.stdout), [
 		null,
 		[["k", { status: "answered", candidate: { summary: "check-practice p" } }]],
+		[
+			{
+				// macOS can add its own marker to an empty environment; the program leaves that one out.
+				environment: [],
+				network: "ERR_ACCESS_DENIED",
+				read: "ERR_ACCESS_DENIED",
+				write: "ERR_ACCESS_DENIED",
+				program: "ERR_ACCESS_DENIED",
+			},
+		],
 	]);
 });
-
-function registerChild(extension: "js" | "ts") {
-	void test(`the compiled child runs a ${extension} program with its file grants`, async () => {
-		const program = path.join(practices, `own.${extension}`);
-		await writeFile(path.join(practices, "sibling.ts"), "private sibling");
-		await writeFile(
-			program,
-			`import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({ meta: {}, run: async () => {
-  const own${extension === "ts" ? ": string" : ""} = process.getBuiltinModule("fs").readFileSync(import.meta.filename, "utf8");
-  const denied = (action) => { try { action(); return false; } catch (error) { return error.code === "ERR_ACCESS_DENIED"; } };
-  const net = process.getBuiltinModule("net");
-  const networkDenied = await new Promise((resolve) => net.connect({ host: "127.0.0.1", port: 1 })
-    .on("error", (error) => resolve(error.code === "ERR_ACCESS_DENIED")).on("connect", () => resolve(false)));
-  return {
-    networkDenied,
-    own: own.includes("definePracticeScript"),
-    siblingDenied: denied(() => process.getBuiltinModule("fs").readFileSync(new URL("sibling.ts", import.meta.url))),
-    writeDenied: denied(() => process.getBuiltinModule("fs").writeFileSync(import.meta.filename, "changed")),
-    spawnDenied: denied(() => process.getBuiltinModule("child_process").spawnSync("true")),
-    parentEnvironmentAbsent: process.env.COMPILED_PARENT_SENTINEL === undefined,
-  };
-} });\n`,
-		);
-		const host = pathToFileURL(path.join(artifact, "lib/core/script-run.js")).href;
-		const protocol = pathToFileURL(path.join(artifact, "lib/core/ipc.js")).href;
-		const entry = path.join(root, `child-${extension}.mjs`);
-		await writeFile(
-			entry,
-			`import assert from "node:assert/strict";
-import { forkedProgram, readableRoots } from ${JSON.stringify(host)};
-import { childMessageSchema } from ${JSON.stringify(protocol)};
-const child = forkedProgram({ execArgv: [${extension === "js" ? '"--no-experimental-strip-types",' : ""} "--permission", ...readableRoots(${JSON.stringify([program, path.join(root, "stage/lib"), path.join(root, "stage/kits")])}).map(dir => "--allow-fs-read="+dir), "--max-old-space-size=256"], timeoutMs: 10000 });
-const complete = Promise.withResolvers();
-const closed = Promise.withResolvers();
-let output = "";
-let replied = false;
-const timer = setTimeout(() => { child.kill(); complete.reject(new Error("child did not finish: "+output)); }, 10000);
-child.onOutput(chunk => { output += chunk.toString(); });
-child.onError(error => complete.reject(error));
-child.onClose(() => { clearTimeout(timer); closed.resolve(); if (!replied) complete.reject(new Error("child closed: "+output)); });
-child.onMessage(raw => {
-  try {
-    const message = childMessageSchema.parse(typeof raw === "string" ? JSON.parse(raw) : raw);
-    if (message.kind === "meta") child.send({kind:"meta-accepted"});
-    if (message.kind === "result") { replied = true; complete.resolve(message.value); }
-    if (message.kind === "failed") complete.reject(new Error(message.message+"\\n"+output));
-  } catch(error) { complete.reject(error); child.kill(); }
-});
-child.send({kind:"job",job:{slug:"fixture",modulePath:${JSON.stringify(program)},inputs:${JSON.stringify(REQUESTED_PULL_REQUEST.inputs)},files:null,now:"2026-01-01T00:00:00Z",deadline:Date.now()+10000}});
-try { assert.deepEqual(await complete.promise,{own:true,networkDenied:true,siblingDenied:true,writeDenied:true,spawnDenied:true,parentEnvironmentAbsent:true}); }
-finally { if(child.connected) child.kill(); await closed.promise; }
-console.log("sandbox file grants verified");\n`,
-		);
-		const result = runNode(entry, ["--no-experimental-strip-types"]);
-		assert.equal(result.status, 0, result.stderr);
-		assert.match(result.stdout, /sandbox file grants verified/u);
-	});
-}
-
-registerChild("js");
-registerChild("ts");

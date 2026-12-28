@@ -1,11 +1,11 @@
-import { forgetSectionFold } from "@/components/layout/section-folds";
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 
 /**
  * The foldable sections of each record sheet. A fold is kept per sheet and section, not per record:
  * an admin who folds the Technical section of one review finds it folded on the next.
  */
 export const LEVEL_FOLDS = {
-	review: ["what", "state", "practices", "files", "feedback-checks", "technical"],
+	review: ["what", "state", "practices", "steps", "files", "feedback-checks", "technical"],
 	result: ["what", "state", "details", "technical"],
 	problem: ["what", "why", "evidence", "next-step"],
 	feedback: ["what", "state", "says", "will-send", "based-on", "checks", "technical"],

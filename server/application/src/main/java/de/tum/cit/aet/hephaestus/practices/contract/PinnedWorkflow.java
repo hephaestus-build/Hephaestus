@@ -30,5 +30,5 @@ public record PinnedWorkflow(String practiceKey, Workflow workflow) {
     }
 
     /** @param label what a person reads for the step, such as "Reading the linked issue" */
-    public record Step(String name, String label) {}
+    public record Step(String name, String label, String kind) {}
 }

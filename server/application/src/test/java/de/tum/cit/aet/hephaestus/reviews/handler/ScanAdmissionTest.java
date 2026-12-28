@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
@@ -55,7 +54,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -248,8 +246,7 @@ class ScanAdmissionTest extends BaseUnitTest {
                         mapper,
                         catalogs,
                         membership,
-                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))),
-                new SourceGapMeters(new SimpleMeterRegistry()));
+                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts, null);

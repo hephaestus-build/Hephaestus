@@ -48,11 +48,6 @@ on:
         required: false
         type: string
         default: "false"
-      windows_changed:
-        description: "Whether the change can behave differently on Windows"
-        required: false
-        type: string
-        default: "true"
       clean_install_changed:
         description: "Whether the change reaches a first install"
         required: false
@@ -89,12 +84,7 @@ on:
         type: string
         default: "false"
       draft_tier:
-        description: "Whether a draft runs the draft tier, which skips the story browser checks and the story plays"
-        required: false
-        type: string
-        default: "false"
-      story_plays:
-        description: "Whether to open every story in a plain frame of the built Storybook: the Storybook setup changed, or the nightly run"
+        description: "Whether a draft runs the draft tier, which skips the story browser checks"
         required: false
         type: string
         default: "false"
@@ -149,18 +139,16 @@ jobs:
         with:
           images: prom/prometheus:v3.17.0-distroless@sha256:da69494562e9fa47571082e3f58f1441f39c5056095f374105ba71480a32245e
       - uses: ./.github/actions/setup-ci-tool
-        if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'
+        if: env.QUALITY_LEG == 'tooling'
         with:
           tool: shellcheck
       - uses: ./.github/actions/setup-ci-tool
-        if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows' || env.QUALITY_LEG == 'webapp'
+        if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'webapp'
         with:
           tool: vale
 
       # Content-addressed, so a pull request may save them for its own reruns.
-      # Windows task-input tracking cannot reliably invalidate new files, so it runs uncached.
       - name: Restore Vite task cache
-        if: env.QUALITY_LEG != 'windows'
         id: task-cache
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
@@ -177,7 +165,7 @@ jobs:
 
       # test:tooling renders the chart with the real Helm CLI; the release jobs install the same one.
       - name: Setup Helm
-        if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'
+        if: env.QUALITY_LEG == 'tooling'
         uses: ./.github/actions/setup-helm
 
       # test:agents compares the loop's search proof with the real rg, and fails in CI without it.
@@ -247,7 +235,6 @@ jobs:
             webapp-tests) deadline vp run ci:webapp-tests ;;
             webapp-report) deadline vp run ci:webapp-test-report ;;
             extension) node scripts/ci-browser.ts node scripts/ci-deadline.ts 900 vp run ci:extension ;;
-            windows) deadline vp run --no-cache ci:windows ;;
             *) echo "::error::Unknown quality leg: $LEG"; exit 1 ;;
           esac
 
@@ -287,7 +274,7 @@ jobs:
 
       # CI installs with --ignore-scripts, so prepare never runs: both hooks are dispatched here instead.
       - name: Commit-msg hook
-        if: (env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows') && !cancelled()
+        if: env.QUALITY_LEG == 'tooling' && !cancelled()
         run: |
           node scripts/enable-hooks.ts
           # The install writes the hooks' dispatchers into the clone's common hooks directory and sets no hooks path.
@@ -304,13 +291,11 @@ jobs:
       # The hook launcher prepends node_modules/.bin to PATH, so the launcher is shadowed there; the
       # gate itself must not run a second time.
       - name: Pre-push hook
-        if: (env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows') && !cancelled()
+        if: env.QUALITY_LEG == 'tooling' && !cancelled()
         run: |
           node scripts/enable-hooks.ts
           probe="$(mktemp)"
           remote="$(mktemp -d)"
-          # Git for Windows reads an insteadOf key as a drive path, not as an MSYS /tmp path.
-          if command -v cygpath > /dev/null; then remote="$(cygpath -m "$remote")"; fi
           launcher=node_modules/.bin/vp
           # Nothing else in CI runs the local launcher: GitHub does not put node_modules/.bin on PATH.
           "$launcher" --version > /dev/null
@@ -388,7 +373,7 @@ jobs:
           retention-days: 14
 
       - name: Save Vite task cache
-        if: env.QUALITY_LEG != 'windows' && !cancelled()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
@@ -523,22 +508,6 @@ jobs:
     env:
       QUALITY_LEG: tooling
       NODE_TEST_SHARD: "1/1"
-    steps: *quality-steps
-
-  windows:
-    name: Windows
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: read
-    defaults:
-      run:
-        shell: bash
-    env:
-      QUALITY_LEG: windows
-      NODE_TEST_SHARD: ""
     steps: *quality-steps
 
   clean-install:
@@ -803,6 +772,9 @@ jobs:
           mkdir -p .context
           git diff --no-renames -z --name-only "${BASE_SHA:-HEAD^1}" HEAD > .context/story-paths
           node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
+      - name: Play selected stories in plain frames
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}
+        run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 300 vp exec node scripts/check-story-setup.ts webapp/storybook-static
       - name: Retain the generated images
         if: always()
         uses: ./.github/actions/upload-artifact-retry
@@ -824,28 +796,3 @@ jobs:
           fi
           echo "::notice::$message"
           echo "$message" >> "$GITHUB_STEP_SUMMARY"
-
-  # The story tests run each play in Vitest, inside React's act. The Storybook interface and Chromatic
-  # open it in a plain frame of the built Storybook, where it can fail although the tests pass (#5911).
-  # Only the Storybook setup can make the two disagree, so this runs when that setup changes and
-  # nightly on main (story-plays-nightly.yml).
-  webapp-story-plays:
-    name: Webapp story plays
-    if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-      - uses: ./.github/actions/setup-browsers
-      - name: Build Storybook
-        run: vp run --filter webapp build-storybook
-      # The deadline names a hung check before the job's 20 minutes end.
-      - name: Open every story in a plain frame
-        run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 900 vp run ci:webapp-story-plays

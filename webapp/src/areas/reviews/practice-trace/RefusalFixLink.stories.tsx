@@ -35,6 +35,7 @@ const REASON_KEYS = {
 	EVIDENCE_TOO_LARGE: true,
 	CONSENT_WITHHELD: true,
 	COMMIT_AUTHOR_UNKNOWN: true,
+	SOURCE_UNAVAILABLE: true,
 	COMMITS_UNREADABLE: true,
 	QUIET_WINDOW: true,
 	REVIEW_IN_PROGRESS: true,
@@ -81,7 +82,6 @@ function RefusalCatalogue(props: RefusalFixLinkProps) {
 const meta = preview.meta({
 	component: RefusalFixLink,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "demo", reason: "REVIEW_MODEL_UNBOUND" },
 });
 

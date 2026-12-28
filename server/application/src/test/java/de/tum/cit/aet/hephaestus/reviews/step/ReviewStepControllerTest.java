@@ -44,34 +44,32 @@ class ReviewStepControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerABegunStepWithoutAnOutputAndADoneStepWithIt() throws Exception {
         when(steps.begin(eq(fence), any()))
-                .thenReturn(new ReviewSteps.Begun(STEP, 2, null))
-                .thenReturn(new ReviewSteps.Begun(STEP, 1, JsonNodeFactory.instance.nullNode()));
+                .thenReturn(new ReviewSteps.Begun(STEP, null))
+                .thenReturn(new ReviewSteps.Begun(STEP, JsonNodeFactory.instance.nullNode()));
 
-        assertThat(call("begin", begin("read", "null", "")).getContentAsString())
-                .contains("\"done\":false", "\"tryNumber\":2")
+        assertThat(call("begin", begin("read", "null")).getContentAsString())
+                .contains("\"done\":false")
                 .doesNotContain("output");
-        assertThat(call("begin", begin("read", "null", "")).getContentAsString())
+        assertThat(call("begin", begin("read", "null")).getContentAsString())
                 .as("a stored null")
                 .contains("\"done\":true", "\"output\":null");
     }
 
     @Test
     void shouldTakeTheKeyOfARoundOnlyWithItsDigestInThePath() throws Exception {
-        when(steps.begin(any(), any())).thenReturn(new ReviewSteps.Begun(STEP, 1, null));
+        when(steps.begin(any(), any())).thenReturn(new ReviewSteps.Begun(STEP, null));
         String path = "read[" + CanonicalDigest.sha256Hex("a.ts").substring(0, 32) + "]";
 
-        assertThat(call("begin", begin(path, "\"a.ts\"", "")).getStatus()).isEqualTo(200);
-        assertThat(call("begin", begin(path, "\"b.ts\"", "")).getStatus()).isEqualTo(422);
-        assertThat(call("begin", begin(path, "null", "")).getStatus()).isEqualTo(422);
-        assertThat(call("begin", begin("read", "\"a.ts\"", "")).getStatus()).isEqualTo(422);
+        assertThat(call("begin", begin(path, "\"a.ts\"")).getStatus()).isEqualTo(200);
+        assertThat(call("begin", begin(path, "\"b.ts\"")).getStatus()).isEqualTo(422);
+        assertThat(call("begin", begin(path, "null")).getStatus()).isEqualTo(422);
+        assertThat(call("begin", begin("read", "\"a.ts\"")).getStatus()).isEqualTo(422);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Not A Path", "a//b", "read\\u0000"})
-    void shouldRefuseAPathOfAnotherShapeAlsoAsADependency(String path) throws Exception {
-        assertThat(call("begin", begin(path, "null", "")).getStatus()).isEqualTo(422);
-        assertThat(call("begin", begin("read", "null", "\"" + path + "\"")).getStatus())
-                .isEqualTo(422);
+    void shouldRefuseAPathOfAnotherShape(String path) throws Exception {
+        assertThat(call("begin", begin(path, "null")).getStatus()).isEqualTo(422);
         verifyNoInteractions(steps);
     }
 
@@ -113,16 +111,16 @@ class ReviewStepControllerTest extends BaseUnitTest {
 
     @Test
     void shouldBeNoRouteForARunOfAnotherKind() throws Exception {
-        byte[] body = begin("read", "null", "").getBytes(StandardCharsets.UTF_8);
+        byte[] body = begin("read", "null").getBytes(StandardCharsets.UTF_8);
 
         assertThat(call("begin", body, AgentRunKind.TURN).getStatus()).isEqualTo(404);
         verifyNoInteractions(steps);
     }
 
-    private static String begin(String path, String loopKey, String dependsOn) {
+    private static String begin(String path, String loopKey) {
         return """
-                {"path":"%s","kind":"READ","loopKey":%s,"workflowDigest":"%s","inputDigest":"%s","dependsOn":[%s]}
-                """.formatted(path, loopKey, DIGEST, DIGEST, dependsOn);
+                {"path":"%s","kind":"READ","loopKey":%s,"workflowDigest":"%s","inputDigest":"%s"}
+                """.formatted(path, loopKey, DIGEST, DIGEST);
     }
 
     private MockHttpServletResponse call(String route, String body) throws Exception {

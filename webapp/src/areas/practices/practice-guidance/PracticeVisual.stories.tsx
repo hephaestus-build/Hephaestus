@@ -39,7 +39,6 @@ const meta = preview.meta({
 		// Markup, not a sentence: a text box would only invite a picture the sanitizer then empties.
 		svg: { control: false },
 	},
-	tags: ["autodocs"],
 });
 
 /** The bundled picture: one image named by its alt text, its shapes in theme colors, no frame. */

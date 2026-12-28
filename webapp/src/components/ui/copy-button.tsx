@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { CheckIcon, CircleAlertIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState, type ComponentProps } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -65,10 +66,22 @@ function CopyButton({
 				type="label"
 				open={open}
 				onOpenChange={(next, details) => {
-					setHinted(next);
-					if (details.reason === "escape-key" && message) {
-						setResult("ready");
+					const change = () => {
+						setHinted(next);
+						if (!next) {
+							setResult((current) => (current === "pending" ? current : "ready"));
+						}
+					};
+					if (details.reason !== "escape-key") {
+						change();
+						return;
 					}
+					flushSync(change);
+					// UI SDK gives a press of Escape to the topmost popup only. With the hint closed, the same
+					// press goes on to the sheet or dialog around the button.
+					details.event?.target?.dispatchEvent(
+						new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+					);
 				}}
 				closeOnPress={false}
 			>

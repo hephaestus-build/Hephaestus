@@ -1,4 +1,4 @@
-import type { ReviewUsage, ReviewUsageAttempt } from "@/api/types.gen";
+import type { ReviewCost, ReviewUsage, ReviewUsageAttempt } from "@/api/types.gen";
 import { formatCostUsd } from "@/lib/money";
 import { formatNumber } from "@/lib/numbers";
 
@@ -42,15 +42,21 @@ export function inputFromCacheText({
 	return `${percentage} of ${formatNumber(input)} tokens`;
 }
 
-export function costText(usage: ReviewUsage): string {
-	const { attempts, costUsd, priced } = usage;
-	if (attempts.length === 0) {
+/** A personal review has a cost and no usage in detail, so its cost names no attempts. */
+export function costText(cost: ReviewCost, usage: ReviewUsage | null): string {
+	const attempts = usage?.attempts;
+	if (attempts?.length === 0) {
 		return "No usage recorded";
 	}
-	if (priced && costUsd !== null) {
+	if (cost.priced && cost.costUsd !== null) {
 		// A cost that counts an unmeasured call's upper bound is a ceiling, never an exact cost.
-		const cost = `${usage.includesUpperBound ? "Up to " : ""}${formatCostUsd(Number(costUsd))}`;
-		return attempts.length > 1 ? `${cost} over ${attempts.length} attempts` : cost;
+		const text = `${cost.includesUpperBound ? "Up to " : ""}${formatCostUsd(Number(cost.costUsd))}`;
+		return attempts !== undefined && attempts.length > 1
+			? `${text} over ${attempts.length} attempts`
+			: text;
+	}
+	if (attempts === undefined) {
+		return "Not known: some usage has no price";
 	}
 	const unpriced = attempts.filter((attempt) => attempt.pricingState === "UNPRICED").length;
 	return unpriced === 1

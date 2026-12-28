@@ -2,6 +2,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
@@ -45,7 +46,6 @@ const meta = preview.meta({
 	},
 	argTypes: { cancelAction: { control: false } },
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	decorators: [fullHeight],
 });
 
@@ -127,41 +127,35 @@ export const ReviewedByNobody = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: /^Nobody/u }));
 		await expect(
 			canvas.getByText(
-				"Hephaestus keeps the read sources, the practice script and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+				"Hephaestus keeps the read sources and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
 		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
 		const definition = lastSaved()?.definition;
 		await expect(definition?.reviewedBy).toEqual({ by: "NOBODY", humanReason: null, limits: [] });
-		await expect(definition?.script).toBe("export default 1;");
+		await expect(definition?.script).toBeNull();
 		await expect(definition?.scan).toEqual(mockScan);
 	},
 });
 
-export const BuiltInScript = meta.story({
+export const HiddenLimit = meta.story({
 	args: editing(),
-	play: async ({ canvas }) => {
-		const section = canvas.getByRole("button", { name: /^Script/u });
-		await expect(section).toHaveAttribute("aria-expanded", "false");
-		await expect(section).toHaveTextContent(/Built-in/u);
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Add limit" }));
+		const nobody = canvas.getByRole("radio", { name: /^Nobody/u });
+		await userEvent.click(nobody);
+		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+		await expect(nobody).toHaveFocus();
+		await userEvent.click(canvas.getByRole("link", { name: /^A kept review limit/u }));
+		await waitFor(async () => expect(nobody).toHaveFocus());
+		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+		await expect(nobody).toHaveFocus();
+		await expect(submit).not.toHaveBeenCalled();
 	},
 });
 
-export const CustomScript = meta.story({
-	args: editing(
-		practiceValueOf({
-			script: "export default definePracticeScript({ async run(ctx) { return ctx.review({}); } });",
-		}),
-	),
-	play: async ({ canvas }) => {
-		const section = canvas.getByRole("button", { name: /^Script/u });
-		await expect(section).toHaveAttribute("aria-expanded", "true");
-		await expect(section).toHaveTextContent(/The practice script that reviews this practice/u);
-	},
-});
-
-// Complete permits absence claims; an unavailable optional source permits no claim about the work.
+// Complete withholds the review on a partial capture; an unavailable optional source permits no claim about the work.
 export const ReadsCompleteVersusRequired = meta.story({
 	args: editing(
 		practiceValueOf({
@@ -247,6 +241,7 @@ export const Refused = meta.story({
 	args: { mode: "create" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Create practice" }));
+		await expect(canvas.getByRole("textbox", { name: /^Name\b/u })).toHaveFocus();
 		const summary = canvas
 			.getByRole("heading", { name: /^There are \d+ problems$/u })
 			.closest<HTMLElement>("[role=alert]");
@@ -286,10 +281,17 @@ export const ReservedIdentifier = meta.story({
 		});
 		await userEvent.click(link);
 		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveValue("scans");
-		// The summary moves focus a frame after the click.
-		await waitFor(async () =>
-			expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveFocus(),
-		);
+		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveFocus();
 		await expect(submit).not.toHaveBeenCalled();
+	},
+});
+
+export const WorkflowPackage = meta.story({
+	args: { ...editing(), workflowPackage: handOffWorkflow },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Script/u })).toBeNull();
 	},
 });

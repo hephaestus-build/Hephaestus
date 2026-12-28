@@ -9,17 +9,11 @@ import {
 	ReviewPracticeTable,
 	ReviewPracticeTableSkeleton,
 } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useNow } from "@/components/common/use-now";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
-import {
-	DetailDrawerHeader,
-	LevelPathRow,
-} from "@/components/layout/detail-drawer/DetailDrawerHeader";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	isActiveReview,
@@ -29,9 +23,12 @@ import {
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Separator } from "@/components/ui/separator";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { REVIEW_SELECTION_CLEARED } from "./practice-profile-search";
@@ -70,7 +67,7 @@ function earlierReviewLink(reviewId: string) {
 					levelSearch={REVIEW_SELECTION_CLEARED}
 				/>
 			}
-			className="text-sm"
+			size="sm"
 		>
 			Open the earlier review
 		</InlineLink>
@@ -120,8 +117,8 @@ export function ProfileReviewLevel({
 					<Alert role="note">
 						<AlertTitle>Kept from the last review</AlertTitle>
 						<AlertDescription>
-							Nothing these practices read has changed, so Hephaestus did not review them again.
-							These observations still stand.
+							Hephaestus kept these observations because the sources these practices use have not
+							changed.
 						</AlertDescription>
 					</Alert>
 				)}
@@ -138,7 +135,7 @@ export function ProfileReviewLevel({
 					emptyMessage={
 						isActiveReview(review.status)
 							? "Observations appear here as the review reaches each practice."
-							: "This review recorded no observation about you, so there is nothing to list here."
+							: "This review recorded no observations about your work."
 					}
 				/>
 			</>
@@ -147,13 +144,8 @@ export function ProfileReviewLevel({
 
 	return (
 		<>
-			<DetailDrawerHeader nested={nested} dismiss="inPath">
-				<ReviewHead
-					path={path}
-					detail={detail}
-					positionOnWork={positionOnWork}
-					totalOnWork={totalOnWork}
-				/>
+			<DetailDrawerHeader nested={nested} path={path} current="Review">
+				<ReviewHead detail={detail} positionOnWork={positionOnWork} totalOnWork={totalOnWork} />
 			</DetailDrawerHeader>
 			<DrawerBody className="flex flex-col gap-4 pt-2">
 				{/* The rule between what was reviewed and what the review found. */}
@@ -176,7 +168,6 @@ function headTitle(item: ItemRef | undefined, number: string | undefined): strin
 }
 
 interface ReviewHeadProps {
-	path: LevelPath;
 	detail: ProfileReviewDetail | undefined;
 	positionOnWork: number | undefined;
 	totalOnWork: number | undefined;
@@ -186,7 +177,7 @@ interface ReviewHeadProps {
  * The review's head: where the work lives, then its title with the provider's number after it as
  * the link to the original, as GitHub heads a pull request, then when and how it ran. No asking here: the list one level down asks for another review of the work.
  */
-function ReviewHead({ path, detail, positionOnWork, totalOnWork }: ReviewHeadProps) {
+function ReviewHead({ detail, positionOnWork, totalOnWork }: ReviewHeadProps) {
 	const today = new Date(useNow());
 	const review = detail?.review;
 	const item = review?.item;
@@ -206,7 +197,6 @@ function ReviewHead({ path, detail, positionOnWork, totalOnWork }: ReviewHeadPro
 
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-2">
-			<LevelPathRow {...path} current="Review" />
 			<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 				<ItemIcon className="size-3.5 shrink-0" />
 				<span className="truncate">{where}</span>
@@ -232,7 +222,7 @@ function ReviewHead({ path, detail, positionOnWork, totalOnWork }: ReviewHeadPro
 					<>
 						{" "}
 						{hasText(item?.url) ? (
-							<InlineLink href={item.url} external className="font-normal text-muted-foreground">
+							<InlineLink href={item.url} external tone="muted">
 								{number}
 							</InlineLink>
 						) : (

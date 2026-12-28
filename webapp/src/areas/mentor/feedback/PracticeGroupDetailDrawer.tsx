@@ -2,11 +2,10 @@ import type { ReactNode } from "react";
 
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
 import type { PracticeGroupDetail } from "@/areas/mentor/hooks/use-practice-group-detail";
-import { type LoadState, loadProps } from "@/components/common/panel-state";
-import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import {
@@ -19,6 +18,7 @@ import type {
 	PracticeFeedbackCardEntry,
 	WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
@@ -62,10 +62,7 @@ export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
 	onOpenPractice: (practiceSlug: string) => void;
 	/** The label beside a practice's name: the pattern of its open card, if it has one. */
 	practiceLabel: (practiceSlug: string) => ReactNode;
-	loading: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	state: LoadState;
 }
 
 /**
@@ -184,7 +181,6 @@ export function PracticeGroupDetailDrawer({
 		emptyGroups.find((candidate) => candidate.slug === slug);
 	const openGroup = findGroup(openGroupSlug);
 	const openStanding = hasText(openGroupSlug) ? groupStandings[openGroupSlug] : undefined;
-	const load = loadProps(state);
 	// The label beside each practice of the group: the pattern of its open card.
 	const practiceLabel = (practiceSlug: string) => {
 		const pattern = practicePatternOf(feedbackCards ?? [], practiceSlug);
@@ -235,7 +231,7 @@ export function PracticeGroupDetailDrawer({
 							openPracticeSlug,
 							onOpenPractice,
 							practiceLabel,
-							...load,
+							state,
 						});
 					}
 					case "practice": {
@@ -260,7 +256,7 @@ export function PracticeGroupDetailDrawer({
 								markedFeedbackId={markedFeedbackId}
 								onFeedbackArrivalShown={() => onSelectionChange({ feedbackCard: undefined })}
 								onTabChange={(tab) => onSelectionChange({ practiceTab: tab })}
-								{...load}
+								state={state}
 							/>
 						);
 					}

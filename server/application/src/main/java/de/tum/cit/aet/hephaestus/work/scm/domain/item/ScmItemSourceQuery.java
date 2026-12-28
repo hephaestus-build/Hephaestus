@@ -62,4 +62,18 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
 
         long getItemId();
     }
+
+    @Query(value = """
+        SELECT i.workspace_id AS workspaceId, i.id AS itemId
+        FROM issue w JOIN repository r ON r.id=w.repository_id AND w.provider_id=r.provider_id
+        JOIN identity_provider_view p ON p.id=r.provider_id
+        JOIN item i ON i.source_id=w.id AND i.kind=CASE w.issue_type WHEN 'PULL_REQUEST' THEN 'scm.pull_request' ELSE 'scm.issue' END
+        WHERE r.id=:repositoryId AND p.type=:provider
+          AND ((:nativeParent AND w.issue_type='PULL_REQUEST' AND w.native_id=:parent)
+            OR (NOT :nativeParent AND w.id=:parent))
+        ORDER BY i.workspace_id, i.id
+        """, nativeQuery = true)
+    @WorkspaceAgnostic(
+            "The provider names the parent in the shared mirror. Each item carries the workspace for its later writes.")
+    List<WorkspaceItem> commentItems(long repositoryId, String provider, long parent, boolean nativeParent);
 }

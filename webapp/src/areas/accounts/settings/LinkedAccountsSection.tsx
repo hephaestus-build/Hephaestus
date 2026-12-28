@@ -1,29 +1,17 @@
 import { LinkIcon, Unlink } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
+import { Section } from "@/components/patterns/page/Section";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import type { LoadState } from "@/lib/panel-state";
 
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
-import {
-	AlertDialog,
-	AlertDialogCancel,
-	AlertDialogClose,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import {
 	Item,
 	ItemActions,
@@ -64,8 +52,8 @@ type LinkableProvider = IdentityProviderView & { registrationId: string };
  * has to earn the click on its own — the account it links to is not a way into Hephaestus.
  */
 const LINK_ONLY_RATIONALE: Record<string, string> = {
-	SLACK: "Connect Slack to manage your channel-message preference and talk to Hephaestus in a DM.",
-	OUTLINE: "Connect Outline so the documents you write there are recognized as your work.",
+	SLACK: "Message Hephaestus directly and choose whether it can use your channel messages.",
+	OUTLINE: "Let Hephaestus recognize the documents you write in Outline.",
 };
 
 export interface LinkedAccountsSectionProps {
@@ -84,12 +72,7 @@ export interface LinkedAccountsSectionProps {
 	onUnlink: (identityId: number) => void;
 	/** Id of the identity currently being disconnected — shows a spinner and blocks repeat clicks. */
 	unlinkingId?: number | null;
-	loading?: boolean;
-	isError?: boolean;
-	/** The thrown query error behind `isError`. */
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	state: LoadState;
 }
 
 /**
@@ -106,28 +89,18 @@ export function LinkedAccountsSection({
 	onLink,
 	onUnlink,
 	unlinkingId = null,
-	loading = false,
-	isError = false,
-	error,
-	onRetry,
-	pending,
+	state,
 }: LinkedAccountsSectionProps) {
 	// A disconnect unmounts the row and its trigger, and focus would otherwise drop to <body>.
 	const headingRef = useRef<HTMLHeadingElement>(null);
-	const prevIdentityCount = useRef(identities.length);
-	useEffect(() => {
-		if (identities.length < prevIdentityCount.current) {
-			headingRef.current?.focus();
-		}
-		prevIdentityCount.current = identities.length;
-	}, [identities.length]);
+	const focusHeading = useFocusOnLeave(headingRef);
 
-	if (loading) {
+	if (state.status === "loading") {
 		return (
 			<LinkedAccountsFrame headingRef={headingRef}>
-				<ItemGroup aria-busy="true" aria-label="Loading connected accounts…">
+				<ItemGroup variant="outline" aria-busy="true" aria-label="Loading connected accounts…">
 					{Array.from({ length: 2 }, (_, index) => (
-						<Item key={index} variant="outline" role="listitem">
+						<Item key={index} variant="row" role="listitem">
 							<ItemMedia variant="icon">
 								<Skeleton className="size-4" />
 							</ItemMedia>
@@ -144,15 +117,10 @@ export function LinkedAccountsSection({
 			</LinkedAccountsFrame>
 		);
 	}
-	if (isError) {
+	if (state.status === "error") {
 		return (
 			<LinkedAccountsFrame headingRef={headingRef}>
-				<QueryErrorAlert
-					error={error}
-					title="We could not load your connected accounts"
-					pending={pending}
-					onRetry={onRetry}
-				/>
+				<QueryErrorAlert title="We could not load your connected accounts" {...state} />
 			</LinkedAccountsFrame>
 		);
 	}
@@ -211,19 +179,13 @@ export function LinkedAccountsSection({
 	return (
 		<LinkedAccountsFrame headingRef={headingRef}>
 			{identities.length === 0 ? (
-				<Empty variant="outlined">
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<LinkIcon aria-hidden="true" />
-						</EmptyMedia>
-						<EmptyTitle>No connected accounts yet</EmptyTitle>
-						<EmptyDescription>
-							Connect a provider below to sign in with it or attribute your work to this account.
-						</EmptyDescription>
-					</EmptyHeader>
-				</Empty>
+				<EmptyState
+					icon={<LinkIcon aria-hidden="true" />}
+					title="No connected accounts yet"
+					description="Connect a provider below to sign in with it or attribute your work to this account."
+				/>
 			) : (
-				<ItemGroup>
+				<ItemGroup variant="outline">
 					{identities.map((identity) => {
 						const Icon = getProviderIcon(identity.providerType);
 						// An OIDC subject is an opaque key, never a name: the server names the identity by its provider.
@@ -237,9 +199,10 @@ export function LinkedAccountsSection({
 									identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
 								) ?? getProviderLabel(identity.providerType, "Account"));
 						const lastLogin = asDate(identity.lastLoginAt);
+						const isOnlySignIn = signsIn(identity) && signInCount <= 1;
 
 						return (
-							<Item key={identity.id} variant="outline" role="listitem">
+							<Item ref={focusHeading} key={identity.id} variant="row" role="listitem">
 								<ItemMedia variant="icon">
 									<Icon />
 								</ItemMedia>
@@ -258,18 +221,29 @@ export function LinkedAccountsSection({
 									{!figma && lastLogin && (
 										<ItemDescription>Last sign-in {formatDate(lastLogin)}</ItemDescription>
 									)}
+									{isOnlySignIn && (
+										// The server refuses to disconnect it. A disabled button's reason would be out of
+										// reach of the keyboard, so a sentence stands in for the control.
+										<ItemDescription>
+											{canConnectSignIn
+												? "This is your only sign-in method. Connect another one before you disconnect this account."
+												: "This is your only sign-in method. You cannot disconnect it."}
+										</ItemDescription>
+									)}
 								</ItemContent>
-								<ItemActions>
-									<UnlinkControl
-										identityId={identity.id}
-										name={name}
-										providerType={identity.providerType}
-										isOnlySignIn={signsIn(identity) && signInCount <= 1}
-										canConnectSignIn={canConnectSignIn}
-										isUnlinking={unlinkingId === identity.id}
-										onConfirm={() => onUnlink(identity.id)}
-									/>
-								</ItemActions>
+								{!isOnlySignIn && (
+									<ItemActions>
+										<UnlinkControl
+											headingRef={headingRef}
+											name={name}
+											providerType={identity.providerType}
+											unlink={{
+												pending: unlinkingId === identity.id,
+												onConfirm: () => onUnlink(identity.id),
+											}}
+										/>
+									</ItemActions>
+								)}
 							</Item>
 						);
 					})}
@@ -277,7 +251,7 @@ export function LinkedAccountsSection({
 			)}
 
 			{linkOnlyProviders.length > 0 && (
-				<ItemGroup>
+				<ItemGroup variant="outline">
 					{linkOnlyProviders.map((provider) => {
 						const type = provider.providerType?.toUpperCase() ?? "";
 						const Icon = getProviderIcon(type);
@@ -285,12 +259,12 @@ export function LinkedAccountsSection({
 							firstNonBlank(provider.displayName) ?? getProviderLabel(type, "this account");
 						const { registrationId } = provider;
 						return (
-							<Item key={registrationId} variant="outline" role="listitem">
+							<Item key={registrationId} variant="row" role="listitem">
 								<ItemMedia variant="icon">
 									<Icon />
 								</ItemMedia>
 								<ItemContent>
-									<ItemTitle>Connect {label}</ItemTitle>
+									<ItemTitle>{label}</ItemTitle>
 									<ItemDescription>{LINK_ONLY_RATIONALE[type]}</ItemDescription>
 								</ItemContent>
 								<ItemActions>
@@ -300,7 +274,6 @@ export function LinkedAccountsSection({
 										onClick={() => onLink(registrationId)}
 										aria-label={`Connect ${label}`}
 									>
-										<Icon className="mr-1.5 size-3.5" />
 										Connect
 									</Button>
 								</ItemActions>
@@ -314,8 +287,7 @@ export function LinkedAccountsSection({
 				<div className="space-y-2 pt-2">
 					<h3 className="text-sm font-medium">Connect another account</h3>
 					<p className="text-xs text-muted-foreground">
-						Connecting a provider sends you to its sign-in page. After you sign in there, Hephaestus
-						adds that identity to this account.
+						Sign in to the service to link it to your Hephaestus account.
 					</p>
 					<div className="flex flex-wrap gap-2 pt-1">
 						{signInProviders.map((provider) => {
@@ -335,7 +307,7 @@ export function LinkedAccountsSection({
 									disabled={!hasText(provider.registrationId)}
 									aria-label={`Connect ${label}`}
 								>
-									<Icon className="mr-1.5 size-3.5" />
+									<Icon data-icon="inline-start" aria-hidden />
 									Connect {label}
 								</Button>
 							);
@@ -361,68 +333,26 @@ function LinkedAccountsFrame({
 	children: ReactNode;
 }) {
 	return (
-		<section className="space-y-4" aria-labelledby="linked-accounts-heading">
-			<div className="space-y-1">
-				{/* Programmatic focus target (see above). It's removed from the tab order (tabIndex={-1}),
-				    so :focus-visible would not fire on the post-deletion .focus(); use :focus so focus
-				    landing here after a row unmounts is actually visible, instead of disappearing. */}
-				<h2
-					ref={headingRef}
-					tabIndex={-1}
-					id="linked-accounts-heading"
-					className="rounded-sm type-display text-xl focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
-				>
-					Connected accounts
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					The identity providers you sign in with, and the content tools you connect so your work is
-					attributed to you. Connect another provider, or disconnect one you no longer use.
-				</p>
-			</div>
-
+		<Section
+			title="Connected accounts"
+			headingRef={headingRef}
+			size="lg"
+			description="Connect an account so Hephaestus can recognize your work. Some accounts also let you sign in."
+		>
 			{children}
-		</section>
+		</Section>
 	);
 }
 
 interface UnlinkControlProps {
-	identityId: number;
+	headingRef: RefObject<HTMLHeadingElement | null>;
 	name: string;
 	providerType?: string;
-	/** The account's one remaining sign-in identity, which the server refuses to disconnect. */
-	isOnlySignIn: boolean;
-	/** Another sign-in account is offered below, which would let this one go. */
-	canConnectSignIn: boolean;
-	isUnlinking: boolean;
-	onConfirm: () => void;
+	unlink: { pending: boolean; onConfirm: () => void };
 }
 
-/**
- * The account's only sign-in identity cannot be disconnected, since that would lock the account out,
- * so it gets a sentence saying why in place of the control; a disabled button's reason would be
- * unreachable by keyboard. A link-only account beside it stays free to disconnect.
- */
-function UnlinkControl({
-	identityId,
-	name,
-	providerType,
-	isOnlySignIn,
-	canConnectSignIn,
-	isUnlinking,
-	onConfirm,
-}: UnlinkControlProps) {
-	if (isOnlySignIn) {
-		return (
-			<p
-				id={`lockout-hint-${identityId}`}
-				className="max-w-3xs shrink-0 text-xs text-muted-foreground"
-			>
-				{canConnectSignIn
-					? "This is your only sign-in method. To remove it, first connect another sign-in account below."
-					: "This is your only sign-in method. To remove it, delete your account in Danger zone."}
-			</p>
-		);
-	}
+function UnlinkControl({ headingRef, name, providerType, unlink }: UnlinkControlProps) {
+	const trigger = useRef<HTMLButtonElement>(null);
 
 	const provider = getProviderLabel(providerType);
 	// Slack and Outline are link-only — they are never a sign-in method, so the consequence copy must
@@ -433,37 +363,33 @@ function UnlinkControl({
 			<AlertDialogTrigger
 				render={
 					<Button
-						pending={isUnlinking}
+						ref={trigger}
+						pending={unlink.pending}
 						variant="quiet"
 						size="sm"
-						aria-busy={isUnlinking}
-						aria-disabled={isUnlinking}
-						aria-label={isUnlinking ? `Disconnecting… ${name}` : `Disconnect ${name}`}
+						aria-busy={unlink.pending}
+						aria-disabled={unlink.pending}
+						aria-label={unlink.pending ? `Disconnecting… ${name}` : `Disconnect ${name}`}
 						data-agent-hidden
 						className="shrink-0 hover:text-destructive"
 					>
 						<Unlink className="mr-1.5 size-3.5" aria-hidden="true" />
-						{isUnlinking ? "Disconnecting…" : "Disconnect"}
+						{unlink.pending ? "Disconnecting…" : "Disconnect"}
 					</Button>
 				}
 			/>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Disconnect {name}?</AlertDialogTitle>
-					<AlertDialogDescription>
-						{isLinkOnly
-							? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from User settings.`
-							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in User settings.`}
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogClose
-						render={<Button variant="destructive">Disconnect</Button>}
-						onClick={onConfirm}
-					/>
-				</AlertDialogFooter>
-			</AlertDialogContent>
+			<ConfirmDialogContent
+				title={`Disconnect ${name}?`}
+				description={
+					isLinkOnly
+						? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from User settings.`
+						: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in User settings.`
+				}
+				confirmLabel="Disconnect"
+				confirmVariant="destructive"
+				finalFocus={() => trigger.current ?? headingRef.current}
+				onConfirm={unlink.onConfirm}
+			/>
 		</AlertDialog>
 	);
 }

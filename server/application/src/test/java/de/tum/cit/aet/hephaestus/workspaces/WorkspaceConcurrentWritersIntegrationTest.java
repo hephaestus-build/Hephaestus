@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermi
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -126,9 +128,8 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 .getId());
         var files = Map.of("workflow.ts", "export {};\n", "workflow.json", """
                 {"format":"hephaestus.workflow/1","name":"Hand-off","runsTogether":false,
-                 "steps":[{"name":"read","label":"Reading the description"}],
-                 "practices":{"names-issue":{"itemKind":"scm.pull_request","modelPurposes":[],
-                  "reads":{"contract":"3.2.0","sources":[{"source":"scm.pull-request.core","need":"REQUIRED"}]}}}}
+                 "steps":[{"name":"read","kind":"READ","label":"Reading the description"}],
+                 "practices":{"names-issue":{"itemKind":"scm.pull_request","modelPurposes":[]}}}
                 """);
 
         // The purge keeps the row of a team workspace, so no foreign key refuses a package that is saved beside it.
@@ -203,6 +204,27 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(second.get(30, SECONDS)).isNull();
         assertThat(settings.isAdminPasskeyRequired(workspaceId)).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnAdminsChoiceWhenARosterSyncReadTheWorkspaceBeforeIt() {
+        var workspace = workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                "race-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(workspaceId)).isPresent();
+            CompletableFuture.runAsync(() -> settings.updatePasskeyPolicy(workspaceId, true), threads)
+                    .join();
+            ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, workspace, Map.of());
+        });
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT admin_passkey_required, members_synced_at IS NOT NULL AS synced FROM workspace"
+                                + " WHERE id = ?",
+                        workspaceId))
+                .containsEntry("admin_passkey_required", true)
+                .containsEntry("synced", true);
     }
 
     @Test
@@ -755,6 +777,29 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         fixture.workspace().getId(), administratorId))
                 .isPresent();
+    }
+
+    @Test
+    void shouldHoldTheStoredWorkspaceWhenAProviderSyncReadItBeforeAnotherTransactionChangedIt() {
+        MemberFixture fixture = memberFixture();
+        long workspaceId = fixture.workspace().getId();
+        Instant synced = Instant.parse("2026-05-01T10:00:00Z");
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(workspaceId)).isPresent();
+            CompletableFuture.runAsync(() -> jdbc.update(
+                            "UPDATE workspace SET status = 'SUSPENDED', members_synced_at = ? WHERE id = ?",
+                            Timestamp.from(synced),
+                            workspaceId))
+                    .join();
+
+            var sync = providerSyncLocks
+                    .lockUsers(workspaceId, List.of(fixture.userId()))
+                    .orElseThrow();
+
+            assertThat(sync.active()).isFalse();
+            assertThat(sync.workspace().getMembersSyncedAt()).isEqualTo(synced);
+        });
     }
 
     /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */

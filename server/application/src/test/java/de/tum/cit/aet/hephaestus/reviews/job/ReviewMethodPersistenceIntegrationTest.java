@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -31,13 +30,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import io.micrometer.core.instrument.MeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -105,12 +101,6 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewAssignmentQuery assignmentQuery;
-
-    @Autowired
-    private ScriptRunRepository scriptRuns;
-
-    @Autowired
-    private MeterRegistry meters;
 
     @Test
     void shouldLogAQueuedJobOnceItsTransactionCommits() {
@@ -181,7 +171,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordScriptRunAndUsageAfterAssignmentIsWithheld() {
+    void shouldKeepThePracticeAndItsPinWhenAnAssignmentIsWithheld() {
         var prepared = prepareReview();
         var job = RuntimeJobTestData.attempt(prepared.job(), 0);
         long workspaceId = job.getWorkspaceId();
@@ -197,31 +187,9 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThatThrownBy(() -> assignmentStore.bind(workspaceId, job.getReviewId(), UUID.randomUUID(), List.of(id)))
                 .isInstanceOf(IllegalStateException.class);
-        byte[] report = """
-            {"schemaVersion":3,"truncated":false,"practices":[
-             {"practiceSlug":"native-practice","program":{"kind":"builtin","digest":null},"status":"withheld","stopReason":"refused",
-              "calls":{"review":1},"coverageReached":{"reads":1,"truncatedReads":0,"failedReads":0},
-              "startedAgoMs":60000,"durationMs":1}]}
-            """.getBytes(StandardCharsets.UTF_8);
-        var recorder = new PracticeScriptRunRecorder(
-                new PiResultParser(mapper, meters), scriptRuns, meters, mapper, assignments);
-        Instant receivedAt = Instant.parse("2026-12-24T10:05:00Z");
-        job.setExecutionStartedAt(receivedAt.minusSeconds(300));
-        transactions.executeWithoutResult(status -> {
-            recorder.record(job, report, receivedAt, Instant.now());
-        });
         assertThat(assignments.load(job)).containsExactly(pinned);
         assertThat(snapshots.find(workspaceId, job.getReviewId()).orElseThrow().practices())
                 .containsExactly(pinned.practice());
-        assertThat(scriptRuns.findByWorkspaceIdAndJobIdAndAttempt(workspaceId, job.getId(), job.getAttempt()))
-                .singleElement()
-                .satisfies(run -> {
-                    assertThat(run.getId().getPracticeId()).isEqualTo(id.practiceId());
-                    assertThat(run.getPracticeVersionId())
-                            .isEqualTo(pinned.practice().practiceVersionId());
-                    assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.WITHHELD);
-                    assertThat(run.getStartedAt()).isEqualTo(receivedAt.minusSeconds(60));
-                });
         // The membership is withheld. Its practice stays as it was: closure decides it from its members.
         assertThat(jdbc.queryForObject(practiceStatus, String.class, workspaceId, job.getReviewId(), id.practiceId()))
                 .isEqualTo(before);

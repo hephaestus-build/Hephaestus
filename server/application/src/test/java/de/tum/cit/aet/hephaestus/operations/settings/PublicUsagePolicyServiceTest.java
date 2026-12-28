@@ -31,7 +31,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 class PublicUsagePolicyServiceTest extends BaseUnitTest {
     @Mock
-    private InstanceSettingsRepository settings;
+    private PublicUsageChoiceRepository settings;
 
     @Mock
     private AccountIssuanceHolds accounts;
@@ -47,9 +47,9 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
                 .isFalse();
         var configured = new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), true);
         assertThat(configured.state().allowed()).isTrue();
-        var row = new InstanceSettings();
-        row.setId(InstanceSettings.SINGLETON_ID);
-        when(settings.findById(InstanceSettings.SINGLETON_ID)).thenReturn(Optional.of(row));
+        var row = new PublicUsageChoice();
+        row.setId(PublicUsageChoice.SINGLETON_ID);
+        when(settings.findById(PublicUsageChoice.SINGLETON_ID)).thenReturn(Optional.of(row));
         row.setPublicUsageAllowed(false);
         assertThat(configured.state().allowed()).isFalse();
     }

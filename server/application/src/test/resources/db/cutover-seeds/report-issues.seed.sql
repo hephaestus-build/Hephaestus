@@ -30,7 +30,11 @@ CROSS JOIN LATERAL jsonb_populate_record(NULL::product_feedback_filing, jsonb_bu
     'feedback_id', '00000000-0000-4000-8000-0000009832' || lpad(report.n::text, 2, '0'), 'state', 'FILED', 'allow_public', true,
     'risk_latch', false, 'attempt', 1, 'next_attempt_at', now() + interval '1 year', 'input_tokens', 0, 'output_tokens', 0,
     'created_at', '2026-01-05T10:00:00Z', 'updated_at', '2026-01-05T10:00:00Z', 'file_disclosed', true, 'first_attempt_at', '2026-01-05T10:05:00Z',
-    'followed_at', now() + interval '1 year') || report.facts::jsonb) AS filing;
+    'followed_at', now() + interval '1 year') || report.facts::jsonb ||
+    CASE WHEN report.n <= 11 AND EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'product_feedback_filing'::regclass
+          AND conname = 'ck_product_feedback_filing_state' AND pg_get_constraintdef(oid) LIKE '%HANDED_OVER%'
+    ) THEN '{"state": "HANDED_OVER"}'::jsonb ELSE '{}'::jsonb END) AS filing;
 DO $seed$
 BEGIN
     IF to_regclass('public.product_feedback_cleanup') IS NULL THEN
@@ -64,12 +68,16 @@ BEGIN
         CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
             'id', gen_random_uuid(), 'kind', 'FILE_ISSUE', 'state', issue.state, 'stop_reason', issue.reason,
             'lane_key', issue.lane, 'idempotency_key', issue.key, 'delivery_key', 'v0:' || issue.key,
-            'payload', issue.payload::jsonb, 'readback_ref', issue.place, 'subject_account_id', issue.account,
+            'payload', issue.payload::jsonb, 'subject_account_id', issue.account,
+            'readback_ref', CASE WHEN issue.place::jsonb ->> 'number' IN ('11','12','22','16','17','18','28','29','31')
+                  AND EXISTS (SELECT 1 FROM product_feedback_filing
+                               WHERE feedback_id = '00000000-0000-4000-8000-000000983201' AND state = 'HANDED_OVER')
+                THEN (issue.place::jsonb || '{"confirmed":true}'::jsonb)::text ELSE issue.place END,
             'ended_at', issue.ended, 'announced_at', CASE WHEN issue.wanted = 'GONE' THEN issue.ended END,
             'attempts', CASE WHEN issue.state = 'ADMITTED' THEN 0 ELSE 1 END, 'max_attempts', 5, 'checks', 0,
             'lease_epoch', CASE WHEN issue.state = 'ADMITTED' THEN 0 ELSE 1 END,
             'leased_until', CASE WHEN issue.state = 'EXECUTING' THEN now() + interval '1 year' END,
-            'write_started_at', CASE WHEN issue.state = 'EXECUTING' THEN '2026-02-01T10:00:00Z' END,
+            'write_started_at', CASE WHEN issue.state = 'EXECUTING' OR issue.place::jsonb ->> 'number' = '22' THEN '2026-02-01T10:00:00Z' END,
             'next_attempt_at', now() + interval '1 year', 'created_at', '2026-01-05T10:00:00Z', 'updated_at', now(),
             'wanted', issue.wanted, 'wanted_revision', 1, 'seen', issue.seen)) AS action;
         RETURN;
@@ -100,7 +108,9 @@ BEGIN
              AS message (n, facts)
     CROSS JOIN LATERAL (SELECT message.facts::jsonb AS facts) AS stored
     CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
-        'id', '01980000-0000-7000-8000-0000009832' || lpad(message.n::text, 2, '0'),
+        -- A publication keeps its UUIDv7. It must sort after the private issue that the migration rebuilds.
+        'id', lpad(to_hex((extract(epoch FROM (stored.facts ->> 'created_at')::timestamptz) * 1000)::bigint), 12, '0')
+              || '700080000000009832' || lpad(message.n::text, 2, '0'),
         'delivery_key', 'v0:' || (stored.facts ->> 'idempotency_key'),
         'subject_account_id', CASE WHEN stored.facts ->> 'kind' <> 'CLEANUP_ISSUE' THEN 983200 END,
         'attempts', CASE WHEN stored.facts ->> 'state' = 'ADMITTED' THEN 0 ELSE 1 END, 'max_attempts', 5, 'checks', 0,

@@ -1,20 +1,20 @@
 import { FileStackIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { EmptyState } from "@/components/common/EmptyState";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Section } from "@/components/layout/Section";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/dates";
 import { isolated } from "@/lib/isolate-text";
+import type { PanelState } from "@/lib/panel-state";
 
 import { EVIDENCE_GONE } from "./team-threads";
 
@@ -51,6 +51,8 @@ export interface SubmittedVersionsProps {
 	state: SubmittedVersionsState;
 	/** The team's reviews could not load, so the versions show no review state. */
 	reviewsFailure?: { error: unknown; pending: boolean; onRetry: () => void };
+	/** The last read of the reviews failed, and the versions show what the read before it answered. */
+	stale?: boolean;
 	/** Opens one version as it was captured, such as a router `Link`. */
 	versionLink: (versionId: string) => ReactElement;
 	/** Opens one review, such as a router `Link`. */
@@ -102,6 +104,7 @@ function canRequestReview({ available, review }: SubmittedVersionData): boolean 
 export function SubmittedVersions({
 	state,
 	reviewsFailure,
+	stale = false,
 	versionLink,
 	reviewLink,
 	requestReview,
@@ -110,11 +113,12 @@ export function SubmittedVersions({
 	return (
 		<Section
 			title="Submitted versions"
-			description="Every version of its work that your team submitted. Each member can open one or withdraw it."
+			description="Any team member can open or withdraw a submitted version."
 		>
 			{reviewsFailure !== undefined && (
 				<QueryErrorAlert {...reviewsFailure} title="The reviews of these versions could not load" />
 			)}
+			{stale && <p role="status">Reviews are not updating. Showing the last update.</p>}
 			<VersionList
 				state={state}
 				versionLink={versionLink}
@@ -132,7 +136,7 @@ function VersionList({
 	reviewLink,
 	requestReview,
 	withdraw,
-}: Omit<SubmittedVersionsProps, "reviewsFailure">) {
+}: Omit<SubmittedVersionsProps, "reviewsFailure" | "stale">) {
 	switch (state.status) {
 		case "loading": {
 			return (
@@ -159,7 +163,7 @@ function VersionList({
 						icon={<FileStackIcon />}
 						title="No versions yet"
 						headingLevel={3}
-						description="A version shows here after a member of your team submits it."
+						description="Your team has not submitted any work yet."
 					/>
 				);
 			}

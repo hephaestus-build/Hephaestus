@@ -219,7 +219,7 @@ public class ReviewLineageService {
     private static boolean staffLineage(Review review, long readerAccountId) {
         return switch (review.getAudience()) {
             case PERSONAL -> false;
-            case OPERATIONAL, TEAM -> !review.isTrialOfAnother(readerAccountId);
+            case OPERATIONAL, TEAM -> !review.hiddenFromReviewHistory(readerAccountId);
         };
     }
 

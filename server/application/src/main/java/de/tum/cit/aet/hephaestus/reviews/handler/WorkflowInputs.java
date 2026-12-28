@@ -36,10 +36,8 @@ public class WorkflowInputs {
      * What the host needs to start one run.
      *
      * @param identity names the run in each attempt of the review
-     * @param steps the only names that a step of the run can have; the runner and the server refuse each other one
      */
-    private record Run(
-            String packageKey, String packageDigest, String identity, List<String> steps, List<Open> assignments) {}
+    private record Run(String packageKey, String packageDigest, String identity, List<Open> assignments) {}
 
     /**
      * @param key the only name of the assignment that the program sees
@@ -90,7 +88,6 @@ public class WorkflowInputs {
                 workflow.key(),
                 workflow.digest(),
                 invocation.identity(),
-                workflow.steps().stream().map(PinnedWorkflow.Step::name).toList(),
                 open.stream()
                         .map(assignment -> new Open(
                                 key(jobId, assignment),

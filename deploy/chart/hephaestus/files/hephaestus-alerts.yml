@@ -14,16 +14,6 @@ groups:
         annotations:
           summary: Sync notification delivery is failing; clients fall back to REST polling
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewStreamsFailing
-        expr: >-
-          sum(increase(practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}[15m])) > 0
-          or sum(increase(practice_review_stream_events_total{job="hephaestus",outcome="check_failed"}[15m])) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: Open review pages show changes up to 20 seconds late
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMetricsUnavailable
         expr: up{job="hephaestus"} == 0
         for: 2m
@@ -164,6 +154,14 @@ groups:
           severity: warning
         annotations:
           summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusSyncWaiting
+        expr: max(integration_sync_oldest_waiting_seconds{job="hephaestus"}) > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: A sync that a server can run has waited for more than 30 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A missing repository and a refused read are normal for some repositories, and a refused credential has
       # its own alert. The full sync runs at least once a day by default, so the rule asks for the others in two windows.
@@ -543,6 +541,21 @@ groups:
           severity: warning
         annotations:
           summary: More than 10 % of a model's conversation calls waited over 5 seconds for a free call in 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewOccasionCheckFailed
+        expr: sum(increase(practice_review_occasion_failures_total{job="hephaestus"}[10m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: The server could not check pending review occasions more than five times in ten minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewOccasionStalled
+        expr: max(practice_review_wake_age_seconds{job="hephaestus"}) > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: An event or its source has waited over 30 minutes for a review check
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A review's calls queue by design. A call that waits two minutes holds its sandbox idle inside its deadline.
       # Product feedback is a background call too, and it waits only for capacity that no other call waits for.
@@ -994,6 +1007,30 @@ groups:
         annotations:
           summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewStepsFailing
+        expr: >-
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h])) > 10
+          and
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h]))
+          / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than a quarter of the steps of reviews ended because of a fault
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewStepsRepeated
+        expr: >-
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h])) > 10
+          and
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h]))
+          / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than a quarter of the steps of reviews were cut off and had to begin again
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentQueueStalled
         expr: max by (kind, band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
         for: 5m
@@ -1200,7 +1237,7 @@ groups:
       # These sweeps run at least each hour, and an empty backlog also counts as a run.
       - alert: HephaestusPrivacyJobNotRunning
         expr: >-
-          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|saved_case_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
         for: 90m
         labels:
           severity: warning
@@ -1591,19 +1628,6 @@ groups:
           severity: warning
         annotations:
           summary: A copy on the work was withheld because its first write did not start within two hours of its review
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A guardrail refusal returns its reason and the composer writes the copy again once, so some refusals are normal.
-      # When most checks refuse for an hour, the composer cannot write a copy that passes.
-      - alert: HephaestusCopyGuardrailRefusing
-        expr: >-
-          sum(increase(practice_copy_guardrail_checks_total{job="hephaestus",outcome!="passed"}[1h]))
-            > 0.5 * sum(increase(practice_copy_guardrail_checks_total{job="hephaestus"}[1h]))
-          and sum(increase(practice_copy_guardrail_checks_total{job="hephaestus"}[1h])) >= 10
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: The guardrails refused most copies on the work of the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
   # The exporter target itself. When its Pod cannot be created, discovery drops the target and no up series
   # remains, so the rules below stay silent. The chart renders this group only with postgresql.metrics.enabled,

@@ -103,7 +103,7 @@ const meta = preview.meta({
 	component: ModelAssignmentsPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		workspaceSlug: "acme",
 		state: { status: "ready" },

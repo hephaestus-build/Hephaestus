@@ -131,6 +131,24 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		await owner.json("GET", `${place}/practices/${ids.practiceSlug}`),
 		"practice",
 	);
+	// One comparison with one trial. End it, so that the ordinary trial does not wait for it.
+	const practiceVersion = asString(
+		asRecord(practice.currentVersion, "version").id,
+		"practice version",
+	);
+	const savedCase = await made("/practice-trials/cases", {
+		trial: { practiceSlug: ids.practiceSlug, itemId: ids.itemId },
+	});
+	const caseRef = idOf(savedCase, "caseRef");
+	const comparison = await made(
+		"/practice-trials/comparisons",
+		{ caseRef, practiceVersionIds: [practiceVersion] },
+		owner,
+		{ "idempotency-key": randomUUID() },
+	);
+	const [savedTrial] = asArray(comparison.reviewIds, "trials");
+	await owner.json("POST", `${place}/practices/reviews/${asString(savedTrial, "trial")}/cancel`);
+
 	const trial = await made(
 		"/practice-trials",
 		{
@@ -180,12 +198,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const version = idOf(submitted, "versionId");
 	const asked = await made(`/team-projects/${team}/reviews`, { versionId: version }, developer);
 	const teamReview = idOf(asked, "reviewId");
-	const finished = await finishTeamReview(teamReview, developer, BOARD_SOURCE);
-	const decision = await made(
-		`/team-projects/${team}/decisions`,
-		{ problemId: finished.problemId, state: "ACTED_ON", note: null, supersedes: null },
-		developer,
-	);
+	const finished = await finishTeamReview(teamReview, BOARD_SOURCE);
 	const atProvider = await teamAtProvider(workspace, developer);
 
 	for (const slug of [ids.practiceSlug, idOf(boardPractice, "slug")]) {
@@ -219,7 +232,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardPractice: idOf(boardPractice, "slug"),
 		connection: workspace.connectionId,
 		contract: ids.contract,
-		decision: idOf(decision),
 		draft,
 		draftVersion: idOf(saved, "versionId"),
 		entry: ids.entryId,
@@ -232,7 +244,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		joinToken: idOf(joinLink, "token"),
 		label: atProvider.labelId,
 		login: ids.login,
-		message: finished.questionId,
 		milestone,
 		model: idOf(model),
 		modelConnection: idOf(modelConnection),
@@ -245,10 +256,9 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(boardPractice),
-		practiceVersion: asString(
-			asRecord(practice.currentVersion, "version").id,
-			"the id of the version",
-		),
+		practiceVersion,
+		caseRef,
+		comparisonId: idOf(comparison, "comparisonId"),
 		problem: ids.problemId,
 		project: workspace.project,
 		repository: atProvider.repositoryId,
@@ -282,7 +292,11 @@ export async function everyRecordWithClient() {
 	const { owner } = base.people;
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
-	const values: Values = { ...base.values, grant: idOf(asRecord(grant, "grant")) };
+	// A submitted version names a team item. A trial takes its id in the item index.
+	const { teams } = await client.read("list_team_projects");
+	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
+	const trialBoardItem = asString(asRecord(board, "board").itemId, "team item");
+	const values: Values = { ...base.values, trialBoardItem, grant: idOf(asRecord(grant, "grant")) };
 	return { ...base, values, client };
 }
 

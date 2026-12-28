@@ -2,15 +2,22 @@ package de.tum.cit.aet.hephaestus.reviews.review.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewMethodDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ProblemChangesDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.RemovalGuardDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.RemovalGuardState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class FrozenScanReportTest extends BaseUnitTest {
@@ -40,7 +47,44 @@ class FrozenScanReportTest extends BaseUnitTest {
                 .isEqualTo(report(new ReasonCountDTO("ROLE_UNAVAILABLE", "role unavailable", 2)));
     }
 
+    @ParameterizedTest(name = "from version {0} with {1} to 2 with v7:two, {2}")
+    @CsvSource({
+        "1, v7:two, COMPARABLE, SAME",
+        "1, v7:one, COMPARABLE, CHANGED",
+        "1, v7:two, STANDARD_CHANGED, CHANGED",
+        // An upgrade gave the digest of this version another form.
+        "2, v6:two, COMPARABLE, SAME"
+    })
+    void shouldSayThatTheSetupChangedWhenACheckWasCorrected(
+            String version, String digest, Comparison comparison, ReviewDifference expected) {
+        var baseline = report(List.of(practice(version, digest, Comparison.FIRST_SCAN)));
+        var report = report(List.of(practice("2", "v7:two", comparison)));
+
+        assertThat(report.changeSince(UUID.randomUUID(), true, baseline).setup())
+                .isEqualTo(expected);
+    }
+
+    private static ScanPracticeReportDTO practice(String version, String digest, Comparison comparison) {
+        return new ScanPracticeReportDTO(
+                "7",
+                version,
+                1,
+                "names-issue",
+                "Names the issue",
+                digest,
+                new ScanCountsDTO(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0),
+                true,
+                new ReviewMethodDTO(null, 1, "model", List.of()),
+                comparison,
+                ReviewPracticeStatus.DONE,
+                null);
+    }
+
     private static FrozenScanReport report(ReasonCountDTO... reasons) {
+        return report(List.of(), reasons);
+    }
+
+    private static FrozenScanReport report(List<ScanPracticeReportDTO> practices, ReasonCountDTO... reasons) {
         return new FrozenScanReport(
                 1,
                 true,
@@ -48,7 +92,7 @@ class FrozenScanReportTest extends BaseUnitTest {
                 Comparison.FIRST_SCAN,
                 new ScanCountsDTO(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0),
                 new ProblemChangesDTO(0, 0, 0, 0),
-                List.of(),
+                practices,
                 List.of(reasons),
                 List.of(reasons),
                 new RemovalGuardDTO(RemovalGuardState.NOT_NEEDED, 0, 0),

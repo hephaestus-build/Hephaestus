@@ -58,23 +58,11 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     void shouldWriteTheFirstMessageWithItsThreadAndSources() {
         var seen = teamProblem(place, team, author);
         UUID review = teamReview(place, team);
-        var choice = new TeamPost.Choice(
-                seen.problem(),
-                seen.practice(),
-                IDENTITY,
-                List.of(new TeamPost.Option("a", "Keep it"), new TeamPost.Option("b", "Change it")),
-                List.of(1));
-        var revisit = new TeamPost.Revisit(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                TeamPost.Conclusion.STILL_UNCERTAIN,
-                "The route is still unverified",
-                List.of(0));
         var anchor = new TeamPost.Anchor(SNAPSHOT, "cell-1");
         var post = post(
                 review,
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Look at the label", choice, List.of(revisit)),
+                new TeamPost.Composed("Look at the label"),
                 source(0, TeamMessageSourceKind.RESULT, seen.result(), true, anchor),
                 source(1, TeamMessageSourceKind.PROBLEM, seen.problem(), true, null),
                 source(2, TeamMessageSourceKind.VERSION, seen.version(), false, null));
@@ -89,20 +77,9 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 .containsEntry("kind", "REVIEW_FEEDBACK")
                 .containsEntry("status", "COMPOSED")
                 .containsEntry("request_id", post.requestId())
-                .containsEntry("author_account_id", null)
                 .containsEntry("body", "Look at the label")
                 // SHA-256 of the body.
-                .containsEntry("body_digest", "dcedc49870255efa92e914adae54411d891139732036e5e17a141bbb7da2e54e")
-                .containsEntry("choice_problem_id", seen.problem())
-                .containsEntry("choice_problem_identity", IDENTITY);
-        assertThat(jdbc.queryForObject(
-                        "SELECT choice = ?::jsonb AND revisits -> 0 ->> 'conclusion' = 'STILL_UNCERTAIN'"
-                                + " FROM team_message WHERE id = ?",
-                        Boolean.class,
-                        "{\"options\": [{\"id\": \"a\", \"text\": \"Keep it\"}, {\"id\": \"b\", \"text\":"
-                                + " \"Change it\"}], \"citationOrdinals\": [1]}",
-                        written.messageId()))
-                .isTrue();
+                .containsEntry("body_digest", "dcedc49870255efa92e914adae54411d891139732036e5e17a141bbb7da2e54e");
         assertThat(jdbc.queryForList(
                         "SELECT concat_ws(' ', ordinal, kind, ref_id, ref_revision, cited, anchor_element_id)"
                                 + " FROM team_message_source WHERE message_id = ? ORDER BY ordinal",
@@ -119,18 +96,6 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                         review,
                         written.messageId()))
                 .isTrue();
-    }
-
-    @Test
-    void shouldGiveTheMessagesOfAThreadTheNextPositions() {
-        UUID review = teamReview(place, team);
-        var feedback = written(post(feedback(review, "Look at the label")));
-
-        var first = written(post(answer(review, feedback.messageId(), "It does")));
-        var second = written(post(answer(review, feedback.messageId(), "And the route")));
-
-        assertThat(List.of(first.seq(), second.seq())).containsExactly(2L, 3L);
-        assertThat(List.of(first.threadId(), second.threadId())).containsOnly(feedback.threadId());
     }
 
     @Test
@@ -199,8 +164,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThat(row(line.messageId()))
                 .containsEntry("status", "NOT_COMPOSED")
                 .containsEntry("body", null)
-                .containsEntry("body_digest", null)
-                .containsEntry("revisits", null);
+                .containsEntry("body_digest", null);
         assertThat(sources(line.messageId())).isZero();
         assertThat(open(opened)).isNotNull();
     }
@@ -231,7 +195,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var problem = post(
                 otherReview,
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Check the label", null, List.of()),
+                new TeamPost.Composed("Check the label"),
                 source(0, TeamMessageSourceKind.PROBLEM, seen.problem(), true, null),
                 source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null));
         jdbc.update(
@@ -273,7 +237,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var resting = post(
                 review,
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Look at the label", null, List.of()),
+                new TeamPost.Composed("Look at the label"),
                 source(0, TeamMessageSourceKind.RESULT, seen.result(), true, null),
                 source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null),
                 source(2, TeamMessageSourceKind.REVIEW, earlier, false, null));
@@ -286,28 +250,6 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var failure = catchThrowable(refused::join);
         assertThat(failure).hasCauseInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(failure.getCause()).hasCauseInstanceOf(DataIntegrityViolationException.class);
-        assertThat(threadsOf(review)).isZero();
-    }
-
-    /**
-     * Only a target that does not stand fails as one: every other refusal of a source stays the database's own. A kind
-     * without an admission rule is a defect, so the writer's check leaves it to the insert, which refuses it loudly.
-     */
-    @Test
-    void shouldKeepEveryOtherRefusalOfASource() {
-        var seen = teamProblem(place, team, author);
-        UUID review = teamReview(place, team);
-        var unruled = post(
-                review,
-                TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Look at the label", null, List.of()),
-                source(0, TeamMessageSourceKind.RESULT, seen.result(), true, null),
-                source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null),
-                source(2, TeamMessageSourceKind.SUMMARY, UUID.randomUUID(), false, null));
-
-        assertThatThrownBy(() -> post(unruled))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("has no admission rule");
         assertThat(threadsOf(review)).isZero();
     }
 
@@ -386,19 +328,18 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
-    void shouldOrderTheMessagesOfTwoRequestsByTheirCommits() throws Exception {
+    void shouldKeepOnlyTheFirstFeedbackWhenTwoRequestsCompete() throws Exception {
         UUID review = teamReview(place, team);
-        var feedback = written(post(feedback(review, "Look at the label")));
-        var earlier = answer(review, feedback.messageId(), "It does");
-        var later = answer(review, feedback.messageId(), "And the route");
+        var earlier = feedback(review, "Look at the label");
+        var later = feedback(review, "And the route");
         var first = new AtomicReference<@Nullable TeamPostResult>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> first.set(posts.post(earlier)));
 
         var second = CompletableFuture.supplyAsync(() -> post(later));
         holding.commitAfter(second, () -> assertThat(second).isNotDone());
 
-        assertThat(written(Objects.requireNonNull(first.get())).seq()).isEqualTo(2);
-        assertThat(written(second.join()).seq()).isEqualTo(3);
+        assertThat(written(Objects.requireNonNull(first.get())).seq()).isOne();
+        assertThat(second.join()).isEqualTo(new TeamPostResult.Conflict());
     }
 
     @Test
@@ -658,17 +599,9 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         return post(
                 review,
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed(body, null, List.of()),
+                new TeamPost.Composed(body),
                 source(0, TeamMessageSourceKind.RESULT, seen.result(), true, null),
                 source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null));
-    }
-
-    private TeamPost answer(UUID review, UUID question, String body) {
-        return post(
-                review,
-                TeamMessageKind.ANSWER,
-                new TeamPost.Composed(body, null, List.of()),
-                source(0, TeamMessageSourceKind.MESSAGE, question, true, null));
     }
 
     private TeamPost silent(UUID review, UUID request) {

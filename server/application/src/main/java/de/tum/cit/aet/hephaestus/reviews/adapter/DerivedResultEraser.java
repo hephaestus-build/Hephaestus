@@ -69,9 +69,21 @@ class DerivedResultEraser {
      * reads the source again.
      */
     void forgetCapturedWork(long ws, ErasedWork work) {
-        var itemIds = itemIds(ws, work);
-        rows.deleteCapturedWork(ws, itemIds);
-        rows.clearStepsOfOpenJobs(ws, itemIds);
+        var ids = itemIds(ws, work);
+        if (work.person() == null) rows.lockSavedTrials(ws, work.kinds(), work.everySource(), ids);
+        rows.deleteCapturedWork(ws, ids);
+        rows.clearStepsOfOpenJobs(ws, ids);
+        eraseCases(ws, work, ids);
+    }
+
+    private void eraseCases(long ws, ErasedWork work, Long[] ids) {
+        // A person's erasure uses the copy identities, not every item of that provider.
+        if (work.person() != null) return;
+        String kinds = work.kinds();
+        rows.eraseCases(
+                ws,
+                kinds.endsWith("%") ? kinds.substring(0, kinds.length() - 1) : kinds,
+                work.everySource() ? null : ids);
     }
 
     /** A review can hold a staged copy before it stores its first result. */
@@ -81,7 +93,7 @@ class DerivedResultEraser {
 
     /**
      * Stops every review of {@code work} that is still queued or running, in the caller's transaction, and returns all
-     * reviews of the work, locked. It erases nothing. An attempt that comes later finds its review cancelled and stores
+     * reviews of the work, locked. It also deletes saved cases of the work. An attempt that comes later finds its review cancelled and stores
      * nothing. A caller without the context fence holds the workspace row, which a new review also locks first.
      */
     List<LockedReview> stop(long ws, ErasedWork work) {
@@ -97,6 +109,7 @@ class DerivedResultEraser {
         // Read after the locks: a composition that resumes holds its review's lock.
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
+        eraseCases(ws, work, itemIds);
         return reviews;
     }
 

@@ -75,9 +75,10 @@ public class ReviewGate {
         var refusal = refusal(workspace, ReviewOrigin.TRIAL);
         if (refusal.isPresent()) return refusal.orElseThrow();
         var definition = json.convertValue(version.definition(), PracticeDefinition.class);
-        var trialRefusal = practice.kind().equals(item.item().kind())
-                ? refusal(definition, items.require(item.item().kind()))
-                : TrialRefusal.OTHER_KIND;
+        TrialRefusal trialRefusal;
+        if (definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
+        else if (!practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
+        else trialRefusal = refusal(definition, items.require(item.item().kind()));
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
         return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);
     }

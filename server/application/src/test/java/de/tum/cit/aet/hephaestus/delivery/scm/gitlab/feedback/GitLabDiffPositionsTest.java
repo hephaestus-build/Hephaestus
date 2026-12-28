@@ -5,9 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffPositions.Point;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffPositions.Position;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffPositions.Range;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,7 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
         var cases = mapper.readTree(golden.getContentAsByteArray());
         assertThat(cases.size()).isEqualTo(3);
         for (var entry : cases) {
-            var anchor = mapper.treeToValue(entry.path("anchor"), FeedbackAnchor.class);
+            var anchor = mapper.treeToValue(entry.path("anchor"), CommentAnchor.class);
             var position = GitLabDiffPositions.build(VERSION, anchor);
             JsonNode actual = mapper.valueToTree(position == null ? null : position.request());
             assertThat(actual).isEqualTo(entry.path("position"));
@@ -58,7 +57,7 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
         assertThat(diff.collapsed()).isNull();
         assertThat(GitLabDiffPositions.build(
                         new GitLabDiffPositions.Version(1, BASE, START, HEAD, List.of(diff)),
-                        new FeedbackAnchor("new.java", null, 1, CitationSide.NEW)))
+                        new CommentAnchor("new.java", null, 1, CommentAnchor.Side.NEW)))
                 .extracting(Position::newLine)
                 .isEqualTo(1);
     }
@@ -66,21 +65,21 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
     // Added lines carry new_line only, removed lines old_line only, as GitLab's Discussions API documents.
     @Test
     void shouldPositionAddedAndRemovedLinesWithBothRenamePaths() {
-        assertThat(GitLabDiffPositions.build(VERSION, new FeedbackAnchor("new.java", null, 21, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(VERSION, new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW)))
                 .isEqualTo(new Position(BASE, START, HEAD, "old.java", "new.java", null, 21, null));
-        assertThat(GitLabDiffPositions.build(VERSION, new FeedbackAnchor("old.java", null, 11, CitationSide.OLD)))
+        assertThat(GitLabDiffPositions.build(VERSION, new CommentAnchor("old.java", null, 11, CommentAnchor.Side.OLD)))
                 .isEqualTo(new Position(BASE, START, HEAD, "old.java", "new.java", 11, null, null));
     }
 
     @Test
     void shouldUseBothCoordinatesForContextFromEitherSide() {
-        for (var side : CitationSide.values()) {
+        for (var side : CommentAnchor.Side.values()) {
             var position = Objects.requireNonNull(GitLabDiffPositions.build(
                     VERSION,
-                    new FeedbackAnchor(
-                            side == CitationSide.NEW ? "new.java" : "old.java",
+                    new CommentAnchor(
+                            side == CommentAnchor.Side.NEW ? "new.java" : "old.java",
                             null,
-                            side == CitationSide.NEW ? 22 : 12,
+                            side == CommentAnchor.Side.NEW ? 22 : 12,
                             side)));
             assertThat(position.oldLine()).isEqualTo(12);
             assertThat(position.newLine()).isEqualTo(22);
@@ -91,7 +90,7 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
     @Test
     void shouldPlaceANewSideRangeFromAContextLineToAnAddedLine() {
         var position = Objects.requireNonNull(
-                GitLabDiffPositions.build(VERSION, new FeedbackAnchor("new.java", 20, 21, CitationSide.NEW)));
+                GitLabDiffPositions.build(VERSION, new CommentAnchor("new.java", 20, 21, CommentAnchor.Side.NEW)));
 
         assertThat(position.oldLine()).isNull();
         assertThat(position.newLine()).isEqualTo(21);
@@ -126,7 +125,7 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
     @Test
     void shouldPlaceAnOldSideRangeEndingOnARemovedLine() {
         var position = Objects.requireNonNull(
-                GitLabDiffPositions.build(VERSION, new FeedbackAnchor("old.java", 10, 11, CitationSide.OLD)));
+                GitLabDiffPositions.build(VERSION, new CommentAnchor("old.java", 10, 11, CommentAnchor.Side.OLD)));
 
         assertThat(position.oldLine()).isEqualTo(11);
         assertThat(position.newLine()).isNull();
@@ -145,10 +144,10 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
         var version = new GitLabDiffPositions.Version(
                 1, BASE, BASE, HEAD, List.of(new GitLabDiffPositions.Diff(path, path, diff, false, false)));
 
-        assertThat(GitLabDiffPositions.build(version, new FeedbackAnchor(path, null, 26, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(version, new CommentAnchor(path, null, 26, CommentAnchor.Side.NEW)))
                 .isEqualTo(new Position(BASE, BASE, HEAD, path, path, null, 26, null));
-        assertThat(Objects.requireNonNull(
-                                GitLabDiffPositions.build(version, new FeedbackAnchor(path, 27, 30, CitationSide.NEW)))
+        assertThat(Objects.requireNonNull(GitLabDiffPositions.build(
+                                version, new CommentAnchor(path, 27, 30, CommentAnchor.Side.NEW)))
                         .range())
                 .isEqualTo(new Range(
                         new Point("8ee1d5d9596590fbc3c2d3b1c964d5cc4b3801b7_0_27", "new", null, 27),
@@ -166,7 +165,7 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
                         "renamed/Old.java", "renamed/New.java", "@@ -1,2 +1,2 @@\n a\n-b\n+c\n", false, false)));
 
         assertThat(Objects.requireNonNull(GitLabDiffPositions.build(
-                                renamed, new FeedbackAnchor("renamed/New.java", 1, 2, CitationSide.NEW)))
+                                renamed, new CommentAnchor("renamed/New.java", 1, 2, CommentAnchor.Side.NEW)))
                         .range())
                 .isEqualTo(new Range(
                         new Point("222d961b94a776849c01f3030cf26d1eda63321a_1_1", "old", 1, 1),
@@ -184,11 +183,11 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
                 List.of(new GitLabDiffPositions.Diff(
                         "new.java", "new.java", "@@ -1,1 +1,1 @@\n a\n@@ -10,1 +10,1 @@\n b\n", false, false)));
 
-        assertThat(GitLabDiffPositions.build(hunks, new FeedbackAnchor("new.java", 1, 10, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(hunks, new CommentAnchor("new.java", 1, 10, CommentAnchor.Side.NEW)))
                 .isNull();
-        assertThat(GitLabDiffPositions.build(hunks, new FeedbackAnchor("new.java", null, 10, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(hunks, new CommentAnchor("new.java", null, 10, CommentAnchor.Side.NEW)))
                 .isNotNull();
-        assertThat(GitLabDiffPositions.build(VERSION, new FeedbackAnchor("new.java", 15, 21, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(VERSION, new CommentAnchor("new.java", 15, 21, CommentAnchor.Side.NEW)))
                 .isNull();
     }
 
@@ -207,18 +206,18 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
                         false,
                         false)));
 
-        assertThat(GitLabDiffPositions.build(oversized, new FeedbackAnchor("new.java", null, 2, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(oversized, new CommentAnchor("new.java", null, 2, CommentAnchor.Side.NEW)))
                 .extracting(Position::newLine)
                 .isEqualTo(2);
-        assertThat(GitLabDiffPositions.build(oversized, new FeedbackAnchor("new.java", null, 3, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(oversized, new CommentAnchor("new.java", null, 3, CommentAnchor.Side.NEW)))
                 .isNull();
     }
 
     @Test
     void shouldRefusePathsOnTheWrongSideAndLinesOutsideTheDiff() {
-        assertThat(GitLabDiffPositions.build(VERSION, new FeedbackAnchor("old.java", null, 21, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(VERSION, new CommentAnchor("old.java", null, 21, CommentAnchor.Side.NEW)))
                 .isNull();
-        assertThat(GitLabDiffPositions.build(VERSION, new FeedbackAnchor("new.java", null, 99, CitationSide.NEW)))
+        assertThat(GitLabDiffPositions.build(VERSION, new CommentAnchor("new.java", null, 99, CommentAnchor.Side.NEW)))
                 .isNull();
     }
 }

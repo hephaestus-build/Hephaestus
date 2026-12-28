@@ -53,8 +53,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
-    private static final String SCRIPT_STARTED = "2026-01-02T03:04:05Z";
-
     @Autowired
     private ReviewIntegrationData data;
 
@@ -314,28 +312,6 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                     .expectBody()
                     .jsonPath("$.practices[*].withheldReasons[*].reason")
                     .isEqualTo(expected);
-        }
-    }
-
-    /** The runner writes into the error why it refused an observation, which can name the outcome. */
-    @Test
-    void shouldShowTheErrorAndStartOfARunToStaffOnEachReviewButAPersonalOne() {
-        String error = "met_coverage_incomplete: a MET result needs complete coverage";
-        var other = data.onOtherWork(scm);
-        var personal = data.result(other, ResultOutcome.NOT_MET, Instant.now());
-        // A trial of one person's work has this audience too (NoSetupAudience).
-        var operational = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, Instant.now());
-        for (var result : List.of(personal, operational, shown)) scriptFailed(result, "INVALID_CANDIDATE", error);
-
-        for (var result : List.of(personal, operational, shown)) {
-            for (var route : List.of(
-                    "/practices/reviews?reviewId=" + result.getReviewId(),
-                    "/practices/reviews/" + result.getReviewId())) {
-                var body = assertThat(body(route)).contains("\"stopReason\":\"INVALID_CANDIDATE\"");
-                if (result.getId().equals(personal.getId()))
-                    body.doesNotContain("met_coverage_incomplete", SCRIPT_STARTED);
-                else body.contains(error, "\"startedAt\":\"" + SCRIPT_STARTED + "\"");
-            }
         }
     }
 
@@ -771,23 +747,6 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                         .returnResult()
                         .getResponseBody())
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
-    }
-
-    private void scriptFailed(Result result, String stop, String error) {
-        assertThat(jdbc.sql("""
-                INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
-                    script_kind,stop_reason,error,started_at,finished_at)
-                VALUES(:job,1,:practice,:ws,:version,'FAILED','CUSTOM',:stop,:error,CAST(:started AS timestamptz),now())
-                """)
-                        .param("job", data.job(result))
-                        .param("practice", result.getPracticeId())
-                        .param("ws", ws)
-                        .param("version", result.getPracticeVersionId())
-                        .param("stop", stop)
-                        .param("error", error)
-                        .param("started", SCRIPT_STARTED)
-                        .update())
-                .isEqualTo(1);
     }
 
     private String body(String path, String token) {

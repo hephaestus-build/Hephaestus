@@ -12,14 +12,13 @@ import {
 import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
 import { LeaveTeamProject } from "@/areas/workspaces/team-projects/LeaveTeamProject";
 import { TeamProjectPage } from "@/areas/workspaces/team-projects/TeamProjectPage";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
-import { isNotFound, isUuid } from "./reviews/-team-review-reads";
+import { isAccessLost, isUuid } from "./reviews/-team-review-reads";
 import { useWithdrawListedVersion } from "./reviews/-withdraw-version";
 import { useSubmittedVersions } from "./versions/-team-version-reads";
 
@@ -44,11 +43,13 @@ function TeamProjectRoute() {
 		...getTeamProjectOptions({ path: { workspaceSlug, teamId: teamProjectId } }),
 		enabled: valid,
 	});
-	const { state: versions, reviewsFailure } = useSubmittedVersions(
-		workspaceSlug,
-		teamProjectId,
-		valid,
-	);
+	const {
+		state: versions,
+		reviewsFailure,
+		stale,
+		accessLost,
+		onRequested,
+	} = useSubmittedVersions(workspaceSlug, teamProjectId, valid);
 
 	const leaveTeamPages = async () => {
 		// The person may have opened another page since. First off the team's pages, so that none of them reads again
@@ -73,56 +74,57 @@ function TeamProjectRoute() {
 		leaveTeamPages,
 	);
 
-	if (
-		!valid ||
-		isNotFound(team.error) ||
-		(versions.status === "error" && isNotFound(versions.error))
-	) {
+	if (!valid || isAccessLost(team.error) || accessLost) {
 		return <PageError cause="not-found" />;
 	}
 	return (
-		<StandardPageSurface>
-			<TeamProjectPage
-				state={panelState(team, (data) => ({ status: "ready" as const, team: data }))}
-				reviewsLink={
-					<Link to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews" params={params} />
-				}
-				versions={
-					<SubmittedVersions
-						state={versions}
-						reviewsFailure={reviewsFailure}
-						versionLink={(versionId) => (
-							<Link
-								to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
-								params={{ ...params, versionId }}
-							/>
-						)}
-						reviewLink={(reviewId) => (
-							<Link
-								to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
-								params={{ ...params, reviewId }}
-							/>
-						)}
-						requestReview={(version, headingId) => (
-							<RequestListedVersionReview {...params} version={version} headingId={headingId} />
-						)}
-						withdraw={(version, headingId) => (
-							<WithdrawListedVersion {...params} version={version} headingId={headingId} />
-						)}
-					/>
-				}
-				leave={
-					team.data !== undefined && (
-						<LeaveTeamProject
-							teamName={team.data.name}
-							pending={leave.pending}
-							error={leave.error}
-							onLeave={leave.send}
+		<TeamProjectPage
+			state={panelState(team, (data) => ({ status: "ready" as const, team: data }))}
+			teamsLink={<Link to="/w/$workspaceSlug/teams" params={{ workspaceSlug }} />}
+			reviewsLink={
+				<Link to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews" params={params} />
+			}
+			versions={
+				<SubmittedVersions
+					state={versions}
+					reviewsFailure={reviewsFailure}
+					stale={stale}
+					versionLink={(versionId) => (
+						<Link
+							to="/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId"
+							params={{ ...params, versionId }}
 						/>
-					)
-				}
-			/>
-		</StandardPageSurface>
+					)}
+					reviewLink={(reviewId) => (
+						<Link
+							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
+							params={{ ...params, reviewId }}
+						/>
+					)}
+					requestReview={(version, headingId) => (
+						<RequestListedVersionReview
+							{...params}
+							version={version}
+							headingId={headingId}
+							onRequested={onRequested}
+						/>
+					)}
+					withdraw={(version, headingId) => (
+						<WithdrawListedVersion {...params} version={version} headingId={headingId} />
+					)}
+				/>
+			}
+			leave={
+				team.data !== undefined && (
+					<LeaveTeamProject
+						teamName={team.data.name}
+						pending={leave.pending}
+						error={leave.error}
+						onLeave={leave.send}
+					/>
+				)
+			}
+		/>
 	);
 }
 
@@ -139,11 +141,15 @@ function RequestListedVersionReview({
 	teamProjectId,
 	version,
 	headingId,
-}: ListedVersionProps) {
+	onRequested,
+}: ListedVersionProps & { onRequested: (versionId: string) => void }) {
 	const queryClient = useQueryClient();
 	const request = useMutation({
 		...requestTeamReviewMutation(),
-		onSuccess: async () => invalidateWorkspaceReads(queryClient, workspaceSlug, REVIEW_LISTS),
+		onSuccess: async (_requested, { body }) => {
+			onRequested(body.versionId);
+			await invalidateWorkspaceReads(queryClient, workspaceSlug, REVIEW_LISTS);
+		},
 	});
 	return (
 		<RequestVersionReview

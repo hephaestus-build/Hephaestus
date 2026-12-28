@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -407,8 +408,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     """ + MONITOR_AUTHORITY + " AND (:publicOnly = false OR ("
                     + PUBLIC_REPOSITORY_CONDITION + " AND " + PUBLIC_MONITOR + """
                     )) AND (EXISTS (
-                        SELECT 1 FROM workspace w JOIN organization o ON o.id = w.organization_id
-                        WHERE w.id = :workspace AND o.provider_id = r.provider_id) OR EXISTS (
+                        SELECT 1 FROM organization o WHERE o.id = :organizationId AND o.provider_id = r.provider_id) OR EXISTS (
                         SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id
                             AND""" + SHOWN + """
                     ))
@@ -417,15 +417,17 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             nativeQuery = true)
     List<RepositoryRow> findRepositories(
             @Param("workspace") long workspace,
+            @Param("organizationId") @Nullable Long organizationId,
             @Param("publicOnly") boolean publicOnly,
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 
-    default List<ActivityRepositoryDTO> repositories(long workspace) {
-        return dtos(findRepositories(workspace, false, 0));
+    default List<ActivityRepositoryDTO> repositories(long workspace, @Nullable Long organizationId) {
+        return dtos(findRepositories(workspace, organizationId, false, 0));
     }
 
-    default List<ActivityRepositoryDTO> publicRepositories(long workspace, double visibilityMaxAgeSeconds) {
-        return dtos(findRepositories(workspace, true, visibilityMaxAgeSeconds));
+    default List<ActivityRepositoryDTO> publicRepositories(
+            long workspace, @Nullable Long organizationId, double visibilityMaxAgeSeconds) {
+        return dtos(findRepositories(workspace, organizationId, true, visibilityMaxAgeSeconds));
     }
 
     private static List<ActivityRepositoryDTO> dtos(List<RepositoryRow> rows) {
@@ -440,14 +442,15 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             UNION
             SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
         )
-        SELECT t.id, t.slug AS key, t.name, t.parent_id FROM workspace w JOIN team t ON t.organization_id = w.organization_id
-        WHERE w.id = :workspace AND t.id NOT IN (SELECT team_id FROM hidden)
+        SELECT t.id, t.slug AS key, t.name, t.parent_id FROM team t
+        WHERE t.organization_id = :organizationId AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
-    List<TeamRow> findTeams(@Param("workspace") long workspace);
+    List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
 
-    default List<ActivityTeamDTO> teams(long workspace) {
-        return findTeams(workspace).stream()
+    default List<ActivityTeamDTO> teams(long workspace, long organizationId, Set<Long> excluded) {
+        return findTeams(workspace, organizationId).stream()
+                .filter(row -> !excluded.contains(row.getId()))
                 .map(row -> new ActivityTeamDTO(row.getId(), row.getKey(), row.getName(), row.getParentId()))
                 .toList();
     }
@@ -601,7 +604,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             return new UserInfoDTO(
                     getId(),
                     getLogin(),
-                    "",
                     getAvatarUrl(),
                     Objects.requireNonNullElse(getName(), getLogin()),
                     getHtmlUrl());
@@ -673,7 +675,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             return new UserInfoDTO(
                     getActorId(),
                     getLogin(),
-                    "",
                     getAvatarUrl(),
                     Objects.requireNonNullElse(getName(), getLogin()),
                     getHtmlUrl());

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -733,6 +734,53 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldPinTheEngineBeforeScanReuse() {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var result = data.result(scenario, earlier);
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        long workspace = scan.getWorkspaceId();
+        assertThat(store.reuse(
+                        workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
+                .contains(result.getId());
+        assertThat(jdbcTemplate.queryForObject("""
+            SELECT r.engine_build FROM review r
+            JOIN review_practice p ON p.review_id=r.id AND p.workspace_id=r.workspace_id
+            WHERE r.workspace_id=? AND r.id=? AND p.method->>'engineBuild'=r.engine_build
+            """, String.class, workspace, scan.getId()))
+                .isEqualTo(ReviewEngineBuild.CURRENT.digest());
+    }
+
+    /** The scan has a result to reuse and a file to queue, and this build may do neither. */
+    @Test
+    void shouldEndTheScanOfAnotherEngineAtItsNextTickAndAddNothingToIt(@Autowired ReviewJobLifecycleService lifecycle) {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var result = data.result(scenario, earlier);
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        long workspace = scan.getWorkspaceId();
+        jdbcTemplate.update(
+                "UPDATE review SET engine_build='another-build' WHERE workspace_id=? AND id=?",
+                workspace,
+                scan.getId());
+        assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(workspace, scan.getId()));
+        assertThat(store.reuse(
+                        workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
+                .isEmpty();
+        var files = mock(ReviewQueue.class);
+        var affordable = mock(ScanBudget.class);
+
+        driver(affordable, files, lifecycle).tick();
+
+        assertThat(end(scan)).isEqualTo("CANCELLED ENGINE_CHANGED");
+        verifyNoInteractions(files, affordable);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM review_job WHERE workspace_id=? AND review_id=?",
+                        Long.class,
+                        workspace,
+                        scan.getId()))
+                .isZero();
+    }
+
+    @Test
     void shouldExposeDurablePendingScanFactsAndRequireTheTenantLockTransaction() {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(scan.getWorkspaceId(), scan.getId()));
@@ -1110,6 +1158,39 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .extracting(s -> s.id().itemId())
                 .containsExactly(other.getId());
         signInProvider(8, "GITHUB", "https://github.com");
+        jdbc.sql("UPDATE review_item SET job_id=NULL WHERE workspace_id=:ws AND job_id=:job")
+                .param("ws", scan.getWorkspaceId())
+                .param("job", job)
+                .update();
+        assignments.bind(
+                scan.getWorkspaceId(),
+                scan.getId(),
+                job,
+                List.of(new ReviewAssignmentId(
+                        scan.getId(), scenario.owner().practice().getId(), other.getId())));
+        assignments.capture(
+                scan.getWorkspaceId(),
+                scan.getId(),
+                job,
+                0,
+                null,
+                List.of(new ReviewCaptureDecision(
+                        scenario.owner().practice().getId(),
+                        ReviewPracticeStatus.READY,
+                        null,
+                        json.createObjectNode())));
+        assertThat(jdbc.sql("""
+                        SELECT count(*) AS requested,
+                          count(*) FILTER (WHERE detail->>'captureStatus' = 'READY') AS possible,
+                          count(*) FILTER (WHERE state IN ('JUDGED','REUSED')) AS covered
+                        FROM review_item WHERE workspace_id=:ws AND review_id=:review
+                        """)
+                        .param("ws", scan.getWorkspaceId())
+                        .param("review", scan.getId())
+                        .query((row, n) ->
+                                List.of(row.getInt("requested"), row.getInt("possible"), row.getInt("covered")))
+                        .single())
+                .containsExactly(2, 1, 0);
         jdbc.sql("UPDATE review_item SET job_id=NULL WHERE workspace_id=:ws AND job_id=:job")
                 .param("ws", scan.getWorkspaceId())
                 .param("job", job)
@@ -1563,7 +1644,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .practices())
                 .singleElement()
                 .satisfies(practice -> {
-                    assertThat(practice.status()).isEqualTo(status);
+                    assertThat(practice.status().name()).isEqualTo(status.name());
                     assertThat(practice.reason()).isEqualTo(reason);
                     // The observation that the scan kept, not a claim that it recorded none.
                     assertThat(Objects.requireNonNull(practice.results()).notMet())

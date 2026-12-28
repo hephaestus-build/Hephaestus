@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { LlmModel } from "@/api/types.gen";
 import { expectDialogFitsViewport } from "@/stories/reflow";
@@ -25,8 +26,8 @@ const model: LlmModel = {
 
 const meta = preview.meta({
 	component: AdminLlmModelAccessDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(AdminLlmModelAccessDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		workspacesRetryPending: false,
 		open: true,
@@ -79,9 +80,7 @@ export const NarrowingIsAnnounced = meta.story({
 			await expect(region).toBeEmptyDOMElement();
 		}
 		await userEvent.click(within(dialog).getByRole("radio", { name: /Selected workspaces/u }));
-		const message = await within(dialog).findByText(
-			"Future workspaces will need an explicit grant",
-		);
+		const message = await within(dialog).findByText("New workspaces will need your approval");
 		await expect(regions).toContain(message.closest("[role='status']"));
 	},
 });

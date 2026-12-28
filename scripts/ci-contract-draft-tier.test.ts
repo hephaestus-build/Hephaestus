@@ -374,7 +374,11 @@ function stepRuns(workflow: Document, job: string, name: string, inputs: Record<
 }
 
 /** The steps of Webapp Storybook build that need a browser. The job itself still runs, to build Storybook. */
-const STORY_BROWSER_CHECKS = ["Check the generated assets", "Check affected story renders"];
+const STORY_BROWSER_CHECKS = [
+	"Check the generated assets",
+	"Check affected story renders",
+	"Play selected stories in plain frames",
+];
 
 /**
  * The legs that one pull-request run starts, every job it needs succeeding, as display names. A
@@ -475,8 +479,7 @@ const READY_ONLY = [
 	"Quality / Webapp Storybook build / Check the generated assets",
 	"Quality / Webapp stories (1 of 2)",
 	"Quality / Webapp stories (2 of 2)",
-	"Quality / Webapp story plays",
-	"Quality / Windows",
+	"Quality / Webapp Storybook build / Play selected stories in plain frames",
 	"Server tests / Integration (review)",
 ];
 
@@ -531,15 +534,7 @@ function toolingLegs(
 
 void describe("ci-contract: draft tier", () => {
 	void test("the change selects the server, the web app, the extension and nothing that installs an image", () => {
-		for (const name of [
-			"server",
-			"webapp",
-			"extension",
-			"e2e",
-			"extension-e2e",
-			"tooling",
-			"story-plays",
-		]) {
+		for (const name of ["server", "webapp", "extension", "e2e", "extension-e2e", "tooling"]) {
 			assert.equal(CHANGE[name], "true", name);
 		}
 		for (const name of [

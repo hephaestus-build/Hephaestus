@@ -4,6 +4,8 @@ import { toast } from "@/lib/toast";
 import {
 	createPracticeMutation,
 	getPracticeQueryKey,
+	getPracticeWorkflowQueryKey,
+	listPracticeProposalsQueryKey,
 	listPracticesQueryKey,
 	updatePracticeMutation,
 } from "@/api/@tanstack/react-query.gen";
@@ -67,6 +69,14 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 		void queryClient.invalidateQueries({ queryKey: detailQueryKey });
 		await Promise.all([
 			refreshPracticeCatalog(queryClient, workspaceSlug),
+			queryClient.invalidateQueries({
+				queryKey: getPracticeWorkflowQueryKey({
+					path: { workspaceSlug, practiceSlug: practice.slug },
+				}),
+			}),
+			queryClient.invalidateQueries({
+				queryKey: listPracticeProposalsQueryKey({ path: { workspaceSlug } }),
+			}),
 			refreshPracticeGuidance(queryClient, workspaceSlug, practice.slug),
 		]);
 	};

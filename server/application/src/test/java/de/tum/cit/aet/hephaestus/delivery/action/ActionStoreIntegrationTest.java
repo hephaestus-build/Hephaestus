@@ -1561,8 +1561,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(ActionKind.class)
     void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
-        boolean ownRecords = Set.of(ActionKind.WORK_COMMENT, ActionKind.RESOLVE_FEEDBACK_THREAD)
-                .contains(kind);
+        boolean ownRecords =
+                Set.of(ActionKind.WORK_COMMENT, ActionKind.WORK_THREAD).contains(kind);
         String again =
                 "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
                         + " payload = '{}', ended_at = NULL, stop_reason = NULL, write_started_at = NULL WHERE id = ?";

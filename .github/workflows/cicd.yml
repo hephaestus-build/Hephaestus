@@ -55,9 +55,6 @@ jobs:
       # Whether server suites run; the tier selects which. The package job reads it too, because the suites
       # run its classes.
       server-tests: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true' }}
-      # Whether the diff changes the server suites' inputs, whatever the tier runs. A path that no quality leg names
-      # can be one, so the `Full integration` status never says "no server change" about it.
-      server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || steps.unnamed_paths.outputs.found == 'true' }}
       migrations-changed: ${{ steps.filter.outputs.migrations }}
       # A ready pull request's integration classes beside its changed Java files, and whether it changed
       # a repository (scripts/affected-integration-tests.ts). Empty and false for every other run.
@@ -72,13 +69,10 @@ jobs:
       light-tier: ${{ steps.opt_in.outputs.light == 'true' }}
       # `later` when this run leaves the migration order against main to the ready run and the merge group.
       migration-order: ${{ steps.opt_in.outputs.migration-order }}
-      # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
-      pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
       # False for a pull request whose only paths of that scope are added or edited pending changesets.
       tooling-tests: ${{ github.event_name != 'pull_request' || !steps.filter.outputs.tooling_count || steps.filter.outputs.tooling_count != steps.filter.outputs.pending-changesets_count }}
       alert-rules: ${{ steps.filter.outputs.alert-rules }}
-      windows: ${{ steps.filter.outputs.windows != 'false' || steps.filter.outputs.windows-scripts != 'false' }}
       clean-install: ${{ steps.filter.outputs.clean-install }}
       evals: ${{ steps.filter.outputs.evals }}
       # The seeded upgrade installs the run's candidate image, even for a drill-only change.
@@ -89,6 +83,7 @@ jobs:
       client-generators: ${{ steps.filter.outputs.client-generators }}
       android: ${{ steps.filter.outputs.android }}
       ios: ${{ steps.filter.outputs.ios }}
+      review-engine: ${{ steps.review_engine.outputs.build }}
       agent-images: ${{ steps.filter.outputs.agent-images }}
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
@@ -128,8 +123,6 @@ jobs:
       pmd-canary: ${{ steps.filter.outputs.pmd-canary }}
       gradle-dependencies: ${{ steps.filter.outputs.gradle-dependencies }}
       feedback-eval: ${{ steps.filter.outputs.feedback-eval }}
-      # A push to main runs no story plays: its merge group did, and the nightly run repeats them.
-      story-plays: ${{ github.event_name != 'push' && steps.filter.outputs.story-plays == 'true' }}
       version-bump: ${{ steps.version_bump.outputs.changed }}
       version: ${{ steps.version.outputs.version }}
       release-candidate: ${{ steps.release_candidate.outputs.release-candidate }}
@@ -172,8 +165,7 @@ jobs:
       # the full tier. Release evidence selection is separate. Every merge group still runs the
       # queue tier: ci-cd.mdx § Two verification tiers.
       queue-tier: ${{ github.event_name != 'pull_request' || (steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full != 'false') }}
-      # The numbered integration shards and the database tests, which the `Full integration` status
-      # reports on. The merge group runs them on the merged result, so a same-repository pull request
+      # The numbered integration shards and the database tests. The merge group runs them on the merged result, so a same-repository pull request
       # leaves them to it. `ci:full`, a failed label read or a release candidate selects them. A fork's
       # author cannot add `ci:full`, so a ready fork pull request runs them; its clause is the negation
       # of `draft-tier`. ci-cd.mdx § Server suites on pull requests.
@@ -183,7 +175,7 @@ jobs:
       # ci-cd.mdx § Draft tier.
       draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && steps.opt_in.outputs.images != 'true' && steps.release_candidate.outputs.release-candidate != 'true' }}
       # A draft runs the draft tier until it is ready for review: the fast tier without the server
-      # integration and database suites, the drills, Windows and the story browser checks. Its unit
+      # integration and database suites, the drills and the story browser checks. Its unit
       # tests still run. The draft state is the live one, so a re-run after `ready_for_review` leaves
       # the tier. `ci:full`, a failed read or a release candidate leaves it. ci-cd.mdx § Draft tier.
       draft-tier: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.draft == 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' }}
@@ -337,12 +329,15 @@ jobs:
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
-      - if: >-
-          github.event_name == 'pull_request' || github.event_name == 'merge_group' ||
-          (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-        uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/setup-toolchain
         with:
           install: "none"
+
+      - name: Identify the review engine for the server and sandbox
+        id: review_engine
+        run: |
+          build=$(node scripts/review-engine-build.ts)
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
       # A passing group can merge entries ahead of it, so check the whole group before comparing
       # its own additions with the preceding entry.
@@ -480,18 +475,13 @@ jobs:
               - 'oxlint.app.jsonc'
               - '.oxfmtrc.json'
               - 'scripts/check-presentational-components.ts'
-              - 'scripts/check-presentational-components.test.ts'
               - 'scripts/check-webapp-areas.ts'
-              - 'scripts/check-webapp-areas.test.ts'
-              - 'scripts/webapp-areas.json'
-              - 'scripts/baselines/webapp-areas.json'
               - 'scripts/check-story-prose.ts'
               - 'scripts/check-story-states.ts'
-              - 'scripts/check-story-states.test.ts'
               - 'scripts/check-theme-tokens.ts'
-              - 'scripts/check-theme-tokens.test.ts'
               - 'scripts/check-primitive-stories.ts'
-              - 'scripts/check-primitive-stories.test.ts'
+              - 'scripts/check-story-setup.ts'
+              - 'scripts/story-frames.ts'
               - 'scripts/visual-review.ts'
               - 'scripts/visual-review.test.ts'
               - 'scripts/ci-browser.ts'
@@ -501,12 +491,14 @@ jobs:
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
               # the practice guidance stories render the bundled guidance, the SVG sanitizer test
               # compares its allowlist with the server's, the card copy test reads the internal
-              # feedback terms, and the code editor check serves the editor under the server's policy.
+              # feedback terms, the code editor check serves the editor under the server's policy, and
+              # the theme token check compares the email colors with the light theme.
               - 'server/application/src/main/resources/practices/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
               - 'server/application/src/main/resources/security/content-security-policy.txt'
+              - 'server/application/src/main/resources/templates/email/html/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -520,8 +512,7 @@ jobs:
               - 'webapp/src/components/brand/HephaestusLogo.tsx'
               - 'webapp/src/components/brand/HephaestusMark.module.css'
               - 'webapp/src/components/brand/HephaestusMark.tsx'
-              - 'webapp/src/components/common/status-def.ts'
-              - 'webapp/src/components/common/FacetMultiSelect.tsx'
+              - 'webapp/src/components/patterns/status/status-def.ts'
               - 'webapp/src/components/icons/brand.tsx'
               - 'webapp/src/components/practice-vocabulary/**'
               - 'webapp/src/components/ui/skeleton.tsx'
@@ -540,14 +531,10 @@ jobs:
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
               - 'scripts/check-presentational-components.ts'
-              - 'scripts/check-presentational-components.test.ts'
               - 'scripts/check-story-prose.ts'
               - 'scripts/check-story-states.ts'
-              - 'scripts/check-story-states.test.ts'
               - 'scripts/check-theme-tokens.ts'
-              - 'scripts/check-theme-tokens.test.ts'
               - 'scripts/check-primitive-stories.ts'
-              - 'scripts/check-primitive-stories.test.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -625,7 +612,7 @@ jobs:
               # test:agents runs on this leg, and these files are what it tests.
               - 'server/application/src/main/resources/agent/**'
               - 'server/application/src/test/resources/agent/**'
-              # test:tooling renders this chart with the real Helm CLI on this leg and on Windows. For a
+              # test:tooling renders this chart with the real Helm CLI on this leg. For a
               # change of `alert-rules`, test:alerts runs promtool on this leg.
               - 'deploy/chart/**'
               # k3s-platform.test.ts renders the chart with these values and reads these files, and
@@ -641,7 +628,7 @@ jobs:
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
-              # ci-windows-selection.test.ts names files of these packages, so a move of one runs that test.
+              # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
               - 'server/application/src/main/java/**/agentruns/{sandbox,gateway}/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
               - 'server/application/src/main/java/**/aimodels/proxy/**'
@@ -660,7 +647,6 @@ jobs:
               - 'webapp/tools/**'
               # vite.config.ts loads this file through webapp/tools/jsonc.ts.
               - 'webapp/src/lib/is-record.ts'
-              # Node runs these files of the two apps, and only the Windows leg shows that they run there too.
               - '{webapp,extension}/*.{ts,json,jsonc}'
               - '{webapp,extension}/.storybook/**'
               - 'webapp/scripts/**'
@@ -709,31 +695,6 @@ jobs:
               - 'pnpm-lock.yaml'
             evals:
               - 'evals/**'
-            # What can behave differently on Windows: scripts, tool settings and packages. A path that no line
-            # names selects the leg. The trees below are data or product code that the Linux legs judge.
-            windows:
-              - '**'
-              - '!server/**'
-              - '!{webapp,extension}/src/**'
-              - '!{android,ios}/**'
-              - '!deploy/**'
-              - '!docker/**'
-              - '!docs/**'
-              - '!load-tests/**'
-              - '!security/**'
-              - '!.changeset/**'
-              - '!.migration/**'
-              - '!{.claude,.agents}/**'
-              # quality-config selects the leg for the workflows that define it.
-              - '!.github/workflows/**'
-              - '!*.md'
-              - '!**/AGENTS.md'
-              - '!**/CLAUDE.md'
-            # The scripts and packages below the trees that `windows` leaves out.
-            windows-scripts:
-              - '**/*.{js,ts}'
-              - '{docs,docker}/**/package.json'
-              - '!{webapp,extension}/src/**'
             # What a first install reads: the packages, their patches, and the two scripts that the job runs
             # with their imports. quality-config selects the job for vite.config.ts, which the second one loads.
             clean-install:
@@ -768,7 +729,8 @@ jobs:
               - '!webapp/src/test/**'
               - '.oxfmtrc.json'
               - 'patches/**'
-              - 'docker/agents/pi/patches/**'
+              - 'docker/agents/**'
+              - 'scripts/review-engine-build.ts'
               - 'webapp/public/**'
               - 'webapp/tools/**'
               - 'webapp/index.html'
@@ -898,8 +860,7 @@ jobs:
               - 'webapp/src/components/brand/HephaestusLogo.tsx'
               - 'webapp/src/components/brand/HephaestusMark.module.css'
               - 'webapp/src/components/brand/HephaestusMark.tsx'
-              - 'webapp/src/components/common/status-def.ts'
-              - 'webapp/src/components/common/FacetMultiSelect.tsx'
+              - 'webapp/src/components/patterns/status/status-def.ts'
               - 'webapp/src/components/icons/brand.tsx'
               - 'webapp/src/components/practice-vocabulary/**'
               - 'webapp/src/components/ui/skeleton.tsx'
@@ -937,7 +898,7 @@ jobs:
             ios:
               - 'ios/**'
             # gate:client-generators judges the spec with these templates and this script. The rest is what
-            # the job runs with. ci-windows-selection.test.ts derives the scripts and actions that must be here.
+            # the job runs with. ci-path-selection.test.ts derives the scripts and actions that must be here.
             client-generators:
               - 'server/openapi.yaml'
               - 'server/public-api-operations.json'
@@ -986,23 +947,21 @@ jobs:
               - 'scripts/lib/api-operation-classification.ts'
               - 'server/public-api-operations.json'
             agent-images:
+              - 'docs/contributor/practice-feedback-language.mdx'
+              - 'scripts/review-engine-build.ts'
+              - 'server/application/src/main/resources/agent/pi-*'
+              - 'server/application/src/main/resources/agent/feedback-style.md'
+              - 'server/application/src/main/resources/agent/review-*'
+              - 'server/application/src/main/resources/agent/draft-report.ts'
               - 'docker/agents/**'
               # What docker/agents/pi/Dockerfile copies from the agent runtime: the sandbox driver, its run kinds and
               # the review kind's programs.
               - 'server/application/src/main/resources/agent/driver*.ts'
               - 'server/application/src/main/resources/agent/sandbox-paths.ts'
-              - 'server/application/src/main/resources/agent/review-measure.ts'
               - 'server/application/src/main/resources/agent/gateway-*.ts'
-              - 'server/application/src/main/resources/agent/review-composer*.ts'
               - 'server/application/src/main/resources/agent/turn.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/agent/context-folder.ts'
-              - 'server/application/src/main/resources/agent/pi-agent-sandbox.ts'
-              - 'server/application/src/main/resources/agent/pi-session.ts'
-              - 'server/application/src/main/resources/agent/pi-diagnostics.*'
-              - 'server/application/src/main/resources/agent/pi-error-text.ts'
-              - 'server/application/src/main/resources/agent/pi-provider.ts'
-              - 'server/application/src/main/resources/agent/pi-text.ts'
             postgres-image:
               - 'docker/postgres/**'
             # What the PostgreSQL drills read: the image, the pgBackRest configuration, the chart's role
@@ -1371,7 +1330,7 @@ jobs:
               - 'scripts/check-gradle-verification-metadata.ts'
             # What the feedback eval gate checks: the prompts and the writing guide they include, the
             # practice catalog and its scripts, the composer, and the gate with its fixed case set.
-            # feedback-eval-panel.yml and feedback-eval-decision.yml compose when a person starts them.
+            # feedback-eval-panel.yml composes when a person starts it.
             feedback-eval:
               - 'server/application/src/main/resources/agent/*.md'
               - 'server/application/src/main/resources/agent/conversation/**'
@@ -1384,21 +1343,12 @@ jobs:
               - '.github/workflows/feedback-eval-panel.yml'
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
-              - '.github/workflows/feedback-eval-decision.yml'
               - 'scripts/feedback-eval-gate.ts'
               - 'scripts/feedback-eval-decision.ts'
               - 'scripts/feedback-eval-configuration.ts'
               - 'scripts/feedback-eval/**'
               # G6 runs the practice-script corpus and its snapshots.
               - 'docker/agents/practice-scripts/**'
-            # What can make a story's play pass in the story tests and fail in a plain frame of the
-            # built Storybook: the Storybook setup, the story tests' own setup, the check and its browser.
-            story-plays:
-              - 'webapp/.storybook/**'
-              - 'webapp/vite.config.ts'
-              - 'scripts/check-story-plays.ts'
-              - '.github/playwright-image.json'
-              - '.github/workflows/ci-quality-gates.yml'
 
   Changesets:
     name: "Release notes"
@@ -1711,7 +1661,6 @@ jobs:
       tooling_tests_changed: ${{ (needs.detect-changes.outputs.tooling-tests != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       alert_rules_changed: ${{ (needs.detect-changes.outputs.alert-rules != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       clean_install_changed: ${{ (needs.detect-changes.outputs.clean-install != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
@@ -1719,7 +1668,6 @@ jobs:
       ios_changed: ${{ needs.detect-changes.outputs.ios }}
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
       draft_tier: ${{ needs.detect-changes.outputs.draft-tier }}
-      story_plays: ${{ needs.detect-changes.outputs.story-plays }}
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
       verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
@@ -1756,6 +1704,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Package the review engine build
+        env:
+          REVIEW_ENGINE: ${{ needs.detect-changes.outputs.review-engine }}
+        run: |
+          [[ $REVIEW_ENGINE =~ ^[0-9a-f]{64}$ ]]
+          echo "$REVIEW_ENGINE" > server/application/src/main/resources/agent/review-engine-build
       # Before Gradle starts: its daemon can keep the PATH that it started with, and the package step runs Node for
       # the agent runtime in the JAR. So the daemon must find the pinned Node, not the one of the runner.
       - uses: ./.github/actions/setup-toolchain
@@ -1989,6 +1943,7 @@ jobs:
       platforms: ${{ needs.detect-changes.outputs.platforms }}
       reuse-images: ${{ needs.detect-changes.outputs.queue-images }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
+      review-engine: ${{ needs.detect-changes.outputs.review-engine }}
       agent_images_changed: ${{ (needs.detect-changes.outputs.agent-images == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
       # Decides whether a PR aliases PostgreSQL. A run that builds it, because its inputs changed or a
       # check needs it, does not: both would write the tag of the head commit.
@@ -2621,72 +2576,6 @@ jobs:
               description: description,
               context: 'All CI Passed'
             });
-
-  # The `Full integration` status: whether this commit passed the numbered integration shards. Only
-  # a run that ran them passes or fails it, and a run that did not posts nothing. The job has another
-  # name: a check run named like the status would satisfy a rule that requires it.
-  # ci-cd.mdx § Full integration status.
-  report-full-integration:
-    name: "Report full integration"
-    needs: [detect-changes, Test]
-    # A fork's token cannot write statuses, so a fork's job runs
-    # only when it has a verdict and ends in it; full-integration-fork.yml publishes that conclusion.
-    # A fork's verdict counts only against the default branch: one fork branch can head a pull request
-    # into each base, and full-integration-fork.yml finds the one into the default branch.
-    if: >-
-      always() && needs.detect-changes.result == 'success' && (github.event_name == 'merge_group' ||
-      (github.event_name == 'pull_request' &&
-      (github.event.pull_request.head.repo.full_name == github.repository ||
-      (needs.detect-changes.outputs.pull-request-base == github.event.repository.default_branch &&
-      (needs.detect-changes.outputs.server-changed != 'true' ||
-      (needs.detect-changes.outputs.full-integration == 'true' &&
-      (needs.Test.result == 'success' || needs.Test.result == 'failure')))))))
-    runs-on: ubuntu-slim
-    timeout-minutes: 15
-    permissions:
-      statuses: write
-    steps:
-      - name: Create commit status
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          SERVER_CHANGED: ${{ needs.detect-changes.outputs.server-changed }}
-          FULL_INTEGRATION: ${{ needs.detect-changes.outputs.full-integration }}
-          TESTS: ${{ needs.Test.result }}
-        with:
-          retries: 3
-          script: |
-            const sha = context.payload.pull_request?.head?.sha || context.sha;
-            const { SERVER_CHANGED, FULL_INTEGRATION, TESTS } = process.env;
-            const target_url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const passed = 'The server tests passed, every integration shard included';
-            const fork = context.payload.pull_request !== undefined &&
-              context.payload.pull_request.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`;
-            const post = async (state, description) => {
-              if (!fork) {
-                await github.rest.repos.createCommitStatus({
-                  ...context.repo,
-                  sha,
-                  state,
-                  description,
-                  target_url,
-                  context: 'Full integration',
-                });
-              } else if (state === 'success') {
-                core.notice(description);
-              } else {
-                // The fork's run ends in its failure, which full-integration-fork.yml publishes.
-                core.setFailed(description);
-              }
-            };
-            if (context.eventName === 'merge_group') {
-              await post('success', 'The merge group runs every integration shard');
-            } else if (SERVER_CHANGED !== 'true') {
-              await post('success', 'No server change');
-            } else if (FULL_INTEGRATION === 'true') {
-              if (TESTS === 'success') await post('success', passed);
-              else if (TESTS === 'failure') await post('failure', 'The server tests failed');
-              else core.info(`The server tests ended ${TESTS}, so this run has no verdict`);
-            }
 
   report-unsuccessful-merge-group:
     name: "Report unsuccessful merge group"

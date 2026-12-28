@@ -9,11 +9,14 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
+import java.io.Serial;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -46,6 +49,9 @@ public class ScanBudget {
     /** @throws ScanBudgetNotChosenException while nobody has chosen the budget that pays for the next file */
     public boolean permits(ScanExecutionSnapshot scan, List<ReviewAssignmentSnapshot> selected) {
         try {
+            // A mixed scan still stops on model loss, even if only programs remain for this file.
+            if (scan.review().practices().stream()
+                    .allMatch(p -> p.method().models().isEmpty())) return permitsPrograms(scan, selected);
             return permitsModel(scan, selected);
         } catch (LlmModelUnavailableException unavailable) {
             throw new ScanModelUnavailableException("The frozen scan model is unavailable", unavailable);
@@ -54,9 +60,36 @@ public class ScanBudget {
         }
     }
 
+    static final class PermissionLost extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        final ReviewStopReason reason;
+
+        PermissionLost(ReviewStopReason reason) {
+            this.reason = reason;
+        }
+    }
+
+    private boolean permitsPrograms(ScanExecutionSnapshot scan, List<ReviewAssignmentSnapshot> selected) {
+        var workspaceId = scan.review().workspaceId();
+        var reviewId = scan.review().id();
+        if (!policy.permitsTeamWork(workspaceId, reviewId))
+            throw new PermissionLost(ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        var cause = policy.suppressedAssignment(workspaceId, reviewId, selected);
+        if (cause == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN)
+            throw new ReviewMemberAiPolicy.SourceAttributionUnknown();
+        if (cause != null || !policy.permitsAi(workspaceId, reviewId, selected))
+            throw new PermissionLost(ReviewStopReason.AUTHORITY_CHANGED);
+        return true;
+    }
+
     private boolean permitsModel(ScanExecutionSnapshot scan, List<ReviewAssignmentSnapshot> selected) {
         var workspaceId = scan.review().workspaceId();
         var reviewId = scan.review().id();
+        var modelPractices = (int) selected.stream()
+                .filter(a -> !a.practice().method().models().isEmpty())
+                .count();
         var spent = spent(workspaceId, reviewId);
         if (!spent.priced())
             throw new ScanUsageUnverifiableException("The cost of earlier scan model calls is unverifiable");
@@ -66,7 +99,8 @@ public class ScanBudget {
         methods.requireReviewModel(selected, route);
         var review = admission.admit(route);
         if (!permitsMonthlySpend(scan, route.admittedAs(review))) return false;
-        var calls = callCap(selected.size());
+        if (modelPractices == 0) return true;
+        var calls = callCap(modelPractices);
         Integer contextWindow = review.contextWindow();
         if (contextWindow == null)
             throw new ScanModelUnavailableException("A budgeted scan requires a bounded model context");

@@ -7,11 +7,11 @@ import { COMPLETE_COUNTS, EMPTY_COUNTS, RUNNING_COUNTS } from "./fixtures";
 import { ReportCounts } from "./ReportCounts";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReportCounts,
 	decorators: [withStandardPage],
 	args: { counts: COMPLETE_COUNTS, recorded: true, progress: "complete", countedNothing: false },
 	argTypes: { counts: { control: false } },
-	tags: ["autodocs"],
 });
 
 function figure(canvas: HTMLElement, label: string) {

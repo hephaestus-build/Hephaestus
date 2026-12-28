@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 
 import { PRACTICE_REVIEW_LEVEL_LABELS, type PracticeReviewLevelKind } from "./review-levels";
 

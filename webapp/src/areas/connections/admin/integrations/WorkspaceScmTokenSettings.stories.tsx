@@ -1,16 +1,16 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
 
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
-import { WorkspaceScmTokenSettings } from "./WorkspaceScmTokenSettings";
+import { SCM_CONNECTION_HEADING_ID, WorkspaceScmTokenSettings } from "./WorkspaceScmTokenSettings";
 
 const meta = preview.meta({
 	component: WorkspaceScmTokenSettings,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		providerLabel: "GitHub",
 		pending: false,
@@ -165,7 +165,10 @@ export const FailedReplacementKeepsDraft = meta.story({
 	play: async ({ args, canvas }) => {
 		const input = canvas.getByLabelText("New personal access token");
 		await userEvent.type(input, "replacement-token");
+		await userEvent.click(canvas.getByRole("button", { name: "Show token" }));
+		await expect(input).toHaveAttribute("type", "text");
 		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await expect(input).toHaveAttribute("type", "password");
 		await expect(args.onSave).toHaveBeenCalledWith("replacement-token");
 		await expect(input).toHaveValue("replacement-token");
 		await expect(
@@ -212,5 +215,26 @@ export const GitLabExpiryError = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the token expiry.")).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
+	},
+});
+
+export const ConfirmAccess = meta.story({
+	render: (args) => (
+		<CredentialChallenge returnFocusId={SCM_CONNECTION_HEADING_ID}>
+			{(ask) => (
+				<WorkspaceScmTokenSettings
+					{...args}
+					onSave={async () => {
+						ask();
+						return false;
+					}}
+				/>
+			)}
+		</CredentialChallenge>
+	),
+	play: async ({ canvas }) => {
+		await userEvent.type(canvas.getByLabelText("New personal access token"), "example-token");
+		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await expectCredentialChallenge();
 	},
 });

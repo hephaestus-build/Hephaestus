@@ -33,10 +33,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -65,6 +68,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private WorkspaceTeamSettingsRepository teamSettingsRepository;
+
+    @Autowired
+    private WorkspaceTeamSettingsService teamSettingsService;
 
     @Autowired
     private WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository;
@@ -122,7 +128,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         permissionRepository.save(
                 new TeamRepositoryPermission(team, unmonitored, TeamRepositoryPermission.PermissionLevel.READ));
         // A filter that an earlier version stored for that repository.
-        labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace, team, unmonitoredLabel));
+        labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace.getId(), team, unmonitoredLabel));
 
         webTestClient
                 .put()
@@ -153,10 +159,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectHeader()
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON);
 
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), unmonitored.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), unmonitored.getId())))
                 .isEmpty();
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .extracting(filter -> filter.getLabel().getId())
                 .containsExactly(unmonitoredLabel.getId());
         TeamInfoDTO listed = listedTeam();
@@ -168,7 +174,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     @WithAdminUser
     void shouldListTeamsWithAConstantNumberOfReadsAndNoReadThatPairsRepositoriesWithMembers() {
-        staff(team, repository);
+        User member = staff(team, repository);
+        String address = "team-member@example.test";
+        member.setEmail(address);
+        userRepository.saveAndFlush(member);
         var small = requests.measure(webTestClient, client -> listedTeams(client));
         String login = Objects.requireNonNull(team.getOrganizationLogin());
         Team second = createTeam("web", login);
@@ -188,6 +197,15 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
             assertThat(shown.repositories()).extracting(RepositoryInfoDTO::id).containsExactly(repository.getId());
             assertThat(shown.members()).hasSize(2);
         }
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/teams", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body).contains(member.getLogin()).doesNotContain(address, "\"email\""));
     }
 
     @Test
@@ -197,7 +215,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         TeamInfoDTO team = addLabel();
 
         assertThat(team.labels()).extracting(LabelInfoDTO::id).containsExactly(label.getId());
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), this.team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), this.team.getId()))
                 .singleElement()
                 .satisfies(filter -> assertThat(filter.getLabel().getId()).isEqualTo(label.getId()));
     }
@@ -224,37 +242,140 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                     .getResponseBody());
 
             assertThat(team.labels()).isEmpty();
-            assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), this.team.getId()))
+            assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), this.team.getId()))
                     .isEmpty();
         }
     }
 
     @Test
     @WithAdminUser
-    void shouldShowTheTeamAgainWhenItIsUnhidden() {
+    void shouldListVisibleTeamsForMembersAndAllTeamsForAdmins() {
+        String organization = Objects.requireNonNull(team.getOrganizationLogin());
+        Team secret = createTeam("secret", organization);
+        secret.setPrivacy(Team.Privacy.SECRET);
+        teamRepository.saveAndFlush(secret);
+        Team child = createTeam("platform-ui", organization);
+        child.setParentId(team.getId());
+        teamRepository.saveAndFlush(child);
+        createTeam("foreign", "another-org");
+        User otherOwner = persistUser("team-list-other-owner");
+        Workspace other = createWorkspace("team-list-other", "Other", "another-org", AccountType.ORG, otherOwner);
+        other.setOrganizationId(organization("another-org").getId());
+        workspaceRepository.saveAndFlush(other);
+        // A setting can remain after a team moves to another organization.
+        var staleSetting = new WorkspaceTeamSettings(other.getId(), team);
+        staleSetting.setHidden(true);
+        teamSettingsRepository.saveAndFlush(staleSetting);
+        User member = persistUser("team-list-member");
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+        Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(member));
+        Consumer<HttpHeaders> asAdmin = TestAuthUtils.withCurrentUser();
+
         setTeamHidden(true);
         assertThat(listedTeam().hidden()).isTrue();
+        assertThat(listedTeams(asMember)).isEmpty();
+        assertThat(listedTeams(asAdmin))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrder(team.getId(), secret.getId(), child.getId());
 
         setTeamHidden(false);
 
+        assertThat(listedTeams(asMember))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrder(team.getId(), child.getId());
         assertThat(listedTeam().hidden()).isFalse();
-        assertThat(teamSettingsRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .hasValueSatisfying(settings -> assertThat(settings.isHidden()).isFalse());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListASecretTeamForTheMembersWhoAreInItUntilHidden() {
+        String organization = Objects.requireNonNull(team.getOrganizationLogin());
+        Team vault = secretTeam("vault", organization);
+        Team vaultOpen = subteam("vault-open", organization, vault);
+        Team vaultDeeper = secretTeam("vault-deeper", organization);
+        vaultDeeper.setParentId(vault.getId());
+        teamRepository.saveAndFlush(vaultDeeper);
+        Team shut = secretTeam("shut", organization);
+        Team shutInner = subteam("shut-inner", organization, shut);
+        User insider = persistUser("team-list-insider");
+        ensureMembership(workspace, insider, Membership.WorkspaceRole.MEMBER);
+        for (Team joined : List.of(vault, shutInner)) {
+            membershipRepository.save(new TeamMembership(joined, insider, TeamMembership.Role.MEMBER));
+        }
+        User outsider = persistUser("team-list-outsider");
+        ensureMembership(workspace, outsider, Membership.WorkspaceRole.MEMBER);
+        String insiderToken = "mock-jwt-member-" + accountId(insider);
+        String outsiderToken = "mock-jwt-member-" + accountId(outsider);
+        Consumer<HttpHeaders> asInsider = headers -> headers.setBearerAuth(insiderToken);
+        Consumer<HttpHeaders> asOutsider = headers -> headers.setBearerAuth(outsiderToken);
+        List<Long> all = Stream.of(team, vault, vaultOpen, vaultDeeper, shut, shutInner)
+                .map(Team::getId)
+                .toList();
+
+        assertThat(listedTeams(asInsider))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrder(team.getId(), vault.getId(), vaultOpen.getId(), shutInner.getId());
+        assertThat(listedTeams(asOutsider)).extracting(TeamInfoDTO::id).containsExactly(team.getId());
+        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrderElementsOf(all);
+        // No reader is pinned on this thread, so no team is theirs.
+        assertThat(teamSettingsService.getExcludedTeamIds(
+                        workspace.getId(), Objects.requireNonNull(workspace.getOrganizationId()), true))
+                .containsExactlyInAnyOrder(
+                        vault.getId(), vaultOpen.getId(), vaultDeeper.getId(), shut.getId(), shutInner.getId());
+
+        teamSettingsService.updateTeamVisibility(workspace.getId(), vault.getId(), true);
+        teamSettingsService.updateTeamVisibility(workspace.getId(), shut.getId(), true);
+
+        assertThat(listedTeams(asInsider)).extracting(TeamInfoDTO::id).containsExactly(team.getId());
+        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
+                .extracting(TeamInfoDTO::id)
+                .containsExactlyInAnyOrderElementsOf(all);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListPrivateGitLabTeamsForMembersUntilHidden() {
+        var provider = ensureGitLabProvider();
+        Organization group = storeOrganization("course", Objects.requireNonNull(provider.getId()));
+        workspace = createWorkspace("course", "Course", "course", AccountType.ORG, persistUser("course-owner"));
+        workspace.setOrganizationId(group.getId());
+        workspaceRepository.saveAndFlush(workspace);
+        connectActivitySource(workspace, provider);
+        ensureAdminMembership(workspace);
+        team.setOrganization(group);
+        team.setProviderId(provider.getId());
+        team.setPrivacy(Team.Privacy.SECRET);
+        team.setHtmlUrl("https://gitlab.com/course/platform");
+        teamRepository.saveAndFlush(team);
+
+        User member = persistUser("gitlab-team-list-member");
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+        String token = "mock-jwt-member-" + accountId(member);
+        assertThat(listedTeams(headers -> headers.setBearerAuth(token)))
+                .extracting(TeamInfoDTO::id)
+                .containsExactly(team.getId());
+
+        setTeamHidden(true);
+        assertThat(listedTeams(headers -> headers.setBearerAuth(token))).isEmpty();
     }
 
     @Test
     @WithAdminUser
     void shouldCountTheRepositoryAgainWhenItIsUnhidden() {
         setRepositoryHidden(true);
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .hasValueSatisfying(settings ->
                         assertThat(settings.isHiddenFromContributions()).isTrue());
 
         setRepositoryHidden(false);
 
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .hasValueSatisfying(settings ->
                         assertThat(settings.isHiddenFromContributions()).isFalse());
     }
@@ -297,10 +418,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                     .isEqualTo(405)
                     .expectBody(Void.class);
         }
-        assertThat(teamSettingsRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .isEmpty();
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .isEmpty();
     }
 
@@ -334,9 +455,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), foreign.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), foreign.getId()))
                 .isEmpty();
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 
@@ -372,12 +493,12 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                     .isForbidden()
                     .expectBody(Void.class);
         }
-        assertThat(teamSettingsRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .isEmpty();
-        assertThat(repositorySettingsRepository.findByWorkspaceIdAndTeamIdAndRepositoryId(
-                        workspace.getId(), team.getId(), repository.getId()))
+        assertThat(repositorySettingsRepository.findById(
+                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .isEmpty();
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 
@@ -405,7 +526,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        assertThat(labelFilterRepository.findByWorkspaceIdAndTeamId(workspace.getId(), team.getId()))
+        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 
@@ -457,14 +578,15 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     /** Gives a team one monitored repository and two members. */
-    private void staff(Team staffed, Repository monitored) {
+    private User staff(Team staffed, Repository monitored) {
         if (!monitored.getId().equals(repository.getId())) monitor(workspace, monitored);
         permissionRepository.save(
                 new TeamRepositoryPermission(staffed, monitored, TeamRepositoryPermission.PermissionLevel.WRITE));
-        membershipRepository.save(new TeamMembership(
-                staffed, persistUser("team-member-" + System.nanoTime()), TeamMembership.Role.MEMBER));
+        User member = persistUser("team-member-" + System.nanoTime());
+        membershipRepository.save(new TeamMembership(staffed, member, TeamMembership.Role.MEMBER));
         membershipRepository.save(new TeamMembership(
                 staffed, persistUser("team-maintainer-" + System.nanoTime()), TeamMembership.Role.MAINTAINER));
+        return member;
     }
 
     private List<TeamInfoDTO> listedTeams(WebTestClient client) {
@@ -479,18 +601,21 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .getResponseBody());
     }
 
-    private TeamInfoDTO listedTeam() {
-        List<TeamInfoDTO> teams = webTestClient
+    private List<TeamInfoDTO> listedTeams(Consumer<HttpHeaders> reader) {
+        return Objects.requireNonNull(webTestClient
                 .get()
                 .uri("/workspaces/{slug}/teams", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(reader)
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBodyList(TeamInfoDTO.class)
                 .returnResult()
-                .getResponseBody();
-        return Objects.requireNonNull(teams).stream()
+                .getResponseBody());
+    }
+
+    private TeamInfoDTO listedTeam() {
+        return listedTeams(TestAuthUtils.withCurrentUser()).stream()
                 .filter(listed -> team.getId().equals(listed.id()))
                 .findFirst()
                 .orElseThrow();
@@ -510,6 +635,18 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         organization.setHtmlUrl("https://github.com/" + login);
         organization.setProviderId(providerId);
         return organizationRepository.save(organization);
+    }
+
+    private Team secretTeam(String name, String organization) {
+        Team created = createTeam(name, organization);
+        created.setPrivacy(Team.Privacy.SECRET);
+        return teamRepository.saveAndFlush(created);
+    }
+
+    private Team subteam(String name, String organization, Team parent) {
+        Team created = createTeam(name, organization);
+        created.setParentId(parent.getId());
+        return teamRepository.saveAndFlush(created);
     }
 
     private Team createTeam(String name, String organization) {

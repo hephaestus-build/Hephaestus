@@ -12,6 +12,12 @@ paths:
         The subject's next run, leased to this sandbox; <code>204</code> when none came due while the request waited, and
          <code>410</code> when the sandbox was retired meanwhile, so its driver stops. Only the run kinds that this sandbox's
          kind drives are offered, and each kind moves its domain row in the transaction of the lease.
+      parameters:
+        - in: header
+          name: X-Review-Engine
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -21,6 +27,12 @@ paths:
           description: The run, leased to this sandbox
         "204":
           description: No run came due while the request waited
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
         "401":
           description: The token is missing or not valid, or the sandbox is not live
         "409":
@@ -30,7 +42,7 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
         "410":
-          description: "The sandbox was retired: it stops"
+          description: The sandbox was retired or has a different review engine
         "429":
           content:
             application/problem+json:
@@ -983,7 +995,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BegunStep"
-          description: The try that the program now runs, or the stored output of the step
+          description: The step that the program now runs, or the stored output of a model step
         "400":
           content:
             application/problem+json:
@@ -1003,7 +1015,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The claim no longer holds the run, or the review may not go on. Or the path has a success or an open try with another input (STEP_CHANGED), a step that this one rests on has no success (STEP_DEPENDENCY), or the stored output is gone (STEP_EXPIRED). The program ends
+          description: The claim no longer holds the run, or the review may not go on. The program ends
         "411":
           description: The body has no Content-Length
         "413":
@@ -1013,7 +1025,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The review stored too many steps, or the path had too many tries (STEP_LIMIT), or no run of the review can have this step (STEP_REFUSED). The program ends
+          description: The review stored too many steps (STEP_LIMIT), or no run of the review can have this step (STEP_REFUSED). The program ends. Two attempts that lost the step, each with a model call without a measurement, end only this practice (CALL_UNKNOWN)
         "429":
           content:
             application/problem+json:
@@ -1102,7 +1114,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The claim no longer holds the run, or the review may not go on. Or the step is no open try of this claim (STEP_REFUSED). The program ends
+          description: The claim no longer holds the run, or the review may not go on. Or this claim has not opened the step (STEP_REFUSED). The program ends
         "411":
           description: The body has no Content-Length
         "413":
@@ -2046,11 +2058,17 @@ paths:
           name: X-Draft-Model
           schema:
             type: string
-        - description: The practice of a review session, for the usage of the call
+        - description: The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step
           in: header
           name: X-Agent-Practice
           schema:
             type: string
+        - description: The open agent step of a workflow session. Required for a practice in a workflow.
+          in: header
+          name: X-Agent-Step
+          schema:
+            type: string
+            format: uuid
       requestBody:
         content:
           application/json:
@@ -2140,8 +2158,8 @@ paths:
   /internal/llm/check-result:
     post:
       description: |-
-        Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. The
-         runner keeps its result when a check fails, so a failed check is no error of the attempt.
+        Checks one result before staging. The runner keeps its result when a check fails, so a failed check is no error
+         of the attempt.
       parameters:
         - description: The run that the sandbox holds
           in: header
@@ -2229,7 +2247,7 @@ paths:
               schema:
                 type: integer
                 format: int32
-      summary: Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing.
+      summary: Checks one result before staging.
       x-body-limit-bytes: 4194304
       x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
   /internal/llm/responses:
@@ -2254,11 +2272,17 @@ paths:
           name: X-Draft-Model
           schema:
             type: string
-        - description: The practice of a review session, for the usage of the call
+        - description: The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step
           in: header
           name: X-Agent-Practice
           schema:
             type: string
+        - description: The open agent step of a workflow session. Required for a practice in a workflow.
+          in: header
+          name: X-Agent-Step
+          schema:
+            type: string
+            format: uuid
       requestBody:
         content:
           application/json:
@@ -2549,11 +2573,17 @@ paths:
           name: X-Draft-Model
           schema:
             type: string
-        - description: The practice of a review session, for the usage of the call
+        - description: The practice id, or up to 200 distinct practice ids in ascending order separated by commas for a step
           in: header
           name: X-Agent-Practice
           schema:
             type: string
+        - description: The open agent step of a workflow session. Required for a practice in a workflow.
+          in: header
+          name: X-Agent-Step
+          schema:
+            type: string
+            format: uuid
       requestBody:
         content:
           application/json:
@@ -2891,14 +2921,6 @@ components:
     BeginStep:
       type: object
       properties:
-        dependsOn:
-          type: array
-          items:
-            type: string
-            maxLength: 512
-            minLength: 0
-          maxItems: 200
-          minItems: 0
         inputDigest:
           type: string
           pattern: ^[0-9a-f]{64}$
@@ -2919,7 +2941,6 @@ components:
           type: string
           pattern: ^[0-9a-f]{64}$
       required:
-        - dependsOn
         - inputDigest
         - kind
         - path
@@ -2937,17 +2958,13 @@ components:
             - object
             - array
             - "null"
-          description: the stored output of a step that is done
+          description: the stored output of a model step that is done
         stepId:
           type: string
           format: uuid
-        tryNumber:
-          type: integer
-          format: int32
       required:
         - done
         - stepId
-        - tryNumber
     Capabilities:
       type: object
       properties:
@@ -3010,6 +3027,10 @@ components:
     CloseRequest:
       type: object
       properties:
+        sessionStops:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/CompositionStop"
         stops:
           type: object
           additionalProperties:
@@ -3067,6 +3088,7 @@ components:
         - BUDGET
         - DEADLINE
         - MODEL_UNAVAILABLE
+        - NO_MODEL
         - MODEL_REFUSED
         - CONTEXT_WINDOW
         - PUBLICATION_REFUSED
@@ -3365,7 +3387,7 @@ components:
           description: Any JSON value, also null. Required when the step succeeded
         reason:
           $ref: "#/components/schemas/ReviewStepReason"
-          description: Required when the step failed
+          description: Required when the step failed. Only the server can set CALL_UNKNOWN
         status:
           $ref: "#/components/schemas/ReviewStepEnd"
       required:
@@ -3524,6 +3546,8 @@ components:
           description: "whether this attempt is the review's last: a passing cause then withholds instead of handing on"
         session:
           $ref: "#/components/schemas/Session"
+        sessionId:
+          type: string
         unavailable:
           $ref: "#/components/schemas/CompositionStop"
       required:
@@ -3537,6 +3561,11 @@ components:
           description: the destinations whose sessions the composition already ended
           items:
             $ref: "#/components/schemas/FeedbackDestination"
+        finishedSessions:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
       required:
         - finished
     OmissionReason:
@@ -3544,6 +3573,7 @@ components:
       enum:
         - selection
         - truncated
+        - no-access
         - unavailable
         - budget
         - deadline
@@ -3791,6 +3821,8 @@ components:
       enum:
         - AI_CHOICE
         - BUDGET
+        - PRACTICE_BUDGET
+        - STEP_REFUSED
         - BUDGET_HELD
         - DRAFT_QUOTA
         - WORK_TIME
@@ -3960,8 +3992,8 @@ components:
       type: object
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
-         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before:
-         the runner gives the session one correction, and the staged result then goes through admission again.
+         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before.
+         Staging checks the result again.
       properties:
         correctable:
           type: boolean
@@ -4045,6 +4077,7 @@ components:
         - LIMIT
         - INVALID_OUTPUT
         - PROGRAM_FAILED
+        - CALL_UNKNOWN
     ReviewStopReason:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do not name."
@@ -4069,6 +4102,7 @@ components:
         - ENUMERATION_FAILED
         - ENUMERATION_LIMIT
         - NO_SCAN_PRACTICES
+        - ENGINE_CHANGED
         - MODEL_CHANGED
         - MODEL_UNAVAILABLE
         - ERROR
@@ -4084,9 +4118,10 @@ components:
         - PRACTICES_DISABLED
         - TEAM_AI_NOT_PERMITTED
         - PERSON_ATTRIBUTION_UNKNOWN
-        - ANSWER_CONFLICT
-        - ANSWER_MISSING
-        - ANSWER_INVALID
+        - WORKFLOW_FAILED
+        - EVIDENCE_NOT_READ
+        - LINKED_WORK_NOT_ACCESSIBLE
+        - CALL_UNKNOWN
     RuntimeNonResultDTO:
       type: object
       description: An assigned practice that runtime execution could not complete, without an outcome about the work.
@@ -4209,6 +4244,8 @@ components:
         publicationContext:
           type: string
           description: the public history the review was rendered on; the loop sends it with each tool call
+        scope:
+          type: string
         system:
           type: string
         tools:
@@ -4390,6 +4427,14 @@ components:
         publicationContext:
           type: string
           description: the session's public history, as the session gave it
+        scope:
+          type: string
+          maxLength: 64
+          minLength: 0
+        sessionId:
+          type: string
+          maxLength: 64
+          minLength: 0
       required:
         - arguments
         - callId

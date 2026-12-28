@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "State how to verify the change",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-change",
+			"kind": "READ",
+			"label": "Reading the change"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"states-how-to-verify-the-change": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

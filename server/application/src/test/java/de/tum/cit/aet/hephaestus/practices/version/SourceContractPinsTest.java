@@ -104,16 +104,6 @@ class SourceContractPinsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTakeReadsAtTwoContractsAsTheSameOnlyWhenBothContractsAreAccepted() {
-        assertThat(pins.sameReads(OLD.reads(), NEW.reads())).isTrue();
-        assertThat(pins.sameReads(OLD.reads(), OTHER_READS)).isFalse();
-
-        var changed = pins(SourceCatalogTestRegistries.withChangedSource("scm.pull-request.core"));
-        assertThat(changed.sameReads(OLD.reads(), NEW.reads())).isFalse();
-        assertThat(changed.sameReads(OLD.reads(), OLD.reads())).isTrue();
-    }
-
-    @Test
     void shouldGiveEachFormOfADefinitionWithAnAcceptedPin() {
         var mixed = pins.forEdit(OLD, practice(READS, OTHER_READS));
         assertThat(pins.acceptedForms(NEW)).contains(OLD, NEW).allMatch(form -> pins.same(form, NEW));

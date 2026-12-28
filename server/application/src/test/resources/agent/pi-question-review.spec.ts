@@ -1,22 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import {
-	UnratedError,
-	z,
-} from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
+import { UnratedError } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import { HostCheckError } from "../../../main/resources/agent/pi-error-text.ts";
 import {
 	APPLICABILITY_UNSETTLED,
 	answerOf,
 	checkRefusal,
 	deriveSubmission,
-	dutyQuoted,
 	type PracticeFacts,
 	type PracticeQuestion,
 	type QuestionAnswer,
-	prerequisiteQuoted,
 	reviewByQuestions,
 } from "../../../main/resources/agent/pi-question-review.ts";
 import { RefusalError } from "../../../main/resources/agent/pi-result-normalize.ts";
@@ -33,7 +27,6 @@ const QUESTIONS: PracticeQuestion[] = [
 ];
 
 const FACTS: PracticeFacts = {
-	criteria: "A pull request that changes behavior explains its goal, its risk and its check.",
 	sourceKinds: () => ["scm.pull-request.description"],
 };
 
@@ -146,23 +139,19 @@ void test("an open answer is Could not determine, settled by its next step", asy
 	});
 });
 
-void test("does not apply holds only at the first question, with a prerequisite quoted from the criteria", () => {
-	const quoted = answer("inapplicable", 1, {
-		prerequisite: "A pull request that changes behavior",
+void test("does not apply holds only at the first question, with a prerequisite", () => {
+	const unmet = answer("inapplicable", 1, {
+		prerequisite: "a change of behavior, in words of its own",
 	});
-	assert.deepEqual(deriveSubmission(QUESTIONS, [quoted], FACTS).evidence, {
+	assert.deepEqual(deriveSubmission(QUESTIONS, [unmet], FACTS).evidence, {
 		inapplicability: {
 			consulted: ["scm.pull-request.description"],
-			prerequisite: "A pull request that changes behavior",
+			prerequisite: "a change of behavior, in words of its own",
 			ruledOutBy: "The description shows it at line 1.",
 		},
 	});
 	for (const answers of [
 		[answer("inapplicable", 1)],
-		[answer("inapplicable", 1, { prerequisite: "words the criteria do not hold" })],
-		// A word that the criteria hold names no subject, nor does part of a word.
-		[answer("inapplicable", 1, { prerequisite: "its" })],
-		[answer("inapplicable", 1, { prerequisite: "ull request that" })],
 		[
 			answer("yes", 1),
 			answer("inapplicable", 2, { prerequisite: "A pull request that changes behavior" }),
@@ -259,7 +248,9 @@ void test("a refusal to keep the last answer's result spends the correction and 
 			return null;
 		}
 		keeps += 1;
-		return keeps === 1 ? "source_unavailable: the capture left out part of the change" : null;
+		return keeps === 1
+			? "source_unavailable: The cited source was not captured at this path"
+			: null;
 	});
 	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
 	assert.equal(review.kind, "result");
@@ -268,7 +259,7 @@ void test("a refusal to keep the last answer's result spends the correction and 
 		asked.map((call) => [call.index, call.correction]),
 		[
 			[0, null],
-			[0, "source_unavailable: the capture left out part of the change"],
+			[0, "source_unavailable: The cited source was not captured at this path"],
 		],
 	);
 	assert.equal(review.answers[0]?.corrected, true);
@@ -353,37 +344,6 @@ void test("the answer tool's arguments read as an answer only in their exact sha
 	assert.equal(answerOf({ ...answer("yes"), answer: "maybe" }), null);
 	assert.equal(answerOf("yes"), null);
 	assert.equal(answerOf({ ...answer("open"), nextStep: "  " })?.nextStep, null);
-});
-
-void test("a prerequisite is a quote of whole words from the criteria, as admission reads it", () => {
-	const cases = z
-		.array(
-			z.object({ name: z.string(), criteria: z.string(), quote: z.string(), quoted: z.boolean() }),
-		)
-		.parse(
-			JSON.parse(readFileSync(new URL("prerequisite-quote-cases.json", import.meta.url), "utf8")),
-		);
-	for (const { name, criteria, quote, quoted } of cases) {
-		assert.equal(prerequisiteQuoted(quote, criteria), quoted, name);
-	}
-});
-
-void test("a duty quotes the criteria's words or is a whole question, as admission reads it", () => {
-	const cases = z
-		.array(
-			z.object({
-				name: z.string(),
-				criteria: z.string(),
-				questions: z.array(z.string()),
-				quote: z.string(),
-				quoted: z.boolean(),
-			}),
-		)
-		.parse(JSON.parse(readFileSync(new URL("duty-quote-cases.json", import.meta.url), "utf8")));
-	for (const { name, criteria, questions, quote, quoted } of cases) {
-		const asked = questions.map((text, index) => ({ key: `question-${index}`, text }));
-		assert.equal(dutyQuoted(quote, criteria, asked), quoted, name);
-	}
 });
 
 void test("a refusal of the check spends the correction, and the review goes on", async () => {

@@ -13,7 +13,6 @@ import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 const meta = preview.meta({
 	component: ActivityPeriodPicker,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
@@ -22,6 +21,9 @@ const meta = preview.meta({
 });
 
 const SLACK_PX = 1;
+
+/** Matches the name of a day in the calendar. Browsers write the weekday before it in different ways. */
+const dayName = (day: Date) => new RegExp(`\\b${format(day, "d MMMM yyyy")}$`, "u");
 
 async function openCalendar() {
 	const popup = await screen.findByRole("dialog", { name: "Choose the days to count" });
@@ -85,7 +87,7 @@ export const PickCustomRange = meta.story({
 		const thisMonth = startOfMonth(new Date(STORY_NOW));
 		const lastMonth = subMonths(thisMonth, 1);
 		const firstDay = setDate(lastMonth, 20);
-		const firstDayName = format(firstDay, "EEEE, d MMMM yyyy");
+		const firstDayName = dayName(firstDay);
 
 		await userEvent.click(trigger);
 		const dismissedElement = await openCalendar();
@@ -132,7 +134,7 @@ export const PickCustomRange = meta.story({
 		await userEvent.click(
 			within(popup.getByRole("grid", { name: format(thisMonth, "MMMM yyyy") })).getByRole(
 				"gridcell",
-				{ name: format(thisMonth, "EEEE, d MMMM yyyy") },
+				{ name: dayName(thisMonth) },
 			),
 		);
 		await expect(args.onPeriodChange).not.toHaveBeenCalled();
@@ -219,7 +221,7 @@ export const Reflow = meta.story({
 		await expectControlOnScreen(apply);
 
 		const first = within(thisMonthGrid).getByRole("gridcell", {
-			name: format(firstDay, "EEEE, d MMMM yyyy"),
+			name: dayName(firstDay),
 		});
 		await userEvent.click(first);
 		await expect(apply).toBeEnabled();

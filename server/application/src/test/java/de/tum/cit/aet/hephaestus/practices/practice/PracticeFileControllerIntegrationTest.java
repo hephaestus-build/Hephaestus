@@ -75,8 +75,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
                 null,
                 0,
                 null));
-        var files = DefinitionTestFixtures.workflowFiles(
-                "Read once.", "scm.pull_request", DefinitionTestFixtures.WORKFLOW_READS);
+        var files = DefinitionTestFixtures.workflowFiles("Read once.", "scm.pull_request");
         long workflow = packages.save(Objects.requireNonNull(workspace.getId()), "hand-off", files, null);
         versions.appendWithWorkflow(
                 practice, DefinitionTestFixtures.definition(), new WorkflowPin(workflow, "names-issue"), null);

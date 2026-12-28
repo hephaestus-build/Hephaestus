@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
@@ -208,13 +209,13 @@ public class ReviewAttemptResults {
             return null;
         }
         if (ResultAdmissionService.isAdmitted(measured) && reviewRuns.composes(measured)) {
-            boolean handedOn = outputs.handOnToCompose(
-                    jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result, receivedAt));
+            boolean handedOn =
+                    outputs.handOnToCompose(jobId, fence, new ReviewAttemptOutputs.Measured(agentResult, result));
             if (unprepared) workspaceUnprepared(job, handedOn ? "STAGED_KEPT" : "OWNERSHIP_LOST");
             return null;
         }
 
-        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result, receivedAt);
+        ReviewJobStatus terminalStatus = outputs.persistTerminalState(jobId, fence, agentResult, result);
         if (terminalStatus != null) forgetCompositionInputs(job);
         if (unprepared) workspaceUnprepared(job, terminalStatus == null ? "OWNERSHIP_LOST" : terminalStatus.name());
         return terminalStatus;
@@ -309,7 +310,7 @@ public class ReviewAttemptResults {
                         RefusalOutcome.WORKSPACE_REFUSED,
                         new RefusalDetails(
                                 RefusalReason.WORKSPACE_BUDGET_EXCEEDED,
-                                exceeded.getBody().getProperties()),
+                                ProblemResponse.extensions(exceeded.getBody())),
                         "workspace_budget_exceeded");
             default -> fail(job, fence, failure, preparation);
         }

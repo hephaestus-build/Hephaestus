@@ -607,7 +607,7 @@ await test("auto is the largest turn count whose rendered steady and drained-upg
 			name: "three server replicas",
 			values: {
 				server: { replicas: 3 },
-				postgresql: { parameters: { max_connections: 320 } },
+				postgresql: { parameters: { max_connections: 300 } },
 				sandbox: { budget: { cpu: "8", memory: "32Gi" } },
 			},
 			overhead: { cpuMillis: 0, memoryMi: 0 },

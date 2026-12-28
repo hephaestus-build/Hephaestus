@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Runs each team's question before its review, with one virtual thread per team and at most four at a time. */
+/** Runs each team's due review, with one virtual thread per team and at most four at a time. */
 @Component
 @ConditionalOnAgentRuntime
 @WorkspaceAgnostic("Each team runs bound to its own workspace")
@@ -34,21 +34,21 @@ class MentorReviewRunner {
     private final MentorReviewProperties properties;
     private final MentorTeamAttempts teamAttempts;
     private final TeamReviewWork teamWork;
-    private final TeamQuestionWork questionWork;
     private final MentorCounts counts;
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     private final Set<ReviewScope.Team> running = ConcurrentHashMap.newKeySet();
+
+    // Only the fixed-delay scheduler advances this position. A completed pass starts over on the next tick.
+    private ReviewScope.@Nullable Team lastStarted;
 
     MentorReviewRunner(
             MentorReviewProperties properties,
             MeterRegistry meters,
             MentorTeamAttempts teamAttempts,
-            TeamReviewWork teamWork,
-            TeamQuestionWork questionWork) {
+            TeamReviewWork teamWork) {
         this.properties = properties;
         this.teamAttempts = teamAttempts;
         this.teamWork = teamWork;
-        this.questionWork = questionWork;
         this.counts = new MentorCounts(meters);
     }
 
@@ -57,9 +57,9 @@ class MentorReviewRunner {
         if (properties.enabled()) teams();
     }
 
-    /** The scheduler alone takes a slot. The team's thread gives it back after both claims. */
+    /** The scheduler alone takes a slot. The team's thread gives it back after the claim. */
     private void teams() {
-        ReviewScope.@Nullable Team after = null;
+        ReviewScope.@Nullable Team after = lastStarted;
         List<ReviewScope.Team> page;
         do {
             try {
@@ -74,9 +74,6 @@ class MentorReviewRunner {
                 if (!running.add(team)) continue;
                 threads.execute(() -> {
                     try {
-                        for (var lease : teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, LEASE)) {
-                            var _ = questionWork.run(lease);
-                        }
                         for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
                             var _ = teamWork.run(lease);
                         }
@@ -85,16 +82,18 @@ class MentorReviewRunner {
                     } catch (RuntimeException failed) {
                         counts.increment(MentorCount.REVIEW_RUN_FAILED);
                         log.warn(
-                                "The mentor's review or question attempt failed for one team; its lease lapses and a"
+                                "The mentor's review attempt failed for one team; its lease lapses and a"
                                         + " later claim tries it again",
                                 new TextlessFailure(failed));
                     } finally {
                         running.remove(team);
                     }
                 });
+                lastStarted = team;
             }
             if (!page.isEmpty()) after = page.getLast();
         } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
+        lastStarted = null;
     }
 
     @PreDestroy

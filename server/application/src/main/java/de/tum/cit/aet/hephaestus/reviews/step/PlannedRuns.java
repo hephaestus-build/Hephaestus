@@ -25,10 +25,7 @@ class PlannedRuns {
     private final ReviewSnapshotQuery reviews;
     private final PracticeWorkflows workflows;
 
-    /**
-     * Whether a run of the review can have this step. Its outermost step stands for the run, so no manifest lists it. A
-     * manifest names no kind, so no step inside a run can be a {@link ReviewStepKind#WORKFLOW}.
-     */
+    /** Only the outermost workflow stands for the run itself. Each child has a declared name and kind. */
     boolean have(long workspaceId, UUID reviewId, Begin step) {
         var review = reviews.find(workspaceId, reviewId).orElse(null);
         if (review == null || review.invocations().isEmpty()) return false;
@@ -49,8 +46,12 @@ class PlannedRuns {
         if (!path.root().equals(ReviewStepPath.root(workflow.key(), run.identity()))
                 || !step.workflowDigest().equals(workflow.digest())) return false;
         if (path.parent() == null) return step.kind() == ReviewStepKind.WORKFLOW;
-        var listed = workflow.steps().stream().map(PinnedWorkflow.Step::name).collect(Collectors.toSet());
-        return step.kind() != ReviewStepKind.WORKFLOW
-                && listed.containsAll(path.names().subList(1, path.names().size()));
+        var listed = workflow.steps().stream()
+                .collect(Collectors.toMap(PinnedWorkflow.Step::name, PinnedWorkflow.Step::kind));
+        var names = path.names();
+        for (int i = 1; i < names.size() - 1; i++) {
+            if (!ReviewStepKind.WORKFLOW.name().equals(listed.get(names.get(i)))) return false;
+        }
+        return step.kind().name().equals(listed.get(path.name()));
     }
 }

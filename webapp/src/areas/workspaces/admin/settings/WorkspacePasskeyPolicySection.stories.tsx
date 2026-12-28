@@ -2,21 +2,68 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { WorkspacePasskeyPolicySection } from "./WorkspacePasskeyPolicySection";
 
+const optional = {
+	status: "ready" as const,
+	owner: true,
+	required: false,
+	instanceRequired: false,
+	assuranceEnforced: true,
+};
+const retry = fn();
 const meta = preview.meta({
 	component: WorkspacePasskeyPolicySection,
-	tags: ["autodocs"],
-	args: { owner: true, required: false, onRetry: fn(), onChange: fn() },
+	args: { state: optional, onChange: fn() },
 });
 export const Optional = meta.story();
-export const Required = meta.story({ args: { required: true } });
-export const Empty = meta.story({ args: { required: undefined } });
-export const Loading = meta.story({ args: { loading: true } });
-export const Error = meta.story({
-	args: { required: undefined, error: "We could not load the passkey policy." },
+export const Required = meta.story({ args: { state: { ...optional, required: true } } });
+export const Loading = meta.story({
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Admin passkeys" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+	},
 });
-export const Pending = meta.story({ args: { pending: true } });
+export const Error = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: retry } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("switch")).toBeNull();
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load the passkey policy",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Retry (admin passkeys)" }));
+		await expect(retry).toHaveBeenCalledOnce();
+	},
+});
+/** A permission failure needs a change of access before another attempt can help. */
+export const AccessDenied = meta.story({
+	args: { state: { status: "error", error: { status: 403 }, pending: false, onRetry: retry } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"You do not have access to the passkey policy",
+		);
+		await expect(canvas.queryByRole("button", { name: /Retry/u })).toBeNull();
+	},
+});
+export const SaveFailed = meta.story({
+	args: { saveError: "We could not save the passkey policy. Try again." },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("switch")).not.toBeChecked();
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not save the passkey policy.",
+		);
+		await expect(canvas.queryByRole("button", { name: /Retry/u })).toBeNull();
+	},
+});
+export const Pending = meta.story({
+	args: { pending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("switch")).toHaveAttribute("aria-busy", "true");
+	},
+});
 export const InstanceRequired = meta.story({
-	args: { instanceRequired: true },
+	args: { state: { ...optional, instanceRequired: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Require admin passkeys" })).toBeChecked();
 		await expect(canvas.getByRole("switch", { name: "Require admin passkeys" })).toHaveAttribute(
@@ -25,10 +72,19 @@ export const InstanceRequired = meta.story({
 		);
 	},
 });
-export const Admin = meta.story({ args: { owner: false } });
+export const Admin = meta.story({
+	args: { state: { ...optional, owner: false } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("switch", { name: "Require admin passkeys" }),
+		).toHaveAccessibleDescription("Only a workspace owner can change this policy.");
+	},
+});
 
 export const AssuranceDisabled = meta.story({
-	args: { assuranceEnforced: false, required: false, instanceRequired: true },
+	args: {
+		state: { ...optional, assuranceEnforced: false, required: false, instanceRequired: true },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Require admin passkeys" })).not.toBeChecked();
 		await expect(

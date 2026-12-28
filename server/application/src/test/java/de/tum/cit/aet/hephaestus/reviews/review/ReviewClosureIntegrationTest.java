@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -101,14 +102,15 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, "b".repeat(64)), null))
                 .when(productItems)
                 .read(ref, Set.of(source), null, null);
+        var event = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)"
-                        + " VALUES (?,?,?,'scm.pull_request.synchronized','new-head',?,'WEBHOOK','RECORDED',?)",
-                UUID.randomUUID(),
+                "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
+                        + " VALUES (?,?,?,'scm.pull_request.synchronized','new-head',?,'WEBHOOK')",
+                event,
                 workspace,
                 review.getItemId(),
-                Timestamp.from(ordered.plusSeconds(30)),
                 Timestamp.from(ordered.plusSeconds(30)));
+        OccasionHistory.decide(event, "RECORDED", null, null);
         double before = ended("cancelled", "replaced");
 
         var replaced = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));

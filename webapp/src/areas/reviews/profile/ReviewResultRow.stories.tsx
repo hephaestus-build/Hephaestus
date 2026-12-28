@@ -2,8 +2,8 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
-import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { formatDate, formatDay, formatTime } from "@/lib/dates";
 import { observationFeedbackRows } from "@/stories/feedback-rows";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -94,14 +94,13 @@ const outcomes: ResultList[] = [
 const meta = preview.meta({
 	component: ReviewResultRow,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	// The feedback rows are the caller's, as the practice profile route draws them.
 	args: { result: strength, renderFeedback: observationFeedbackRows() },
 	decorators: [
 		(Story) => (
-			<ul className="divide-y rounded-lg border">
+			<div className="rounded-lg border">
 				<Story />
-			</ul>
+			</div>
 		),
 	],
 });
@@ -281,6 +280,14 @@ export const MarkedIncorrectWithReason = meta.story({
 	},
 });
 
+/** The capture of the work left something out, and the open observation says what. */
+export const PartlyReadWork = meta.story({
+	args: { result: { ...strength, notRead: "Hidden layers and images were not read." } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hidden layers and images were not read.")).toBeVisible();
+	},
+});
+
 export const MetWithoutSummary = meta.story({
 	args: { result: metWithoutSummary },
 	play: async ({ canvas }) => {
@@ -291,11 +298,13 @@ export const MetWithoutSummary = meta.story({
 
 export const EveryOutcome = meta.story({
 	render: (args) => (
-		<>
+		<ul className="divide-y">
 			{outcomes.map((result) => (
-				<ReviewResultRow key={result.id} {...args} result={result} />
+				<li key={result.id}>
+					<ReviewResultRow {...args} result={result} />
+				</li>
 			))}
-		</>
+		</ul>
 	),
 	play: async ({ canvas }) => {
 		const buttons = canvas.getAllByRole("button");

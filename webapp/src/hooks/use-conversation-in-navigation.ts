@@ -18,7 +18,7 @@ function useMemberSetup() {
 		enabled:
 			!pathname.startsWith("/admin") && isAuthenticated && isMember && Boolean(chromeWorkspaceSlug),
 	});
-	return isMember ? onboarding.data : undefined;
+	return isAuthenticated && isMember && onboarding.isSuccess ? onboarding.data : undefined;
 }
 
 /**

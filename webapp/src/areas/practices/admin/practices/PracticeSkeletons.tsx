@@ -48,29 +48,6 @@ export function PracticeTreeSkeleton({ groups, practicesPerGroup }: PracticeTree
 	);
 }
 
-/**
- * Mirrors {@link WorkspacePracticeDefinitionPreview}, so the panel does not reflow when the definition lands.
- */
-export function PracticeDefinitionSkeleton() {
-	return (
-		<div className="space-y-6" aria-hidden>
-			<div className="space-y-2">
-				<Skeleton className="h-5 w-full max-w-2xl" />
-				<Skeleton className="h-5 w-full max-w-xl" />
-			</div>
-			<div className="space-y-2">
-				<Skeleton className="h-4 w-32" />
-				<Skeleton className="h-4 w-full max-w-lg" />
-			</div>
-			<div className="space-y-px pt-2">
-				{Array.from({ length: 3 }, (_, index) => (
-					<Skeleton key={index} className="h-12 w-full" />
-				))}
-			</div>
-		</div>
-	);
-}
-
 export interface PracticeReleaseSkeletonProps {
 	/** Changed fields to draw. The count is unknown until the update loads, so the caller guesses. */
 	rows: number;
@@ -86,9 +63,13 @@ export function PracticeReleaseSkeleton({ rows }: PracticeReleaseSkeletonProps) 
 					<Skeleton className="h-6 w-full max-w-56" />
 					<Skeleton className="h-4 w-full max-w-lg" />
 				</div>
-				<div className="space-y-px">
-					{Array.from({ length: rows + 1 }, (_, index) => (
-						<Skeleton key={index} className="h-12 w-full" />
+				<div className="space-y-5">
+					{Array.from({ length: rows }, (_, index) => (
+						<div key={index} className="space-y-2">
+							<Skeleton className="h-5 w-32" />
+							<Skeleton className="h-14 w-full" />
+							<Skeleton className="h-6 w-48" />
+						</div>
 					))}
 				</div>
 				<div className="flex flex-wrap gap-2">

@@ -8,9 +8,11 @@ import type {
 	ReviewDetail,
 	ReviewJob,
 	ReviewResultCounts,
+	ReviewStep,
+	Trial,
 	ReviewTrace,
+	ReviewUsage,
 } from "@/api/types.gen";
-import { formatTokens } from "@/areas/ai-models/admin/usage/usage-utils";
 import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
 	FOUND_BY_DESCRIPTIONS,
@@ -22,22 +24,24 @@ import type {
 } from "@/areas/reviews/review-coverage/FileCoverageTree";
 import {
 	PERSONAL_OUTCOMES,
+	PERSONAL_STEPS,
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor, type StatusDef, statusToneClass } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useNow } from "@/components/common/use-now";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackAnchors } from "@/components/layout/detail-drawer/DetailStackAnchors";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { Section } from "@/components/layout/Section";
-import { SectionStack } from "@/components/layout/SectionStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackAnchors } from "@/components/patterns/details/drawer/DetailStackAnchors";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { Section } from "@/components/patterns/page/Section";
+import { SectionStack } from "@/components/patterns/page/SectionStack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	definitionFor,
+	type StatusDef,
+	statusToneClass,
+} from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { PracticeTestResult } from "@/components/practice-vocabulary/PracticeTestResult";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -50,12 +54,28 @@ import {
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { buttonVariants } from "@/components/ui/button";
+import {
+	CodeBlock,
+	CodeBlockActions,
+	CodeBlockContent,
+	CodeBlockHeader,
+	CodeBlockTitle,
+} from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
+import { useNow } from "@/hooks/use-now";
 import { durationBetween, durationText } from "@/lib/dates";
 import { itemKindNoun, itemName } from "@/lib/item-kinds";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
+import { formatOptionalNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
@@ -79,26 +99,26 @@ import {
 	inputFromCacheText,
 	reviewCacheUsage,
 } from "./review-usage";
-import { ReviewActions } from "./ReviewActions";
+import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
-import { ReviewDayTime } from "./ReviewDayTime";
-import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
 import { ReviewPracticeList } from "./ReviewPracticeList";
+import { ReviewSteps } from "./ReviewSteps";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
 	path: LevelPath;
 	review: PanelState<{ review: ReviewDetail }>;
+	/** Set when the latest read failed, so the sheet shows the last known state and says so. */
+	refreshFailure?: RefreshFailure;
 	eventLabel: (name: string) => string;
 	feedbackChecks?: PanelState<{ checks: FeedbackCheck[] }>;
 	/** Why the review posted nothing on the work, where all of its feedback for the work was withheld. */
 	nothingPosted?: string;
-	onCancel: () => void;
-	cancelPending: boolean;
+	cancellation: ReviewActionsProps;
 	/** Asks for a new review of the same work; omitted where the work cannot be reviewed on demand. */
 	onRequestReview?: () => void;
 	requestingReview?: boolean;
@@ -111,6 +131,9 @@ export interface ReviewLevelProps {
 	requestOutcome?: ReactNode;
 	/** What each observation says and the feedback that rests on it, in the list of practices. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
+	trial?: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
+	/** What the review program stored about its steps. A review without steps shows no section for them. */
+	steps?: PanelState<{ steps: ReviewStep[] }>;
 	/** Which files each practice covered; each observation opens over this review. */
 	coverage?: FileCoverageState;
 }
@@ -164,16 +187,18 @@ export function ReviewLevel({
 	nested,
 	path,
 	review: state,
+	refreshFailure,
 	eventLabel,
 	feedbackChecks,
 	nothingPosted,
-	onCancel,
-	cancelPending,
+	cancellation,
 	onRequestReview,
 	requestingReview = false,
 	requestBlocked,
 	requestOutcome,
+	trial,
 	trace,
+	steps,
 	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
@@ -217,6 +242,12 @@ export function ReviewLevel({
 		<>
 			{header}
 			<DrawerBody className="flex flex-col gap-8 pt-2">
+				{refreshFailure !== undefined && (
+					<QueryErrorAlert
+						title="We could not refresh this review. It shows the last known state."
+						{...refreshFailure}
+					/>
+				)}
 				{requestOutcome}
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
@@ -235,25 +266,49 @@ export function ReviewLevel({
 					</SheetSection>
 					<SheetSection
 						part="details"
-						title="Every practice"
+						title={review.origin === "TRIAL" ? "Practice test" : "Every practice"}
 						foldKey={levelFoldKey("review", "practices")}
 					>
-						<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
+						{review.origin === "TRIAL" ? (
+							<div className="space-y-2 text-sm wrap-anywhere" data-agent-hidden="">
+								<p>This was a test of a practice.</p>
+								{trial?.outcome &&
+									!trial.outcomeRemoved &&
+									trial.withheldReason === undefined &&
+									review.contentState === "SHOWN" && (
+										<>
+											<p className="font-medium">{review.practices[0]?.practiceName}</p>
+											<PracticeTestResult outcome={trial.outcome} />
+										</>
+									)}
+							</div>
+						) : (
+							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
+						)}
 					</SheetSection>
+					{review.audience.kind === "PERSONAL" ? (
+						<Section level={3} size="lg" title="Steps" description={PERSONAL_STEPS} />
+					) : (
+						steps !== undefined && (
+							<ReviewSteps state={steps} foldKey={levelFoldKey("review", "steps")} />
+						)
+					)}
 					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
 					<SheetTechnical
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
+						{review.audience.kind !== "PERSONAL" && (
+							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
+						)}
 						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
 			</DrawerBody>
 			{(cancellable || onRequestReview !== undefined) && (
 				<DrawerFooter>
-					{cancellable && <ReviewActions isCancelling={cancelPending} onCancel={onCancel} />}
+					{cancellable && <ReviewActions {...cancellation} />}
 					{/* While this review still runs, another would only be coalesced into it. */}
 					{!cancellable && onRequestReview !== undefined && (
 						<RequestReviewAction
@@ -277,7 +332,7 @@ export function ReviewLevel({
  * attempt; a run time would leave out the attempts before the latest.
  */
 function ReviewStatusLine({ review }: { review: ReviewDetail }) {
-	const started = firstStartedAt(review.runtime?.jobs ?? []);
+	const started = firstStartedAt(review.runtime);
 	const utcDay = !showsTimes(review.contentState);
 	let at: { label: string; date: Date; utcDay: boolean } = {
 		label: "asked for",
@@ -467,16 +522,16 @@ function ReviewWhat({
 	const event = review.startedBy;
 	const workFeedback = feedbackSentence(review.feedbackAfterReview, "work", nothingPosted);
 	return (
-		<ReviewFactGrid>
-			<ReviewFact label="Kind">{kindLabel(review)}</ReviewFact>
+		<DescriptionList variant="grid">
+			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
 			{review.kind !== "SCAN" && (
-				<ReviewFact label="Reviewed work">
+				<DescriptionListRow label="Reviewed work">
 					<InlineLink render={<DetailStackLink entry={itemLevel(review.item.id)} single />}>
 						See every review of this work
 					</InlineLink>
-				</ReviewFact>
+				</DescriptionListRow>
 			)}
-			<ReviewFact label="Started by">
+			<DescriptionListRow label="Started by">
 				<span className="space-y-0.5">
 					<span className="block" title={origin.description}>
 						{origin.label}
@@ -490,22 +545,24 @@ function ReviewWhat({
 						</span>
 					)}
 				</span>
-			</ReviewFact>
-			<ReviewFact label="Observations">
-				{review.results === null ? (
-					<span className="text-muted-foreground">
-						{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
-					</span>
-				) : (
-					<ResultCountLinks
-						workspaceSlug={workspaceSlug}
-						reviewId={review.id}
-						counts={review.results}
-					/>
-				)}
-			</ReviewFact>
+			</DescriptionListRow>
+			{review.origin !== "TRIAL" && (
+				<DescriptionListRow label="Observations">
+					{review.results === null ? (
+						<span className="text-muted-foreground">
+							{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
+						</span>
+					) : (
+						<ResultCountLinks
+							workspaceSlug={workspaceSlug}
+							reviewId={review.id}
+							counts={review.results}
+						/>
+					)}
+				</DescriptionListRow>
+			)}
 			{review.kind !== "SCAN" && (
-				<ReviewFact label="Feedback">
+				<DescriptionListRow label="Feedback">
 					<span className="space-y-0.5">
 						<span className="block">
 							<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
@@ -514,10 +571,10 @@ function ReviewWhat({
 							<span className="block text-muted-foreground">{workFeedback}</span>
 						)}
 					</span>
-				</ReviewFact>
+				</DescriptionListRow>
 			)}
 			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
-				<ReviewFact label="Report">
+				<DescriptionListRow label="Report">
 					<Link
 						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
 						params={{ workspaceSlug, reviewId: review.id }}
@@ -525,9 +582,9 @@ function ReviewWhat({
 					>
 						Open the report
 					</Link>
-				</ReviewFact>
+				</DescriptionListRow>
 			)}
-		</ReviewFactGrid>
+		</DescriptionList>
 	);
 }
 
@@ -572,7 +629,7 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 		},
 	];
 	const jobs = review.runtime?.jobs ?? [];
-	const started = firstStartedAt(jobs);
+	const started = firstStartedAt(review.runtime);
 	if (started !== undefined) {
 		events.push({
 			key: "started",
@@ -595,7 +652,7 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 				utcDay,
 				at: job.startedAt,
 				title: "Latest attempt started",
-				detail: `${attemptLabel(job.attempt)}${queued ?? ""}. When the review first started is no longer recorded.`,
+				detail: `${attemptLabel(job.attempt)}${queued ?? ""}.${started === undefined ? " When the review first started is no longer recorded." : ""}`,
 			});
 		} else if (job.status === "QUEUED") {
 			events.push({
@@ -705,26 +762,32 @@ function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 				<code className="text-xs">job.id</code> in logs
 			</p>
 			{hasText(job.errorMessage) && (
-				<pre className="max-h-48 overflow-auto rounded-md bg-muted/50 p-2 text-xs break-words whitespace-pre-wrap">
-					{job.errorMessage}
-				</pre>
+				<CodeBlock size="sm">
+					<CodeBlockHeader>
+						<CodeBlockTitle>Job error</CodeBlockTitle>
+						<CodeBlockActions>
+							<CopyButton
+								value={job.errorMessage}
+								aria-label={`Copy error for ${attemptLabel(job.attempt)}`}
+							/>
+						</CodeBlockActions>
+					</CodeBlockHeader>
+					<CodeBlockContent wrap className="max-h-48">
+						{job.errorMessage}
+					</CodeBlockContent>
+				</CodeBlock>
 			)}
 		</li>
 	);
 }
 
 function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalFact[] {
-	const { usage } = review;
-	const cache = reviewCacheUsage(usage.attempts);
-	const usagePending = isActiveReview(review.status) && usage.attempts.length === 0;
-	let reasoning = 0;
-	for (const attempt of usage.attempts) {
-		reasoning += attempt.reasoningTokens;
-	}
-	const writtenTokens =
-		reasoning > 0
-			? `${formatTokens(usage.outputTokens)} (${formatTokens(reasoning)} of it reasoning)`
-			: formatTokens(usage.outputTokens);
+	const { cost, usage } = review;
+	const attempts = usage?.attempts ?? [];
+	// A personal review names no attempts, so a running one without a cost has none recorded yet.
+	const nothingRecorded =
+		usage === null ? cost.priced && Number(cost.costUsd) === 0 : attempts.length === 0;
+	const usagePending = isActiveReview(review.status) && nothingRecorded;
 	const facts: TechnicalFact[] = [
 		{ label: "Review ID", value: <code>{review.id}</code>, copy: review.id },
 		...(hasText(review.itemVersion)
@@ -740,10 +803,10 @@ function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalF
 			label: "Cost",
 			value: (
 				<>
-					<span className="block">{usagePending ? "Not recorded yet" : costText(usage)}</span>
-					{usage.attempts.length > 1 && (
+					<span className="block">{usagePending ? "Not recorded yet" : costText(cost, usage)}</span>
+					{attempts.length > 1 && (
 						<ol className="text-muted-foreground tabular-nums">
-							{usage.attempts.map((attempt) => (
+							{attempts.map((attempt) => (
 								<li key={`${attempt.jobId}-${attempt.attempt}`}>
 									<span className="block">
 										{attemptLabel(attempt.attempt)}: {attemptCostText(attempt)}
@@ -762,33 +825,35 @@ function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalF
 			),
 		},
 		{ label: "Model", value: hasText(review.model) ? review.model : "—" },
-		{
-			label: "Review model calls",
-			value: usagePending ? "Not recorded yet" : formatTokens(usage.calls),
-		},
-		{
-			label: "Tokens read",
-			value: usagePending ? "Not recorded yet" : formatTokens(usage.inputTokens),
-		},
-		{
-			label: "Tokens written",
-			value: usagePending ? "Not recorded yet" : writtenTokens,
-		},
-		{
-			label: "Cache tokens",
-			value: usagePending
-				? "Not recorded yet"
-				: `${formatTokens(cache.read)} read · ${formatTokens(cache.written)} written`,
-		},
-		{
-			label: "Input from cache",
-			value: usagePending ? "Not recorded yet" : inputFromCacheText(cache),
-		},
+		...(usage === null ? [] : callFacts(usage, usagePending)),
 	];
 	if (review.batchId !== null) {
 		facts.push({ label: "Batch ID", value: <code>{review.batchId}</code>, copy: review.batchId });
 	}
 	return facts;
+}
+
+function callFacts(usage: ReviewUsage, pending: boolean): TechnicalFact[] {
+	const { attempts, calls, inputTokens, outputTokens } = usage;
+	const cache = reviewCacheUsage(attempts);
+	let reasoning = 0;
+	for (const attempt of attempts) {
+		reasoning += attempt.reasoningTokens;
+	}
+	const writtenTokens =
+		reasoning > 0
+			? `${formatOptionalNumber(outputTokens)} (${formatOptionalNumber(reasoning)} of it reasoning)`
+			: formatOptionalNumber(outputTokens);
+	return [
+		{ label: "Review model calls", value: formatOptionalNumber(calls) },
+		{ label: "Tokens read", value: formatOptionalNumber(inputTokens) },
+		{ label: "Tokens written", value: writtenTokens },
+		{
+			label: "Cache tokens",
+			value: `${formatOptionalNumber(cache.read)} read · ${formatOptionalNumber(cache.written)} written`,
+		},
+		{ label: "Input from cache", value: inputFromCacheText(cache) },
+	].map((fact) => (pending ? { ...fact, value: "Not recorded yet" } : fact));
 }
 
 function GeneratedPaths({ review }: { review: ReviewDetail }) {
@@ -852,7 +917,7 @@ function ReviewFiles({ state }: { state: FileCoverageState }) {
 			level={3}
 			size="lg"
 			title="Files"
-			description="What became of each practice, file by file."
+			description="Practice outcomes by file."
 			foldKey={state.status === "error" ? undefined : levelFoldKey("review", "files")}
 			className="min-w-0"
 		>

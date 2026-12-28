@@ -1,10 +1,11 @@
 import { type SubmitEvent, useId, useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import {
 	lastDayBefore,
 	type ResearchReleaseReceipt,
 } from "@/areas/operations/lib/research-release";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,13 +19,7 @@ import {
 	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -262,14 +257,17 @@ function ReleaseCard({
 				)}
 				{program.status === "ready" && hasText(program.organization) && (
 					<>
-						<dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-							<dt className="text-muted-foreground">Research organization</dt>
-							<dd>{program.organization}</dd>
-							<dt className="text-muted-foreground">Notice version</dt>
-							<dd>{program.noticeVersion}</dd>
-							<dt className="text-muted-foreground">Purpose</dt>
-							<dd>Research participation, as the notice describes it</dd>
-						</dl>
+						<DescriptionList variant="compact">
+							<DescriptionListRow label="Research organization">
+								{program.organization}
+							</DescriptionListRow>
+							<DescriptionListRow label="Notice version">
+								{program.noticeVersion}
+							</DescriptionListRow>
+							<DescriptionListRow label="Purpose">
+								Research participation, as the notice describes it
+							</DescriptionListRow>
+						</DescriptionList>
 						<ReleaseDuties />
 						{workspaces.status === "loading" && <Skeleton className="h-48 w-full" />}
 						{workspaces.status === "error" && (
@@ -390,13 +388,7 @@ function ReleaseForm({
 						<SelectTrigger className="w-full @md/field-group:w-56">
 							<SelectValue placeholder="Select a workspace" />
 						</SelectTrigger>
-						<SelectContent aria-label="Workspace">
-							{options.map((option) => (
-								<SelectItem key={option.id} value={option.id}>
-									{option.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-label="Workspace" />
 					</Select>
 					{missingWorkspace && <FieldError match>Choose a workspace.</FieldError>}
 				</Field>
@@ -477,20 +469,20 @@ function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 			<p className="text-sm text-muted-foreground">
 				The file downloaded once. Hephaestus does not keep it, so you cannot download it again.
 			</p>
-			<dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-				<dt className="text-muted-foreground">Dataset</dt>
-				<dd>
+			<DescriptionList variant="compact">
+				<DescriptionListRow label="Dataset">
 					<code className="break-all">{receipt.datasetId}</code>
-				</dd>
-				<dt className="text-muted-foreground">Days</dt>
-				<dd>
+				</DescriptionListRow>
+				<DescriptionListRow label="Days">
 					{receipt.window.from} to {lastDayBefore(receipt.window.to)} (UTC)
-				</dd>
-				<dt className="text-muted-foreground">Use allowed through</dt>
-				<dd>{lastDayBefore(receipt.useUntil)} (UTC)</dd>
-				<dt className="text-muted-foreground">Participants</dt>
-				<dd>{receipt.minimumParticipants} or more</dd>
-			</dl>
+				</DescriptionListRow>
+				<DescriptionListRow label="Use allowed through">
+					{lastDayBefore(receipt.useUntil)} (UTC)
+				</DescriptionListRow>
+				<DescriptionListRow label="Participants">
+					{receipt.minimumParticipants} or more
+				</DescriptionListRow>
+			</DescriptionList>
 		</section>
 	);
 }

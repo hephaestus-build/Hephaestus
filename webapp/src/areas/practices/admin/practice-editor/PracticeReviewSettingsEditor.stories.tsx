@@ -4,8 +4,8 @@ import preview from "#.storybook/preview";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
+import { definitionOf } from "@/mocks/fixtures/practice";
 import {
-	definitionOf,
 	mockDocumentItemType,
 	mockIssueItemType,
 	mockPullRequestItemType,
@@ -29,7 +29,6 @@ const meta = preview.meta({
 		reviewedBy: { control: "radio", options: ["HEPHAESTUS", "PEOPLE", "NOBODY"] },
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: (args) => (
 		<Stateful initial={args.value}>
 			{(value, setValue) => (
@@ -168,7 +167,8 @@ export const Invalid = meta.story({
 		error: "Set at least one source to Required. A review cannot run without one.",
 		errorFocusId: "practice-review-on-reads",
 	},
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(String(args.error));
 		await expect(canvas.getByRole("group", { name: "Reads" })).toHaveAccessibleDescription(
 			"Set at least one source to Required. A review cannot run without one.",
 		);

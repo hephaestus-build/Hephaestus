@@ -3,13 +3,14 @@ import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
 import { client } from "@/api/client.gen";
-import { PageSkeleton } from "@/components/layout/PageSkeleton";
+import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { usePublicExamplePath } from "@/lib/use-public-example-path";
 import { RouteError } from "@/runtime/errors/RouteError";
 import { installPageIdle } from "@/runtime/page-idle";
 import { installPreloadErrorReload } from "@/runtime/preload-error";
+import { nameResponseStatus } from "@/runtime/response-status";
 import { installEarlyRouteCode } from "@/runtime/route-code";
 import { useUpdateNotice } from "@/runtime/use-update-notice";
 
@@ -67,6 +68,7 @@ const router = createRouter({
 
 const faults = installBrowserFaults(router);
 reportFailedRequests(client, faults);
+nameResponseStatus(client);
 installPasskeyChallenge(router);
 reportVisitVitals(router, TanstackQuery.getContext().queryClient);
 installPreloadErrorReload(router, faults);

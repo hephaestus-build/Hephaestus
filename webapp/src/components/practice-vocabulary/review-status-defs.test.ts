@@ -55,7 +55,12 @@ describe("legacy withholding reasons", () => {
 		);
 	});
 	it.each([
+		["ENGINE_CHANGED", "Hephaestus was updated before the review finished."],
 		["READINESS_REFUSED", "Something the review needs was not ready."],
+		[
+			"WORKFLOW_FAILED",
+			"The practice’s workflow has a fault. It did not start, stopped on an error or gave no result.",
+		],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
 		["BOT_REVIEWER", "Hephaestus does not review work by bots."],
 		[
@@ -80,6 +85,7 @@ describe("legacy withholding reasons", () => {
 			"Not reviewed: this practice needs the checks of this commit, and none were reported.",
 		],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
+		["MODEL_UNAVAILABLE", "This practice could not run because no review model was available."],
 		[
 			"MODEL_PURPOSE_UNKNOWN",
 			"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",

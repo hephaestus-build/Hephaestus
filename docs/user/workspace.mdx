@@ -4,9 +4,9 @@ description: Create a workspace, connect repositories, manage members and roles,
 page_type: feature
 ---
 
-Set up a workspace so that its members get practice feedback.
-A workspace holds one team’s repositories, members, practices, integrations, and settings.
-Workspace admins and owners do these tasks under **Administration** in the sidebar.
+A workspace brings together your team’s repositories, members, practices, and integrations.
+If you are a workspace admin or owner, check the workspace name at the top of the sidebar before you open **Administration**.
+To change your own notifications or AI choice, open [User settings](./user-settings) instead.
 
 ## Workspaces and connections
 
@@ -46,6 +46,8 @@ For GitLab:
 4. Choose a group. If it is not on the first page, search for its name or open the next page.
 5. Choose the projects to monitor: **All projects**, or **Selected projects** and then each project.
 6. Finish the creation wizard.
+   If Hephaestus asks you to confirm access, sign in again, enter the token and choose the same group.
+   With **Selected projects**, the form tells you when a project you chose before is not selected. Open the other pages or search for it to select it again.
 
 Hephaestus uses the token to read the group and to register its webhook, which needs the **Owner** role.
 Before the token expires, Hephaestus rotates it, which needs the **api** or **self_rotate** scope.
@@ -139,6 +141,8 @@ An answer about the repository that a member already has [stays in that member's
 :::
 
 ## Manage members and roles
+
+Workspace admins and owners can see the list of members under **Administration → Members**.
 
 Members and teams come from the connected service:
 
@@ -270,6 +274,7 @@ Create a separate token for this workspace instead.
    If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
 3. Select **Replace token**.
+   If Hephaestus asks you to confirm access, sign in again and repeat steps 2 and 3.
 
 Hephaestus checks the new token with GitHub or GitLab first.
 If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.

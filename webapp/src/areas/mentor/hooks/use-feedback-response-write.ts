@@ -46,8 +46,6 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"getFeedbackCard",
 ]);
 
-export type FeedbackResponseWrite = FeedbackResponseControls;
-
 /**
  * The developer's response to a piece of feedback, written from any surface. The endpoint
  * replaces both dimensions at once, so every write carries the complete response that stands with
@@ -55,7 +53,7 @@ export type FeedbackResponseWrite = FeedbackResponseControls;
  * refetched, so its buttons show the response being written until the refetch carries it, rather
  * than flicker back to the one they showed before.
  */
-export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackResponseWrite {
+export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackResponseControls {
 	const queryClient = useQueryClient();
 	const written = async () => refreshResponses(queryClient, workspaceSlug);
 	const replaceMutation = useMutation({

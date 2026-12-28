@@ -12,7 +12,6 @@ import {
 	reviewDetail,
 	reviewFeedback,
 	reviewFeedbackChecksOf,
-	reviewItem,
 	reviewResults,
 	reviews,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -22,7 +21,8 @@ import {
 	wholeReview,
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import { forgetTraceDisplay } from "@/areas/reviews/admin/practice-reviews/trace-display";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {

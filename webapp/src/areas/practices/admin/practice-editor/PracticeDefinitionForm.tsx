@@ -1,5 +1,6 @@
 import { ChevronRight, RotateCcw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { UnsavedPracticeDraft } from "./unsaved-practice-draft";
 
 import type {
@@ -7,11 +8,12 @@ import type {
 	PracticeDefinitionInput,
 	PracticeDefinitionOptions,
 	PracticeItemTypeOption,
+	WorkflowPackage,
 } from "@/api/types.gen";
 import { aboutLabel, type AboutRole } from "@/areas/practices/vocabulary/about-role-labels";
-import { CodeEditor } from "@/components/common/CodeEditor";
-import { DocLink } from "@/components/common/DocLink";
-import { FormErrorSummary } from "@/components/common/FormErrorSummary";
+import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
+import { focusFormError } from "@/components/patterns/forms/form-error";
+import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
@@ -28,13 +30,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -97,6 +93,7 @@ interface PracticeDefinitionFormBaseProps {
 	isSubmitDisabled?: boolean;
 	/** Sits at the top of the scrolling body, so a host's banner shares the fields' padding. */
 	beforeFields?: ReactNode;
+	workflowPackage?: WorkflowPackage | null;
 	afterFields?: ReactNode;
 	cancelAction: ReactNode;
 	/**
@@ -158,6 +155,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		disabled = false,
 		isSubmitDisabled,
 		beforeFields,
+		workflowPackage,
 		afterFields,
 		cancelAction,
 		initialData,
@@ -165,11 +163,9 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	} = props;
 	const formDisabled = pending || disabled;
 	const [draft, setDraft] = useState(() => asShown(initialDraft(definitionOptions, initialData)));
-	// Counts refused submits, not "has submitted": it re-keys the summary so a second refusal
-	// focuses it again.
+	// Remount the alert so a second refused submit announces the same errors again.
 	const [refusals, setRefusals] = useState(0);
 	const [showTechnical, setShowTechnical] = useState(false);
-	const [showScript, setShowScript] = useState(() => hasText(initialData?.definition.script));
 	const [guideView, setGuideView] = useState<PracticeGuideView>("write");
 	const itemType = itemTypeFor(definitionOptions, draft.kind);
 	const automated = draft.reviewedBy.by === "HEPHAESTUS";
@@ -210,32 +206,23 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		}
 		kindDrafts.set(draft.kind, kindDraftOf(draft));
 		const restored = kindDrafts.get(next.kind) ?? freshKindDraft(next);
-		// Each kind keeps its own script. A switch that swaps the script in or out opens its section,
-		// so the change is not made out of sight.
-		if (restored.script !== draft.script) {
-			setShowScript(true);
-		}
 		setDraft((previous) => ({ ...previous, kind: next.kind, ...restored }));
 	};
 
 	const errors = draftErrors(toSave, mode, definitionOptions, {
 		revealTechnical: () => setShowTechnical(true),
 		revealGuide: () => setGuideView("write"),
-		revealScript: () => setShowScript(true),
 	});
-	const valid = errors.summary.length === 0;
 	const shown = refusals > 0 ? errors : undefined;
 	const fieldError = (fieldId: string) => shown?.byField[fieldId];
 
 	const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!valid) {
-			setRefusals((count) => count + 1);
-			const [first] = errors.summary;
-			if (first) {
-				first.reveal?.();
-				requestAnimationFrame(() => document.getElementById(first.fieldId)?.focus());
-			}
+		const [first] = errors.summary;
+		if (first) {
+			// The summary mounts above the field, so it is in the page before the field scrolls into view.
+			flushSync(() => setRefusals((count) => count + 1));
+			focusFormError(first);
 			return;
 		}
 		const submission = props.onSubmit(
@@ -298,13 +285,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 											<SelectTrigger id="practice-group">
 												<SelectValue />
 											</SelectTrigger>
-											<SelectContent aria-labelledby="practice-group-label">
-												{groupItems.map((item) => (
-													<SelectItem key={item.value} value={item.value}>
-														{item.label}
-													</SelectItem>
-												))}
-											</SelectContent>
+											<SelectContent aria-labelledby="practice-group-label" />
 										</Select>
 										<FieldDescription>
 											Optional. A group collects related practices.
@@ -374,6 +355,9 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									</FieldDescription>
 									<Textarea
 										id={FIELD_IDS.criteria}
+										ref={(control) =>
+											control?.setCustomValidity(fieldError(FIELD_IDS.criteria) ?? "")
+										}
 										value={draft.criteria}
 										onChange={(event) => update({ criteria: event.target.value })}
 										placeholder="Describe the standard, what doing it well or poorly looks like, and where it does not apply…"
@@ -398,7 +382,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									value={draft.whyItMatters}
 									onChange={(whyItMatters) => update({ whyItMatters })}
 									placeholder="Explain why this practice is worth caring about…"
-									description="Shown to developers. The review also reads it."
+									description="Developers see this text. Hephaestus also uses it during reviews."
 								/>
 								<GuidanceField
 									id="practice-good"
@@ -414,7 +398,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									value={draft.goingWell}
 									onChange={(goingWell) => update({ goingWell })}
 									placeholder="e.g. You keep each change small enough to review in one sitting."
-									description="Shown to a developer whose work meets this practice. Say what they keep doing."
+									description="Tell developers what to keep doing when their work meets this practice."
 								/>
 								<PracticeVisualEditor
 									value={draft.visual}
@@ -504,52 +488,21 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 											update({ appliesWhen: { ...draft.appliesWhen, otherwise } })
 										}
 										placeholder="e.g. the change touches no Swift source file"
-										description="Why the practice does not apply when no condition holds. Developers and admins read it."
+										description="Explain to developers and admins why the practice does not apply when no condition matches."
 										error={fieldError(FIELD_IDS.otherwise)}
 									/>
 								)}
 							</section>
 
-							{automated && (
+							{automated && workflowPackage && (
 								<>
 									<Separator />
-									<CollapsibleSection
-										title="Script"
-										subtitle={
-											hasText(draft.script.trim())
-												? "The practice script that reviews this practice."
-												: "Built-in. Add a practice script to review this practice your own way."
-										}
-										open={showScript}
-										onOpenChange={setShowScript}
-									>
-										<p className="max-w-2xl text-sm text-muted-foreground">
-											TypeScript that reviews this practice and returns its candidate observation.
-											It can decide in code, or prepare places for the review to decide. It never
-											writes feedback. Without a script, the practice runs the built-in review.{" "}
-											<DocLink doc="practiceScriptGuide">Write a practice script</DocLink>.
-										</p>
-										<CodeEditor
-											value={draft.script}
-											onChange={(script) => update({ script })}
-											language="typescript"
-											ariaLabel="Practice script"
-											className="h-[400px]"
-											readOnly={formDisabled}
-										/>
-										{hasText(fieldError(FIELD_IDS.script)) && (
-											<div
-												role="alert"
-												className="text-sm font-normal text-destructive"
-												id={FIELD_IDS.script}
-											>
-												{fieldError(FIELD_IDS.script)}
-											</div>
-										)}
-									</CollapsibleSection>
+									<FieldSet>
+										<FieldLegend>Workflow</FieldLegend>
+										<FieldDescription>{describeCatalogWorkflow(workflowPackage)}</FieldDescription>
+									</FieldSet>
 								</>
 							)}
-
 							{afterFields}
 
 							<Separator />
@@ -628,6 +581,7 @@ function TextField({
 			<FieldLabel>{label}</FieldLabel>
 			<Input
 				id={id}
+				ref={(control) => control?.setCustomValidity(error ?? "")}
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
 				placeholder={placeholder}
@@ -711,13 +665,7 @@ function AboutField({ itemType, about, onChange, error }: AboutFieldProps) {
 					<SelectTrigger id={FIELD_IDS.about} className="w-full @md/field-group:w-56">
 						<SelectValue />
 					</SelectTrigger>
-					<SelectContent aria-label="About">
-						{items.map((item) => (
-							<SelectItem key={item.value} value={item.value}>
-								{item.label}
-							</SelectItem>
-						))}
-					</SelectContent>
+					<SelectContent aria-label="About" />
 				</Select>
 				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>
@@ -752,7 +700,7 @@ function CollapsibleSection({
 					/>
 				}
 			>
-				<ChevronRight className="mt-0.5 size-4 transition-transform group-aria-expanded:rotate-90" />
+				<ChevronRight className="mt-1.5 size-4 transition-transform group-aria-expanded:rotate-90" />
 				<span>
 					<span className="block text-lg font-semibold">{title}</span>
 					<span className="block text-sm font-normal text-muted-foreground">{subtitle}</span>
@@ -786,6 +734,7 @@ function PracticeIdentifierField({
 			<div className="flex items-center gap-2">
 				<Input
 					id={FIELD_IDS.slug}
+					ref={(control) => control?.setCustomValidity(error ?? "")}
 					value={slug}
 					onChange={(event) => onChange(event.target.value)}
 					disabled={mode === "edit"}

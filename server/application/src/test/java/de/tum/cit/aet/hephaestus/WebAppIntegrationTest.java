@@ -109,7 +109,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
 
     private void switchPublicUsage(boolean on) {
         jdbc.update(
-                "INSERT INTO instance_settings (id, public_usage_allowed)"
+                "INSERT INTO public_usage_policy (id, public_usage_allowed)"
                         + " VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = ?",
                 on,
                 on);
@@ -250,6 +250,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.apexOrigin").value("https://hephaestus.build"))
+                .andExpect(jsonPath("$.oldestExtensionVersion").value("1.0.0-rc.1"))
                 // A build from source is no release, so the document names none.
                 .andExpect(jsonPath("$.version").value(""));
     }

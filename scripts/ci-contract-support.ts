@@ -648,8 +648,6 @@ export const REPLACEABLE_MAIN_RUNS: Record<string, { reason: string; concurrency
  * the cancelled one left, such as `pull-request.yml`'s sticky comments, cancels like any other.
  */
 export const UNCANCELLED_PULL_REQUEST_RUNS: Record<string, string> = {
-	".github/workflows/openapi-autocommit.yml":
-		"Any label starts it, so an unrelated label would cancel the run that commits the regeneration.",
 	".github/workflows/retarget.yml":
 		"Any edit starts it, so a title change would cancel a retarget after it cancelled the old run, and nothing re-runs CI.",
 	".github/workflows/feedback-eval-panel.yml":
@@ -743,10 +741,6 @@ export const HELM_ARCHIVES = new Map([
 	[
 		"macOS/ARM64",
 		["darwin-arm64", "tar.gz", "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462"],
-	],
-	[
-		"Windows/X64",
-		["windows-amd64", "zip", "ba71dfd72058f833fdbda342c8679afe934e5685b453c8adb5eea32ed56b8d18"],
 	],
 ] as const);
 

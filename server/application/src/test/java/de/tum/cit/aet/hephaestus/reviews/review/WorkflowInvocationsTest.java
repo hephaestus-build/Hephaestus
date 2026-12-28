@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPlanner.SelectedPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -98,14 +97,19 @@ class WorkflowInvocationsTest extends BaseUnitTest {
 
     @Test
     void shouldTakeTheModelPurposesFromThePackageThatTheReviewRuns() {
-        assertThat(ReviewPlanner.namedPurposes(null, ReviewKind.ITEM)).containsExactly("review-agent");
-        assertThat(ReviewPlanner.namedPurposes(listing(), ReviewKind.ITEM)).isEmpty();
-        assertThat(ReviewPlanner.namedPurposes(listing("image-reader"), ReviewKind.ITEM))
-                .containsExactly("image-reader");
-        // An agent reviews in the place of the package.
-        assertThat(ReviewPlanner.namedPurposes(listing(), ReviewKind.TRIAL)).containsExactly("review-agent");
-        assertThat(ReviewPlanner.namedPurposes(listing("image-reader", "review-agent"), ReviewKind.SCAN))
-                .containsExactlyInAnyOrder("review-agent", "image-reader");
+        assertThat(ReviewPlanner.namedPurposes(null)).containsExactly("review-agent");
+        assertThat(ReviewPlanner.namedPurposes(listing())).isEmpty();
+        assertThat(ReviewPlanner.namedPurposes(listing("image-reader"))).containsExactly("image-reader");
+    }
+
+    @Test
+    void shouldKeepTheFileGrantsOfEachScanPracticeSeparate() {
+        var file = practice(2, PACKAGE, true);
+        var member = new SelectedPractice(
+                file.practice(), file.version(), file.models(), PracticeLevel.MEMBER, file.roles(), null);
+        assertThat(invocations(practice(1, PACKAGE, true), member))
+                .containsExactly(
+                        new WorkflowInvocation(PACKAGE, List.of(1L)), new WorkflowInvocation(PACKAGE, List.of(2L)));
     }
 
     private static PinnedWorkflow listing(String... purposes) {

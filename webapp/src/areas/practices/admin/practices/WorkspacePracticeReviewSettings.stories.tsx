@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";
-import { expectGenuinelyDisabled, expectUnavailable } from "@/test/controls";
+import { expectGenuinelyDisabled } from "@/test/controls";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";
 
@@ -70,7 +70,6 @@ const selectedSettings = reviewSettings({
 const meta = preview.meta({
 	component: WorkspacePracticeReviewSettings,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", model, workspace, policy, scope },
 	decorators: [
 		(Story) => (
@@ -96,6 +95,10 @@ export const Configured = meta.story({
 
 export const NoModelSelected = meta.story({
 	args: { model: { ...model, binding: undefined }, workspace: { ...workspace, enabled: false } },
+	play: async ({ canvas, args }) => {
+		await userEvent.click(canvas.getByRole("switch", { name: "Start practice reviews" }));
+		await expect(args.workspace.onUpdate).toHaveBeenCalledWith({ practicesEnabled: true });
+	},
 });
 
 export const SelectedModelTurnedOff = meta.story({
@@ -105,7 +108,7 @@ export const SelectedModelTurnedOff = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The review model is unavailable")).toBeVisible();
-		await expectUnavailable(canvas.getByRole("switch", { name: "Start practice reviews" }));
+		await expect(canvas.getByRole("switch", { name: "Start practice reviews" })).toBeEnabled();
 	},
 });
 
@@ -197,7 +200,7 @@ export const EnterWhileComposingDoesNotAddABranch = meta.story({
 		await fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
 		await expect(field).toHaveValue("release");
 		await expect(canvas.queryByTitle("release")).toBeNull();
-		await fireEvent.keyDown(field, { key: "Enter" });
+		await userEvent.keyboard("{Enter}");
 		await expect(canvas.getByTitle("release")).toBeVisible();
 		await expect(field).toHaveValue("");
 	},

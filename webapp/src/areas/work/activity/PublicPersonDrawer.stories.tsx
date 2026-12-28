@@ -61,7 +61,6 @@ function PublicPersonDrawerStory(args: ComponentProps<typeof PublicPersonDrawer>
 
 const meta = preview.meta({
 	component: PublicPersonDrawer,
-	tags: ["autodocs"],
 	decorators: [withPageBehind],
 	args: {
 		stack: [],

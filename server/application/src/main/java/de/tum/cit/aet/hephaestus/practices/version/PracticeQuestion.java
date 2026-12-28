@@ -31,8 +31,8 @@ public record PracticeQuestion(
             Pattern.compile("\\A[\\p{IsWhite_Space}\\x{FEFF}]+|[\\p{IsWhite_Space}\\x{FEFF}]+\\z");
 
     /**
-     * The runtime trims the quote of a Not met, and admission compares that quote with the question. Both a saved and a
-     * stored question pass here, so a question that was stored with space around it compares too.
+     * Takes the space around the text away. Both a saved and a stored question pass here, so a question that was stored
+     * with space around it reads as the runtime quotes it in a Not met.
      */
     public PracticeQuestion {
         Objects.requireNonNull(key);

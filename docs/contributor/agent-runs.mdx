@@ -66,9 +66,9 @@ A queued run can wait for a reason that is not a retry's backoff. `hold_reason` 
 | --- | --- |
 | `BUDGET` | the workspace's model budget allows a review again. Raising or clearing a cap releases the workspace's budget holds of sandbox runs at once (`AgentRuns.releaseHolds`). A server run's hold ends at its own delay ([Runs that the server holds](#runs-that-the-server-holds)). |
 | `SANDBOX_ROOM` | the sandbox runtime has room for its sandbox. Nothing of the attempt ran, so it spends no retry. |
-| `MODEL_POOL` | the model's pool has room for the review ([What a caller sees](#what-a-caller-sees)). |
+| `MODEL_POOL` | the model's pool has room for the review ([What a caller sees](#what-a-caller-sees)). A trial that lost the start to another trial of its workspace also gets this hold, for 30 seconds. |
 | `SOURCE` | the tool accepts this server's access to the reviewed work again. The dispatch asks before it starts a sandbox (`ReviewSourceHold`), and the claim asks again. The run waits one hour between two questions, and it spends no retry. |
-| `SOURCE_PAUSED` | the provider ends the suspension of the tool, for example when GitHub unsuspends the app. Its end releases the holds of the workspace at once (`SuspensionHoldRelease`). The server also asks again after one hour. The run spends no retry. |
+| `SOURCE_PAUSED` | the provider ends the suspension of the tool, for example when GitHub unsuspends the app. Its end releases the holds of the workspace at once (`SuspensionHoldRelease`). The server also asks again after one hour. A trial whose saved case has paused access gets this hold for 30 seconds at a time. The run spends no retry. |
 
 Only a queued run has a hold, and the claim clears it. The checks `ck_agent_run_hold_reason` and `ck_agent_run_hold_queued` enforce both rules.
 A retry's backoff is a later `available_at` with no hold, and no release brings it forward.
@@ -679,20 +679,40 @@ The holder of a review run puts the same three fields in its thread-scoped log c
 ## Model calls
 
 Each model call of a run has one row in `llm_usage_event`. The row names the run and the epoch of the claim that made the call.
-A review session names its practice on each call with the `X-Agent-Practice` header.
-The sandbox is not trusted, so the gateway keeps that id in `practice_id` only when the call's job measures that practice.
-Any other value leaves `practice_id` empty.
-When a workflow package asked for the session, each call also names the open try of its step with the `X-Agent-Step` header. The gateway does not read that header yet.
+For a practice outside a workflow, a session sends the practice id in `X-Agent-Practice`.
+The gateway keeps it in `practice_id` only if the job measures that practice.
+
+For a workflow, send the UUID of the open `AGENT` step in `X-Agent-Step`.
+Send one to 200 distinct practice ids in `X-Agent-Practice`, in ascending order, with commas and no spaces.
+For a workflow step, a malformed or repeated header or an unordered list gets `400` and no ledger row.
+
+The gateway checks the workspace, job, copy of the work, run and lease epoch of the step.
+The practices must belong to the job and to the stored workflow invocation of that step.
+Each must have a review model.
+The first call that opens fixes the list for that try of the step.
+
+The gateway refuses a call for a closed step, a different step or a different list with `STEP_REFUSED`.
+The attempt keeps its lease.
+The gateway records this failure for the claim when the call would otherwise leave for the provider.
+An earlier provider outage then cannot decide the retry.
+This row has zero calls, tokens and cost. It names no practice or step.
+
+A later step refusal for the same claim changes only `failed_at`.
+If the connection is on pause, an invalid step gets no row.
+
+For a workflow call that opens, the row names the step in `review_step_id` and the practice in `practice_id`.
+The ids have no foreign keys, so deletion of a step or practice cannot change the cost.
+See [how the budgets count a call](llm-cost-vocabulary#rule-10--each-model-call-is-one-ledger-row).
 
 When the gateway refuses a call with `403`, the runner reads its rule from the `Hephaestus-Proxy-Refusal` header:
 
 | Rule | What ends |
 | --- | --- |
 | `PRACTICE_BUDGET` | The review of this practice, for good, with the reason `BUDGET`. A run in which each practice ends so is complete |
-| `STEP_REFUSED` | The step. Its practice stays open for a later attempt |
+| `STEP_REFUSED` | The step. Its practice ends after its one retry |
 | Another rule, or none | The call, as a failure of the model |
 
-The gateway does not send the first two rules yet. The runner logs each rule in `gateway.call_refused`.
+The runner logs each rule in `gateway.call_refused`.
 
 The row keeps the first call failure in `call_failure`, with only its kind and optional HTTP status.
 `failed_at` uses the database clock when that failure is recorded.
@@ -749,7 +769,7 @@ For example, the lease of a scan call has a random ID, `recordPreparationFailure
 `ReviewJob.endedUnder` is for what an attempt reads or releases after its end.
 Only the run says if the lease of the holder is live, so a write that needs a live lease also asks `AgentRuns`. A write that locks both locks the job first.
 
-Reviews asks `AgentRuns` where a run stands. Only four queries of `ReviewJobRepository` that admit a claim still read `agent_run`:
+Four queries of `ReviewJobRepository` that admit a claim also read `agent_run`:
 `poolLoad`, `findStartingModels`, `findDueModels` and `hasEarlierFirstMeasurement`.
 The constraint trigger `review_job_run_agrees` refuses a commit where a job and its run disagree:
 a queued job needs a queued run. A running job needs a leased run. An ended job needs an ended run.
@@ -757,6 +777,31 @@ a queued job needs a queued run. A running job needs a leased run. An ended job 
 A claim that a budget holds runs nothing and spends no attempt. The claim rolls back. The queued run waits until the budget hold ends.
 A composition that resumes after its run ended continues on a new run (`AgentRuns.continueAfter`).
 The new run goes on with the epochs of the ended one and spends one more attempt. The retry limit thus bounds how often a composition resumes.
+
+### The review engine build
+
+CI runs `scripts/review-engine-build.ts` once. It hashes the review runtime files and `docker/agents`.
+The digest includes the [Writing feedback](./practice-feedback-language#writing-feedback) section that the composer reads.
+A change to a conversation prompt alone does not change the build.
+When you add a review runtime file, check the script and the image filters in `cicd.yml`.
+The server JAR and the sandbox image carry the same digest. Local builds use `development` in both places.
+A review sandbox sends the build in `X-Review-Engine`. If it differs or is missing, the server returns 410 before it leases a run.
+
+A review keeps the digest of the build that started it.
+The first claim that starts work sets `review.engine_build` and adds the digest to each practice's method.
+A scan that looks for a result to reuse first sets the build before that lookup.
+Only a result from the same build can replace a new measurement. Results from different builds can still be compared.
+
+If a server with another digest claims the review, the review ends with `ENGINE_CHANGED`. It does not matter which build is newer.
+`ReviewEngines.check` compares the digest before the claim loads the plan or asks for the source, the budget or a model.
+For a scan, `ScanDriver` gets the same check each time it locks the scan, before it lists, reuses or queues anything.
+If an erasure holds the copy lock, the claim defers the run and the scan waits for a later tick.
+A held review ends at its first claim after the hold.
+The first upgrade marks all unfinished reviews as `before-steps`, including those on hold. Each one thus ends in the same way.
+Hephaestus does not compose feedback again for a completed review of another build. Posted feedback stays.
+The current engine can repair feedback for an older review without a build.
+A cancellation ends the runs and settles open calls in the same transaction. The old lease cannot write again.
+See [Upgrade the release](../admin/upgrade#upgrade-the-host).
 
 ### A review in its sandbox
 
@@ -769,7 +814,13 @@ A review's `REVIEW` run is measured in the review's own sandbox (`ReviewSandboxR
    The kind first empties `/workspace`. Thus, a requeued attempt that the same sandbox pulls starts from its own captured workspace, not from the files that an earlier attempt left in `/workspace`.
    A review program stores its steps through `…/runs/{runId}/steps/begin` and `…/steps/{stepId}/finish` (`agent/review-steps.ts`, `ReviewSteps`).
    Each call stores a step only while the claim holds the run and the review may go on.
-   A later attempt with the same copy of the work gets the stored output of a step that succeeded.
+   A later attempt gets the stored output of a model step that succeeded with the same input and copy of the work. Each other step runs again.
+   After a claim ends, the next attempt checks for model calls of the lost step without a measurement when it begins that step again.
+   A measurement that arrives before this check clears the call.
+   If a call is still unknown, the step counts the lost claim in `lost_calls` and runs one more time.
+   The budget includes the upper bound of that call when it permits or refuses a retry.
+   If a second claim loses the step in this way on the same copy, the step fails with `CALL_UNKNOWN`.
+   The practice ends without a result. A late measurement corrects the cost of its own call.
 5. The runner's result arrives at `…/runs/{runId}/runtime/result`, with the runner's exit. `ReviewAttemptResults` then ends the attempt, requeues it, or hands an admitted review on to its `REVIEW_COMPOSE` run (`ReviewRunKind.continueToCompose`), which the same sandbox pulls next.
 
 The workspace initializer (`agent/gateway-init.ts`) can fail for a cause that every attempt meets.
@@ -785,16 +836,21 @@ Examples are a cut download, a signal, and a report that does not arrive.
 | Exit | The runner | `ReviewAttemptResults` |
 | --- | --- | --- |
 | 0 | Admitted its results | Ends the attempt, or hands an admitted review on to its composition |
-| 1 | Measured no practice, although its calls were answered, or ran out of time before the review started | Ends the job failed |
-| 2 | Stopped on an error that it has no class for, also before the review started | Ends the job failed |
-| 42 | Could not use `task.json` | Ends the job failed |
+| 1 | Measured no practice, although its calls were answered, or ran out of time before the review started | Fails the job if nothing was staged. Otherwise, see below |
+| 2 | Stopped on an error that it has no class for, also before the review started | Same as exit 1 |
+| 42 | Could not use `task.json` | Same as exit 1 |
 | 43 | The upload was not acknowledged before its deadline | The run hands on |
 | 44 | The workspace initializer could not prepare the workspace for a cause that every attempt meets | Ends the attempt with what it staged and records the rest as `PREPARATION_FAILED`, with no retry |
 | 75 | The gateway stayed unreachable until the work ended, or repeatedly cut a model response | Requeues the attempt, which spends a retry |
-| 76 | No model call answered, or a practice program stalled and the attempt had no results or model replies. Also: the gateway refused a step (`STEP_REFUSED`) and the attempt had no results | Requeues the attempt |
+| 76 | No model call answered, or a practice program stalled and the attempt had no results or model replies. Also: the gateway refused a step (`STEP_REFUSED`) and the attempt had no results. In each case, a practice is still open | Requeues the attempt |
 | 77 | The server answered staging or admission with its own error | Ends the attempt with what it staged |
 | 78 | Staged what it could and left a practice without a result | Decides from what is staged |
 | 124, 137 | Stopped at the work deadline, or killed | Ends the attempt by its deadline or as interrupted |
+
+For exits 1, 2 and 42 with staged practices, the server seals a complete review.
+If practices stay open and the attempt ended another practice, the next attempt spends no retry.
+Without that progress, the server spends a retry if one remains.
+At the retry limit without progress, it seals the staged practices and withholds feedback for the rest.
 
 The server does not collect the runner's log, so the job's error carries the reason of a failed attempt.
 For exits 1 and 2, the runner records its last diagnostic as `end` in `runner-debug.json`, with codes of `pi-diagnostics.json` only.

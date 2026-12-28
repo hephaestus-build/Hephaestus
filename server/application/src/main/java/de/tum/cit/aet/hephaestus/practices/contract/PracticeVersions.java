@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.contract;
 
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -38,12 +37,6 @@ public interface PracticeVersions {
 
     /** The kind of item that each version scans, by its name. Empty for a version that scans nothing. */
     Map<Long, Optional<String>> scannedKinds(long workspaceId, Set<Long> versionIds);
-
-    /**
-     * When a version with another meaning key first came into use after each version. A version that was never in use
-     * counts from its number. A version after which no other meaning key came into use is missing from the answer.
-     */
-    Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds);
 
     /**
      * For each version, the versions of its practice that ask the model the same question with the same workflow package,

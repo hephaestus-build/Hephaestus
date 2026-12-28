@@ -19,7 +19,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story();

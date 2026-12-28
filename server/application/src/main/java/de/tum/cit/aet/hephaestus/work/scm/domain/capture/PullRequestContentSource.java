@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.nio.charset.StandardCharsets;
@@ -61,6 +62,7 @@ public class PullRequestContentSource {
     public static final String CHECKS_FILE = OUTPUT_PREFIX + PullRequestChecksRecord.FILE_NAME;
     public static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
     public static final SourceKind COMMENTS = new SourceKind("scm.pull-request.comments");
+    public static final String RETAINED_BODY_UNKNOWN = "RETAINED_BODY_UNKNOWN";
 
     public Set<SourceKind> sourceKinds() {
         return Set.of(CORE, CHECKS, DIFF, COMMENTS);
@@ -218,7 +220,7 @@ public class PullRequestContentSource {
                 }
                 List<String> unknown = new ArrayList<>();
                 if (!staged.has("title")) unknown.add("RETAINED_TITLE_UNKNOWN");
-                if (body == null) unknown.add("RETAINED_BODY_UNKNOWN");
+                if (body == null) unknown.add(RETAINED_BODY_UNKNOWN);
                 if (wordsLeftOut) unknown.add(LeftOutWords.LIMITATION);
                 completeness.put(CORE, unknown.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!unknown.isEmpty()) limitations.put(CORE, unknown);
@@ -306,7 +308,7 @@ public class PullRequestContentSource {
     private void storeChange(
             Map<String, byte[]> files,
             ReviewRepositoryPreparer.PreparedReview prepared,
-            ScmDiffVersionSource.@Nullable Version version,
+            @Nullable ScmDiffVersion version,
             Set<String> changedPaths,
             Set<String> leftOut) {
         ObjectNode change = objectMapper.createObjectNode();
@@ -566,6 +568,7 @@ public class PullRequestContentSource {
                 commentNode.put("commit_id", reviewedRevision);
             }
             String body = comment.getBody();
+            if (body != null && !body.isBlank()) CapturedReferences.include(Kind.INLINE_COMMENT, comment.getNativeId());
             commentNode.put("body", body);
             if (body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER))
                 commentNode.put("quotesHephaestusMarker", true);

@@ -8,10 +8,11 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: ButtonGroup,
 	subcomponents: { ButtonGroupText, ButtonGroupSeparator },
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["orientation"] } },
+	argTypes: { orientation: { control: "inline-radio", options: ["horizontal", "vertical"] } },
 	globals: { viewport: { value: "reflow" } },
-	tags: ["autodocs"],
 	args: {
+		orientation: "horizontal",
 		"aria-label": "Review actions",
 		children: (
 			<>
@@ -111,6 +112,5 @@ export const LongLabels = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

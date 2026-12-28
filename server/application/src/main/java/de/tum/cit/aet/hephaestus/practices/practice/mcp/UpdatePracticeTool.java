@@ -40,7 +40,7 @@ class UpdatePracticeTool implements McpTool {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
                "expectedVersionId": {"type": "string", "pattern": "^[1-9][0-9]*$", "description": "The expectedVersionId that get_practice returned"},
                "definition": {"type": "object", "minProperties": 1,
-                 "description": "Only the top-level definition fields to change, each with its whole new value, in the shape that get_practice returns"}}}
+                 "description": "Only the top-level definition fields to change, each with its whole new value, in the shape that get_practice returns. script must be null: to check the work with a program, save a folder with a workflow package"}}}
             """;
 
     private final PracticeService practices;
@@ -61,17 +61,17 @@ class UpdatePracticeTool implements McpTool {
                         "update_practice",
                         "Change a practice",
                         "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution,"
-                                + " scripts, scans or review limits save the whole edit beside the current version."
+                                + " scans or reviewedBy save the whole edit beside the current version."
                                 + " Pass proposedVersionId as practiceVersionId to try_practice. It is null when the edit"
                                 + " applied directly; an earlier saved edit then stays, and"
                                 + " list_practice_proposals lists it."
-                                + " An admin approves it in Practice setup in the web app: this client cannot approve"
-                                + " it, and the current version stays in use until then. The saved edit takes the next"
+                                + " Publish it with publish_practice and choose it with use_practice_version, or an admin"
+                                + " does that in Practice setup. The current version stays in use until then. The saved edit takes the next"
                                 + " version number, so the next version in use can skip a number. Other edits apply directly. Name"
                                 + " the expectedVersionId from get_practice; if the practice changed since, nothing is saved."
                                 + " Set reviewedBy.by to NOBODY, with humanReason null and the current limits, when"
-                                + " nobody reviews the practice: it keeps its reads, script, scan and limits unused. Undo it by"
-                                + " setting reviewedBy.by to HEPHAESTUS again, or with reset_practice for a catalog practice."
+                                + " nobody reviews the practice: it keeps its reads, scan and limits unused. A change of reviewedBy.by alone"
+                                + " needs no trial. Go back from NOBODY with use_practice_version and the earlier version."
                                 + " To pause a practice without changing it, use set_practice_state."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,

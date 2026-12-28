@@ -26,7 +26,7 @@ const routeOnlyPackages = [
 
 /** Packages that only one lazy component may load, by that component's load. */
 const componentOnlyPackages = {
-	"monaco-editor": "src/components/common/MonacoCodeEditor.tsx",
+	"monaco-editor": "src/areas/practices/admin/practice-editor/MonacoCodeEditor.tsx",
 };
 
 export function bundleBudget(): Plugin {

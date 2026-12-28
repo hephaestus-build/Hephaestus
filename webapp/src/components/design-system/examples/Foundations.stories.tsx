@@ -1,15 +1,9 @@
-import {
-	ArrowUpRightIcon,
-	CheckIcon,
-	CircleAlertIcon,
-	CircleCheckIcon,
-	TriangleAlertIcon,
-} from "lucide-react";
+import { CheckIcon, CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { HephaestusMark } from "@/components/brand/HephaestusMark";
+import { sectionTitleVariants } from "@/components/patterns/page/Section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -24,6 +18,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { FormStates } from "@/stories/FormStates";
+import { GuideHeader } from "@/stories/GuideHeader";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { themeColor } from "@/stories/theme-color";
 
@@ -56,9 +51,9 @@ const spacing = [
 	[1, "Icon and label", "w-1"],
 	[2, "Adjacent controls", "w-2"],
 	[3, "Small groups", "w-3"],
-	[4, "Panel padding", "w-4"],
-	[6, "Related sections", "w-6"],
-	[8, "Page regions", "w-8"],
+	[4, "Panel padding and phone margins", "w-4"],
+	[6, "Compact page regions and tablet margins", "w-6"],
+	[8, "Wide page regions and desktop margins", "w-8"],
 ] as const;
 
 const corners = [
@@ -69,25 +64,31 @@ const corners = [
 	["xl", "rounded-xl"],
 ] as const;
 
+const typeSamples = [
+	["Page title", "type-display text-2xl"],
+	["Narrow page", "type-display text-xl"],
+	["Narrow drawer", "type-display text-lg leading-snug"],
+	["Large section", sectionTitleVariants({ size: "lg" })],
+	["Section", sectionTitleVariants()],
+	["Prose", "text-base"],
+	["Guidance", "text-sm text-muted-foreground"],
+	["Control", "text-sm font-medium"],
+	["Metadata", "text-xs text-muted-foreground"],
+	["Code", "font-mono text-sm"],
+] as const;
+
 function Typography() {
 	const [sample, setSample] = useState("A smaller change");
 	const text = sample.trim() || "A smaller change";
 	return (
 		<section className="space-y-5">
-			<h2 className="type-display text-xl">Typography</h2>
+			<h2 className="text-xl type-display">Typography</h2>
 			<Field>
 				<FieldLabel>Try your own text</FieldLabel>
 				<Input value={sample} onValueChange={setSample} maxLength={100} />
 			</Field>
 			<dl className="divide-y border-y">
-				{[
-					["Page title", "type-display text-3xl"],
-					["Section", "type-display text-xl"],
-					["Body", "text-base"],
-					["Control", "text-sm font-medium"],
-					["Metadata", "text-xs text-muted-foreground"],
-					["Code", "font-mono text-sm"],
-				].map(([label, style]) => (
+				{typeSamples.map(([label, style]) => (
 					<div key={label} className="grid items-baseline gap-1 py-3 sm:grid-cols-[8rem_1fr]">
 						<dt className="text-sm text-muted-foreground">{label}</dt>
 						<dd className="min-w-0 wrap-anywhere">
@@ -104,25 +105,10 @@ function DesignGuide() {
 	const [saved, setSaved] = useState(false);
 	return (
 		<main className="mx-auto max-w-5xl space-y-10 px-4 py-6 text-sm sm:px-8 sm:py-10">
-			<header className="flex flex-wrap items-center justify-between gap-4">
-				<div className="flex items-center gap-3">
-					<HephaestusMark size={44} />
-					<div>
-						<p className="text-sm font-medium text-muted-foreground">Hephaestus design system</p>
-						<h1 className="type-display text-3xl">Foundations</h1>
-					</div>
-				</div>
-				<a
-					href="./?path=/docs/design-system-library--docs"
-					target="_top"
-					className="inline-flex items-center gap-1.5 rounded-sm font-medium text-muted-foreground hover:text-highlight focus-visible:outline-2 focus-visible:outline-ring"
-				>
-					Component library <ArrowUpRightIcon aria-hidden className="size-4" />
-				</a>
-			</header>
+			<GuideHeader page="foundations" />
 			<section className="space-y-4">
 				<div className="space-y-1">
-					<h2 className="type-display text-xl">Where Ember belongs</h2>
+					<h2 className="text-xl type-display">Where Ember belongs</h2>
 					<p className="max-w-2xl leading-relaxed text-pretty text-muted-foreground">
 						Use ember for the main action, a selection or keyboard focus. Keep nearby actions
 						neutral. Pair each status with an icon and words.
@@ -213,7 +199,7 @@ function DesignGuide() {
 			<div className="grid gap-10 md:grid-cols-2">
 				<Typography />
 				<section className="min-w-0 space-y-5">
-					<h2 className="type-display text-xl">Spacing and corners</h2>
+					<h2 className="text-xl type-display">Spacing and corners</h2>
 					<p className="text-muted-foreground">
 						One step is 0.25 rem. Keep a label close to its control. Add space between groups before
 						you add a divider.
@@ -243,7 +229,7 @@ function DesignGuide() {
 			</div>
 			<FormStates />
 			<section className="space-y-3">
-				<h2 className="type-display text-xl">Motion and focus</h2>
+				<h2 className="text-xl type-display">Motion and focus</h2>
 				<Tabs>
 					<TabsList aria-label="Interaction">
 						<TabsTrigger value="press">Press</TabsTrigger>
@@ -272,13 +258,12 @@ function DesignGuide() {
 
 // This gallery shows the relationship between the theme and multiple controls.
 const meta = preview.meta({
-	parameters: { layout: "fullscreen", controls: { disable: true } },
+	parameters: { layout: "fullscreen" },
 	render: () => <DesignGuide />,
 });
 
-export const Foundations = meta.story({ tags: ["!dev"] });
+export const Foundations = meta.story();
 export const Narrow = meta.story({
-	tags: ["!dev"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		const save = canvas.getByRole("button", { name: "Save practice" });
@@ -289,7 +274,9 @@ export const Narrow = meta.story({
 		await userEvent.clear(input);
 		await userEvent.paste("LongRepositoryNameWithoutSpacesForReview");
 		await waitFor(async () =>
-			expect(canvas.getAllByText("LongRepositoryNameWithoutSpacesForReview")).toHaveLength(6),
+			expect(canvas.getAllByText("LongRepositoryNameWithoutSpacesForReview")).toHaveLength(
+				typeSamples.length,
+			),
 		);
 		const workspace = canvas.getByRole("textbox", { name: "Workspace name" });
 		await userEvent.type(workspace, " team");

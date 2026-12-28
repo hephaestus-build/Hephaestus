@@ -3,7 +3,7 @@
 # A module can close its tables first: then no other module adds a read of them, and its classes stay open.
 Accounts	open
 Workspaces	open
-Connections	open
+Connections	closed
 Delivery	open
 AI	open
 Work	tables-closed
@@ -14,6 +14,7 @@ Instance	open
 
 # The module of each package. The longest name wins, so a class or a package with a line of its own leaves the module
 # of the package around it. Every module can use the platform.
+# A third word, "published", on the line of a class lets others use the class of a closed module outside its contract.
 accounts	Accounts
 accounts.identity.spi.CapabilityImplementation	Workspaces
 accounts.identity.spi.IntegrationFamily	Workspaces
@@ -23,30 +24,56 @@ agentruns	AI
 aimodels	AI
 calibration	Reviews
 connections	Connections
+connections.connection.ActiveConnection	Connections	published
+connections.connection.ActiveConnections	Connections	published
+connections.connection.ConnectionAccessRestoredEvent	Connections	published
+connections.connection.ConnectionDataErasure	Connections	published
+connections.connection.ConnectionEndedException	Connections	published
+connections.connection.ConnectionFencingToken	Connections	published
+connections.connection.ConnectionLifecycleEvent	Connections	published
+connections.connection.ConnectionProblemAction	Connections	published
+connections.connection.ConnectionProblemChangedEvent	Connections	published
+connections.connection.ConnectionProblemQuery	Connections	published
+connections.connection.ConnectionProblemType	Connections	published
+connections.connection.CredentialUnreadableException	Connections	published
+connections.connection.DocumentServer	Connections	published
+connections.connection.ErasureProgress	Connections	published
+connections.inbox.EventArrival	Connections	published
+connections.inbox.EventTypeKey	Connections	published
+connections.inbox.ProviderEventAdmission	Connections	published
+connections.inbox.StoredEvents	Connections	published
+connections.provider.AuthMode	Connections	published
+connections.provider.DisconnectEffects	Connections	published
+connections.provider.GitAccess	Connections	published
+connections.provider.GitCredential	Connections	published
+connections.provider.GitCredentialSource	Connections	published
+connections.provider.GitRefusal	Connections	published
+connections.provider.ProviderReply	Connections	published
+connections.provider.WorkspaceConnectionRef	Connections	published
+connections.provider.github.AppInstallations	Connections	published
+connections.provider.github.GitHubCalls	Connections	published
+connections.provider.github.GitHubGraphQlModel	Connections	published
+connections.provider.gitlab.GitLabCalls	Connections	published
+connections.provider.gitlab.GitLabGraphQlModel	Connections	published
+connections.provider.outline.OutlineContentClient	Connections	published
+connections.provider.outline.client.model.OutlineCollectionModel	Connections	published
+connections.provider.outline.client.model.OutlineDocumentModel	Connections	published
+connections.provider.outline.client.model.OutlineNavigationNode	Connections	published
+connections.provider.outline.client.model.OutlineUser	Connections	published
+connections.provider.slack.SlackCalls	Connections	published
 delivery	Delivery
 delivery.review	Mentor
-delivery.scm.feedback	Mentor
-delivery.scm.feedback.GraphQlWrite	Delivery
-delivery.spi.FeedbackAnchor	Mentor
+delivery.scm.feedback	Delivery
 delivery.spi.FeedbackCopyInput	Mentor
 delivery.spi.FeedbackCopyKind	Mentor
-delivery.spi.FeedbackCopyReader	Mentor
 delivery.spi.FeedbackCopyState	Mentor
 delivery.spi.FeedbackDecisionAction	Mentor
 delivery.spi.FeedbackDecisionReason	Mentor
 delivery.spi.FeedbackReadbackObservedEvent	Mentor
 delivery.spi.FeedbackRepairStatus	Mentor
 delivery.spi.FeedbackSendState	Mentor
-delivery.spi.FeedbackTarget	Mentor
-delivery.spi.LineNote	Mentor
-delivery.spi.LineNoteWriter	Mentor
 delivery.spi.NoteThreadState	Mentor
 delivery.spi.OnWorkCopyDeadline	Mentor
-delivery.spi.OnWorkPackage	Mentor
-delivery.spi.SummaryContent	Mentor
-delivery.spi.SummaryHandle	Mentor
-delivery.spi.SummaryWriter	Mentor
-delivery.spi.ThreadChange	Mentor
 delivery.spi.WorkCopyGenerations	Mentor
 mentor	Mentor
 mentor.slack.capture	Work
@@ -105,16 +132,6 @@ workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
 workspaces.authority.spi.PersonalContextGrants	Mentor
-workspaces.project.TeamDecision	Mentor
-workspaces.project.TeamDecisionController	Mentor
-workspaces.project.TeamDecisionRepository	Mentor
-workspaces.project.TeamDecisionService	Mentor
-workspaces.project.TeamDecisionState	Mentor
-workspaces.project.adapter.TeamDecisionsAdapter	Mentor
-workspaces.project.dto.RecordTeamDecisionRequestDTO	Mentor
-workspaces.project.dto.TeamDecisionAuthorDTO	Mentor
-workspaces.project.dto.TeamDecisionDTO	Mentor
-workspaces.project.dto.TeamDecisionProblemDTO	Mentor
 workspaces.resource	Work
 workspaces.review	Reviews
 workspaces.settings	Reviews

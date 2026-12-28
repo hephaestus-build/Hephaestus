@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import {
 	expectNoPageOverflow,
 	expectReachableRowOpeners,
-	expectTablesScrollInPlace,
+	expectTableFitsItsScroller,
 } from "@/stories/reflow";
 
 import { split, totalOnly } from "@/stories/practices-across-the-workspace-story-data";
@@ -37,7 +37,6 @@ const ROWS: ComparisonRow[] = [
 /** Practice groups or practices, each beside its split, the reader marked where counted. */
 const meta = preview.meta({
 	component: WorkspaceComparisonTable,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: {
 		"aria-label": "Practices",
@@ -91,10 +90,10 @@ export const Reflow = meta.story({
 	...Default.input,
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
-	play: async ({ canvas, canvasElement }) => {
+	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		const table = canvas.getByRole("table", { name: "Practices" });
-		await expectTablesScrollInPlace(canvasElement, { expectOverflow: true });
+		await expectTableFitsItsScroller(table);
 		await expectReachableRowOpeners(within(table).getAllByRole("button", { name: /^Open/u }));
 	},
 });

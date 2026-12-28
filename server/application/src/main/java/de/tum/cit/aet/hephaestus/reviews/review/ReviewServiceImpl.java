@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -61,7 +59,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final ReviewRequestAdmission requestAdmission;
     private final ReviewRecorder recorder;
     private final ReviewTermination termination;
-    private final ItemEventService events;
+    private final ReviewOccasions events;
 
     /**
      * Admits the request without a lock. Then it pins the item, judges the item's results, reads the sources that the
@@ -80,12 +78,14 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Replay replay -> replayed(request, replay.reviewId());
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
-                var unlocked = unlockedRead(request, admitted.item(), pinned);
+                var unlocked = unlockedRead(request, admitted, pinned);
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.write(() -> {
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
                             shareContext(request.workspaceId());
+                            if (request.eventId() != null)
+                                transactions.lockItem(request.workspaceId(), request.itemId());
                             return switch (requestAdmission.admit(request, workspace)) {
                                 case ReviewRequestAdmission.Admission.Replay replay -> {
                                     settleReplayed(request);
@@ -98,8 +98,8 @@ public class ReviewServiceImpl implements ReviewService {
                                             request,
                                             workspace,
                                             pinned,
-                                            planner.plan(
-                                                    request, workspace, locked.item(), pinned, unlocked.currentness()),
+                                            locked.checkBudget(planner.plan(
+                                                    request, workspace, locked.item(), pinned, unlocked.currentness())),
                                             unlocked);
                                     settleRecorded(request);
                                     yield reviewId;
@@ -149,7 +149,7 @@ public class ReviewServiceImpl implements ReviewService {
         var window = new HashSet<>(request.coalesced());
         window.add(eventId);
         var open = events.lockOpen(request.workspaceId(), request.itemId(), window);
-        var ids = open.stream().map(ItemEventService.Open::id).collect(Collectors.toSet());
+        var ids = open.stream().map(ReviewOccasions.Open::id).collect(Collectors.toSet());
         if (!ids.contains(eventId))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
@@ -170,6 +170,7 @@ public class ReviewServiceImpl implements ReviewService {
         return transactions.write(() -> {
             if (workspaces.findByIdForUpdate(request.workspaceId()).isEmpty())
                 throw new IllegalStateException("The review's workspace no longer exists");
+            transactions.lockItem(request.workspaceId(), request.itemId());
             settleReplayed(request);
             return reviewId;
         });
@@ -187,7 +188,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     private void settle(
-            ReviewRequest request, ItemEventService.Open waiting, boolean newest, OccasionSettlement.Outcome outcome) {
+            ReviewRequest request, ReviewOccasions.Open waiting, boolean newest, OccasionSettlement.Outcome outcome) {
         var role = newest ? OccasionSettlement.Role.NEWEST : OccasionSettlement.Role.OLDER;
         if (OccasionSettlement.next(waiting.state(), role, outcome, null).orElse(null)
                         instanceof OccasionSettlement.Next.Decide decide
@@ -255,7 +256,7 @@ public class ReviewServiceImpl implements ReviewService {
                     : items.pin(ref, requestedVersion);
         } catch (ItemCaptureException unavailable) {
             // A request refused for missing occasion evidence. The listener settles the other capture codes
-            // (ItemEventReviewListener.settleCapture).
+            // (ReviewOccasionWorker.settlement).
             if (unavailable.code() != ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE) throw unavailable;
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
@@ -269,22 +270,18 @@ public class ReviewServiceImpl implements ReviewService {
     private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
         if (!request.kind().checksOneItem()) return;
         items.hold(pinned, occasion(request)).ifPresent(reason -> {
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
-                            ? ReviewRefusal.COMMIT_AUTHOR_UNKNOWN
-                            : ReviewRefusal.COMMITS_UNREADABLE,
-                    reason);
+            throw ReviewRequestRejected.held(reason);
         });
     }
 
-    private ReviewSourceReads.UnlockedRead unlockedRead(ReviewRequest request, ItemRef ref, ItemSnapshot pinned) {
+    private ReviewSourceReads.UnlockedRead unlockedRead(
+            ReviewRequest request, ReviewRequestAdmission.Admission.Admitted admitted, ItemSnapshot pinned) {
         if (!request.kind().checksOneItem()) return ReviewSourceReads.UnlockedRead.NONE;
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
-                planner.plan(request, workspace(request), ref, pinned, currentness)
-                        .gatedVersions()));
+                admitted.checkBudget(planner.plan(request, workspace(request), admitted.item(), pinned, currentness))
+                        .gatedDefinitions()));
         var submittedVersion = pinned.item().kind().isSubmittedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
                 currentness,

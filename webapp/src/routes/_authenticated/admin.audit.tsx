@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ScrollTextIcon } from "lucide-react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import {
@@ -11,14 +11,14 @@ import { type AuditSearch, auditSearchSchema } from "@/areas/operations/admin/au
 import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
 import { useAuthAuditRead } from "@/areas/operations/hooks/use-auth-audit-read";
 import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { instanceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({
-	head: instanceAdminHead("Audit log"),
+	head: instanceAdminHead(PAGE_LABELS["instance-audit-log"]),
 	component: AdminAuditPage,
 	validateSearch: auditSearchSchema,
 });
@@ -40,8 +40,7 @@ function AdminAuditPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<ScrollTextIcon />}
-				title="Audit log"
+				title={PAGE_LABELS["instance-audit-log"]}
 				description="Review sign-ins, permission changes, and settings changes across this instance."
 			/>
 
@@ -59,7 +58,7 @@ function AdminAuditPage() {
 					}));
 				}}
 			>
-				<TabsList className="w-full p-1 sm:w-fit">
+				<TabsList aria-label="Audit log">
 					<TabsTrigger value="signins">Access</TabsTrigger>
 					<TabsTrigger value="settings">Settings</TabsTrigger>
 				</TabsList>

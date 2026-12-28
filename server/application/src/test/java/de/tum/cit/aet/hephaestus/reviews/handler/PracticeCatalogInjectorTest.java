@@ -30,29 +30,20 @@ import tools.jackson.databind.json.JsonMapper;
 
 class PracticeCatalogInjectorTest extends BaseUnitTest {
     @Test
-    void shouldStageOnlyAssignedPinnedDefinitionsAndScripts() throws IOException {
+    void shouldStageOnlyAssignedPinnedDefinitions() throws IOException {
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
-        var pinned = RuntimeReviewTestData.assignment(5L, "export default {};");
+        var pinned = RuntimeReviewTestData.assignment(5L, null);
         new PracticeCatalogInjector(mapper).inject(files, List.of(pinned), Map.of());
         assertThat(files)
                 .containsOnlyKeys(
                         SandboxLayout.PRACTICES_PREFIX + "index.json",
-                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md",
-                        SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.ts");
+                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md");
         assertThat(new String(files.get(SandboxLayout.PRACTICES_PREFIX + "clear-names.md"), StandardCharsets.UTF_8))
                 .isEqualTo("Use clear names.");
         var index = mapper.readTree(files.get(SandboxLayout.PRACTICES_PREFIX + "index.json"));
         var fixture = mapper.readTree(Files.readString(Path.of("src/test/resources/agent/practice-index.json")));
         assertThat(index).isEqualTo(fixture);
-    }
-
-    @Test
-    void shouldStageNoAuthoredScriptForTheBuiltInProgram() {
-        var files = new LinkedHashMap<String, byte[]>();
-        new PracticeCatalogInjector(new JsonMapper())
-                .inject(files, List.of(RuntimeReviewTestData.assignment(null, null)), Map.of());
-        assertThat(files).doesNotContainKey(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.ts");
     }
 
     @Test

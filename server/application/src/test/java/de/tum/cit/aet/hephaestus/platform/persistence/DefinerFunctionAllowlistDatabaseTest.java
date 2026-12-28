@@ -34,6 +34,11 @@ class DefinerFunctionAllowlistDatabaseTest {
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
             "public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone)",
+            "public.calibration_owners()",
+            "public.calibration_reviews(captures uuid[])",
+            "public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
+            "public.erase_calibration_captures(ws bigint, captures uuid[])",
+            "public.erase_calibration_sources(ws bigint, kinds text, items bigint[])",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
@@ -49,6 +54,12 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
+            "public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])",
+            "public.oldest_review_wake()",
+            "public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean)",
+            "public.recorded_review_occasions(event_keys uuid[])",
+            "public.due_review_wakes(due timestamp with time zone, max_rows integer)",
+            "public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer)",
             "public.person_review_feedback()",
             "public.erase_person_review_feedback()",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
@@ -82,6 +93,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_source_owner(binding bigint, container text, message text)",
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",
+            "public.erase_person_practice_publications()",
+            "public.person_practice_publications()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 
     /** A fresh install: the roles first, then the owner migrates the empty database. */

@@ -14,7 +14,6 @@ const TABLE = { name: "Problems" } as const;
 const meta = preview.meta({
 	component: RecordResults,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready" },
 		"aria-label": "Problems",

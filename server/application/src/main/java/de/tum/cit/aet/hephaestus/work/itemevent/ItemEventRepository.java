@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.work.itemevent;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +29,15 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKey(
             long workspaceId, long itemId, String name, String sourceKey);
 
+    /** Null if unseen, false if the opening could neither be pinned nor identified by a fence. */
+    @Nullable
+    @Query(value = """
+            SELECT bool_or(stop_reason IS DISTINCT FROM 'NO_RECORD') FROM item_event
+            WHERE workspace_id = :workspaceId AND item_id = :itemId AND name = :name
+            """, nativeQuery = true)
+    Boolean hasOpeningRecord(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("name") String name);
+
     /** The source key of the newest occasion of this name. Null if there is none, or if it has no key. */
     @Query(value = """
             SELECT source_key FROM item_event
@@ -45,7 +51,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, state, decided_at, evidence, evidence_expires_at) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, 'RECORDED', :now, CAST(:evidence AS jsonb), "
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence, evidence_expires_at) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb), "
                             + RECORD_EXPIRY + ") ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
@@ -59,7 +65,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("foundBy") String foundBy,
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("requestedById") @Nullable Long requestedById,
-            @Param("now") Instant now,
+            @Param("stop") @Nullable String stop,
             @Param("evidence") @Nullable String evidence,
             @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
 
@@ -72,19 +78,14 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Nullable String sourceKey,
             Instant occurredAt,
             FoundBy foundBy,
-            @Nullable Long actorUserId,
-            ItemEventState state,
-            ReviewRequestReason reason,
-            Instant decidedAt) {}
+            @Nullable Long actorUserId) {}
 
     @Modifying
     @Query(value = """
-        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, found_by, actor_user_id,
-                               state, reason, decided_at)
+        INSERT INTO item_event(id, workspace_id, item_id, name, source_key, occurred_at, found_by, actor_user_id, stop_reason)
         VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.name()},
                 CAST(:#{#row.sourceKey()} AS text), :#{#row.occurredAt()}, :#{#row.foundBy().name()},
-                CAST(:#{#row.actorUserId()} AS bigint), :#{#row.state().name()}, :#{#row.reason().name()},
-                :#{#row.decidedAt()})
+                CAST(:#{#row.actorUserId()} AS bigint), 'NO_RECORD')
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
     int insertSettledIfAbsent(@Param("row") SettledOccasion row);
@@ -93,8 +94,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, state, decided_at, retry_at, evidence, evidence_expires_at) "
-                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, 'RECORDED', :now, :retryAt, CAST(:evidence AS jsonb), "
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence, evidence_expires_at) "
+                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb), "
                             + RECORD_EXPIRY + " "
                             + "WHERE NOT EXISTS (SELECT 1 FROM item_event e WHERE e.workspace_id = :workspaceId AND e.item_id = :itemId AND e.name = :name "
                             + "AND e.item_version IS NULL AND e.pending_fence = :fence) ON CONFLICT DO NOTHING",
@@ -109,8 +110,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("occurredAt") Instant occurredAt,
             @Param("foundBy") String foundBy,
             @Param("actorUserId") @Nullable Long actorUserId,
-            @Param("now") Instant now,
-            @Param("retryAt") Instant retryAt,
+            @Param("stop") @Nullable String stop,
+            @Param("retryAt") @Nullable Instant retryAt,
             @Param("evidence") @Nullable String evidence,
             @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
 
@@ -200,17 +201,15 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     /** Metadata of the open occasions without a version; their retained records are not read here. */
     @Query(
             value =
-                    "SELECT id, name, state, pending_fence AS pendingFence FROM item_event WHERE workspace_id = :workspaceId AND item_id = :itemId "
-                            + "AND item_version IS NULL AND state IN ('RECORDED','WAITING') ORDER BY occurred_at, id",
+                    "SELECT id, name, pending_fence AS pendingFence FROM item_event WHERE workspace_id = :workspaceId AND item_id = :itemId "
+                            + "AND item_version IS NULL AND stop_reason IS NULL AND pin_due_at IS NOT NULL AND occurred_at > :cutoff ORDER BY occurred_at, id",
             nativeQuery = true)
-    List<UnresolvedRow> findUnresolved(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    List<UnresolvedRow> findUnresolved(long workspaceId, long itemId, Instant cutoff);
 
     interface UnresolvedRow {
         UUID getId();
 
         String getName();
-
-        String getState();
 
         @Nullable
         String getPendingFence();
@@ -222,11 +221,11 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
      */
     @Modifying
     @Query(
-            value = "UPDATE item_event SET item_version = :itemVersion, "
+            value = "UPDATE item_event SET item_version = :itemVersion, pin_due_at = NULL, "
                     + "evidence = CASE WHEN evidence IS NULL OR evidence -> 'unretained' IS NOT NULL "
                     + "THEN evidence ELSE CAST(:evidence AS jsonb) END "
                     + "WHERE workspace_id = :workspaceId AND id = :id AND item_version IS NULL "
-                    + "AND state IN ('RECORDED','WAITING') AND occurred_at > :deadlineCutoff",
+                    + "AND stop_reason IS NULL AND pin_due_at IS NOT NULL AND occurred_at > :deadlineCutoff",
             nativeQuery = true)
     int pin(
             @Param("workspaceId") long workspaceId,
@@ -242,171 +241,52 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             nativeQuery = true)
     Optional<EvidenceRow> findPendingEvidence(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    // A null retry time is due now, including on unresolved occasions that an earlier release recorded.
+    /** Work retains an event from its occurrence and keeps it longer if a review still names it. */
+    @Modifying
+    @Query(
+            value =
+                    "DELETE FROM item_event WHERE id IN (SELECT e.id FROM item_event e WHERE e.occurred_at < :before AND NOT EXISTS (SELECT 1 FROM review r WHERE r.workspace_id=e.workspace_id AND r.event_id=e.id) ORDER BY e.occurred_at,e.id LIMIT :limit)",
+            nativeQuery = true)
+    @WorkspaceAgnostic("Background reaper removes only old events without a review reference")
+    int deleteUnreferenced(@Param("before") Instant before, @Param("limit") int limit);
+
+    @Modifying
     @Query(value = """
-        SELECT id, workspace_id AS workspaceId, item_id AS itemId, item_version IS NULL AS unpinned
-        FROM item_event
-        WHERE state IN ('RECORDED', 'WAITING') AND (retry_at IS NULL OR retry_at <= :now)
-        ORDER BY occurred_at, id FOR UPDATE SKIP LOCKED LIMIT :limit
+        UPDATE item_event SET stop_reason=:reason,pin_due_at=NULL
+        WHERE workspace_id=:workspaceId AND id=:id AND item_id=:itemId
+          AND stop_reason IS NULL AND item_version IS NULL AND pin_due_at IS NOT NULL
         """, nativeQuery = true)
-    @WorkspaceAgnostic("Background reaper claims due events across workspaces and preserves each event workspace")
-    List<RetryableEvent> claimDue(@Param("now") Instant now, @Param("limit") int limit);
+    int stop(long workspaceId, long itemId, UUID id, String reason);
 
-    interface RetryableEvent extends DueEvent {
-        boolean getUnpinned();
-    }
+    @WorkspaceAgnostic("Work retries only unresolved versions and publishes each request with its workspace.")
+    @Query(value = """
+        WITH due AS MATERIALIZED (
+            SELECT id FROM item_event WHERE pin_due_at <= :now AND occurred_at > :cutoff
+            ORDER BY pin_due_at,id FOR UPDATE SKIP LOCKED LIMIT :batch
+        ), claimed AS (
+            UPDATE item_event e SET pin_due_at=:next FROM due WHERE e.id=due.id
+            RETURNING e.workspace_id,e.id,e.item_id
+        ) SELECT workspace_id AS "workspaceId",id AS "eventId",item_id AS "itemId" FROM claimed
+        """, nativeQuery = true)
+    List<PendingPin> requestPins(Instant now, Instant cutoff, Instant next, int batch);
 
-    interface DueEvent {
-        UUID getId();
+    @Query(
+            value =
+                    "SELECT id FROM item_event WHERE workspace_id=:workspaceId AND item_id=:itemId AND item_version=:version AND stop_reason IS NULL",
+            nativeQuery = true)
+    List<UUID> matching(long workspaceId, long itemId, String version);
 
+    @Query(
+            value =
+                    "SELECT CAST(id AS text) AS id, 'PIN' AS state, pin_due_at AS \"futureDueAt\" FROM item_event WHERE workspace_id=:workspaceId AND pin_due_at IS NOT NULL AND occurred_at > :cutoff",
+            nativeQuery = true)
+    List<EvaluationWork.Row> pendingPins(long workspaceId, Instant cutoff);
+
+    interface PendingPin {
         long getWorkspaceId();
 
         long getItemId();
+
+        UUID getEventId();
     }
-
-    /** The pinned occasions of the item that no review started and none withheld yet, oldest first. */
-    @Query(
-            value =
-                    "SELECT id, name, item_version AS itemVersion, state, reason, occurred_at AS occurredAt, decided_at AS decidedAt "
-                            + "FROM item_event WHERE workspace_id = :workspaceId AND item_id = :itemId AND item_version IS NOT NULL "
-                            + "AND state IN ('RECORDED','WAITING') ORDER BY occurred_at, id",
-            nativeQuery = true)
-    List<OpenRow> findOpen(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
-
-    /** Locks the selected occasions in one order before a review settles its window. */
-    @Query(value = """
-        SELECT id, name, item_version AS itemVersion, state, reason, occurred_at AS occurredAt, decided_at AS decidedAt
-        FROM item_event
-        WHERE workspace_id = :workspaceId AND item_id = :itemId AND id IN (:ids)
-          AND item_version IS NOT NULL AND state IN ('RECORDED', 'WAITING')
-        ORDER BY id FOR UPDATE
-        """, nativeQuery = true)
-    List<OpenRow> lockOpen(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("ids") Collection<UUID> ids);
-
-    interface OpenRow {
-        UUID getId();
-
-        String getName();
-
-        String getItemVersion();
-
-        String getState();
-
-        @Nullable
-        String getReason();
-
-        Instant getOccurredAt();
-
-        Instant getDecidedAt();
-    }
-
-    /**
-     * Holds open occasions of the item in its window, waiting for {@code reason} until {@code until}. An occasion that
-     * already waits in the window keeps the moment it joined, so the cap counts from the window's first occasion.
-     */
-    @Modifying
-    @Query(
-            value =
-                    "UPDATE item_event SET decided_at = CASE WHEN state = 'WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS') "
-                            + "THEN decided_at ELSE :now END, "
-                            + "state = 'WAITING', reason = :reason, retry_at = :until "
-                            + "WHERE workspace_id = :workspaceId AND item_id = :itemId AND id IN (:ids) AND state IN ('RECORDED','WAITING')",
-            nativeQuery = true)
-    int hold(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("ids") Collection<UUID> ids,
-            @Param("reason") String reason,
-            @Param("now") Instant now,
-            @Param("until") Instant until);
-
-    /** One waiting occasion of each item whose quiet window has closed, oldest window first. */
-    @Query(value = """
-        SELECT due.id, due.workspace_id AS "workspaceId", due.item_id AS "itemId", i.kind AS "itemKind"
-        FROM (
-            SELECT DISTINCT ON (workspace_id, item_id) id, workspace_id, item_id, retry_at
-            FROM item_event
-            WHERE state = 'WAITING' AND reason IN ('QUIET_WINDOW', 'REVIEW_IN_PROGRESS') AND retry_at <= :now
-            ORDER BY workspace_id, item_id, retry_at, id
-        ) due
-        JOIN item i ON i.id = due.item_id AND i.workspace_id = due.workspace_id
-        ORDER BY due.retry_at, due.id LIMIT :limit
-        """, nativeQuery = true)
-    @WorkspaceAgnostic(
-            "The quiet window closer finds closed windows across workspaces and preserves each event workspace")
-    List<ClosedWindow> findClosedWindows(@Param("now") Instant now, @Param("limit") int limit);
-
-    interface ClosedWindow extends DueEvent {
-        String getItemKind();
-    }
-
-    /** Moves the end of the item's window, so an edge that fails is offered again later and not at once. */
-    @Modifying
-    @Query(
-            value = "UPDATE item_event SET retry_at = :retryAt WHERE workspace_id = :workspaceId AND item_id = :itemId "
-                    + "AND state = 'WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS')",
-            nativeQuery = true)
-    int postponeWindow(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("retryAt") Instant retryAt);
-
-    record Decision(
-            ItemEventState from,
-            ItemEventState to,
-            @Nullable ReviewRequestReason reason,
-            Instant at,
-            @Nullable Instant retryAt) {}
-
-    @Modifying
-    @Query("UPDATE ItemEvent e SET e.state = :#{#decision.to()}, e.reason = :#{#decision.reason()}, "
-            + "e.decidedAt = :#{#decision.at()}, e.retryAt = :#{#decision.retryAt()} "
-            + "WHERE e.workspaceId = :workspaceId AND e.id = :id AND e.state = :#{#decision.from()}")
-    int decide(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("decision") Decision decision);
-
-    @Modifying
-    @Query(
-            "UPDATE ItemEvent e SET e.lastAttemptedAt = :now, e.retryAt = :retryAt WHERE e.workspaceId = :workspaceId AND e.id = :id AND e.state IN (de.tum.cit.aet.hephaestus.work.spi.ItemEventState.RECORDED, de.tum.cit.aet.hephaestus.work.spi.ItemEventState.WAITING)")
-    int attempted(
-            @Param("workspaceId") long workspaceId,
-            @Param("id") UUID id,
-            @Param("now") Instant now,
-            @Param("retryAt") Instant retryAt);
-
-    @Modifying
-    @Query(value = """
-        WITH due AS MATERIALIZED (
-            SELECT id FROM item_event WHERE state IN ('RECORDED', 'WAITING') AND occurred_at <= :before
-            FOR UPDATE SKIP LOCKED
-        )
-        UPDATE item_event SET state = 'EXPIRED',
-            reason = CASE WHEN item_event.reason IN ('CONSENT_WITHHELD', 'COMMIT_AUTHOR_UNKNOWN', 'COMMITS_UNREADABLE')
-                THEN item_event.reason ELSE :#{#reason.name()} END,
-            decided_at = :now, retry_at = NULL
-        FROM due WHERE item_event.id = due.id
-        """, nativeQuery = true)
-    @WorkspaceAgnostic("Background reaper expires pending events across workspaces at the configured deadline")
-    int expire(@Param("before") Instant before, @Param("now") Instant now, @Param("reason") ReviewRequestReason reason);
-
-    @Modifying
-    @Query(
-            value =
-                    "DELETE FROM item_event WHERE id IN (SELECT e.id FROM item_event e WHERE e.state IN ('STARTED','WITHHELD','EXPIRED') AND e.decided_at < :before AND NOT EXISTS (SELECT 1 FROM review r WHERE r.workspace_id=e.workspace_id AND r.event_id=e.id) ORDER BY e.decided_at,e.id LIMIT :limit)",
-            nativeQuery = true)
-    @WorkspaceAgnostic("Background reaper removes only retained terminal events without a review reference")
-    int deleteUnreferenced(@Param("before") Instant before, @Param("limit") int limit);
-
-    @Query(value = """
-        SELECT CAST(id AS text) AS id, COALESCE(reason, state) AS state, CASE
-            WHEN NOT :reviewsEnabled
-            THEN occurred_at + make_interval(secs => :lapseSeconds)
-            WHEN retry_at IS NOT NULL
-            THEN LEAST(retry_at, occurred_at + make_interval(secs => :lapseSeconds))
-            END AS "futureDueAt"
-          FROM item_event WHERE state IN ('RECORDED', 'WAITING')
-           AND workspace_id IN (:workspaceIds)
-        """, nativeQuery = true)
-    List<EvaluationWork.Row> findEvaluationWork(
-            @Param("workspaceIds") List<Long> workspaceIds,
-            @Param("lapseSeconds") long lapseSeconds,
-            @Param("reviewsEnabled") boolean reviewsEnabled);
 }

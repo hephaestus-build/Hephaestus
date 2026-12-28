@@ -1,13 +1,14 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import { ADA, ALAN, EMPTY_TEAM, GRACE, OFFERED, PRACTICES, WAYFINDING } from "./fixtures";
 import { TeamProjectsPage } from "./TeamProjectsPage";
 
 const meta = preview.meta({
 	component: TeamProjectsPage,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	tags: ["page"],
 	args: {
 		state: {
 			status: "ready",
@@ -23,13 +24,7 @@ const meta = preview.meta({
 		onOfferSetup: fn(),
 		onWithdrawSetup: fn(),
 	},
-	decorators: [
-		(Story) => (
-			<div className="max-w-2xl">
-				<Story />
-			</div>
-		),
-	],
+	decorators: [withStandardPage],
 });
 
 /** Each team with its members, never its content, and the line that a removal acts at once. */

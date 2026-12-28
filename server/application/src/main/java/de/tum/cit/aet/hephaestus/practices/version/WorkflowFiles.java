@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
@@ -13,19 +12,16 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.JsonParser;
 import tools.jackson.core.StreamReadFeature;
-import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.module.SimpleModule;
 
 /**
  * The files of a workflow package: {@code workflow.json} is its manifest, {@code workflow.ts} its entry point, and
@@ -40,6 +36,7 @@ class WorkflowFiles {
     static final int MAX_STEPS = 64;
     static final int MAX_PRACTICES = 16;
     static final int MAX_PURPOSES = 16;
+    private static final Set<String> STEP_KINDS = Set.of("WORKFLOW", "READ", "AGENT", "CODE");
     private static final int MAX_LABEL_LENGTH = 80;
     private static final int MAX_NAME_LENGTH = 128;
     private static final String FILE_NAME = "[A-Za-z0-9](?:[A-Za-z0-9_-]|\\.(?!\\.)){0,99}";
@@ -53,20 +50,9 @@ class WorkflowFiles {
         // The stored file never changes, and the runner reads it too: a value that only Java converts would differ
         // there.
         this.json = StrictJson.configure(json.rebuild())
-                .addModule(new SimpleModule().addDeserializer(ReadNeed.class, new ExactNeed()))
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
-                .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
                 .build();
-    }
-
-    /** Jackson takes the name of an enum value also with space around it. */
-    private static final class ExactNeed extends ValueDeserializer<ReadNeed> {
-        @Override
-        public ReadNeed deserialize(JsonParser parser, DeserializationContext context) {
-            return ReadNeed.valueOf(parser.getString());
-        }
     }
 
     /** Files that passed every check, as they are stored: the digest is of exactly these texts. */
@@ -98,6 +84,7 @@ class WorkflowFiles {
             throw refused("A package needs " + MANIFEST + " and " + ENTRY + ".");
         var manifest = manifest(source);
         check(manifest);
+        checkChildren(manifest, files);
         return new Checked(Collections.unmodifiableSortedMap(files), manifest, digest(files));
     }
 
@@ -118,7 +105,7 @@ class WorkflowFiles {
         }
     }
 
-    private static void check(WorkflowManifest manifest) {
+    private void check(WorkflowManifest manifest) {
         if (!FORMAT.equals(manifest.format()))
             throw refused("Set format to " + FORMAT + ". This server reads no other format.");
         line(manifest.name(), MAX_NAME_LENGTH, "name");
@@ -127,6 +114,8 @@ class WorkflowFiles {
         var names = new HashSet<String>();
         for (var step : manifest.steps()) {
             key(step.name(), "step name");
+            if (!STEP_KINDS.contains(step.kind()))
+                throw refused("Set the kind of step " + step.name() + " to WORKFLOW, READ, AGENT or CODE.");
             if (!names.add(step.name())) throw refused("List the step " + step.name() + " only once.");
             line(step.label(), MAX_LABEL_LENGTH, "label of the step " + step.name());
         }
@@ -135,8 +124,22 @@ class WorkflowFiles {
         manifest.practices().forEach((key, practice) -> {
             key(key, "practice key");
             distinctKeys(practice.modelPurposes(), key);
-            line(practice.reads().contract(), 32, "source contract of the practice " + key);
         });
+    }
+
+    /** Each child workflow names its program, and only a child workflow does. */
+    private static void checkChildren(WorkflowManifest manifest, Map<String, String> files) {
+        for (var step : manifest.steps()) {
+            var program = step.file();
+            if (!"WORKFLOW".equals(step.kind())) {
+                if (program != null)
+                    throw refused("Remove file from the step " + step.name() + ". Only a WORKFLOW step has one.");
+                continue;
+            }
+            if (program == null || !program.startsWith("lib/") || !files.containsKey(program))
+                throw refused("Set file of the step " + step.name()
+                        + " to a lib/<name>.ts of this package. It is the program of the child workflow.");
+        }
     }
 
     private static void distinctKeys(Collection<String> purposes, String practice) {
@@ -179,7 +182,7 @@ class WorkflowFiles {
     }
 
     /** For each file in path order: the byte length of the path, a colon and the path, then the same for the text. */
-    private static String digest(SortedMap<String, String> files) {
+    static String digest(SortedMap<String, String> files) {
         try {
             var sha = MessageDigest.getInstance("SHA-256");
             files.forEach((path, text) -> {

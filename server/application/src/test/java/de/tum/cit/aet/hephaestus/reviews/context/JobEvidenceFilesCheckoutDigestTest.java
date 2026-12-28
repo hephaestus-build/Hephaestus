@@ -118,17 +118,6 @@ class JobEvidenceFilesCheckoutDigestTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadTheRecordedDigestForASearchOfTheWholeCheckoutOnly() {
-        var job = job(Map.of(ROOT, PINNED));
-        var read = new ReadReceipt(
-                TREE, ROOT + ".git/HEAD", "b.txt", "c", ReadReceiptStatus.COMPLETE, PINNED, 1, 1, null, null);
-        assertThat(reads().capturedCheckoutDigest(job, search("."))).contains(PINNED);
-        assertThat(reads().capturedCheckoutDigest(job, search("a"))).isEmpty();
-        assertThat(reads().capturedCheckoutDigest(job, read)).isEmpty();
-        assertThat(reads().capturedCheckoutDigest(job(Map.of()), search("."))).isEmpty();
-    }
-
-    @Test
     void shouldNotTakeASearchDigestForAFileRead() {
         var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         var manifest = Objects.requireNonNull(new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())

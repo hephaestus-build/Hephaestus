@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
@@ -225,6 +226,27 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody());
         assertThat(Objects.requireNonNull(result).getStatusCode().value()).isEqualTo(409);
         verifyNoInteractions(resolver, budgetGate, callLedger);
+    }
+
+    @Test
+    void shouldTakeOneStepAndItsPractice() {
+        var headers = new HttpHeaders();
+        assertThat(ProxyCallLedger.namedSession(headers)).isNull();
+        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
+        headers.set(ProxyCallLedger.STEP_HEADER, "1-1-1-1-1");
+        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
+        var step = UUID.randomUUID();
+        headers.set(ProxyCallLedger.STEP_HEADER, step.toString());
+        assertThat(ProxyCallLedger.namedSession(headers)).isEqualTo(new PracticeSession(step, 1));
+        headers.remove(ProxyCallLedger.PRACTICE_HEADER);
+        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
+        for (String invalid : List.of("", "0", "-1", "1,2", "99999999999999999999")) {
+            headers.set(ProxyCallLedger.PRACTICE_HEADER, invalid);
+            assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
+        }
+        headers.set(ProxyCallLedger.PRACTICE_HEADER, "1");
+        headers.add(ProxyCallLedger.STEP_HEADER, UUID.randomUUID().toString());
+        assertThatThrownBy(() -> ProxyCallLedger.namedSession(headers)).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test

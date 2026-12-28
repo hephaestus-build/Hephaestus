@@ -37,8 +37,8 @@ class PlannedRunsTest extends BaseUnitTest {
     void practices() {
         when(workflows.pinned(WORKSPACE, Set.of(101L, 102L, 103L)))
                 .thenReturn(Map.of(
-                        101L, pinned(50, "hand-off", "a", "read-issue", "check"),
-                        102L, pinned(50, "hand-off", "a", "read-issue", "check"),
+                        101L, pinned(50, "hand-off", "a", "read-issue", "check", "child"),
+                        102L, pinned(50, "hand-off", "a", "read-issue", "check", "child"),
                         103L, pinned(60, "tests", "b", "run-tests")));
     }
 
@@ -47,11 +47,15 @@ class PlannedRunsTest extends BaseUnitTest {
         "HAND_OFF, WORKFLOW, a, true",
         "TESTS, WORKFLOW, b, true",
         "HAND_OFF/check, AGENT, a, true",
-        "HAND_OFF/check/read-issue~2, READ, a, true",
+        "HAND_OFF/check/read-issue, READ, a, false",
+        "HAND_OFF/child, WORKFLOW, a, true",
+        "HAND_OFF/child/read-issue, READ, a, true",
+        "HAND_OFF/child/read-issue, AGENT, a, false",
+        "HAND_OFF/child/check, CODE, a, false",
+        "HAND_OFF/child, READ, a, false",
         "TESTS/run-tests, CODE, b, true",
         // The outermost step is the run, and only it is.
         "HAND_OFF, READ, a, false",
-        "HAND_OFF~2, WORKFLOW, a, false",
         "HAND_OFF/check, WORKFLOW, a, false",
         "check, AGENT, a, false",
         "hand-off, WORKFLOW, a, false",
@@ -99,8 +103,7 @@ class PlannedRunsTest extends BaseUnitTest {
         return planned.have(
                 WORKSPACE,
                 REVIEW,
-                new ReviewSteps.Begin(
-                        ReviewStepPath.parse(path).orElseThrow(), kind, digest, "d".repeat(64), List.of(), null));
+                new ReviewSteps.Begin(ReviewStepPath.parse(path).orElseThrow(), kind, digest, "d".repeat(64), null));
     }
 
     private void runs(WorkflowInvocation... runs) {
@@ -131,7 +134,15 @@ class PlannedRunsTest extends BaseUnitTest {
                         digest,
                         true,
                         List.of(steps).stream()
-                                .map(name -> new PinnedWorkflow.Step(name, name))
+                                .map(name -> new PinnedWorkflow.Step(
+                                        name,
+                                        name,
+                                        switch (name) {
+                                            case "child" -> "WORKFLOW";
+                                            case "run-tests" -> "CODE";
+                                            case "read-issue" -> "READ";
+                                            default -> "AGENT";
+                                        }))
                                 .toList(),
                         Map.of()));
     }

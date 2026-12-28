@@ -1,37 +1,49 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import static java.util.Comparator.comparingLong;
-import static java.util.Comparator.naturalOrder;
-import static java.util.Comparator.nullsLast;
 
+import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository.VersionQuestion;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Finds when a practice in use first asked something else than one of its versions. */
+/** Finds when a practice in use first asked something else than one of its versions asked at some time. */
 public final class QuestionChanges {
     private QuestionChanges() {}
 
-    /** @param history every version of the practices that own {@code versionIds} with its uses, in any order */
-    public static Map<Long, Instant> first(Set<Long> versionIds, Collection<VersionQuestion> history) {
-        Map<Long, Instant> changed = new HashMap<>();
-        for (long versionId : versionIds) {
+    /** @param history every version of the practices that own {@code asked} with its uses, in any order */
+    public static Map<VersionAt, Instant> first(Set<VersionAt> asked, Collection<VersionQuestion> history) {
+        Map<VersionAt, Instant> changed = new HashMap<>();
+        for (var at : asked) {
+            var uses =
+                    history.stream().filter(row -> row.id() == at.versionId()).toList();
+            if (uses.isEmpty()) continue;
+            var from = useAt(uses, at.at());
             history.stream()
-                    .filter(row -> row.id() == versionId)
-                    .min(Comparator.comparing(VersionQuestion::useId, nullsLast(naturalOrder())))
-                    .flatMap(asked -> history.stream()
-                            .filter(later -> later.practiceId() == asked.practiceId()
-                                    && later.meaningKey() != asked.meaningKey()
-                                    && isUseAfter(later, asked))
-                            .min(comparingLong(later -> Objects.requireNonNull(later.useId()))))
-                    .ifPresent(later -> changed.put(versionId, Objects.requireNonNull(later.usedAt())));
+                    .filter(later -> later.practiceId() == from.practiceId()
+                            && later.meaningKey() != from.meaningKey()
+                            && isUseAfter(later, from))
+                    .min(comparingLong(later -> Objects.requireNonNull(later.useId())))
+                    .ifPresent(later -> changed.put(at, Objects.requireNonNull(later.usedAt())));
         }
         return Map.copyOf(changed);
+    }
+
+    /** The use that counted at that time. A trial checks a version before its first use, so that one counts then. */
+    private static VersionQuestion useAt(List<VersionQuestion> uses, Instant at) {
+        if (uses.getFirst().useId() == null) return uses.getFirst();
+        var inOrder = uses.stream()
+                .sorted(comparingLong(use -> Objects.requireNonNull(use.useId())))
+                .toList();
+        return inOrder.reversed().stream()
+                .filter(use -> !Objects.requireNonNull(use.usedAt()).isAfter(at))
+                .findFirst()
+                .orElse(inOrder.getFirst());
     }
 
     /** A version that was never in use has only its number to say what came later. */

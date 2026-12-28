@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -17,12 +19,15 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -43,6 +48,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -65,6 +71,15 @@ public class PracticeTrialService {
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
+    private final SavedCases cases;
+
+    /** Capture the requested work under the same authority as a trial, without running a check. */
+    public SavedCaseDTO saveCase(long workspaceId, SaveCaseRequestDTO body) {
+        adminAssurance.require(true);
+        var act = PersonAct.fromPrincipal();
+        var request = trialRequest(workspaceId, body.trial(), act.requireSelf()).build();
+        return cases.save(act, request, body.note());
+    }
 
     /**
      * Requests the trial. It runs with no transaction, as a review request does: the pin and source reads fetch from
@@ -86,6 +101,22 @@ public class PracticeTrialService {
         var replay = trials.replay(workspaceId, key, digest);
         if (replay.isPresent()) return replay.orElseThrow();
 
+        var trial = trialRequest(workspaceId, request, accountId)
+                .requestKey(key)
+                .requestDigest(digest)
+                .build();
+        try {
+            return reviews.request(trial);
+        } catch (ItemCaptureException unavailable) {
+            // The submitted version ended after the check: the team item source's pin refuses it.
+            if (trial.audience() == ReviewAudience.TEAM && unavailable.code() == ItemCaptureCode.ITEM_REMOVED)
+                throw TrialTargets.ended(unavailable);
+            throw unavailable;
+        }
+    }
+
+    private ReviewRequest.ReviewRequestBuilder trialRequest(
+            long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
         long practice = practices.matching(workspaceId, request.practiceSlug(), null).stream()
                 .findFirst()
@@ -97,19 +128,11 @@ public class PracticeTrialService {
                 .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(accountId)
-                .requestKey(key)
-                .requestDigest(digest)
                 .practiceIds(List.of(practice))
                 .practiceVersionId(
                         request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));
-        boolean submitted = targets.target(workspaceId, accountId, item, request.versionId(), trial);
-        try {
-            return reviews.request(trial.build());
-        } catch (ItemCaptureException unavailable) {
-            // The submitted version ended after the check: the team item source's pin refuses it.
-            if (submitted && unavailable.code() == ItemCaptureCode.ITEM_REMOVED) throw TrialTargets.ended(unavailable);
-            throw unavailable;
-        }
+        targets.target(workspaceId, accountId, item, request.versionId(), trial);
+        return trial;
     }
 
     private ItemRef item(long workspaceId, StartTrialRequestDTO request) {
@@ -161,7 +184,7 @@ public class PracticeTrialService {
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null ? null : outcome(candidate),
+                candidate == null ? null : outcome(candidate, assignment.captureDecision()),
                 outcomeRemoved,
                 report == null
                         ? List.of()
@@ -281,7 +304,7 @@ public class PracticeTrialService {
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(ResultCandidate candidate) {
+    private static TrialOutcomeDTO outcome(ResultCandidate candidate, @Nullable JsonNode captured) {
         return new TrialOutcomeDTO(
                 candidate.outcome(),
                 candidate.summary(),
@@ -294,7 +317,8 @@ public class PracticeTrialService {
                                 citations(problem.citations()),
                                 problem.nextStep()))
                         .toList(),
-                citations(candidate.evidence().citations()));
+                citations(candidate.evidence().citations()),
+                ReviewCaptureDecision.notRead(captured, candidate.sourceKinds()));
     }
 
     private static List<TrialQuestionAnswerDTO> answers(List<QuestionAnswer> answers, Map<String, String> questions) {

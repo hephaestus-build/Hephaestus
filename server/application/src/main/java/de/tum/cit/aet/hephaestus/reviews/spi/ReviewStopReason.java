@@ -25,6 +25,7 @@ public enum ReviewStopReason {
     ENUMERATION_FAILED,
     ENUMERATION_LIMIT,
     NO_SCAN_PRACTICES,
+    ENGINE_CHANGED,
     MODEL_CHANGED,
     MODEL_UNAVAILABLE,
     ERROR,
@@ -76,10 +77,12 @@ public enum ReviewStopReason {
      * person's data, and no model read it. Nothing was erased, and it says nothing about the work.
      */
     PERSON_ATTRIBUTION_UNKNOWN,
-    /** The workflow package gave two different answers for the practice, so none of them counts. */
-    ANSWER_CONFLICT,
-    /** The workflow package ran to its end and gave no answer for the practice. */
-    ANSWER_MISSING,
-    /** The workflow package gave an answer for the practice that is not what its review of the practice returned. */
-    ANSWER_INVALID;
+    /** The workflow package gave no result for the practice: it does not start, it threw an error, or it ended without one. */
+    WORKFLOW_FAILED,
+    /** The last answer for the practice was refused because the review had not read a source that the practice needs. */
+    EVIDENCE_NOT_READ,
+    /** The practice needs an issue of another repository that the review did not read. */
+    LINKED_WORK_NOT_ACCESSIBLE,
+    /** Two claims in turn lost the same step with a model call still unconfirmed. */
+    CALL_UNKNOWN;
 }

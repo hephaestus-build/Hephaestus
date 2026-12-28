@@ -1,13 +1,12 @@
 /**
- * What a practice script can import: the names in the toolkit's export map, and nothing else. A
- * workflow package can also import the code files of its own `lib` folder. An
- * export map alone stops a deep import by name, but a relative or an absolute path still reaches any
- * file. The refusal is the error line of a stored script from before this API.
+ * What a workflow package can import: the names in the toolkit's export map, and the code files of its
+ * own `lib` folder. An export map alone stops a deep import by name, but a relative or an absolute path
+ * still reaches any file.
  */
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
 
@@ -15,7 +14,8 @@ const manifestSchema = z.object({ exports: z.record(z.string(), z.string()) });
 const INSTALL = path.resolve(import.meta.dirname, "../..");
 const PACKAGE_NAME = "@hephaestus/practice-scripts";
 
-function publicEntries(): ReadonlyMap<string, string> {
+/** The file of each name in the toolkit's export map. */
+export function publicEntries(): ReadonlyMap<string, string> {
 	const manifest: unknown = JSON.parse(readFileSync(path.join(INSTALL, "package.json"), "utf8"));
 	const { exports: entries } = manifestSchema.parse(manifest);
 	return new Map(
@@ -26,29 +26,13 @@ function publicEntries(): ReadonlyMap<string, string> {
 	);
 }
 
-/**
- * The folder that the server stages stored scripts in (`SandboxLayout`, pinned by `SandboxLayoutSyncTest`).
- * The import guard applies only there.
- */
-const SCRIPT_FOLDER = "practices";
-
-export const isPracticeScriptPath = (file: string): boolean =>
-	path.basename(path.dirname(file)) === SCRIPT_FOLDER;
-
-const isScript = (parentURL: string | undefined) =>
-	parentURL?.startsWith("file:") === true && isPracticeScriptPath(fileURLToPath(parentURL));
-
-/** Resolve a stored script's imports through the export map. Other modules resolve as usual. */
-export function guardScriptImports(): void {
-	guardImports(isScript, "A practice script can import only", "Rewrite the script for this API.");
-}
-
 /** The addresses of a package's files. No file system answers them, so nothing outside the package can. */
 const WORKFLOW = "workflow:///";
-export const WORKFLOW_ENTRY = `${WORKFLOW}workflow.ts`;
+/** The address of a program of the package: `workflow.ts`, or the file of a child workflow. */
+export const workflowFile = (file = "workflow.ts"): string => `${WORKFLOW}${file}`;
 
 /**
- * The same guard for a workflow package, which can also import its own `lib/<name>.ts`. Its files come from `code`: a
+ * Resolves the imports of a package through the export map and its own `lib/<name>.ts`. Its files come from `code`: a
  * session in the same sandbox can write to the folder they were staged in.
  */
 export function guardWorkflowImports(code: Readonly<Record<string, string>>): void {
@@ -74,26 +58,13 @@ export function guardWorkflowImports(code: Readonly<Record<string, string>>): vo
 		},
 	});
 	const own = `${WORKFLOW}lib/`;
-	guardImports(
-		(parentURL) => parentURL?.startsWith(WORKFLOW) === true,
-		"A workflow package can import only its own lib/<name>.ts,",
-		"",
-		(specifier, parentURL) => {
-			if (!/^\.{1,2}\//u.test(specifier)) {
-				return false;
-			}
-			const { href } = new URL(specifier, parentURL);
-			return href.startsWith(own) && /^[^/]+\.ts$/u.test(href.slice(own.length));
-		},
-	);
-}
-
-function guardImports(
-	isGuarded: (parentURL: string | undefined) => boolean,
-	allowed: string,
-	advice: string,
-	isOwn: (specifier: string, parentURL: string | undefined) => boolean = () => false,
-): void {
+	const isOwn = (specifier: string, parentURL: string) => {
+		if (!/^\.{1,2}\//u.test(specifier)) {
+			return false;
+		}
+		const { href } = new URL(specifier, parentURL);
+		return href.startsWith(own) && /^[^/]+\.ts$/u.test(href.slice(own.length));
+	};
 	const entries = publicEntries();
 	registerHooks({
 		resolve(specifier, context, nextResolve) {
@@ -101,11 +72,12 @@ function guardImports(
 			if (url !== undefined) {
 				return nextResolve(url, context);
 			}
-			if (!isGuarded(context.parentURL) || isOwn(specifier, context.parentURL)) {
+			const { parentURL } = context;
+			if (parentURL?.startsWith(WORKFLOW) !== true || isOwn(specifier, parentURL)) {
 				return nextResolve(specifier, context);
 			}
 			throw new Error(
-				`${allowed} ${[...entries.keys()].join(", ")}, not ${specifier}. ${advice}`.trim(),
+				`A workflow package can import only its own lib/<name>.ts, ${[...entries.keys()].join(", ")}, not ${specifier}.`,
 			);
 		},
 	});

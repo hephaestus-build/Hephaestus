@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
@@ -16,6 +15,13 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
+
+    @Modifying
+    @Query(value = """
+        UPDATE review_feedback SET state='SILENT', reason='NOT_WRITTEN', changed_at=clock_timestamp()
+        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND state='OPEN'
+        """, nativeQuery = true)
+    int stopComposition(long workspaceId, UUID reviewId);
 
     /** A record and the delivery facts that can supersede it. Never reads the feedback text. */
     interface Fact {
@@ -53,7 +59,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.review_id IN (:reviews)
           AND (f.destination = 'ON_WORK' OR f.person_account_id = :accountId)
-          AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+          AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
     List<Fact> facts(long workspaceId, Collection<UUID> reviews, @Nullable Long accountId);
 
     /** What a record says. */

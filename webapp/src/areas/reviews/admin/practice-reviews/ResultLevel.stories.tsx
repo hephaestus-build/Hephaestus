@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 
 import type { AccountRef, ResultMark, ReviewResultDetail } from "@/api/types.gen";
@@ -8,8 +8,8 @@ import {
 	deliveryOutcome,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_DECISION_DEFS } from "@/areas/reviews/vocabulary/feedback-decision-defs";
-import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { formatDate, formatTime } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
@@ -88,17 +88,21 @@ const markedAccepted: ReviewResultDetail = {
 	],
 };
 
+const markActions = {
+	pending: false,
+	onMark: fn(async () => undefined),
+	onRemoveMark: fn(async () => undefined),
+};
+
 const meta = preview.meta({
 	component: ResultLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		result: ready(reviewResultDetail),
-		onMark: fn(async () => undefined),
-		onRemoveMark: fn(async () => undefined),
-		isMarking: false,
+		marks: markActions,
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
@@ -186,6 +190,15 @@ export const Default = meta.story({
 		await expect(panel.getByRole("button", { name: "Mark incorrect" })).toBeEnabled();
 		await expect(panel.getByRole("button", { name: "Mark accepted" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Remove mark" })).not.toBeInTheDocument();
+	},
+});
+
+/** The capture of the work left something out, and the details say what. */
+export const PartlyReadWork = meta.story({
+	args: { result: ready({ ...reviewResultDetail, notRead: "Some messages were not read." }) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("Some messages were not read.")).toBeVisible();
 	},
 });
 
@@ -372,14 +385,14 @@ export const EvidenceWithheld = meta.story({
 });
 
 const unmarked: ReviewResultDetail = { ...reviewResultDetail, marks: [] };
-const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
+const markByKeyboard = fn<ResultLevelProps["marks"]["onMark"]>(async () => undefined);
 
 /**
  * Marking from the keyboard. Escape closes only the popover, not the level under it. A mark that
  * saves turns the same trigger into Remove mark, so focus stays where the reader was.
  */
 export const MarkIncorrectByKeyboard = meta.story({
-	args: { result: ready(unmarked), onMark: markByKeyboard },
+	args: { result: ready(unmarked), marks: { ...markActions, onMark: markByKeyboard } },
 	parameters: { chromatic: { disableSnapshot: true } },
 	render: (args) => (
 		<Stateful initial={unmarked}>
@@ -390,14 +403,17 @@ export const MarkIncorrectByKeyboard = meta.story({
 							{...args}
 							{...level}
 							result={ready(result)}
-							onMark={async (kind, reason) => {
-								await markByKeyboard(kind, reason);
-								// The route's answer: the result read again with its new mark.
-								setResult({
-									...result,
-									markedIncorrectAt: hoursBefore(0),
-									marks: [mark({ id: "mark-new", kind, reason, createdAt: hoursBefore(0) })],
-								});
+							marks={{
+								...args.marks,
+								onMark: async (kind, reason) => {
+									await markByKeyboard(kind, reason);
+									// The route's answer: the result read again with its new mark.
+									setResult({
+										...result,
+										markedIncorrectAt: hoursBefore(0),
+										marks: [mark({ id: "mark-new", kind, reason, createdAt: hoursBefore(0) })],
+									});
+								},
 							}}
 						/>
 					)}
@@ -451,9 +467,12 @@ export const MarkIncorrectByKeyboard = meta.story({
 
 export const MarkIncorrectFails = meta.story({
 	args: {
-		onMark: fn(async () => {
-			throw new Error("409");
-		}),
+		marks: {
+			...markActions,
+			onMark: fn(async () => {
+				throw new Error("409");
+			}),
+		},
 	},
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {
@@ -467,7 +486,7 @@ export const MarkIncorrectFails = meta.story({
 		await userEvent.click(reason);
 		await userEvent.paste("The 404 comes from the router.");
 		await userEvent.click(within(popover).getByRole("button", { name: "Mark incorrect" }));
-		await expect(args.onMark).toHaveBeenCalledOnce();
+		await expect(args.marks.onMark).toHaveBeenCalledOnce();
 		await expect(within(popover).getByRole("textbox", { name: "Reason" })).toHaveValue(
 			"The 404 comes from the router.",
 		);
@@ -511,7 +530,7 @@ export const MarkedIncorrect = meta.story({
 		await userEvent.click(reason);
 		await userEvent.paste("The router does return the cache's 404.");
 		await userEvent.click(within(popover).getByRole("button", { name: "Remove mark" }));
-		await expect(args.onRemoveMark).toHaveBeenCalledWith(
+		await expect(args.marks.onRemoveMark).toHaveBeenCalledWith(
 			"mark-2",
 			"The router does return the cache's 404.",
 		);
@@ -533,12 +552,12 @@ export const MarkedAccepted = meta.story({
 		await userEvent.click(reason);
 		await userEvent.paste("Accepted by mistake.");
 		await userEvent.click(within(popover).getByRole("button", { name: "Remove mark" }));
-		await expect(args.onRemoveMark).toHaveBeenCalledWith("mark-3", "Accepted by mistake.");
+		await expect(args.marks.onRemoveMark).toHaveBeenCalledWith("mark-3", "Accepted by mistake.");
 	},
 });
 
 export const Marking = meta.story({
-	args: { isMarking: true },
+	args: { marks: { ...markActions, pending: true } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Mark incorrect" })).toHaveAttribute(

@@ -970,7 +970,13 @@ void test("authored references never borrow a same-number target from another re
 	);
 	assert.deepEqual(
 		authored.map((lead) => lead.facts?.target),
-		["team/project", "group/sub/other", "owner/repo", "other"],
+		["team/project", "group/sub/other", "owner/repo"],
+	);
+	assert.equal(
+		result.directions?.includes(
+			"The text contains `other#7`. Hephaestus cannot tell whether this names an issue.",
+		),
+		true,
 	);
 	for (const lead of authored) {
 		assert.ok(lead.facts);

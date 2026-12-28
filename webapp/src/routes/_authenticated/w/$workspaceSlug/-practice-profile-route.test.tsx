@@ -17,7 +17,7 @@ import type {
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
 import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -299,6 +299,24 @@ describe("practice profile route", () => {
 		// Reading the cards is what delivers them: a reader who is sent away must never have their
 		// unread feedback marked delivered on the way out.
 		expect(practicePage).not.toHaveBeenCalled();
+	});
+
+	it("opens an unassigned practice directly from all practice groups", async () => {
+		server.use(
+			http.get(STANDINGS, () =>
+				HttpResponse.json([{ ...practice, groupSlug: null, groupName: null }]),
+			),
+		);
+		const { router } = await renderProfile();
+		fireEvent.click(
+			await screen.findByRole("link", { name: "See all practice groups" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("No practices set up yet")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		await waitFor(() =>
+			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
+		);
 	});
 
 	it("opens the groups, a group, a practice and its observations, one history step for each level", async () => {
@@ -798,7 +816,7 @@ describe("practice profile route", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: "Guide" }, SETTLE_WAIT));
 		// In the tab, not the badge's own description in the level's header.
 		await within(await screen.findByRole("tabpanel", { name: "Guide" })).findByText(
-			"This practice has no standing from your work in the last 90 days. The observations that count say that it did not apply to your work. This is not a gap.",
+			"This practice has no standing from your work in the last 90 days. The observations used for your standing show that this practice did not apply to your work.",
 		);
 
 		// Its group folds it away with the practices that have no standing.
@@ -1056,18 +1074,24 @@ describe("Get started", () => {
 			"/w/acme/onboarding",
 			PAGE,
 		]);
-		fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
+		const hide = within(card).getByRole("button", { name: "Hide" });
+		act(() => hide.focus());
+		fireEvent.click(hide);
 		const undo = await screen.findByRole("button", { name: "Undo" });
 		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
 		expect(kept.hidden).toBe(true);
+		await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 		fireEvent.click(undo);
 		await getStartedPill("0 of 1");
 		expect(kept.hidden).toBe(false);
 
-		// The reader hides it on another device, and shows it again from this one.
+		// An update from another device must leave focus on the reader's current task.
+		const changeChoice = screen.getByRole("link", { name: "Change your AI choice" });
+		act(() => changeChoice.focus());
 		kept.hidden = true;
 		await act(async () => queryClient.invalidateQueries());
 		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
+		expect(document.activeElement).toBe(changeChoice);
 		await router.navigate({
 			to: "/w/$workspaceSlug/onboarding",
 			params: { workspaceSlug: "acme" },
@@ -1083,6 +1107,20 @@ describe("Get started", () => {
 			params: { workspaceSlug: "acme" },
 		});
 		await getStartedPill("0 of 1");
+	});
+
+	it("moves from the account menu to the Get started heading", async () => {
+		const user = userEvent.setup();
+		server.use(dayOneOverview(null));
+		await renderProfile();
+		await user.click(screen.getByRole("button", { name: /^Account,/u }));
+		await user.click(await screen.findByRole("menuitem", { name: "Get started" }));
+		const heading = await screen.findByRole(
+			"heading",
+			{ level: 2, name: "Get started" },
+			ROUTE_RENDER_WAIT,
+		);
+		await waitFor(() => expect(document.activeElement).toBe(heading));
 	});
 
 	it("is one line in the page on a narrow window, and its link moves focus to the Get started page", async () => {
@@ -1148,7 +1186,7 @@ describe("Get started", () => {
 			expect(screen.queryByRole("button", { name: /useful|helpful|disagree/iu })).toBeNull();
 			expect(screen.queryByRole("textbox")).toBeNull();
 
-			fireEvent.click(screen.getByRole("link", { name: /^Next: What the review found/u }));
+			await userEvent.click(screen.getByRole("link", { name: /^Next: What the review found/u }));
 			const found = await screen.findByRole("heading", {
 				level: 2,
 				name: /^What the review found on #34/u,
@@ -1168,6 +1206,7 @@ describe("Get started", () => {
 				{ level: 2, name: /^What the review found on !34/u },
 				ROUTE_RENDER_WAIT,
 			);
+			screen.getByText(/A made-up merge request/u);
 			router.history.back();
 			await screen.findByRole(
 				"heading",
@@ -1177,8 +1216,8 @@ describe("Get started", () => {
 
 			fireEvent.click(screen.getByRole("link", { name: /^Next: The revised work/u }));
 			await screen.findByRole("heading", { level: 2, name: /^The revised work/u });
-			const notice = screen.getByRole("region", { name: "This is an example, not your work" });
-			fireEvent.click(within(notice).getByRole("link", { name: "Leave the example" }));
+			screen.getByRole("region", { name: "This is an example, not your work" });
+			fireEvent.click(screen.getByRole("link", { name: "Leave the example" }));
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
 			expect(router.state.location.search).toMatchObject({ range: "all" });
 			// The first review is still the step to take.
@@ -1210,7 +1249,7 @@ describe("Get started", () => {
 		try {
 			const { router, queryClient } = await renderProfile();
 			await screen.findByText("Practice reviews are off here", undefined, ROUTE_RENDER_WAIT);
-			screen.getByText(/Ask a workspace admin if you expected them\./u);
+			screen.getByText(/Ask a workspace admin to turn reviews on\./u);
 			expect(screen.queryByRole("link", { name: "setup summary" })).toBeNull();
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 			expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();

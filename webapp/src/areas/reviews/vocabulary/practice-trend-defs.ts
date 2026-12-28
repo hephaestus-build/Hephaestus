@@ -2,7 +2,7 @@ import { CircleDashedIcon, CircleHelpIcon, TrendingDownIcon, TrendingUpIcon } fr
 
 import type { PracticeStanding } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { TREND_LABEL } from "@/components/practice-vocabulary/standing-words";
 
 export type TrendDirection = NonNullable<PracticeStanding["direction"]>;

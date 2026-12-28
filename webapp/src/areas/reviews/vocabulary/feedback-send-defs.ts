@@ -2,7 +2,7 @@ import { CheckCheckIcon, CircleHelpIcon, ClockIcon, LoaderIcon } from "lucide-re
 
 import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
 
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import {
 	copyNotFound,
 	FEEDBACK_COPY_STATE_DEFS,

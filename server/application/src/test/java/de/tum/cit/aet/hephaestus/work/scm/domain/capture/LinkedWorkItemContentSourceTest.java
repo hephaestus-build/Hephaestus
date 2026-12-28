@@ -13,8 +13,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
@@ -26,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -40,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.Co
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -85,6 +90,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
 
+    @Mock
+    private RepositoryMonitorQuery monitors;
+
     private LinkedWorkItemContentSource provider;
 
     @BeforeEach
@@ -95,7 +103,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 issueRepository,
                 gitRepositoryManager,
                 repositoryPreparer,
-                consent);
+                consent,
+                monitors);
         lenient()
                 .when(repositoryPreparer.prepare(any()))
                 .thenReturn(new ReviewRepositoryPreparer.PreparedReview(KEY, HEAD, BASE));
@@ -117,6 +126,84 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
     private ScmCaptureContext request(ObjectNode metadata) {
         return ScmCaptureFixtures.context(metadata, KEY.workspaceId(), false);
+    }
+
+    @Test
+    void shouldKeepTheWorkspaceDecisionOutOfTheFileAndFingerprint() {
+        pullRequestWithBody("See Team/Api#42. Fixes https://scm.example/team/api/issues/42. "
+                + "See https://scm.example/OWNER/repo/issues/12. <!-- hidden/docs#5 --> "
+                + "Ignore https://elsewhere.example/owner/repo/issues/13.");
+        commitMessages("Closes group/docs#4");
+        when(monitors.monitoredPaths(KEY.workspaceId())).thenReturn(List.of()).thenReturn(List.of("TEAM/API"));
+        try (var logs = new LogCapture(LinkedWorkItemContentSource.class, Level.DEBUG)) {
+            var first = provider.capture(request(sampleMetadata()), Set.of(KIND));
+            var second = provider.capture(request(sampleMetadata()), Set.of(KIND));
+            assertThat(logs.messagesAtLeast(Level.DEBUG))
+                    .isNotEmpty()
+                    .allSatisfy(line ->
+                            assertThat(line).doesNotContain("team/api", "group/docs", "NOT_OPENED", "NO_ACCESS"));
+            var file = LinkedWorkItemContentSource.OUTPUT_FILE;
+            var json = objectMapper.readTree(first.files().get(file));
+            assertThat(json.path("unresolvedReferences").toString()).isEqualTo("[12]");
+            assertThat(json.path("otherRepositories")).isEqualTo(objectMapper.readTree("""
+                [{"reference":"team/api#42","closing":true},{"reference":"group/docs#4","closing":true}]
+                """));
+            assertThat(second.files().get(file)).isEqualTo(first.files().get(file));
+            assertThat(SourceFingerprint.of(objectMapper, KIND, first))
+                    .isEqualTo(SourceFingerprint.of(objectMapper, KIND, second));
+            var state = second.stateFor(KIND, Instant.EPOCH);
+            assertThat(objectMapper.writeValueAsString(state)).doesNotContain("NOT_OPENED", "NO_ACCESS", "team/api");
+            assertThat(state)
+                    .isInstanceOfSatisfying(
+                            SourceCaptureState.Available.class,
+                            available -> assertThat(available.facts().unreadIssues())
+                                    .containsExactly(
+                                            new UnreadIssue("team/api#42", UnreadIssue.Reason.NOT_OPENED),
+                                            new UnreadIssue("group/docs#4", UnreadIssue.Reason.NO_ACCESS)));
+        }
+    }
+
+    @Test
+    void shouldIgnoreFragmentsAndCodeWithoutHidingLocalNumbers() {
+        pullRequestWithBody("""
+            <!-- hint --> Closes org/lib#7
+            C#12 PR#3 api#1 docs/setup.md#1-install [page](docs/setup.md#1)
+            `team/api#2` and `Closes #4`
+            ```
+            Fixes group/docs#3
+            ```
+            Escape `<!--`. Closes #5. Closes team/docs#7
+            <!-- Closes org/docs#9
+            """);
+        var metadata = sampleMetadata();
+        metadata.put("repository_full_name", "group/sub/web");
+        var capture = provider.capture(
+                ScmCaptureFixtures.context(metadata, KEY.workspaceId(), false, IntegrationKind.GITLAB), Set.of(KIND));
+        var json = objectMapper.readTree(capture.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
+        assertThat(json.path("unresolvedReferences").toString()).isEqualTo("[4,5]");
+        assertThat(json.path("otherRepositories")).isEqualTo(objectMapper.readTree("""
+            [{"reference":"org/lib#7","closing":true},{"reference":"team/docs#7","closing":true},{"reference":"org/docs#9","closing":true}]
+            """));
+    }
+
+    @Test
+    void shouldResolveGitLabPathsAndBoundTheList() {
+        var metadata = sampleMetadata();
+        metadata.put("repository_full_name", "group/sub/web");
+        var body = new StringBuilder("Fixes api#1, group/sub/api#1, !23, https://scm.example/group/sub/web/-/issues/7, "
+                + "https://scm.example/group/sub/tools/-/work_items/9");
+        for (int n = 1; n <= 19; n++) body.append(" group/docs#").append(n);
+        pullRequestWithBody(body.toString());
+        var context = ScmCaptureFixtures.context(metadata, KEY.workspaceId(), false, IntegrationKind.GITLAB);
+        var capture = provider.capture(context, Set.of(KIND));
+        var json = objectMapper.readTree(capture.files().get(LinkedWorkItemContentSource.OUTPUT_FILE));
+        assertThat(json.path("unresolvedReferences").toString()).isEqualTo("[7]");
+        assertThat(json.path("otherRepositories").size()).isEqualTo(20);
+        assertThat(json.path("otherRepositories").path(0).path("reference").asString())
+                .isEqualTo("group/sub/api#1");
+        assertThat(json.path("otherRepositories").path(1).path("reference").asString())
+                .isEqualTo("group/sub/tools#9");
+        assertThat(json.path("otherRepositoriesOmitted").asInt()).isOne();
     }
 
     private Issue issue(int number, String title, String body) {
@@ -640,6 +727,19 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
 
+            var oldFile = objectMapper
+                    .writerWithDefaultPrettyPrinter()
+                    .writeValueAsBytes(objectMapper.readTree(
+                            "{\"workItems\":[],\"unresolvedReferences\":[],\"truncated\":false}"));
+            assertThat(captured.files().get(LinkedWorkItemContentSource.OUTPUT_FILE))
+                    .isEqualTo(oldFile);
+            var oldState = new SourceCaptureState.Available(
+                    SourceContentState.EMPTY,
+                    SourceCompleteness.PARTIAL,
+                    new SourceCaptureFacts(Instant.EPOCH, null, null, null));
+            assertThat(SourceFingerprint.of(objectMapper, KIND, captured))
+                    .isEqualTo(SourceFingerprint.of(
+                            objectMapper, KIND, oldState, Map.of(LinkedWorkItemContentSource.OUTPUT_FILE, oldFile)));
             // A link the author never wrote in the title, description, branch name or a commit
             // message is
             // invisible to this scan, so even an exhaustive one stays PARTIAL rather than COMPLETE.
@@ -725,7 +825,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                     issueRepository,
                     gitRepositoryManager,
                     repositoryPreparer,
-                    mock(ScmCaptureConsent.class));
+                    mock(ScmCaptureConsent.class),
+                    monitors);
 
             assertThatThrownBy(() -> source.capture(request(sampleMetadata()), source.sourceKinds()))
                     .isInstanceOfSatisfying(

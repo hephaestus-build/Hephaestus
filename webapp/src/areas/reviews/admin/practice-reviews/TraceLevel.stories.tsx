@@ -1,12 +1,12 @@
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { eventLabel, untouchedItemTrace } from "@/areas/reviews/practice-trace/fixtures";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -105,8 +105,7 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 							path={path}
 							review={{ status: "ready", review: props.review ?? reviewDetail(record.id) }}
 							eventLabel={eventLabel}
-							onCancel={fn()}
-							cancelPending={false}
+							cancellation={{ onCancel: fn(), pending: false }}
 						/>
 					);
 				}
@@ -118,9 +117,11 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 							status: "ready",
 							result: richReviewFixture.resultsById.get(record.id) ?? resultDetail(record.id),
 						}}
-						onMark={fn(async () => undefined)}
-						onRemoveMark={fn(async () => undefined)}
-						isMarking={false}
+						marks={{
+							onMark: fn(async () => undefined),
+							onRemoveMark: fn(async () => undefined),
+							pending: false,
+						}}
 					/>
 				) : null;
 			}}
@@ -132,12 +133,12 @@ const meta = preview.meta({
 	component: TraceLevel,
 	loaders: [feedbackMarkdownLoader],
 	parameters: {
-		docs: modalDocs,
+		docs: isolatedDocs,
 		layout: "fullscreen",
 		router: { initialUrl: `/?detail=trace:review:${LINEAGE_REVIEW_ID}` },
 	},
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		path: PATH,
 		title: "Review of #1423",
@@ -257,6 +258,7 @@ const scanManyJobs = lineageStateCase("scan-many-jobs");
 const retriedScan = scanManyJobs.review && {
 	...scanManyJobs.review,
 	runtime: {
+		firstStartedAt: null,
 		jobs: (scanManyJobs.review.runtime?.jobs ?? []).map((job, index) =>
 			index === 0 ? { ...job, attempt: 1 } : job,
 		),
@@ -333,6 +335,20 @@ export const Empty = meta.story({
 		panel.getByText("No trace listed");
 		panel.getByText(/Personal reviews stay off this trace/u);
 		await expect(panel.queryByText(/nothing was recorded/iu)).toBeNull();
+	},
+});
+
+/** The connection is gone. The trace stays, and one note says that it is not current. */
+export const RefreshFailed = meta.story({
+	args: {
+		refreshFailure: { error: new TypeError("Failed to fetch"), pending: false, onRetry: fn() },
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(
+			panel.getByText("We could not refresh this trace. It shows the last known state."),
+		).toBeVisible();
+		await expect(panel.getByRole("group", { name: "How this came about" })).toBeVisible();
 	},
 });
 

@@ -1,0 +1,66 @@
+import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { DocLink } from "./DocLink";
+
+const meta = preview.meta({
+	component: DocLink,
+	parameters: { layout: "centered" },
+	args: { doc: "upgradeGuide", children: "Read the upgrade guide" },
+	render: (args) => (
+		<p className="max-w-md text-sm text-muted-foreground">
+			A new release is available. Back up the database first. <DocLink {...args} />.
+		</p>
+	),
+});
+
+/**
+ * A page of the docs, in the sentence that needs it. It opens in a new tab and says so with the
+ * icon and to a screen reader, so a half-finished form stays where the reader left it.
+ */
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		const link = canvas.getByRole("link", { name: "Read the upgrade guide (opens in a new tab)" });
+		// Storybook is not a release build, so it reads the docs of the next release.
+		await expect(link).toHaveAttribute("href", "https://docs.hephaestus.build/next/admin/upgrade");
+		await expect(link).toHaveAttribute("target", "_blank");
+		await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+	},
+});
+
+/** A target with a heading opens the page at that section. */
+export const Section = meta.story({
+	args: { doc: "practiceGuideWriting", children: "Add a guide" },
+	play: async ({ canvas }) => {
+		const link = canvas.getByRole("link", { name: "Add a guide (opens in a new tab)" });
+		await expect(link).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/user\/practices#add-a-guide$/u),
+		);
+	},
+});
+
+/** In dark mode the underline, not the colour, marks the link in muted text (WCAG 2.2 SC 1.4.1). */
+export const Dark = meta.story({
+	globals: { theme: "dark" },
+	play: async ({ canvas }) => {
+		const link = canvas.getByRole("link", { name: "Read the upgrade guide (opens in a new tab)" });
+		await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
+	},
+});
+
+/** Long link text wraps with its sentence at 320px. */
+export const LongText = meta.story({
+	args: {
+		doc: "upgradeGuide",
+		children:
+			"Read how to upgrade Hephaestus and check that your installation works after the upgrade",
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link")).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/admin\/upgrade$/u),
+		);
+	},
+});

@@ -4,6 +4,5 @@
 
 A review can run a workflow package that checks several practices together.
 Each practice keeps its own result, also when the package fails at another one.
-If a package gives two different answers for a practice, none, or one that did not come from its review, that practice ends without a result and the review page says why.
-The new stop reasons are `ANSWER_CONFLICT`, `ANSWER_MISSING` and `ANSWER_INVALID`.
-No practice uses a package yet.
+If the package stops for a technical reason, the review runs it one more time for the practices that failed.
+A practice that the package did not finish gets no result, and its reason says when the package is the cause.

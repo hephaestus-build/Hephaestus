@@ -1,8 +1,9 @@
 // review-steps.ts — the only door through which a review program stores a step.
 //
-// A step is a named call that is worth showing or not doing twice. The server stores its output under its place in the
-// program. After a lost sandbox, the program runs again from its start, and each step that already ended well returns its
-// stored output instead of running. A step is what the program says about itself: it is never proof that a source was read.
+// A step is a named call that is worth showing. The server keeps one row for each place in the program. After a lost
+// sandbox, the program runs again from its start. A model step that ended well with the same input then returns its stored
+// output, and each other step runs again. A step is what the program says about itself: it is never proof that a source was
+// read.
 
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -37,7 +38,7 @@ const REASONS = [
 	"INVALID_OUTPUT",
 	"PROGRAM_FAILED",
 ] as const;
-/** Why a step failed: `ReviewStepReason` of the server. */
+/** The reasons that a program can send when it ends a step. */
 export type StepReason = (typeof REASONS)[number];
 
 /** The place of a step in its program. Only {@link reviewSteps} makes one. */
@@ -53,14 +54,8 @@ export interface StepAt {
 	kind: StepKind;
 	/** What tells one round of a loop from the others, such as a file path. It may name work: the path holds its digest. */
 	key?: string;
-	/**
-	 * The number of an independent answer to the same question. A later attempt keeps it. A retry in the same run
-	 * belongs in `work`, because a run uses each path once.
-	 */
-	vote?: number;
-	/** Everything the work depends on besides the steps in `dependsOn`. A changed input never gets an old output. */
+	/** Everything that a model step gets besides the captured work. A changed input never gets an old output. */
 	input: Json;
-	dependsOn?: readonly StepPath[];
 }
 
 export interface StepDone<T extends Json> {
@@ -70,26 +65,26 @@ export interface StepDone<T extends Json> {
 
 export interface ReviewSteps {
 	/**
-	 * Returns the stored output of the step, or runs `work` and stores what it returns. Both give the same value: the
+	 * Runs `work` and stores what it returns, or returns the stored output of a model step. Both give the same value: the
 	 * keys of each object are sorted, and no credential of the sandbox is in it. `path` is the parent of the steps inside
-	 * this one, and `stepId` names this try of it.
+	 * this one, and `stepId` names its row.
 	 *
-	 * @throws StepError that `stops` when the server refuses the step: the program cannot go on
-	 * @throws GatewayUnavailableError when the gateway stays away: another attempt goes on
-	 * Any error of `work` ends the step as failed and is thrown again.
+	 * @throws StepError that `stops` when the server refuses the step. CALL_UNKNOWN ends only the affected practice.
+	 * @throws GatewayUnavailableError when the gateway stays away or names no code: another attempt goes on
+	 * Any error of `work` is thrown again. The step then ends as failed, a step below the root when the root ends.
 	 */
 	step: <T extends Json>(
 		at: StepAt,
 		work: (signal: AbortSignal, path: StepPath, stepId: string) => Promise<T>,
 	) => Promise<StepDone<T>>;
+	/** The program inside this step starts once more in this attempt, so it can use the places of its steps again. */
+	again: (parent: StepPath) => void;
 }
 
-/** Why the program cannot go on: the server refused a step, and a further try would get the same answer. */
+/** The server refused the step. The same step cannot try again. */
 const STOPS = [
 	"ATTEMPT_ENDED",
-	"STEP_CHANGED",
-	"STEP_DEPENDENCY",
-	"STEP_EXPIRED",
+	"CALL_UNKNOWN",
 	"STEP_LIMIT",
 	"STEP_REPEATED",
 	"STEP_REFUSED",
@@ -98,7 +93,7 @@ export type StepStop = (typeof STOPS)[number];
 
 /**
  * A step without an output. The work of a step throws it with a {@link StepReason} to name why it failed. With a
- * {@link StepStop} it comes from the step itself, and the program ends: `stops` tells the two apart.
+ * {@link StepStop} it comes from the step itself, and `stops` tells the two apart.
  */
 export class StepError extends Error {
 	override name = "StepError";
@@ -123,7 +118,6 @@ export const STEP_LIMITS = {
 	nameChars: 64,
 	pathChars: 512,
 	keyChars: 4096,
-	dependencies: 200,
 	outputBytes: 131_072,
 	outputLevels: 100,
 } as const;
@@ -132,7 +126,7 @@ const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const begunSchema = z.union([
 	z.object({ stepId: z.uuid(), done: z.literal(true), output: z.json() }),
-	z.object({ stepId: z.uuid(), done: z.literal(false), tryNumber: z.int().min(1) }),
+	z.object({ stepId: z.uuid(), done: z.literal(false) }),
 ]);
 
 function sha256(text: string): string {
@@ -160,18 +154,11 @@ function pathOf(at: StepAt): StepPath {
 	if (at.name.length > STEP_LIMITS.nameChars || !NAME.test(at.name)) {
 		throw new StepError("STEP_REFUSED", "A step name has lower-case letters, digits and hyphens");
 	}
-	if (at.vote !== undefined && (!Number.isSafeInteger(at.vote) || at.vote < 1)) {
-		throw new StepError("STEP_REFUSED", "A vote is a whole number from 1");
-	}
-	if (
-		(at.key ?? "").length > STEP_LIMITS.keyChars ||
-		(at.dependsOn ?? []).length > STEP_LIMITS.dependencies
-	) {
-		throw new StepError("STEP_REFUSED", "The key is too long, or the step rests on too many steps");
+	if ((at.key ?? "").length > STEP_LIMITS.keyChars) {
+		throw new StepError("STEP_REFUSED", "The key is too long");
 	}
 	const round = at.key === undefined ? "" : `[${sha256(at.key).slice(0, 32)}]`;
-	const vote = at.vote === undefined ? "" : `~${at.vote}`;
-	const path = `${at.parent === undefined ? "" : `${at.parent}/`}${at.name}${round}${vote}`;
+	const path = `${at.parent === undefined ? "" : `${at.parent}/`}${at.name}${round}`;
 	if (path.length > STEP_LIMITS.pathChars) {
 		throw new StepError("STEP_REFUSED", "The steps are nested too deep");
 	}
@@ -179,14 +166,17 @@ function pathOf(at: StepAt): StepPath {
 	return path as StepPath;
 }
 
-/** The server names a code. Any other text of an answer can quote the call, so it stays out of the error. */
-async function stopOf(response: Response): Promise<StepError> {
+/**
+ * Only a code that the server names is final: any other status says nothing about the step, so another attempt goes on.
+ * The text of such an answer can quote the call, so it stays out of the error.
+ */
+async function stopOf(response: Response): Promise<StepError | GatewayUnavailableError> {
 	const text = await answerText(response);
 	// Every route of a run says this end in the same words, and not as a code.
 	const detail = text === ATTEMPT_ENDED ? "ATTEMPT_ENDED" : text;
 	return isStop(detail)
 		? new StepError(detail)
-		: new StepError("STEP_REFUSED", `The server refused a step: HTTP ${response.status}`);
+		: new GatewayUnavailableError(`The server did not take a step: HTTP ${response.status}`);
 }
 
 /** A nested step that stopped the program also ends the steps around it, and none of them has a reason of its own. */
@@ -211,6 +201,13 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 	const { signal } = gateway;
 	const transport = gateway.transport ?? globalThis.fetch;
 	const used = new Set<StepPath>();
+	/** What each step that ended well stored. The server keeps the first end of a step, so its output stays the same. */
+	const outputs = new Map<StepPath, Json>();
+	/**
+	 * The steps below the root that failed. Their ends leave with the end of the root: until then the program can start
+	 * again, and the server takes model calls only for a step without an end.
+	 */
+	const failedEnds = new Map<StepPath, () => Promise<unknown>>();
 
 	/** Both routes accept the same call again, so a lost answer, a busy server and an error of the server are asked again. */
 	async function post(route: string, body: object): Promise<{ status: number; answer: Response }> {
@@ -245,8 +242,11 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 			}
 			if (![429, 502, 503, 504].includes(answer.status)) {
 				failed += 1;
-				if (answer.status < 500 || failed > MAX_GATEWAY_RESPONSE_REPLAYS) {
+				if (answer.status < 500) {
 					return { status: answer.status, answer };
+				}
+				if (failed > MAX_GATEWAY_RESPONSE_REPLAYS) {
+					throw new GatewayUnavailableError("The server could not take a step");
 				}
 			}
 			await pause();
@@ -291,6 +291,15 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 		return reason;
 	}
 
+	async function endFailed(root: StepPath): Promise<void> {
+		for (const [path, send] of failedEnds) {
+			if (path.startsWith(`${root}/`)) {
+				await send();
+				failedEnds.delete(path);
+			}
+		}
+	}
+
 	return {
 		async step<T extends Json>(
 			at: StepAt,
@@ -310,12 +319,21 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 				loopKey: at.key ?? null,
 				workflowDigest: at.workflowDigest,
 				inputDigest: sha256(canonical(at.input)),
-				dependsOn: [...new Set(at.dependsOn)],
 			});
 			if (status !== 200) {
 				throw await stopOf(answer);
 			}
 			const begun = begunSchema.parse(await answer.json());
+			const fail = async (reason: StepReason, error: string | null) => {
+				const send = async () => finish(begun.stepId, { status: "FAILED", reason, error });
+				if (at.parent === undefined) {
+					await endFailed(path);
+					await send();
+				} else {
+					failedEnds.set(path, send);
+				}
+			};
+			failedEnds.delete(path);
 			if (begun.done) {
 				// The digest of the input is the same, so the output is what this work returned.
 				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the work's own earlier value
@@ -326,22 +344,37 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 				output = settled(await work(signal, path, begun.stepId));
 			} catch (error) {
 				// The end of the work, or a gateway that stays away, is no failure of the step: the next attempt runs it again.
-				if (!signal.aborted && !(error instanceof GatewayUnavailableError)) {
-					await finish(begun.stepId, {
-						status: "FAILED",
-						reason: reasonOf(error),
+				if (!signal.aborted && !(error instanceof GatewayUnavailableError) && !outputs.has(path)) {
+					await fail(
+						reasonOf(error),
 						// Redacted before the cut: half a credential at the limit would match nothing.
-						error: error instanceof Error ? gateway.redact(error.message).slice(0, 500) : null,
-					});
+						error instanceof Error ? gateway.redact(error.message).slice(0, 500) : null,
+					);
 				}
 				throw error;
 			}
+			const first = outputs.get(path);
+			if (first !== undefined) {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the work's own earlier value
+				return { path, output: first as T };
+			}
+			if (at.parent === undefined) {
+				await endFailed(path);
+			}
 			const refused = await finish(begun.stepId, { status: "SUCCEEDED", output });
 			if (refused !== null) {
-				await finish(begun.stepId, { status: "FAILED", reason: refused, error: null });
+				await fail(refused, null);
 				throw new StepError(refused, "The server cannot store the output of the step");
 			}
+			outputs.set(path, output);
 			return { path, output };
+		},
+		again(parent) {
+			for (const path of used) {
+				if (path.startsWith(`${parent}/`)) {
+					used.delete(path);
+				}
+			}
 		},
 	};
 }

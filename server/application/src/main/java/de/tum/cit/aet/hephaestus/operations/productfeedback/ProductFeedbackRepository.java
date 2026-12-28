@@ -46,24 +46,26 @@ interface ProductFeedbackRepository extends JpaRepository<ProductFeedback, UUID>
                     SELECT p.* FROM product_feedback p LEFT JOIN product_feedback_filing f ON f.feedback_id = p.id
                     WHERE :status = 'ALL'
                        OR (:status = 'RESOLVED'
-                           AND (p.resolved_at IS NOT NULL OR (f.state = 'FILED' AND f.issue_open = false)))
+                           AND (p.resolved_at IS NOT NULL OR (f.state = 'HANDED_OVER' AND f.issue_open = false)))
                        OR (p.resolved_at IS NULL AND (
                            (:status = 'OPEN' AND (f.feedback_id IS NULL OR f.state IN ('SAVED', 'STOPPED')))
-                           OR (:status = 'IN_FLIGHT' AND f.state IN
-                               ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD', 'QUEUED', 'FILING'))
-                           OR (:status = 'ON_GITHUB' AND f.state = 'FILED' AND f.issue_open IS DISTINCT FROM false)))
+                           OR (:status = 'IN_FLIGHT' AND (f.state IN
+                               ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD', 'QUEUED')
+                               OR (f.state = 'HANDED_OVER' AND f.issue_open IS NULL)))
+                           OR (:status = 'ON_GITHUB' AND f.state = 'HANDED_OVER' AND f.issue_open = true)))
                     ORDER BY CASE WHEN :status = 'RESOLVED' THEN COALESCE(p.resolved_at, p.created_at)
                              ELSE p.created_at END DESC
                     """, countQuery = """
                     SELECT count(*) FROM product_feedback p LEFT JOIN product_feedback_filing f ON f.feedback_id = p.id
                     WHERE :status = 'ALL'
                        OR (:status = 'RESOLVED'
-                           AND (p.resolved_at IS NOT NULL OR (f.state = 'FILED' AND f.issue_open = false)))
+                           AND (p.resolved_at IS NOT NULL OR (f.state = 'HANDED_OVER' AND f.issue_open = false)))
                        OR (p.resolved_at IS NULL AND (
                            (:status = 'OPEN' AND (f.feedback_id IS NULL OR f.state IN ('SAVED', 'STOPPED')))
-                           OR (:status = 'IN_FLIGHT' AND f.state IN
-                               ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD', 'QUEUED', 'FILING'))
-                           OR (:status = 'ON_GITHUB' AND f.state = 'FILED' AND f.issue_open IS DISTINCT FROM false)))
+                           OR (:status = 'IN_FLIGHT' AND (f.state IN
+                               ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD', 'QUEUED')
+                               OR (f.state = 'HANDED_OVER' AND f.issue_open IS NULL)))
+                           OR (:status = 'ON_GITHUB' AND f.state = 'HANDED_OVER' AND f.issue_open = true)))
                     """, nativeQuery = true)
     Page<ProductFeedback> findForAdmin(@Param("status") String status, Pageable pageable);
 

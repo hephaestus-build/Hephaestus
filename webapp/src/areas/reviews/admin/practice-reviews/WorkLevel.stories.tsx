@@ -1,10 +1,10 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
-import type { ReviewRef } from "@/api/types.gen";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import type { ItemEvent, ReviewRef } from "@/api/types.gen";
 
-import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
+import { eventLabel, reviewItem, trackerIssue } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
@@ -22,9 +22,7 @@ import {
 	pullRequestReviewItem,
 	resultCounts,
 	reviewDetailCompleted,
-	reviewItem,
 	reviews,
-	trackerIssue,
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
@@ -35,6 +33,7 @@ import { WorkLevel } from "./WorkLevel";
 const retryItem = fn();
 const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 const reviewItemEvents = itemEventsOf(reviewDetailCompleted);
+const sourceRetry = new Date(reviewDetailCompleted.createdAt.getTime() + 31 * 60_000);
 
 /** The reviews of the work, as the Reviews tab lists them. */
 const itemReviews = reviews.filter((review) => review.item.id === reviewItem.id);
@@ -64,9 +63,9 @@ const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 
 const meta = preview.meta({
 	component: WorkLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
@@ -87,6 +86,54 @@ const meta = preview.meta({
 	beforeEach: () => {
 		forgetLevelFolds("work");
 		return () => forgetLevelFolds("work");
+	},
+});
+
+export const WaitingForChanges = meta.story({
+	args: {
+		events: {
+			status: "ready",
+			events: reviewItemEvents.slice(-1).map<ItemEvent>((event) => ({
+				...event,
+				state: "WAITING",
+				reason: "QUIET_WINDOW",
+				retryAt: new Date(event.occurredAt.getTime() + 30 * 60_000),
+			})),
+		},
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const due = panel.getByText(/Next check due/u);
+		await expect(due.querySelector("time")).toHaveAttribute("datetime");
+	},
+});
+
+export const SourceUnavailable = meta.story({
+	args: {
+		events: {
+			status: "ready",
+			events: reviewItemEvents.map<ItemEvent>((event, index) => {
+				const fact = { ...event, reviewId: null, retryAt: null };
+				if (index === 0) {
+					return { ...fact, state: "EXPIRED", reason: "PENDING_DEADLINE_EXCEEDED" };
+				}
+				if (index === 1) {
+					return { ...fact, state: "RECORDED", reason: null, decidedAt: null };
+				}
+				return { ...fact, state: "WAITING", reason: "SOURCE_UNAVAILABLE", retryAt: sourceRetry };
+			}),
+		},
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const history = within(panel.getByRole("list", { name: "History" }));
+		history.getByText(/Expired/u);
+		history.getByText(/Recorded/u);
+		history.getByText(/Hephaestus could not read the work/u);
+		await expect(history.getByText(/Next check due/u).querySelector("time")).toHaveAttribute(
+			"datetime",
+			sourceRetry.toISOString(),
+		);
 	},
 });
 

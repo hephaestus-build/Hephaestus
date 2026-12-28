@@ -42,7 +42,6 @@ export const DOC_TARGETS = {
 	},
 
 	// Sections of the two admin consoles.
-	practiceScriptGuide: { path: "admin/practice-scripts" },
 	failedEventReplay: { path: "admin/webhook-replay" },
 	upgradeGuide: { path: "admin/upgrade" },
 	membersAiChoices: { path: "user/ai-models", anchor: "data-handling-and-ai-choices" },
@@ -50,7 +49,6 @@ export const DOC_TARGETS = {
 	practiceGuideWriting: { path: "user/practices", anchor: "add-a-guide" },
 
 	// Errors whose fix the docs give.
-	practiceScriptTraceLine: { path: "admin/practice-review-operations", anchor: "the-trace-line" },
 	unconfirmedUsageCost: {
 		path: "admin/ai-providers",
 		anchor: "missing-prices-and-unverified-measurements",

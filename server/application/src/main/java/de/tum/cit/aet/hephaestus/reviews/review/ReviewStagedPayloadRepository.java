@@ -19,9 +19,6 @@ public interface ReviewStagedPayloadRepository extends Repository<ReviewStagedPa
     Optional<String> findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
             long workspaceId, UUID reviewId, long practiceId, long itemId);
 
-    /**
-     * Holds each review before its items, as the attempts do, and leaves a review that an attempt holds to the next pass.
-     */
     @WorkspaceAgnostic("Bounded staging retention joins each membership to its owning job and workspace")
     @Modifying
     @Query(value = """
@@ -32,11 +29,10 @@ public interface ReviewStagedPayloadRepository extends Repository<ReviewStagedPa
                         WHEN j.status='TIMED_OUT' THEN 'TIMED_OUT'
                         WHEN j.status NOT IN ('QUEUED','RUNNING') THEN 'EXECUTION_INCOMPLETE'
                         ELSE 'COPY_AUTHORITY_UNAVAILABLE' END AS stop_reason FROM review_item m
-                JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
                 JOIN review_job j ON j.id=m.job_id AND j.workspace_id=m.workspace_id
                 WHERE m.staged_payload IS NOT NULL AND
                     (j.status NOT IN ('QUEUED','RUNNING') OR (m.staged_payload->'evidence'->>'expiresAt')::timestamptz <= :now)
-                LIMIT :limit FOR NO KEY UPDATE OF v, m SKIP LOCKED
+                LIMIT :limit FOR UPDATE OF m SKIP LOCKED
             )
             UPDATE review_item m SET
                 staged_payload=CASE WHEN e.terminal THEN NULL ELSE jsonb_build_object(

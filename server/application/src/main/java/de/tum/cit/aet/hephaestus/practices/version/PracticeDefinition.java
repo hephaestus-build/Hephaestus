@@ -48,8 +48,6 @@ public record PracticeDefinition(
         @Nullable
         List<PracticeQuestion> questions)
         implements ClosedPracticeInput {
-    public static final int MAX_PRACTICE_SCRIPT_LENGTH = 100_000;
-
     public PracticeDefinition {
         Objects.requireNonNull(name);
         Objects.requireNonNull(reviewOn);
@@ -59,6 +57,32 @@ public record PracticeDefinition(
         Objects.requireNonNull(guidance);
         // One form for "no questions": an empty list reads as none.
         questions = questions == null || questions.isEmpty() ? null : List.copyOf(questions);
+    }
+
+    /** The same definition with these instructions for the review. */
+    public PracticeDefinition withCriteria(String instructions) {
+        return with(instructions, script);
+    }
+
+    /** The definition for a workflow package, which checks the practice instead of a script. */
+    public PracticeDefinition withoutScript() {
+        return script == null ? this : with(criteria, null);
+    }
+
+    private PracticeDefinition with(String newCriteria, @Nullable String newScript) {
+        return new PracticeDefinition(
+                name,
+                reviewOn,
+                appliesWhen,
+                about,
+                reads,
+                reviewedBy,
+                newCriteria,
+                newScript,
+                scan,
+                lineNotes,
+                guidance,
+                questions);
     }
 
     /** The context, evidence, judgement and limits of a review (ADR 0085). Switching the reviewer alone stays reversible. */

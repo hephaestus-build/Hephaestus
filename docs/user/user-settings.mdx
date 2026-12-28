@@ -6,7 +6,7 @@ page_type: feature
 
 User settings hold the choices that apply to your account in every workspace.
 Select **User settings** at the bottom of the sidebar, or open it from the account menu.
-The sections below follow the order of the page.
+Select a section by name to go to it. On a narrow screen, open **Jump to a section** first.
 
 ## Connected accounts
 
@@ -17,7 +17,6 @@ If GitHub or GitLab already makes that account a member of a workspace, the work
 1. Under **Connected accounts**, select **Connect** next to the service.
 2. Finish the sign-in on that service.
 
-Connecting needs a recent sign-in.
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
 
 For Figma, check the name in the confirmation.
@@ -27,8 +26,11 @@ Hephaestus keeps your Figma ID and shows **Figma account** with the date you con
 It discards the name, email address, and profile image URL.
 
 To stop using an account, select **Disconnect** next to it.
-Disconnecting needs a recent sign-in.
 You cannot disconnect your only sign-in account.
+
+Connecting or disconnecting an account requires a recent sign-in.
+If **Confirm access** opens, sign in with one of the accounts shown, then repeat the action.
+Your provider may sign you in automatically. This check is not a second factor.
 
 ## Passkeys
 
@@ -136,8 +138,9 @@ Research participation is a separate choice.
 
 User settings show no models.
 To see them, open **Your AI choice** in a workspace sidebar.
-Each answer’s card there shows the first model for a new question to Hephaestus, its maker’s logo, and the service that receives requests.
-If more models are ready, the card shows their count.
+Select **In-house** or **Cloud** to see the models that your choice allows in this workspace.
+You can compare the lists before you save.
+If a workspace has models for questions or reviews only, the option says which.
 
 A workspace owner declares who operates each model.
 A model’s logo names its maker, not its operator.
@@ -294,7 +297,7 @@ If the section says that they have not said who they are, ask your instance admi
 3. Select **Download** to save the JSON file.
 
 The download expires 48 hours after it is ready.
-It expires earlier when one of your conversation or team messages, or feedback you received, is deleted or changed. This happens when you delete or edit a message, or when old messages reach their retention period. Deleting a workspace that holds your message does the same. It also happens when feedback you received or one of its posted comments is withdrawn, or when another person's data erasure starts or removes it.
+It expires earlier when one of your conversation messages, or feedback you received, is deleted or changed. This happens when you delete or edit a message, or when old messages reach their retention period. Deleting a workspace that holds your message does the same. It also happens when feedback you received or one of its posted comments is withdrawn, or when another person's data erasure starts or removes it.
 Saving, editing or forgetting [your goal](./our-work.mdx#your-goal) does the same.
 
 When a download expires, request a new export.
@@ -311,7 +314,6 @@ It also holds, for every workspace:
   The results of the tools that Hephaestus used stay out, because they can hold other people’s data.
   A reply that another person's data erasure will remove stays out while that erasure runs.
   This includes a reply that showed their feedback, and a reply that read a file that may hold their data.
-- Your own messages in the review discussions of your project teams, also of a team that you left. The messages of other members and of Hephaestus stay out.
 - The feedback delivered to you, with the comments posted on your work. Withdrawn feedback keeps its dates, but not its text.
   Feedback that came from another person's data keeps only its dates while the erasure of that data runs. It is marked `erasurePending`.
   A comment in a reply that such an erasure will remove keeps its date, but not its words.
@@ -368,8 +370,8 @@ Check them, and change them again if you still want them.
 Select **Dismiss** to hide the banner on every device.
 Your browser also reads your data again, so a page can show older values until it has loaded.
 
-### A card says Not set up in … yet
+### An option says Not set up in … yet
 
-No model in this workspace meets that answer, so nothing runs for you for that purpose here.
+The workspace has no model for your questions or practice reviews with that choice.
 You can keep the answer while a workspace admin adds a model.
 You do not need to allow **Cloud** to finish setup.

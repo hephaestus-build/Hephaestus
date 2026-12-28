@@ -4,14 +4,13 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -35,9 +34,10 @@ import tools.jackson.dataformat.yaml.YAMLWriteFeature;
 
 /**
  * A practice as a folder of files: {@code practice.md} holds YAML front matter and the criteria as its body, and
- * {@code guide.md}, {@code figures/<name>.svg}, {@code visual.svg} and {@code script.ts} hold the rest. A workflow
- * package lies in {@code workflow/}. The files are a serialization of {@link PracticeDefinition}, not a second model: reading checks a folder with the validator of a
- * save in the web app (ADR 0118 decision 1).
+ * {@code guide.md}, {@code figures/<name>.svg} and {@code visual.svg} hold the rest. A workflow package lies in
+ * {@code workflow/}. The export of a version from before workflows can hold a {@code script.ts}, which no save takes
+ * back. The files are a serialization of {@link PracticeDefinition}, not a second model: reading checks a folder with
+ * the validator of a save in the web app (ADR 0118 decision 1).
  */
 @Component
 public class PracticeFiles {
@@ -194,17 +194,21 @@ public class PracticeFiles {
     /** What {@link #requireSavable} throws, or null for a practice that can be saved. */
     @Nullable
     InvalidInputException refusal(CatalogPracticeDocument document, Map<String, String> packaged) {
-        var problem = unsavable(document, packaged);
+        var folder = folder(document, packaged);
+        long total = PracticeFolderSize.of(folder);
+        if (total > MAX_BYTES) return PracticeFolderSize.tooLarge(folder, total);
+        var problem = unstorable(document, folder);
         return problem == null ? null : new InvalidInputException(problem.message());
     }
 
-    private @Nullable PracticeFileProblemDTO unsavable(CatalogPracticeDocument document, Map<String, String> packaged) {
+    /** Refuses the files of a folder that are larger than a practice may be. */
+    public static void requireSize(Map<String, String> files) {
+        long total = PracticeFolderSize.of(files);
+        if (total > MAX_BYTES) throw PracticeFolderSize.tooLarge(files, total);
+    }
+
+    private @Nullable PracticeFileProblemDTO unstorable(CatalogPracticeDocument document, Map<String, String> folder) {
         var definition = document.definition();
-        var folder = write(
-                new CatalogPracticeDocument(document.kind(), LONGEST_KEY, definition),
-                packaged.isEmpty() ? null : new FolderWorkflow(LONGEST_KEY, LONGEST_KEY, packaged));
-        long total = folder.values().stream().mapToLong(PracticeFiles::bytes).sum();
-        if (total > MAX_BYTES) return tooLarge(folder, total);
         // YAML writes such a character of the front matter as an escape, so the text of practice.md does not show it.
         var fields = json.<ObjectNode>valueToTree(definition);
         fields.remove("script");
@@ -220,6 +224,18 @@ public class PracticeFiles {
             if (!file.getKey().equals(PRACTICE) && !isStorable(file.getValue()))
                 return controlCharacters(file.getKey(), FILE_LABELS.getOrDefault(file.getKey(), file.getKey()));
         return null;
+    }
+
+    /** The bytes of the practice as files, if they are more than a save permits; empty otherwise. */
+    public OptionalLong excess(CatalogPracticeDocument document, Map<String, String> packaged) {
+        long total = PracticeFolderSize.of(folder(document, packaged));
+        return total > MAX_BYTES ? OptionalLong.of(total) : OptionalLong.empty();
+    }
+
+    private Map<String, String> folder(CatalogPracticeDocument document, Map<String, String> packaged) {
+        return write(
+                new CatalogPracticeDocument(document.kind(), LONGEST_KEY, document.definition()),
+                packaged.isEmpty() ? null : new FolderWorkflow(LONGEST_KEY, LONGEST_KEY, packaged));
     }
 
     private static boolean isStorable(String text) {
@@ -240,27 +256,11 @@ public class PracticeFiles {
         return node.valueStream().map(PracticeFiles::strings).collect(Collectors.joining("\n"));
     }
 
-    private static long bytes(String text) {
-        return text.getBytes(StandardCharsets.UTF_8).length;
-    }
-
-    private static PracticeFileProblemDTO tooLarge(Map<String, String> folder, long total) {
-        var largest = folder.entrySet().stream()
-                .sorted(Comparator.comparingLong((Map.Entry<String, String> file) -> bytes(file.getValue()))
-                        .reversed())
-                .limit(3)
-                .map(file -> file.getKey() + " (" + kib(bytes(file.getValue())) + " KiB)")
-                .collect(Collectors.joining(", "));
+    private static PracticeFileProblemDTO sizeProblem(Map<String, String> folder, long total) {
         return problem(
                 PRACTICE,
                 PracticeFileProblemDTO.FOLDER_TOO_LARGE,
-                "Keep the whole practice within " + MAX_BYTES / 1024 + " KiB. As files it has " + kib(total)
-                        + " KiB. The largest are " + largest + ".");
-    }
-
-    /** Rounded up, so that a practice just over the limit does not read as one within it. */
-    private static long kib(long bytes) {
-        return Math.ceilDiv(bytes, 1024);
+                Objects.toString(PracticeFolderSize.tooLarge(folder, total).getMessage(), ""));
     }
 
     /** Parses and validates one folder. {@code slug} is the folder's name. */
@@ -277,15 +277,18 @@ public class PracticeFiles {
             var path = file.getKey();
             var text = file.getValue().replace("\r\n", "\n");
             normalized.put(path, text);
-            total += bytes(text);
+            total += PracticeFolderSize.bytes(text);
             if (!isKnown(path))
                 problems.add(problem(
                         path,
                         PracticeFileProblemDTO.UNKNOWN_FILE,
-                        "A practice folder holds only " + PRACTICE + ", " + GUIDE + ", " + VISUAL + ", " + SCRIPT
+                        "A practice folder holds only " + PRACTICE + ", " + GUIDE + ", " + VISUAL
                                 + ", figures/<name>.svg and the files of a workflow package in " + WORKFLOW + "."));
+            else if (SCRIPT.equals(path))
+                problems.add(
+                        problem(path, PracticeFileProblemDTO.FILE_INVALID, PracticeDefinitionValidator.SCRIPT_REFUSED));
         }
-        if (total > MAX_BYTES) problems.add(tooLarge(normalized, total));
+        if (total > MAX_BYTES) problems.add(sizeProblem(normalized, total));
         var source = normalized.get(PRACTICE);
         if (source == null) {
             problems.add(problem(
@@ -481,8 +484,11 @@ public class PracticeFiles {
             }
         }
         // The files can be shorter than the ones that an export writes for the same practice.
-        var unsavable = unsavable(document, workflow == null ? Map.of() : workflow.files());
-        if (unsavable != null) return new Read(List.of(unsavable));
+        var exported = folder(document, workflow == null ? Map.of() : workflow.files());
+        long size = PracticeFolderSize.of(exported);
+        if (size > MAX_BYTES) return new Read(List.of(sizeProblem(exported, size)));
+        var unstorable = unstorable(document, exported);
+        if (unstorable != null) return new Read(List.of(unstorable));
         return new Read(document, workflow, List.of());
     }
 
@@ -536,7 +542,7 @@ public class PracticeFiles {
         }
         definition.set("reviewedBy", reviewedBy);
         definition.put("criteria", criteria);
-        definition.put("script", files.get(SCRIPT));
+        definition.putNull("script");
         definition.set("scan", front.has("scan") ? front.get("scan") : JsonNodeFactory.instance.nullNode());
         definition.set(
                 "lineNotes",

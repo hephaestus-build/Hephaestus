@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.CommentPlacements;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -29,6 +30,7 @@ public class FeedbackCopyRepository {
     private final CommentPlacements.Writes writes;
     private final CommentPlacements.Plans plans;
     private final CommentPlacements.Corrections corrections;
+    private final Messages.Threads threads;
     static final String SUPPORT_OF_COPY = FeedbackCopyRows.SUPPORT_OF_COPY;
     static final String RESTS_ON_INCORRECT_RESULT = FeedbackCopyRows.RESTS_ON_INCORRECT_RESULT;
     /**
@@ -85,9 +87,15 @@ public class FeedbackCopyRepository {
     public int erase(long workspaceId, Collection<UUID> selected, boolean copiesOnly) {
         if (selected.isEmpty()) return 0;
         UUID[] ids = selected.toArray(UUID[]::new);
-        var comments = rows.commentsToDelete(workspaceId, ids, copiesOnly);
-        placements.erase(workspaceId, comments.toArray(UUID[]::new));
+        var comments = rows.commentsToDelete(workspaceId, ids, copiesOnly).toArray(UUID[]::new);
+        placements.erase(workspaceId, comments);
+        threads.erase(workspaceId, rows.threadsOfCopies(workspaceId, ids, copiesOnly));
         return copiesOnly ? rows.eraseCopies(workspaceId, ids) : rows.eraseTexts(workspaceId, ids);
+    }
+
+    /** The caller deletes the thread decisions in the same transaction. A decision that is gone has no message. */
+    public void eraseThreadMessages(long workspaceId, Collection<UUID> threadIds) {
+        threads.erase(workspaceId, rows.threadsToDelete(workspaceId, threadIds.toArray(UUID[]::new)));
     }
 
     public void saveAll(List<FeedbackCopy> copies) {
@@ -515,5 +523,12 @@ public class FeedbackCopyRepository {
 
     public int failUnstarted(long workspaceId, UUID feedbackId, boolean keepDeleted) {
         return plans.failUnstarted(workspaceId, feedbackId, keepDeleted);
+    }
+
+    /** The caller holds the feedback rows. Lock every affected copy before any placement. */
+    public void removed(long workspaceId, List<UUID> owners, List<String> references) {
+        if (owners.isEmpty() || references.isEmpty()) return;
+        var ids = rows.commentsToDelete(workspaceId, owners.toArray(UUID[]::new), false);
+        placements.removed(workspaceId, ids.toArray(UUID[]::new), references);
     }
 }

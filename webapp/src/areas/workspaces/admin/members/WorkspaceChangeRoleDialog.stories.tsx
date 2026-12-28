@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -29,8 +30,14 @@ const ownDemotion: WorkspaceRoleChange = {
  */
 const meta = preview.meta({
 	component: WorkspaceChangeRoleDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<WorkspaceChangeRoleDialog {...args} change={open ? args.change : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: { change: makeOwner, onConfirm: fn(), onClose: fn() },
 });
 

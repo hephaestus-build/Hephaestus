@@ -131,6 +131,9 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     @BeforeEach
     void configureGitHub() {
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
+        when(updates.states(List.of(PRIVATE_ISSUE.nodeId())))
+                .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
+                        PRIVATE_ISSUE.nodeId(), false, "not_planned", List.of(), null)));
         previousDestination = destinations.findById(ProductFeedbackDestination.SINGLETON);
         var destination = new ProductFeedbackDestination();
         destination.setPublicRepository(PUBLIC.fullName());
@@ -171,7 +174,8 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     void shouldFinishPublishingAfterTheLiftWhenTheBackupLostTheFrozenRecipient() {
         var report = report();
         publishedOnGitHub(report);
-        var filing = filing(report, PRIVATE, FilingState.FILED);
+        var filing = filing(report, PRIVATE, FilingState.HANDED_OVER);
+        filing.setIssueOpen(true);
         Instant requested = since.plusSeconds(60);
         filing.setPublishRequestedBy("maintainer");
         filing.setPublishRequestedAt(requested);
@@ -179,7 +183,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         filed(report, PRIVATE, PRIVATE_ISSUE);
         transactions.executeWithoutResult(status ->
                 queue.publish(report.getId(), PRIVATE_ISSUE.nodeId(), requested, report.getAccountId(), since));
-        String publication = ReportIssues.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId()));
+        String publication = IssueActionKeys.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId()));
 
         UUID id = restore(rows.id(publication), "ADMITTED", "LOCATED");
 
@@ -191,9 +195,11 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     void shouldFindTheTransferWhenTheTargetAlreadyHoldsTheIssue() {
         var report = report();
         onGitHub(PRIVATE, report.getId(), PRIVATE_ISSUE);
-        filings.save(filing(report, PUBLIC, FilingState.FILED));
+        var filing = filing(report, PUBLIC, FilingState.HANDED_OVER);
+        filing.setIssueOpen(true);
+        filings.save(filing);
         filed(report, PUBLIC, PUBLIC_ISSUE);
-        String key = ReportIssues.key(report.getId());
+        String key = IssueActionKeys.key(report.getId());
         transactions.executeWithoutResult(status -> queue.move(
                 key, new FileIssueAdapter.Move(report.getId(), PRIVATE, since), report.getAccountId(), since));
 
@@ -220,6 +226,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         runOnce(id);
         verify(updates).edit(PRIVATE, PRIVATE_ISSUE.number(), IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
         verify(updates).close(PRIVATE, PRIVATE_ISSUE.number(), "not_planned");
+        verify(updates).states(List.of(PRIVATE_ISSUE.nodeId()));
         verifyNoMoreInteractions(updates);
         noCreate();
         assertThat(step(id).step()).isEqualTo(ManualStep.EDIT_HISTORY);
@@ -257,7 +264,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         ScheduledLocks.free(jdbc, FollowService.class, "followDue");
         follow.followDue();
 
-        UUID id = rows.id(ReportIssues.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId())));
+        UUID id = rows.id(IssueActionKeys.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId())));
         assertThat(action(id)).containsEntry("restore_outcome", "PENDING");
         assertThat(executor.runNow(id)).isEmpty();
         checks.runDue();
@@ -299,7 +306,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
         erasure.eraseAccount(report.getAccountId());
 
-        UUID search = rows.id(ReportIssues.key(report.getId()));
+        UUID search = rows.id(IssueActionKeys.key(report.getId()));
         assertThat(search).isNotEqualTo(filing);
         restore(search, "ADMITTED", "LOCATED");
         runOnce(search);
@@ -320,7 +327,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
         erasure.eraseAccount(report.getAccountId());
 
-        UUID search = rows.id(ReportIssues.key(report.getId()));
+        UUID search = rows.id(IssueActionKeys.key(report.getId()));
         runOnce(search);
         assertScrubbed(search);
     }
@@ -458,19 +465,19 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private void filed(ProductFeedback report, Repository repository, ProductFeedbackIssues.Issue issue) {
         rows.filed(
                 report.getId(),
-                ReportIssues.key(report.getId()),
+                IssueActionKeys.key(report.getId()),
                 IssuePlace.in(repository, since).at(issue),
                 report.getAccountId());
     }
 
     /** Queues the report's first issue and answers its action. */
     private UUID file(ProductFeedback report, Repository repository) {
-        var filing = filings.save(filing(report, repository, FilingState.FILING));
+        var filing = filings.save(filing(report, repository, FilingState.HANDED_OVER));
         var text = new FileIssueAdapter.IssueText(
                 report.getMessage(), "<!-- " + IssueRenderer.markerText(report.getId()) + " -->", null);
         var file = new FileIssueAdapter.File(report.getId(), filing.getAttempt(), repository, since, text);
         transactions.executeWithoutResult(status -> queue.enqueue(file, report.getAccountId(), since));
-        return rows.id(ReportIssues.key(report.getId()));
+        return rows.id(IssueActionKeys.key(report.getId()));
     }
 
     /** The removal of an erased report's issue. The report's id is the marker. */
@@ -499,7 +506,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private ProductFeedbackFiling assertFiled(
             ProductFeedback report, Repository repository, ProductFeedbackIssues.Issue issue) {
         var filing = saved(report);
-        assertThat(filing.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filing.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(filing.getRoute()).isEqualTo(repository.isPrivate() ? FilingRoute.PRIVATE : FilingRoute.PUBLIC);
         assertThat(filing.getRepositoryId()).isEqualTo(repository.id());
         assertThat(reportIssues.current(report.getId()))

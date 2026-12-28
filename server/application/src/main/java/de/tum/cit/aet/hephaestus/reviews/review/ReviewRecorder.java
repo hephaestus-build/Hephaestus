@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -52,6 +53,16 @@ class ReviewRecorder {
             ItemSnapshot pinned,
             ReviewPlanner.Plan plan,
             ReviewSourceReads.UnlockedRead unlocked) {
+        return record(request, workspace, pinned, plan, unlocked, null);
+    }
+
+    UUID record(
+            ReviewRequest request,
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            ReviewPlanner.Plan plan,
+            ReviewSourceReads.UnlockedRead unlocked,
+            @Nullable UUID savedCaseId) {
         // The request holds the workspace for update. Removing a team needs a share lock on the same row.
         var team = request.audienceTeamId();
         if (team != null && !teams.isStandingTeam(request.workspaceId(), team))
@@ -69,7 +80,7 @@ class ReviewRecorder {
         var planned = plan.planned();
         JsonNode queuedSources = null;
         if (request.kind().checksOneItem()) {
-            var kinds = sourceReads.queuedKinds(pinned, planned);
+            var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
             queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
         }
         var review = reviews.save(Review.builder()
@@ -92,6 +103,7 @@ class ReviewRecorder {
                 .audienceTeamId(request.audienceTeamId())
                 .eventId(request.eventId())
                 .batchId(request.batchId())
+                .savedCaseId(savedCaseId)
                 .requestedById(request.requestedById())
                 .budgetUsd(request.budgetUsd())
                 .requestKey(request.requestKey())

@@ -2,7 +2,7 @@ import * as monaco from "monaco-editor";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { CodeEditor } from "@/components/common/CodeEditor";
+import { CodeEditor } from "@/areas/practices/admin/practice-editor/CodeEditor";
 
 import "@/styles.css";
 

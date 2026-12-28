@@ -1,20 +1,41 @@
 import { CodeIcon, TextIcon } from "lucide-react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
+import { expectFocusRing, paintedLayers } from "@/stories/focus";
+import { themeColor } from "@/stories/theme-color";
+
 const meta = preview.meta({
 	component: ToggleGroup,
 	subcomponents: { ToggleGroupItem },
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: {
+		layout: "padded",
+		controls: {
+			include: ["variant", "size", "spacing", "orientation", "deselectable", "loop", "disabled"],
+		},
+	},
 	args: {
 		variant: "outline",
 		size: "sm",
+		spacing: 0,
+		orientation: "horizontal",
+		deselectable: true,
+		loop: true,
+		disabled: false,
 		defaultValue: ["rendered"],
 		"aria-label": "How to show the feedback",
 		onValueChange: fn(),
+	},
+	argTypes: {
+		variant: {
+			control: "select",
+			options: ["default", "outline", "quiet", "chip", "filled", "action", "button"],
+		},
+		size: { control: "inline-radio", options: ["sm", "default", "lg"] },
+		orientation: { control: "inline-radio", options: ["horizontal", "vertical"] },
+		spacing: { control: { type: "range", min: 0, max: 4, step: 1 } },
 	},
 	render: (args) => (
 		<ToggleGroup {...args}>
@@ -86,7 +107,6 @@ export const RightToLeft = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -95,17 +115,10 @@ export const DarkMode = meta.story({
  * presses. The toggle that saves keeps its label and shows its spinner after a second.
  */
 export const Pending = meta.story({
-	parameters: { controls: { disable: true } },
-	render: ({ onValueChange }) => (
-		<ToggleGroup
-			variant="button"
-			spacing={2}
-			value={["rendered"]}
-			onValueChange={onValueChange}
-			pending
-			aria-label="How to show the feedback"
-		>
-			<ToggleGroupItem value="rendered" pending>
+	args: { variant: "button", spacing: 2, pending: true },
+	render: (args) => (
+		<ToggleGroup {...args}>
+			<ToggleGroupItem value="rendered" pending={args.pending}>
 				<TextIcon aria-hidden />
 				Rendered
 			</ToggleGroupItem>
@@ -135,3 +148,101 @@ export const Pending = meta.story({
 		await expect(waiting.querySelector('[data-slot="spinner"]')).toBeNull();
 	},
 });
+
+const TONE_LABELS = {
+	success: "Helpful",
+	destructive: "Not helpful",
+	neutral: "Not sure",
+};
+
+const TONES = ["success", "destructive", "neutral"] as const;
+const TONE_BACKGROUNDS = {
+	success: "success-pressed",
+	destructive: "destructive-pressed",
+	neutral: "muted",
+} as const;
+
+const groundOf = (button: HTMLElement) => getComputedStyle(button).backgroundColor;
+
+/** Each tone at rest in the first group, and pressed in the second. */
+function RestAndPressed({ quiet = false }: { quiet?: boolean }) {
+	return (
+		<div className="flex flex-col gap-2 p-4">
+			{[false, true].map((pressed) => (
+				<ToggleGroup
+					key={String(pressed)}
+					aria-label={pressed ? "Pressed" : "At rest"}
+					className="flex-wrap"
+					spacing={2}
+					multiple
+					defaultValue={pressed ? [...TONES] : []}
+				>
+					{TONES.map((tone) => (
+						<ToggleGroupItem
+							key={tone}
+							value={tone}
+							pressedTone={tone}
+							variant={quiet ? "quiet" : "button"}
+						>
+							{TONE_LABELS[tone]}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
+			))}
+		</div>
+	);
+}
+
+/** Selection preserves the response tone under keyboard focus. */
+export const PressedTones = meta.story({
+	render: () => <RestAndPressed />,
+	play: async ({ canvas, userEvent }) => {
+		const atRest = within(canvas.getByRole("group", { name: "At rest" }));
+		const chosen = within(canvas.getByRole("group", { name: "Pressed" }));
+		for (const tone of TONES) {
+			const rest = atRest.getByRole("button", { name: TONE_LABELS[tone], pressed: false });
+			const pressed = chosen.getByRole("button", { name: TONE_LABELS[tone], pressed: true });
+			await expect(groundOf(rest)).toBe(themeColor(rest, "button-outline"));
+			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
+		}
+		// Each group is one Tab stop, and the arrow keys move inside it.
+		await userEvent.tab();
+		await expect(atRest.getByRole("button", { name: TONE_LABELS.success })).toHaveFocus();
+		await userEvent.tab();
+		for (const tone of TONES) {
+			const pressed = chosen.getByRole("button", { name: TONE_LABELS[tone] });
+			await expect(pressed).toHaveFocus();
+			const ring = themeColor(pressed, "ring");
+			await waitFor(async () => {
+				await expectFocusRing(pressed);
+				const { borderTopColor, boxShadow } = getComputedStyle(pressed);
+				await expect(borderTopColor).toBe(ring);
+				await expect(paintedLayers(boxShadow).join(" ")).toContain(ring);
+			});
+			await userEvent.keyboard("{ArrowRight}");
+		}
+	},
+});
+
+export const PressedTonesDark = meta.story({
+	...PressedTones.input,
+	globals: { theme: "dark" },
+});
+
+/**
+ * Quiet responses, as the practice feedback card draws its ratings: no border and no ground at
+ * rest, so they sit below the card's action, and the same tint as an outlined response once pressed.
+ */
+export const QuietTones = meta.story({
+	render: () => <RestAndPressed quiet />,
+	play: async ({ canvas }) => {
+		for (const tone of TONES) {
+			const rest = canvas.getByRole("button", { name: TONE_LABELS[tone], pressed: false });
+			const pressed = canvas.getByRole("button", { name: TONE_LABELS[tone], pressed: true });
+			await expect(groundOf(rest)).toBe("rgba(0, 0, 0, 0)");
+			await expect(groundOf(pressed)).toBe(themeColor(pressed, TONE_BACKGROUNDS[tone]));
+		}
+	},
+});
+
+export const QuietTonesDark = meta.story({ ...QuietTones.input, globals: { theme: "dark" } });

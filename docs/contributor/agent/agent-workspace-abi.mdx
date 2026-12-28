@@ -75,7 +75,7 @@ No authored-person history or blame is inferred from repository file content.
 
 ## Runs of workflow packages
 
-An item review stores which of its practices [run together](../practice-catalog.mdx#workflow-packages).
+A review stores which of its practices [run together](../practice-catalog.mdx#workflow-packages).
 Each stored run with at least one ready practice gets `inputs/workflows/<n>/`.
 `<n>` is the place of the run in the stored list, thus it is the same in each attempt.
 The folder holds the files of the package and `run.json`.
@@ -87,7 +87,6 @@ A practice without a package adds no file here.
 | --- | --- |
 | `packageKey`, `packageDigest` | The key and the digest of the pinned package. |
 | `identity` | The SHA-256 of the package version and all practices of the stored run. It does not change when a practice ends. |
-| `steps` | The names of the steps in the manifest. No step inside the run can have another name. |
 | `assignments` | The practices that are still open. Each has a `key`, its `practice` key in the package and its `slug`. |
 
 The `key` is made from the job, the practice and the item, thus it is the same in each attempt of the job.
@@ -98,26 +97,38 @@ The start fails if the package is unavailable.
 The runner reads all runs before it opens the first session. It hands the code to the program's process with its job.
 `inputs/` is read-only only by its file modes, and a session runs as the same user. Thus, the process never loads a file from that folder.
 
-A run takes one session slot, and its steps run one after the other.
+A child workflow is a file of the package that `workflow.json` names in the `file` of its step.
+The caller waits for it. Only `workflow.ts` can start one.
+
+All workflows and review sessions of one review run in one sandbox, as one system user.
+A child workflow has its own process, and gets only its input and the captured work.
+Each review session has its own conversation and its own folder for temporary files.
+It is no protection against a session that looks for the files of another one.
+
+Steps in a run start one after the other. A run that checks only with code needs no model session.
 `pi-workflow.ts` asks `/start-practice` for all practices of the run first.
 Each step goes through `review-steps.ts`.
-The runner refuses a step that `steps` does not list, as a failure of that step.
 The server stores a step only for a run that the review stored, with the digest of its package:
 
 - The outermost step stands for the run. Its name is the key of the package, and its loop key is `identity`.
-- A step inside the run needs that outermost step, opened by the same claim and still running. Each name in its path is in the manifest, and its kind is not `WORKFLOW`.
-
-The manifest gives no kinds, thus the server does not compare the kind of a listed step.
+- A step inside the run needs that outermost step, opened by the same claim and still running. The server checks the name and kind of each step against the manifest. Each parent inside the run must have kind `WORKFLOW`.
 
 The steps of a run are:
 
 | Step | Stored | Later attempt |
 | --- | --- | --- |
-| The run | How many practices got an answer | Its place and input use only the package and `identity`, thus a run with fewer open practices is the same run |
-| `ctx.read` | The sources, how each read ended, and digests, in an order that does not depend on the reads. No text | The host reads the captured files again. Another digest ends the run |
-| `ctx.review` | The candidate, and the captured files that its session got text of, with their digests, and whether that list is complete | No model is asked. If a file has another digest, or the list is not complete, the practice has no result |
+| The run | How many practices got a result | The program runs again. Its place uses only the package and `identity`, thus a run with fewer open practices is the same run |
+| `ctx.workflow` | The child step under its parent | The program of the child runs again |
+| `ctx.read` | The sources with their digests, and the names that the capture does not have | The host reads the captured files again |
+| `ctx.decide` | The candidate with the coverage that the host checked | The host checks the candidate again |
+| `ctx.review` | The candidate, and the captured files that its session got text of, with their digests, and whether that list is complete | With the same input, no model is asked. Another input runs the review again. If a file has another digest, or the list is not complete, the practice has no result |
 
-The input of a `ctx.review` step holds the key of its assignment, thus no practice gets the stored answer to another one.
+The input of a `ctx.review` step holds everything that the session gets besides the captured work:
+
+- the key of its assignment, thus no practice gets the stored answer to another one
+- the inputs that the server assigned, such as the criteria, the scope and the role of the person
+- the options and the name of the prompt file. The digest of the package covers the text of that file.
+
 When two practices of a review name the same check of a package, the second one gets a run of its own.
 
 A practice with questions gets the options of `ctx.review` in the turn of each question.
@@ -128,24 +139,50 @@ A search of a directory adds no file to the list, and the list stays complete.
 The program gets the candidate without its read receipts.
 Its own reads count for each practice that they were made for. A read outside `ctx.each` counts for all.
 
-The runner stages each answer when the program ends, also after a failure, a deadline or a lost gateway. Only a cancel stages nothing.
+The runner stages the results when the program ends. After a failure, a deadline or a lost gateway, only the practices whose round of `ctx.each` had ended normally have one. A cancel stages nothing.
 The run's own step succeeds only when each practice in `assignments` has its end, also one whose inputs the runner could not read.
 
-A staged answer names the step of the `ctx.review` call that gave it. A practice that a run checks can stage no result without that step.
-The server accepts only an `AGENT` step of the run that checks this practice, which succeeded for this job on its current copy of the work. It stores the step beside the practice.
+A staged answer names the step that supplied its candidate.
+It can be an `AGENT` step or a `CODE` step with a candidate.
+The server checks that the step succeeded for this practice and run in this job on its current copy of the work.
+It stores the step beside the practice.
 
-An answer that does not count ends its practice alone, with a stop reason:
+If a practice has no result, a code names the cause. For example:
 
-| Stop reason | What the program did |
-| --- | --- |
-| `ANSWER_CONFLICT` | It gave two different answers. The runner keeps no more than two |
-| `ANSWER_MISSING` | It ended without a failure and gave no answer |
-| `ANSWER_INVALID` | It gave something else than what `ctx.review` returned for this practice |
+- `WORKFLOW_FAILED`: the program does not start, throws an error of its own without an [accepted reason](../practice-script-runner.mdx#the-program-of-a-workflow-package), or ends without a result. The runner can also refuse its step or its answer.
+- `EXECUTION_FAILED`: the review session gives no usable result.
+- `EVIDENCE_NOT_READ`: the runner refused its last answer because a source that it needs was not read. This also holds for an answer of the package.
+- `LINKED_WORK_NOT_ACCESSIBLE`: it needs an issue of another repository that the capture names but does not hold. The review session or the program can report this.
+- `CALL_UNKNOWN`: two claims lost the same step, and each left a model call that the server could not confirm.
 
-A practice stays open for another attempt if the program throws, the provider does not answer or the time ends.
-A program that throws in each attempt uses the job's retries. A step that succeeded is not paid again.
-If an attempt that stages no result ends this way, the runner exits with 1 and the job fails without a retry.
-A changed, expired or repeated step gets the same refusal in each attempt. Thus, it ends the open practices of the run.
+A failed read ends its practice at once, because the captured copy is the same in each attempt.
+A failed read outside `ctx.each` ends each practice that the program did not finish.
+The practice stops with `EVIDENCE_NOT_READ`, or with `EVIDENCE_TOO_LARGE` at a size limit.
+
+A technical failure of a practice can pass. Examples are a program whose process ends and a model session that gets no answer.
+The runner then starts the program one more time in the same attempt, with only the practices that failed.
+A review that ended well gives its stored candidate, and the other steps run again.
+Outside `ctx.each`, this is one retry for the whole program.
+A practice that the program did not reach in either run then ends with `EXECUTION_FAILED`, unless the provider answered no call.
+
+A step that failed gets its end when the run ends, so the retry can use the step again.
+In the retry, each review must get the same input as before.
+If a program gives another input, that practice ends with `WORKFLOW_FAILED`.
+If the practice fails again, it stops with `EXECUTION_FAILED`, or with `EXECUTION_INCOMPLETE` if the provider did not answer.
+No later attempt tries it again.
+
+A practice stays open for another attempt if the time ends, or if the provider answered no call of the whole attempt.
+Then the run's own step fails with the reason of the failed step.
+If no practice of the job has a result and no provider failed, the runner exits with 1. Then the job fails without a retry.
+
+The runner refuses a step that the program names twice in one round (`STEP_REPEATED`).
+If the step names a practice or runs in its round of `ctx.each`, the refusal ends only that practice.
+The next round can run. Outside `ctx.each`, the program ends and the other open practices get the retry.
+A refusal of a shared step applies to all open practices.
+
+A step limit (`STEP_LIMIT`) or a step that the server refuses (`STEP_REFUSED`) ends all open practices of the run with `WORKFLOW_FAILED`.
+A lost gateway or an ended attempt (`ATTEMPT_ENDED`) stops the whole run without a retry.
+Then the open practices stay open for another attempt.
 
 ## Evidence and read receipts
 
@@ -164,12 +201,12 @@ The capture manifest maps source, path, side and version to staged bytes and the
 Core reads those bytes again and checks their digest before accepting the quote.
 A domain verifier can refuse unsupported semantics but cannot supply replacement text.
 
-Core checks quotes, ambiguity and criteria warrants.
+Core checks quotes, ambiguity and warrants.
 Domain citation verifiers own side, version and change-basis checks.
 The source contract defines which sources support those coordinates.
 Archived or redacted proof keeps null text and coordinates instead of fabricated line 1.
 
-### Claims that the repository lacks something
+### Searches of the checkout
 
 A search receipt (`SEARCHED`, path `.`) records a grep for its `pattern` over the whole checkout.
 The grep had no file filter and ran to the end.
@@ -180,114 +217,26 @@ The receipt carries the checkout digest of the bytes that this search read.
 The checkout digest is the SHA-256 of one line `<path>\0<SHA-256 of the file>\n` for each regular file outside `.git`, in the byte order of the paths.
 `checkoutDigest` in `pi-search-worker.ts` defines it.
 
-A command in the sandbox can change the sandbox's copy of the checkout.
-Thus, before the sandbox starts, the server records the digest of its own copy in the job's capture (`JobEvidenceFiles.checkoutDigests`).
-Admission counts a search only when its digest equals the recorded one (ADR 0079 § Evidence authority).
-When a result needs a search and no receipt of it has the recorded digest, admission withholds the result as `COVERAGE_INCONSISTENT`.
-
 A grep that the runner sees produces a search receipt, also inside a codemode script.
 A cut, failed, filtered or narrower grep produces none.
 A file listing, a search through the shell and a pattern over 500 characters produce none.
 A checkout that the capture holds only in part produces none.
 A session keeps at most 20 search receipts.
 
-In an item review, a result says that the repository lacks something in one of two ways:
-
-- Its search warrant or inapplicability warrant names the tree as consulted.
-- The review reads a checkout, captured or not, and a text that the result shows matches an absence marker.
-  The texts are the summary, the explanation, the example note and every warrant field.
-  They also include each problem's summary, explanation, basis and next step, and each open question.
-  `AbsenceClaims.java` and `pi-session-reads.ts` hold the same short list of markers.
-  The list reads words, not the meaning of the text, so a claim in other words can pass.
-  A clause bounded to the change or the record, such as "anywhere in the diff", is no claim.
-  A test statement about the change is no claim either, such as "no test in the same change".
-  A clause that says what the review did not establish is no claim.
-
-Such a result needs a search receipt of the tree.
-The capture must hold the tree `COMPLETE` at the version of the receipt, and the receipt's checkout digest must equal the capture's.
-A could-not-determine result says nothing about the work, so it needs no receipt.
-
 A result keeps only the search receipts of the decision that it keeps.
 A review session's unchanged result keeps the searches of that session.
 A result that code decided keeps the searches of the script's reader.
 
-The orchestrator prompt tells the model to grep the checkout and name the tree for such a claim.
-Before the runner submits a result without the receipt, it returns it to the model once for each practice.
-The runner submits the next result of that practice as it is.
-Thus, a session that cannot repair the claim does not use up the refusals of the practice.
-When the capture does not hold the whole checkout, the runner asks the model to remove the claim.
-
-Then admission withholds a result without the receipt.
-The reason is `source_unavailable` when the capture does not hold the whole checkout.
-Otherwise the reason is `consulted_source_unread`.
-
-A scan session can read files and has no search, so its reads cannot back such a claim.
-The runner quotes each such clause and asks the session once to remove it, unless the cited lines show it.
-The runner keeps the result whatever the session answers, and admission does not withhold it for the claim.
-
-A search with the recorded checkout digest backs a claim only when it also names what the claim says is absent.
-Admission does not run a model's pattern.
-It reads the words of a plain pattern: words joined by `|`, with `\b` or a leading `(?i)` if needed.
-Any other pattern names nothing.
-Examples are a pattern with a space, a slash, a dot or a bracket.
-The runner's ask and the refusal say so for such a search, with what it holds.
-
-Each claim must hold one of those words.
-A search that ignored case must be able to find the claim's word: `auth` counts for "authentication", and `retries` does not count for "retry".
-A search that did not ignore case must match the word as written.
-A clause with only generic words takes `lookedFor` as its claim.
-
-A claim may be no broader than its search.
-A claim that lists its subjects after its negation, as in "no schema, cache, or auth code", needs a searched word for each subject.
-A list before the negation names no absent subject.
-
-`lookedFor` and `prerequisite` describe a search.
-When the result has no such claim, one searched word from the description is enough.
-Two cases need a searched word for each subject:
-
-- The description holds a negation, as in "no reader, exporter or erasure step".
-- A negated clause of the result lists two or more subjects of the description.
-  The clause also holds repository-wide words, such as "no other file" or "anywhere".
-  `AbsenceClaims.REPOSITORY_WIDE` and `ABSENCE_REPOSITORY_WIDE` hold these words.
-
-The second case does not apply when the searches name each subject of the description.
-The text after a comma can then be an explanation.
-
-The second case compares words, so it misses a list in other words.
-It also misses a list that the clause split cuts, such as "a retry, a timeout, and a backoff".
-For example, "Nothing reads, exports or erases contact_phone" passes with the description "a reader, exporter or erasure step for contact_phone" and a search for `reader`.
-
-No plain search backs a claim about a category.
-Examples of such claims are "no persistence vocabulary", "nothing auth-related" and "no cache of any kind".
-Such a claim says that no form of the subject exists, such as an annotation, a framework type or a configuration key.
-A search of words cannot show that.
-`AbsenceClaims.CATEGORY` and `ABSENCE_CATEGORY` hold the same category words.
-
-To keep the result, the session names the words that the search held, as in "no file contains the words persisted, schema or auth".
-Admission does not narrow the sentence itself.
-
-A result that breaks one of these rules is withheld as `absence_not_searched`.
-The runner asks the session before each of these reasons, once for each.
-For a claim about a category, it asks for the words that no file contains, not for a new search.
-
-The ask names the field that holds the claim, such as `lookedFor`, and quotes the searches that the session ran.
-It forbids a word that the session searched for something else.
-`pi-result-schema.ts` and `pi-orchestrator.md` tell the model to name, in the claim, the word that it searched for.
-A practice program can prepare that search, as `documents-public-api-and-behaviour-changes` does for the declarations that a change adds.
-The runtime cuts a direction after `DIRECTION_CHARS`, so a program keeps each direction within that bound.
-
-A match does not refute "no other file references X", so a search with matches can back a claim.
-When a search that names a claim finds matches, the result must account for them.
-A Met or Not met result uses `evidence.search.hits`.
-A Does not apply result uses `evidence.inapplicability.hits`.
-
-The account says what the matches are and why they do not show the thing.
-Otherwise the reason is `absence_hits_unexplained`.
-Admission reads that this text exists, not that it is true: a reader sees it on the result.
+The orchestrator prompt tells the model to search the checkout before it says that something is missing from the repository.
+The receipts are stored with the result, so that a reader can see what the review searched for.
+Admission does not compare the words of a result with its searches.
+The capture can hold only a part of the checkout.
+Admission withholds no result for this reason.
+It gives `source_unavailable` for a checkout that a result names as consulted only when the checkout was not captured.
 
 ## Admission and composition
 
-Candidates use the strict shape in the [script runner](../practice-script-runner.mdx).
+Candidates use the strict shape in the [workflow runner](../practice-script-runner.mdx).
 The agent supplies the capture manifest (`work.evidence.capture.JobFolderIndex`) and reads from the current attempt.
 The Practices module checks the candidates and citations at [result admission](../practice-review-pipeline.mdx#admit-results).
 The server allocates result and problem IDs during atomic admission.
@@ -311,10 +260,8 @@ Erasure tracks every person's evidence dependency, including work copied into an
 PostgreSQL records evidence erasure. Each server removes its local erased copies.
 The [data map](/admin/dsms/personal-data-map) owns export, retention and physical erasure.
 
-## Practice script validation and limits
+## Limits of a workflow package
 
-New scripts import the core author entry point and the appropriate domain kit.
-They return one candidate, without result-level severity or positional context.
-The runtime validates declared model access and brokers each call through credential-free IPC.
-Proof beyond a bound is withheld rather than silently truncated.
-The [operator script guide](/admin/practice-scripts) owns author tests and model limits.
+The runtime brokers each model call of a program through credential-free IPC.
+It withholds proof beyond a bound and does not silently truncate it.
+The [workflow guide](/admin/practice-scripts) owns the model requirements and the author limits.

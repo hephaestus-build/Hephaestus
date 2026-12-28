@@ -2,20 +2,22 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import {
 	getReviewOverviewQueryKey,
 	getReviewTabCountsQueryKey,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewDetail } from "@/api/types.gen";
+import type { ReviewDetail, ReviewStep } from "@/api/types.gen";
 import {
 	personalReview,
 	reviewDetailCompleted,
 	reviewFeedback,
+	withheldReview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { server } from "@/mocks/server";
 
 import { type ReviewController, useReviewController } from "./use-review-controller";
@@ -26,6 +28,7 @@ function withProcessing(review: ReviewDetail, processingStatus: "PENDING" | "DON
 	return {
 		...review,
 		runtime: {
+			firstStartedAt: null,
 			jobs: (review.runtime?.jobs ?? []).map((job) => ({ ...job, processingStatus })),
 		},
 	};
@@ -114,6 +117,45 @@ describe("a review whose results are still processed", () => {
 	});
 });
 
+/** Serves the review with one step, both as they stand now. */
+function serveStep(status: ReviewDetail["status"], step: ReviewStep) {
+	server.use(
+		http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
+			HttpResponse.json({ ...reviewDetailCompleted, status }),
+		),
+		http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/demo/practices/reviews/:reviewId/steps", () =>
+			HttpResponse.json({ reviewId, contentState: "SHOWN", steps: [step] }),
+		),
+	);
+}
+
+function stepStateOf(controller: ReviewController): string | undefined {
+	return controller.steps.status === "ready" ? controller.steps.steps[0]?.state : undefined;
+}
+
+describe("the steps of a review", () => {
+	it("are read again when the review ends, so no step stays running on the page", async () => {
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		serveStep("RUNNING", reviewStep("check-practice", { state: "RUNNING", endedAt: null }));
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const { result, unmount } = render(client);
+		try {
+			await waitFor(() => expect(stepStateOf(result.current)).toBe("RUNNING"));
+			await waitFor(() => expect(result.current.review.status).toBe("ready"));
+			serveStep("COMPLETE", reviewStep("check-practice"));
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await waitFor(() => expect(stepStateOf(result.current)).toBe("SUCCEEDED"));
+		} finally {
+			unmount();
+			client.clear();
+			vi.useRealTimers();
+		}
+	});
+});
+
 describe("what the observations of a review say", () => {
 	it("is a part of its own: the review stands when it cannot be read", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -133,6 +175,46 @@ describe("what the observations of a review say", () => {
 		expect(result.current.review.status).toBe("ready");
 		unmount();
 		client.clear();
+	});
+
+	it("is read when the page opens and again when the review ends, not while it runs", async () => {
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		let status: ReviewDetail["status"] = "RUNNING";
+		let reviewReads = 0;
+		let traceReads = 0;
+		server.use(
+			http.get("*/workspaces/demo/practices/reviews/:reviewId", () => {
+				reviewReads += 1;
+				// Its processing goes on after the end, as it does until the feedback is out.
+				return HttpResponse.json({ ...withProcessing(reviewDetailCompleted, "PENDING"), status });
+			}),
+			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
+				HttpResponse.json([]),
+			),
+			http.get("*/workspaces/demo/practices/reviews/:reviewId/trace", () => {
+				traceReads += 1;
+				return HttpResponse.json({ status: 404 }, { status: 404 });
+			}),
+		);
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const { unmount } = render(client);
+		try {
+			await waitFor(() => expect(traceReads).toBe(1));
+			const before = reviewReads;
+			await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+			await waitFor(() => expect(reviewReads).toBeGreaterThan(before));
+			expect(traceReads).toBe(1);
+
+			status = "COMPLETE";
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await waitFor(() => expect(traceReads).toBe(2));
+			await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
+			expect(traceReads).toBe(2);
+		} finally {
+			unmount();
+			client.clear();
+			vi.useRealTimers();
+		}
 	});
 
 	it("is not asked for where the review keeps its observations private", async () => {
@@ -228,7 +310,7 @@ describe("cancelling a review", () => {
 		try {
 			await waitFor(() => expect(result.current.review.status).toBe("ready"));
 			client.setQueryData(overviewKey, {});
-			act(() => result.current.onCancel());
+			act(() => result.current.cancellation.onCancel());
 			await waitFor(() => expect(cancelled).toBe(1));
 			await waitFor(() => expect(client.getQueryState(overviewKey)?.isInvalidated).toBe(true));
 		} finally {
@@ -267,4 +349,119 @@ describe("a refused review read", () => {
 			}
 		},
 	);
+});
+
+const lost = () => HttpResponse.error();
+const problem = (status: number) => () => HttpResponse.json({ status }, { status });
+const answer = (first: () => Response) => {
+	let read = first;
+	return { serve: () => read(), become: (later: () => Response) => (read = later) };
+};
+
+describe("a loaded review whose next read fails", () => {
+	const RUNNING: ReviewDetail = { ...reviewDetailCompleted, status: "RUNNING" };
+	/** One poll, and the client's three retries of a failed read after 1, 2 and 4 seconds. */
+	const POLL_WITH_RETRIES_MS = ACTIVE_REVIEW_POLL_MS + 8000;
+
+	/** Loads a running review with a step and its checks, then lets every next read answer `next`. */
+	async function loadedThen(next: () => Response, verify: (read: Loaded) => Promise<void>) {
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const review = answer(() => HttpResponse.json(RUNNING));
+		const parts = [
+			["feedback-checks", answer(() => HttpResponse.json([]))],
+			["trace", answer(problem(404))],
+			[
+				"steps",
+				answer(() =>
+					HttpResponse.json({
+						reviewId,
+						contentState: "SHOWN",
+						steps: [reviewStep("check-practice")],
+					}),
+				),
+			],
+		] as const;
+		server.use(
+			http.get("*/workspaces/demo/practices/reviews/:reviewId", review.serve),
+			...parts.map(([path, part]) =>
+				http.get(`*/workspaces/demo/practices/reviews/:reviewId/${path}`, part.serve),
+			),
+		);
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const { result, unmount } = render(client);
+		try {
+			await waitFor(() => expect(result.current.review.status).toBe("ready"));
+			await waitFor(() => expect(stepStateOf(result.current)).toBe("SUCCEEDED"));
+			const become = (later: () => Response) => {
+				review.become(later);
+				for (const [, part] of parts) {
+					part.become(later);
+				}
+			};
+			become(next);
+			await vi.advanceTimersByTimeAsync(POLL_WITH_RETRIES_MS);
+			await verify({ current: () => result.current, review, become });
+		} finally {
+			unmount();
+			client.clear();
+			vi.useRealTimers();
+		}
+	}
+	interface Loaded {
+		current: () => ReviewController;
+		review: { become: (later: () => Response) => void };
+		become: (later: () => Response) => void;
+	}
+
+	it.each([
+		["a lost connection", lost],
+		["a server error", problem(503)],
+	])(
+		"keeps the last known state through %s and says so, until a read succeeds",
+		async (_n, next) => {
+			await loadedThen(next, async ({ current, become }) => {
+				await waitFor(() => expect(current().refreshFailure).toBeDefined());
+				expect(current().review).toMatchObject({ status: "ready", review: { id: reviewId } });
+				expect(stepStateOf(current())).toBe("SUCCEEDED");
+				become(() => HttpResponse.json(RUNNING));
+				await vi.advanceTimersByTimeAsync(POLL_WITH_RETRIES_MS);
+				await waitFor(() => expect(current().review).toMatchObject({ status: "ready" }));
+			});
+		},
+	);
+
+	it.each([
+		["a refusal of access", problem(403)],
+		["an unknown review", problem(404)],
+	])("removes it at once on %s, and no later lost connection brings it back", async (_n, next) => {
+		await loadedThen(next, async ({ current, become }) => {
+			await waitFor(() => expect(current().review.status).toBe("error"));
+			expect(current().refreshFailure).toBeUndefined();
+			become(lost);
+			const { review } = current();
+			assert(review.status === "error");
+			act(() => review.onRetry());
+			await vi.advanceTimersByTimeAsync(POLL_WITH_RETRIES_MS);
+			await waitFor(() => {
+				const now = current().review;
+				assert(now.status === "error");
+				expect(now.error).toBeInstanceOf(TypeError);
+			});
+			expect(stepStateOf(current())).toBeUndefined();
+		});
+	});
+
+	it("removes every part when the work may no longer be shown, also while the other reads fail", async () => {
+		await loadedThen(lost, async ({ current, review }) => {
+			await waitFor(() => expect(current().refreshFailure).toBeDefined());
+			review.become(() => HttpResponse.json(withheldReview(RUNNING, "UNAVAILABLE")));
+			await vi.advanceTimersByTimeAsync(POLL_WITH_RETRIES_MS);
+			await waitFor(() =>
+				expect(current().review).toMatchObject({ review: { contentState: "UNAVAILABLE" } }),
+			);
+			expect(stepStateOf(current())).toBeUndefined();
+			expect(current().trace).toBeUndefined();
+			expect(current().nothingPosted).toBeUndefined();
+		});
+	});
 });

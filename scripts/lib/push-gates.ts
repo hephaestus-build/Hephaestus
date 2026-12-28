@@ -42,16 +42,11 @@ const componentChecks = [
 	"scripts/check-presentational-components.ts",
 	"scripts/check-webapp-areas.ts",
 	"scripts/check-theme-tokens.ts",
-	"scripts/owned-interaction-ledger.ts --check",
 	"scripts/check-story-prose.ts",
 	"scripts/check-story-states.ts",
 	"scripts/check-primitive-stories.ts",
 ];
-const repositoryChecks = [
-	"scripts/check-adr-confirmation.ts",
-	"scripts/check-no-legacy.ts",
-	"scripts/check-docs-addresses.ts --source",
-];
+const repositoryChecks = ["scripts/check-no-legacy.ts", "scripts/check-docs-addresses.ts --source"];
 const instructionChecks = [
 	"scripts/check-agent-instructions.ts",
 	"scripts/check-docs-page-paths.ts",
@@ -59,7 +54,7 @@ const instructionChecks = [
 
 /**
  * The scripts that a push runs for each scope, as the arguments of `node`. Each one reads text and ends in
- * seconds: no build, no compiler and no test. A CI job runs each of them again, with the tests of the script
+ * seconds: no build, no compiler and no test. A CI job runs each of them again
  * (`scripts/check-push.test.ts` holds the list to that).
  */
 export const pushChecks = {
@@ -104,7 +99,6 @@ export const formatGlobs = {
 	extension: ["extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
 	agents: [
 		"server/application/src/{main,test}/resources/agent/**/*.ts",
-		"server/application/src/main/resources/practices/**/*.ts",
 		"docker/agents/{practice-scripts,pi}/**/*.ts",
 		"scripts/**/*.ts",
 		"figma-plugin/**/*.{ts,json}",

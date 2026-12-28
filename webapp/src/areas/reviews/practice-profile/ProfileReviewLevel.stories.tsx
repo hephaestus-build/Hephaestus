@@ -1,13 +1,13 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 import type { FeedbackAfterReview } from "@/api/types.gen";
 
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { InlineLink } from "@/components/common/InlineLink";
-import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
 import { withPageBehind } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { groups } from "@/stories/practice-profile-story-mock-data";
@@ -51,7 +51,7 @@ async function settledReviewPanel() {
 /** Always stacked on the reviews list, so every story mounts it as a drawer's second level. */
 const meta = preview.meta({
 	component: ProfileReviewLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		path: {
@@ -93,7 +93,11 @@ const meta = preview.meta({
 				) : (
 					// A covered level is not inert, so it is a dialog with a name like any other.
 					<>
-						<DetailDrawerHeader nested={level.nested}>
+						<DetailDrawerHeader
+							nested={level.nested}
+							path={{ behind: args.path.behind.slice(0, 1), onClose: level.closeTo }}
+							current="Reviews of your work"
+						>
 							<DrawerTitle>Reviews of your work</DrawerTitle>
 						</DetailDrawerHeader>
 						<DrawerBody />
@@ -102,7 +106,7 @@ const meta = preview.meta({
 			}
 		</DetailDrawerStack>
 	),
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 });
 
 export const Default = meta.story({
@@ -149,9 +153,7 @@ export const NothingRecorded = meta.story({
 	play: async () => {
 		await settledReviewPanel();
 		await expect(
-			screen.getByText(
-				"This review recorded no observation about you, so there is nothing to list here.",
-			),
+			screen.getByText("This review recorded no observations about your work."),
 		).toBeVisible();
 		await expect(screen.queryByRole("list", { name: "Your feedback" })).toBeNull();
 	},
@@ -167,7 +169,11 @@ export const ObservationsKept = meta.story({
 	play: async () => {
 		const panel = within(await settledReviewPanel());
 		await expect(panel.getByText("Kept from the last review")).toBeVisible();
-		await expect(panel.getByText(/did not review them again/u)).toBeVisible();
+		await expect(
+			panel.getByText(
+				/kept these observations because the sources these practices use have not changed/u,
+			),
+		).toBeVisible();
 	},
 });
 
@@ -362,6 +368,17 @@ const withFeedback = (feedbackAfterReview: FeedbackAfterReview) => ({
 			feedbackAfterReview,
 		},
 	}),
+});
+
+export const NoFeedbackModel = meta.story({
+	args: withFeedback({ work: "NO_MODEL", personal: "NO_MODEL" }),
+	play: async () => {
+		const panel = await settledReviewPanel();
+		await expect(panel).toHaveTextContent(
+			"Hephaestus did not write feedback because this review had no model.",
+		);
+		await expectNoPanelOverflow(panel);
+	},
 });
 
 export const PersonalFeedbackNotWritten = meta.story({

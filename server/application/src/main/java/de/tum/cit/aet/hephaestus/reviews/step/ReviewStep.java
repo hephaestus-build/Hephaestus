@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One try of a step of a review program. The database lets one try of a path run at a time, and one succeed for each copy
- * of the work. Its coordinates are values: only the job owns the row and takes it away.
+ * One place of a review program. An attempt that comes to the place again starts the row again, unless it holds the output
+ * of a model step that can count. Its coordinates are values: only the job owns the row and takes it away.
  *
  * <p>The contents can quote the work, so they go earlier than the row. {@code content} is null once they are gone, and
  * {@code content_bytes} then still tells that there were some. Written and read with SQL only.
@@ -30,8 +30,8 @@ import tools.jackson.databind.JsonNode;
         name = "review_step",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uk_review_step_try",
-                        columnNames = {"job_id", "workspace_id", "path", "try_number"}))
+                        name = "uk_review_step_path",
+                        columnNames = {"job_id", "workspace_id", "path"}))
 @Getter
 @NoArgsConstructor
 public class ReviewStep {
@@ -44,25 +44,15 @@ public class ReviewStep {
     @Column(name = "job_id", nullable = false)
     private UUID jobId;
 
-    /** {@link ReviewStepPath}. */
+    /** {@link ReviewStepPath}. Its words come from the package, never from the work: it stays as long as the row. */
     @Column(nullable = false, length = ReviewStepLimits.PATH)
     private String path;
-
-    @Column(name = "try_number", nullable = false)
-    private int tryNumber;
-
-    @Column(name = "parent_path", length = ReviewStepLimits.PATH)
-    private @Nullable String parentPath;
-
-    /** A fixed word of the package, never made from the work: it stays as long as the row. */
-    @Column(nullable = false, length = ReviewStepLimits.NAME)
-    private String name;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ReviewStepKind kind;
 
-    /** The {@code person_evidence_copy} that the job read by then: a success counts only for the same copy. */
+    /** The {@code person_evidence_copy} that the job read by then: an output counts only for the same copy. */
     @Column(name = "evidence_copy_id", nullable = false)
     private UUID evidenceCopyId;
 
@@ -78,17 +68,13 @@ public class ReviewStep {
     @Column(name = "workflow_digest", nullable = false, length = 64)
     private String workflowDigest;
 
-    /** Over the workflow, the input and the outputs of {@link #dependsOn}: a success counts only for the same one. */
+    /** Over all that the program gives to a model step: an output counts only for the same input. */
     @Column(name = "input_digest", nullable = false, length = 64)
     private String inputDigest;
 
-    @Column(name = "output_digest", length = 64)
-    private @Nullable String outputDigest;
-
-    /** The paths of the steps that this one rests on. */
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "depends_on", nullable = false, columnDefinition = "text[]")
-    private String[] dependsOn;
+    /** How many claims lost this step with a model call that has no measurement, in this copy of the work. */
+    @Column(name = "lost_calls", nullable = false)
+    private int lostCalls;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

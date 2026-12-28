@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-unused-store-of-personal-advice-is-removed) (accepted, coordinator decision): the unused store of personal advice is removed. [Amendment of 2026-12-24](#amendment-of-2026-12-24-a-text-can-state-the-numbers-of-its-observations) (accepted, coordinator decision): a text can state the numbers of the observations that it rests on.
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-unused-store-of-personal-advice-is-removed) (accepted, coordinator decision): the unused store of personal advice is removed. [Amendment of 2026-12-24](#amendment-of-2026-12-24-a-text-can-state-the-numbers-of-its-observations) (ended on 2026-12-27): Hephaestus no longer checks the numbers of a feedback text.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -591,14 +591,13 @@ Each later change to erasure had to carry them.
 2. **The product decision stays.** Advice on the Practice profile is deferred, not refused.
    A later change that builds it starts from § Advice on the Practice profile and creates its own store.
    Its store enters the erasure inventory in the release that creates it, before any code writes to it.
-3. **Team guidance stays.** `team_advice` and its tables hold a project team's guidance ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
-   They never shared rows with the removed store.
+3. **Team guidance is removed** (update of 2026-12-27). An upgrade deletes `team_advice` and its tables with their rows ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 4. **The answers in a conversation keep their rules.** A withdrawal of results still redacts the answers that showed feedback based on them.
    The retention of results still keeps those answers.
 
 ## Amendment of 2026-12-24: a text can state the numbers of its observations
 
-**Status of this amendment:** Accepted (coordinator decision of 2026-12-24).
+**Status of this amendment:** Ended on 2026-12-27. Hephaestus no longer checks the numbers of a feedback text. The prompts tell the composer not to count unless the evidence states the number.
 
 The composer gets the observation as the fact that it must tell.
 So the feedback must be able to state a number that the observation states, such as "31 files".
@@ -616,7 +615,4 @@ So the feedback must be able to state a number that the observation states, such
 - Bad: the rule checks each number by itself, not the sentence around it. An observation that has a 3 and a 5 also permits "3 of 5".
 - Neutral: the rule does not recognize a score that an observation itself states. The instruction in `feedback-composer.md` forbids a count as a score. The mentor's prompts have no such sentence.
 
-**Confirmation of this amendment:**
-
-- `FeedbackDraftBuilderTest`: which observation supplies a number to which text, for each destination.
-- `WorkPlaceShadowComparisonTest`: the same for the mentor's comment on the work, with a private observation in the review.
+**Confirmation of this amendment:** none, because the rule is removed with its tests.

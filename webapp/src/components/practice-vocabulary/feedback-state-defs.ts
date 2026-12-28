@@ -7,7 +7,7 @@ import {
 	UserCheckIcon,
 } from "lucide-react";
 
-import type { StatusDef } from "@/components/common/status-def";
+import type { StatusDef } from "@/components/patterns/status/status-def";
 
 /**
  * Where one piece of practice feedback stands. Only the work resolves a card: the reader's own
@@ -43,13 +43,13 @@ export const FEEDBACK_STATE_DEFS: Record<FeedbackState, FeedbackStateDef> = {
 		label: "Open",
 		icon: CircleMinusIcon,
 		badgeVariant: "outline",
-		description: "Resolves once your work comes back clean, or when you mark it as addressed.",
+		description: "Waiting for clean work or your response.",
 	},
 	resolved: {
 		label: "Resolved",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "Resolved by the work: enough of your work in a row came back clean.",
+		description: "Your recent work met the practice for the required number of reviews in a row.",
 	},
 	marked: {
 		label: "Marked by you",
@@ -57,20 +57,19 @@ export const FEEDBACK_STATE_DEFS: Record<FeedbackState, FeedbackStateDef> = {
 		icon: UserCheckIcon,
 		badgeVariant: "outline",
 		description:
-			"You marked this as addressed or not applicable. Your next work confirms it, as the clean work count shows.",
+			"You marked this as addressed or not applicable. Later reviews still count toward resolution.",
 	},
 	closed: {
 		label: "Closed",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description:
-			"Closed without being resolved: you disagreed with it, or the practice’s review settings changed after it was written.",
+			"You disagreed with this feedback, or the review settings for this practice changed.",
 	},
 	withdrawn: {
 		label: "Withdrawn",
 		icon: EyeOffIcon,
 		badgeVariant: "outline",
-		description:
-			"A workspace admin withdrew this feedback because what it said was wrong. It says nothing about how your work stands.",
+		description: "A workspace admin withdrew this feedback because it was incorrect.",
 	},
 };

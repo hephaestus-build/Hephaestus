@@ -3,18 +3,10 @@ import { ChartColumn } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { PublicUsageWithdrawal } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,13 +54,18 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<ChartColumn className="size-4 text-muted-foreground" aria-hidden />
-					Hephaestus in numbers
-				</CardTitle>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							<ChartColumn className="size-4 text-muted-foreground" aria-hidden />
+							Hephaestus in numbers
+						</h2>
+					}
+				/>
 				<CardDescription>
-					A public page with the totals of this server, released once each half-year, with no
-					sign-in. It names no person and no workspace.{" "}
+					Hephaestus can publish totals for this instance every six months without naming people or
+					workspaces.{" "}
 					<Link to="/usage" className="underline underline-offset-4 hover:text-foreground">
 						Open the page
 					</Link>
@@ -99,8 +96,8 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 								<Alert variant="warning">
 									<AlertTitle>The page hides every figure</AlertTitle>
 									<AlertDescription>
-										A saved withdrawal cannot be read, so the list below may be incomplete. Repair
-										the stored withdrawals before you keep a copy of this list.
+										We could not read a saved withdrawal. The list below may be incomplete. Repair
+										the stored withdrawals before you copy the list.
 									</AlertDescription>
 								</Alert>
 							)}
@@ -108,16 +105,19 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						<Field orientation="horizontal">
 							<FieldContent>
 								<FieldLabel>Publish Hephaestus in numbers</FieldLabel>
-								<FieldDescription>
-									{state.allowed
-										? "On. Anyone can read the released half-years."
-										: "Off. Within 5 minutes, a new load of the page shows no figures."}
-								</FieldDescription>
+								{!state.withdrawalsUnreadable && (
+									<FieldDescription>
+										{" "}
+										{state.allowed
+											? "Anyone can see published totals without signing in."
+											: "The page hides all figures within 5 minutes."}
+									</FieldDescription>
+								)}{" "}
 							</FieldContent>
 							<Switch
 								id={id}
 								checked={state.allowed}
-								data-agent-confirm="Publishes Hephaestus in numbers for anyone to read, or stops it."
+								data-agent-confirm="Shows or hides published totals on the public page."
 								// The switch shows the saved value, so it refuses the change and asks for it instead.
 								onCheckedChange={(next, details) => {
 									details.cancel();
@@ -146,26 +146,14 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 				)}
 			</CardContent>
 			<AlertDialog open={confirming} onOpenChange={setConfirming}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Publish Hephaestus in numbers?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Anyone can read the released half-years at /usage, without sign-in, and keep a copy.
-							You can turn the page off later, but a copy that someone kept stays with them.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Keep it off</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								setConfirming(false);
-								onAllowedChange(true);
-							}}
-						>
-							Publish figures
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+				<ConfirmDialogContent
+					title="Publish Hephaestus in numbers?"
+					description="Anyone can read the totals at /usage without signing in and keep a copy. Turning the page off later cannot recall those copies."
+					confirmVariant="default"
+					confirmLabel="Publish figures"
+					cancelLabel="Keep it off"
+					onConfirm={() => onAllowedChange(true)}
+				/>
 			</AlertDialog>
 		</Card>
 	);

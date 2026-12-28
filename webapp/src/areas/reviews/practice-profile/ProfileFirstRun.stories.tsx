@@ -2,11 +2,11 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness } from "@/api/types.gen";
+import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { firstRunLinks } from "./first-run-links";
 
 import { ProfileFirstRun } from "./ProfileFirstRun";
 
@@ -28,14 +28,14 @@ const WORKSPACE = "intro-course";
 const RETURN_TO = `/w/${WORKSPACE}/practice-profile`;
 
 /** What the route passes a member: the same factory that the Practice profile and Get started use. */
-const MEMBER_LINKS = firstRunLinks({
+const MEMBER_LINKS = firstReviewLinks({
 	workspaceSlug: WORKSPACE,
 	isAdmin: false,
 	returnTo: RETURN_TO,
 });
 
 /** What the route adds for a reader who administers the workspace. */
-const { adminLinks: ADMIN_LINKS } = firstRunLinks({
+const { adminLinks: ADMIN_LINKS } = firstReviewLinks({
 	workspaceSlug: WORKSPACE,
 	isAdmin: true,
 	returnTo: RETURN_TO,
@@ -53,7 +53,6 @@ const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
 const meta = preview.meta({
 	component: ProfileFirstRun,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		workspaceName: "Intro course",
 		readiness: READY,
@@ -71,7 +70,7 @@ export const Default = meta.story({
 		await expect(canvas.getByText("No review recorded for your work yet")).toBeVisible();
 		await expect(canvas.getByText("A review of your work can start when:")).toBeVisible();
 		await expect(canvas.getByText(/ready for review$/u)).toBeVisible();
-		await expect(canvas.getByText(/also depends on the repository/u)).toBeVisible();
+		await expect(canvas.getByText(/also depend on repository/u)).toBeVisible();
 		await expect(canvas.getByText("you submit a review")).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "See what this workspace reviews" }),
@@ -286,7 +285,8 @@ export const NoInHouseModel = meta.story({
 export const NoReviewModel = meta.story({
 	args: { readiness: blocked("NO_MODEL") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Practice reviews are not set up here yet")).toBeVisible();
+		await expect(canvas.getByText("No review model is ready for your work")).toBeVisible();
+		await expect(canvas.getByText(/In a personal workspace, check your AI choice/u)).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /AI choice/u })).toBeNull();
 	},
 });
@@ -296,7 +296,7 @@ export const ReviewsOff = meta.story({
 	args: { readiness: blocked("REVIEWS_OFF") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Practice reviews are off here")).toBeVisible();
-		await expect(canvas.getByText(/Ask a workspace admin if you expected them\./u)).toBeVisible();
+		await expect(canvas.getByText(/Ask a workspace admin to turn reviews on\./u)).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
@@ -322,9 +322,10 @@ export const OnRequestOnlyForAdmin = meta.story({
 		adminLinks: ADMIN_LINKS,
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("link", { name: "Request a review on Activity" }),
-		).toHaveAttribute("href", ACTIVITY_HREF);
+		await expect(canvas.getByRole("link", { name: "Choose work for review" })).toHaveAttribute(
+			"href",
+			ACTIVITY_HREF,
+		);
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
 			SETUP_SUMMARY_HREF,
@@ -336,7 +337,9 @@ export const OnRequestOnlyForAdmin = meta.story({
 export const NoReviewModelForAdmin = meta.story({
 	args: { readiness: blocked("NO_MODEL"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/until a workspace admin adds one/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Practices that need a model cannot review your work/u),
+		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
 			SETUP_SUMMARY_HREF,
@@ -370,9 +373,10 @@ export const OnRequestOnly = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviews here start only on request")).toBeVisible();
-		await expect(
-			canvas.getByRole("link", { name: "Request a review on Activity" }),
-		).toHaveAttribute("href", ACTIVITY_HREF);
+		await expect(canvas.getByRole("link", { name: "Choose work for review" })).toHaveAttribute(
+			"href",
+			ACTIVITY_HREF,
+		);
 	},
 });
 

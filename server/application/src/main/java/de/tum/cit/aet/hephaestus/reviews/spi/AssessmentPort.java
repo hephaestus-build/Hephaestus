@@ -95,6 +95,7 @@ public interface AssessmentPort {
             List<ResultMarkKind> activeMarks,
             List<Problem> problems,
             List<String> openQuestions,
+            @Nullable String notRead,
             @Nullable Work work,
             @Nullable String explanation,
             @Nullable JsonNode evidence,
@@ -143,6 +144,7 @@ public interface AssessmentPort {
             ResultOutcome outcome,
             @Nullable String summary,
             @Nullable String explanation,
+            @Nullable String notRead,
             Instant recordedAt,
             List<Problem> problems) {
         public TeamObservation {

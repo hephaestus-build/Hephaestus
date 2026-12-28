@@ -2,7 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { releaseProposal } from "@/areas/practices/admin/practices/fixtures";
+import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import {
 	getPracticeDefinitionOptionsQueryKey,
@@ -10,10 +12,10 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { getPractice } from "@/api/sdk.gen";
 import type { PracticeReleaseProposal, UpdatePracticeRequest } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { stringifySearch } from "@/lib/router-search";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { holdReadRetry } from "@/test/read-retry";
@@ -132,6 +134,8 @@ describe("resetting a practice to the catalog after declining its update", () =>
 		},
 	});
 	const proposal: Wire<PracticeReleaseProposal> = {
+		...releaseProposal(),
+		packageChanges: removedPackage,
 		practiceSlug: "explain-the-change",
 		currentVersionId: "803",
 		base: offered,
@@ -139,7 +143,15 @@ describe("resetting a practice to the catalog after declining its update", () =>
 		offered,
 		offeredDigest: "sha256:offered",
 		etag: "reset-basis",
-		fields: [{ field: "CRITERIA", changedLocally: true, offeredChanged: false, conflict: false }],
+		fields: [
+			{
+				field: "CRITERIA",
+				changedLocally: true,
+				suggestion: "CURRENT",
+				offeredChanged: false,
+				conflict: false,
+			},
+		],
 	};
 
 	it("shows the concrete difference, then saves the catalog's version as a new version", async () => {
@@ -153,12 +165,13 @@ describe("resetting a practice to the catalog after declining its update", () =>
 		});
 		server.use(
 			...practicesHandlers([declined]),
-			http.get("*/workspaces/:workspaceSlug/practices/releases/:slug", () =>
+			http.post("*/workspaces/:workspaceSlug/practices/releases/:slug/preview", () =>
 				HttpResponse.json(proposal),
 			),
 			http.delete(
 				"*/workspaces/:workspaceSlug/practices/:practiceSlug/catalog-customization",
 				({ request }) => {
+					expect(new URL(request.url).searchParams.get("expectedVersionId")).toBe("803");
 					seenIfMatch(request.headers.get("If-Match"));
 					server.use(...practicesHandlers([reset]));
 					return HttpResponse.json(reset);
@@ -174,9 +187,14 @@ describe("resetting a practice to the catalog after declining its update", () =>
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Reset “Explain the change” to the catalog?",
 		});
-		const criteria = await within(dialog).findByRole("rowheader", { name: "Review criteria" });
-		expect(criteria.closest("tr")?.textContent).toBe(
-			"Review criteriaOur criteriaNew catalog criteria",
+		const criteria = await within(dialog).findByRole("group", { name: "Review criteria" });
+		within(dialog).getByText("Resetting removes the workflow package from this practice");
+		within(dialog).getByText("prompts/check.md");
+		expect(within(criteria).getByText("Yours").nextElementSibling?.textContent).toBe(
+			"Our criteria",
+		);
+		expect(within(criteria).getByText("Catalog").nextElementSibling?.textContent).toBe(
+			"New catalog criteria",
 		);
 		within(dialog).getByText(/saved as a new version/u);
 		expect(seenIfMatch).not.toHaveBeenCalled();
@@ -194,12 +212,12 @@ describe("resetting a practice to the catalog after declining its update", () =>
 	it("keeps the practice and shows the new comparison when the offer changed meanwhile", async () => {
 		server.use(
 			...practicesHandlers([declined]),
-			http.get(
-				"*/workspaces/:workspaceSlug/practices/releases/:slug",
+			http.post(
+				"*/workspaces/:workspaceSlug/practices/releases/:slug/preview",
 				() => HttpResponse.json(proposal),
 				{ once: true },
 			),
-			http.get("*/workspaces/:workspaceSlug/practices/releases/:slug", () =>
+			http.post("*/workspaces/:workspaceSlug/practices/releases/:slug/preview", () =>
 				HttpResponse.json({
 					...proposal,
 					offered: { ...offered, criteria: "Newer catalog criteria" },

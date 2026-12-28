@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -145,6 +146,17 @@ final class TeamPersonAddresses {
                 .distinct()
                 .sorted()
                 .toList();
+    }
+
+    /**
+     * Locks every account that the start of an erasure changes or relies on, all at once and in the order of their ids. The block
+     * or the demotion of an account does the same, so one can wait for the other, but they cannot deadlock.
+     */
+    static void lockAccounts(JdbcOperations jdbc, Set<Long> ids) {
+        jdbc.queryForList(
+                "SELECT id FROM account WHERE id=ANY(?) ORDER BY id FOR NO KEY UPDATE",
+                Long.class,
+                new SqlArrayValue("bigint", ids.toArray()));
     }
 
     /** The identities whose writers an erasure waits for: the person's, and those of {@link #unclaimedAccounts}. */

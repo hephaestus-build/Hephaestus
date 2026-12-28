@@ -12,7 +12,6 @@ const REVIEW_ID = "11111111-1111-1111-1111-111111111111";
 const meta = preview.meta({
 	component: ReviewSelectToggle,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		selection: { kind: "review", reviewId: REVIEW_ID },
 		name: "review of Member-facing review activity",

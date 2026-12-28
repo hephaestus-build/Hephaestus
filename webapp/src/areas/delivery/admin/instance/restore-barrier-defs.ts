@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 import type { RestoreSend } from "@/api/types.gen";
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What the check after a restore found for one held send. */
 export const RESTORE_OUTCOME_DEFS = {
@@ -74,7 +74,7 @@ export const RESTORE_SEND_KIND_LABELS = {
 	FILE_ISSUE: "Product feedback issue",
 	WORK_COMMENT: "Feedback on the work",
 	REVIEW_COMMAND_REPLY: "Answer to a review command",
-	RESOLVE_FEEDBACK_THREAD: "Feedback thread resolved or reopened",
+	WORK_THREAD: "Feedback thread resolved or reopened",
 	SLACK_POST: "Slack reply, or its removal",
 	SLACK_NOTICE: "Slack direct message",
 	MENTOR_EFFECT: "Mentor post in Slack, or its removal",

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { LegalLink } from "@/areas/accounts/auth/LegalLinks";
+import { LegalLink } from "@/components/patterns/access/LegalLinks";
 
 export function SignInNotice({ className }: { className?: string }) {
 	return (

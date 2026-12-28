@@ -41,7 +41,14 @@ public final class RuntimeReviewTestData {
     private RuntimeReviewTestData() {}
 
     public static ReviewAssignmentSnapshot assignment(@Nullable Long developer, @Nullable String script) {
-        var method = new ReviewMethod(1, "b".repeat(64), List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        return assignment(
+                developer,
+                script,
+                new ReviewMethod(1, "b".repeat(64), List.of(new BoundModelSlot("review", ModelKind.CHAT, null))));
+    }
+
+    public static ReviewAssignmentSnapshot assignment(
+            @Nullable Long developer, @Nullable String script, ReviewMethod method) {
         var practice = new PinnedPractice(
                 31,
                 32,

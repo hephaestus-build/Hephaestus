@@ -47,7 +47,7 @@ export interface ProviderConfig {
 /** The header that names the practice whose session makes a model call; the gateway checks it against the run. */
 export const PRACTICE_HEADER = "X-Agent-Practice";
 
-/** The header that names the open try of the package's step whose session makes a model call. */
+/** The header that names the open step of the package whose session makes a model call. */
 export const STEP_HEADER = "X-Agent-Step";
 
 /**

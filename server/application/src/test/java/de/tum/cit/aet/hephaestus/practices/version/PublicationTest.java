@@ -15,12 +15,14 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Meaning;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Refusal;
+import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class PublicationTest extends BaseUnitTest {
@@ -70,16 +72,16 @@ class PublicationTest extends BaseUnitTest {
                 Arguments.of("another practice of it", BEFORE, PACKAGE, new WorkflowPin(7, "verify"), CHECK));
     }
 
-    @ParameterizedTest(name = "{0} {1} without testing: {2}, {3} {4}")
+    @ParameterizedTest(name = "{0} {1} confirmed: {2}, {3} {4}")
     @MethodSource("requests")
     void shouldSayWhatMayBePublished(
             @Nullable PracticeChange change,
             PracticeTrialState tried,
-            boolean withoutTesting,
+            boolean confirmNotTested,
             @Nullable Expectation expectation,
             @Nullable String reason,
             @Nullable Refusal expected) {
-        assertThat(Publication.refusal(new Publication.Request(change, tried, withoutTesting, expectation, reason)))
+        assertThat(Publication.refusal(new Publication.Request(change, tried, confirmNotTested, expectation, reason)))
                 .isEqualTo(expected);
     }
 
@@ -97,14 +99,32 @@ class PublicationTest extends BaseUnitTest {
                         Arguments.of(REVIEWER, NOT_TRIED, false, null, null, null),
                         Arguments.of(CHECK, ANSWERED, false, same, "A typo.", null),
                         Arguments.of(CHECK, ANSWERED, false, Expectation.NEW, "Asks for a video.", null),
-                        Arguments.of(CHECK, ANSWERED, true, same, "A typo.", Refusal.ALREADY_TESTED),
+                        Arguments.of(CHECK, ANSWERED, true, same, "A typo.", null),
                         Arguments.of(CHECK, ANSWERED, false, null, "A typo.", Refusal.EXPECTATION_MISSING),
                         Arguments.of(CHECK, NOT_TRIED, true, null, null, Refusal.EXPECTATION_MISSING),
                         Arguments.of(CHECK, ANSWERED, false, same, null, Refusal.REASON_MISSING),
-                        Arguments.of(CHECK, NOT_TRIED, true, Expectation.UNCLEAR, " ", Refusal.REASON_MISSING),
+                        Arguments.of(CHECK, NOT_TRIED, true, Expectation.NEW, " ", Refusal.REASON_MISSING),
+                        Arguments.of(CHECK, ANSWERED, false, same, "a".repeat(1000) + " ", null),
+                        Arguments.of(CHECK, ANSWERED, false, same, "a".repeat(1001), Refusal.REASON_INVALID),
+                        Arguments.of(CHECK, ANSWERED, false, same, "A\u0000typo.", Refusal.REASON_INVALID),
                         Arguments.of(null, ANSWERED, false, null, null, null),
                         Arguments.of(null, NOT_TRIED, false, null, null, Refusal.NOT_TESTED),
                         Arguments.of(null, NOT_TRIED, true, null, null, null)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+        "BESIDE_THE_CHECK, NOT_TRIED, NOT_NEEDED",
+        "REVIEWER, ANSWERED, NOT_NEEDED",
+        "CHECK, ANSWERED, TESTED",
+        "CHECK, NO_ANSWER, NOT_TESTED",
+        ", ANSWERED, TESTED",
+        ", NOT_TRIED, NOT_TESTED"
+    })
+    void shouldSayWhatThePublicationKeepsAboutTheTest(
+            @Nullable PracticeChange change, PracticeTrialState tried, TestState expected) {
+        assertThat(Publication.testState(new Publication.Request(change, tried, true, null, null)))
+                .isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "{0} {1}")
@@ -121,7 +141,6 @@ class PublicationTest extends BaseUnitTest {
                 Arguments.of(REVIEWER, null, Meaning.BY_DIGEST),
                 Arguments.of(CHECK, Expectation.SAME, Meaning.KEPT),
                 Arguments.of(CHECK, Expectation.NEW, Meaning.NEW),
-                Arguments.of(CHECK, Expectation.UNCLEAR, Meaning.NEW),
                 Arguments.of(CHECK, null, Meaning.NEW));
     }
 }

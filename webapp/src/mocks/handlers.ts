@@ -18,6 +18,7 @@ import type {
 	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
+	ReviewSteps,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
@@ -85,11 +86,23 @@ export const reviewCoverageHandler = http.get(
 		} satisfies ReviewFileCoverage),
 );
 
+/** Every review sheet reads the steps of the review; by default its program stored none. */
+export const reviewStepsHandler = http.get(
+	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/steps",
+	({ params }) =>
+		HttpResponse.json({
+			reviewId: String(params.reviewId),
+			contentState: "SHOWN",
+			steps: [],
+		} satisfies ReviewSteps),
+);
+
 export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
@@ -123,6 +136,7 @@ export const handlers = [
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
 	reviewCoverageHandler,
+	reviewStepsHandler,
 	reviewTraceHandler,
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.

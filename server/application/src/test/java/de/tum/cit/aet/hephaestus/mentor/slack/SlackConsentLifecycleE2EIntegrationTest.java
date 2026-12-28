@@ -69,7 +69,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -103,8 +102,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -116,7 +113,6 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * Ingest requires timestamps after consent, but review requires a settled thread.
  * The review fixture therefore uses aged timestamps independently of the live-ingest fixture. */
-@TestPropertySource(properties = "hephaestus.integration.slack.channel-messages.enabled=true")
 class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     private static final String TEAM = "T1";
@@ -200,9 +196,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @MockitoBean
-    private ReviewJobService agentJobService;
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 

@@ -1,13 +1,13 @@
 import type { ReactElement } from "react";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
-import type { FirstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { requiredLinks } from "@/areas/workspaces/lib/onboarding-links";
-import { InlineLink } from "@/components/common/InlineLink";
-import { combinePanelStates, type LoadState } from "@/components/common/panel-state";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { MEMBER_AI_CHOICE_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
+import type { FirstReviewContent } from "@/components/practice-vocabulary/first-review";
+import { InlineLink } from "@/components/ui/inline-link";
 import { conversationNotice } from "@/lib/conversation-availability";
+import { combinePanelStates, type LoadState } from "@/lib/panel-state";
 
 import { type GetStartedReview, reviewStepStatus } from "./get-started-open";
 import type {
@@ -25,7 +25,7 @@ export interface GetStartedFacts {
 	 * Where practices are on: the overview's facts about the first review, and what the first-run
 	 * state says about them. Absent where the workspace reviews no practices.
 	 */
-	review?: { facts: GetStartedReview; content: FirstRunContent | undefined };
+	review?: { facts: GetStartedReview; content: FirstReviewContent | undefined };
 	/** Hephaestus can answer this member here: the same gate as the Ask Hephaestus button. */
 	conversation: boolean;
 	/** The reader administers the workspace, by their own membership: setup gaps are then theirs. */
@@ -306,11 +306,11 @@ export interface GetStartedInputs {
 	workspaceName: string;
 	/** The member onboarding read, which the workspace layout already holds, and its state. */
 	onboarding: { state: LoadState; data: WorkspaceOnboarding | undefined };
-	/** Where practices are on: the overview's state and facts, and what the first-run state says (`firstRunContent`). */
+	/** Where practices are on: the overview's state and facts, and what the first-run state says (`firstReviewContent`). */
 	review?: {
 		state: LoadState;
 		facts: GetStartedReview | undefined;
-		content: FirstRunContent | undefined;
+		content: FirstReviewContent | undefined;
 	};
 	/** For an admin: whether the workspace's own setup is open, and the state of that read. */
 	workspaceSetup?: { state: LoadState; open: boolean | undefined };

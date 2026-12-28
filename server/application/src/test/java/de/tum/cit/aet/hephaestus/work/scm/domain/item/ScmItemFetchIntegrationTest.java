@@ -34,7 +34,8 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -56,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
@@ -102,6 +105,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -124,10 +128,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -179,6 +181,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private RepositoryMonitorQuery workspaceMonitors;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -249,6 +254,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private IssueRepository issues;
 
     @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -317,7 +325,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var preparer =
                 new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
-        var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
+        var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent, workspaceMonitors);
         var workLookup = new ScmWorkLookup(
                 issues,
                 pulls,
@@ -754,7 +762,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
      * author's row while it waits for the issue would deadlock with the sync.
      */
     @Test
-    void shouldStoreTheNotesOfAGitLabIssueWhileASyncWritesTheirAuthor() throws Exception {
+    void shouldStoreTheNotesOfAGitLabIssueWhileASyncWritesTheirAuthor() {
         var fixture = fixture();
         var item = issueItem(fixture);
         var issue = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
@@ -807,20 +815,17 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 null,
                 null);
 
-        var sync = HeldTransaction.holdIn(
-                new TransactionTemplate(transactions),
-                jdbc,
-                () -> issues.lockByRepositoryIdAndNumber(repositoryId, issue.getNumber()),
-                () -> issueSync.processFromSync(
-                        synced,
-                        ProcessingContext.forSync(
-                                item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)));
-        var reading = CompletableFuture.supplyAsync(() -> discussionReader().read(item.workspaceId(), target));
-        sync.commitAfter(
-                reading,
-                () -> assertThat(reading).as("the reader waits for the issue").isNotDone());
+        var result = meetings.meet(
+                Tx.stopping(
+                        () -> issueSync.processFromSync(
+                                synced,
+                                ProcessingContext.forSync(
+                                        item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)),
+                        "AND issue_type = 'ISSUE' AND NOT retired FOR NO KEY UPDATE"),
+                Tx.running(() -> discussionReader().read(item.workspaceId(), target)));
 
-        assertThat(reading.get(20, TimeUnit.SECONDS).outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+        assertThat(result.secondWaited()).as("the reader waits for the issue").isTrue();
+        assertThat(result.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         assertThat(issueComments.countByIssueId(issueId)).isOne();
         var stored = issues.findById(issueId).orElseThrow();
         assertThat(stored.getTitle()).isEqualTo("Document the change again");
@@ -1049,6 +1054,34 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(captured.stateOverrides().get(LinkedWorkItemContentSource.KIND))
                 .isEqualTo(new SourceCaptureState.Unavailable(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
         assertThat(transactionAtProvider).containsExactly(false, false);
+    }
+
+    @Test
+    void shouldNotCountAMonitorOfAnotherWorkspace() {
+        mirrorHolds(true);
+        var owner = fixture();
+        var other = fixture();
+        var pullRef = pullRequestItem(owner);
+        var path = other.repository().getNameWithOwner();
+        jdbc.update("UPDATE issue SET body=? WHERE id=?", "Closes " + path + "#12", pullRef.sourceId());
+        var kind = LinkedWorkItemContentSource.KIND;
+        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.2.0", 3);
+        var capture = sources.capture(sources.pin(pullRef, null), request);
+        assertThat(capture.stateFor(kind, Instant.EPOCH))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        available -> assertThat(available.facts().unreadIssues())
+                                .containsExactly(new UnreadIssue(path + "#12", UnreadIssue.Reason.NO_ACCESS)));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspaces.findById(owner.workspaceId()).orElseThrow(),
+                path,
+                other.repository().getNativeId()));
+        var connected = sources.capture(sources.pin(pullRef, null), request);
+        assertThat(connected.stateFor(kind, Instant.EPOCH))
+                .isInstanceOfSatisfying(
+                        SourceCaptureState.Available.class,
+                        available -> assertThat(available.facts().unreadIssues())
+                                .containsExactly(new UnreadIssue(path + "#12", UnreadIssue.Reason.NOT_OPENED)));
     }
 
     @Test
@@ -1315,7 +1348,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private CaptureRequest diffRequest() {
         when(diffVersions.kind()).thenReturn(IntegrationKind.GITLAB);
         when(diffVersions.capture(anyLong(), anyString(), eq(7), anyString(), anyString()))
-                .thenReturn(new ScmDiffVersionSource.Version(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
+                .thenReturn(new ScmDiffVersion(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
         return new CaptureRequest(
                 UUID.randomUUID(),
                 UUID.randomUUID(),

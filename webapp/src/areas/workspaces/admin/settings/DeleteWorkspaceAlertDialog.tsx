@@ -17,23 +17,22 @@ export interface DeleteWorkspaceAlertDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	workspaceSlug: string;
-	isDeleting: boolean;
-	onConfirm: () => void;
+	deletion: { status: "ready"; onConfirm: () => void } | { status: "pending" };
 }
 
 export function DeleteWorkspaceAlertDialog({
 	open,
 	onOpenChange,
 	workspaceSlug,
-	isDeleting,
-	onConfirm,
+	deletion,
 }: DeleteWorkspaceAlertDialogProps) {
+	const pending = deletion.status === "pending";
 	const [confirmText, setConfirmText] = useState("");
 	const [mismatch, setMismatch] = useState(false);
 	const titleRef = useRef<HTMLHeadingElement>(null);
 
 	function handleOpenChange(next: boolean) {
-		if (isDeleting && !next) {
+		if (pending && !next) {
 			return;
 		}
 		if (!next) {
@@ -45,12 +44,15 @@ export function DeleteWorkspaceAlertDialog({
 
 	function confirm(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (deletion.status === "pending") {
+			return;
+		}
 		// A space copied along with the slug is not a different answer.
 		if (confirmText.trim() !== workspaceSlug) {
 			setMismatch(true);
 			return;
 		}
-		onConfirm();
+		deletion.onConfirm();
 	}
 
 	return (
@@ -105,7 +107,7 @@ export function DeleteWorkspaceAlertDialog({
 						</FieldLabel>
 						<Input
 							value={confirmText}
-							disabled={isDeleting}
+							disabled={pending}
 							onChange={(e) => {
 								setConfirmText(e.target.value);
 								setMismatch(false);
@@ -122,9 +124,9 @@ export function DeleteWorkspaceAlertDialog({
 					</Field>
 
 					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isDeleting}>Keep workspace</AlertDialogCancel>
-						<AlertDialogAction pending={isDeleting} type="submit" variant="destructive">
-							{isDeleting ? "Deleting…" : "Delete workspace"}
+						<AlertDialogCancel disabled={pending}>Keep workspace</AlertDialogCancel>
+						<AlertDialogAction pending={pending} type="submit" variant="destructive">
+							{pending ? "Deleting…" : "Delete workspace"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</form>

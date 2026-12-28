@@ -1,4 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
+import { ariaKeyshortcuts } from "@ui-sdk/core/shortcuts";
 import { FileIcon, UserIcon } from "lucide-react";
 import type * as React from "react";
 import { useState } from "react";
@@ -85,9 +86,20 @@ const meta = preview.meta({
 		TokenInputSuggestionEmpty,
 		TokenInputSuggestionStatus,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+	},
+	args: {
+		tokenDeletion: "whole",
+		copy: "codec",
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+	},
+	argTypes: {
+		tokenDeletion: { control: "inline-radio", options: ["whole", "select", "revert"] },
+		copy: { control: "inline-radio", options: ["codec", "label"] },
+	},
 	render: (args) => <MessageField {...args} />,
 });
 
@@ -136,7 +148,6 @@ export const Default = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: DRAFT },
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
@@ -146,7 +157,6 @@ export const DarkMode = meta.story({
 
 /** Backspace after a token removes it in one press, and Undo puts it back. */
 export const DeleteAndUndo = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: DRAFT.slice(0, 2) },
 	play: async ({ args, canvas, userEvent }) => {
 		const editor = messageEditor(canvas);
@@ -157,7 +167,8 @@ export const DeleteAndUndo = meta.story({
 			["Please check "],
 			expect.objectContaining({ removed: [expect.objectContaining({ value: "src/routes.ts" })] }),
 		);
-		const modifier = navigator.userAgent.includes("Mac") ? "Meta" : "Control";
+		// UI SDK picks the undo key by the platform, which can differ from the user agent in a test browser.
+		const modifier = ariaKeyshortcuts("mod+z").replace("+Z", "");
 		await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`);
 		await waitFor(async () => expect(tokens(editor)).toHaveLength(1));
 	},
@@ -165,7 +176,6 @@ export const DeleteAndUndo = meta.story({
 
 /** With `tokenDeletion="select"`, the first Backspace selects the token with a solid line, and the second removes it. */
 export const SelectBeforeDelete = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: DRAFT.slice(0, 2), tokenDeletion: "select" },
 	play: async ({ canvas, userEvent }) => {
 		const editor = messageEditor(canvas);
@@ -311,6 +321,7 @@ function Composer(args: React.ComponentProps<typeof TokenInput>) {
 			/>
 			<Button
 				variant="outline"
+				disabled={args.disabled === true || args.readOnly === true}
 				onClick={() => {
 					controller.insert({ type: "file", value: "README.md", label: "README.md" });
 				}}
@@ -324,8 +335,11 @@ function Composer(args: React.ComponentProps<typeof TokenInput>) {
 
 /** A button inserts a reference at the caret through the controller. Enter submits, and Shift+Enter starts a line. */
 export const InsertAndSubmit = meta.story({
-	tags: ["!dev", "!autodocs"],
-	args: { onSubmit: fn() },
+	parameters: {
+		controls: { include: ["submitShortcut", "tokenDeletion", "copy", "disabled", "readOnly"] },
+	},
+	argTypes: { submitShortcut: { control: "inline-radio", options: ["enter", "mod+enter"] } },
+	args: { submitShortcut: "enter", onSubmit: fn() },
 	render: (args) => <Composer {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const editor = messageEditor(canvas);
@@ -343,7 +357,6 @@ export const InsertAndSubmit = meta.story({
 
 /** `details.removed` names what a change deletes, so `cancel()` can protect a reference. */
 export const RefusesAChange = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: {
 		defaultValue: DRAFT.slice(0, 2),
 		onValueChange: fn<TokenInputChange>((_value, details) => {

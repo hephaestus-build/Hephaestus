@@ -1,7 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -20,7 +20,7 @@ const FEEDBACK = feedbackSlots(practiceReviewOverview.feedback, reviewOverviewSc
 // Incorrect marks overlap outcomes; they cannot form another mutually exclusive outcome slice.
 const meta = preview.meta({
 	component: OutcomeMix,
-	parameters: { layout: "padded" },
+	parameters: { layout: "fullscreen" },
 	decorators: [
 		withStandardPage,
 		(Story) => (
@@ -29,7 +29,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 	args: {
 		total: slotsTotal(RESULTS),
 		slots: RESULTS,

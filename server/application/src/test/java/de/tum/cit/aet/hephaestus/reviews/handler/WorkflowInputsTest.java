@@ -74,7 +74,6 @@ class WorkflowInputsTest extends BaseUnitTest {
         var run = run(staged, 1);
         assertThat(run.path("packageKey").asString()).isEqualTo("package-50");
         assertThat(run.path("packageDigest").asString()).isEqualTo("digest-50");
-        assertThat(run.path("steps").toString()).isEqualTo("[\"read-linked-issue\"]");
         assertThat(run.path("assignments"))
                 .extracting(open -> open.path("practice").asString() + "="
                         + open.path("slug").asString())
@@ -168,7 +167,7 @@ class WorkflowInputsTest extends BaseUnitTest {
                         "Hand-off",
                         "digest-" + id,
                         id == TOGETHER,
-                        List.of(new PinnedWorkflow.Step("read-linked-issue", "Reading the linked issue")),
+                        List.of(new PinnedWorkflow.Step("read-linked-issue", "Reading the linked issue", "READ")),
                         Map.of()));
     }
 

@@ -14,11 +14,12 @@ import {
 import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
 
 const STEP = "3f0c1e1a-6a35-4bb0-9b0e-0d6b6b8d1c11";
+const PACKAGE_STEP = "3f0c1e1a-6a35-4bb0-9b0e-0d6b6b8d1c12";
 const PACKAGE = "a".repeat(64);
 
 type Answer = () => Response | Promise<Response>;
 
-const run: Answer = () => Response.json({ stepId: STEP, done: false, tryNumber: 1 });
+const run: Answer = () => Response.json({ stepId: STEP, done: false });
 const stored =
 	(output: unknown): Answer =>
 	() =>
@@ -58,7 +59,7 @@ function at(change: Partial<StepAt> = {}): StepAt {
 	return { name: "read", kind: "READ", input: null, workflowDigest: PACKAGE, ...change };
 }
 
-void test("a step runs once, stores its output, and gives it back without running", async () => {
+void test("a step stores its output, and a stored output comes back without running", async () => {
 	const first = gateway([run, ended]);
 	const done = await first.steps.step(at(), async () => ({ files: ["a.ts"] }));
 
@@ -89,25 +90,21 @@ void test("the first run and a later attempt see the same text of an output", as
 	assert.equal(JSON.stringify(replayed.output), JSON.stringify(done.output));
 });
 
-void test("a path tells rounds, votes and parents apart and holds no word of the work", async () => {
+void test("a path tells rounds and parents apart and holds no word of the work", async () => {
 	const { steps, sent } = gateway([run, run, ended, run, ended, ended]);
 	const { output } = await steps.step(
 		at({ name: "check-files", kind: "WORKFLOW" }),
 		async (_signal, parent) => {
 			const round = await steps.step(at({ parent, key: "src/Ana Lee.ts" }), async () => null);
-			const vote = await steps.step(
-				at({ parent: round.path, name: "judge", vote: 2, dependsOn: [round.path, round.path] }),
-				async () => null,
-			);
-			return [round.path, vote.path];
+			const judged = await steps.step(at({ parent: round.path, name: "judge" }), async () => null);
+			return [round.path, judged.path];
 		},
 	);
 
 	const digest = createHash("sha256").update("src/Ana Lee.ts").digest("hex").slice(0, 32);
 	const round = `check-files/read[${digest}]`;
-	assert.deepEqual(output, [round, `${round}/judge~2`]);
+	assert.deepEqual(output, [round, `${round}/judge`]);
 	assert.equal(sent[1]?.body.loopKey, "src/Ana Lee.ts");
-	assert.deepEqual(sent[3]?.body.dependsOn, [round]);
 });
 
 void test("the order of keys in an input changes no digest, and a value does", async () => {
@@ -119,6 +116,54 @@ void test("the order of keys in an input changes no digest, and a value does", a
 	assert.equal(sent[0]?.body.inputDigest, sent[2]?.body.inputDigest);
 	assert.notEqual(sent[0]?.body.inputDigest, sent[4]?.body.inputDigest);
 });
+
+const root: Answer = () => Response.json({ stepId: PACKAGE_STEP, done: false });
+
+void test("a program that starts again uses its places again, and the first good end of a step stays", async () => {
+	const { steps, sent } = gateway([root, run, ended, run, ended]);
+	let round = 0;
+	await steps.step(at({ name: "root", kind: "WORKFLOW" }), async (_signal, parent) => {
+		const read = async () => {
+			const done = await steps.step(at({ parent }), async () => (round += 1));
+			return done.output;
+		};
+		assert.equal(await read(), 1);
+		steps.again(parent);
+		assert.equal(await read(), 1);
+		return null;
+	});
+	assert.equal(round, 2);
+	assert.deepEqual(
+		sent.map((call) => call.route),
+		["begin", "begin", `${STEP}/finish`, "begin", `${PACKAGE_STEP}/finish`],
+	);
+});
+
+for (const passes of [true, false]) {
+	void test(`a failed step has one end, ${passes ? "the good one of" : "also without"} a second round`, async () => {
+		const { steps, sent } = gateway([root, run, ...(passes ? [run] : []), ended, ended]);
+		await steps.step(at({ name: "root", kind: "WORKFLOW" }), async (_signal, parent) => {
+			await assert.rejects(
+				steps.step(at({ parent }), async () => {
+					throw new StepError("TIMED_OUT");
+				}),
+			);
+			assert.equal(sent.length, 2, "the step has no end yet");
+			if (passes) {
+				steps.again(parent);
+				await steps.step(at({ parent }), async () => null);
+			}
+			return null;
+		});
+		assert.deepEqual(
+			sent.slice(-2).map((call) => [call.route, call.body.status]),
+			[
+				[`${STEP}/finish`, passes ? "SUCCEEDED" : "FAILED"],
+				[`${PACKAGE_STEP}/finish`, "SUCCEEDED"],
+			],
+		);
+	});
+}
 
 void test("a name that could hold work, and a place used twice, are refused before a call", async () => {
 	const { steps, sent } = gateway([run, ended]);
@@ -191,11 +236,10 @@ void test("an output that the server cannot store ends the step as failed", asyn
 	assert.equal(sent[2]?.body.reason, "INVALID_OUTPUT");
 });
 
-void test("a refusal stops the program with the server's code, and its work never runs", async () => {
+void test("only a code of the server stops the program, and any other refusal leaves the step to another attempt", async () => {
 	for (const [detail, code] of [
 		[ATTEMPT_ENDED, "ATTEMPT_ENDED"],
-		["STEP_CHANGED", "STEP_CHANGED"],
-		["STEP_EXPIRED", "STEP_EXPIRED"],
+		["STEP_REFUSED", "STEP_REFUSED"],
 	] as const) {
 		const { steps } = gateway([refused(409, detail)]);
 		await assert.rejects(
@@ -203,12 +247,16 @@ void test("a refusal stops the program with the server's code, and its work neve
 			(error) => error instanceof StepError && error.stops && error.code === code,
 		);
 	}
-	const unknown = gateway([refused(400, "src/Ana Lee.ts is wrong")]);
-	await assert.rejects(
-		unknown.steps.step(at(), async () => null),
-		(error) =>
-			error instanceof StepError && error.code === "STEP_REFUSED" && !error.message.includes("Ana"),
-	);
+	for (const status of [400, 401, 404, 413]) {
+		for (const before of [[], [run]]) {
+			const { steps, sent } = gateway([...before, refused(status, "src/Ana Lee.ts is wrong")]);
+			await assert.rejects(
+				steps.step(at(), async () => null),
+				(error) => error instanceof GatewayUnavailableError && !error.message.includes("Ana"),
+			);
+			assert.equal(sent.length, before.length + 1);
+		}
+	}
 });
 
 void test("a busy server and a lost answer are asked again with the same call", async () => {
@@ -227,7 +275,7 @@ void test("a busy server and a lost answer are asked again with the same call", 
 
 const failed: Answer = () => new Response("failed", { status: 500 });
 
-void test("an error of the server is asked again a few times and then stops the program", async () => {
+void test("an error of the server is asked again a few times, and then another attempt goes on", async () => {
 	const { steps, sent } = gateway([failed, failed, run, failed, failed, ended]);
 
 	await steps.step(at(), async () => null);
@@ -237,7 +285,7 @@ void test("an error of the server is asked again a few times and then stops the 
 	const broken = gateway([failed, failed, failed]);
 	await assert.rejects(
 		broken.steps.step(at(), async () => null),
-		(error) => error instanceof StepError && error.stops && error.code === "STEP_REFUSED",
+		GatewayUnavailableError,
 	);
 });
 

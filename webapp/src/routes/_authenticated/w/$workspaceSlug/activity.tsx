@@ -1,6 +1,7 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { readRetry } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import { resolveReviewContextOptions } from "@/api/@tanstack/react-query.gen";
@@ -22,8 +23,8 @@ import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/Activi
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import { useActivityPerson, useActivityWork, useOpenWork } from "@/areas/work/hooks/use-activity";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -38,7 +39,7 @@ import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/activity")({
 	component: Activity,
-	head: pageHead("Activity"),
+	head: pageHead(PAGE_LABELS.activity),
 	validateSearch: activitySearchSchema,
 	search: {
 		middlewares: carriedSearchParams<ActivitySearch>(PERIOD_SEARCH_KEYS, ACTIVITY_SEARCH_DEFAULTS),
@@ -202,7 +203,7 @@ function Activity() {
 			<ActivityDetailDrawer
 				stack={login === undefined ? [] : detailStack}
 				onClose={stackControls.close}
-				pageLabel="Activity"
+				pageLabel={PAGE_LABELS.activity}
 				providerType={providerType}
 				period={period}
 				owner={{ login, overview, workLog: timeline, categoryWorkLog }}

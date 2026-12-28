@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Keep the issue to one concern",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-work",
+			"kind": "READ",
+			"label": "Reading the work"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"issue-scoped-to-single-concern": {
+			"itemKind": "scm.issue",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

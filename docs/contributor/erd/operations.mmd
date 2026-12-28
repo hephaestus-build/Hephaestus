@@ -9,13 +9,6 @@ erDiagram
 
     direction LR
 
-    InstanceSetting {
-        BIGINT id PK
-        BIGINT version "NOT NULL"
-        BOOLEAN public_usage_allowed
-        JSONB public_usage_withdrawn "NOT NULL"
-    }
-
     ProductFeedback {
         UUID id PK
         BIGINT account_id FK,UK "NOT NULL"
@@ -95,6 +88,13 @@ erDiagram
         TIMESTAMPTZ drafting_started_at
     }
 
+    PublicUsagePolicy {
+        BIGINT id PK
+        BIGINT version "NOT NULL"
+        BOOLEAN public_usage_allowed
+        JSONB public_usage_withdrawn "NOT NULL"
+    }
+
     ReleaseActivation {
         BIGINT id PK
         TIMESTAMPTZ activated_at "NOT NULL"
@@ -104,16 +104,6 @@ erDiagram
         VARCHAR(64) environment UK "NOT NULL"
         VARCHAR(512) image
         BIGINT revision UK
-        VARCHAR(128) version "NOT NULL"
-    }
-
-    ReleaseStart {
-        BIGINT id PK
-        VARCHAR(16) channel "NOT NULL"
-        VARCHAR(40) commit_sha
-        VARCHAR(64) environment "NOT NULL"
-        VARCHAR(512) image
-        TIMESTAMPTZ started_at "NOT NULL"
         VARCHAR(128) version "NOT NULL"
     }
 

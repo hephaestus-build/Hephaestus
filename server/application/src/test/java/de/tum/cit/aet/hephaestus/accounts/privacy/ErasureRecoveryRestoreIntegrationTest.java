@@ -67,6 +67,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -139,8 +141,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -204,6 +204,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ApplicationContext beans;
+
+    @Autowired
+    private ProviderEventStore inbox;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -353,8 +356,55 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitors.save(monitor);
     }
 
+    /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
+    private UUID restoredCase(List<PersonIdentity> roles) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long item = Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id
+                """, Long.class, workspace.getId(), System.nanoTime()));
+        var id = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),CAST(? AS jsonb),'note',now())
+                """,
+                id,
+                workspace.getId(),
+                ownerAccount,
+                item,
+                mapper.writeValueAsString(Map.of(
+                        "kind",
+                        "scm.pull_request",
+                        "roles",
+                        roles,
+                        "identities",
+                        List.of(),
+                        "repositories",
+                        List.of(),
+                        "writers",
+                        List.of(),
+                        "discussion",
+                        List.of(),
+                        "sourceRepositories",
+                        List.of(),
+                        "limitations",
+                        List.of())));
+        return id;
+    }
+
+    private boolean hasCase(UUID id) {
+        return !PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=? AND id=?",
+                        UUID.class,
+                        workspace.getId(),
+                        id)
+                .isEmpty();
+    }
+
     @Test
     void shouldDisconnectAgainAConnectionThatARestoreBroughtBack() throws Exception {
+        long event = StoredEventHandling.stored(inbox, jdbc, workspace.getId(), "github.org.app.issues");
         var backup = Backup.of(jdbc, workspace.getId());
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -373,18 +423,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         backup.restore();
         assertThat(state()).as("the restore brought the connection back").isEqualTo(ConnectionState.ACTIVE);
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
+        var saved = restoredCase(List.of());
 
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d}}]}
                 """.formatted(workspace.getId(), connection.getId());
         recover(manifest);
+        assertThat(hasCase(saved)).isFalse();
 
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connections.findById(connection.getId()).orElseThrow().getCredentialsEncrypted())
                 .as("erasure releases the credential at once")
                 .isNull();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
         // The same manifest is safe after a restart.
         recover(manifest);
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -406,6 +462,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         slack.setCredentials(new BearerToken("xoxb-restored", null), credentials);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
+        long failed = StoredEventHandling.leased(inbox, jdbc, workspace.getId(), "slack.T-restore.C-restore.message");
+        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
         long message = slackMessage("1700000201.000100", "Words that wait for the date");
         var beforeRemoval = Backup.of(jdbc, workspace.getId());
         Instant eraseAfter = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
@@ -429,12 +487,18 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest.formatted(erased));
         assertThat(connections.findById(slackId).orElseThrow().getEraseAfter()).isNull();
         assertThat(slackRows("C-restore")).isZero();
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, failed))
+                .isEmpty();
 
         betweenRemovalAndErasure.restore();
+        assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, failed))
+                .isEqualTo("DEAD");
         assertThat(slackRows("C-restore")).isOne();
         recover(manifest.formatted(removed + "," + erased));
         assertThat(connections.findById(slackId).orElseThrow().getEraseAfter()).isNull();
         assertThat(slackRows("C-restore")).isZero();
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, failed))
+                .isEmpty();
 
         beforeRemoval.restore();
         assertThat(connections.findById(slackId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -822,99 +886,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
         assertThat(entries.find(workspace.getId(), message).orElseThrow().isRedacted())
                 .isTrue();
-    }
-
-    /**
-     * A team member took back their question about a team review, and was erased later. A backup from before both
-     * holds the question with its words. Recovery empties it again, the erasure keeps the stored withdrawal, and the
-     * facts of that account hold ids only.
-     */
-    @Test
-    void shouldKeepATakenBackTeamQuestionEmptyAfterItsAuthorWasErased() throws Exception {
-        long author = member();
-        UUID team = UUID.randomUUID();
-        UUID thread = UUID.randomUUID();
-        UUID question = UUID.randomUUID();
-        var now = OffsetDateTime.now(ZoneOffset.UTC);
-        // The restore writes the rows as the backup held them: no trigger or foreign key runs, so the review that the
-        // discussion belongs to need not exist.
-        Backup.of(jdbc, workspace.getId())
-                .with(
-                        "project_team",
-                        List.of(Map.of(
-                                "id", team, "workspace_id", workspace.getId(), "name", "Cups", "created_at", now)))
-                .with(
-                        "team_thread",
-                        List.of(Map.of(
-                                "id",
-                                thread,
-                                "workspace_id",
-                                workspace.getId(),
-                                "team_id",
-                                team,
-                                "kind",
-                                "REVIEW",
-                                "review_id",
-                                UUID.randomUUID(),
-                                "last_seq",
-                                1,
-                                "created_at",
-                                now)))
-                .with(
-                        "team_message",
-                        List.of(Map.of(
-                                "id", question,
-                                "workspace_id", workspace.getId(),
-                                "team_id", team,
-                                "thread_id", thread,
-                                "seq", 1,
-                                "kind", "MEMBER",
-                                "author_account_id", author,
-                                "body", "Words to take back",
-                                "created_at", now)))
-                .restore();
-        assertThat(teamQuestion(question)).containsEntry("body", "Words to take back");
-        // The withdrawal as the journal already holds it, shipped: the replayed erasure of its author must keep it.
-        UUID stored = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)"
-                        + " VALUES (?, 'ENTRY_DELETED', CAST(? AS jsonb), now(), false, now())",
-                stored,
-                "{\"workspaceId\": %d, \"entryId\": \"%s\", \"accountId\": %d}"
-                        .formatted(workspace.getId(), question, author));
-
-        String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"ENTRY_DELETED","refs":{"workspaceId":%1$d,"entryId":"%2$s","accountId":%3$d}},
-                 {"kind":"PERSON_ERASED","refs":{"accountId":%3$d,"identities":[],"externalCopiesRemoved":false}}]}
-                """.formatted(workspace.getId(), question, author);
-        recover(manifest);
-
-        assertThat(teamQuestion(question))
-                .containsEntry("author_account_id", null)
-                .containsEntry("body", null)
-                .doesNotContainEntry("redacted_at", null);
-        var facts = jdbc.queryForList(
-                "SELECT kind, refs::text AS refs FROM privacy_journal WHERE refs->>'accountId' = ?",
-                Long.toString(author));
-        assertThat(facts).extracting(fact -> fact.get("kind")).contains("ENTRY_DELETED", "PERSON_ERASED");
-        assertThat(facts)
-                .extracting(fact -> (String) fact.get("refs"))
-                .as("the replayed facts of the account hold ids only")
-                .noneMatch(refs -> refs.contains("Words to take back"));
-        assertThat(jdbc.queryForList(
-                        "SELECT DISTINCT jsonb_object_keys(refs) FROM privacy_journal"
-                                + " WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ?",
-                        String.class,
-                        question.toString()))
-                .containsExactlyInAnyOrder("workspaceId", "entryId", "accountId");
-        assertThat(jdbc.queryForObject(
-                        "SELECT refs->>'accountId' FROM privacy_journal WHERE entry_id = ?", String.class, stored))
-                .as("the erasure of the author keeps the stored withdrawal")
-                .isEqualTo(Long.toString(author));
-
-        recover(manifest);
-        assertThat(teamQuestion(question)).containsEntry("body", null).containsEntry("author_account_id", null);
     }
 
     @Test
@@ -2072,6 +2043,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(accountId(developer)).isPositive();
         long used = Objects.requireNonNull(persistAccount("Developer").getId());
 
+        var named = restoredCase(List.of(identityOf(developer)));
+        var unrelated = restoredCase(List.of());
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
@@ -2086,6 +2059,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         developer.getNativeId()));
 
         assertThat(admits(consent, developer)).as("after the recovery").isFalse();
+        assertThat(hasCase(named)).isFalse();
+        assertThat(hasCase(unrelated)).isTrue();
     }
 
     /** The admin blocks the account that the person uses, and its identity is newer there than the backup. */
@@ -3180,10 +3155,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             }
             session.commit();
         }
-    }
-
-    private Map<String, @Nullable Object> teamQuestion(UUID id) {
-        return jdbc.queryForMap("SELECT author_account_id, body, redacted_at FROM team_message WHERE id = ?", id);
     }
 
     private long journalMark() {

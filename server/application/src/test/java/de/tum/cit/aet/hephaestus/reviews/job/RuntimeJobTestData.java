@@ -49,6 +49,10 @@ public final class RuntimeJobTestData {
 
     /** A capture's readiness report in which one practice runs, as every attempt that starts its sandbox has one. */
     public static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt) {
+        return readyReport(itemKind, decidedAt, "test-practice");
+    }
+
+    static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt, String practiceSlug) {
         var contract = new SourceContractVersion("3.2.0");
         var check = new SourceReadinessCheck(
                 new SourceKind("scm.pull-request.core"), contract, decidedAt, decidedAt, true, List.of());
@@ -58,8 +62,7 @@ public final class RuntimeJobTestData {
                 itemKind,
                 decidedAt,
                 decidedAt,
-                List.of(new AutomatedReviewReadinessDecision(
-                        "test-practice", decidedAt, true, List.of(), List.of(check))),
+                List.of(new AutomatedReviewReadinessDecision(practiceSlug, decidedAt, true, List.of(), List.of(check))),
                 Map.of());
     }
 

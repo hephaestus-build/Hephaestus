@@ -65,7 +65,6 @@ function postedCopy() {
 const meta = preview.meta({
 	component: CopyOnTheWork,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -196,9 +195,7 @@ export const Removed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Hephaestus removed its comment from your work, as you asked."),
-		).toBeVisible();
+		await expect(canvas.getByText("This feedback is no longer on your work.")).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });

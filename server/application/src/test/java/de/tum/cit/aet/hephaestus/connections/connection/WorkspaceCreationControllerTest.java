@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
@@ -30,7 +28,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
@@ -53,17 +50,6 @@ class WorkspaceCreationControllerTest {
     void tearDown() {
         SecurityContextHolder.clearContext();
         RequestContextHolder.resetRequestAttributes();
-    }
-
-    @Test
-    void shouldRejectNonAdminWhenCreationPolicyIsAdminOnly() {
-        authenticate(List.of());
-
-        assertThatThrownBy(() -> controller.createWorkspace(request(IntegrationKind.GITHUB)))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(workspaceCreation);
     }
 
     @Test

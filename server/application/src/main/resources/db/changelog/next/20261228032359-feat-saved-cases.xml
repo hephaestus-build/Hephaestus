@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798366493191-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="workspace" columnName="id"/>
+            <columnExists tableName="account" columnName="id"/>
+            <columnExists tableName="item" columnName="id"/>
+            <columnExists tableName="item" columnName="workspace_id"/>
+        </preConditions>
+        <comment>Keep one private copy of the work for tests of a practice, with the note of its owner.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+CREATE TABLE public.calibration_capture (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    item_version varchar(1024) NOT NULL,
+    captured_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL,
+    digest varchar(64) NOT NULL,
+    dependencies jsonb NOT NULL,
+    note varchar(4000),
+    note_edited_at timestamptz,
+    CONSTRAINT uk_calibration_capture_owner UNIQUE (id,workspace_id,account_id),
+    CONSTRAINT sfk_calibration_capture_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT,
+    CONSTRAINT sfk_calibration_capture_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE RESTRICT,
+    CONSTRAINT sfk_calibration_capture_item FOREIGN KEY (item_id,workspace_id) REFERENCES public.item(id,workspace_id) ON DELETE RESTRICT,
+    CONSTRAINT ck_calibration_capture_note CHECK (note IS NULL OR note_edited_at IS NOT NULL),
+    CONSTRAINT ck_calibration_capture_shape CHECK (expires_at > captured_at AND digest ~ '^[0-9a-f]{64}$' AND (
+      jsonb_typeof(dependencies)='object' AND jsonb_typeof(dependencies->'kind')='string'
+      AND length(dependencies->>'kind')>0 AND jsonb_typeof(dependencies->'identities')='array'
+      AND jsonb_typeof(dependencies->'repositories')='array' AND jsonb_typeof(dependencies->'roles')='array'
+      AND jsonb_typeof(dependencies->'writers')='array') IS TRUE)
+);
+CREATE INDEX idx_calibration_capture_list ON public.calibration_capture(account_id,workspace_id,captured_at,id);
+CREATE INDEX idx_calibration_capture_item ON public.calibration_capture(workspace_id,item_id);
+CREATE INDEX idx_calibration_capture_expiry ON public.calibration_capture(expires_at);
+
+CREATE TABLE public.calibration_file (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL,
+    capture_id uuid NOT NULL,
+    path varchar(1024) NOT NULL,
+    sha256 varchar(64) NOT NULL,
+    permissions varchar(9) NOT NULL,
+    content bytea NOT NULL,
+    CONSTRAINT sfk_calibration_file_capture FOREIGN KEY (capture_id,workspace_id,account_id)
+      REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE,
+    CONSTRAINT uk_calibration_file_path UNIQUE (account_id,workspace_id,capture_id,path),
+    CONSTRAINT ck_calibration_file_shape CHECK (length(path)>0 AND sha256 ~ '^[0-9a-f]{64}$' AND octet_length(content)<=16777216)
+);
+ALTER TABLE public.calibration_capture ENABLE ROW LEVEL SECURITY;
+CREATE POLICY calibration_capture_owner ON public.calibration_capture TO hephaestus_app
+    USING (account_id = public.current_owner_account()) WITH CHECK (account_id = public.current_owner_account());
+REVOKE UPDATE ON public.calibration_capture FROM hephaestus_app;
+GRANT UPDATE (note,note_edited_at) ON public.calibration_capture TO hephaestus_app;
+ALTER TABLE public.calibration_file ENABLE ROW LEVEL SECURITY;
+CREATE POLICY calibration_file_owner ON public.calibration_file TO hephaestus_app
+    USING (account_id = public.current_owner_account()) WITH CHECK (account_id = public.current_owner_account());
+REVOKE UPDATE ON public.calibration_file FROM hephaestus_app;
+
+CREATE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)
+RETURNS TABLE(workspace_id bigint, id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    WHERE c.account_id=person_account OR EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
+            AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        JOIN jsonb_to_recordset(people)
+            AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
+        WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+               JOIN jsonb_array_elements(roles) i ON r.value=i.value)
+    OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
+               WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
+    ORDER BY c.workspace_id,c.id
+$$;
+CREATE FUNCTION public.calibration_owners()
+RETURNS TABLE(workspace_id bigint, account_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT DISTINCT c.workspace_id,c.account_id FROM public.calibration_capture c ORDER BY 1,2
+$$;
+CREATE FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[])
+RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws AND c.id=ANY(captures) ORDER BY c.id FOR UPDATE),
+    gone AS (DELETE FROM public.calibration_capture c USING locked l
+             WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
+    SELECT count(*) FROM gone
+$$;
+CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bigint[])
+RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws
+        AND (kinds IS NULL OR c.dependencies->>'kind'=kinds OR
+             (kinds IN ('scm.', 'docs.', 'chat.') AND starts_with(c.dependencies->>'kind',kinds)))
+        AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE),
+    gone AS (DELETE FROM public.calibration_capture c USING locked l
+             WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
+    SELECT count(*) FROM gone
+$$;
+REVOKE ALL ON FUNCTION public.person_calibration_captures(bigint,jsonb,bigint[],jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_calibration_captures(bigint,jsonb,bigint[],jsonb) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.calibration_owners() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.calibration_owners() TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.erase_calibration_captures(bigint,uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_calibration_captures(bigint,uuid[]) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.erase_calibration_sources(bigint,text,bigint[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_calibration_sources(bigint,text,bigint[]) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.calibration_capture,public.calibration_file IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.calibration_capture) THEN
+        RAISE EXCEPTION 'Remove saved cases before rolling back.';
+    END IF;
+END $$;
+DROP FUNCTION public.erase_calibration_sources(bigint,text,bigint[]);
+DROP FUNCTION public.erase_calibration_captures(bigint,uuid[]);
+DROP FUNCTION public.calibration_owners();
+DROP FUNCTION public.person_calibration_captures(bigint,jsonb,bigint[],jsonb);
+DROP TABLE public.calibration_file;
+DROP TABLE public.calibration_capture;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

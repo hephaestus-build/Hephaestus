@@ -595,7 +595,7 @@ it("copies and discards only one failed send without deleting stored messages or
 	await expect(navigator.clipboard.readText()).resolves.toBe(
 		"The failed question to copy and discard",
 	);
-	await screen.findByText("Message copied");
+	await within(failed).findByText("Copied", { selector: "[aria-live=polite]" });
 	await user.click(within(failed).getByRole("button", { name: /^Delete message \(/u }));
 
 	await waitFor(() =>
@@ -634,7 +634,7 @@ it("sends a follow-up while Hephaestus answers, and stops the running turn", asy
 	await waitFor(() =>
 		expect(fake.submissions.map(({ text }) => text)).toStrictEqual(["And the one before?"]),
 	);
-	await screen.findByText("Queued. This is answered next.");
+	await screen.findByText("Next in queue");
 
 	// One Stop for the running answer, beside Send; the status line in the log offers none.
 	expect(
@@ -889,7 +889,7 @@ it("deletes the whole conversation once the developer confirms, and shows it emp
 	await waitFor(() => expect(screen.queryByText("An answer that used it")).toBeNull());
 	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
 	expect(fake.conversationDeletes).toBe(1);
-	expect(screen.queryByText("The conversation was not deleted. Try again.")).toBeNull();
+	expect(screen.queryByText("We could not delete this conversation. Try again.")).toBeNull();
 });
 
 it("closes the open thread and leaves none of its words when the conversation is deleted", async () => {
@@ -1272,7 +1272,7 @@ it("keeps the conversation and says it was not deleted when the server refuses",
 	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
 	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
 
-	await screen.findByText("The conversation was not deleted. Try again.");
+	await screen.findByText("We could not delete this conversation. Try again.");
 	screen.getByText("An answer that stays");
 });
 
@@ -1359,6 +1359,74 @@ it("reads the conversation again when a live turn shows a newer scope, so withdr
 	screen.getByText("A question that stays");
 });
 
+it("keeps the conversation usable beside a thread and follows Back to the previous reply link", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const first = fake.add({ kind: "USER", text: "Which review?" });
+	fake.add({ kind: "ANSWER", text: "The first one.", parentEntryId: first.id });
+	const second = fake.add({ kind: "USER", text: "Which issue?" });
+	fake.add({ kind: "ANSWER", text: "The second one.", parentEntryId: second.id });
+	serve(fake);
+
+	const { router } = renderRouteAtWithRouter("/w/acme/conversation");
+	const [review, issue] = await screen.findAllByRole(
+		"link",
+		{ name: /^1 reply/u },
+		ROUTE_RENDER_WAIT,
+	);
+	assert(review);
+	assert(issue);
+	await userEvent.click(review);
+	const panel = await screen.findByRole("complementary", { name: "Thread" });
+	await within(panel).findByText("The first one.");
+	await waitFor(() =>
+		expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "Thread" })),
+	);
+	const main = screen.getByRole("textbox", { name: "Message Hephaestus" });
+	await userEvent.type(main, "Next question");
+	expect(document.activeElement).toBe(main);
+	expect(panel.isConnected).toBe(true);
+	const [reply] = screen.getAllByRole("button", { name: /^Reply in thread /u });
+	assert(reply);
+	await userEvent.click(reply);
+	expect(document.activeElement).toBe(
+		within(panel).getByRole("textbox", { name: "Reply in thread" }),
+	);
+	await userEvent.click(issue);
+	await screen.findByText("The second one.");
+	expect(issue.getAttribute("aria-current")).toBe("page");
+	expect(review.getAttribute("aria-current")).toBeNull();
+
+	await act(async () => router.history.back());
+	await screen.findByText("The first one.");
+	expect(review.getAttribute("aria-current")).toBe("page");
+	expect(issue.getAttribute("aria-current")).toBeNull();
+	expect(main).toHaveProperty("value", "Next question");
+});
+
+it("opens Reply at the composer and a link to the same thread at the heading", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "USER", text: "Which review?" });
+	fake.add({ kind: "ANSWER", text: "The first one.", parentEntryId: parent.id });
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await userEvent.click(
+		await screen.findByRole("button", { name: /^Reply in thread /u }, ROUTE_RENDER_WAIT),
+	);
+	const field = await screen.findByRole("textbox", { name: "Reply in thread" });
+	await waitFor(() => expect(document.activeElement).toBe(field));
+	await userEvent.type(field, "Why?");
+	await userEvent.click(screen.getByRole("button", { name: "Close thread" }));
+	await waitFor(() => expect(field.isConnected).toBe(false));
+
+	await userEvent.click(screen.getByRole("link", { name: /^1 reply/u }));
+	const heading = await screen.findByRole("heading", { name: "Thread" });
+	await waitFor(() => expect(document.activeElement).toBe(heading));
+	expect(screen.getByRole("textbox", { name: "Reply in thread" })).toHaveProperty("value", "Why?");
+});
+
 it("opens the thread named in the address and answers in it", async () => {
 	giveRoom(ROOMY);
 	const fake = new ConversationFake();
@@ -1370,9 +1438,9 @@ it("opens the thread named in the address and answers in it", async () => {
 	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
 	await within(panel).findByText("Which ones?");
 	within(panel).getByText("Three pull requests left the reason out.");
-	expect(screen.getByRole("button", { name: /^1 reply/u }).getAttribute("aria-expanded")).toBe(
-		"true",
-	);
+	const summary = screen.getByRole("link", { name: /^1 reply/u });
+	expect(summary.getAttribute("aria-current")).toBe("page");
+	expect(summary.getAttribute("href")).toContain(`thread=${parent.id}`);
 
 	await userEvent.type(
 		within(panel).getByRole("textbox", { name: "Reply in thread" }),
@@ -1567,7 +1635,9 @@ it("chooses the thread's column or drawer by the room the page measures, and kee
 		"value",
 		"Half a reply",
 	);
-	await waitFor(() => expect(screen.queryByRole("dialog", { name: "Thread" })).toBeNull());
+	expect(
+		within(column).getByRole("dialog", { name: "Thread" }).getAttribute("aria-modal"),
+	).toBeNull();
 
 	resize(744);
 	const again = await screen.findByRole("dialog", { name: "Thread" });
@@ -1586,7 +1656,7 @@ it("closes a thread drawer before the address drops the thread, and gives focus 
 	serve(fake);
 
 	const { router } = renderRouteAtWithRouter("/w/acme/conversation");
-	const summary = await screen.findByRole("button", { name: /^1 reply/u }, ROUTE_RENDER_WAIT);
+	const summary = await screen.findByRole("link", { name: /^1 reply/u }, ROUTE_RENDER_WAIT);
 	await userEvent.click(summary);
 	const drawer = await screen.findByRole("dialog", { name: "Thread" });
 	await within(drawer).findByText("Share blockers earlier.");
@@ -1598,7 +1668,7 @@ it("closes a thread drawer before the address drops the thread, and gives focus 
 		expect(router.state.location.href).not.toContain("thread=");
 	});
 	await waitFor(() => expect(document.activeElement).toBe(summary));
-	expect(summary.getAttribute("aria-expanded")).toBe("false");
+	expect(summary.getAttribute("aria-current")).toBeNull();
 });
 
 it("counts every reply above the open thread and on its message, from Slack and from the panel", async () => {
@@ -1626,14 +1696,14 @@ it("counts every reply above the open thread and on its message, from Slack and 
 		stream.emit("entry", live);
 	});
 	await within(panel).findByText("2 replies");
-	screen.getByRole("button", { name: /^2 replies/u });
+	screen.getByRole("link", { name: /^2 replies/u });
 
 	await userEvent.type(
 		within(panel).getByRole("textbox", { name: "Reply in thread" }),
 		"Mine{Enter}",
 	);
 	await within(panel).findByText("3 replies");
-	screen.getByRole("button", { name: /^3 replies/u });
+	screen.getByRole("link", { name: /^3 replies/u });
 });
 
 it("stops the live stream and shows why when the reader can no longer read the conversation, and opens it again once a read succeeds", async () => {
@@ -2118,7 +2188,7 @@ it("shows no phantom turn when a send's answer lands after Hephaestus already an
 	await screen.findByText("Hephaestus's answer");
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 	expect(screen.queryByRole("button", { name: /^Stop/u })).toBeNull();
-	expect(screen.queryByText(/Queued/u)).toBeNull();
+	expect(screen.queryByText(/^(?:Queued|Next in queue)$/u)).toBeNull();
 	expect(screen.queryByText("Thinking…", { selector: "p" })).toBeNull();
 });
 

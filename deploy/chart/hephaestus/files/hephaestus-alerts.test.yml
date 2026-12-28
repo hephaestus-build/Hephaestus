@@ -2046,6 +2046,58 @@ tests:
               summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  # A denied read is an answer, however often it comes. From minute 60, half of the steps fail at the model.
+  - name: review steps that fail by a fault fire, refused reads and a few faults do not
+    interval: 1m
+    input_series:
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="succeeded",reason="none"}'
+        values: "0+1x180"
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="read_denied"}'
+        values: "0+1x60 60x120"
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="model_failed"}'
+        values: "0x10 5x50 5+1x120"
+    alert_rule_test:
+      - eval_time: 58m
+        alertname: HephaestusReviewStepsFailing
+        exp_alerts: []
+      - eval_time: 150m
+        alertname: HephaestusReviewStepsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than a quarter of the steps of reviews ended because of a fault
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 150m
+        alertname: HephaestusReviewStepsRepeated
+        exp_alerts: []
+
+  # One lost server cuts off five steps at minute 10. From minute 60, each second try loses its attempt during a model call.
+  - name: review steps that are cut off again and again fire, one lost server does not
+    interval: 1m
+    input_series:
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="succeeded",reason="none"}'
+        values: "0+1x180"
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="interrupted",reason="none"}'
+        values: "0x10 5x170"
+      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="call_unknown"}'
+        values: "0x60 0+1x120"
+    alert_rule_test:
+      - eval_time: 58m
+        alertname: HephaestusReviewStepsRepeated
+        exp_alerts: []
+      - eval_time: 150m
+        alertname: HephaestusReviewStepsRepeated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than a quarter of the steps of reviews were cut off and had to begin again
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 150m
+        alertname: HephaestusReviewStepsFailing
+        exp_alerts: []
+
   # Server A reconciles every minute; server B stops at minute 10.
   - name: a server whose evidence reconcile stopped fires, a reconciling server does not
     interval: 1m
@@ -4289,50 +4341,6 @@ tests:
               summary: A copy on the work was withheld because its first write did not start within two hours of its review
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: guardrails that refuse most copies for an hour fire
-    interval: 1m
-    input_series:
-      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
-        values: "0x60"
-      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="required_problem"}'
-        values: "0+1x60"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusCopyGuardrailRefusing
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: HephaestusCopyGuardrailRefusing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The guardrails refused most copies on the work of the last hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: guardrails that refuse each of fewer than ten checks stay silent
-    interval: 1m
-    input_series:
-      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
-        values: "0x60"
-      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="markdown"}'
-        values: "0 1 2 3 4 5 6 7 8 9 9x50"
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: HephaestusCopyGuardrailRefusing
-        exp_alerts: []
-
-  - name: guardrails that refuse a third of the copies stay silent
-    interval: 1m
-    input_series:
-      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="passed"}'
-        values: "0+2x60"
-      - series: 'practice_copy_guardrail_checks_total{job="hephaestus",instance="server:9090",outcome="reference"}'
-        values: "0+1x60"
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: HephaestusCopyGuardrailRefusing
-        exp_alerts: []
-
   - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
     input_series:
@@ -4932,6 +4940,42 @@ tests:
         alertname: HephaestusConversationModelWaitLong
         exp_alerts: []
 
+  - name: an unfinished review wake outlives the retry interval
+    interval: 1m
+    input_series:
+      - series: 'practice_review_wake_age_seconds{job="hephaestus"}'
+        values: "0+60x40"
+    alert_rule_test:
+      - eval_time: 34m
+        alertname: HephaestusReviewOccasionStalled
+        exp_alerts: []
+      - eval_time: 36m
+        alertname: HephaestusReviewOccasionStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: An event or its source has waited over 30 minutes for a review check
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: failures to check pending review occasions
+    interval: 1m
+    input_series:
+      - series: 'practice_review_occasion_failures_total{job="hephaestus"}'
+        values: "0+1x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusReviewOccasionCheckFailed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusReviewOccasionCheckFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The server could not check pending review occasions more than five times in ten minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: review calls that wait over two minutes fire after 15 minutes
     interval: 1m
     input_series:
@@ -5130,6 +5174,8 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="team_version_expiry",outcome="success"}'
         values: "0x130"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="saved_case_retention",outcome="success"}'
+        values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="team_result_cleanup",outcome="success"}'
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="support_share_retention",outcome="success"}'
@@ -5168,6 +5214,12 @@ tests:
           - exp_labels:
               severity: warning
               exported_job: team_version_expiry
+            exp_annotations:
+              summary: An hourly privacy sweep ended no run in four hours
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              exported_job: saved_case_retention
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -5783,6 +5835,24 @@ tests:
               summary: An outbox action has waited for more than 15 minutes since it became due
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a sync that no server takes fires
+    interval: 1m
+    input_series:
+      - series: 'integration_sync_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "1740+60x15"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusSyncWaiting
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: HephaestusSyncWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A sync that a server can run has waited for more than 30 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: an outbox that drains does not fire
     interval: 1m
     input_series:
@@ -5952,50 +6022,6 @@ tests:
               summary: Sync notification delivery is failing; clients fall back to REST polling
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a lost review listener fires beside healthy checks
-    interval: 1m
-    input_series:
-      - series: 'practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}'
-        values: "0 0 1 1 1 1 1 1 1 1 1"
-      - series: 'practice_review_stream_wakes_total{job="hephaestus",outcome="received"}'
-        values: "0+10x10"
-      - series: 'practice_review_stream_events_total{job="hephaestus",outcome="check_failed"}'
-        values: "0x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewStreamsFailing
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusReviewStreamsFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Open review pages show changes up to 20 seconds late
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a failed check of a review stream fires beside a healthy listener
-    interval: 1m
-    input_series:
-      - series: 'practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}'
-        values: "0x10"
-      - series: 'practice_review_stream_events_total{job="hephaestus",outcome="check_failed"}'
-        values: "0 0 1 1 1 1 1 1 1 1 1"
-      - series: 'practice_review_stream_events_total{job="hephaestus",outcome="access_ended"}'
-        values: "0+10x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewStreamsFailing
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusReviewStreamsFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Open review pages show changes up to 20 seconds late
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: connections above 90 % of the usable slots fire for 15 minutes per PostgreSQL instance, a busy one below it and a short peak do not
     interval: 1m
     input_series:
@@ -6008,9 +6034,9 @@ tests:
         values: "100x40"
       - series: 'pg_settings_superuser_reserved_connections{job="postgresql",instance="exporter-a:9187",namespace="busy"}'
         values: "3x40"
-      # below: the client total of the small profile at a rolling-update peak, 105 of 117 usable slots (sizing.mdx).
+      # below: the client total of the small profile at a rolling-update peak, 103 of 117 usable slots (sizing.mdx).
       - series: 'pg_stat_database_numbackends{job="postgresql",instance="exporter-a:9187",namespace="below",datid="16384",datname="hephaestus"}'
-        values: "105x40"
+        values: "103x40"
       - series: 'pg_settings_max_connections{job="postgresql",instance="exporter-a:9187",namespace="below"}'
         values: "120x40"
       - series: 'pg_settings_superuser_reserved_connections{job="postgresql",instance="exporter-a:9187",namespace="below"}'

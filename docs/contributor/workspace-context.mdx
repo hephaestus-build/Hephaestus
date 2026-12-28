@@ -176,6 +176,10 @@ The purge of a personal space runs while its account is bound.
 Thus `PracticePurgeRepository` deletes the packages through the owner function `delete_practice_workflows`.
 While another workspace is bound, both functions refuse the call.
 
+The publication of a practice version also binds its workspace.
+The export and the erasure of a person are bound to an account and span workspaces.
+Thus they read and clear `practice_version_publication` through `person_practice_publications` and `erase_person_practice_publications`, which compare the bound account.
+
 For `review_step`, the routes of the runner and the reads of a review bind the workspace of the job.
 Four owner functions serve the transactions that span workspaces or keep another binding.
 
@@ -420,8 +424,6 @@ When the check fails, do the same: the client opens a new stream, and the filter
   It reads the account, the workspace and the membership, not the session token.
   It asks for no passkey and writes no elevation audit row.
   In `SyncEventHub`, the streams of one account that an event or a heartbeat reaches share a check for one coalescing window. A stream that is later checks again.
-- For a stream of a review, `ReviewLiveQueryService` holds one method per route that decides what the reader sees.
-  The read and its stream both use it. It asks `StandingWorkspaceAccess.mayAdminister` for the staff route and `isMember` for the other two.
 - For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
 
 ## Values kept in memory

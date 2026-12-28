@@ -98,8 +98,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -115,6 +117,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -2450,13 +2453,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     input.foundBy().name(),
                     input.actorUserId(),
                     input.requestedById(),
-                    Instant.now(),
+                    null,
                     null,
                     null);
             publishedEvents.publishEvent(new ItemEventRecorded(input.workspaceId(), eventId, input.itemId()));
         });
         assertThat(eventRows
                         .findByIdAndWorkspaceId(eventId, input.workspaceId())
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.STARTED);
@@ -2488,7 +2492,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var ended = results.findById(current.getId()).orElseThrow();
         assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REMOVED);
         assertThat(ended.getEndedAt()).isAfterOrEqualTo(at);
-        var event = eventRows.findByIdAndWorkspaceId(eventId, workspace).orElseThrow();
+        var event = eventRows
+                .findByIdAndWorkspaceId(eventId, workspace)
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(event.getState()).isEqualTo(ItemEventState.WITHHELD);
         // The item left the index, which a withdrawal does too: the stop claims only that it is no longer visible.
         assertThat(event.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
@@ -2508,6 +2515,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         assertThat(eventRows
                         .findByIdAndWorkspaceId(eventId, workspace)
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.STARTED);
@@ -2557,7 +2565,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(false);
         var offeredAt = Instant.now();
         var id = itemEvents.record(input);
-        var waiting = eventRows.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        var waiting = eventRows
+                .findByIdAndWorkspaceId(id, input.workspaceId())
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
         assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.BUDGET_EXHAUSTED);
         assertThat(waiting.getRetryAt()).isNotNull();
@@ -2572,9 +2583,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored ->
-                        publishedEvents.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId())));
+                        publishedEvents.publishEvent(new ItemEventOffered(input.workspaceId(), id, input.itemId())));
         assertThat(eventRows
                         .findByIdAndWorkspaceId(id, input.workspaceId())
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.STARTED);
@@ -2592,7 +2604,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .param("id", input.workspaceId())
                 .update();
         var id = itemEvents.record(input);
-        var decision = eventRows.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        var decision = eventRows
+                .findByIdAndWorkspaceId(id, input.workspaceId())
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(decision.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decision.getReason()).isEqualTo(ReviewRequestReason.PRACTICES_DISABLED);
         assertThat(decision.getRetryAt()).isNull();
@@ -2615,11 +2630,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .version(new ItemVersion("a".repeat(40), null))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.SCAN, null)).thenReturn(true);
+        when(budget.canRequest(workspace, ReviewKind.SCAN, BigDecimal.ONE)).thenReturn(true);
         var request = ReviewRequest.builder()
                 .workspaceId(workspace)
                 .itemId(itemId)
                 .kind(ReviewKind.SCAN)
+                .budgetUsd(BigDecimal.ONE)
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(scenarioAccountId)
                 .requestKey(UUID.randomUUID())
@@ -2656,7 +2672,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         doReturn(mismatch).when(productItems).pin(eq(ref), eq(wanted));
         doReturn(mismatch).when(productItems).pinOccasion(eq(ref), eq(wanted), any(UUID.class));
         var id = itemEvents.record(input);
-        var decision = eventRows.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        var decision = eventRows
+                .findByIdAndWorkspaceId(id, input.workspaceId())
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(decision.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decision.getReason()).isEqualTo(ReviewRequestReason.VERSION_SUPERSEDED);
         assertThat(decision.getRetryAt()).isNull();
@@ -3389,10 +3408,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     private UUID started(UUID occasion) {
-        jdbcTemplate.update(
-                "UPDATE item_event SET state='STARTED', decided_at=now() WHERE workspace_id=? AND id=?",
-                scenario.workspace().getId(),
-                occasion);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET state='STARTED', decided_at=now() WHERE workspace_id=? AND id=?",
+                        scenario.workspace().getId(),
+                        occasion);
         return occasion;
     }
 
@@ -3441,6 +3461,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         "REPLACED, REPLACED",
         "SOURCES_MOVED, SOURCES_MOVED",
         "REPLACED;SOURCES_MOVED, SOURCES_MOVED",
+        "LINKED_WORK_NOT_ACCESSIBLE, EXECUTION_INCOMPLETE",
+        "LINKED_WORK_NOT_ACCESSIBLE;CHECKS_PENDING, EXECUTION_INCOMPLETE",
         "NOT_RUN, EXECUTION_INCOMPLETE",
         "NOT_RUN;REPLACED, EXECUTION_INCOMPLETE",
         "CHECKS_PENDING, READINESS_REFUSED",
@@ -3474,6 +3496,19 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .orElseThrow();
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(review.getStopReason()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldStoreEveryReviewStopReason() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        for (var reason : ReviewStopReason.values()) {
+            assertThat(jdbcTemplate.update(
+                            "UPDATE review SET status='PARTIAL', stop_reason=?, completed_at=now() WHERE id=? AND workspace_id=?",
+                            reason.name(),
+                            pending.review().getId(),
+                            scenario.workspace().getId()))
+                    .isOne();
+        }
     }
 
     private void settle(ReviewAdmissionData.Pending pending) {

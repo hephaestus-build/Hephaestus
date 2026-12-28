@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.time.Instant;
@@ -221,6 +222,7 @@ public class PracticeResultStaging {
         staging.refuseCopy(job.getWorkspaceId(), job.getId(), job.getAttempt(), practice.assignment());
     }
 
+    /** Ends each open practice. The capture keeps the cause for the review, also when the practice stays owed. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void failOpen(ReviewJob job, ReviewStopReason reason) {
         var capture = job.getCapture() == null
@@ -232,7 +234,7 @@ public class PracticeResultStaging {
                     job.getWorkspaceId(),
                     assignment.id(),
                     job.getId(),
-                    reason,
+                    ReviewWithholdings.unmeasured(reason),
                     "The attempt stopped before this practice could finish.");
             nonResults
                     .addObject()

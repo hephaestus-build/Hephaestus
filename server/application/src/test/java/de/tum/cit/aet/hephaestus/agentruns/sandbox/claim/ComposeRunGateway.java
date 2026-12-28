@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfigurati
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtures;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
@@ -56,6 +57,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -265,7 +267,12 @@ public final class ComposeRunGateway implements AutoCloseable {
     }
 
     private String node(Path script, String token) throws Exception {
-        var ended = NodeScript.run(script, new byte[0], "http://localhost:" + port, token);
+        var ended = NodeScript.run(
+                script,
+                new byte[0],
+                Map.of("HEPHAESTUS_REVIEW_ENGINE", ReviewEngineBuild.CURRENT.digest()),
+                "http://localhost:" + port,
+                token);
         if (ended.exitCode() != 0)
             throw new IllegalStateException(
                     "The sandbox driver failed: exit " + ended.exitCode() + System.lineSeparator() + ended.errors());

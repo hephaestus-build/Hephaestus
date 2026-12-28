@@ -51,6 +51,9 @@ type Admission = ReturnType<typeof parseAdmission>;
 // A timeout can leave verification active; retry only interrupted transport or retryable HTTP responses.
 const ADMISSION_ATTEMPT_TIMEOUT_MS = 10 * 60_000;
 const ADMISSION_ATTEMPTS = 4;
+export function isAdmissionRefusal(error: unknown): boolean {
+	return error instanceof Error && error.name === "AdmissionRefusedError";
+}
 export class AdmissionUnreachableError extends Error {
 	name = "AdmissionUnreachableError";
 }
@@ -141,9 +144,13 @@ async function postAdmission(
 	if (!response.ok) {
 		// The server has decided, and it said why. Asking again puts the same question, so the run ends
 		// here — with the reason in the transcript, which is the only place a reader can find it.
-		throw new Error(
+		const error = new Error(
 			`result admission was refused: HTTP ${response.status} — ${await answerText(response)}`,
 		);
+		if (response.status === 422) {
+			error.name = "AdmissionRefusedError";
+		}
+		throw error;
 	}
 	try {
 		return await response.json();

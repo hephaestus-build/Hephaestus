@@ -21,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
  * or an entry that cites a problem that an open note of an earlier review on the work still raises.
  */
 @Tag("unit")
-class ReviewOnWorkRepeatsTest {
+public class ReviewOnWorkRepeatsTest {
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNode LINE = MAPPER.createObjectNode().put("anchorable", true);
     private static final String WORK_URL = "https://github.com/acme/app/pull/7";
@@ -35,8 +35,7 @@ class ReviewOnWorkRepeatsTest {
                     List.of(
                             new Evidence.Problem("p1", List.of(LINE, LINE), DROPPED),
                             new Evidence.Problem("p2", List.of(LINE), "scheme-1:" + "a".repeat(64)),
-                            new Evidence.Problem("p3", List.of(LINE), null)),
-                    List.of()));
+                            new Evidence.Problem("p3", List.of(LINE), null))));
     private static final String FIRST =
             "The new catch returns null and records nothing. Record or rethrow the failure so it stays visible.";
     private static final String EARLIER = "This catch hides the failure. Record it so the cause is not lost.";
@@ -312,6 +311,32 @@ class ReviewOnWorkRepeatsTest {
         String quote = ReviewOnWork.quote("Line one\nline two " + "x".repeat(200));
 
         assertThat(quote).startsWith("Line one line two x").endsWith("…").hasSizeLessThanOrEqualTo(120);
+    }
+
+    /** Run the next review against the public entry that the history integration test read. */
+    public static void assertRepeatedNote(JsonNode prior, String practice, String identity) {
+        var read = history();
+        ((ArrayNode) read.path("history").path("feedback")).add(prior);
+        String readAt = prior.path("deliveredAt").asString();
+        var shown = ReviewOnWork.priorPublicFeedback(ReviewOnWork.publicHistory(read), work(), readAt, readAt);
+        assertThat(shown.feedback().getFirst().path("eligibleForAlreadySaid").asBoolean())
+                .isTrue();
+        assertThat(shown.feedback().getFirst().path("notes").get(0).path("body").asString())
+                .isEqualTo(prior.path("copies").get(0).path("body").asString());
+        var results = Map.of(
+                "r1",
+                new Evidence.Result(
+                        practice, false, "NOT_MET", List.of(new Evidence.Problem("p1", List.of(LINE), identity))));
+        var draft = draft();
+        note(draft, "p1", 0, FIRST);
+        var review = ReviewOnWork.read(draft, results, true, Map.of());
+        assertThat(review.errors()).isEmpty();
+        assertThat(ReviewOnWork.repeats(Objects.requireNonNull(review.review()), earlierNotes(read), results))
+                .singleElement()
+                .satisfies(repeat -> {
+                    assertThat(repeat.problemIds()).containsExactly("p1");
+                    assertThat(repeat.earlierNote()).isNotNull();
+                });
     }
 
     private static ObjectNode draft() {

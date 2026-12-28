@@ -1,13 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
-import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoiceDropped;
-import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Path;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape.Rule;
-import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,22 +20,15 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The check of what the model wrote for a seal post (RV3 V25). The model's output is untrusted: a reply passes only
  * with the exact shape, at least one citation, and only citations of results that the packet holds. Its text names
- * no member and grades nothing, because every current member reads it in the shared discussion. The optional parts
- * fail alone: a choice or a guidance change that fails its check is dropped, a due revisit is refused, and the body
- * goes out without it. Revisits that are no list, or that do not name a due decision once, refuse the whole reply.
+ * no member and grades nothing, because every current member reads it in the shared discussion.
  */
 public final class TeamSealReply {
 
-    /** At most this many code points of body, the bound that a member's own message has. */
     static final int MAX_BODY = 4_000;
 
     static final int MAX_CITATIONS = 8;
 
-    /** The fields of a reply, each required, beside the optional {@link #GUIDANCE}. */
-    static final Set<String> FIELDS = Set.of("body", "citations", "choice", "revisits");
-
-    /** A reply may also change the team's guidance; without the field it changes none. */
-    static final String GUIDANCE = "guidance";
+    static final Set<String> FIELDS = Set.of("body", "citations");
 
     /** One id as the reply writes it: canonical, in lower case. */
     static final Pattern UUID_TEXT = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -81,40 +70,15 @@ public final class TeamSealReply {
 
     public sealed interface Checked permits Accepted, Refused {}
 
-    /**
-     * @param citations the cited results, each once, in the order the model gave
-     * @param choice the one optional choice point, null for none
-     * @param droppedChoice why the check dropped the reply's choice, null when the reply offered none or it passed
-     * @param revisits the revisits that passed
-     * @param refusedRevisits the due revisits that were missing or did not pass; another call may write them (V53)
-     * @param guidance one change of the team's guidance for each entry of the reply: a revise or retire, at most one for
-     *     each practice that the review assessed, or the reason that the check left the entry out
-     */
-    public record Accepted(
-            String body,
-            List<UUID> citations,
-            @Nullable ChoicePoint choice,
-            @Nullable ChoiceDropped droppedChoice,
-            List<TeamSealLoop.Revisit> revisits,
-            List<TeamSealLoop.RevisitRefusal> refusedRevisits,
-            List<TeamGuidanceChange> guidance)
-            implements Checked {
+    /** The checked body and its citations in the order the model gave. */
+    public record Accepted(String body, List<UUID> citations) implements Checked {
         public Accepted {
-            if (choice != null && droppedChoice != null) {
-                throw new IllegalArgumentException("A reply keeps its choice or drops it, never both");
-            }
             citations = List.copyOf(citations);
-            revisits = List.copyOf(revisits);
-            refusedRevisits = List.copyOf(refusedRevisits);
-            guidance = List.copyOf(guidance);
         }
 
         @Override
         public String toString() {
-            return "TeamSealReply.Accepted[citations=" + citations.size() + ", choice=" + (choice != null)
-                    + ", droppedChoice=" + (droppedChoice == null ? "none" : droppedChoice.reason()) + ", revisits="
-                    + revisits.size() + ", refusedRevisits=" + refusedRevisits.size() + ", guidance=" + guidance.size()
-                    + "]";
+            return "TeamSealReply.Accepted[citations=" + citations.size() + "]";
         }
     }
 
@@ -147,25 +111,13 @@ public final class TeamSealReply {
         NO_CITATION,
         UNKNOWN_CITATION,
         MEMBER_NAME,
-        GRADE_WORD,
-        /** A due revisit that the reply did not write. */
-        MISSING,
-        /** A due revisit of a decision that the budget dropped, so the call never read it. */
-        LEFT_OUT,
-        /** A settled claim without evidence for every part of the note (V52). */
-        UNEARNED_CONCLUSION
+        GRADE_WORD
     }
 
     /**
-     * @param candidates the problems that leave the team a choice ({@link TeamChoices#of}); none means no prompt
      * @param memberNames every current member's display names and provider logins, which the text must not hold
      */
-    public static Checked check(
-            ObjectMapper mapper,
-            String output,
-            TeamSealPacket packet,
-            List<TeamChoices.Candidate> candidates,
-            MemberNames memberNames) {
+    public static Checked check(ObjectMapper mapper, String output, TeamSealPacket packet, MemberNames memberNames) {
         JsonNode reply;
         try {
             reply = mapper.readTree(output);
@@ -174,10 +126,7 @@ public final class TeamSealReply {
         }
         if (!reply.isObject()) return Refused.malformed(Path.REPLY, Rule.WRONG_TYPE);
         var fields = new HashSet<>(reply.propertyNames());
-        fields.remove(GUIDANCE);
         if (!FIELDS.equals(fields)) return Refused.malformed(Path.REPLY, keysRule(fields, FIELDS));
-        var guidance = TeamSealGuidance.of(reply.get(GUIDANCE), packet, memberNames);
-        if (guidance == null) return Refused.malformed(Path.GUIDANCE, Rule.WRONG_TYPE);
         var bodyNode = reply.get("body");
         var citationNodes = reply.get("citations");
         if (!bodyNode.isString()) return Refused.malformed(Path.BODY, Rule.WRONG_TYPE);
@@ -190,15 +139,7 @@ public final class TeamSealReply {
         if (!packet.citable().containsAll(cited)) return new Refused(Reason.UNKNOWN_CITATION);
         var wording = wording(body, memberNames);
         if (wording != null) return new Refused(wording);
-        // The post does not need its choice: one that fails its check is dropped alone, and the reply stands.
-        var choiceRead = TeamSealLoop.choice(reply.get("choice"), candidates, packet, memberNames);
-        var choice = choiceRead instanceof TeamSealLoop.ChoiceOf(var kept) ? kept : null;
-        var dropped = choiceRead instanceof ChoiceDropped drop ? drop : null;
-        return switch (TeamSealLoop.revisits(reply.get("revisits"), packet, memberNames)) {
-            case TeamSealLoop.RevisitsRefused(var reason, var shape) -> new Refused(reason, shape);
-            case TeamSealLoop.RevisitsOf(var read) ->
-                new Accepted(body, new ArrayList<>(cited), choice, dropped, read.revisits(), read.refused(), guidance);
-        };
+        return new Accepted(body, List.copyOf(cited));
     }
 
     /** One canonical id, or null. */

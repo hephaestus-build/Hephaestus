@@ -71,6 +71,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
+            "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
@@ -78,7 +80,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
             // The switch of the public usage page and its withdrawals, no account.
-            "instance_settings",
+            "public_usage_policy",
             // What an admin wrote for everybody: who runs the server and where people find help. These texts can name a
             // person, but no column refers to an account or a contributor, so no erasure can select them. An instance
             // admin changes them. The map describes them.
@@ -113,9 +115,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "team_thread",
             // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
             "team_message_source",
-            // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
-            // The revision text is in the team_advice_revision store.
-            "team_advice",
+            // Hephaestus's feedback on the work of a team, written from its reviews: no account. A row goes with its
+            // review.
+            "team_message",
             // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
             // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
             // with the job. Only the time of acceptance stays with the review.
@@ -125,8 +127,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The people beside a plan are in the mentoring_plan_person store.
             "mentoring_plan",
             "mentoring_plan_version",
-            "team_advice_source",
-            "team_advice_decision_source",
             // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
             // it.
             "mentor_team_owner",
@@ -145,8 +145,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
             // ids and the post's effect id, no words. It goes with the request's completion.
             "person_data_external_removal",
-            // What each practice script of a job did: a status, counts and model slots, no content or person.
-            "review_job_script_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             "commit_pull_request",
@@ -184,8 +182,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "item", // Technical source references; personal proof is stored in the mapped result tables.
             "practice",
             "review_batch_target",
-            // A counter for each review, with no person. It goes with its review.
-            "review_progress",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
             "catalog_entry",
@@ -207,7 +203,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",
-            "release_start",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             // Rounded instance totals of a half-year that passed the floors of 5 people and 5 workspaces (ADR 0153).
@@ -323,7 +318,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_llm_model.operated_by",
             "Who operates the model: the own organisation or the provider",
             "workspace.public_activity_contributors_without_account",
-            "Whether the public activity page names contributors without an account: a workspace setting");
+            "Whether the public activity page names contributors without an account: a workspace setting",
+            "sync_job.held_by",
+            "The random value of the claim of the server that runs the job");
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {
@@ -364,6 +361,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
+        // The resolution store exports the pair. Its erase step also deletes the message.
+        assertThat(required).contains("thread_message", "feedback_thread_resolution");
+        assertThat(registry.stores()).anySatisfy(store -> {
+            assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
+            assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
+                    .contains("thread_actor_receipt");
+        });
+        required.remove("thread_message");
         assertThat(declared).doesNotContain("personal_goal");
         assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
                 .contains("personal_goal.account_id");

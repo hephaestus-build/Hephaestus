@@ -14,7 +14,7 @@ class ReviewStepPathTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheParentTheNameAndTheRoundOfAPath() {
-        var path = ReviewStepPath.parse("check-files/judge[" + DIGEST + "]~2").orElseThrow();
+        var path = ReviewStepPath.parse("check-files/judge[" + DIGEST + "]").orElseThrow();
 
         assertThat(path.parent()).isEqualTo("check-files");
         assertThat(path.name()).isEqualTo("judge");
@@ -38,8 +38,7 @@ class ReviewStepPathTest extends BaseUnitTest {
                 "read file",
                 "-read",
                 "read-",
-                "read~0",
-                "read~",
+                "read~2",
                 "read[src/main.ts]",
                 "read\nx",
                 "read\0",

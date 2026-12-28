@@ -30,7 +30,6 @@ const exported: ResearchReservedPeriod = {
 const meta = preview.meta({
 	component: InstanceResearchReservedDays,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", revision: 1, periods: [undated, dated, exported] },
 		workspaces: [

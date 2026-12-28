@@ -40,7 +40,7 @@ class OpenAPIConfigurationTest {
         assertThat(problem.getProperties()).containsKeys("detail", "requestId").doesNotContainKey("properties");
         // The extension members are listed: `additionalProperties: true` breaks OpenAPI Generator's Kotlin client.
         assertThat(problem.getAdditionalProperties()).isNull();
-        assertThat(problem.getProperties()).containsKeys("errors", "maxAgeSeconds", "withholdingReason");
+        assertThat(problem.getProperties()).containsKeys("errors", "maxAgeSeconds", "withheldReason");
         assertThat(Objects.requireNonNull(problem.getProperties().get("instance"))
                         .getFormat())
                 .isEqualTo("uri-reference");

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -47,7 +46,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -56,8 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Uses typed GraphQL models for type-safe deserialization and delegates
  * persistence to GitHubPullRequestReviewProcessor.
  * <p>
- * Reviews are fetched outside a transaction and persisted one page at a time so deadlock retries
- * start clean.
+ * Reviews are fetched outside a transaction and persisted one page at a time.
  */
 @Service
 public class GitHubPullRequestReviewSyncService {
@@ -73,7 +70,6 @@ public class GitHubPullRequestReviewSyncService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
-    private static final int MAX_DEADLOCK_RETRIES = 3;
 
     public GitHubPullRequestReviewSyncService(
             GitHubGraphQlClientProvider graphQlClientProvider,
@@ -255,8 +251,7 @@ public class GitHubPullRequestReviewSyncService {
                     }
                 }
 
-                // Persist the page in its own transaction with deadlock retry
-                int pageSynced = persistReviewPageWithRetry(
+                int pageSynced = persistReviewPage(
                         pageGrant,
                         connection.getNodes(),
                         pullRequest.getId(),
@@ -330,8 +325,8 @@ public class GitHubPullRequestReviewSyncService {
         return SyncResult.ofListRead(hasMore || pageNotStored || commentsCut, rateLimited, totalSynced);
     }
 
-    /** Persists a page of reviews in a new transaction and retries transient failures; -1 when the page was not stored. */
-    private int persistReviewPageWithRetry(
+    /** Persists a page of reviews in a transaction of its own; -1 when the page was not stored. */
+    private int persistReviewPage(
             SourceGrant grant,
             List<GHPullRequestReview> reviews,
             Long pullRequestId,
@@ -339,52 +334,21 @@ public class GitHubPullRequestReviewSyncService {
             Repository repository,
             String safeNameWithOwner,
             int prNumber) {
-        for (int attempt = 0; attempt <= MAX_DEADLOCK_RETRIES; attempt++) {
-            try {
-                return sourceWrites.write(grant, () -> processReviewPage(reviews, pullRequestId, scopeId, repository));
-            } catch (ConnectionEndedException e) {
-                throw e;
-            } catch (Exception e) {
-                boolean retryable;
-                String errorDetail;
-                if (e instanceof UnexpectedRollbackException) {
-                    retryable = true;
-                    errorDetail = "Transaction rolled back (likely deadlock): "
-                            + e.getClass().getSimpleName();
-                } else {
-                    ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                    retryable = classification.category() == GitHubExceptionClassifier.Category.RETRYABLE;
-                    errorDetail = classification.message();
-                }
-
-                if (retryable && attempt < MAX_DEADLOCK_RETRIES) {
-                    log.warn(
-                            "Transient failure during review page persistence (attempt {}/{}), retrying: repoName={}, prNumber={}, error={}",
-                            attempt + 1,
-                            MAX_DEADLOCK_RETRIES,
-                            safeNameWithOwner,
-                            prNumber,
-                            errorDetail);
-                    try {
-                        ExponentialBackoff.sleep(attempt);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        log.warn("Interrupted during retry backoff for review page: prNumber={}", prNumber);
-                        return -1;
-                    }
-                } else {
-                    log.error(
-                            "Failed to persist review page after {} attempts: repoName={}, prNumber={}, error={}",
-                            attempt + 1,
-                            safeNameWithOwner,
-                            prNumber,
-                            errorDetail,
-                            e);
-                    return -1;
-                }
-            }
+        try {
+            return sourceWrites.writeWithRetry(
+                    grant, () -> processReviewPage(reviews, pullRequestId, scopeId, repository));
+        } catch (ConnectionEndedException e) {
+            throw e;
+        } catch (Exception e) {
+            var classification = exceptionClassifier.recordFailure(e);
+            log.error(
+                    "Failed to persist review page: repoName={}, prNumber={}, error={}",
+                    safeNameWithOwner,
+                    prNumber,
+                    classification.message(),
+                    e);
+            return -1;
         }
-        return -1;
     }
 
     private int processReviewPage(

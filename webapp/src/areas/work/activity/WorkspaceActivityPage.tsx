@@ -1,13 +1,10 @@
-import { Building2 } from "lucide-react";
-
-import { cn } from "cn";
 import type { ActivityPeople } from "@/api/types.gen";
-import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
@@ -15,7 +12,6 @@ import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import type { WorkspaceActivityView } from "./activity-search";
-import { STALE } from "./activity-tones";
 import { ActivityAutomationList } from "./ActivityAutomationList";
 import {
 	type ActivityPeopleState,
@@ -26,7 +22,7 @@ import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
 import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
-import { MovedLast } from "./MovedLast";
+import { LatestActivity } from "./LatestActivity";
 import { personLevelLink } from "./people-links";
 
 /** What the team and repository pickers offer: the same in every scope. */
@@ -59,7 +55,7 @@ export interface WorkspaceActivityPageProps {
 }
 
 /**
- * What happened in the workspace, or in one team, in a period: the work that moved last, everyone who
+ * What happened in the workspace, or in one team, in a period: the most recently updated work, everyone who
  * contributed with their own last work, the automation apart from the people, and the timeline of the
  * work.
  */
@@ -89,10 +85,9 @@ export function WorkspaceActivityPage({
 		...new Set([...(facets?.repositories ?? []).map(({ key }) => key), ...repo]),
 	];
 	return (
-		<PageLayout className="space-y-8">
+		<PageLayout>
 			<PageHeader
 				headingId={headingId}
-				icon={<Building2 />}
 				title="Workspace activity"
 				description={ready && coverageNote(ready.coverage)}
 			/>
@@ -100,17 +95,19 @@ export function WorkspaceActivityPage({
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
 			)}
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-				<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
-				<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-					{repositoryKeys.length > 1 && (
-						<FacetMultiSelect
-							title="Repository"
-							options={repositoryKeys.map((key) => ({ value: key, label: key }))}
-							selected={repo}
-							onChange={(repos) => onRepoChange(repos)}
-						/>
-					)}
-				</FilterToolbar>
+				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
+					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
+						{repositoryKeys.length > 1 && (
+							<FacetMultiSelect
+								title="Repository"
+								options={repositoryKeys.map((key) => ({ value: key, label: key }))}
+								selected={repo}
+								onChange={(repos) => onRepoChange(repos)}
+							/>
+						)}
+					</FilterToolbar>
+				</div>
 				<ActivityPeriodPicker
 					period={period}
 					onPeriodChange={onPeriodChange}
@@ -132,7 +129,7 @@ export function WorkspaceActivityPage({
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <MovedLast state={timeline} providerType={providerType} />}
+						{view === "people" && <LatestActivity state={timeline} providerType={providerType} />}
 						<Section
 							size="lg"
 							title="Activity by person"
@@ -156,7 +153,7 @@ export function WorkspaceActivityPage({
 								title="Automation"
 								description="Bots and accounts treated as automation, counted apart from people."
 							>
-								<div aria-busy={stale || undefined} className={cn(stale && STALE)}>
+								<div aria-busy={stale || undefined} data-stale={stale}>
 									<ActivityAutomationList automation={ready.automation} />
 								</div>
 							</Section>

@@ -33,7 +33,7 @@ class ProductFeedbackNotificationQueryService implements ProductFeedbackNotifica
         return removals.stepsAmong(cleanupIds).stream()
                 .map(step -> new Step(
                         Objects.requireNonNull(reports.place(step.place()), "A removal has a place"),
-                        ReportIssues.marker(step.key())))
+                        IssueActionKeys.marker(step.key())))
                 .sorted(Comparator.comparing((Step step) -> step.issue().repository())
                         .thenComparing(
                                 step -> step.issue().number(), Comparator.nullsLast(Comparator.<Long>naturalOrder())))

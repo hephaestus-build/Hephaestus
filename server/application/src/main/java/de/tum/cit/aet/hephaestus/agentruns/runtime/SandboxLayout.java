@@ -95,15 +95,9 @@ public final class SandboxLayout {
 
     /**
      * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its
-     * frozen scope and standard; {@code <slug>.ts} only for a practice that holds its own script. {@code lib/contract.ts}
-     * owns their shape.
+     * frozen scope and standard. {@code lib/contract.ts} owns their shape.
      */
     public static final String PRACTICE_SCRIPT_PRACTICES_PREFIX = PRACTICE_SCRIPT_PREFIX + "practices/";
-
-    /** Whether a staged path is a practice's program. A built-in practice stages its inputs and no program. */
-    public static boolean isPracticeProgram(String path) {
-        return path.startsWith(PRACTICE_SCRIPT_PRACTICES_PREFIX) && path.endsWith(".ts");
-    }
 
     public static final String PRACTICE_SCRIPT_LIBRARY_LINK = PRACTICE_SCRIPT_PREFIX + "lib";
 

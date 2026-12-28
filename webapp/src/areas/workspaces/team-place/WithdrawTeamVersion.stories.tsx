@@ -5,7 +5,6 @@ import { WithdrawTeamVersion } from "./WithdrawTeamVersion";
 
 const meta = preview.meta({
 	component: WithdrawTeamVersion,
-	tags: ["autodocs"],
 	args: { versionNumber: 2, onWithdraw: fn(), headingId: "project-review-heading" },
 });
 
@@ -24,7 +23,7 @@ export const Confirming = meta.story({
 		await expect(dialog).toHaveTextContent(/You cannot undo this\./u);
 		await expect(dialog).toHaveTextContent(/Deleted now.*“Evidence no longer available”/u);
 		await expect(dialog).toHaveTextContent(/Deleted later.*observations, problems and feedback/u);
-		await expect(dialog).toHaveTextContent(/Stays.*decisions with their notes/u);
+		await expect(dialog).toHaveTextContent(/Stays.*member’s own conversation/u);
 		await expect(args.onWithdraw).not.toHaveBeenCalled();
 	},
 });

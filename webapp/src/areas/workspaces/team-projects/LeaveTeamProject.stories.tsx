@@ -6,7 +6,6 @@ import { LeaveTeamProject } from "./LeaveTeamProject";
 const meta = preview.meta({
 	component: LeaveTeamProject,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { teamName: "Wayfinding", onLeave: fn() },
 });
 

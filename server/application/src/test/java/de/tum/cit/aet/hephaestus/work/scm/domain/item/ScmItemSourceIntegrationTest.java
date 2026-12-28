@@ -59,6 +59,9 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewWakeEvent;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
@@ -67,7 +70,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -164,8 +168,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.modulith.events.FailedEventPublications;
-import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -195,7 +197,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ResultCurrentness currentness;
 
     @Autowired
-    private FailedEventPublications failedPublications;
+    private ReviewOccasionRepository reviewOccasions;
 
     @Autowired
     private ScmItemService sources;
@@ -256,6 +258,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRepository events;
+
+    @Autowired
+    private ReviewOccasions decisions;
 
     @Autowired
     private MonitoredRepositoryQuery monitored;
@@ -865,11 +870,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         pull = pulls.saveAndFlush(pull);
         var context = EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now());
         long pullId = pull.getId();
-        transactions.executeWithoutResult(status -> {
-            var current = pulls.findById(pullId).orElseThrow();
-            publisher.publishEvent(
-                    new ScmDomainEvent.PullRequestCreated(ScmEventPayload.PullRequestData.from(current), context));
-        });
+        var headless = new ScmDomainEvent.PullRequestCreated(ScmEventPayload.PullRequestData.from(pull), context);
+        transactions.executeWithoutResult(status -> publisher.publishEvent(headless));
+        transactions.executeWithoutResult(status -> publisher.publishEvent(headless));
         var holder = writer.upsert(new ItemRegistration(
                 fixture.workspace().getId(),
                 ScmItemEvents.REPOSITORY,
@@ -879,12 +882,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var item = writer.upsert(new ItemRegistration(
                 fixture.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), holder.itemId(), null));
         // Without a version or a fence, a later read cannot prove it describes this work, so the occasion is withheld.
-        assertThat(jdbc.queryForList(
-                        "SELECT state || '|' || reason FROM item_event WHERE workspace_id=? AND item_id=?"
-                                + " AND item_version IS NULL",
-                        String.class,
-                        item.workspaceId(),
-                        item.itemId()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT state || '|' || reason FROM review_occasion WHERE workspace_id=? AND item_id=?"
+                                        + " AND item_version IS NULL",
+                                String.class,
+                                item.workspaceId(),
+                                item.itemId()))
                 .containsExactly("WITHHELD|OCCASION_EVIDENCE_UNAVAILABLE");
         assertThat(jdbc.queryForList(
                         "SELECT (removed_at IS NULL)::text FROM item WHERE workspace_id=? AND id=?",
@@ -2252,20 +2256,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
 
-        assertThat(sourcePublications(item))
-                .singleElement()
-                .satisfies(row -> assertThat(row.get("status")).isEqualTo("FAILED"));
-        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        // The old failed publication must reread the now-reopened source, not replay its former closed version.
-        changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
-        DuePublications.age(jdbc, ItemSourceObserved.class);
-        failedPublications.resubmit(ResubmissionOptions.defaults()
-                .withMinAge(Duration.ZERO)
-                .withMaxInFlight(1)
-                .withFilter(publication -> publication.getEvent() instanceof ItemSourceObserved observed
-                        && observed.workspaceId() == item.workspaceId()
-                        && observed.itemId() == item.itemId()));
         assertThat(sourcePublications(item)).isEmpty();
+        assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
+        var missed = pendingWake(item, null);
+        // Replay the old wake after the work changed again. It must read today's source.
+        changeChildState(setup.child().getId(), Issue.State.OPEN, progressContext(setup.fixture(), type), type);
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
 
         changeChildState(setup.child().getId(), Issue.State.CLOSED, progressContext(setup.fixture(), type), type);
@@ -2350,36 +2346,23 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 item.itemId()));
         assertThat(occasionId).isNotNull();
         assertThat(results.findById(current.getId()).orElseThrow().getEndedAt()).isNull();
-        assertThat(jdbc.queryForObject(
-                        "SELECT status FROM event_publication WHERE event_type=?"
-                                + " AND serialized_event::jsonb->>'eventId'=?",
-                        String.class,
-                        ItemEventRecorded.class.getName(),
-                        occasionId.toString()))
-                .isEqualTo("FAILED");
+        var missed = pendingWake(item, occasionId);
         // Apply the reaper's terminal transition only to this fixture's delayed occasion.
-        transactions.executeWithoutResult(ignored -> assertThat(events.decide(
+        assertThat(decisions.decide(
                         item.workspaceId(),
                         occasionId,
-                        new ItemEventRepository.Decision(
-                                ItemEventState.RECORDED,
-                                ItemEventState.EXPIRED,
-                                ReviewRequestReason.PENDING_DEADLINE_EXCEEDED,
-                                Instant.now(),
-                                null)))
-                .isEqualTo(1));
+                        ItemEventState.RECORDED,
+                        ItemEventState.EXPIRED,
+                        ReviewRequestReason.PENDING_DEADLINE_EXCEEDED))
+                .isTrue();
 
-        DuePublications.age(jdbc, ItemEventRecorded.class);
-        failedPublications.resubmit(ResubmissionOptions.defaults()
-                .withMinAge(Duration.ZERO)
-                .withMaxInFlight(1)
-                .withFilter(publication -> publication.getEvent() instanceof ItemEventRecorded recorded
-                        && recorded.workspaceId() == item.workspaceId()
-                        && recorded.eventId().equals(occasionId)));
-
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
+        assertThat(reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE))
+                .doesNotContain(missed);
         assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(events.findByIdAndWorkspaceId(occasionId, item.workspaceId())
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.EXPIRED);
@@ -2501,6 +2484,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
     }
 
+    private ReviewWakeEvent pendingWake(ItemRef item, @Nullable UUID event) {
+        var pending = reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE).stream()
+                .filter(wake -> wake.workspaceId() == item.workspaceId()
+                        && wake.itemId() == item.itemId()
+                        && Objects.equals(event, wake.eventId()))
+                .toList();
+        assertThat(pending).hasSize(1);
+        return pending.getFirst();
+    }
+
     private List<Map<String, @Nullable Object>> sourcePublications(ItemRef item) {
         return jdbc.queryForList(
                 "SELECT id,status FROM event_publication WHERE event_type=?"
@@ -2574,12 +2567,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         changeChildState(child.getId(), Issue.State.CLOSED, foundBySync(setup.fixture(), type), type);
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT state = 'EXPIRED' FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
-                        Boolean.class,
-                        item.workspaceId(),
-                        item.itemId(),
-                        ScmItemEvents.ISSUE_UPDATED.value()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND name=?",
+                                Boolean.class,
+                                item.workspaceId(),
+                                item.itemId(),
+                                ScmItemEvents.ISSUE_UPDATED.value()))
                 .isEqualTo(old);
         var ended = results.findById(current.getId()).orElseThrow();
         assertThat(ended.getEndedAt()).isNotNull();
@@ -2603,12 +2597,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     ScmEventPayload.IssueData.from(linked), Set.of("title"), foundBySync(fixture, type)));
         });
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT state = 'EXPIRED' FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
-                        Boolean.class,
-                        pull.workspaceId(),
-                        pull.itemId(),
-                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED.value()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND name=?",
+                                Boolean.class,
+                                pull.workspaceId(),
+                                pull.itemId(),
+                                ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED.value()))
                 .isEqualTo(old);
     }
 
@@ -2630,12 +2625,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     foundBySync(setup.fixture(), type)));
         });
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT state = 'EXPIRED' FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
-                        Boolean.class,
-                        setup.item().workspaceId(),
-                        setup.item().itemId(),
-                        ScmItemEvents.ISSUE_UPDATED.value()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND name=?",
+                                Boolean.class,
+                                setup.item().workspaceId(),
+                                setup.item().itemId(),
+                                ScmItemEvents.ISSUE_UPDATED.value()))
                 .isEqualTo(expired);
     }
 

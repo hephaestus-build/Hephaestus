@@ -19,6 +19,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
 
     @Override
     public void deleteWorkspaceData(Long ws) {
+        // Deleting items cascades to review_occasion so a personal space purge can keep its account owner bound.
         // The lock order of this step: versions, reviews, results, feedback and its copies, then the redaction lock
         // (lock_team_redaction).
         // The mentor cleanup runs earlier and deletes every mentor row of the workspace, so the review deletion
@@ -30,16 +31,15 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // id order, as result retention takes them: deleting the results first and the reviews later lets retention
         // hold a review and wait for a result, a deadlock. The results come in the order of every redaction. The
         // feedback and its copies come after the results, as every eraser takes them. Then the redaction lock, right
-        // before the first team guidance revision or team message lock. A deleted team review takes its discussion
-        // with it. Team guidance goes before the results it was written from (ADR 0160).
+        // before the first team message lock. A deleted team review takes its discussion with it.
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
+        rows.eraseWorkspaceCases(ws);
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);
-        if (rows.hasTeamGuidanceText(ws) || rows.hasTeamReview(ws)) {
+        if (rows.hasTeamReview(ws)) {
             redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         }
-        rows.deleteWorkspaceTeamAdvice(ws);
         erasure.deleteWorkspaceFeedback(ws);
         rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);

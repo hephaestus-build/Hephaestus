@@ -39,20 +39,19 @@ import type {
 } from "@/api/types.gen";
 import {
 	type FeedbackModeTreeState,
-	PracticeFeedbackModePage,
-} from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModePage";
+	PracticeFeedbackModeSection,
+} from "@/areas/practices/admin/practices/practice-feedback-mode/PracticeFeedbackModeSection";
 import {
 	FeedbackModeSkeleton,
 	ReviewSettingsSkeleton,
 } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import {
-	DEFAULT_REVIEW_SECTION,
-	reviewSearchSchema,
-} from "@/areas/practices/admin/practices/review/review-sections";
-import { ReviewPage } from "@/areas/practices/admin/practices/review/ReviewPage";
-import { ReviewReadinessAction } from "@/areas/practices/admin/practices/review/ReviewReadinessAction";
+import { reviewSearchSchema } from "@/areas/practices/admin/practices/review/review-sections";
+import { ReviewSettingsPage } from "@/areas/practices/admin/practices/review/ReviewSettingsPage";
 import { WorkspacePracticeReviewBatch } from "@/areas/practices/admin/practices/WorkspacePracticeReviewBatch";
-import { WorkspacePracticeReviewSchedule } from "@/areas/practices/admin/practices/WorkspacePracticeReviewSchedule";
+import {
+	WorkspacePracticeReviewSchedule,
+	type WorkspacePracticeReviewScheduleProps,
+} from "@/areas/practices/admin/practices/WorkspacePracticeReviewSchedule";
 import type {
 	PeopleScopeOptions,
 	RepositoryScopeOptions,
@@ -67,24 +66,24 @@ import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-pr
 import { usePracticeReviewSettingsMutation } from "@/areas/practices/hooks/use-practice-review-settings";
 import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
-import { combineReadFailures, readRetry } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { combineReadFailures, queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/review")({
-	head: workspaceAdminHead("Review settings"),
+	head: workspaceAdminHead(PAGE_LABELS["review-settings"]),
 	validateSearch: reviewSearchSchema,
 	loaderDeps: ({ search }) => ({ section: search.section ?? DEFAULT_REVIEW_SECTION }),
 	// The router scrolls to a link's heading once, on the first render, so the data that draws the
@@ -125,10 +124,9 @@ function ReviewRoute() {
 	const setSearch = useSearchState();
 
 	const readiness = useReviewReadiness(workspaceSlug);
-	const { role } = useWorkspaceAccess();
 
 	return (
-		<ReviewPage
+		<ReviewSettingsPage
 			section={section ?? DEFAULT_REVIEW_SECTION}
 			onSectionChange={async (next) => {
 				await setSearch((previous) => ({
@@ -137,16 +135,7 @@ function ReviewRoute() {
 				}));
 			}}
 			readiness={readiness}
-			readinessAction={
-				readiness && (
-					<ReviewReadinessAction
-						readiness={readiness}
-						workspaceSlug={workspaceSlug}
-						isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
-						onReviewSettings
-					/>
-				)
-			}
+			workspaceSlug={workspaceSlug}
 			sections={{
 				"feedback-mode": (
 					<FeedbackModeSection
@@ -215,7 +204,7 @@ function FeedbackModeSection({
 	}
 
 	return (
-		<PracticeFeedbackModePage
+		<PracticeFeedbackModeSection
 			workspaceSlug={workspaceSlug}
 			practiceSettings={practiceSettingsQuery.data}
 			feedbackSettings={feedbackSettingsQuery.data}
@@ -515,6 +504,16 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		);
 	}
 
+	let pendingSchedule: WorkspacePracticeReviewScheduleProps["pending"];
+	if (createSchedule.isPending) {
+		pendingSchedule = "create";
+	} else if (replaceSchedule.isPending) {
+		pendingSchedule = { scheduleId: replaceSchedule.variables.path.scheduleId, action: "replace" };
+	} else if (enableSchedule.isPending) {
+		pendingSchedule = { scheduleId: enableSchedule.variables.path.scheduleId, action: "toggle" };
+	} else if (deleteSchedule.isPending) {
+		pendingSchedule = { scheduleId: deleteSchedule.variables.path.scheduleId, action: "delete" };
+	}
 	return (
 		<div className="max-w-3xl space-y-8">
 			{reviewSettings}
@@ -522,19 +521,9 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 				workspaceSlug={workspaceSlug}
 				schedules={schedulesQuery.data ?? []}
 				recentBatches={scheduledBatchesQuery.data?.content ?? []}
-				loading={schedulesQuery.isLoading}
-				isError={schedulesQuery.isError}
-				isRunStatusError={scheduledBatchesQuery.isError}
-				onRetry={() => {
-					void schedulesQuery.refetch();
-					void scheduledBatchesQuery.refetch();
-				}}
-				pending={
-					createSchedule.isPending ||
-					replaceSchedule.isPending ||
-					enableSchedule.isPending ||
-					deleteSchedule.isPending
-				}
+				scheduleLoad={queryLoadState(schedulesQuery)}
+				runLoad={queryLoadState(scheduledBatchesQuery)}
+				pending={pendingSchedule}
 				onCreate={(input) => createSchedule.mutate({ path: { workspaceSlug }, body: input })}
 				onReplace={(schedule, input) =>
 					replaceSchedule.mutate({
@@ -613,15 +602,18 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 		},
 	});
 
+	const nextStatus = updateStatus.isPending ? updateStatus.variables.body.status : undefined;
+	const change =
+		nextStatus === "PAUSED" || nextStatus === "RUNNING" || nextStatus === "CANCELLED"
+			? nextStatus
+			: undefined;
 	return (
 		<div className="max-w-3xl">
 			<WorkspacePracticeReviewBatch
 				batches={batchesQuery.data?.content ?? []}
 				totalBatches={batchesQuery.data?.totalElements ?? 0}
-				loading={batchesQuery.isLoading}
-				isError={batchesQuery.isError}
-				{...readRetry(batchesQuery)}
-				isEstimating={estimate.isPending}
+				load={queryLoadState(batchesQuery)}
+				pending={estimate.isPending ? "estimate" : change}
 				onEstimate={(request: CreateReviewBatchRequest) => {
 					// The form ends its window at the time of the click. A retry must send the original window too.
 					const previous = estimate.variables;
@@ -645,7 +637,6 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 						headers: { "Idempotency-Key": crypto.randomUUID() },
 					});
 				}}
-				isUpdating={updateStatus.isPending}
 				onChangeStatus={(batch, status) =>
 					updateStatus.mutate({
 						path: { workspaceSlug, batchId: batch.id },

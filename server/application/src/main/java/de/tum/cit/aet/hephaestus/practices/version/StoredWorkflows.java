@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.version;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -24,7 +26,6 @@ public class StoredWorkflows implements PracticeWorkflows {
 
     private final WorkflowVersionRepository rows;
     private final WorkflowFiles packages;
-    private final SourceContractPins pins;
     private final JsonMapper json;
 
     @Override
@@ -38,6 +39,16 @@ public class StoredWorkflows implements PracticeWorkflows {
                                 row.getPracticeKey(), read.computeIfAbsent(row.getId(), ignored -> workflow(row)))));
     }
 
+    public WorkflowComparison comparison(long workspaceId, List<PracticeVersion> versions) {
+        var ids = versions.stream()
+                .map(PracticeVersion::getWorkflow)
+                .filter(Objects::nonNull)
+                .map(WorkflowPin::workflowVersionId)
+                .distinct()
+                .toArray(Long[]::new);
+        return new WorkflowComparison(ids.length == 0 ? List.of() : rows.fileDigests(workspaceId, ids));
+    }
+
     @Override
     public Map<String, String> files(long workspaceId, long workflowId) {
         return rows.files(workspaceId, workflowId)
@@ -46,8 +57,8 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     /**
-     * Refuses a definition that its package cannot check. The manifest repeats the item kind of the practice and the
-     * reads of the definition, and Reviews captures the work from the practice and the definition.
+     * Refuses a package that cannot check the practice: one of another workspace, or one that does not name the practice
+     * key for this item kind. A practice with a package has no script.
      */
     public void requireFit(
             long workspaceId, ItemKind kind, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
@@ -66,6 +77,32 @@ public class StoredWorkflows implements PracticeWorkflows {
                 workflow.practice());
     }
 
+    /** Validate and normalize before a catalog entry can offer a package to any workspace. */
+    public FolderWorkflow checked(FolderWorkflow folder) {
+        if (!WorkflowFiles.isKey(folder.key()) || !WorkflowFiles.isKey(folder.practice()))
+            throw new InvalidInputException("Use valid keys for the package and its practice.");
+        return new FolderWorkflow(
+                folder.key(), folder.practice(), packages.check(folder.files()).files());
+    }
+
+    /** The package has no workspace ID or number before it is accepted. */
+    public @Nullable WorkflowPackageDTO describe(@Nullable FolderWorkflow folder) {
+        if (folder == null) return null;
+        var manifest = packages.manifest(Objects.requireNonNull(folder.files().get(WorkflowFiles.MANIFEST)));
+        return new WorkflowPackageDTO(
+                null,
+                folder.key(),
+                null,
+                manifest.name(),
+                folder.practice(),
+                manifest.steps().stream().map(WorkflowManifest.Step::label).toList());
+    }
+
+    /** The key of a package of this workspace; null for one that the workspace lacks. */
+    public @Nullable String keyOf(long workspaceId, long workflowId) {
+        return rows.keyOf(workspaceId, workflowId).orElse(null);
+    }
+
     /** The package of a version as its practice folder holds it; null when the version names none. */
     public @Nullable FolderWorkflow folder(long workspaceId, long versionId) {
         var pinned = pinned(workspaceId, Set.of(versionId)).get(versionId);
@@ -79,13 +116,22 @@ public class StoredWorkflows implements PracticeWorkflows {
         if (part == null) throw new InvalidInputException("Choose a practice that the workflow package names.");
         if (!part.itemKind().equals(kind))
             throw new InvalidInputException("The workflow package checks another item kind for this practice.");
-        if (!pins.sameReads(part.reads(), definition.reads()))
-            throw new InvalidInputException("Use the same read sources in the practice and in its workflow package.");
         if (definition.script() != null)
             throw new InvalidInputException("Remove the script. The workflow package checks this practice.");
     }
 
-    private PinnedWorkflow.Workflow workflow(WorkflowVersionRepository.Pinned row) {
+    /** The checks of these packages for this item kind. */
+    public List<PinnedWorkflow> fitting(List<WorkflowVersionRepository.Stored> stored, ItemKind kind) {
+        return stored.stream()
+                .flatMap(row -> packages.manifest(row.getManifest()).practices().entrySet().stream()
+                        .filter(part -> part.getValue().itemKind().equals(kind))
+                        .map(Map.Entry::getKey)
+                        .sorted()
+                        .map(key -> new PinnedWorkflow(key, workflow(row))))
+                .toList();
+    }
+
+    private PinnedWorkflow.Workflow workflow(WorkflowVersionRepository.Stored row) {
         var manifest = packages.manifest(row.getManifest());
         return new PinnedWorkflow.Workflow(
                 row.getId(),
@@ -95,7 +141,7 @@ public class StoredWorkflows implements PracticeWorkflows {
                 row.getDigest(),
                 manifest.runsTogether(),
                 manifest.steps().stream()
-                        .map(step -> new PinnedWorkflow.Step(step.name(), step.label()))
+                        .map(step -> new PinnedWorkflow.Step(step.name(), step.label(), step.kind()))
                         .toList(),
                 manifest.practices().entrySet().stream()
                         .collect(Collectors.toUnmodifiableMap(

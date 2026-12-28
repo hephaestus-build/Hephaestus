@@ -18,11 +18,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     Optional<WorkflowVersion> findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(
             long workspaceId, String workflowKey);
 
-    interface Pinned {
-        long getPracticeVersionId();
-
-        String getPracticeKey();
-
+    interface Stored {
         long getId();
 
         String getWorkflowKey();
@@ -32,6 +28,21 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         String getDigest();
 
         String getManifest();
+    }
+
+    /** The newest version of each package of the workspace, by key. */
+    @Query(value = """
+        SELECT DISTINCT ON (w.workflow_key) w.id AS id, w.workflow_key AS "workflowKey", w.version AS version,
+            w.digest AS digest, w.files ->> 'workflow.json' AS manifest
+        FROM workflow_version w WHERE w.workspace_id = :workspaceId
+        ORDER BY w.workflow_key, w.version DESC
+        """, nativeQuery = true)
+    List<Stored> newest(@Param("workspaceId") long workspaceId);
+
+    interface Pinned extends Stored {
+        long getPracticeVersionId();
+
+        String getPracticeKey();
     }
 
     @Query(value = """
@@ -46,6 +57,32 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         WHERE v.workspace_id = :workspaceId AND v.id IN (:versionIds)
         """, nativeQuery = true)
     List<Pinned> pinned(@Param("workspaceId") long workspaceId, @Param("versionIds") Collection<Long> versionIds);
+
+    interface FileDigest {
+        long getId();
+
+        String getWorkflowKey();
+
+        int getVersion();
+
+        String getPath();
+
+        String getDigest();
+    }
+
+    @Query(value = """
+        SELECT w.id AS id, w.workflow_key AS "workflowKey", w.version AS version, f.key AS path,
+               encode(sha256(convert_to(f.value, 'UTF8')), 'hex') AS digest
+        FROM public.practice_workflows(:workspaceId, CAST(:ids AS bigint[])) w
+        CROSS JOIN LATERAL jsonb_each_text(w.files) f
+        WHERE w.workspace_id = :workspaceId
+        """, nativeQuery = true)
+    List<FileDigest> fileDigests(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    @Query(
+            value = "SELECT w.workflow_key FROM public.practice_workflows(:workspaceId, ARRAY[CAST(:id AS bigint)]) w",
+            nativeQuery = true)
+    Optional<String> keyOf(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
     /** All files of one package, as the JSON object that stores them. */
     @Query(

@@ -19,12 +19,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-function DiscardDraft({
-	size,
-	...props
-}: ComponentProps<typeof AlertDialog> & {
-	size?: ComponentProps<typeof AlertDialogContent>["size"];
-}) {
+type AlertOptions = Pick<ComponentProps<typeof AlertDialogContent>, "size">;
+
+function DiscardDraft({ size, ...props }: ComponentProps<typeof AlertDialog> & AlertOptions) {
 	const [discarded, setDiscarded] = useState(false);
 	if (discarded) {
 		return (
@@ -68,7 +65,7 @@ function DiscardDraft({
 	);
 }
 
-const meta = preview.meta({
+const meta = preview.type<{ args: AlertOptions }>().meta({
 	component: AlertDialog,
 	subcomponents: {
 		AlertDialogAction,
@@ -82,9 +79,15 @@ const meta = preview.meta({
 		AlertDialogTitle,
 		AlertDialogTrigger,
 	},
-	tags: ["autodocs"],
+	argTypes: {
+		size: { control: "inline-radio", options: ["default", "sm"] },
+		dismissible: {
+			control: "boolean",
+			description: "Allow Escape to cancel. Keep editing and Discard remain available either way.",
+		},
+	},
 	parameters: { layout: "centered" },
-	args: { onOpenChange: fn() },
+	args: { size: "default", dismissible: true, onOpenChange: fn() },
 	render: (args) => <DiscardDraft {...args} />,
 });
 
@@ -95,12 +98,12 @@ export const Default = meta.story({
 		const dialog = await screen.findByRole("alertdialog");
 		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
 		await checkPattern(dialog, "alertdialog");
+		await expect(dialog).toHaveAttribute("data-size", "default");
 	},
 });
 
 /** Escape restores focus and reports why the dialog closed. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Discard draft" });
 		await userEvent.tab();
@@ -127,7 +130,7 @@ export const Keyboard = meta.story({
 
 /** The small layout keeps the two choices side by side. */
 export const Compact = meta.story({
-	render: (args) => <DiscardDraft {...args} size="sm" />,
+	args: { size: "sm" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
 		await expect(await screen.findByRole("alertdialog")).toHaveAttribute("data-size", "sm");
@@ -149,7 +152,6 @@ export const Confirm = meta.story({
 
 /** The open dialog uses the dark theme. */
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
@@ -159,9 +161,8 @@ export const DarkMode = meta.story({
 /** The actions stay in reach at 320 px. */
 export const Reflow = meta.story({ ...Default.input, globals: { viewport: { value: "reflow" } } });
 
-/** A press outside the alert leaves the decision open. Cancel dismisses it. */
+/** Pressing outside leaves the decision open. Cancel dismisses it. */
 export const OutsidePress = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Discard draft" });
 		await userEvent.click(trigger);
@@ -177,5 +178,22 @@ export const OutsidePress = meta.story({
 		await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await expect(trigger).toBeVisible();
+	},
+});
+
+/** Cancel still works when the caller requires an explicit choice. */
+export const ExplicitChoice = meta.story({
+	args: { dismissible: false },
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("button", { name: "Discard draft" });
+		await userEvent.click(trigger);
+		const dialog = await screen.findByRole("alertdialog");
+		const cancel = within(dialog).getByRole("button", { name: "Keep editing" });
+		await waitFor(async () => expect(cancel).toHaveFocus());
+		await userEvent.keyboard("{Escape}");
+		await expect(dialog).toHaveAttribute("data-open");
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
 });

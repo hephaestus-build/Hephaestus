@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { FlaskConical } from "lucide-react";
 import { useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -18,7 +18,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { releaseResearchDataset } from "@/api/sdk.gen";
 import type { AdminWorkspaceView, ResearchDays } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import type { InstanceResearchDisclosureListState } from "@/areas/operations/admin/research/InstanceResearchDisclosureList";
 import {
@@ -37,13 +36,14 @@ import {
 	startOfDayAfter,
 	utcDay,
 } from "@/areas/operations/lib/research-release";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { saveBlobFile } from "@/lib/download";
 import { instanceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/research")({
-	head: instanceAdminHead("Research datasets"),
+	head: instanceAdminHead(PAGE_LABELS["research-datasets"]),
 	component: ResearchRoute,
 });
 
@@ -185,26 +185,19 @@ function ResearchRoute() {
 
 	const { section } = passkeys;
 	let passkey: ResearchPasskeyState;
-	if (section.status && !passkeys.statusError) {
-		passkey = section.status.assuranceEnforced
+	if (section.state.status === "ready") {
+		passkey = section.state.passkeys.assuranceEnforced
 			? {
 					status: "required",
-					available: section.supported && section.status.credentials.length > 0,
-					pending: section.pending && section.pendingAction === "verify",
-					error: section.error,
+					available: section.supported && section.state.passkeys.credentials.length > 0,
+					pending: section.pendingAction === "verify",
+					error: section.operationError,
 					onConfirm: section.onVerify,
 				}
 			: { status: "notRequired" };
-	} else if (section.loading) {
-		passkey = { status: "loading" };
 	} else {
-		// The status read failed. Export stays offered: the server still checks each request.
-		passkey = {
-			status: "error",
-			error: passkeys.statusError,
-			onRetry: section.onRetry,
-			pending: section.retryPending,
-		};
+		// Export stays offered if the status read fails. The server still checks each request.
+		passkey = section.state;
 	}
 
 	let workspaces: ResearchWorkspacesState;
@@ -277,9 +270,8 @@ function ResearchRoute() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<FlaskConical />}
-				title="Research datasets"
-				description="Release consented, pseudonymous research data and record what happened to every copy."
+				title={PAGE_LABELS["research-datasets"]}
+				description="Release pseudonymous research data from people who gave consent. Track each copy."
 			/>
 			<InstanceResearchPage
 				program={program}

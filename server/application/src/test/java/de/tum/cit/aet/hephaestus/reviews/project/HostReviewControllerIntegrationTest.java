@@ -489,7 +489,8 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
                                         new HostObservationCitationDTO(
                                                 version, capture.boardSnapshotId(), "sticky", LABEL),
                                         new HostObservationCitationDTO(
-                                                version, capture.notesSnapshotId(), "note", LABEL))))));
+                                                version, capture.notesSnapshotId(), "note", LABEL)),
+                                null))));
     }
 
     @Test

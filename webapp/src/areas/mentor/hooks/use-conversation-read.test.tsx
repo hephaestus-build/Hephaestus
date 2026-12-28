@@ -9,7 +9,8 @@ import type { Conversation } from "@/api/types.gen";
 import { server } from "@/mocks/server";
 
 import { applyRead } from "./conversation-cache";
-import { useConversationUnread, useMarkConversationRead } from "./use-conversation";
+import { useMarkConversationRead } from "./use-conversation";
+import { useConversationUnread } from "./use-conversation-unread";
 
 const SLUG = "acme";
 const READ_BEFORE = "2026-10-13T09:00:00.000Z";
@@ -90,6 +91,20 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+});
+
+it("drops the marker and cancels the pending read when the member leaves the workspace", () => {
+	seed();
+	queryClient.setDefaultOptions({ queries: { staleTime: 0 } });
+	const { result, rerender } = renderHook<boolean, { slug?: string }>(
+		({ slug }) => useConversationUnread(slug),
+		{ wrapper, initialProps: { slug: SLUG } },
+	);
+	expect(result.current).toBe(true);
+	expect(queryClient.isFetching()).toBe(1);
+	rerender({});
+	expect(result.current).toBe(false);
+	expect(queryClient.isFetching()).toBe(0);
 });
 
 it("shows the answer read while the request runs, and keeps the marker the server answers with", async () => {

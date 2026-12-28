@@ -50,13 +50,10 @@ import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
-import de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorderFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
-import de.tum.cit.aet.hephaestus.reviews.job.ScriptRunRepository;
-import de.tum.cit.aet.hephaestus.reviews.metrics.SourceGapMeters;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -67,7 +64,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -88,7 +84,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -138,7 +133,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -154,7 +148,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -222,9 +215,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     BundledPracticeCatalogLoader bundled;
-
-    @Autowired
-    ScriptRunRepository scriptRuns;
 
     @Autowired
     MeterRegistry meters;
@@ -498,7 +488,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 "Hand-off",
                 "d".repeat(64),
                 true,
-                List.of(new PinnedWorkflow.Step("check-practice", "Checking the practice")),
+                List.of(new PinnedWorkflow.Step("check-practice", "Checking the practice", "AGENT")),
                 Map.of());
         var pinned = practices.stream()
                 .collect(Collectors.toMap(
@@ -729,8 +719,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                     mapper,
                                     catalogs,
                                     members,
-                                    descriptors),
-                            new SourceGapMeters(meters))
+                                    descriptors))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -816,8 +805,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         reads,
                         mapper,
                         new ReviewOutputService(
-                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
-                        new SourceGapMeters(meters));
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -899,8 +887,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                     reads,
                     mapper,
                     new ReviewOutputService(
-                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors),
-                    new SourceGapMeters(meters));
+                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }
@@ -914,45 +901,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(recorded.getExplanation()).isEqualTo(OTHERWISE);
         assertThat(recorded.getPracticeVersionId())
                 .isEqualTo(pending.scenario().practice().getCurrentVersion().getId());
-    }
-
-    /**
-     * The runner reports only the practices it was given. A complete report that leaves out a practice whose
-     * Applies when capture proved absent says nothing about its script, because that practice was never staged.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRecordNotFinishedOnlyForAStagedPracticeWhenACompleteReportLeavesItOut(boolean swiftChanged) {
-        var pending = pending();
-        var job = jobs.findById(pending.jobId()).orElseThrow();
-        try (var prepared = handler(job, true, Set.of(swiftChanged ? "src/App.swift" : "src/Main.java"))
-                .prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-            assertThat(Objects.requireNonNull(job.getCapture()).path("index").size())
-                    .isEqualTo(swiftChanged ? 1 : 0);
-        }
-        byte[] report = "{\"schemaVersion\":3,\"truncated\":false,\"practices\":[]}".getBytes(StandardCharsets.UTF_8);
-        PracticeScriptRunRecorderFixtures.record(
-                new PiResultParser(mapper, meters),
-                scriptRuns,
-                meters,
-                mapper,
-                assignments,
-                job,
-                report,
-                Instant.now());
-
-        var recorded =
-                scriptRuns.findByWorkspaceIdAndJobIdAndAttempt(job.getWorkspaceId(), job.getId(), job.getAttempt());
-        if (swiftChanged) {
-            assertThat(recorded).singleElement().satisfies(run -> {
-                assertThat(run.getId().getPracticeId())
-                        .isEqualTo(pending.scenario().practice().getId());
-                assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.NOT_FINISHED);
-            });
-        } else {
-            assertThat(recorded).isEmpty();
-        }
     }
 
     @Test

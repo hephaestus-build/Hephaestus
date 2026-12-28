@@ -2,7 +2,7 @@
 	"suite": "composition-set",
 	"ready": false,
 	"ruling": "THEMIS DN-87: plan 1 is complete, with outcome CLEAN (aa2 and aa3).",
-	"meaning": "Ready means that the verdict of a manual or labelled run can be trusted. Evaluations are manual-first, so the decision is never a required check.",
+	"meaning": "Ready means that the verdict of a run that a person starts can be trusted. Evaluations are manual-first, and no check runs the decision.",
 	"scope": {
 		"design": "72 cases × 2 trials, and the 29 withhold cases × 3",
 		"baseModel": "Qwen/Qwen3.8-27B",

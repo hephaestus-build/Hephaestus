@@ -21,12 +21,7 @@ void test("the author API has exactly the five supported import entries", () => 
 });
 
 void test("the author entry points export functions, not model helpers or record schemas", () => {
-	assert.deepEqual(Object.keys(api).toSorted(), [
-		"UnratedError",
-		"definePracticeScript",
-		"defineWorkflow",
-		"listWithin",
-	]);
+	assert.deepEqual(Object.keys(api).toSorted(), ["UnratedError", "defineWorkflow", "listWithin"]);
 	assert.deepEqual(Object.keys(chat), ["chat"]);
 	assert.deepEqual(Object.keys(docs), ["docs"]);
 	assert.deepEqual(Object.keys(team), ["team"]);
@@ -42,4 +37,16 @@ void test("the author entry points export functions, not model helpers or record
 		"scm",
 		"subIssueRollup",
 	]);
+});
+
+void test("the author can separate links to other repositories from local issue URLs", () => {
+	const links = scm.issueReferences(
+		"Closes group/docs#3 https://git.example/group/app/-/issues/5",
+		{
+			repository_full_name: "group/app",
+			pr_url: "https://git.example/group/app/-/merge_requests/8",
+		},
+	);
+	assert.deepEqual(links.elsewhere, [{ reference: "group/docs#3", closing: true }]);
+	assert.deepEqual(links.urls, [5]);
 });

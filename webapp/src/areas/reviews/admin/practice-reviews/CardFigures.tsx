@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 

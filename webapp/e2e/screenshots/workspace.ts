@@ -33,12 +33,12 @@ import {
 	catalogPractice,
 	catalogPracticeDefinition,
 } from "@/areas/practices/admin/catalog/fixtures";
-import { catalogOrigin, releaseProposal } from "@/areas/practices/admin/practices/fixtures";
+import { releaseProposal } from "@/areas/practices/admin/practices/fixtures";
 import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
-import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
@@ -586,7 +586,15 @@ const update = releaseProposal({
 	base,
 	current: { ...base, criteria: "Explain why the change is needed and link the issue." },
 	offered: { ...base, criteria: "Describe the change and explain why it is needed." },
-	fields: [{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true }],
+	fields: [
+		{
+			field: "CRITERIA",
+			changedLocally: true,
+			offeredChanged: true,
+			conflict: true,
+			suggestion: "CURRENT",
+		},
+	],
 });
 
 const draft: PracticeProposal = {

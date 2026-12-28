@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -232,7 +233,8 @@ public class ScanReportTestData {
                 .status(status == ReviewStatus.COMPLETE ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.READY)
                 .itemsListed(1)
                 .listingComplete(true)
-                .method(new ReviewMethod(1, digest, slots))
+                .method(new ReviewMethod(
+                        1, digest, slots, status.isTerminal() ? ReviewEngineBuild.CURRENT.digest() : null))
                 .build());
         members.saveAndFlush(ReviewItem.builder()
                 .workspaceId(review.getWorkspaceId())

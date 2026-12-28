@@ -1,14 +1,10 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
-import {
-	catalogOrigin,
-	inheritedFeedbackMode,
-	mockPractices,
-	practiceScript,
-} from "@/areas/practices/admin/practices/fixtures";
+import { mockPractices, practiceScript } from "@/areas/practices/admin/practices/fixtures";
+import { catalogOrigin, inheritedFeedbackMode } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -16,6 +12,7 @@ import { expectNoPanelOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
+import { workflow } from "./workflow-fixtures";
 import { WorkspacePracticePanel, type WorkspacePracticeState } from "./WorkspacePracticePanel";
 
 const [practice] = mockPractices;
@@ -47,7 +44,7 @@ const scripted = ready({
 
 const meta = preview.meta({
 	component: WorkspacePracticePanel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		workspaceSlug: "demo",
@@ -67,7 +64,6 @@ const meta = preview.meta({
 			{(level) => <WorkspacePracticePanel {...args} {...level} />}
 		</InLevelStack>
 	),
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({
@@ -239,8 +235,23 @@ async function openScript() {
 }
 
 export const NoScript = meta.story({
+	args: {
+		state: ready({
+			workflow: {
+				...workflow,
+				current: {
+					...workflow.current,
+					title: "Version 1 · Issue handoff",
+					description: "Read the description → Check the issue link",
+				},
+				candidate: null,
+			},
+		}),
+	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("link", { name: "Edit practice" }));
+		await expect(screen.getByText("Read the description → Check the issue link")).toBeVisible();
+		await expect(screen.queryByText("Built-in")).toBeNull();
 		await expect(screen.queryByText(/practice script/iu)).not.toBeInTheDocument();
 	},
 });
@@ -263,5 +274,37 @@ export const DisclosureOrder = meta.story({
 		const settings = screen.getByRole("region", { name: "Review settings" });
 		const script = screen.getByRole("button", { name: "Practice script" });
 		await expect(precedes(settings, decides) && precedes(decides, script)).toBe(true);
+	},
+});
+
+export const Workflow = meta.story({
+	args: { state: ready({ workflow }) },
+	play: async () => {
+		await expectSettledVisible(await screen.findByRole("button", { name: "Test workflow" }));
+		await expect(screen.getByRole("heading", { name: "What would change?" })).toBeVisible();
+	},
+});
+
+export const WorkflowOnPhone = meta.story({
+	args: { state: ready({ workflow }) },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPanelOverflow(await settledDrawerPanel());
+	},
+});
+
+export const CannotResume = meta.story({
+	args: {
+		state: ready({
+			practice: { ...practice, state: "STOPPED" },
+			workflow: {
+				...workflow,
+				current: { ...workflow.current, blockedReason: "The workflow package is too large." },
+			},
+		}),
+	},
+	play: async () => {
+		await expectSettledVisible(await screen.findByText("The workflow package is too large."));
+		await expect(screen.getByRole("button", { name: "Resume practice" })).toBeDisabled();
 	},
 });

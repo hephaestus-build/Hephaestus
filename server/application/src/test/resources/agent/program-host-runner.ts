@@ -6,7 +6,6 @@ import {
 	appendFileSync,
 	existsSync,
 	mkdirSync,
-	readdirSync,
 	readFileSync,
 	symlinkSync,
 	writeFileSync,
@@ -59,12 +58,70 @@ const LIB = nodePath.resolve(
 	"../../../../../../docker/agents/practice-scripts/lib",
 );
 
-export const INVALID_META_PROGRAM = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-    meta: { limits: {} },
-    async run() { return { outcome: "MET" }; },
+/** A package whose module is no workflow. */
+export const INVALID_PROGRAM = "export default { workflow: null };\n";
+
+/** The one package of a staged practice, by its slug. */
+export const PACKAGE_DIGEST = "d".repeat(64);
+const PACKAGE_STEPS = { "read-record": "READ", "check-practice": "AGENT", decide: "CODE" };
+
+/** A package that reads, and then does `each` for its practice with what the read returned. */
+function readingProgram(read: string, each: string, imports = ""): string {
+	return `import { defineWorkflow } from "@hephaestus/practice-scripts";
+${imports}
+export default defineWorkflow(async (ctx) => {
+	const value = await ctx.read("read-record", async (from) => {${read}
+	});
+	await ctx.each(ctx.assignments, async (assignment) => {
+		${each}
+	});
 });
 `;
+}
+
+/** A package that decides its practice itself: `read` returns the decision. */
+export const decidingProgram = (read: string, imports?: string): string =>
+	readingProgram(read, 'await ctx.decide("decide", assignment, value);', imports);
+
+/** A package that prepares the review of its practice: `read` returns the options of the review. */
+export const preparingProgram = (read: string, imports?: string): string =>
+	readingProgram(read, 'await ctx.review("check-practice", assignment, value);', imports);
+
+/** Stages a package for one practice, as `WorkflowInputs` of the server does. */
+export function stagePackage(cwd: string, place: number, slug: string, program: string): void {
+	const folder = nodePath.join(cwd, "inputs/workflows", String(place));
+	mkdirSync(folder, { recursive: true });
+	const files = {
+		"run.json": JSON.stringify({
+			packageKey: "test-package",
+			packageDigest: PACKAGE_DIGEST,
+			identity: `identity-${place}`,
+			steps: Object.keys(PACKAGE_STEPS),
+			assignments: [{ key: `key-of-${slug}`, practice: slug, slug }],
+		}),
+		"workflow.json": JSON.stringify({
+			steps: Object.entries(PACKAGE_STEPS).map(([name, kind]) => ({ name, kind })),
+			practices: { [slug]: { modelPurposes: ["review-agent"] } },
+		}),
+		"workflow.ts": program,
+	};
+	for (const [file, text] of Object.entries(files)) {
+		writeFileSync(nodePath.join(folder, file), text);
+	}
+}
+
+/** Where the steps go in a run whose test keeps none of them. */
+export const UNKEPT_STEPS_URL = "https://steps.invalid/steps";
+
+/** The answer to a request about a step that the test does not keep, or undefined for each other request. */
+export function unkeptStep(url: string): Response | undefined {
+	if (!url.startsWith(`${UNKEPT_STEPS_URL}/`)) {
+		return undefined;
+	}
+	return url.endsWith("/begin")
+		? Response.json({ stepId: randomUUID(), done: false, tryNumber: 1 })
+		: new Response(null, { status: 204 });
+}
 
 /** An answer without content. The runner reads each stream, so a stub that returns none ends the run with a rejection. */
 export function emptyModelStream() {
@@ -196,7 +253,6 @@ export type SessionBehaviour =
 	| "gateway";
 
 const scriptedToolSchema = z.strictObject({ tool: z.string(), args: z.unknown() });
-type ScriptedTool = z.infer<typeof scriptedToolSchema>;
 
 /**
  * What one practice's session does, and what admission answers it, in place of the run-wide PI_HOST_* value. Practices
@@ -215,13 +271,8 @@ export const sessionScriptSchema = z.strictObject({
 	scanReads: z.string().optional(),
 	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
 	answers: z.array(z.unknown()).optional(),
-	/**
-	 * On the real SDK: the tool that each model call calls, or its several tools, in turn, over all sessions of the
-	 * practice. A "hang" call gets no answer, and the clock runs to the end of the run.
-	 */
-	calls: z
-		.array(z.union([z.literal("hang"), scriptedToolSchema, z.array(scriptedToolSchema)]))
-		.optional(),
+	/** On the real SDK: the tool that each model call calls, in turn, over all sessions of the practice. */
+	calls: z.array(scriptedToolSchema).optional(),
 	/**
 	 * On the real SDK: how the model proxy refuses each call of the practice, with the rule that it names, if any. The
 	 * calls before `after` get their answer.
@@ -238,18 +289,6 @@ export const sessionScriptSchema = z.strictObject({
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
 	/** How many checks the server answers but the runner never receives. */
 	checkFailures: z.number().int().nonnegative().optional(),
-	/** What each native session of the practice does, in turn, where it differs from the values above. */
-	passes: z
-		.array(
-			z.strictObject({
-				does: z.string().optional(),
-				submits: z.array(z.unknown()).min(1).optional(),
-				/** Whether the provider fails the call that follows the last submission. */
-				failsAfter: z.boolean().optional(),
-				reads: z.string().optional(),
-			}),
-		)
-		.optional(),
 });
 export type SessionScript = z.input<typeof sessionScriptSchema>;
 const SESSION_SCRIPTS = "captured/session-scripts.json";
@@ -257,6 +296,7 @@ const SESSION_SCRIPTS = "captured/session-scripts.json";
 export interface StagedPractice {
 	itemKind?: string | undefined;
 	slug: string;
+	/** The workflow of a package that checks this practice alone. Without one, the built-in review checks it. */
 	program?: string;
 	inputs?: boolean;
 	readsSources?: readonly string[];
@@ -299,19 +339,16 @@ export const SESSION_CANDIDATE = {
 	evidence: {},
 };
 
-export function publicProgram(before = ""): string {
-	return `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		let note = "none";
+/** A package that decides from the record alone, after `before`. */
+export const recordProgram = (before = ""): string =>
+	decidingProgram(`
 		${before}
-		await ctx.evidence.record("metadata.json");
+		await from.evidence.record("metadata.json");
 		return {
 			outcome: "DOES_NOT_APPLY",
-			summary: \`No user interface changes; note \${note}\`,
+			summary: "No user interface changes",
 			explanation: "The change adds no view, template or component.",
-			citations: [await ctx.evidence.citeRecord("metadata.json", 1)],
+			citations: [await from.evidence.citeRecord("metadata.json", 1)],
 			evidence: {
 				inapplicability: {
 					consulted: ["scm.pull-request.core"],
@@ -319,13 +356,9 @@ export default definePracticeScript({
 					ruledOutBy: "The record names one changed Java file.",
 				},
 			},
-		};
-	},
-});
-`;
-}
+		};`);
 
-/** The toolkit beside the programs, as the agent image links it. */
+/** The toolkit beside the staged inputs, as the agent image links it. */
 export function linkToolkit(cwd: string, practiceScripts = PRACTICES_DIR): void {
 	writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
 	const beside = nodePath.join(cwd, nodePath.dirname(practiceScripts));
@@ -388,7 +421,10 @@ export function stagePractices(
 	if (scripts.length > 0) {
 		scriptSessions(cwd, Object.fromEntries(scripts));
 	}
-	for (const { slug, program, inputs = true, itemKind = GOLDEN_INPUTS.kind } of practices) {
+	for (const [
+		place,
+		{ slug, program, inputs = true, itemKind = GOLDEN_INPUTS.kind },
+	] of practices.entries()) {
 		write(`catalog/practices/${slug}.md`, AUTHENTICATION_PRACTICE);
 		if (inputs) {
 			write(
@@ -405,7 +441,7 @@ export function stagePractices(
 			);
 		}
 		if (program !== undefined) {
-			write(`${practiceScripts}/${slug}.ts`, program);
+			stagePackage(cwd, place, slug, program);
 		}
 	}
 }
@@ -430,8 +466,10 @@ export async function runRunner(
 	const firstCompletions = env.PI_HOST_FIRST_COMPLETIONS;
 	// A diagnostic names a practice by its position in the practice index.
 	const index = firstCompletions === undefined ? [] : practiceIndexOf(cwd);
-	const firstCompletionLines = (firstCompletions?.split(",") ?? []).map(
-		(slug) => `[pi-runner] practice.program_finished practice=${index.indexOf(slug)} `,
+	const firstCompletionLines = (firstCompletions?.split(",") ?? []).map((slug) =>
+		existsSync(nodePath.join(cwd, "inputs/workflows", String(index.indexOf(slug))))
+			? "[pi-runner] workflow.finished "
+			: `[pi-runner] practice.program_finished practice=${index.indexOf(slug)} `,
 	);
 	const child = spawn(
 		process.execPath,
@@ -449,6 +487,7 @@ export async function runRunner(
 				PI_SESSION_LIMIT: "64",
 				LLM_PROXY_URL: "https://unused.invalid",
 				LLM_PROXY_CLAIM: '{"x-agent-run":"run-1","x-agent-epoch":"1"}',
+				SANDBOX_STEPS_URL: UNKEPT_STEPS_URL,
 				...env,
 			},
 			stdio: [
@@ -650,16 +689,18 @@ function modelAnswer(request: unknown, answers: unknown[]): string {
 		: toolCallStream("call-1", { tool: "answer_question", args: next });
 }
 
-/** A model's answer that calls one tool, or several. */
-function toolCallStream(id: string, tools: ScriptedTool | readonly ScriptedTool[]): string {
+/** A model's answer that calls one tool. */
+function toolCallStream(id: string, { tool, args }: z.infer<typeof scriptedToolSchema>): string {
 	return answerStream(
 		{
-			tool_calls: [tools].flat().map(({ tool, args }, index) => ({
-				index,
-				id: `${id}-${index}`,
-				type: "function",
-				function: { name: tool, arguments: JSON.stringify(args) },
-			})),
+			tool_calls: [
+				{
+					index: 0,
+					id,
+					type: "function",
+					function: { name: tool, arguments: JSON.stringify(args) },
+				},
+			],
 		},
 		"tool_calls",
 	);
@@ -713,9 +754,6 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const callsOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
 	);
-	const hangs = Object.values(scripts).some((script) => script.calls?.includes("hang") === true);
-	const clock = hangs ? startTestClock() : undefined;
-	const clockStart = Date.now();
 	let called = 0;
 	const send = globalThis.fetch;
 	const stepsUrl = process.env.SANDBOX_STEPS_URL;
@@ -726,7 +764,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (url.endsWith("/start-practice")) {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
 		}
-		if (url.endsWith("/check-result")) {
+		if (new URL(url).pathname.endsWith("/check-result")) {
 			// Admission refuses what the practice's session script names, as a correction would answer it.
 			const results = field(request, "results");
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
@@ -769,19 +807,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (refusal !== undefined) {
 			return refusal;
 		}
-		const sessions = nodePath.join(cwd, ".sessions");
-		capture("tool-replies", {
-			slug: asked.slug,
-			text: textOf(request, "tool"),
-			transcripts: existsSync(sessions) ? readdirSync(sessions) : [],
-		});
 		const call = callsOf.get(asked.slug)?.shift();
-		if (call === "hang") {
-			setImmediate(() => {
-				void clock?.runTo(clockStart + 65_000);
-			});
-			return Promise.withResolvers<Response>().promise;
-		}
 		called += 1;
 		const answer =
 			call === undefined
@@ -791,10 +817,14 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	};
 	// The steps of a workflow go to the server of the test.
-	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
-		stepsUrl !== undefined && urlOf(input).startsWith(stepsUrl)
-			? send(input, init)
-			: gateway(input, init),
+	mock.method(
+		globalThis,
+		"fetch",
+		async (input: string | URL | Request, init?: RequestInit) =>
+			unkeptStep(urlOf(input)) ??
+			(stepsUrl !== undefined && urlOf(input).startsWith(stepsUrl)
+				? send(input, init)
+				: gateway(input, init)),
 	);
 
 	const sdk = await import("@earendil-works/pi-coding-agent");
@@ -990,19 +1020,30 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			process.disconnect?.();
 			released.resolve(undefined);
 		});
+		// Keep the work real; release the later outcomes only after the first completed.
+		const held = async <T>(slug: string | undefined, work: Promise<T>): Promise<T> => {
+			const outcome = await work;
+			if (slug === undefined || !firstCompletions.includes(slug)) {
+				await released.promise;
+			}
+			return outcome;
+		};
 		const host =
 			await import("../../../../../../docker/agents/practice-scripts/lib/core/program-host.ts");
 		mock.module(nodePath.join(LIB, "core/program-host.ts"), {
 			exports: {
 				...host,
-				runPracticeProgram: async (...args: Parameters<typeof host.runPracticeProgram>) => {
-					const outcome = await host.runPracticeProgram(...args);
-					// Keep the programs real; release the later outcomes only after the first completed.
-					if (!firstCompletions.includes(args[1].slug)) {
-						await released.promise;
-					}
-					return outcome;
-				},
+				runPracticeReview: async (...args: Parameters<typeof host.runPracticeReview>) =>
+					held(args[0].inputs.practice.slug, host.runPracticeReview(...args)),
+			},
+		});
+		const workflows =
+			await import("../../../../../../docker/agents/practice-scripts/lib/core/workflow-host.ts");
+		mock.module(nodePath.join(LIB, "core/workflow-host.ts"), {
+			exports: {
+				...workflows,
+				runWorkflow: async (...args: Parameters<typeof workflows.runWorkflow>) =>
+					held(args[0].assignments[0]?.practice, workflows.runWorkflow(...args)),
 			},
 		});
 	}
@@ -1044,20 +1085,6 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			? startTestClock()
 			: undefined;
 	const captures = new Map<string, number>();
-	/** How many native sessions of each practice were prompted. */
-	const sessionsOf = new Map<string, number>();
-	/** What the next native session of a practice does. */
-	const nextPassOf = (slug: string) => {
-		const earlier = sessionsOf.get(slug) ?? 0;
-		sessionsOf.set(slug, earlier + 1);
-		const own = scripts[slug]?.passes?.[earlier];
-		return {
-			does: own?.does ?? behaviourOf(slug),
-			reads: own?.reads ?? readPathOf(slug),
-			submits: own?.submits,
-			failsAfter: own?.failsAfter,
-		};
-	};
 	let clockRuns = false;
 	let clockStart = Date.now();
 	// PI_HOST_CLOCK={"after":{"staging":1},"to":65000}: once the run has captured that many of each event, nothing but
@@ -1123,15 +1150,14 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const grantedCorrections = new Map<string, string>();
 	const lostChecks = new Map<string, number>();
 	const checkResult = (init?: RequestInit): Response => {
-		// As on the server, the first check that finds a refusal grants a correction, and a check of the same result
-		// again answers as the grant did. The server can grant a practice of a team's work more; this host grants one.
+		// A repeated check keeps its first grant.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		assert.ok(isJsonObject(request));
 		const { results } = request;
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
-		capture("checked", { body: request, pass: sessionsOf.get(practiceSlug) });
+		capture("checked", { body: request });
 		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
@@ -1157,6 +1183,10 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		if (answersItself) {
 			return realFetch(input, init);
 		}
+		const step = unkeptStep(url);
+		if (step !== undefined) {
+			return step;
+		}
 		if (url.endsWith("/start-practice")) {
 			assert.ok(typeof init?.body === "string");
 			const request = parseJson(init.body);
@@ -1177,7 +1207,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			const current = slug !== process.env.PI_HOST_REPLACED;
 			return Response.json({ practiceSlug: slug, current });
 		}
-		if (url.endsWith("/check-result")) {
+		if (new URL(url).pathname.endsWith("/check-result")) {
 			return checkResult(init);
 		}
 		if (url.endsWith("/stage-result")) {
@@ -1188,6 +1218,12 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			const { results, nonResults } = request;
 			assert.ok(Array.isArray(results) && Array.isArray(nonResults));
 			assert.equal(results.length + nonResults.length, 1);
+			if (
+				process.env.PI_HOST_REFUSE_UNREAD !== undefined &&
+				field(nonResults[0], "practiceSlug") === process.env.PI_HOST_REFUSE_UNREAD
+			) {
+				return Response.json({}, { status: 422 });
+			}
 			return Response.json({
 				practiceSlug: field(results[0] ?? nonResults[0], "practiceSlug"),
 				digest: "a".repeat(64),
@@ -1280,12 +1316,11 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 					}
 					armFailingRead();
 					const reply = await submit.execute(`submit-${session}`, argumentsToSubmit);
-					capture("submitted", { slug, reply, pass: sessionsOf.get(slug) });
+					capture("submitted", { slug, reply });
 				} catch (error) {
 					// A refusal throws; the SDK hands its message to the model as the tool's result.
 					capture(allowFailure ? "submitted" : "refused", {
 						slug,
-						pass: sessionsOf.get(slug),
 						reply: {
 							isError: true,
 							content: [
@@ -1301,12 +1336,11 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 
 			async function submitSessionResult(slug: string): Promise<void> {
 				const script = scripts[slug];
-				const candidates: unknown[] = pass?.submits ??
-					script?.submits ?? [
-						hasText(process.env.PI_HOST_SESSION_CANDIDATE)
-							? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
-							: SESSION_CANDIDATE,
-					];
+				const candidates: unknown[] = script?.submits ?? [
+					hasText(process.env.PI_HOST_SESSION_CANDIDATE)
+						? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
+						: SESSION_CANDIDATE,
+				];
 				const [candidate] = candidates;
 				if (script?.drafts === true) {
 					assert.ok(typeof candidate === "object" && candidate !== null);
@@ -1384,7 +1418,6 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			}
 
 			let sessionSlug: string | undefined;
-			let pass: ReturnType<typeof nextPassOf> | undefined;
 			let aborted = false;
 			const isAborted = () => aborted;
 			let requestedOutput = 100;
@@ -1457,8 +1490,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 						)?.groups?.slug;
 						const slug = sessionSlug;
 						assert.ok(slug !== undefined, "the session's first turn names its practice");
-						pass ??= nextPassOf(slug);
-						const behaviour = pass.does;
+						const behaviour = behaviourOf(slug);
 						const delays = parseJson(process.env.PI_HOST_DELAYS ?? "{}");
 						const delay = field(delays, slug);
 						capture("model-start", { slug, at: Date.now() });
@@ -1511,7 +1543,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 							await response.result();
 							return;
 						}
-						const failCall = () => {
+						if (behaviour === "unreachable") {
 							emit({
 								type: "message_end",
 								message: {
@@ -1521,9 +1553,6 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 									errorMessage: "Provider unavailable",
 								},
 							});
-						};
-						if (behaviour === "unreachable") {
-							failCall();
 							return;
 						}
 						// One answered call, then the process fails outside every runner catch.
@@ -1549,7 +1578,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 							await Promise.withResolvers<never>().promise;
 						}
 						await inspectShell(slug);
-						const readPath = pass.reads;
+						const readPath = readPathOf(slug);
 						capture("reads", { slug, path: readPath });
 						emit({
 							type: "tool_execution_start",
@@ -1604,9 +1633,6 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 						emit({ type: "turn_end" });
 						if (submits) {
 							await submitSessionResult(slug);
-						}
-						if (pass.failsAfter === true) {
-							failCall();
 						}
 					},
 				},

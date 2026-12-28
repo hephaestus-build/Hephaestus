@@ -31,8 +31,10 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
+		"thread_message",
 		"growth_point",
 		"llm_usage_event",
+		"mentor_attempt",
 		"mentor_attempt_basis",
 		"mentor_attempt_basis_edge",
 		"mentor_effect",
@@ -40,6 +42,9 @@ export const WITHOUT_A_ROW: Reasons = {
 		"mentor_message",
 		"mentor_owner",
 		"mentor_place",
+		"mentor_request",
+		"mentor_source",
+		"mentor_team_owner",
 		"person_evidence_copy",
 		"problem_lineage",
 		"reply_coverage",
@@ -48,7 +53,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_item_copied_identity",
 		"review_job",
 		"review_step",
-		"team_advice_revision",
 		"team_context",
 		"work_copy_generation",
 	],
@@ -83,6 +87,8 @@ export const WITHOUT_A_ROW: Reasons = {
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",
 		"account_public_activity_hidden_by_default",
+		"calibration_capture",
+		"calibration_file",
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
@@ -124,6 +130,7 @@ export const SHORT_LIVED = ["event_publication", "host_pairing"];
 
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {
+	"No admin saves a case in this run.": ["calibration_file.content"],
 	"It is a count, not a text.": ["auth_rate_limit_bucket.state"],
 	"An agent fills it, and none runs on this server.": [
 		"composer_transcript_part.answer",
@@ -145,8 +152,5 @@ export const KEPT: Reasons = {
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
 		'number: public."user".native_id',
-	],
-	"The note belongs to the team, and no longer says who wrote it.": [
-		"note: public.team_decision.note",
 	],
 };

@@ -31,7 +31,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class MaySpeakTest {
     private static final ServingAnswer GO = new ServingAnswer.Go(Set.of(DataHandlingTier.values()));
 
-    /** Each fact that stops feedback on the work, with its reason. The first one that is true gives the reason. */
+    /** Facts in the order of the refusals, each with its reason. The cases that are not here have their own tests. */
     private enum Stop {
         REVIEW_CANCELLED(FeedbackStopReason.REVIEW_CANCELLED),
         BACKFILL(FeedbackStopReason.BACKFILL_QUIET),
@@ -92,7 +92,7 @@ class MaySpeakTest {
         assertThat(refusal(destination, GO, EnumSet.noneOf(Stop.class))).isNull();
     }
 
-    /** A late fact can cost a read or a call to a provider. */
+    /** A late fact can cost a read. */
     @ParameterizedTest
     @EnumSource(Stop.class)
     void shouldAskForNoFactAfterTheFirstReason(Stop stop) {
@@ -106,6 +106,16 @@ class MaySpeakTest {
         assertThat(EnumSet.range(stop, Stop.SILENT_MODE))
                 .filteredOn(each -> each != stop && each.late != null && asked.contains(each.late))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldAskForEachLateFactThatCanStopFeedbackOnTheWorkWhenNothingStopsIt() {
+        var asked = EnumSet.noneOf(LateFact.class);
+
+        MaySpeak.refusal(facts(FeedbackDestination.ON_WORK, GO, EnumSet.noneOf(Stop.class)), fact -> !asked.add(fact));
+
+        assertThat(asked)
+                .isEqualTo(EnumSet.complementOf(EnumSet.of(LateFact.WORKSPACE_OFF, LateFact.WORK_REFUSED_FOR_NOW)));
     }
 
     @ParameterizedTest
@@ -126,8 +136,6 @@ class MaySpeakTest {
                 Arguments.of(new ServingAnswer.Ended(EndReason.PERSON_GONE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_ACTIVE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_A_MEMBER), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
-                Arguments.of(
-                        new ServingAnswer.Ended(EndReason.NOT_IN_THE_TEAM), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.LEFT_SINCE), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
                 Arguments.of(
                         new ServingAnswer.Ended(EndReason.NOT_REVIEWED), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE));

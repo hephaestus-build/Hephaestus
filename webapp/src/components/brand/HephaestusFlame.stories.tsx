@@ -16,7 +16,6 @@ const range = (min: number, max: number, step = 0.05) => ({
 const meta = preview.meta({
 	component: HephaestusFlame,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { className: "w-80", paused: false, interactive: false },
 	argTypes: {
 		mood: { control: "inline-radio", options: Object.keys(MOODS) },

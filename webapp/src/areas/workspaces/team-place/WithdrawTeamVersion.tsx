@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { EVIDENCE_GONE } from "./team-threads";
 
@@ -70,7 +71,7 @@ export function WithdrawTeamVersion({
 			<ConfirmDialog
 				subject={confirming}
 				title={(name) => `Withdraw ${name}?`}
-				description="This withdraws the version for the whole team. You cannot undo this. The team can submit a new version."
+				description="This withdraws the version for the whole team. You cannot undo this. Your team can submit a new version."
 				details={() => <WhatAWithdrawalRemoves />}
 				confirmLabel="Withdraw version"
 				onConfirm={onWithdraw}
@@ -83,29 +84,19 @@ export function WithdrawTeamVersion({
 /** The three lists name what the server does, in its order. A later cleanup has no promised time, so none is given. */
 function WhatAWithdrawalRemoves() {
 	return (
-		<dl className="flex flex-col gap-3 text-sm [&_dd]:text-muted-foreground [&_dt]:font-medium">
-			<div>
-				<dt>Deleted now</dt>
-				<dd>
-					The submitted work with its title, preview and note, and what Hephaestus wrote to the team
-					about it. Its reviews show “{EVIDENCE_GONE}”, and their discussions no longer open.
-				</dd>
-			</div>
-			<div>
-				<dt>Deleted later</dt>
-				<dd>
-					The observations, problems and feedback of its reviews. A cleanup runs every hour, and a
-					review that is still running waits for a later one. Some technical copies stay for up to a
-					day.
-				</dd>
-			</div>
-			<div>
-				<dt>Stays</dt>
-				<dd>
-					The team’s decisions with their notes, the messages that members wrote in the discussions,
-					and what Hephaestus already said in a member’s own conversation.
-				</dd>
-			</div>
-		</dl>
+		<DescriptionList variant="stacked">
+			<DescriptionListRow label="Deleted now">
+				The submitted work with its title, preview and note, and what Hephaestus wrote to the team
+				about it. Its reviews show “{EVIDENCE_GONE}”, and their discussions no longer open.
+			</DescriptionListRow>
+			<DescriptionListRow label="Deleted later">
+				The observations, problems and feedback of its reviews. A cleanup runs every hour, and a
+				review that is still running waits for a later one. Some technical copies stay for up to a
+				day.
+			</DescriptionListRow>
+			<DescriptionListRow label="Stays">
+				What Hephaestus already said in a member’s own conversation.
+			</DescriptionListRow>
+		</DescriptionList>
 	);
 }

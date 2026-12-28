@@ -63,23 +63,25 @@ Hephaestus continues to the page you opened.
 3. On that page, connect each required account that is available.
 4. Select **Save AI choice**.
 
-The workspace opens your **Practice profile** if practice reviews are on, or **Activity** otherwise.
+The workspace opens your **Practice profile** if practice reviews are on, or **Your activity** otherwise.
 
 <Screenshot
   src="getting-started/ai-choice"
   alt="Your AI choice with three answers: In-house, which is selected, Cloud, and No AI. Each card lists what it allows."
 />
 
-You answer the AI question once.
-Practice reviews do not wait for your answer.
-They use the model that the workspace chose.
-If you choose **In-house**, only a model that your organization runs reviews your work.
+Your choice applies in all your workspaces on this instance.
+You can change it under **Your AI choice** in the sidebar or in [User settings](./user-settings#your-ai-choice).
 
-Your answer applies in all your workspaces on this deployment.
-To change it, select **Your AI choice** in the sidebar or open **User settings**.
-If you select **Skip for now**, **Your AI choice** in the sidebar opens the setup page again.
+- **In-house** limits answers and reviews of your work to models your organization runs. Without one, the workspace skips reviews of your work.
+- **Cloud** also allows cloud models.
+- **No AI** stops new answers and practice reviews of your work.
 
-Each account that you connect adds context. All of these are available today:
+**Skip for now** leaves your saved choice in place.
+If you have never chosen, Hephaestus cannot answer your questions yet. Practice reviews in a team workspace can still use the workspace’s model.
+See [how your choice affects shared work](./user-settings#your-ai-choice).
+
+## Connect your accounts
 
 - **GitHub or GitLab** supplies the repository activity used by the workspace.
 - **Slack**, when connected, lets you talk with Hephaestus in a direct message. Workspace admins can separately configure monitored channels.
@@ -94,25 +96,27 @@ The navigation changes with what is set up in your workspace.
 | Group | Page | What you can do |
 | --- | --- | --- |
 | **You** | **Practice profile** | See how your work stands on the practices your workspace reviews. A workspace that reviews practices opens here. |
-| **You** | **Activity** | See what needs you and what you did over a time range, with the work behind it. A workspace that does not review practices opens here. |
-| **You** | **Your Mentoring Plans** | See the [Mentoring Plans](./your-mentoring-plans) that are for you, with your next milestone. Mark a milestone as done, leave it out, or move it later for yourself. |
-| **You** | **Ask Hephaestus** | Talk through a decision, practice a conversation or ask about your work. The workspace needs a conversation model within your AI choice. Only workspace members can use this page. |
-| **Workspace** | **Practices across the workspace** | See how practices stand across the workspace. |
-| **Workspace** | **Workspace activity** | See who contributed to the workspace, or one team, and sort them by each count. |
+| **You** | **My reviews** | Open a review of your work to see which practices Hephaestus checked and where your feedback went. |
+| **You** | **Your activity** | Find work that needs you and see your recent contributions. A workspace that does not review practices opens here. |
+| **You** | **Ask Hephaestus** | Talk through a decision, practice a conversation or ask about your work. A dot marks a new answer. The workspace needs a conversation model within your AI choice. Only workspace members can use this page. |
+| **Workspace** | **Workspace activity** | See who worked on what in the workspace or on a team. |
+| **Workspace** | **Workspace practices** | See how many people follow each practice, without names. |
 | **Workspace** | **Teams** | See members grouped by team. |
 | **Administration** | Workspace setup pages | Configure the workspace if you are a workspace admin. Use **Team setup** to configure teams. |
 | Footer | **Your AI choice** | Choose In-house, Cloud, or No AI for your account. Connect the accounts this workspace requires. |
 | Footer | **Instance administration** | Operate the instance, if you are an instance admin. This does not make you a workspace member. |
-| Header | **Ask Hephaestus** | Continue the conversation in a panel over the page. A dot means a new answer. |
-| Account menu | **Our work** | Set a personal goal and choose where Hephaestus can use it. |
+| **Search** | **Ask about this page** | Ask a question with the current page as context. |
+| Account menu | **Mentoring plans** | See your [milestones](./your-mentoring-plans) in this workspace. Mark one as done, skip it or move it to a later date. |
+| Account menu | **Personal goal** | Set a personal goal and choose where Hephaestus can use it. |
+| Account menu | **Feedback you sent** | Check the status of [feedback you sent about Hephaestus](./product-feedback#follow-your-reports). |
 | Account menu | **Get started** | Open the Get started page: your steps to your first practice review, and the example of feedback. |
 | Footer | **User settings** | Manage [your AI choice, connected accounts, notifications, sessions, and account data](./user-settings). The account menu in the header also opens it. |
 | Header | **Send feedback** | [Send an idea, a bug report, or feedback about Hephaestus](./product-feedback) to the maintainers. |
-| Header | **Search** | Go to a page, switch workspaces, or change the theme by typing its name. Type the name of a practice to open it. Workspace admins also find its settings, the repositories, and the members. Before you type, the last pages that you opened from **Search** come first. If Hephaestus can answer you, the last row puts what you typed into a message to Hephaestus. You read it, then you send it. Press ⌘K on a Mac or Ctrl+K on other computers to open **Search** from any page. |
-| Keyboard | **G**, then a letter | Go to a page. Press the two keys one after the other. Another key between them does not cancel **G**. The letters are **P** for **Practice profile**, **A** for **Activity**, **M** for **Your Mentoring Plans**, **H** for **Ask Hephaestus**, and **W** for **Workspace activity**. **T** opens **Teams**, and **S** opens **User settings**. |
+| Header | **Search** | [Find a page, practice, workspace, or action](#search). Press ⌘K on a Mac or Ctrl+K on other computers. |
+| Keyboard | **G**, then a letter | Go to a page. Press the two keys one after the other. Another key between them does not cancel **G**. The letters are **P** for **Practice profile**, **A** for **Your activity**, **M** for **Mentoring plans**, **H** for **Ask Hephaestus**, and **W** for **Workspace activity**. **T** opens **Teams**, and **S** opens **User settings**. |
 | Keyboard | **?** | Show every keyboard shortcut that you can use. **Keyboard shortcuts** in **Search** shows the same list. |
 
-**Practice profile** and **Practices across the workspace** appear only when practice reviews are on.
+**Practice profile** and **Workspace practices** appear only when practice reviews are on.
 The keyboard shortcuts without ⌘ or Ctrl do nothing while you type in a text field, or while a dialog or a side panel is open.
 
 To turn off **?** and **G**, then a letter, open **Keyboard shortcuts** and turn off **Character key shortcuts**.
@@ -123,17 +127,31 @@ The choice applies only to this browser.
 If you cannot find **Ask Hephaestus** in the sidebar, ask a workspace admin to check whether a conversation model is set up.
 If the page opens but Hephaestus cannot answer, it explains what you can do.
 
+## Search
+
+Open **Search** in the header.
+**Recent** lists the pages you last opened from search.
+If you administer both a workspace and the instance, look for **Workspace** or **Instance** beside an admin page such as **AI usage**.
+
+Type a name and use the arrow keys to select a result.
+Press Enter to open it.
+You can also search for an action such as changing the theme.
+Workspace admins can find practice settings, repositories, and members.
+
+If Hephaestus can answer you, the last result opens a draft with the words you typed.
+You can edit it before you send it.
+
 ## Switch workspaces
 
 You can belong to several workspaces on one deployment.
 Each workspace has its own repositories, members, practices, and settings.
 
-1. Open the workspace switcher at the top of the sidebar.
-2. Select a workspace.
+1. Open the workspace switcher at the top of the sidebar. A check mark shows your current workspace.
+2. Select another workspace.
 
 You can also press ⌘K on a Mac or Ctrl+K on other computers, type the workspace name, and press Enter.
 
-Hephaestus keeps you on the same kind of page, such as **Activity**.
+Hephaestus keeps you on the same kind of page, such as **Your activity**.
 A page about one item, such as a person or a practice, has no match there.
 Hephaestus then opens the home of the new workspace and says so.
 
@@ -151,7 +169,7 @@ You can start before you receive any feedback.
 3. When you want to stop, write “Let’s pause. What did I do well? What could I try next time?”
 
 You can return to [the conversation](./ask-hephaestus#your-conversation) after the meeting.
-To give Hephaestus a goal to consider in private answers, open [Our work](./our-work#your-goal) in the account menu.
+To give Hephaestus a goal to consider in private answers, open [Personal goal](./our-work#your-goal) in the account menu.
 
 ## Read your feedback
 
@@ -163,7 +181,7 @@ After an admin chooses a mode, copies on the work also need **Post on the work**
 A completed review does not always produce a public comment.
 
 1. Under **You**, open **Practice profile**.
-2. Open a card under **Your recurring feedback patterns**.
+2. Open a card under **Recurring feedback**.
 3. Optional: To see each review of your work, select the chip beside the title.
 
 While a setup step is still open, [Get started](./practice-profile.mdx#get-started) in the sidebar lists what is left to do. On a narrow window, it is a line at the top of the page.

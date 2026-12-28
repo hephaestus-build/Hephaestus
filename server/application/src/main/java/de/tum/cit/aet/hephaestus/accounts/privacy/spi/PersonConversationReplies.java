@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Hephaestus's Slack replies that a person's erasure accounts for: the ones that may hold the words of a conversation
@@ -23,9 +24,9 @@ public interface PersonConversationReplies {
     Map<Claim, String> slackReplies(long workspaceId, Collection<Claim> claims);
 
     /**
-     * Every Hephaestus answer in the account's own Slack DMs, in all workspaces, whatever it showed. A redacted answer
+     * Answers in the account's own Slack DMs and the messages that its feedback copies name. A redacted answer
      * is included: its message is still in Slack. Each one that Slack confirmed has its own locator. The ones that
      * Slack may hold without having confirmed them share one {@link SlackReplyDeletion#UNCONFIRMED} line for each DM.
      */
-    List<ExternalDelivery> ownAnswers(long accountId);
+    List<ExternalDelivery> answersForErasure(@Nullable Long accountId, List<ExternalDelivery> copies);
 }

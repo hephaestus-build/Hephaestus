@@ -67,7 +67,6 @@ const mockModels: WorkspaceLlmModel[] = [
 const meta = preview.meta({
 	component: WorkspaceLlmModelsTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		providerName: "My OpenAI account",
 		apiProtocol: "openai-completions",
@@ -81,12 +80,12 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
-		const tiers = rows.map((row) => within(row).getAllByRole("cell")[1]?.textContent);
+		const tiers = rows.map((row) => within(row).getAllByRole("cell")[0]?.textContent);
 		await expect(tiers).toStrictEqual(["In-house", "Cloud", "Not declared"]);
-		const gpt = canvas.getByRole("cell", { name: "GPT-5 mini" });
+		const gpt = canvas.getByRole("rowheader", { name: "GPT-5 mini" });
 		await expect(gpt.querySelector("img")).not.toBeNull();
 		await expect(
-			canvas.getByRole("cell", { name: "Local Llama" }).querySelector("svg"),
+			canvas.getByRole("rowheader", { name: "Local Llama" }).querySelector("svg"),
 		).not.toBeNull();
 	},
 });
@@ -96,7 +95,7 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Models on My OpenAI account" });
 		await expect(
-			within(table).getByRole("cell", { name: "No models yet. Add a model to use this provider." }),
+			within(table).getByRole("cell", { name: "This provider has no models yet." }),
 		).toBeVisible();
 	},
 });
@@ -108,7 +107,7 @@ function withReadiness(...readiness: WorkspaceLlmModel["readiness"][]): Workspac
 
 async function expectStatuses(canvas: StoryContext["canvas"], expected: string[]) {
 	const rows = canvas.getAllByRole("row").slice(1);
-	const status = rows.map((row) => within(row).getAllByRole("cell")[3]?.textContent);
+	const status = rows.map((row) => within(row).getAllByRole("cell")[2]?.textContent);
 	await expect(status).toStrictEqual(expected);
 }
 

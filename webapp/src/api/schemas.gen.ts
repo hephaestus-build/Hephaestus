@@ -6,6 +6,22 @@ export const AboutRoleSchema = {
 	examples: ["AUTHOR", "REVIEWER", "ASSIGNEE", "MERGER"],
 } as const;
 
+export const AcceptCatalogPracticeReleaseRequestSchema = {
+	type: "object",
+	properties: {
+		choices: {
+			type: "object",
+			additionalProperties: {
+				$ref: "#/components/schemas/PracticeReleaseChoice",
+			},
+		},
+		workflowChoice: {
+			$ref: "#/components/schemas/PracticeReleaseChoice",
+		},
+	},
+	required: ["choices", "workflowChoice"],
+} as const;
+
 export const AcceptPracticeReleaseRequestSchema = {
 	type: "object",
 	properties: {
@@ -15,8 +31,21 @@ export const AcceptPracticeReleaseRequestSchema = {
 				$ref: "#/components/schemas/PracticeReleaseChoice",
 			},
 		},
+		confirmNotTested: {
+			type: "boolean",
+		},
+		targets: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeReleaseTarget",
+			},
+			minItems: 1,
+		},
+		workflowChoice: {
+			$ref: "#/components/schemas/PracticeReleaseChoice",
+		},
 	},
-	required: ["choices"],
+	required: ["choices", "confirmNotTested", "targets", "workflowChoice"],
 } as const;
 
 export const AccountAiChoiceSchema = {
@@ -102,7 +131,7 @@ export const ActionKindSchema = {
 		"FILE_ISSUE",
 		"WORK_COMMENT",
 		"REVIEW_COMMAND_REPLY",
-		"RESOLVE_FEEDBACK_THREAD",
+		"WORK_THREAD",
 		"SLACK_POST",
 		"SLACK_NOTICE",
 		"MENTOR_EFFECT",
@@ -998,27 +1027,6 @@ export const AroundMilestonePlanMomentSchema = {
 	],
 } as const;
 
-export const AskTeamQuestionRequestSchema = {
-	type: "object",
-	description:
-		"A member's question to Hephaestus about a team review. The team reads it under the member's name",
-	properties: {
-		requestKey: {
-			type: "string",
-			format: "uuid",
-			description:
-				"A new id for each question. The same id and text again answers with the stored question, so a retried request never asks twice",
-		},
-		text: {
-			type: "string",
-			description: "The member's own words, stored as sent",
-			maxLength: 4000,
-			pattern: "[\\s\\S]*\\S[\\s\\S]*",
-		},
-	},
-	required: ["requestKey", "text"],
-} as const;
-
 export const AssignRoleRequestSchema = {
 	type: "object",
 	properties: {
@@ -1085,6 +1093,9 @@ export const AuthEventEventTypeSchema = {
 		"PROVIDER_RESOURCE_RELEASE",
 		"PRACTICE_REPOSITORY_CHANGE",
 		"WORKSPACE_LLM_CONNECTION_CHANGE",
+		"WORKSPACE_TOKEN_REPLACEMENT",
+		"WORKSPACE_TOKEN_CONNECTION",
+		"WORKSPACE_CREATION_WITH_TOKEN",
 		"LLM_CONNECTION_CREATED",
 		"LLM_CONNECTION_UPDATED",
 		"LLM_CONNECTION_DELETED",
@@ -1443,6 +1454,20 @@ export const CardProblemSchema = {
 	required: ["label", "problemId"],
 } as const;
 
+export const CaseNoteSchema = {
+	type: "object",
+	description: "An empty string removes the note.",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 4000,
+			minLength: 0,
+			pattern: "[^\\x00]*",
+		},
+	},
+	required: ["note"],
+} as const;
+
 export const CatalogSchema = {
 	type: "object",
 	properties: {
@@ -1698,6 +1723,45 @@ export const CatalogGroupUpdateSchema = {
 	required: ["color", "description", "icon", "name", "position"],
 } as const;
 
+export const CatalogOfferPreviewSchema = {
+	type: "object",
+	description:
+		"Only an instance admin sees the number of active team workspaces with a copy of this practice.",
+	properties: {
+		current: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		eligibleWorkspaceCount: {
+			type: "integer",
+			format: "int64",
+		},
+		etag: {
+			type: "string",
+		},
+		fields: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeReleaseField",
+			},
+		},
+		offered: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		packageChanges: {
+			$ref: "#/components/schemas/PracticePackageChanges",
+		},
+		shipped: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		slug: {
+			type: "string",
+		},
+		workflow: {
+			$ref: "#/components/schemas/WorkflowPackage",
+		},
+	},
+} as const;
+
 export const CatalogOriginSchema = {
 	type: "object",
 	properties: {
@@ -1723,6 +1787,11 @@ export const CatalogOriginSchema = {
 export const CatalogPracticeSchema = {
 	type: "object",
 	properties: {
+		blockedReason: {
+			type: ["string", "null"],
+			description:
+				"Why no workspace can adopt this practice, also when it and its group are included. Null when nothing prevents it",
+		},
 		changeKind: {
 			$ref: "#/components/schemas/CatalogChangeKind",
 		},
@@ -1758,14 +1827,35 @@ export const CatalogPracticeSchema = {
 				},
 			],
 		},
+		shippedWorkflowPackage: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowPackage",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		slug: {
 			type: "string",
 		},
 		state: {
 			$ref: "#/components/schemas/CatalogEntryState",
 		},
+		workflowPackage: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowPackage",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 	},
 	required: [
+		"blockedReason",
 		"changeKind",
 		"definition",
 		"etag",
@@ -1775,8 +1865,10 @@ export const CatalogPracticeSchema = {
 		"offered",
 		"position",
 		"shipped",
+		"shippedWorkflowPackage",
 		"slug",
 		"state",
+		"workflowPackage",
 	],
 } as const;
 
@@ -1805,8 +1897,24 @@ export const CatalogPracticeInputSchema = {
 			pattern:
 				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
 		},
+		useStandard: {
+			type: "boolean",
+			description: "Remove the package and use Standard.",
+		},
+		workflow: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FolderWorkflow",
+					description: "A replacement package. Omit to keep the current package.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "A replacement package. Omit to keep the current package.",
+		},
 	},
-	required: ["definition", "groupSlug", "kind", "position", "slug"],
+	required: ["definition", "groupSlug", "kind", "position", "slug", "workflow"],
 } as const;
 
 export const CatalogPracticePreviewSchema = {
@@ -1846,7 +1954,98 @@ export const CatalogPracticePreviewSchema = {
 		slug: {
 			type: "string",
 		},
+		workflowPackage: {
+			$ref: "#/components/schemas/WorkflowPackage",
+		},
 	},
+} as const;
+
+export const CatalogPracticeReleaseSchema = {
+	type: "object",
+	properties: {
+		base: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PracticeDefinition",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		current: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		currentPackage: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowPackage",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		currentVersionId: {
+			type: ["string", "null"],
+			pattern: "^[1-9][0-9]*$",
+		},
+		eligibleWorkspaceCount: {
+			type: "integer",
+			format: "int64",
+		},
+		etag: {
+			type: "string",
+		},
+		fields: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeReleaseField",
+			},
+		},
+		offered: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		offeredDigest: {
+			type: "string",
+		},
+		offeredPackage: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/WorkflowPackage",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		packageChanges: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PracticePackageChanges",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceSlug: {
+			type: "string",
+		},
+	},
+	required: [
+		"base",
+		"current",
+		"currentPackage",
+		"currentVersionId",
+		"eligibleWorkspaceCount",
+		"etag",
+		"fields",
+		"offered",
+		"offeredDigest",
+		"offeredPackage",
+		"practiceSlug",
+	],
 } as const;
 
 export const CatalogPracticeSummarySchema = {
@@ -1897,8 +2096,24 @@ export const CatalogPracticeUpdateSchema = {
 			format: "int32",
 			minimum: 0,
 		},
+		useStandard: {
+			type: "boolean",
+			description: "Remove the package and use Standard.",
+		},
+		workflow: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FolderWorkflow",
+					description: "A replacement package. Omit to keep the current package.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "A replacement package. Omit to keep the current package.",
+		},
 	},
-	required: ["definition", "groupSlug", "kind", "position"],
+	required: ["definition", "groupSlug", "kind", "position", "workflow"],
 } as const;
 
 export const ChangePracticeStateRequestSchema = {
@@ -2065,6 +2280,137 @@ export const ComparisonSchema = {
 		"MIXED",
 		"NOT_COMPARABLE",
 	],
+} as const;
+
+export const ComparisonPlanSchema = {
+	type: "object",
+	properties: {
+		currency: {
+			type: "string",
+		},
+		estimatedCost: {
+			type: "number",
+			format: "decimal",
+		},
+		limitations: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		versions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonPlanVersion",
+			},
+		},
+	},
+	required: ["currency", "limitations", "versions"],
+} as const;
+
+export const ComparisonPlanVersionSchema = {
+	type: "object",
+	properties: {
+		model: {
+			type: "string",
+		},
+		practiceVersionId: {
+			type: "string",
+		},
+		scope: {
+			type: "string",
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["model", "practiceVersionId", "scope"],
+} as const;
+
+export const ComparisonRequestSchema = {
+	type: "object",
+	description: "One test of each version on the saved work.",
+	properties: {
+		caseRef: {
+			type: "string",
+			format: "uuid",
+		},
+		practiceVersionIds: {
+			type: "array",
+			items: {
+				type: "string",
+				pattern: "[1-9][0-9]{0,18}",
+			},
+			maxItems: 2,
+			minItems: 1,
+		},
+	},
+	required: ["caseRef", "practiceVersionIds"],
+} as const;
+
+export const ComparisonStartedSchema = {
+	type: "object",
+	description: "The tests of a comparison, in the order of the requested versions.",
+	properties: {
+		comparisonId: {
+			type: "string",
+			format: "uuid",
+		},
+		reviewIds: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+	},
+	required: ["comparisonId", "reviewIds"],
+} as const;
+
+export const ComparisonTestSchema = {
+	type: "object",
+	properties: {
+		cost: {
+			type: "number",
+			format: "decimal",
+		},
+		elapsedSeconds: {
+			type: "integer",
+			format: "int64",
+		},
+		model: {
+			type: "string",
+			description: "the model that the test called, once it called one",
+		},
+		outcome: {
+			$ref: "#/components/schemas/TrialOutcome",
+		},
+		practiceVersionId: {
+			type: "string",
+		},
+		questions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TrialQuestionAnswer",
+			},
+		},
+		reason: {
+			type: "string",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			type: "string",
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["practiceVersionId", "questions", "reviewId", "state"],
 } as const;
 
 export const CompleteLlmModelPriceRequestSchema = {
@@ -2775,7 +3121,7 @@ export const ConversationAnswerRefSchema = {
 export const ConversationAnswerRefKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "DECISION", "MESSAGE"],
+	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "MESSAGE"],
 } as const;
 
 export const ConversationAnswerUseSchema = {
@@ -4227,6 +4573,24 @@ export const CursorPageDTOGitLabProjectSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOMyReviewSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MyReview",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOPublicActivityWorkSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -4289,6 +4653,24 @@ export const CursorPageDTOReviewSummarySchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ReviewSummary",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOSavedCaseSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SavedCase",
 			},
 		},
 		nextCursor: {
@@ -5518,6 +5900,9 @@ export const FeedbackItemSchema = {
 		state: {
 			$ref: "#/components/schemas/FilingReportState",
 		},
+		visibility: {
+			$ref: "#/components/schemas/FilingReportVisibility",
+		},
 		waitingForModel: {
 			type: "boolean",
 		},
@@ -5537,6 +5922,7 @@ export const FeedbackItemSchema = {
 		"route",
 		"savedBeforeDisclosure",
 		"state",
+		"visibility",
 		"waitingForModel",
 	],
 } as const;
@@ -6012,6 +6398,11 @@ export const FilingReportStateSchema = {
 	enum: ["SAVED_FOR_ADMINS", "DRAFTING", "HELD", "FILING", "FILED", "STOPPED"],
 } as const;
 
+export const FilingReportVisibilitySchema = {
+	type: "string",
+	enum: ["PUBLIC", "CAN_BECOME_PUBLIC", "PRIVATE", "UNKNOWN"],
+} as const;
+
 export const FilingRepositoryCheckSchema = {
 	type: "string",
 	enum: [
@@ -6047,10 +6438,30 @@ export const FirstLoginConsentSchema = {
 	required: ["noticeVersion", "termsAccepted"],
 } as const;
 
+export const FolderWorkflowSchema = {
+	type: "object",
+	description: "The workflow package in a practice folder.",
+	properties: {
+		files: {
+			type: "object",
+			additionalProperties: {
+				type: "string",
+			},
+			description: "each text by its path in the package, such as <code>workflow.json</code>",
+		},
+		key: {
+			type: "string",
+			description: "the key of the package in its workspace",
+		},
+		practiceKey: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const FollowedItemTraceSchema = {
 	type: "object",
-	description:
-		"The trace of a review of your work, with the progress that the stream beside this read follows",
+	description: "The trace of a review of your work and its progress",
 	properties: {
 		events: {
 			type: "array",
@@ -6492,6 +6903,39 @@ export const GuidanceSourceSchema = {
 	enum: ["RULE_BASED"],
 } as const;
 
+export const HiddenContributorSchema = {
+	type: "object",
+	description: "A contributor hidden from workspace activity",
+	properties: {
+		avatarUrl: {
+			type: "string",
+			description: "URL to the user's avatar image",
+		},
+		email: {
+			type: "string",
+			description: "Always empty",
+		},
+		htmlUrl: {
+			type: "string",
+			description: "URL to the user's profile on the git provider",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+			description: "Unique identifier of the user",
+		},
+		login: {
+			type: "string",
+			description: "Login/username of the user",
+		},
+		name: {
+			type: "string",
+			description: "Display name of the user",
+		},
+	},
+	required: ["avatarUrl", "htmlUrl", "id", "login", "name"],
+} as const;
+
 export const HoldRestoreSendsRequestSchema = {
 	type: "object",
 	properties: {
@@ -6877,6 +7321,11 @@ export const HostPrivateObservationSchema = {
 				$ref: "#/components/schemas/HostPrivateCitation",
 			},
 		},
+		notReadText: {
+			type: "string",
+			description:
+				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
+		},
 		observationId: {
 			type: "string",
 			format: "uuid",
@@ -7094,6 +7543,11 @@ export const HostReviewObservationSchema = {
 			items: {
 				$ref: "#/components/schemas/HostObservationCitation",
 			},
+		},
+		notReadText: {
+			type: "string",
+			description:
+				"What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.",
 		},
 		observationId: {
 			type: "string",
@@ -7925,6 +8379,10 @@ export const ItemEventSchema = {
 					type: "null",
 				},
 			],
+		},
+		retryAt: {
+			type: ["string", "null"],
+			format: "date-time",
 		},
 		reviewId: {
 			type: ["string", "null"],
@@ -9800,6 +10258,9 @@ export const MyProductFeedbackSchema = {
 		state: {
 			$ref: "#/components/schemas/FilingReportState",
 		},
+		visibility: {
+			$ref: "#/components/schemas/FilingReportVisibility",
+		},
 		waitingForModel: {
 			type: "boolean",
 			description: "the model is busy with other work, so the draft waits for it",
@@ -9818,8 +10279,34 @@ export const MyProductFeedbackSchema = {
 		"message",
 		"route",
 		"state",
+		"visibility",
 		"waitingForModel",
 	],
+} as const;
+
+export const MyReviewSchema = {
+	type: "object",
+	description: "One link to the reader's trace. A scan can have one link per file.",
+	properties: {
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		itemId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+	},
+	required: ["createdAt", "itemId", "label", "reviewId", "status"],
 } as const;
 
 export const NarrowResearchReservedDaysSchema = {
@@ -10499,6 +10986,7 @@ export const OmissionReasonSchema = {
 	enum: [
 		"selection",
 		"truncated",
+		"no-access",
 		"unavailable",
 		"budget",
 		"deadline",
@@ -10995,6 +11483,23 @@ export const OwnerSchema = {
 		},
 	},
 	required: ["connectionId", "workspaceSlug"],
+} as const;
+
+export const PackageRefSchema = {
+	type: "object",
+	properties: {
+		key: {
+			type: "string",
+		},
+		practiceKey: {
+			type: "string",
+		},
+		version: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: ["key", "practiceKey", "version"],
 } as const;
 
 export const PasskeyCredentialSchema = {
@@ -11578,6 +12083,61 @@ export const PracticeSchema = {
 	],
 } as const;
 
+export const PracticeComparisonSchema = {
+	type: "object",
+	description: "One test of each version on the same saved work, in the order of the request.",
+	properties: {
+		comparisonId: {
+			type: "string",
+			format: "uuid",
+		},
+		saved: {
+			$ref: "#/components/schemas/SavedCase",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		tests: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ComparisonTest",
+			},
+		},
+	},
+	required: ["comparisonId", "saved", "startedAt", "tests"],
+} as const;
+
+export const PracticeConflictSchema = {
+	type: "object",
+	description: "A practice that changed after the client read it",
+	properties: {
+		by: {
+			$ref: "#/components/schemas/AccountRef",
+			description: "Who saved the current version; absent when nobody is recorded",
+		},
+		changed: {
+			type: "array",
+			description:
+				"What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions",
+			items: {
+				$ref: "#/components/schemas/PracticeFieldChange",
+			},
+		},
+		currentVersionId: {
+			type: "string",
+		},
+		expectedVersionId: {
+			type: "string",
+			description: "The version that the request named",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+	},
+	required: ["currentVersionId", "expectedVersionId", "practiceSlug"],
+} as const;
+
 export const PracticeDefinitionSchema = {
 	type: "object",
 	additionalProperties: false,
@@ -11836,6 +12396,33 @@ export const PracticeDraftSchema = {
 	],
 } as const;
 
+export const PracticeExpectationSchema = {
+	type: "string",
+	enum: ["SAME", "NEW"],
+} as const;
+
+export const PracticeFieldChangeSchema = {
+	type: "object",
+	description: "One field that differs between two versions of a practice",
+	properties: {
+		after: {
+			type: "string",
+			description: "The later value; absent when there is none",
+		},
+		before: {
+			type: "string",
+			description: "The earlier value; absent when there was none",
+		},
+		field: {
+			type: "string",
+			description:
+				"Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.",
+			examples: ["CRITERIA", "READS", "WORKFLOW"],
+		},
+	},
+	required: ["field"],
+} as const;
+
 export const PracticeFileCheckSchema = {
 	type: "object",
 	description:
@@ -11878,7 +12465,7 @@ export const PracticeFileCheckRequestSchema = {
 				type: "string",
 			},
 			description:
-				"File contents by path, such as practice.md, guide.md, visual.svg, script.ts, figures/<name>.svg and workflow/workflow.json",
+				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json",
 		},
 	},
 	required: ["files"],
@@ -11931,6 +12518,21 @@ export const PracticeFileProblemSchema = {
 			description: "What to change, in plain words",
 		},
 	},
+} as const;
+
+export const PracticeFileSizeSchema = {
+	type: "object",
+	description: "One file of a practice folder with its size",
+	properties: {
+		path: {
+			type: "string",
+		},
+		sizeBytes: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["path", "sizeBytes"],
 } as const;
 
 export const PracticeGroupSchema = {
@@ -12290,6 +12892,52 @@ export const PracticeItemTypeOptionSchema = {
 export const PracticeLevelSchema = {
 	type: "string",
 	enum: ["ITEM", "MEMBER"],
+} as const;
+
+export const PracticePackageChangesSchema = {
+	type: "object",
+	description: "The package on each side and the paths that differ. A null side uses no package.",
+	properties: {
+		added: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		after: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PackageRef",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		before: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PackageRef",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		changed: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		removed: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["added", "after", "before", "changed", "removed"],
 } as const;
 
 export const PracticePageCardSchema = {
@@ -12742,8 +13390,48 @@ export const PracticeReleaseFieldSchema = {
 		offeredChanged: {
 			type: "boolean",
 		},
+		suggestion: {
+			$ref: "#/components/schemas/PracticeReleaseChoice",
+		},
 	},
-	required: ["changedLocally", "conflict", "field", "offeredChanged"],
+	required: ["changedLocally", "conflict", "field", "offeredChanged", "suggestion"],
+} as const;
+
+export const PracticeReleasePreviewTargetSchema = {
+	type: "object",
+	properties: {
+		after: {
+			$ref: "#/components/schemas/VersionWorkflow",
+		},
+		before: {
+			$ref: "#/components/schemas/VersionWorkflow",
+		},
+		blockedReason: {
+			type: "string",
+		},
+		expectedVersionId: {
+			type: "string",
+		},
+		mixed: {
+			type: "boolean",
+		},
+		name: {
+			type: "string",
+		},
+		needsExpectation: {
+			type: "boolean",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		selected: {
+			type: "boolean",
+		},
+		testState: {
+			$ref: "#/components/schemas/PracticeTestState",
+		},
+	},
+	required: ["after", "before", "expectedVersionId", "name", "practiceSlug", "testState"],
 } as const;
 
 export const PracticeReleaseProposalSchema = {
@@ -12759,12 +13447,34 @@ export const PracticeReleaseProposalSchema = {
 				},
 			],
 		},
+		baseWorkflow: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/VersionWorkflow",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		checkChanged: {
+			type: "boolean",
+		},
 		current: {
 			$ref: "#/components/schemas/PracticeDefinition",
 		},
 		currentVersionId: {
-			type: ["string", "null"],
+			type: "string",
 			pattern: "^[1-9][0-9]*$",
+		},
+		currentWorkflow: {
+			$ref: "#/components/schemas/VersionWorkflow",
+		},
+		displacedEdits: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeDefinitionField",
+			},
 		},
 		etag: {
 			type: "string",
@@ -12775,26 +13485,105 @@ export const PracticeReleaseProposalSchema = {
 				$ref: "#/components/schemas/PracticeReleaseField",
 			},
 		},
+		guideChanged: {
+			type: "boolean",
+		},
+		merged: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		mixed: {
+			type: "boolean",
+		},
+		needsExpectation: {
+			type: "boolean",
+		},
 		offered: {
 			$ref: "#/components/schemas/PracticeDefinition",
 		},
 		offeredDigest: {
 			type: "string",
 		},
+		offeredWorkflow: {
+			$ref: "#/components/schemas/VersionWorkflow",
+		},
+		packageChanges: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PracticePackageChanges",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		pending: {
+			type: "boolean",
+		},
 		practiceSlug: {
 			type: "string",
+		},
+		targets: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeReleasePreviewTarget",
+			},
+		},
+		testState: {
+			$ref: "#/components/schemas/PracticeTestState",
+		},
+		workflowChoice: {
+			$ref: "#/components/schemas/PracticeReleaseChoice",
 		},
 	},
 	required: [
 		"base",
+		"baseWorkflow",
+		"checkChanged",
 		"current",
 		"currentVersionId",
+		"currentWorkflow",
+		"displacedEdits",
 		"etag",
 		"fields",
+		"guideChanged",
+		"merged",
+		"mixed",
+		"needsExpectation",
 		"offered",
 		"offeredDigest",
+		"offeredWorkflow",
+		"pending",
 		"practiceSlug",
+		"targets",
+		"testState",
+		"workflowChoice",
 	],
+} as const;
+
+export const PracticeReleaseTargetSchema = {
+	type: "object",
+	description:
+		"The preview ETag identifies the candidate. A release has no workspace version ID until it is accepted.",
+	properties: {
+		expectation: {
+			$ref: "#/components/schemas/PracticeExpectation",
+		},
+		expectedVersionId: {
+			type: "string",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		practiceSlug: {
+			type: "string",
+			maxLength: 64,
+			minLength: 0,
+			pattern:
+				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["expectedVersionId", "practiceSlug"],
 } as const;
 
 export const PracticeReviewScopePreviewSchema = {
@@ -12857,96 +13646,6 @@ export const PracticeReviewScopeSummarySchema = {
 		"recentReviewVolume",
 		"selectedPeople",
 		"selectedRepositories",
-	],
-} as const;
-
-export const PracticeScriptRunSchema = {
-	type: "object",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		durationMs: {
-			type: ["null", "integer"],
-			format: "int64",
-		},
-		error: {
-			type: ["string", "null"],
-		},
-		finishedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		jobId: {
-			type: "string",
-			format: "uuid",
-		},
-		noResultCause: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ScriptNoResultCause",
-					description:
-						"Why a run that stopped as OFF_FORMAT has no result, when the runner's counts or the built-in's contract prove it. Absent otherwise; then the stop reason stands alone.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why a run that stopped as OFF_FORMAT has no result, when the runner's counts or the built-in's contract prove it. Absent otherwise; then the stop reason stands alone.",
-		},
-		practiceId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-		practiceVersionId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-		reviewModelCalls: {
-			type: ["null", "integer"],
-			format: "int32",
-			description:
-				"Model calls of the practice's review sessions, as the runner counted them. Not the calls the proxy billed: those are counted for the whole review. Absent when the runner did not record them.",
-		},
-		scriptKind: {
-			$ref: "#/components/schemas/ScriptKind",
-		},
-		startedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the practice started. Absent when it was cut off before it ended, when no start was recorded, and in the review of a person's own work.",
-		},
-		status: {
-			$ref: "#/components/schemas/ScriptRunStatus",
-		},
-		stopReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ScriptStopReason",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
-	},
-	required: [
-		"attempt",
-		"durationMs",
-		"error",
-		"finishedAt",
-		"jobId",
-		"noResultCause",
-		"practiceId",
-		"practiceVersionId",
-		"reviewModelCalls",
-		"scriptKind",
-		"startedAt",
-		"status",
-		"stopReason",
 	],
 } as const;
 
@@ -13121,6 +13820,35 @@ export const PracticeStateSchema = {
 	enum: ["ACTIVE", "STOPPED", "DRAFT"],
 } as const;
 
+export const PracticeTargetSchema = {
+	type: "object",
+	description: "A version to use for one practice",
+	properties: {
+		expectedVersionId: {
+			type: "string",
+			description: "The current version of the practice that the admin saw",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		practiceSlug: {
+			type: "string",
+			maxLength: 64,
+			minLength: 0,
+			pattern:
+				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+		},
+		versionId: {
+			type: "string",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+	},
+	required: ["expectedVersionId", "practiceSlug", "versionId"],
+} as const;
+
+export const PracticeTestStateSchema = {
+	type: "string",
+	enum: ["NOT_NEEDED", "NOT_TESTED", "TESTED"],
+} as const;
+
 export const PracticeTraceEntrySchema = {
 	type: "object",
 	properties: {
@@ -13234,6 +13962,16 @@ export const PracticeVersionSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		packageChanges: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PracticePackageChanges",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		reviewChanged: {
 			type: "boolean",
 		},
@@ -13244,6 +13982,20 @@ export const PracticeVersionSchema = {
 			type: ["string", "null"],
 			description:
 				"The commit that this version was read at when it came from a repository; null for every other version and for every new one",
+		},
+		status: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/PracticeVersionStatus",
+					description:
+						"Where the version stands. The history and the workflow of a practice have it; a list of practices leaves it out",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Where the version stands. The history and the workflow of a practice have it; a list of practices leaves it out",
 		},
 	},
 	required: [
@@ -13258,6 +14010,47 @@ export const PracticeVersionSchema = {
 		"reviewDigest",
 		"sourceCommit",
 	],
+} as const;
+
+export const PracticeVersionStateSchema = {
+	type: "string",
+	enum: ["DRAFT", "PUBLISHED", "IN_USE"],
+} as const;
+
+export const PracticeVersionStatusSchema = {
+	type: "object",
+	description: "Where a practice version stands between a draft and its use",
+	properties: {
+		blockedReason: {
+			type: "string",
+			description: "Why this version cannot be published or used; absent when nothing prevents it",
+		},
+		lastTrialId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The newest test of the same check that you started; absent when you started none",
+		},
+		needsExpectation: {
+			type: "boolean",
+			description:
+				"Whether the publication needs an answer to the question if the expectation is the same",
+		},
+		removed: {
+			type: "boolean",
+			description: "Whether the content was removed. The version can then not be used",
+		},
+		state: {
+			$ref: "#/components/schemas/PracticeVersionState",
+		},
+		testState: {
+			$ref: "#/components/schemas/PracticeTestState",
+		},
+		workflow: {
+			$ref: "#/components/schemas/VersionWorkflow",
+		},
+	},
+	required: ["needsExpectation", "removed", "state", "testState", "workflow"],
 } as const;
 
 export const PracticeVisualSchema = {
@@ -13277,6 +14070,115 @@ export const PracticeVisualSchema = {
 		},
 	},
 	required: ["alt", "svg"],
+} as const;
+
+export const PracticeWorkflowSchema = {
+	type: "object",
+	description: "What checks a practice now, and the change that waits for a publication or a use",
+	properties: {
+		candidate: {
+			$ref: "#/components/schemas/PracticeVersion",
+			description:
+				"The version that the request asks for, or else the newest one that was never in use; absent when none waits",
+		},
+		changedFields: {
+			type: "array",
+			description: "What the candidate changes in the version in use",
+			items: {
+				$ref: "#/components/schemas/PracticeFieldChange",
+			},
+		},
+		choices: {
+			type: "array",
+			description:
+				"The checks of the newest workflow packages that fit the item kind and the read sources",
+			items: {
+				$ref: "#/components/schemas/WorkflowPackage",
+			},
+		},
+		current: {
+			$ref: "#/components/schemas/PracticeVersion",
+			description: "The version in use; absent for a draft practice",
+		},
+		expectedVersionId: {
+			type: "string",
+			description: "The current version. Send it with each change",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		practiceState: {
+			$ref: "#/components/schemas/PracticeState",
+		},
+		previousUse: {
+			$ref: "#/components/schemas/PracticeVersion",
+			description: "The version that was in use before the current one; use it to go back",
+		},
+		standardInstructions: {
+			type: "string",
+			description:
+				"The instructions that the standard workflow follows: those of the candidate, or else of the current version; absent when the version has an old format",
+		},
+		targets: {
+			type: "array",
+			description: "This practice first, then the others that share a workflow package with it",
+			items: {
+				$ref: "#/components/schemas/PracticeWorkflowTarget",
+			},
+		},
+	},
+	required: [
+		"changedFields",
+		"choices",
+		"expectedVersionId",
+		"practiceSlug",
+		"practiceState",
+		"targets",
+	],
+} as const;
+
+export const PracticeWorkflowKindSchema = {
+	type: "string",
+	enum: ["STANDARD", "PACKAGE", "MANUAL", "GUIDE"],
+} as const;
+
+export const PracticeWorkflowTargetSchema = {
+	type: "object",
+	description: "One practice that a change of a workflow can reach",
+	properties: {
+		after: {
+			$ref: "#/components/schemas/PracticeVersion",
+			description:
+				"The version to publish or use; absent when this practice has none for the change",
+		},
+		before: {
+			$ref: "#/components/schemas/PracticeVersion",
+			description: "The version in use; absent for a draft practice",
+		},
+		blockedReason: {
+			type: "string",
+			description: "Why this practice cannot be chosen; absent when it can",
+		},
+		expectedVersionId: {
+			type: "string",
+			description: "The current version. Send it with each change",
+		},
+		name: {
+			type: "string",
+		},
+		needsExpectation: {
+			type: "boolean",
+			description:
+				"Whether the publication needs an answer to the question if the expectation is the same",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		testState: {
+			$ref: "#/components/schemas/PracticeTestState",
+		},
+	},
+	required: ["expectedVersionId", "name", "needsExpectation", "practiceSlug", "testState"],
 } as const;
 
 export const PracticesAcrossWorkspaceSchema = {
@@ -13359,6 +14261,32 @@ export const PracticesAcrossWorkspaceTilesSchema = {
 export const PracticesAcrossWorkspaceWindowSchema = {
 	type: "string",
 	enum: ["ALL_TIME", "DAYS_7", "DAYS_30", "DAYS_90"],
+} as const;
+
+export const PreviewPracticeReleaseRequestSchema = {
+	type: "object",
+	properties: {
+		choices: {
+			type: "object",
+			additionalProperties: {
+				$ref: "#/components/schemas/PracticeReleaseChoice",
+			},
+		},
+		reset: {
+			type: "boolean",
+		},
+		targets: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeReleaseTarget",
+			},
+			minItems: 1,
+		},
+		workflowChoice: {
+			$ref: "#/components/schemas/PracticeReleaseChoice",
+		},
+	},
+	required: ["choices", "reset", "targets", "workflowChoice"],
 } as const;
 
 export const PreviewRequestSchema = {
@@ -13520,9 +14448,6 @@ export const ProblemDetailSchema = {
 			type: "string",
 			format: "uuid",
 		},
-		by: {
-			type: "string",
-		},
 		callbackError: {
 			type: "string",
 			description:
@@ -13558,9 +14483,12 @@ export const ProblemDetailSchema = {
 				"installation_unusable",
 			],
 		},
-		connectionId: {
-			type: "integer",
-			format: "int64",
+		conflicts: {
+			type: "array",
+			description: "The practices that changed after the client read them",
+			items: {
+				$ref: "#/components/schemas/PracticeConflict",
+			},
 		},
 		currentVersion: {
 			type: "string",
@@ -13584,19 +14512,27 @@ export const ProblemDetailSchema = {
 			},
 			description: "Validation messages for each field that needs a change",
 		},
-		field: {
-			type: "string",
-		},
 		instance: {
 			type: "string",
 			format: "uri-reference",
 		},
-		jobId: {
-			type: "integer",
-			format: "int64",
+		keepUntil: {
+			type: "string",
+			format: "date-time",
 		},
 		label: {
 			$ref: "#/components/schemas/Label",
+		},
+		largestFiles: {
+			type: "array",
+			description: "The largest files of a practice that is too large, the largest first",
+			items: {
+				$ref: "#/components/schemas/PracticeFileSize",
+			},
+		},
+		limitBytes: {
+			type: "integer",
+			format: "int64",
 		},
 		maxAgeSeconds: {
 			type: "integer",
@@ -13604,7 +14540,10 @@ export const ProblemDetailSchema = {
 		},
 		minPeople: {
 			type: "integer",
-			format: "int64",
+			format: "int32",
+		},
+		practiceSlug: {
+			type: "string",
 		},
 		problems: {
 			type: "array",
@@ -13616,7 +14555,7 @@ export const ProblemDetailSchema = {
 		},
 		reason: {
 			type: "string",
-			description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE",
+			description: "Why the request failed, such as ITEM_UNAVAILABLE",
 		},
 		refusal: {
 			type: "string",
@@ -13635,10 +14574,11 @@ export const ProblemDetailSchema = {
 			type: "string",
 			format: "uuid",
 		},
-		slackError: {
-			type: "string",
+		sizeBytes: {
+			type: "integer",
+			format: "int64",
 		},
-		state: {
+		slackError: {
 			type: "string",
 		},
 		status: {
@@ -13657,19 +14597,19 @@ export const ProblemDetailSchema = {
 		type: {
 			$ref: "#/components/schemas/ProblemType",
 		},
+		versionsEndedNow: {
+			type: "integer",
+			format: "int64",
+		},
+		versionsShortened: {
+			type: "integer",
+			format: "int64",
+		},
 		what: {
 			type: "string",
 		},
-		withholdingReason: {
+		withheldReason: {
 			type: "string",
-		},
-		workspaceByteBudget: {
-			type: "integer",
-			format: "int64",
-		},
-		workspaceBytes: {
-			type: "integer",
-			format: "int64",
 		},
 	},
 	required: ["status", "title"],
@@ -13736,9 +14676,11 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-change-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-too-large",
 		"https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#private-reviews-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
@@ -14865,6 +15807,86 @@ export const PublicUsageWithdrawalSchema = {
 	required: ["period"],
 } as const;
 
+export const PublishPracticeVersionsRequestSchema = {
+	type: "object",
+	description: "The versions to publish. Either all of them are published, or none",
+	properties: {
+		confirmNotTested: {
+			type: "boolean",
+			description: "An admin confirmed to publish a changed check that no test answered",
+		},
+		targets: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PublishTarget",
+			},
+			maxItems: 100,
+			minItems: 1,
+		},
+	},
+	required: ["targets"],
+} as const;
+
+export const PublishTargetSchema = {
+	type: "object",
+	description: "A version to publish for one practice",
+	properties: {
+		expectation: {
+			$ref: "#/components/schemas/PracticeExpectation",
+			description:
+				"Whether the practice still expects the same. Required if the version needs it (needsExpectation), and ignored otherwise",
+		},
+		expectedVersionId: {
+			type: "string",
+			description: "The current version of the practice that the admin saw",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		practiceSlug: {
+			type: "string",
+			maxLength: 64,
+			minLength: 0,
+			pattern:
+				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+		},
+		reason: {
+			type: "string",
+			description:
+				"Why, in at most 1,000 characters. Required with expectation. Do not name people, because the workspace keeps this reason even after your account is deleted.",
+		},
+		versionId: {
+			type: "string",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+	},
+	required: ["expectedVersionId", "practiceSlug", "versionId"],
+} as const;
+
+export const PublishedPracticeVersionSchema = {
+	type: "object",
+	description: "A published version. The practice still uses its current version",
+	properties: {
+		expectation: {
+			$ref: "#/components/schemas/PracticeExpectation",
+			description:
+				"The stored answer about the expectation, which can differ from the request when the version was published before. Null when no answer is stored",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		testState: {
+			$ref: "#/components/schemas/PracticeTestState",
+		},
+		versionId: {
+			type: "string",
+		},
+		versionNumber: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["practiceSlug", "testState", "versionId", "versionNumber"],
+} as const;
+
 export const QueueBudgetEvidenceSchema = {
 	type: "object",
 	properties: {
@@ -15081,36 +16103,6 @@ export const RecordResearchRemovalsSchema = {
 		},
 	},
 	required: ["participantKeys"],
-} as const;
-
-export const RecordTeamDecisionRequestSchema = {
-	type: "object",
-	description:
-		"A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem",
-	properties: {
-		note: {
-			type: "string",
-			description: "The member's own words. Leave it out for no note",
-			maxLength: 2000,
-			minLength: 0,
-			pattern: "[\\s\\S]*\\S[\\s\\S]*",
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-			description: "The problem that the decision is about",
-		},
-		state: {
-			$ref: "#/components/schemas/TeamDecisionState",
-		},
-		supersedes: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The current decision about this problem, which this one replaces. Leave it out for the first decision about the problem",
-		},
-	},
-	required: ["problemId", "state"],
 } as const;
 
 export const RecoverPasskeyRequestSchema = {
@@ -15652,6 +16644,18 @@ export const ReserveResearchDaysSchema = {
 	required: ["days", "workspaceId"],
 } as const;
 
+export const ResetPracticeRequestSchema = {
+	type: "object",
+	properties: {
+		expectation: {
+			$ref: "#/components/schemas/PracticeExpectation",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+} as const;
+
 export const ResolvedIdentitySchema = {
 	type: "object",
 	description:
@@ -15967,6 +16971,11 @@ export const ResultDetailSchema = {
 			description:
 				"The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.",
 		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
@@ -16045,6 +17054,7 @@ export const ResultDetailSchema = {
 		"itemVersion",
 		"markedIncorrectAt",
 		"markedIncorrectReason",
+		"notRead",
 		"origin",
 		"outcome",
 		"practiceName",
@@ -16969,6 +17979,25 @@ export const ReviewContextSchema = {
 	required: ["canInspectReviewDetails", "requestAllowed", "workspaceId", "workspaceSlug"],
 } as const;
 
+export const ReviewCostSchema = {
+	type: "object",
+	description: "What a whole review cost.",
+	properties: {
+		costUsd: {
+			type: ["string", "null"],
+		},
+		includesUpperBound: {
+			type: "boolean",
+			description:
+				"Whether costUsd counts the upper bound of a call whose usage was not measured, so the review cost at most costUsd",
+		},
+		priced: {
+			type: "boolean",
+		},
+	},
+	required: ["costUsd", "includesUpperBound", "priced"],
+} as const;
+
 export const ReviewCoverageSchema = {
 	type: "object",
 	description:
@@ -17072,6 +18101,9 @@ export const ReviewDetailSchema = {
 		contentState: {
 			$ref: "#/components/schemas/ReviewContentState",
 		},
+		cost: {
+			$ref: "#/components/schemas/ReviewCost",
+		},
 		coverage: {
 			type: "array",
 			items: {
@@ -17121,6 +18153,14 @@ export const ReviewDetailSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/ReviewKind",
+		},
+		linkedIssueNotes: {
+			type: "array",
+			description:
+				"Issues of other repositories that the review did not read, while the capture is available.",
+			items: {
+				type: "string",
+			},
 		},
 		live: {
 			$ref: "#/components/schemas/ReviewLive",
@@ -17179,11 +18219,15 @@ export const ReviewDetailSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewRuntime",
+					description:
+						"The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired",
 				},
 				{
 					type: "null",
 				},
 			],
+			description:
+				"The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired",
 		},
 		sealedAt: {
 			type: ["string", "null"],
@@ -17224,7 +18268,18 @@ export const ReviewDetailSchema = {
 			],
 		},
 		usage: {
-			$ref: "#/components/schemas/ReviewUsage",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewUsage",
+					description:
+						"The model calls in detail; null for a personal review, whose calls can show what it observed",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The model calls in detail; null for a personal review, whose calls can show what it observed",
 		},
 		versionKind: {
 			$ref: "#/components/schemas/ReviewVersionKind",
@@ -17237,6 +18292,7 @@ export const ReviewDetailSchema = {
 		"change",
 		"completedAt",
 		"contentState",
+		"cost",
 		"coverage",
 		"createdAt",
 		"feedback",
@@ -17247,6 +18303,7 @@ export const ReviewDetailSchema = {
 		"itemVersion",
 		"jobCount",
 		"kind",
+		"linkedIssueNotes",
 		"live",
 		"model",
 		"orderedAt",
@@ -17607,6 +18664,7 @@ export const ReviewFeedbackOutcomeSchema = {
 		"PENDING",
 		"NO_FEEDBACK",
 		"NOT_WRITTEN",
+		"NO_MODEL",
 		"REVIEW_NOT_FINISHED",
 		"NEWER_REVIEW",
 		"WORK_CHANGED",
@@ -18013,13 +19071,8 @@ export const ReviewListSortSchema = {
 export const ReviewLiveSchema = {
 	type: "object",
 	description:
-		"What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.",
+		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part",
 	properties: {
-		cursor: {
-			type: "string",
-			description:
-				"Names this state for this reader. A client compares it and reads nothing from it",
-		},
 		practices: {
 			type: "array",
 			description:
@@ -18041,7 +19094,7 @@ export const ReviewLiveSchema = {
 			description: "Someone asked to cancel the review, and it has not ended yet",
 		},
 	},
-	required: ["cursor", "practices", "status", "stopping"],
+	required: ["practices", "status", "stopping"],
 } as const;
 
 export const ReviewLivePracticeSchema = {
@@ -18071,7 +19124,7 @@ export const ReviewLivePracticeSchema = {
 			type: "string",
 		},
 		status: {
-			$ref: "#/components/schemas/ReviewPracticeStatus",
+			$ref: "#/components/schemas/ReviewPracticeStage",
 		},
 	},
 	required: ["name", "slug", "status"],
@@ -18080,6 +19133,9 @@ export const ReviewLivePracticeSchema = {
 export const ReviewMethodSchema = {
 	type: "object",
 	properties: {
+		engineBuild: {
+			type: ["string", "null"],
+		},
 		epoch: {
 			type: "integer",
 			format: "int32",
@@ -18094,7 +19150,7 @@ export const ReviewMethodSchema = {
 			},
 		},
 	},
-	required: ["epoch", "modelDigest", "models"],
+	required: ["engineBuild", "epoch", "modelDigest", "models"],
 } as const;
 
 export const ReviewOnSchema = {
@@ -18310,6 +19366,8 @@ export const ReviewPracticeSchema = {
 	properties: {
 		itemCounts: {
 			$ref: "#/components/schemas/ReviewItemCounts",
+			description:
+				"The practice's items by what became of them. While its result is pending, only listed is set",
 		},
 		level: {
 			$ref: "#/components/schemas/PracticeLevel",
@@ -18345,18 +19403,8 @@ export const ReviewPracticeSchema = {
 			description:
 				"The practice's outcome counts; null for a personal review, whose observations are private",
 		},
-		script: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/PracticeScriptRun",
-				},
-				{
-					type: "null",
-				},
-			],
-		},
 		status: {
-			$ref: "#/components/schemas/ReviewPracticeStatus",
+			$ref: "#/components/schemas/ReviewPracticeStage",
 		},
 	},
 	required: [
@@ -18368,7 +19416,6 @@ export const ReviewPracticeSchema = {
 		"practiceVersionId",
 		"reason",
 		"results",
-		"script",
 		"status",
 	],
 } as const;
@@ -18427,6 +19474,13 @@ export const ReviewPracticeCountsSchema = {
 		"results",
 		"resultsMarkedIncorrect",
 	],
+} as const;
+
+export const ReviewPracticeStageSchema = {
+	type: "string",
+	description:
+		"The one state a status display shows for a practice of a review. RESULT_PENDING: the practice is finished, as the review's progress counts it, and the review did not accept its result yet. It does not say what the practice found, nor whether it found anything.",
+	enum: ["QUEUED", "READY", "RUNNING", "RESULT_PENDING", "DONE", "WITHHELD", "FAILED"],
 } as const;
 
 export const ReviewPracticeStatusSchema = {
@@ -18565,8 +19619,12 @@ export const ReviewProblemSchema = {
 export const ReviewProblemChangeSchema = {
 	type: "object",
 	description:
-		"How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any\n other is the newer review's problem, with the baseline's problem it matched, if any.",
+		"How one problem changed between a team review and its baseline. An absent problem belongs to the baseline. Any\n other is the newer review's problem, with the baseline's problem it matched, if any.",
 	properties: {
+		checkChanged: {
+			type: "boolean",
+			description: "The check also changed when this problem was proved absent.",
+		},
 		priorProblemId: {
 			type: ["string", "null"],
 			format: "uuid",
@@ -18578,7 +19636,7 @@ export const ReviewProblemChangeSchema = {
 			$ref: "#/components/schemas/ProblemBaselineState",
 		},
 	},
-	required: ["priorProblemId", "problem", "state"],
+	required: ["checkChanged", "priorProblemId", "problem", "state"],
 } as const;
 
 export const ReviewProblemDetailSchema = {
@@ -18964,6 +20022,7 @@ export const ReviewRequestReasonSchema = {
 		"CONSENT_WITHHELD",
 		"COMMIT_AUTHOR_UNKNOWN",
 		"COMMITS_UNREADABLE",
+		"SOURCE_UNAVAILABLE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",
@@ -19024,6 +20083,11 @@ export const ReviewResultSchema = {
 		markedIncorrectAt: {
 			type: ["string", "null"],
 			format: "date-time",
+		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
 		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
@@ -19097,6 +20161,7 @@ export const ReviewResultSchema = {
 		"id",
 		"item",
 		"markedIncorrectAt",
+		"notRead",
 		"origin",
 		"outcome",
 		"practiceName",
@@ -19235,6 +20300,11 @@ export const ReviewResultDetailSchema = {
 				$ref: "#/components/schemas/ResultMark",
 			},
 		},
+		notRead: {
+			type: ["string", "null"],
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.",
+		},
 		origin: {
 			$ref: "#/components/schemas/ReviewOrigin",
 		},
@@ -19315,6 +20385,7 @@ export const ReviewResultDetailSchema = {
 		"itemVersion",
 		"markedIncorrectAt",
 		"marks",
+		"notRead",
 		"origin",
 		"outcome",
 		"practiceName",
@@ -19333,6 +20404,12 @@ export const ReviewResultDetailSchema = {
 export const ReviewRuntimeSchema = {
 	type: "object",
 	properties: {
+		firstStartedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the review first started. A later attempt does not change it, but replaces the start of its job. Null before the first start, and for a review that did not keep it",
+		},
 		jobs: {
 			type: "array",
 			items: {
@@ -19340,7 +20417,7 @@ export const ReviewRuntimeSchema = {
 			},
 		},
 	},
-	required: ["jobs"],
+	required: ["firstStartedAt", "jobs"],
 } as const;
 
 export const ReviewScheduleSchema = {
@@ -19561,6 +20638,200 @@ export const ReviewStatusCountsSchema = {
 	required: ["cancelled", "complete", "failed", "partial", "queued", "running"],
 } as const;
 
+export const ReviewStepSchema = {
+	type: "object",
+	description:
+		"One step, without its contents. It is what the program of the review says about itself.",
+	properties: {
+		attempt: {
+			type: "integer",
+			format: "int32",
+			description: "The last attempt of the job that ran the step, counted from 0",
+		},
+		contents: {
+			$ref: "#/components/schemas/ReviewStepContents",
+		},
+		endedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description: "Null while the step runs, and when its attempt ended before the step",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		jobId: {
+			type: "string",
+			format: "uuid",
+			description: "The job that the step belongs to",
+		},
+		kind: {
+			$ref: "#/components/schemas/ReviewStepKind",
+		},
+		label: {
+			type: ["string", "null"],
+			description:
+				"What the workflow package says that the step does, such as what it reads. Null for a step that the package does not describe",
+		},
+		name: {
+			type: "string",
+		},
+		parentPath: {
+			type: ["string", "null"],
+			description: "The step that this one runs in, or null",
+		},
+		path: {
+			type: "string",
+			description:
+				"The place of the step in the workflow. A run of a workflow and a round of a loop have a number in brackets there, counted over the steps of the review.",
+		},
+		practice: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewStepPractice",
+					description: "The practice of the review that the step checks. Null for every other step",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The practice of the review that the step checks. Null for every other step",
+		},
+		reason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewStepReason",
+					description: "Null unless the state is FAILED",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null unless the state is FAILED",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/ReviewStepState",
+		},
+	},
+	required: [
+		"attempt",
+		"contents",
+		"endedAt",
+		"id",
+		"jobId",
+		"kind",
+		"label",
+		"name",
+		"parentPath",
+		"path",
+		"practice",
+		"reason",
+		"startedAt",
+		"state",
+	],
+} as const;
+
+export const ReviewStepContentsSchema = {
+	type: "string",
+	description:
+		"STORED: the step has at least one of them, and the reader may open it. EXPIRED: Hephaestus deleted them. NONE: the step stored none. UNAVAILABLE: the reader may not open them now.",
+	enum: ["STORED", "EXPIRED", "NONE", "UNAVAILABLE"],
+} as const;
+
+export const ReviewStepDetailSchema = {
+	type: "object",
+	description: "One step with its contents. The contents can quote the reviewed work.",
+	properties: {
+		error: {
+			type: ["string", "null"],
+			description:
+				"One line of the program about a failure. Null unless the step failed and contents is STORED.",
+		},
+		loopKey: {
+			type: ["string", "null"],
+			description:
+				"What the round of the loop is about, such as a file path. Null when the step is no round, and unless contents is STORED.",
+		},
+		output: {
+			type: ["number", "boolean", "string", "null", "array", "object"],
+			description:
+				"What the step gave back: any JSON value. Null when the step gave back null or did not succeed, and unless contents is STORED.",
+		},
+		step: {
+			$ref: "#/components/schemas/ReviewStep",
+		},
+	},
+	required: ["error", "loopKey", "output", "step"],
+} as const;
+
+export const ReviewStepKindSchema = {
+	type: "string",
+	enum: ["WORKFLOW", "READ", "AGENT", "CODE"],
+} as const;
+
+export const ReviewStepPracticeSchema = {
+	type: "object",
+	description:
+		"The practice that a step checks, with the name that its definition had in the review.",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
+} as const;
+
+export const ReviewStepReasonSchema = {
+	type: "string",
+	enum: [
+		"READ_DENIED",
+		"SOURCE_UNAVAILABLE",
+		"TIMED_OUT",
+		"MODEL_FAILED",
+		"LIMIT",
+		"INVALID_OUTPUT",
+		"PROGRAM_FAILED",
+		"CALL_UNKNOWN",
+	],
+} as const;
+
+export const ReviewStepStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "SUCCEEDED", "FAILED", "INTERRUPTED", "CANCELLED"],
+} as const;
+
+export const ReviewStepsSchema = {
+	type: "object",
+	description: "The steps of a review, as its reader may read them.",
+	properties: {
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+			description:
+				"HIDDEN: a review whose team the reader may not read, or a personal review. UNAVAILABLE: the submitted version that the review read is no longer available. Both list no steps.",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		steps: {
+			type: "array",
+			description:
+				"Every step, in the order in which they began. Empty when the review has no stored steps, and unless contentState is SHOWN.",
+			items: {
+				$ref: "#/components/schemas/ReviewStep",
+			},
+		},
+	},
+	required: ["contentState", "reviewId", "steps"],
+} as const;
+
 export const ReviewStopReasonSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -19585,6 +20856,7 @@ export const ReviewStopReasonSchema = {
 		"ENUMERATION_FAILED",
 		"ENUMERATION_LIMIT",
 		"NO_SCAN_PRACTICES",
+		"ENGINE_CHANGED",
 		"MODEL_CHANGED",
 		"MODEL_UNAVAILABLE",
 		"ERROR",
@@ -19600,9 +20872,10 @@ export const ReviewStopReasonSchema = {
 		"PRACTICES_DISABLED",
 		"TEAM_AI_NOT_PERMITTED",
 		"PERSON_ATTRIBUTION_UNKNOWN",
-		"ANSWER_CONFLICT",
-		"ANSWER_MISSING",
-		"ANSWER_INVALID",
+		"WORKFLOW_FAILED",
+		"EVIDENCE_NOT_READ",
+		"LINKED_WORK_NOT_ACCESSIBLE",
+		"CALL_UNKNOWN",
 	],
 } as const;
 
@@ -20076,6 +21349,9 @@ export const ReviewTraceContentSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		cost: {
+			$ref: "#/components/schemas/ReviewCost",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -20152,11 +21428,23 @@ export const ReviewTraceContentSchema = {
 			],
 		},
 		usage: {
-			$ref: "#/components/schemas/ReviewUsage",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewUsage",
+					description:
+						"The model calls in detail; null for a personal review, whose calls can show what it observed",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The model calls in detail; null for a personal review, whose calls can show what it observed",
 		},
 	},
 	required: [
 		"completedAt",
+		"cost",
 		"createdAt",
 		"feedback",
 		"feedbackAfterReview",
@@ -20356,6 +21644,8 @@ export const ReviewTraceResultsSchema = {
 
 export const ReviewUsageSchema = {
 	type: "object",
+	description:
+		"The model calls of a review in detail. What they cost stands in {@link ReviewCostDTO ReviewCostDTO}.",
 	properties: {
 		attempts: {
 			type: "array",
@@ -20367,14 +21657,6 @@ export const ReviewUsageSchema = {
 			type: "integer",
 			format: "int64",
 		},
-		costUsd: {
-			type: ["string", "null"],
-		},
-		includesUpperBound: {
-			type: "boolean",
-			description:
-				"Whether costUsd counts the upper bound of a call whose usage was not measured, so the review cost at most costUsd",
-		},
 		inputTokens: {
 			type: "integer",
 			format: "int64",
@@ -20383,19 +21665,8 @@ export const ReviewUsageSchema = {
 			type: "integer",
 			format: "int64",
 		},
-		priced: {
-			type: "boolean",
-		},
 	},
-	required: [
-		"attempts",
-		"calls",
-		"costUsd",
-		"includesUpperBound",
-		"inputTokens",
-		"outputTokens",
-		"priced",
-	],
+	required: ["attempts", "calls", "inputTokens", "outputTokens"],
 } as const;
 
 export const ReviewUsageAttemptSchema = {
@@ -20653,6 +21924,23 @@ export const RuntimeRoleSchema = {
 	examples: ["SERVER"],
 } as const;
 
+export const SaveCaseRequestSchema = {
+	type: "object",
+	description: "The practice determines which sources to capture. Saving a case starts no test.",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 4000,
+			minLength: 0,
+			pattern: "[^\\x00]*",
+		},
+		trial: {
+			$ref: "#/components/schemas/StartTrialRequest",
+		},
+	},
+	required: ["trial"],
+} as const;
+
 export const SaveMentoringPlanDraftRequestSchema = {
 	type: "object",
 	properties: {
@@ -20689,6 +21977,97 @@ export const SavePersonalGoalSchema = {
 		},
 	},
 	required: ["revision", "words"],
+} as const;
+
+export const SavePracticeDraftRequestSchema = {
+	type: "object",
+	description:
+		"A draft of a practice: either the files of its folder, or an edit of a version with instructions, a definition or a workflow package",
+	properties: {
+		baseVersionId: {
+			type: "string",
+			description:
+				"The version that an edit starts from, such as a draft. Without it, the edit starts from the current version",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		definition: {
+			$ref: "#/components/schemas/PracticeDefinitionInput",
+			description: "The whole definition. Without it, the draft keeps the definition of its base",
+		},
+		expectedVersionId: {
+			type: "string",
+			description:
+				"The current version of the practice that the draft is based on. Leave it out only for a practice that is new",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		files: {
+			type: "object",
+			additionalProperties: {
+				type: "string",
+			},
+			description:
+				"File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow/workflow.json. Without a workflow package, Hephaestus follows the instructions in practice.md",
+		},
+		instructions: {
+			type: "string",
+			description:
+				"Instructions for the standard workflow. They replace the criteria, and the draft then names no workflow package",
+			maxLength: 2147483647,
+			minLength: 1,
+		},
+		shared: {
+			type: "array",
+			description:
+				"The other practices that also get a draft with this workflow package. Each keeps its own definition",
+			items: {
+				$ref: "#/components/schemas/SharedWorkflowTarget",
+			},
+			maxItems: 100,
+			minItems: 0,
+		},
+		workflow: {
+			$ref: "#/components/schemas/WorkflowChoice",
+			description: "The workflow package that checks the practice instead of the instructions",
+		},
+	},
+} as const;
+
+export const SavedCaseSchema = {
+	type: "object",
+	properties: {
+		capturedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		caseRef: {
+			type: "string",
+			format: "uuid",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		itemId: {
+			type: "string",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		limitations: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		note: {
+			type: "string",
+		},
+		noteEditedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["capturedAt", "caseRef", "expiresAt", "itemId", "itemVersion", "limitations"],
 } as const;
 
 export const ScanAvailabilitySchema = {
@@ -21116,39 +22495,6 @@ export const ScopeEvidenceSchema = {
 	required: ["selectedPeople", "selectedRepositories"],
 } as const;
 
-export const ScriptKindSchema = {
-	type: "string",
-	enum: ["BUILTIN", "CUSTOM"],
-} as const;
-
-export const ScriptNoResultCauseSchema = {
-	type: "string",
-	enum: ["EVIDENCE_NOT_READ", "SESSION_ENDED"],
-} as const;
-
-export const ScriptRunStatusSchema = {
-	type: "string",
-	enum: ["OK", "WITHHELD", "FAILED", "NOT_REACHED", "NOT_FINISHED"],
-} as const;
-
-export const ScriptStopReasonSchema = {
-	type: "string",
-	enum: [
-		"UNAVAILABLE",
-		"BUDGET",
-		"DEADLINE",
-		"TOO_LARGE",
-		"OFF_FORMAT",
-		"REFUSED",
-		"ERROR",
-		"CANCELLED",
-		"INVALID_SCRIPT",
-		"INVALID_CANDIDATE",
-		"UNREAD_EVIDENCE",
-		"UNCHECKED_ANSWER",
-	],
-} as const;
-
 export const SearchWarrantSchema = {
 	type: "object",
 	properties: {
@@ -21397,6 +22743,27 @@ export const SetTeamWorkRetentionRequestSchema = {
 export const SeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
+} as const;
+
+export const SharedWorkflowTargetSchema = {
+	type: "object",
+	description:
+		"Another practice that uses the same workflow package and gets a draft with the changed one",
+	properties: {
+		expectedVersionId: {
+			type: "string",
+			description: "The current version of that practice that the admin saw",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		practiceSlug: {
+			type: "string",
+			maxLength: 64,
+			minLength: 0,
+			pattern:
+				"^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])",
+		},
+	},
+	required: ["expectedVersionId", "practiceSlug"],
 } as const;
 
 export const SilentModeSchema = {
@@ -22073,69 +23440,14 @@ export const TeamAnchorSchema = {
 
 export const TeamAnswerUseSchema = {
 	type: "object",
-	description: "What Hephaestus used for a message, as counts from rows.",
+	description: "The number of distinct observations behind the feedback.",
 	properties: {
-		decisions: {
-			type: "integer",
-			format: "int32",
-		},
-		messages: {
-			type: "integer",
-			format: "int32",
-		},
 		observations: {
 			type: "integer",
 			format: "int32",
 		},
 	},
-	required: ["decisions", "messages", "observations"],
-} as const;
-
-export const TeamAuthorSchema = {
-	type: "object",
-	description:
-		"A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.",
-	properties: {
-		accountId: {
-			type: "integer",
-			format: "int64",
-		},
-		displayName: {
-			type: "string",
-		},
-		former: {
-			type: "boolean",
-		},
-		you: {
-			type: "boolean",
-		},
-	},
-	required: ["former", "you"],
-} as const;
-
-export const TeamChoicePointSchema = {
-	type: "object",
-	description:
-		"The one strategy choice that a review leaves the team on one problem. Two or three options.",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		options: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamOption",
-			},
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-	},
-	required: ["citations", "options", "problemId"],
+	required: ["observations"],
 } as const;
 
 export const TeamCitationSchema = {
@@ -22157,94 +23469,10 @@ export const TeamCitationSchema = {
 	required: ["available", "observationId"],
 } as const;
 
-export const TeamDecisionSchema = {
-	type: "object",
-	description:
-		"The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id",
-	properties: {
-		author: {
-			$ref: "#/components/schemas/TeamDecisionAuthor",
-			description: "Who recorded the decision. Null when that person's account is erased",
-		},
-		chainId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The first decision about the problem. Every later decision about it keeps this id",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-			description: "This decision. A decision that replaces it names this id",
-		},
-		note: {
-			type: "string",
-			description: "The words of the member who recorded the decision. Null when they wrote none",
-		},
-		problem: {
-			$ref: "#/components/schemas/TeamDecisionProblem",
-			description:
-				"The problem that the decision is about. Null when you cannot read it now, for example because its version was withdrawn or ended. The decision itself stays",
-		},
-		state: {
-			$ref: "#/components/schemas/TeamDecisionState",
-		},
-	},
-	required: ["chainId", "decidedAt", "id", "state"],
-} as const;
-
-export const TeamDecisionAuthorSchema = {
-	type: "object",
-	description: "The member who recorded a team decision",
-	properties: {
-		displayName: {
-			type: "string",
-		},
-		former: {
-			type: "boolean",
-			description: "Whether that person is no longer a member of the team",
-		},
-		you: {
-			type: "boolean",
-			description: "Whether you recorded it",
-		},
-	},
-	required: ["displayName", "former", "you"],
-} as const;
-
-export const TeamDecisionProblemSchema = {
-	type: "object",
-	description: "The problem that a team decision is about, as you can read it now",
-	properties: {
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-		summary: {
-			type: "string",
-		},
-		versionId: {
-			type: "string",
-			format: "uuid",
-			description: "The submitted version that the problem was found in",
-		},
-	},
-	required: ["problemId", "summary", "versionId"],
-} as const;
-
-export const TeamDecisionStateSchema = {
-	type: "string",
-	enum: ["OPEN", "ACTED_ON", "DISMISSED"],
-} as const;
-
 export const TeamDiscussionSchema = {
 	type: "object",
 	description:
-		"The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
+		"The discussion of one team review, as a reader reads it. It names no person, and it is read\n only through the content audience guard (ADR 0167 decision 3).",
 	properties: {
 		entries: {
 			$ref: "#/components/schemas/CursorPageDTOTeamEntry",
@@ -22284,8 +23512,21 @@ export const TeamElementSchema = {
 export const TeamEntrySchema = {
 	type: "object",
 	description:
-		"One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,\n and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts\n <code>createdAt</code> to a date only outside a union.",
+		"Feedback on a team review. The body and citations are absent when the evidence is unavailable.",
 	properties: {
+		answerUse: {
+			$ref: "#/components/schemas/TeamAnswerUse",
+		},
+		body: {
+			type: "string",
+			description: "Only when COMPOSED",
+		},
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamCitation",
+			},
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -22294,23 +23535,15 @@ export const TeamEntrySchema = {
 			type: "string",
 			format: "uuid",
 		},
-		kind: {
-			$ref: "#/components/schemas/TeamMessageKind",
-		},
-		member: {
-			$ref: "#/components/schemas/TeamMemberPart",
-			description: "Only for the kind MEMBER",
-		},
-		mentor: {
-			$ref: "#/components/schemas/TeamMentorPart",
-			description: "Only for the kinds REVIEW_FEEDBACK and ANSWER",
-		},
 		seq: {
 			type: "integer",
 			format: "int64",
 		},
+		status: {
+			$ref: "#/components/schemas/TeamMentorMessageStatus",
+		},
 	},
-	required: ["createdAt", "id", "kind", "seq"],
+	required: ["answerUse", "citations", "createdAt", "id", "seq", "status"],
 } as const;
 
 export const TeamInfoSchema = {
@@ -22416,84 +23649,9 @@ export const TeamLeftOutSchema = {
 	required: ["code", "count"],
 } as const;
 
-export const TeamMemberPartSchema = {
-	type: "object",
-	description:
-		"A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has\n no author and no text, and nothing shows it as anyone's.",
-	properties: {
-		answerState: {
-			$ref: "#/components/schemas/TeamQuestionAnswerState",
-			description:
-				"WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer comes. Absent once the answer is in the discussion, for a question without a request, and for a message that is not a question",
-		},
-		author: {
-			$ref: "#/components/schemas/TeamAuthor",
-		},
-		deleted: {
-			type: "boolean",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["deleted"],
-} as const;
-
 export const TeamMentorMessageStatusSchema = {
 	type: "string",
 	enum: ["COMPOSED", "NOT_COMPOSED", "STALE"],
-} as const;
-
-export const TeamMentorPartSchema = {
-	type: "object",
-	description:
-		"Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read\n it. It then has no body, citations, choice or revisits, and its list of what it used is empty.",
-	properties: {
-		answerUse: {
-			$ref: "#/components/schemas/TeamAnswerUse",
-		},
-		body: {
-			type: "string",
-			description: "Only when COMPOSED",
-		},
-		choicePoint: {
-			$ref: "#/components/schemas/TeamChoicePoint",
-		},
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		revisits: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamRevisit",
-			},
-		},
-		status: {
-			$ref: "#/components/schemas/TeamMentorMessageStatus",
-		},
-	},
-	required: ["answerUse", "citations", "revisits", "status"],
-} as const;
-
-export const TeamMessageKindSchema = {
-	type: "string",
-	enum: ["MEMBER", "REVIEW_FEEDBACK", "ANSWER"],
-} as const;
-
-export const TeamOptionSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["id", "text"],
 } as const;
 
 export const TeamPrivacySchema = {
@@ -22771,11 +23929,6 @@ export const TeamProjectWorkEndSchema = {
 	required: ["keepAfterEnd"],
 } as const;
 
-export const TeamQuestionAnswerStateSchema = {
-	type: "string",
-	enum: ["WAITING", "NOT_ANSWERED"],
-} as const;
-
 export const TeamRefSchema = {
 	type: "object",
 	description: "A team, by name",
@@ -22833,40 +23986,6 @@ export const TeamReviewSetupSchema = {
 		},
 	},
 	required: ["id", "practiceIds"],
-} as const;
-
-export const TeamRevisitSchema = {
-	type: "object",
-	description:
-		"What a later review says about a decision that the team recorded. The decision itself is read where it lives.",
-	properties: {
-		citations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamCitation",
-			},
-		},
-		conclusion: {
-			$ref: "#/components/schemas/TeamRevisitConclusion",
-		},
-		decisionId: {
-			type: "string",
-			format: "uuid",
-		},
-		decisionRecordId: {
-			type: "string",
-			format: "uuid",
-		},
-		statement: {
-			type: "string",
-		},
-	},
-	required: ["citations", "conclusion", "decisionId", "decisionRecordId", "statement"],
-} as const;
-
-export const TeamRevisitConclusionSchema = {
-	type: "string",
-	enum: ["CHANGE_SHOWN", "STILL_UNCERTAIN", "TRADE_OFF", "FULLY_EVIDENCED"],
 } as const;
 
 export const TeamSnapshotSchema = {
@@ -23305,6 +24424,11 @@ export const TrialOutcomeSchema = {
 		},
 		explanation: {
 			type: "string",
+		},
+		notRead: {
+			type: "string",
+			description:
+				"What Hephaestus did not read of the work and of the other sources that the outcome names, as text to show. Absent when it knows of nothing that it left out.",
 		},
 		outcome: {
 			$ref: "#/components/schemas/ResultOutcome",
@@ -24279,6 +25403,22 @@ export const UsagePricingStateSchema = {
 	enum: ["PRICED", "NO_CHARGE", "UNPRICED"],
 } as const;
 
+export const UsePracticeVersionsRequestSchema = {
+	type: "object",
+	description: "The versions to use. Either all of them come into use, or none",
+	properties: {
+		targets: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PracticeTarget",
+			},
+			maxItems: 100,
+			minItems: 1,
+		},
+	},
+	required: ["targets"],
+} as const;
+
 export const UsedInSchema = {
 	type: "object",
 	description: "One workspace of the account, by its address and its name.",
@@ -24300,10 +25440,6 @@ export const UserInfoSchema = {
 		avatarUrl: {
 			type: "string",
 			description: "URL to the user's avatar image",
-		},
-		email: {
-			type: "string",
-			description: "Email address of the user, if public",
 		},
 		htmlUrl: {
 			type: "string",
@@ -24405,6 +25541,29 @@ export const VerifyPasskeyRequestSchema = {
 		},
 	},
 	required: ["challengeId", "credentialJson"],
+} as const;
+
+export const VersionWorkflowSchema = {
+	type: "object",
+	description: "What checks the work for one practice version",
+	properties: {
+		itemKind: {
+			type: "string",
+			description: "The item kind that it checks",
+		},
+		kind: {
+			$ref: "#/components/schemas/PracticeWorkflowKind",
+		},
+		reason: {
+			type: "string",
+			description: "Why people review; present for MANUAL",
+		},
+		workflowPackage: {
+			$ref: "#/components/schemas/WorkflowPackage",
+			description: "The workflow package that the version names; absent when it names none",
+		},
+	},
+	required: ["itemKind", "kind"],
 } as const;
 
 export const VisibilityUpdateSchema = {
@@ -24763,6 +25922,60 @@ export const WorkItemListSchema = {
 export const WorkItemTypeSchema = {
 	type: "string",
 	enum: ["PULL_REQUEST", "ISSUE"],
+} as const;
+
+export const WorkflowChoiceSchema = {
+	type: "object",
+	description:
+		"A workflow package of this workspace and the check in it that belongs to the practice",
+	properties: {
+		practiceKey: {
+			type: "string",
+			maxLength: 64,
+			minLength: 1,
+		},
+		workflowVersionId: {
+			type: "string",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+	},
+	required: ["practiceKey", "workflowVersionId"],
+} as const;
+
+export const WorkflowPackageSchema = {
+	type: "object",
+	description:
+		"One version of a workflow package, and the check in it that belongs to the practice",
+	properties: {
+		key: {
+			type: "string",
+			description: "The key of the package in its workspace. The versions of one package share it",
+		},
+		name: {
+			type: "string",
+		},
+		practiceKey: {
+			type: "string",
+			description: "The key of the check for this practice in the package",
+		},
+		steps: {
+			type: "array",
+			description: "What each step does, in words for a person",
+			items: {
+				type: "string",
+			},
+		},
+		version: {
+			type: "integer",
+			format: "int32",
+			description: "Absent before the workspace accepts a catalog package",
+		},
+		workflowVersionId: {
+			type: "string",
+			description: "Absent before the workspace accepts a catalog package",
+		},
+	},
+	required: ["key", "name", "practiceKey", "steps"],
 } as const;
 
 export const WorkspaceSchema = {
@@ -25530,6 +26743,31 @@ export const WorkspaceMembershipSchema = {
 		"role",
 		"roleSource",
 	],
+} as const;
+
+export const WorkspaceNoticeSchema = {
+	type: "object",
+	description: "A problem for the admins of the workspace, open until Hephaestus sees the recovery",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionProblemAction",
+		},
+		cause: {
+			$ref: "#/components/schemas/ConnectionProblemType",
+		},
+		closedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		openedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["action", "cause", "openedAt", "tool"],
 } as const;
 
 export const WorkspaceOnboardingSchema = {

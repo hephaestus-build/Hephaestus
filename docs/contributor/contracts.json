@@ -1,6 +1,27 @@
 {
 	"contracts": [
 		{
+			"module": "Connections",
+			"contract": "ConnectedRepositories",
+			"kind": "port",
+			"calls": [
+				"follow(installationId: long, account: InstalledAccount, workspaceId: Long?, storesProfile: boolean, repositories: List<FirstRepository>): void",
+				"followFirst(workspaceId: long, all: boolean, first: List<SelectedRepository>): void",
+				"followedIds(workspaceId: long): Set<Long>",
+				"isExcluded(nameWithOwner: String, nativeId: Long?): boolean",
+				"names(workspaceId: long, ids: Set<Long>): List<String>",
+				"organizationId(providerId: long, accountId: long): Optional<Long>",
+				"reachableIds(workspaceId: long): Set<Long>",
+				"workspacesFollowing(nameWithOwner: String): List<Long>"
+			]
+		},
+		{
+			"module": "Connections",
+			"contract": "ProviderWriteGuard",
+			"kind": "port",
+			"calls": ["requireAllowed(operation: String): void"]
+		},
+		{
 			"module": "Delivery",
 			"contract": "MessageOwner",
 			"kind": "port",
@@ -8,9 +29,35 @@
 		},
 		{
 			"module": "Delivery",
+			"contract": "MessageOwner.Threads",
+			"kind": "port",
+			"calls": [
+				"current(pinned: MessageOwner.ThreadPlace): MessageOwner.Destination",
+				"ended(workspaceId: long, id: UUID, resolved: boolean, end: MessageOwner.End): void",
+				"hold(workspaceId: long, id: UUID): boolean",
+				"mayGo(workspaceId: long, id: UUID, place: MessageOwner.ThreadPlace, resolved: boolean, generation: int): MessageOwner.Permission",
+				"place(workspaceId: long, id: UUID, generation: int, resolved: boolean, check: boolean): MessageOwner.Destination",
+				"taken(workspaceId: long, id: UUID): void"
+			]
+		},
+		{
+			"module": "Delivery",
 			"contract": "Messages",
 			"kind": "call",
 			"calls": ["want(message: Message): void"]
+		},
+		{
+			"module": "Delivery",
+			"contract": "Messages.Threads",
+			"kind": "call",
+			"calls": [
+				"attribute(workspaceId: long, id: UUID, resolved: boolean, actor: String?): Messages.Threads.Attribution",
+				"current(workspaceId: long, id: UUID, generation: int): boolean",
+				"erase(workspaceId: long, ids: List<UUID>): void",
+				"holdAll(workspaceId: long, ids: List<UUID>): void",
+				"want(workspaceId: long, id: UUID, accountId: long, resolve: boolean, stopped: boolean): Messages.Threads.Change",
+				"withdrawUnstarted(workspaceId: long, id: UUID): boolean"
+			]
 		},
 		{
 			"module": "Mentor",
@@ -75,7 +122,6 @@
 				"hasGroup(workspaceId: long, slug: String): boolean",
 				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
-				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
 				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
 				"scannedKinds(workspaceId: long, versionIds: Set<Long>): Map<Long, Optional<String>>",
 				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
@@ -101,7 +147,7 @@
 				"facts(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
 				"list(workspaceId: long): List<CatalogPractice>",
-				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"questionChangedAt(workspaceId: long, versions: Set<VersionAt>): Map<VersionAt, Instant>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
 				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
 			]
@@ -161,13 +207,23 @@
 		},
 		{
 			"module": "Work",
+			"contract": "WorkEvents",
+			"kind": "call",
+			"calls": [
+				"attributedEvents(accountId: long, actorIds: Long[]): List<WorkEvents.Attribution>",
+				"events(workspaceId: long, ids: List<UUID>): List<WorkEvents.Recorded>",
+				"history(workspaceId: long, itemId: long, page: int, size: int): WorkEvents.History",
+				"page(occurredAt: Instant, id: UUID, recordedBy: Instant, size: int): List<WorkEvents.Key>"
+			]
+		},
+		{
+			"module": "Work",
 			"contract": "WorkItems",
 			"kind": "call",
 			"calls": [
 				"activeRepositoryIds(workspaceId: long, sourceId: long): List<Long>",
 				"directory(workspaceId: long, kind: String?, page: int, size: int): WorkItems.Directory",
 				"event(workspaceId: long, itemId: long, eventId: UUID): WorkItems.Event",
-				"eventTimes(workspaceId: long, eventIds: Set<UUID>): Map<UUID, WorkItems.EventTime>",
 				"items(workspaceId: long, itemIds: Set<Long>): List<WorkItems.Stored>",
 				"kinds(workspaceId: long, itemIds: Set<Long>): Map<Long, String>",
 				"repositoryItemId(workspaceId: long, itemId: long): Long?",
@@ -177,6 +233,61 @@
 	],
 	"values": [
 		{
+			"module": "Connections",
+			"value": "ConnectionPurpose",
+			"parts": [
+				"WORK",
+				"PERSON_ERASURE",
+				"CONSENT_WITHDRAWAL",
+				"RESTORE_READBACK",
+				"STARTED_WRITE",
+				"CREDENTIAL_CHECK"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "FirstRepository",
+			"parts": [
+				"id: long",
+				"nameWithOwner: String",
+				"name: String",
+				"isPrivate: boolean",
+				"observedAt: Instant"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "InstalledAccount",
+			"parts": [
+				"providerId: long",
+				"id: Long?",
+				"login: String?",
+				"type: InstalledAccount.Type",
+				"avatarUrl: String?"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "InstalledAccount.Type",
+			"parts": ["ORGANIZATION", "USER"]
+		},
+		{
+			"module": "Connections",
+			"value": "RateLimitSnapshot",
+			"parts": [
+				"limit: Integer?",
+				"remaining: Integer?",
+				"resetAt: Instant?",
+				"observedAt: Instant",
+				"throttledUntil: Instant?"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "SelectedRepository",
+			"parts": ["nativeId: long", "nameWithOwner: String"]
+		},
+		{
 			"module": "Delivery",
 			"value": "Message",
 			"parts": ["key: String", "workspaceId: long", "place: Message.Place", "text: String"]
@@ -185,6 +296,67 @@
 			"module": "Delivery",
 			"value": "Message.Place",
 			"parts": ["tool: String", "itemId: long", "address: String", "repliesTo: String"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Address",
+			"parts": ["copyId: UUID", "threadRef: String", "externalRef: String?"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Destination",
+			"parts": ["MessageOwner.ThreadPlace", "MessageOwner.Missing"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.End",
+			"parts": [
+				"DONE",
+				"GONE",
+				"UNAVAILABLE",
+				"UNSUPPORTED",
+				"WITHDRAWN",
+				"WRITTEN_BY_ANOTHER_ACCOUNT",
+				"REPLIED",
+				"FAILED"
+			]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Missing",
+			"parts": ["OBSOLETE", "GONE", "UNAVAILABLE"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Permission",
+			"parts": ["GO", "REPLAN", "STOP"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.ThreadPlace",
+			"parts": [
+				"workspaceId: long",
+				"itemId: long",
+				"accountId: long",
+				"tool: String",
+				"connectionId: long",
+				"providerAccountId: String?",
+				"serverUrl: String",
+				"subject: String",
+				"address: MessageOwner.Address",
+				"version: String",
+				"baseVersion: String?"
+			]
+		},
+		{
+			"module": "Delivery",
+			"value": "Messages.Threads.Attribution",
+			"parts": ["ours: boolean", "resolved: boolean", "mismatchProvider: String?"]
+		},
+		{
+			"module": "Delivery",
+			"value": "Messages.Threads.Change",
+			"parts": ["NEW", "WAITING", "UNCHANGED", "WITHDRAWN"]
 		},
 		{
 			"module": "Mentor",
@@ -254,12 +426,22 @@
 		{
 			"module": "Practices",
 			"value": "BundleMatch.ResearchVersion",
-			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
+			"parts": [
+				"id: long",
+				"practiceId: long",
+				"reviewDigest: String",
+				"workflow: BundleMatch.Workflow?"
+			]
 		},
 		{
 			"module": "Practices",
 			"value": "BundleMatch.ShippedDefinition",
-			"parts": ["reviewDigest: String", "criteria: String"]
+			"parts": ["reviewDigest: String", "criteria: String", "workflow: BundleMatch.Workflow?"]
+		},
+		{
+			"module": "Practices",
+			"value": "BundleMatch.Workflow",
+			"parts": ["practiceKey: String", "digest: String"]
 		},
 		{
 			"module": "Practices",
@@ -325,7 +507,7 @@
 		{
 			"module": "Practices",
 			"value": "PinnedWorkflow.Step",
-			"parts": ["name: String", "label: String"]
+			"parts": ["name: String", "label: String", "kind: String"]
 		},
 		{
 			"module": "Practices",
@@ -390,6 +572,11 @@
 			"module": "Practices",
 			"value": "ReviewedByKind",
 			"parts": ["HEPHAESTUS", "PEOPLE", "NOBODY"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionAt",
+			"parts": ["versionId: long", "at: Instant"]
 		},
 		{
 			"module": "Practices",
@@ -517,6 +704,42 @@
 		},
 		{
 			"module": "Work",
+			"value": "WorkEvents.Attribution",
+			"parts": ["id: UUID", "workspaceId: long", "actor: boolean"]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.History",
+			"parts": ["events: List<WorkEvents.Recorded>", "total: long"]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.Key",
+			"parts": [
+				"id: UUID",
+				"workspaceId: long",
+				"itemId: long",
+				"occurredAt: Instant",
+				"pinned: boolean",
+				"stopped: boolean"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.Recorded",
+			"parts": [
+				"id: UUID",
+				"itemId: long",
+				"name: String",
+				"itemVersion: String?",
+				"occurredAt: Instant",
+				"foundBy: String",
+				"pinDueAt: Instant?",
+				"merge: boolean"
+			]
+		},
+		{
+			"module": "Work",
 			"value": "WorkItems.Directory",
 			"parts": ["ids: List<Long>", "total: long"]
 		},
@@ -525,16 +748,10 @@
 			"value": "WorkItems.Event",
 			"parts": [
 				"name: String",
-				"state: String",
 				"occurredAt: Instant",
 				"itemVersion: String?",
 				"evidenceExpiresAt: Instant?"
 			]
-		},
-		{
-			"module": "Work",
-			"value": "WorkItems.EventTime",
-			"parts": ["itemId: long", "occurredAt: Instant?", "merge: boolean"]
 		},
 		{
 			"module": "Work",

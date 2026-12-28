@@ -131,7 +131,7 @@ function recordOf<K extends ScmKind>(kind: K, item: unknown): ScmRecords[K] {
 }
 
 /**
- * The SCM view of the review, for the kinds of work that the script reads. Another kind stops the
+ * The SCM view of the review, for the kinds of work that the workflow reads. Another kind stops the
  * script with an error: a script states what it can review.
  */
 export function scm<K extends ScmKind>(
@@ -140,7 +140,7 @@ export function scm<K extends ScmKind>(
 ): ScmWork<K> {
 	const kind = kinds.find((candidate) => candidate === ctx.kind);
 	if (kind === undefined) {
-		throw new Error(`the script reads ${kinds.join(" or ")}, but the item is ${ctx.kind}`);
+		throw new Error(`the workflow reads ${kinds.join(" or ")}, but the item is ${ctx.kind}`);
 	}
 	const { files, port } = domainAccess(ctx);
 	const treeOf = (commit: string): FileTree => ({

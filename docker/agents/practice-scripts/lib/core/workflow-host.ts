@@ -1,11 +1,12 @@
 /**
  * The host's side of one run of a workflow package. The program asks for one step at a time. The host runs
- * the step, keeps what failed, and holds each answer until the program ends.
+ * the step, keeps what failed, and holds each result until the program ends.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
 import {
 	parseReviewOptions,
+	REASONS,
 	type Candidate,
 	type ReviewOptions,
 	type StopReason,
@@ -15,6 +16,7 @@ import {
 	messageValue,
 	workflowMessageSchema,
 	type Assignment,
+	type ChildAnswer,
 	type HostMessage,
 	type ReadRequest,
 	type WorkflowJob,
@@ -31,19 +33,42 @@ import {
 	readableRoots,
 	RETURN_MS,
 	stopReasonOf,
-	stopScript,
+	stopProgram,
 	type ProcessClose,
-	type ProgramServices,
+	type ProgramProcess,
+	type ProgramStart,
 } from "./script-run.ts";
 import { WorkflowAnswers, type WorkflowFailure, type WorkflowOutcome } from "./workflow-answers.ts";
+import { UNFINISHED_READ } from "./workflow.ts";
 
 export interface WorkflowStep {
 	name: string;
-	/** The practice that the step works for; null for a step outside `ctx.each`. */
+	/** The practice named by the step or its round, or null for a shared step. */
 	assignment: Assignment | null;
 }
 
-export interface WorkflowServices extends Pick<ProgramServices, "start" | "signal" | "log"> {
+type AssignedStep = WorkflowStep & { assignment: Assignment };
+
+/** The run that waits for a child workflow. Both add to the same results, and only the caller finishes its round. */
+export interface WorkflowCaller {
+	answers: WorkflowAnswers;
+	/** The practice of the round in which the child runs. */
+	assignment: Assignment | null;
+	signal: AbortSignal;
+}
+
+export interface WorkflowServices {
+	/** Starts the program's process. */
+	start: (start: ProgramStart) => ProgramProcess;
+	signal: AbortSignal;
+	log: (line: string) => void;
+	decide: (step: AssignedStep, value: unknown) => Promise<Candidate>;
+	/** Runs the program of a child workflow with `runWorkflow` and this caller. Returns what the program returned. */
+	workflow: (
+		step: WorkflowStep & { file: string },
+		input: unknown,
+		caller: WorkflowCaller,
+	) => Promise<unknown>;
 	/** Runs one read step. `work` ends when the program has read what it wants through the given reader. */
 	read: (
 		step: WorkflowStep,
@@ -52,7 +77,7 @@ export interface WorkflowServices extends Pick<ProgramServices, "start" | "signa
 	) => Promise<void>;
 	/** Runs one review of the practice, and returns its candidate as the program and the host both use it. */
 	review: (
-		step: WorkflowStep & { assignment: Assignment },
+		step: AssignedStep & { prompt?: string },
 		options: ReviewOptions,
 		signal: AbortSignal,
 	) => Promise<Candidate>;
@@ -70,14 +95,32 @@ export class WorkflowStopError extends Error {
 }
 
 const stoppedByHost = (stopReason: StopReason): WorkflowFailure => ({
-	stopReason,
+	// "unavailable" is a read that failed. A run that the host stopped has another attempt.
+	stopReason: stopReason === "unavailable" ? "error" : stopReason,
 	error: `the host stopped this program: ${stopReason}`,
 });
+
+/** The program threw it itself, so another attempt on the same copy of the work meets it again. */
+const OWN_ERROR = Symbol("own error");
+const ownError = (message: string) => new Error(message, { cause: OWN_ERROR });
+
+/** The failure of a child workflow as an error of its step. Its caller then ends for the same reason. */
+export function errorOf({ stopReason, error, stops }: WorkflowFailure): Error {
+	if (stops) {
+		return new WorkflowStopError(stopReason, error);
+	}
+	const reason = REASONS.find((each) => each === stopReason);
+	return stopReason === "invalid-program"
+		? ownError(error)
+		: new UnratedError(reason ?? "error", error);
+}
 
 interface OpenRead {
 	reader: Pick<EvidenceReader, "answer">;
 	signal: AbortSignal;
 	inFlight: number;
+	/** Why single reads failed. They can explain this step only. */
+	failedReads: Set<UnratedReason>;
 	failure?: unknown;
 	/** Ends the step. The host answers the request with this id when the step is settled. */
 	end: (id: number, failure?: unknown) => void;
@@ -94,19 +137,32 @@ const reasonOfStep = (error: unknown): UnratedReason => {
 	return reason === "cancelled" ? "error" : reason;
 };
 
-/**
- * A program cannot give a reason of its own or pass one on: that would end practices that the host never tried. Only
- * `too-large` counts, because the kits give it for a file that the host read in part.
- */
-const reasonOfProgram = (reason: UnratedReason | undefined): UnratedReason =>
-	reason === "too-large" ? reason : "error";
+/** Why a program or a practice failed. "error" alone is a technical failure, which can pass. */
+const failureReason = (error: unknown): StopReason =>
+	error instanceof Error && error.cause === OWN_ERROR ? "invalid-program" : reasonOfStep(error);
+
+/** What a program or a kit can say about the captured work. Other reasons must come from the host. */
+const PROGRAM_REASONS: ReadonlySet<StopReason> = new Set<StopReason>([
+	"no-access",
+	"too-large",
+	"unavailable",
+]);
+
+const reasonOfRead = (step: OpenRead, reason: UnratedReason): UnratedReason =>
+	PROGRAM_REASONS.has(reason) || (reason === "refused" && step.failedReads.has(reason))
+		? reason
+		: "error";
 
 /** Runs the program of one package until it ends, fails or reaches its deadline. */
 export async function runWorkflow(
 	job: WorkflowJob,
 	services: WorkflowServices,
+	caller?: WorkflowCaller,
 ): Promise<WorkflowOutcome> {
-	const answers = new WorkflowAnswers(job.assignments);
+	const answers = caller?.answers ?? new WorkflowAnswers(job.assignments);
+	const within = caller?.assignment ?? null;
+	const assignments = within === null ? job.assignments : [within];
+	const assignmentOf = (key: string) => assignments.find((each) => each.key === key);
 	const late = () => Date.now() >= job.deadline;
 	if (services.signal.aborted || late()) {
 		return answers.outcome(
@@ -123,12 +179,12 @@ export async function runWorkflow(
 	const processDone = Promise.withResolvers<ProcessClose | null>();
 	const stopped = new AbortController();
 	const outstanding = new Set<Promise<void>>();
-	/** The practices that the program asked a review for. */
-	const reviewed = new Set<string>();
 	let ended: { failure?: WorkflowFailure } | undefined;
 	let started = false;
 	let lastRequestId = -1;
-	let current: Assignment | null = null;
+	let current = within;
+	let inRound = false;
+	let returned: unknown;
 	let open: OpenStep | null = null;
 	let reading: OpenRead | null = null;
 
@@ -147,7 +203,7 @@ export async function runWorkflow(
 		ended = failure === undefined ? {} : { failure: { ...failure, error: cut(failure.error) } };
 		stopped.abort(new UnratedError("cancelled", "the program ended"));
 		void (async () => {
-			processDone.resolve(await stopScript(child, processClosed.promise));
+			processDone.resolve(await stopProgram(child, processClosed.promise));
 		})();
 	};
 	const reply = (message: HostMessage) => {
@@ -155,21 +211,28 @@ export async function runWorkflow(
 			child.send(message);
 		}
 	};
-	/**
-	 * A failure ends the practice that its step names, or else the practice of the round. Outside `ctx.each` it also ends
-	 * the run. The other practices then get no reason of a practice that is not theirs, so they stay open.
-	 */
+	/** In the round of its caller, a child can pass on only a failure of that practice. */
+	const hadFailure = (reason?: StopReason) =>
+		within === null ? answers.hasFailure(reason) : answers.failure(within.key) !== undefined;
+	// A failure that the program can rethrow from one practice proves nothing about the others.
+	const reasonOfProgram = (reason?: StopReason) =>
+		reason === "invalid-program" ||
+		(reason !== undefined && PROGRAM_REASONS.has(reason) && !hadFailure(reason))
+			? reason
+			: "error";
+
+	// Only a round of ctx.each can continue past a failed step, and only on the next assignment.
 	const fail = (error: unknown, named: Assignment | null = current) => {
 		if (ended !== undefined) {
 			return;
 		}
 		if (error instanceof WorkflowStopError) {
-			end({ stopReason: error.reason, error: error.message });
+			end({ stopReason: error.reason, error: error.message, stops: true });
 			return;
 		}
-		const failure = { stopReason: reasonOfStep(error), error: cut(messageOf(error)) };
+		const failure = { stopReason: failureReason(error), error: cut(messageOf(error)) };
 		if (named === null) {
-			end(failure);
+			end({ ...failure, stopReason: reasonOfProgram(failure.stopReason) });
 			return;
 		}
 		answers.fail(named.key, failure);
@@ -179,6 +242,27 @@ export async function runWorkflow(
 		}
 		open?.call.abort(new UnratedError("cancelled", "the work on this practice failed"));
 	};
+	/**
+	 * The captured copy is the same in each attempt, so "error", which asks for another one, is no end of a read. A
+	 * read that the host denied is evidence that nobody read. Another refusal is about the step.
+	 */
+	const failRead = (error: unknown, denied: boolean) => {
+		if (ended !== undefined || error instanceof WorkflowStopError) {
+			return;
+		}
+		const reason = failureReason(error);
+		const told = current === null ? reasonOfProgram(reason) : reason;
+		const failure = {
+			stopReason:
+				told === "error" || (told === "refused" && denied) ? ("unavailable" as const) : told,
+			error: cut(messageOf(error)),
+		};
+		if (current === null) {
+			end(failure);
+		} else {
+			answers.fail(current.key, failure);
+		}
+	};
 	const refuse = (id: number, error: unknown, named?: Assignment) => {
 		fail(error, named);
 		const reason = reasonOfStep(error);
@@ -186,19 +270,22 @@ export async function runWorkflow(
 	};
 
 	/** Why no step can start now. It is a failure of the program, so that no program goes on as if it had the step. */
-	const notNow = (key: string | undefined): string | null => {
+	const notNow = (key: string | undefined): Error | null => {
 		if (open !== null) {
-			return "a step still runs: wait for each step before the next one";
+			return ownError("a step still runs: wait for each step before the next one");
 		}
-		if (key !== undefined && answers.failed(key)) {
-			return "the work on this practice failed before";
+		if (key !== undefined && answers.failure(key) !== undefined) {
+			return new Error("the work on this practice failed before");
 		}
 		return null;
 	};
 
 	const runStep = (
 		id: number,
-		work: (signal: AbortSignal, answerTo: (id: number) => void) => Promise<Candidate | null>,
+		work: (
+			signal: AbortSignal,
+			answerTo: (id: number) => void,
+		) => Promise<Candidate | ChildAnswer | null>,
 		named?: Assignment,
 	) => {
 		const call = new AbortController();
@@ -227,7 +314,8 @@ export async function runWorkflow(
 
 	const readStep = ({ id, step }: Extract<WorkflowMessage, { kind: "read-step" }>) => {
 		runStep(id, async (signal, answerTo) => {
-			await services.read(
+			const failedReads: OpenRead["failedReads"] = new Set();
+			const read = services.read(
 				{ name: step, assignment: current },
 				async (reader) => {
 					const done = Promise.withResolvers<undefined>();
@@ -240,6 +328,7 @@ export async function runWorkflow(
 						reader,
 						signal,
 						inFlight: 0,
+						failedReads,
 						end: (request, failure) => {
 							reading = null;
 							answerTo(request);
@@ -260,6 +349,10 @@ export async function runWorkflow(
 				},
 				signal,
 			);
+			await read.catch((error: unknown) => {
+				failRead(error, failedReads.has("refused"));
+				throw error;
+			});
 			return null;
 		});
 	};
@@ -268,13 +361,18 @@ export async function runWorkflow(
 		step.inFlight += 1;
 		try {
 			if (step.inFlight > MAX_IN_FLIGHT) {
-				throw new UnratedError("error", `more than ${MAX_IN_FLIGHT} reads at once`);
+				step.failure = new UnratedError("error", `more than ${MAX_IN_FLIGHT} reads at once`);
+				throw step.failure;
 			}
 			const value = await step.reader.answer(request, step.signal);
 			reply({ kind: "read-result", id, value });
 		} catch (error) {
-			step.failure ??= error;
+			// A program can continue without an optional file. An incomplete search cannot prove an absence.
+			if (request.op === "grep" || request.op === "list") {
+				step.failure ??= error;
+			}
 			const reason = reasonOfStep(error);
+			step.failedReads.add(reason);
 			reply({ kind: "read-failed", id, reason, message: cut(messageOf(error)) });
 		} finally {
 			step.inFlight -= 1;
@@ -286,39 +384,70 @@ export async function runWorkflow(
 			refuse(id, new Error("no read step is open"));
 			return;
 		}
-		const unfinished =
-			reading.inFlight > 0 ? new Error("the read step ended before its reads did") : undefined;
+		const reason = failure && reasonOfRead(reading, failure.reason);
 		const reported =
-			failure === undefined
-				? undefined
-				: new UnratedError(reasonOfProgram(failure.reason), failure.message);
+			failure &&
+			(reason === "error" && !reading.failedReads.has(reason)
+				? ownError(failure.message)
+				: new UnratedError(reason ?? "error", failure.message));
+		// A program can send read-done directly and bypass the callback guard.
+		const unfinished = reading.inFlight > 0 ? ownError(UNFINISHED_READ) : undefined;
 		reading.end(id, reading.failure ?? reported ?? unfinished);
 	};
 
-	const review = ({ id, step, key, options }: Extract<WorkflowMessage, { kind: "review" }>) => {
-		const assignment = answers.assignment(key);
+	const childStep = ({ id, step, file, input }: Extract<WorkflowMessage, { kind: "workflow" }>) => {
+		if (caller !== undefined) {
+			refuse(id, ownError("a child workflow cannot start another one"));
+			return;
+		}
+		const assignment = current;
+		runStep(id, async (signal) => ({
+			answer: await services.workflow({ name: step, assignment, file }, input, {
+				answers,
+				assignment,
+				signal,
+			}),
+		}));
+	};
+
+	const assigned = (message: Extract<WorkflowMessage, { kind: "review" | "decide" }>) => {
+		const { id, step, key } = message;
+		const assignment = assignmentOf(key);
 		if (assignment === undefined) {
-			refuse(id, new Error("this run has no such assignment"));
+			refuse(id, ownError("this run has no such assignment"));
 			return;
 		}
 		if (current !== null && current.key !== key) {
-			refuse(id, new Error("inside ctx.each, a review is for the assignment of the round"));
+			refuse(id, ownError("inside ctx.each, a step is for the assignment of the round"));
 			return;
 		}
-		const parsed = parseReviewOptions(options);
+		answers.begin(key);
+		if (message.kind === "decide") {
+			runStep(
+				id,
+				async (signal) => {
+					const candidate = await services.decide({ name: step, assignment }, message.value);
+					signal.throwIfAborted();
+					answers.decided(key, candidate);
+					return candidate;
+				},
+				assignment,
+			);
+			return;
+		}
+		const parsed = parseReviewOptions(message.options);
 		if ("error" in parsed) {
-			refuse(id, new Error(parsed.error), assignment);
+			refuse(id, ownError(parsed.error), assignment);
 			return;
 		}
-		if (reviewed.has(key)) {
-			refuse(id, new UnratedError("refused", "a run reviews each practice only once"), assignment);
-			return;
-		}
-		reviewed.add(key);
 		runStep(
 			id,
 			async (signal) => {
-				const candidate = await services.review({ name: step, assignment }, parsed.options, signal);
+				const candidate = await services.review(
+					{ name: step, assignment, prompt: message.prompt },
+					parsed.options,
+					signal,
+				);
 				signal.throwIfAborted();
 				answers.reviewed(key, candidate);
 				return candidate;
@@ -328,32 +457,39 @@ export async function runWorkflow(
 	};
 
 	const beginRound = ({ id, key }: Extract<WorkflowMessage, { kind: "each" }>) => {
-		const assignment = answers.assignment(key);
-		if (assignment === undefined || current !== null) {
+		const assignment = assignmentOf(key);
+		if (assignment === undefined || inRound) {
 			refuse(
 				id,
-				new Error(
-					current === null
-						? "this run has no such assignment"
-						: "ctx.each cannot run inside ctx.each",
+				ownError(
+					inRound ? "ctx.each cannot run inside ctx.each" : "this run has no such assignment",
 				),
 			);
 			return;
 		}
 		current = assignment;
+		inRound = true;
+		answers.begin(key);
 		reply({ kind: "step-done", id });
 	};
 
-	const endRound = async ({ id, error }: Extract<WorkflowMessage, { kind: "each-done" }>) => {
-		if (current === null) {
+	const endRound = async ({ id, failure }: Extract<WorkflowMessage, { kind: "each-done" }>) => {
+		if (current === null || !inRound) {
 			refuse(id, new Error("no round of ctx.each is open"));
 			return;
 		}
-		if (error !== undefined || open !== null) {
-			fail(new Error(error ?? "the round ended before its step did"));
+		if (failure !== undefined && PROGRAM_REASONS.has(failure.reason)) {
+			fail(new UnratedError(failure.reason, failure.message));
+		} else if (failure !== undefined || open !== null) {
+			fail(ownError(failure?.message ?? "the round ended before its step did"));
 		}
 		await open?.settled;
-		current = null;
+		// A child cannot finish the practice of a round that its caller still works on.
+		if (within === null) {
+			answers.finish(current.key);
+		}
+		current = within;
+		inRound = false;
 		reply({ kind: "step-done", id });
 	};
 
@@ -366,10 +502,10 @@ export async function runWorkflow(
 			}
 			lastRequestId = message.id;
 		}
-		if (message.kind === "read-step" || message.kind === "review" || message.kind === "each") {
-			const why = notNow(message.kind === "read-step" ? current?.key : message.key);
+		if ("step" in message || message.kind === "each") {
+			const why = notNow("key" in message ? message.key : current?.key);
 			if (why !== null) {
-				refuse(message.id, new Error(why));
+				refuse(message.id, why);
 				return;
 			}
 		}
@@ -378,13 +514,17 @@ export async function runWorkflow(
 				started = true;
 				return;
 			}
+			case "workflow": {
+				childStep(message);
+				return;
+			}
 			case "read-step": {
 				readStep(message);
 				return;
 			}
 			case "read": {
 				if (reading === null) {
-					const error = new Error("the work can be read only inside ctx.read");
+					const error = ownError("the work can be read only inside ctx.read");
 					fail(error);
 					reply({ kind: "read-failed", id: message.id, reason: "error", message: error.message });
 					return;
@@ -396,8 +536,9 @@ export async function runWorkflow(
 				endRead(message);
 				return;
 			}
+			case "decide":
 			case "review": {
-				review(message);
+				assigned(message);
 				return;
 			}
 			case "each": {
@@ -408,28 +549,25 @@ export async function runWorkflow(
 				track(endRound(message));
 				return;
 			}
-			case "answer": {
-				// After a failure the round has nothing more to say, also not about another practice.
-				if (current === null || !answers.failed(current.key)) {
-					answers.give(message.key, message.value);
-				}
-				return;
-			}
 			case "log": {
 				services.log(`  [workflow] ${message.text}`);
 				return;
 			}
 			case "result": {
+				returned = message.value;
 				end(
-					open === null && current === null
+					open === null && !inRound
 						? undefined
-						: { stopReason: "error", error: "the program ended before its steps did" },
+						: { stopReason: "invalid-program", error: "the program ended before its steps did" },
 				);
 				return;
 			}
 			case "failed": {
+				const reason = reasonOfProgram(message.reason);
 				end({
-					stopReason: started ? reasonOfProgram(message.reason) : "invalid-program",
+					// After a failed step, the program can only have passed that failure on.
+					stopReason:
+						!started || (reason === "error" && !hadFailure()) ? "invalid-program" : reason,
 					error: message.message,
 				});
 			}
@@ -480,10 +618,14 @@ export async function runWorkflow(
 			kind: "workflow",
 			job: {
 				code: job.code,
+				child: job.child,
+				scope: job.scope,
+				origin: job.origin,
+				event: job.event,
 				kind: job.kind,
 				item: job.item,
 				files: job.files,
-				assignments: job.assignments.map(({ key, practice }) => ({ key, practice })),
+				assignments: assignments.map(({ key, practice }) => ({ key, practice })),
 				deadline: job.deadline,
 			},
 		});
@@ -501,16 +643,19 @@ export async function runWorkflow(
 			sleep(RETURN_MS, null, { signal: timer.signal }),
 		]);
 		if (drained === null) {
-			// What was handed over still counts. The practice of the step that did not stop has no answer.
+			// A finished practice still counts. The practice of the step that did not stop has no result.
 			ended = {
 				failure: {
 					stopReason: ended?.failure?.stopReason ?? "error",
 					error: "the program's steps did not stop after cancellation",
+					stops: true,
 				},
 			};
 		}
 	} finally {
 		timer.abort();
 	}
-	return answers.outcome(ended?.failure);
+	// A child that goes on after a failed step has still failed for the practice of its caller.
+	const failure = ended?.failure ?? (within === null ? undefined : answers.failure(within.key));
+	return { ...answers.outcome(failure), value: returned };
 }

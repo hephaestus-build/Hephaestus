@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
-/** Why a step failed, in the words of the program: {@code review-steps.ts} names the same codes. */
+/** Why a step failed. Only the server can report a lost call. */
 public enum ReviewStepReason {
     READ_DENIED,
     SOURCE_UNAVAILABLE,
@@ -10,5 +10,7 @@ public enum ReviewStepReason {
     LIMIT,
     /** The step returned what the server cannot store. */
     INVALID_OUTPUT,
-    PROGRAM_FAILED
+    PROGRAM_FAILED,
+    /** Two claims lost the step, each with a model call that has no measurement. */
+    CALL_UNKNOWN
 }

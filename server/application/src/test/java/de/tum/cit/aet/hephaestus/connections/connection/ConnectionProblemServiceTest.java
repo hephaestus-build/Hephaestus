@@ -39,7 +39,7 @@ class ConnectionProblemServiceTest extends BaseUnitTest {
                 .when(connections.findByIdAndWorkspaceId(CONNECTION, WORKSPACE))
                 .thenReturn(Optional.of(connection));
         lenient().when(clock.instant()).thenAnswer(call -> now);
-        problems = new ConnectionProblemService(connections, mock(), mock(), events::add, clock);
+        problems = new ConnectionProblemService(connections, mock(), mock(), events::add, clock, mock(), mock());
     }
 
     @Test

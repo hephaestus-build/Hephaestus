@@ -40,10 +40,12 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.context.KeptCopy;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -75,6 +77,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessReason;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -345,13 +348,69 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldPassUnreadIssuesFromCaptureToTheNextAttempt() {
+        var job = RuntimeReviewTestData.job();
+        var kind = new SourceKind("scm.linked-work-items");
+        var assignment = reading(61L, "read-the-issue", kind.value());
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
+        var strict = strictHandler(job, PULL_REQUEST);
+        var unread = List.of(new UnreadIssue("org/docs#7", UnreadIssue.Reason.NOT_OPENED));
+        var state = new SourceCaptureState.Available(
+                SourceContentState.NON_EMPTY,
+                SourceCompleteness.PARTIAL,
+                new SourceCaptureFacts(NOW, null, null, null, unread),
+                List.of("UNREAD"));
+        var links = """
+                {"workItems":[],"otherRepositories":[{"reference":"org/docs#7","closing":true}]}
+                """.getBytes(StandardCharsets.UTF_8);
+        var contribution = new CaptureContribution(
+                Map.of("context/linked_work_items.json", links),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(kind, state),
+                Map.of(),
+                null,
+                Map.of(),
+                List.of(),
+                List.of(),
+                List.of());
+        doAnswer(call -> {
+                    CaptureRequest request = call.getArgument(1);
+                    return request.sources().contains(kind) ? contribution : CaptureContribution.empty();
+                })
+                .when(source)
+                .capture(any(), any());
+
+        strict.prepareInputs(job).close();
+        ArgumentCaptor<JobEvidenceFiles.Captured> published = ArgumentCaptor.captor();
+        verify(files).prepare(eq(job), any(), any(), published.capture(), any());
+        var inputs = published.getValue().inputs();
+        assertThat(inputs.unreadIssues()).isEqualTo(unread);
+
+        var copy = new KeptCopy(
+                UUID.randomUUID(),
+                new CopyContents("c".repeat(64), Set.of(), NOW, List.of(), Map.of(), Map.of()),
+                List.of(),
+                Set.of(assignment.practice().practiceId()));
+        when(keptCopies.usable(job, List.of(assignment))).thenReturn(Optional.of(new KeptCopies.Kept(copy, inputs)));
+        when(files.reuse(eq(job), eq(copy), any(), any(), any(), any()))
+                .thenReturn(Optional.of(new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null)));
+        strict.prepareInputs(job).close();
+        verify(files).reuse(eq(job), eq(copy), any(), eq(unread), any(), any());
+    }
+
+    @Test
     void shouldReadNoSourceAgainWhenTheKeptCopyIsUsable() {
         var job = prepare(true);
         var assignment = documentPractice(ReadNeed.REQUIRED);
         var item = mapper.createObjectNode().put("title", "Captured document");
         var copy = keptCopy(job, assignment, item);
         var rebuilt = new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null);
-        when(files.reuse(eq(job), eq(copy), any(), any(), any())).thenReturn(Optional.of(rebuilt));
+        when(files.reuse(eq(job), eq(copy), any(), any(), any(), any())).thenReturn(Optional.of(rebuilt));
 
         try (var prepared = handler.prepareInputs(job)) {
             assertThat(prepared).isSameAs(rebuilt);
@@ -359,7 +418,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
 
         verify(catalog).inject(any(), eq(List.of(assignment)), eq(Map.of()));
         ArgumentCaptor<Map<String, byte[]>> attemptFiles = ArgumentCaptor.captor();
-        verify(files).reuse(eq(job), eq(copy), attemptFiles.capture(), any(), any());
+        verify(files).reuse(eq(job), eq(copy), attemptFiles.capture(), any(), any(), any());
         assertThat(attemptFiles.getValue()).containsKey(SandboxLayout.TASK_ENVELOPE_FILENAME);
         verify(context, never()).prepare(any(), any());
         verify(source, never()).record(any(), any());
@@ -372,7 +431,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var job = prepare(true);
         var assignment = documentPractice(ReadNeed.REQUIRED);
         var copy = keptCopy(job, assignment, mapper.createObjectNode());
-        when(files.reuse(eq(job), eq(copy), any(), any(), any())).thenReturn(Optional.empty());
+        when(files.reuse(eq(job), eq(copy), any(), any(), any(), any())).thenReturn(Optional.empty());
         var next = UUID.randomUUID();
         when(files.beginPersonCapture(job)).thenReturn(next);
 
@@ -419,7 +478,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Set.of(assignment.practice().practiceId()));
         var readiness = KeptCopiesTest.captured(assignment.practiceSlug()).readiness();
         when(keptCopies.usable(job, List.of(assignment)))
-                .thenReturn(Optional.of(new KeptCopies.Kept(copy, new CapturedInputs(item, Map.of(), NOW, readiness))));
+                .thenReturn(Optional.of(
+                        new KeptCopies.Kept(copy, new CapturedInputs(item, Map.of(), NOW, readiness, null))));
         return copy;
     }
 
@@ -949,7 +1009,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .contains(AutomatedReviewReadinessReason.DECLARED_EVIDENCE_INSUFFICIENT);
     }
 
-    private void assertDecision(ReviewJob job, ReviewPracticeStatus expected) {
+    private ReviewCaptureDecision assertDecision(ReviewJob job, ReviewPracticeStatus expected) {
         ArgumentCaptor<List<ReviewCaptureDecision>> decisions = ArgumentCaptor.captor();
         verify(members)
                 .capture(
@@ -959,7 +1019,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         eq(job.getAttempt()),
                         any(),
                         decisions.capture());
-        assertThat(decisions.getValue().getFirst().status()).isEqualTo(expected);
+        var decision = decisions.getValue().getFirst();
+        assertThat(decision.status()).isEqualTo(expected);
+        return decision;
     }
 
     @ParameterizedTest
@@ -1253,7 +1315,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         try (var prepared = handler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
-        assertDecision(job, ReviewPracticeStatus.READY);
+        var facts = assertDecision(job, ReviewPracticeStatus.READY).facts();
+        assertThat(ReviewCaptureDecision.notRead(facts, List.of()))
+                .as("the document is the reviewed work, so its gap shows although the result names no source")
+                .isEqualTo("Part of the work was not read.");
     }
 
     @Test
@@ -1270,6 +1335,81 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 SourceCompleteness.PARTIAL,
                 new SourceCaptureFacts(NOW, null, null, "docs:one"),
                 limitations);
+    }
+
+    @Test
+    void shouldStageSavedBytesOnceAndGoOnWithTheirCopyOnAnotherAttempt() {
+        var job = RuntimeReviewTestData.job();
+        var assignment = documentPractice(ReadNeed.REQUIRED);
+        var document = new SourceKind("docs.document.core");
+        var state = new SourceCaptureState.Available(
+                SourceContentState.EMPTY,
+                SourceCompleteness.COMPLETE,
+                new SourceCaptureFacts(NOW, null, null, "docs:one"));
+        var manifest = new JobFolderIndex(
+                new SourceContractVersion("3.2.0"),
+                "a".repeat(64),
+                assignment.item().kind().value(),
+                NOW,
+                List.of(new SourceCapture(document, state, EvidenceSnapshotFixtures.citation(document), List.of())),
+                List.of(),
+                List.of(),
+                List.of());
+        var expiry = NOW.plusSeconds(600);
+        var work = "saved work".getBytes(StandardCharsets.UTF_8);
+        var saved = new SavedTrialInputs.Prepared(
+                new PreparedEvidence(Map.of("context/saved.txt", work), manifest),
+                mapper.createObjectNode().put("title", "Saved title"));
+        savedTrial(job, assignment);
+        when(assignments.checkSavedTrial(job)).thenReturn(expiry);
+        when(assignments.prepareSavedTrial(job)).thenReturn(saved);
+        when(files.prepare(eq(job), any(), any(), any(), eq(expiry)))
+                .thenAnswer(call -> new PreparedJobInputs(Map.of(), List.of(), List.of(), manifest, null));
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isEqualTo(manifest);
+        }
+        var copy = keptCopy(job, assignment, mapper.createObjectNode());
+        var rebuilt = new PreparedJobInputs(Map.of(), List.of(), List.of(), manifest, null);
+        when(files.reuse(eq(job), eq(copy), any(), any(), any(), eq(expiry))).thenReturn(Optional.of(rebuilt));
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared).isSameAs(rebuilt);
+        }
+        ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
+        verify(files).prepare(eq(job), captured.capture(), any(), any(), eq(expiry));
+        assertThat(captured.getValue().files().get("context/saved.txt")).isEqualTo(work);
+        assertThat(captured.getValue().files()).doesNotContainKey("copy/inputs.json");
+        verify(files).beginPersonCapture(job);
+        verify(source, never()).pin(any(), any());
+        verify(source, never()).record(any(), any());
+        verifyNoInteractions(context);
+    }
+
+    @Test
+    void shouldNotAskForTheKeptCopyWhenTheTrialMayNotReadItsCase() {
+        var job = RuntimeReviewTestData.job();
+        savedTrial(job, documentPractice(ReadNeed.REQUIRED));
+        var paused = new ReviewSourceNotReadyException("Access to this case is paused.");
+        when(assignments.checkSavedTrial(job)).thenThrow(paused);
+
+        assertThatThrownBy(() -> handler.prepareInputs(job)).isSameAs(paused);
+
+        verifyNoInteractions(keptCopies, files);
+    }
+
+    private void savedTrial(ReviewJob job, ReviewAssignmentSnapshot assignment) {
+        when(assignments.review(job))
+                .thenReturn(new ReviewSnapshot(
+                        assignment.id().reviewId(),
+                        1,
+                        assignment.item(),
+                        ReviewKind.TRIAL,
+                        assignment.version(),
+                        ReviewOrigin.TRIAL,
+                        1,
+                        List.of(assignment.practice())));
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        when(source.supports(assignment.item())).thenReturn(true);
+        when(assignments.savedTrial(job)).thenReturn(true);
     }
 
     /** A trial can review another developer's work. What an earlier review said about that work is not among its files. */

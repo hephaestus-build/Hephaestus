@@ -66,7 +66,6 @@ function loaded(rows: ConfigAuditEntryView[]) {
 const meta = preview.meta({
 	component: ConfigAuditPanel,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		search: {},
 		onSearchChange: fn(),

@@ -1,10 +1,18 @@
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Section } from "@/components/layout/Section";
+import type { ReactElement } from "react";
+
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 /** What became of a problem, compared with the last review. */
-export type ProblemChangeState = "NEW" | "UNCHANGED" | "UPDATED" | "ABSENT";
+export type ProblemChangeState =
+	| "NEW"
+	| "UNCHANGED"
+	| "UPDATED"
+	| "ABSENT"
+	| "WORK_AND_CHECK_CHANGED";
 
 /** One problem of the comparison, as plain text. The page shows no severity. */
 export interface ProblemChange {
@@ -18,6 +26,8 @@ export type ProjectComparisonState = PanelState<
 	| {
 			kind: "changes";
 			changes: readonly ProblemChange[];
+			earlierReviewLink: ReactElement;
+			currentReviewLink: ReactElement;
 			/** Only some practices could be compared with the last review. */
 			partial: boolean;
 	  }
@@ -30,15 +40,12 @@ export interface ProjectReviewComparisonProps {
 	state: ProjectComparisonState;
 }
 
-/**
- * Absence alone proves no fix, so a problem that this review did not record says only that.
- * Order: what the reader needs to look at first.
- */
 const GROUPS: readonly { state: ProblemChangeState; title: string }[] = [
 	{ state: "NEW", title: "New in this review" },
 	{ state: "UPDATED", title: "Changed" },
 	{ state: "UNCHANGED", title: "Still there" },
-	{ state: "ABSENT", title: "Not recorded in this review" },
+	{ state: "ABSENT", title: "No longer present" },
+	{ state: "WORK_AND_CHECK_CHANGED", title: "Work and check changed" },
 ];
 
 /** How a team project's review differs from the last review of the same work. */
@@ -80,13 +87,16 @@ function ComparisonBody({ state }: ProjectReviewComparisonProps) {
 		case "changes": {
 			if (state.changes.length === 0) {
 				return (
-					<p className="text-sm text-muted-foreground">
-						This review and the last review recorded no problems.
-					</p>
+					<p className="text-sm text-muted-foreground">There are no problem changes to show.</p>
 				);
 			}
 			return (
 				<>
+					<p className="text-sm">
+						<InlineLink render={state.earlierReviewLink}>Earlier review</InlineLink>
+						{" · "}
+						<InlineLink render={state.currentReviewLink}>This review</InlineLink>
+					</p>
 					{state.partial && (
 						<p className="text-sm text-muted-foreground">
 							Only some practices can be compared with the last review.

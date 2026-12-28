@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -455,10 +456,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 null));
         var reviewAgent = List.of("review-agent");
         long workflow = workflowPackage(
-                review.workspace(),
-                review.practice(),
-                review.definition(),
-                Map.of("names-issue", reviewAgent, "verify", reviewAgent));
+                review.workspace(), review.practice(), Map.of("names-issue", reviewAgent, "verify", reviewAgent));
         practiceVersions.appendWithWorkflow(
                 review.practice(), review.definition(), new WorkflowPin(workflow, "names-issue"), null);
         practiceVersions.appendWithWorkflow(second, review.definition(), new WorkflowPin(workflow, "verify"), null);
@@ -493,9 +491,8 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .containsExactlyInAnyOrder("names-issue", "verify");
     }
 
-    /** Its practice is still checked from the definition. */
     @Test
-    void shouldStoreNoRunOfAPackageForATrial(@Autowired ReviewSnapshotQuery snapshots) {
+    void shouldStoreTheRunOfThePinnedPackageForATrial(@Autowired ReviewSnapshotQuery snapshots) {
         var review = itemReview();
         recordFingerprintReads(review.ref());
         long practice = another(review, List.of("review-agent"));
@@ -512,22 +509,19 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .build());
 
         assertThat(snapshots.find(review.workspace(), id).orElseThrow().invocations())
-                .isEmpty();
+                .extracting(WorkflowInvocation::practiceIds)
+                .containsExactly(List.of(practice));
     }
 
     /** Saves a package that checks practices like {@code like} in one run, each with the model purposes it lists. */
-    private long workflowPackage(
-            long workspace, Practice like, PracticeDefinition definition, Map<String, List<String>> purposes) {
-        var practices = purposes.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        named -> Map.of(
-                                "itemKind",
-                                like.getKind().value(),
-                                "modelPurposes",
-                                named.getValue(),
-                                "reads",
-                                definition.reads())));
+    private long workflowPackage(long workspace, Practice like, Map<String, List<String>> purposes) {
+        var practices = new HashMap<String, Map<String, Object>>();
+        purposes.forEach((slug, models) -> {
+            var part = new HashMap<String, Object>();
+            part.put("itemKind", like.getKind().value());
+            part.put("modelPurposes", models);
+            practices.put(slug, part);
+        });
         var manifest = json.writeValueAsString(Map.of(
                 "format",
                 "hephaestus.workflow/1",
@@ -536,7 +530,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 "runsTogether",
                 true,
                 "steps",
-                List.of(Map.of("name", "read-linked-issue", "label", "Reading the linked issue")),
+                List.of(Map.of("name", "read-linked-issue", "kind", "READ", "label", "Reading the linked issue")),
                 "practices",
                 practices));
         return packages.save(
@@ -606,7 +600,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     @Test
-    void shouldRecordATrialOfOnePracticeForItsRequesterAndRefuseASecondWhileItRuns() {
+    void shouldRecordATrialOfOnePracticeForItsRequesterAndQueueASecondWhileItRuns() {
         var review = itemReview();
         recordFingerprintReads(review.ref());
         var builder = ReviewRequest.builder()
@@ -633,10 +627,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         .isEqualTo(review.practice().getId()));
         assertThat(service.request(trial)).isEqualTo(id);
         var second = builder.requestKey(UUID.randomUUID()).build();
-        assertThatThrownBy(() -> service.request(second))
-                .isInstanceOfSatisfying(
-                        ReviewRequestRejected.class,
-                        refusal -> assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.TRIAL_ACTIVE));
+        assertThat(service.request(second)).isNotEqualTo(id);
         // A trial holds nothing of the work's own reviews: a requested review of the same work still runs.
         assertThat(service.request(review.request())).isNotEqualTo(id);
     }
@@ -768,6 +759,104 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     @Test
+    void shouldPlanProgramsDuringAModelOutageButStillRefuseAnAgentAlone() {
+        var review = itemReview();
+        long program = another(review, List.of());
+        when(models.models(eq(review.workspace()), anyList()))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        assertThat(planner.hasProgramPractice(review.workspace())).isTrue();
+        assertThat(recorded(review, program)).extracting(Recorded::status).containsExactly("QUEUED");
+        assertThatThrownBy(() -> recorded(review, review.practice().getId()))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+    }
+
+    @Test
+    void shouldCheckTheRequesterBeforePlanningAProgramWithoutAModel() {
+        var definition = DefinitionTestFixtures.capturedBoard();
+        var scenario = reviewData.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), definition);
+        long workspace = scenario.workspace().getId();
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var ref = productItems.require(workspace, scenario.item().getId());
+        var board = ItemFixtures.snapshot(ref, Map.of())
+                .version(new ItemVersion("board", null))
+                .build();
+        long program = another(workspace, scenario.practice(), definition, List.of());
+        var request = ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(ref.itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(requester)
+                .audience(ReviewAudience.PERSONAL)
+                .practiceIds(List.of(program))
+                .build();
+        when(models.modelsForRequester(workspace, requester))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var locked = workspaceQueries.findByIdForUpdate(workspace).orElseThrow();
+            var planned = planner.plan(request, locked, ref, board, Map.of());
+            assertThat(Objects.requireNonNull(planned.methods().get(program)).models())
+                    .isEmpty();
+            jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", requester);
+            assertThatThrownBy(() -> planner.plan(request, locked, ref, board, Map.of()))
+                    .isInstanceOfSatisfying(
+                            ReviewRequestRejected.class,
+                            e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+        });
+    }
+
+    @Test
+    void shouldRefuseAProgramWhenTheChoiceExcludesTheReadyModel() {
+        var review = itemReview();
+        long program = another(review, List.of());
+        when(models.models(eq(review.workspace()), anyList()))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        when(models.choiceExcludesReadyModel(eq(review.workspace()), anyList())).thenReturn(true);
+        assertThatThrownBy(() -> recorded(review, program))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+    }
+
+    @Test
+    void shouldAdmitOnlyProgramsWhenTheBudgetIsSpent() {
+        var review = itemReview();
+        long program = another(review, List.of());
+        when(budget.canRequest(review.workspace(), ReviewKind.ITEM, null)).thenReturn(false);
+        var request = ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(review.request().requestedById());
+        var mixed =
+                request.practiceIds(List.of(review.practice().getId(), program)).build();
+        assertThatThrownBy(() -> service.request(mixed))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.BUDGET_UNAVAILABLE));
+        assertThat(service.request(request.practiceIds(List.of(program)).build()))
+                .isNotNull();
+    }
+
+    @Test
+    void shouldWithholdOnlyThePracticeThatNeedsTheMissingModel() {
+        var review = itemReview();
+        long agent = review.practice().getId();
+        long program = another(review, List.of());
+        when(models.models(eq(review.workspace()), anyList()))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        assertThat(recorded(review, agent, program))
+                .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item, Recorded::models)
+                .containsExactlyInAnyOrder(
+                        tuple(agent, "WITHHELD", "MODEL_UNAVAILABLE", "WITHHELD", 1),
+                        tuple(program, "QUEUED", null, "LISTED", 0));
+    }
+
+    @Test
     void shouldKeepTheModelDigestOfAPracticeWithoutAModelWhenTheReviewModelChanges() {
         var review = itemReview();
         long agent = review.practice().getId();
@@ -830,7 +919,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
             var slug = "another-" + UUID.randomUUID().toString().substring(0, 8);
             var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
                     workspace, slug, like.getKind(), definition, null, 0, null, PracticeState.ACTIVE, null));
-            long workflow = workflowPackage(workspace, like, definition, Map.of(slug, purposes));
+            long workflow = workflowPackage(workspace, like, Map.of(slug, purposes));
             practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, slug), null);
             return practice.getId();
         }));
@@ -972,6 +1061,59 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         doThrow(new AssertionError("A replay pins nothing")).when(productItems).pin(any(), any());
 
         assertThat(service.request(scan(key))).isEqualTo(first);
+    }
+
+    @Test
+    void shouldScanProgramsWithoutLookingUpAModelWhenTheBudgetIsSpent() {
+        long program = another(
+                workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()), List.of());
+        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
+        when(models.models(eq(workspaceId), anyList())).thenThrow(new AssertionError("A program needs no model"));
+        when(budget.canRequest(eq(workspaceId), eq(ReviewKind.SCAN), any())).thenReturn(false);
+        var request =
+                scanBuilder(UUID.randomUUID()).practiceIds(List.of(program)).build();
+
+        var id = service.request(request);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_array_length(method->'models') FROM review_practice WHERE review_id = ? AND practice_id = ?",
+                        Integer.class,
+                        id,
+                        program))
+                .isZero();
+        assertThat(service.request(request)).isEqualTo(id);
+    }
+
+    @Test
+    void shouldRefuseOnlyTheMixedScanWhenTheMonthlyBudgetIsSpent() {
+        long program = another(
+                workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()), List.of());
+        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
+        when(budget.canRequest(eq(workspaceId), eq(ReviewKind.SCAN), any())).thenReturn(false);
+        assertThatThrownBy(() -> service.request(scan(UUID.randomUUID())))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.BUDGET_UNAVAILABLE));
+        assertThat(service.request(scanBuilder(UUID.randomUUID())
+                        .practiceIds(List.of(program))
+                        .build()))
+                .isNotNull();
+    }
+
+    @Test
+    void shouldRefuseAScanWithoutAModelEvenWhenAProgramCanRun() {
+        another(workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()), List.of());
+        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
+        when(models.models(eq(workspaceId), anyList()))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+
+        assertThatThrownBy(() -> service.request(scan(UUID.randomUUID())))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal ->
+                                assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
+                .isEmpty();
     }
 
     @Test

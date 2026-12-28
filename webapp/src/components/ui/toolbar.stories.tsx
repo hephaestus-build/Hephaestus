@@ -17,8 +17,8 @@ const redo = fn();
 const meta = preview.meta({
 	component: Toolbar,
 	subcomponents: { ToolbarButton, ToolbarGroup, ToolbarSeparator, ToolbarInput },
-	tags: ["autodocs"],
-	args: { "aria-label": "Draft tools" },
+	argTypes: { orientation: { control: "inline-radio", options: ["horizontal", "vertical"] } },
+	args: { orientation: "horizontal", loop: true, disabled: false, "aria-label": "Draft tools" },
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "padded" },
 	render: (args) => (
@@ -93,6 +93,5 @@ export const WithField = meta.story({
 	},
 });
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

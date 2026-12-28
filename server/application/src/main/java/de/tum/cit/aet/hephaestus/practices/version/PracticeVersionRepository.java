@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -61,6 +62,55 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
             Long workspaceId, Long practiceId);
 
+    /**
+     * The versions that a page shows: each one that was saved as the current version, came into use later, or is published
+     * and waits for its first use. Call it through {@link PracticePublications#history}.
+     */
+    @Query("""
+        SELECT v FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.practice.id = :practiceId AND (v.proposed = false OR EXISTS (
+            SELECT used.id FROM PracticeVersionUse used
+            WHERE used.workspaceId = :workspaceId AND used.practiceVersionId = v.id) OR EXISTS (
+            SELECT published.practiceVersionId FROM PracticePublication published
+            WHERE published.workspaceId = :workspaceId AND published.practiceVersionId = v.id))
+        ORDER BY v.number
+        """)
+    List<PracticeVersion> findHistory(long workspaceId, long practiceId);
+
+    /** The ID of the version of each use of the practice, in the order of the uses. */
+    @Query("""
+        SELECT used.practiceVersionId FROM PracticeVersionUse used
+        WHERE used.workspaceId = :workspaceId AND used.practiceId = :practiceId ORDER BY used.id
+        """)
+    List<Long> findUses(long workspaceId, long practiceId);
+
+    /**
+     * The comparability class of each version of the practice with this check that is the current one or was in use: the
+     * current one first, then the one that was in use last.
+     */
+    @Query("""
+        SELECT v.comparabilityClass FROM PracticeVersion v LEFT JOIN PracticeVersionUse used
+            ON used.workspaceId = v.workspaceId AND used.practiceVersionId = v.id
+        WHERE v.workspaceId = :workspaceId AND v.practice.id = :practiceId AND v.reviewDigest = :reviewDigest
+          AND v.workflowVersionId = :workflowVersionId AND v.workflowPracticeKey = :workflowPracticeKey
+          AND (v.id = :currentId OR used.id IS NOT NULL)
+        ORDER BY CASE WHEN v.id = :currentId THEN 0 ELSE 1 END, used.id DESC
+        """)
+    List<String> findClassesOfCheck(
+            long workspaceId,
+            long practiceId,
+            long currentId,
+            String reviewDigest,
+            long workflowVersionId,
+            String workflowPracticeKey);
+
+    /** Those of the versions that were in use, now or earlier. */
+    @Query("""
+        SELECT DISTINCT used.practiceVersionId FROM PracticeVersionUse used
+        WHERE used.workspaceId = :workspaceId AND used.practiceVersionId IN :versionIds
+        """)
+    Set<Long> findUsed(long workspaceId, Collection<Long> versionIds);
+
     /** Every version of the practices that own these versions: one row for each time it came into use, or one without. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$VersionQuestion(
@@ -81,15 +131,27 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             @Nullable Long useId,
             @Nullable Instant usedAt) {}
 
+    /**
+     * The version that was in use before each of these came into use last. Without one it is the version with the next
+     * lower number that is no proposal: an earlier draft of the practice.
+     */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$PreviousDefinition(
             current.id, previous.definition, previous.meaningKey)
         FROM PracticeVersion current JOIN PracticeVersion previous
           ON previous.workspaceId = :workspaceId AND previous.practice.id = current.practice.id
         WHERE current.workspaceId = :workspaceId AND current.id IN :currentVersionIds
-          AND previous.number = (SELECT MAX(older.number) FROM PracticeVersion older
-            WHERE older.workspaceId = :workspaceId AND older.practice.id = current.practice.id
-              AND older.number < current.number AND older.proposed = false)
+          AND previous.id = COALESCE(
+            (SELECT before.practiceVersionId FROM PracticeVersionUse before WHERE before.workspaceId = :workspaceId
+              AND before.id = (SELECT MAX(earlier.id) FROM PracticeVersionUse earlier
+                WHERE earlier.workspaceId = :workspaceId AND earlier.practiceId = current.practice.id
+                  AND earlier.id < (SELECT MAX(last.id) FROM PracticeVersionUse last
+                    WHERE last.workspaceId = :workspaceId AND last.practiceVersionId = current.id))),
+            (SELECT draft.id FROM PracticeVersion draft
+              WHERE draft.workspaceId = :workspaceId AND draft.practice.id = current.practice.id
+                AND draft.number = (SELECT MAX(older.number) FROM PracticeVersion older
+                  WHERE older.workspaceId = :workspaceId AND older.practice.id = current.practice.id
+                    AND older.number < current.number AND older.proposed = false)))
         """)
     List<PreviousDefinition> previousDefinitions(long workspaceId, Collection<Long> currentVersionIds);
 
@@ -188,22 +250,29 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         int getNumber();
 
         long getCurrentId();
+
+        boolean getSameWorkflow();
     }
 
     /**
-     * Drafts, and proposed versions of practices in use whose stored definition differs from the current one. The caller
-     * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}).
+     * Drafts, and proposed versions of practices in use that were never in use themselves and whose stored definition or
+     * package differs from the current one. A published version stays until its first use. The caller drops the ones that
+     * differ only in accepted pins ({@link SourceContractPins#forEdit}).
      */
     @Query(value = """
             SELECT p.id AS "practiceId", p.updated_at AS "updatedAt", p.slug, p.kind, g.slug AS "groupSlug", p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
-                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId"
+                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId",
+                (v.workflow_version_id, v.workflow_practice_key) IS NOT DISTINCT FROM (live.workflow_version_id, live.workflow_practice_key) AS "sameWorkflow"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
             LEFT JOIN practice_group g ON g.workspace_id = p.workspace_id AND g.id = p.group_id
             WHERE p.workspace_id = :workspaceId
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
                 OR (p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
-                    AND v.definition <> live.definition))
+                    AND (v.definition <> live.definition OR (v.workflow_version_id, v.workflow_practice_key)
+                        IS DISTINCT FROM (live.workflow_version_id, live.workflow_practice_key))
+                    AND NOT EXISTS (SELECT 1 FROM practice_version_use u
+                        WHERE u.workspace_id = :workspaceId AND u.practice_version_id = v.id)))
             ORDER BY p.slug, v.number DESC
             """, nativeQuery = true)
     List<Proposal> proposals(long workspaceId);

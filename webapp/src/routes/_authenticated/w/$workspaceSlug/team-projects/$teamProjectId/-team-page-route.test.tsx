@@ -76,6 +76,9 @@ describe("the page of a team project", () => {
 			"Ada Lovelace",
 			"Alan Turing",
 		]);
+		expect(screen.getByRole("link", { name: "Back to Teams" }).getAttribute("href")).toBe(
+			"/w/acme/teams",
+		);
 		expect(screen.getByRole("link", { name: "Open reviews" }).getAttribute("href")).toBe(
 			`${PAGE}/reviews`,
 		);

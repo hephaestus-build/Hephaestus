@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { KeyRound, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { panelState, readRetry } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { panelState, queryLoadState } from "@/lib/panel-state";
+import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
 import { toast } from "@/lib/toast";
 
 import {
@@ -22,15 +24,15 @@ import {
 	LoginProvidersTable,
 	type ProviderConfirm,
 } from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
+	problemIsRetryable,
 	isProblemType,
 	problemDetailOf,
 	type StepUpChallenge,
@@ -39,16 +41,17 @@ import {
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/login-providers")({
-	head: instanceAdminHead("Login providers"),
+	head: instanceAdminHead(PAGE_LABELS["login-providers"]),
 	component: AdminLoginProvidersPage,
 });
 
+const PROVIDER_TOGGLE_MUTATION_KEY = ["adminToggleLoginProvider"];
 const PROVIDER_WRITE_MUTATION_KEY = ["adminWriteLoginProvider"];
 
 /** Takes focus when a deleted provider takes its row. */
 const HEADING_ID = "login-providers-heading";
 
-const UPDATE_FAILED = "We could not update the login provider. Try again.";
+const UPDATE_FAILED = "We could not update the sign-in provider. Try again.";
 
 function countOptions(registrationId: string) {
 	return adminCountLoginProviderDependentAccountsOptions({ path: { registrationId } });
@@ -67,7 +70,7 @@ function AdminLoginProvidersPage() {
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
 	// A refused read takes back the providers it listed, so an open edit of one goes with them. A
 	// provider the admin is still adding is their own draft, and it stays.
-	const refused = listQuery.isError && !queryErrorIsRetryable(listQuery.error);
+	const refused = listQuery.isError && !problemIsRetryable(listQuery.error);
 	const providers: LoginProviderView[] = refused ? [] : (listQuery.data ?? []);
 
 	const [form, setForm] = useState<ProviderForm>({ open: false, editing: null });
@@ -89,17 +92,17 @@ function AdminLoginProvidersPage() {
 	// The delete succeeded exactly when the row leaves the list; close on that, so a *failed* delete
 	// (row still present, mutation settled) keeps the dialog open to retry. A row the list no longer
 	// holds, deleted or no longer readable, takes its dialog with it for good.
-	if (
-		confirming !== null &&
-		!providers.some((provider) => provider.registrationId === confirming.registrationId)
-	) {
+	const target = providers.find(
+		(provider) => provider.registrationId === confirming?.registrationId,
+	);
+	if (confirming !== null && !target) {
 		setConfirming(null);
 	}
 	// The provider of the last confirmation: a dialog that closes still shows its count.
 	const [countedId, setCountedId] = useState("");
 	const dependentAccounts = useQuery({
 		...countOptions(countedId),
-		enabled: confirming !== null,
+		enabled: target !== undefined && !LINK_ONLY_PROVIDER_TYPES.has(target.type),
 		staleTime: 0,
 		gcTime: 0,
 	});
@@ -147,10 +150,10 @@ function AdminLoginProvidersPage() {
 		onSuccess: (_data, _variables, sentFrom) => {
 			void invalidate();
 			closeForm(sentFrom);
-			toast.success("Login provider added");
+			toast.success("Sign-in provider added");
 		},
 		onError: (error, _variables, sentFrom) =>
-			reportError(error, "We could not add the login provider. Try again.", sentFrom),
+			reportError(error, "We could not add the sign-in provider. Try again.", sentFrom),
 	});
 
 	const updateMutation = useMutation({
@@ -159,17 +162,17 @@ function AdminLoginProvidersPage() {
 		onSuccess: (_data, _variables, sentFrom) => {
 			void invalidate();
 			closeForm(sentFrom);
-			toast.success("Login provider updated");
+			toast.success("Sign-in provider updated");
 		},
 		onError: (error, _variables, sentFrom) => reportError(error, UPDATE_FAILED, sentFrom),
 	});
 
 	// A row toggle belongs to no form, so its outcome never closes or holds one.
 	const toggleMutation = useMutation({
-		...filedUnder(PROVIDER_WRITE_MUTATION_KEY, adminUpdateLoginProviderMutation()),
+		...filedUnder(PROVIDER_TOGGLE_MUTATION_KEY, adminUpdateLoginProviderMutation()),
 		onSuccess: () => {
 			void invalidate();
-			toast.success("Login provider updated");
+			toast.success("Sign-in provider updated");
 		},
 		onError: (error) => reportError(error, UPDATE_FAILED),
 	});
@@ -178,19 +181,22 @@ function AdminLoginProvidersPage() {
 		...filedUnder(PROVIDER_WRITE_MUTATION_KEY, adminDeleteLoginProviderMutation()),
 		onSuccess: () => {
 			void invalidate();
-			toast.success("Login provider deleted");
+			toast.success("Sign-in provider deleted");
 		},
 		onError: (error) => {
 			// The provider is deleted; only the journal copy is late.
 			if (isProblemType(error, "journal-pending")) {
 				void invalidate();
-				toast.info("Login provider deleted. The recovery copy is pending.");
+				toast.info("Sign-in provider deleted. The recovery copy is pending.");
 				return;
 			}
-			reportError(error, "We could not delete the login provider. Try again.");
+			reportError(error, "We could not delete the sign-in provider. Try again.");
 		},
 	});
 
+	const togglingIds = usePendingMutationIds(PROVIDER_TOGGLE_MUTATION_KEY, (variables) =>
+		pathString(variables, "registrationId"),
+	);
 	const mutatingIds = usePendingMutationIds(PROVIDER_WRITE_MUTATION_KEY, (variables) =>
 		pathString(variables, "registrationId"),
 	);
@@ -212,10 +218,9 @@ function AdminLoginProvidersPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<KeyRound />}
-				title="Login providers"
+				title={PAGE_LABELS["login-providers"]}
 				headingId={HEADING_ID}
-				description="Configure OAuth providers for sign-in and for connecting accounts."
+				description="Choose how people sign in. Slack and Outline only connect to existing accounts."
 				actions={
 					<Button onClick={openCreate}>
 						<Plus className="size-4" aria-hidden />
@@ -226,11 +231,8 @@ function AdminLoginProvidersPage() {
 
 			<LoginProvidersTable
 				providers={providers}
-				loading={listQuery.isLoading}
-				isError={listQuery.isError}
-				error={listQuery.error}
-				{...readRetry(listQuery)}
-				mutatingIds={mutatingIds}
+				state={queryLoadState(listQuery)}
+				pending={{ changes: mutatingIds, toggles: togglingIds }}
 				onEdit={openEdit}
 				confirming={confirming}
 				onConfirmingChange={handleConfirmingChange}
@@ -264,12 +266,7 @@ function AdminLoginProvidersPage() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</PageLayout>
 	);

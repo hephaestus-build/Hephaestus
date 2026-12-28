@@ -10,7 +10,7 @@ public enum PracticeChange {
      * or when a review starts. It takes effect at once and needs no test.
      */
     BESIDE_THE_CHECK,
-    /** Only who reviews. It takes effect at once, and the same reviewer again undoes it. */
+    /** Only who reviews. It needs no test, and the same reviewer again undoes it. */
     REVIEWER,
     /** What a review reads and judges. The name and why it matters belong to it, because a review reads both. */
     CHECK;

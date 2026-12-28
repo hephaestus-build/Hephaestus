@@ -6,7 +6,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
+import { asArray, asRecord } from "../lib/json.ts";
+import { OPERATIONS, requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { join } from "./state.ts";
@@ -22,8 +23,10 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body reviewScope",
 	"POST /workspaces/{workspaceSlug}/conversation/turns body anchors",
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
+	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
+	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug} body expectedVersionId",
 	"PUT /workspaces/{workspaceSlug}/practice-groups/order body slugs",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body selectedRepositories.repositoryItemId",
@@ -60,7 +63,7 @@ const actorOf =
 		if (route.endsWith("/members/owner") || route.includes("/provider-resource-cleanup/{")) {
 			return one.people.instanceAdmin;
 		}
-		return /\/(?:team-projects|conversation|discussion|practice-profile|own-trace|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
+		return /\/(?:team-projects|conversation|discussion|practice-profile|own-trace|my-reviews|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
 			route,
 		) && !route.includes("/admin/")
 			? one.people.developer
@@ -81,10 +84,51 @@ const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
 	};
 };
 
+type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
+
+const deletions = [
+	`DELETE ${HERE}/llm/models/{id} path id`,
+	`DELETE ${HERE}/mcp-grants/{grantId} path grantId`,
+	`DELETE ${HERE}/practices/review-schedules/{scheduleId} path scheduleId`,
+].map((key) => {
+	const target = inputs.get(key);
+	assert.ok(target, key);
+	return target;
+});
+
+async function recordsOf(home: Workspace, expected: "present" | "absent") {
+	return Promise.all(
+		deletions.map(async ({ operation, kind }) => {
+			const collection = operation.route.slice(HERE.length, operation.route.lastIndexOf("/"));
+			const rows = asArray(
+				await home.people.owner.json("GET", home.place + collection),
+				collection,
+			);
+			const record = rows.find((row) => String(asRecord(row, collection).id) === home.values[kind]);
+			assert.equal(
+				record !== undefined,
+				expected === "present",
+				`${collection}: expected ${kind} to be ${expected}`,
+			);
+			return record;
+		}),
+	);
+}
+
+async function deleteOwnRecords(home: Workspace) {
+	await Promise.all(
+		deletions.map(async ({ operation, input }) => {
+			const request = requestFor(operation, (one) => valueOf(home.values, operation, one), input);
+			await home.people.owner.json(operation.method, request.at, request.body, request.headers);
+		}),
+	);
+}
+
 void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
+	const before = await recordsOf(other, "present");
 	const theirs = other.values;
 	const unknown = unknownFor(theirs);
 
@@ -104,7 +148,6 @@ void test("workspaces cannot see each other", async (t) => {
 		assert.deepEqual(hidden, []);
 	});
 
-	type Workspace = typeof own;
 	const findsNothingOf = async (foreign: Workspace, home: Workspace) => {
 		const unknownThings = unknownFor(foreign.values);
 		const things = [...inputs.values()].filter(({ kind }) => kind !== "workspace");
@@ -113,7 +156,17 @@ void test("workspaces cannot see each other", async (t) => {
 			input,
 			first: { ...home.values, [kind]: foreign.values[kind] ?? "" },
 			second: { ...home.values, [kind]: unknownThings[kind] ?? "" },
-			valueOf,
+			valueOf: (values: Values, op: Operation, one: Input) => {
+				if (input.name === "trial.versionId") {
+					if (one.name === "trial.practiceSlug") {
+						return values.boardPractice;
+					}
+					if (one.name === "trial.itemId") {
+						return values.trialBoardItem;
+					}
+				}
+				return valueOf(values, op, one);
+			},
 		}));
 		t.diagnostic(`${pairs.length} inputs that name a thing`);
 		const { different, hidden } = await ask(pairs, actorOf(home));
@@ -132,6 +185,8 @@ void test("workspaces cannot see each other", async (t) => {
 	await t.test("in the own workspace, a thing of theirs is like one that nothing has", async () =>
 		findsNothingOf(other, own),
 	);
+
+	assert.deepEqual(await recordsOf(other, "present"), before);
 
 	await t.test(
 		"to its own people, a thing of the workspace is not like one that nothing has",
@@ -164,6 +219,17 @@ void test("workspaces cannot see each other", async (t) => {
 		await join(own.workspace, other.people.developer, "MEMBER");
 		await other.people.owner.json("GET", own.place);
 		await other.people.developer.json("GET", own.place);
+		const original = await recordsOf(own, "present");
 		await findsNothingOf(own, other);
+		assert.deepEqual(await recordsOf(own, "present"), original);
+	});
+
+	await t.test("each owner can delete the same records at home", async () => {
+		await Promise.all(
+			[own, other].map(async (home) => {
+				await deleteOwnRecords(home);
+				await recordsOf(home, "absent");
+			}),
+		);
 	});
 });

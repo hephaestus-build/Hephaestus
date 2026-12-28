@@ -319,7 +319,6 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
         var reads = new LinkedHashMap<String, Answer>();
         reads.put("versions", answer(session(person), project + "/versions"));
         reads.put("reviews", answer(session(person), project + "/reviews"));
-        reads.put("decisions", answer(session(person), project + "/decisions"));
         // Only an editor that the person paired can read there; pairing one now would add a session.
         String editor = editors.get(person);
         if (editor != null) {

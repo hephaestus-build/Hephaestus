@@ -1,5 +1,5 @@
 /**
- * The team redaction lock: one instance-wide lock that orders every redaction of team message and team guidance text.
+ * The team redaction lock: one instance-wide lock that orders every redaction of team message text.
  */
 @org.springframework.modulith.NamedInterface("team-redaction")
 @org.jspecify.annotations.NullMarked

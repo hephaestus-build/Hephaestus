@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;

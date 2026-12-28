@@ -14,7 +14,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -61,17 +60,13 @@ public class ReviewStepController {
 
             @NotNull @Pattern(regexp = SHA_256) String workflowDigest,
 
-            @NotNull @Pattern(regexp = SHA_256) String inputDigest,
+            @NotNull @Pattern(regexp = SHA_256) String inputDigest) {}
 
-            @NotNull @Size(max = ReviewStepLimits.DEPENDENCIES)
-            List<@NotNull @Size(max = ReviewStepLimits.PATH) String> dependsOn) {}
-
-    /** @param output the stored output of a step that is done */
+    /** @param output the stored output of a model step that is done */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record BegunStep(
             UUID stepId,
             boolean done,
-            int tryNumber,
             @Schema(types = {}) @Nullable JsonNode output) {}
 
     enum End {
@@ -88,7 +83,7 @@ public class ReviewStepController {
             @Nullable
             JsonNode output,
 
-            @Schema(description = "Required when the step failed") @Nullable
+            @Schema(description = "Required when the step failed. Only the server can set CALL_UNKNOWN") @Nullable
             ReviewStepReason reason,
 
             @Schema(nullable = true) @Nullable String error) {}
@@ -96,19 +91,18 @@ public class ReviewStepController {
     @PostMapping("/begin")
     @ApiResponse(
             responseCode = "200",
-            description = "The try that the program now runs, or the stored output of the step",
+            description = "The step that the program now runs, or the stored output of a model step",
             useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "The claim no longer holds the run, or the review may not go on. Or the path has a success or an"
-                            + " open try with another input (STEP_CHANGED), a step that this one rests on has no success"
-                            + " (STEP_DEPENDENCY), or the stored output is gone (STEP_EXPIRED). The program ends",
+            description = "The claim no longer holds the run, or the review may not go on. The program ends",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(
             responseCode = "422",
-            description = "The review stored too many steps, or the path had too many tries (STEP_LIMIT), or no run"
-                    + " of the review can have this step (STEP_REFUSED). The program ends",
+            description =
+                    "The review stored too many steps (STEP_LIMIT), or no run of the review can have this step"
+                            + " (STEP_REFUSED). The program ends."
+                            + " Two attempts that lost the step, each with a model call without a measurement, end only this practice (CALL_UNKNOWN)",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     BegunStep begin(SandboxRun run, @Valid @RequestBody BeginStep step) {
@@ -117,27 +111,18 @@ public class ReviewStepController {
                 .filter(parsed -> parsed.isRoundOf(step.loopKey()))
                 .orElseThrow(ReviewStepController::refused);
         if (step.loopKey() != null && !ReviewStepContent.isStorable(step.loopKey())) throw refused();
-        if (step.dependsOn().stream()
-                .anyMatch(each -> ReviewStepPath.parse(each).isEmpty())) throw refused();
         var begun = steps.begin(
                 run.fence(),
-                new ReviewSteps.Begin(
-                        path,
-                        step.kind(),
-                        step.workflowDigest(),
-                        step.inputDigest(),
-                        step.dependsOn(),
-                        step.loopKey()));
-        return new BegunStep(begun.stepId(), begun.output() != null, begun.tryNumber(), begun.output());
+                new ReviewSteps.Begin(path, step.kind(), step.workflowDigest(), step.inputDigest(), step.loopKey()));
+        return new BegunStep(begun.stepId(), begun.output() != null, begun.output());
     }
 
     @PostMapping("/{stepId}/finish")
     @ApiResponse(responseCode = "204", description = "The end is stored")
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "The claim no longer holds the run, or the review may not go on. Or the step is no open try of"
-                            + " this claim (STEP_REFUSED). The program ends",
+            description = "The claim no longer holds the run, or the review may not go on. Or this claim has not opened"
+                    + " the step (STEP_REFUSED). The program ends",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(
             responseCode = "422",

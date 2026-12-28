@@ -19,13 +19,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
@@ -76,9 +76,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
             mock(GitRepositoryManager.class),
             providers);
 
-    record Summary(SummaryWriter writer, SummaryHandle handle) {}
+    record Summary(SummaryCommentWriter writer, SummaryReceipt handle) {}
 
-    abstract Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client);
+    abstract Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client);
 
     private static ActiveConnection source(Connection connection, String serverUrl) {
         return withProviderAccountId(
@@ -164,9 +164,14 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
         String base = "a".repeat(40), head = "b".repeat(40);
         String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
-        var target = new FeedbackTarget(item, integration, ScmVersion.pullRequest(base, head, "Change", null))
-                .at(new FeedbackTarget.Place(origin(), subject, 42L, base, head));
-        var targets = new ScmFeedbackTargetResolver(connections);
+        var reviewedVersion = ScmVersion.pullRequest(base, head, "Change", null);
+        var target = new CommentTarget(
+                        new CommentTarget.Item(
+                                item.workspaceId(), item.itemId(), item.kind().value()),
+                        integration,
+                        new CommentTarget.Version(reviewedVersion.value(), reviewedVersion.baseVersion()))
+                .at(new CommentTarget.Place(origin(), subject, 42L, base, head));
+        var targets = new ScmCommentTargetResolver(connections);
         assertThat(targets.serverUrl(target, manifest().kind())).isEqualTo(origin());
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);

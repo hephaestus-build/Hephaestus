@@ -104,7 +104,7 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
         store.prepareAll(workspace.getId(), reviewId, List.of(proposal));
         var rows = new TeamReviewRows(client);
         rows.readBy(reviewId, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShown(proposal.id(), workspace.getId()))
+        assertThat(feedback.findShownIds(workspace.getId(), List.of(proposal.id())))
                 .as("control: today's readers call this id unknown")
                 .isEmpty();
 
@@ -201,7 +201,7 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
     }
 
     @Test
-    void shouldListNoCheckOfAPieceThatRestsOnATeamResult() {
+    void shouldListNoCheckOfPrivateFeedbackOfAnOpenReview() {
         store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         UUID reader = copyOfReview();
         var rows = new TeamReviewRows(client);
@@ -211,10 +211,11 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                 feedbackId,
                 resting);
         assertThat(reads.reviewChecks(workspace.getId(), reader, developerId))
-                .as("before the result is a team's, as a control")
+                .as("while the feedback is open, as a control")
                 .isNotEmpty();
 
-        rows.readBy(reviewId, rows.team(workspace.getId(), developerId));
+        // The upgrade made stored feedback private that belongs to an open review and rests on a team's result.
+        jdbc.update("UPDATE feedback SET audience = 'PRIVATE' WHERE id = ?", resting);
 
         assertThat(reads.reviewChecks(workspace.getId(), reader, developerId)).isEmpty();
     }

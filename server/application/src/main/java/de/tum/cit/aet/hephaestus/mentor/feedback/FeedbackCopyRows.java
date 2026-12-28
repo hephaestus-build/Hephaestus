@@ -33,6 +33,21 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
  """, nativeQuery = true)
     List<UUID> commentsToDelete(long workspaceId, UUID[] ids, boolean copiesOnly);
 
+    /** The threads that go with the copies, of every kind, that {@link #eraseCopies} or {@link #eraseTexts} deletes. */
+    @Query(value = """
+ SELECT t.id FROM feedback_thread_resolution t WHERE t.workspace_id=:workspaceId
+ AND t.copy_id IN (SELECT c.id FROM feedback_copy c WHERE c.workspace_id=:workspaceId
+ AND ((:copiesOnly AND c.id=ANY(CAST(:ids AS uuid[]))) OR (NOT :copiesOnly AND c.feedback_id=ANY(CAST(:ids AS uuid[])))))
+ ORDER BY t.id FOR UPDATE OF t
+ """, nativeQuery = true)
+    List<UUID> threadsOfCopies(long workspaceId, UUID[] ids, boolean copiesOnly);
+
+    @Query(value = """
+ SELECT id FROM feedback_thread_resolution WHERE workspace_id=:workspaceId
+ AND id=ANY(CAST(:ids AS uuid[])) ORDER BY id FOR UPDATE
+ """, nativeQuery = true)
+    List<UUID> threadsToDelete(long workspaceId, UUID[] ids);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "DELETE FROM feedback_copy WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS uuid[]))",
@@ -46,13 +61,13 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     int eraseTexts(long workspaceId, UUID[] ids);
 
     @Query(value = """
- SELECT c.feedback_id AS "feedbackId", coalesce(cp.state,c.chat_state) AS state, count(*) AS total, count(c.body) AS bodies
+ SELECT c.feedback_id AS "feedbackId", CASE WHEN cp.state='POSTED' AND cp.seen='GONE' THEN 'RETRACTED' ELSE coalesce(cp.state,c.chat_state) END AS state, count(*) AS total, count(c.body) AS bodies
  FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
  JOIN feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
  WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
  AND NOT (f.destination='ON_WORK' AND coalesce(f.stop_reason IN (:reasons),false))
  AND NOT (coalesce(coalesce(cp.stop_reason,c.stop_reason) IN (:reasons),false) AND NOT coalesce(f.stop_reason IN (:reasons),false))
- GROUP BY c.feedback_id, coalesce(cp.state,c.chat_state)
+ GROUP BY c.feedback_id, 2
  """, nativeQuery = true)
     List<CountRow> counts(long workspaceId, Collection<UUID> feedbackIds, Set<String> reasons);
 
@@ -225,7 +240,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
              SELECT DISTINCT related.card_id AS "feedbackId", related.item_id AS "itemId"
              FROM related JOIN feedback_copy c ON c.workspace_id = :workspaceId AND c.id = related.id
              JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-             WHERE (cp.state IN ('PLANNED','WRITE_STARTED')
+             WHERE NOT (cp.state='POSTED' AND cp.seen='GONE')
+               AND (cp.state IN ('PLANNED','WRITE_STARTED')
                OR (cp.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR cp.readback = 'TRANSIENT'))
                OR (cp.state = 'POSTED' AND (cp.last_error IS NULL OR coalesce(cp.stop_reason,c.stop_reason) = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
         """, nativeQuery = true)
@@ -463,7 +479,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
         JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
           AND t.thread_ref = cp.thread_ref
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND t.resolve_written
+        JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
+        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written
           AND t.stop_reason IS DISTINCT FROM 'HUMAN_CONTROLLED'
         """, nativeQuery = true)
     List<UUID> findResolvedByHephaestus(
@@ -480,7 +497,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
         JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
           AND t.thread_ref = cp.thread_ref
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND t.resolve_written AND t.reopens = false
+        JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
+        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written AND m.reopens = false
           AND NOT EXISTS (SELECT 1 FROM feedback_copy h JOIN LATERAL public.comment_receipts(h.workspace_id,ARRAY[h.id]) other ON other.owner_id=h.feedback_id JOIN feedback hf ON hf.id = h.feedback_id
               AND hf.workspace_id = h.workspace_id
             WHERE h.workspace_id = t.workspace_id AND other.thread_ref = t.thread_ref AND hf.item_id = t.item_id

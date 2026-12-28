@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
@@ -68,7 +69,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -121,9 +121,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.trace.ReviewEventHistory;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -133,18 +136,16 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
-import de.tum.cit.aet.hephaestus.work.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventMaintenance;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.work.itemevent.PendingItemEventReaper;
-import de.tum.cit.aet.hephaestus.work.itemevent.QuietWindowCloser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -251,11 +252,9 @@ import org.springframework.core.retry.RetryListener;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.core.retry.Retryable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -431,7 +430,22 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     FeedbackSendQueue sendQueue;
 
     @Autowired
-    PendingItemEventReaper reaper;
+    ReviewOccasionPass reaper;
+
+    @Autowired
+    ReviewWakes wakes;
+
+    @Autowired
+    ReviewOccasions decisions;
+
+    @Autowired
+    ItemEventMaintenance maintenance;
+
+    @Autowired
+    OwnerScope occasionOwners;
+
+    @Autowired
+    ReviewOccasionRepository occasions;
 
     @Autowired
     ItemEventLedgerProperties ledger;
@@ -1858,7 +1872,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     /** The files one source of the admitted event review captures for its occasion. */
-    private Map<String, byte[]> captured(ItemSnapshot pinned, Review admitted, ItemEvent occasion, SourceKind kind) {
+    private Map<String, byte[]> captured(
+            ItemSnapshot pinned, Review admitted, OccasionHistory occasion, SourceKind kind) {
         return source.capture(
                         pinned,
                         new CaptureRequest(
@@ -1951,13 +1966,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         // A push also records the edit of its head. The first occasion's review was still queued, so the push's
         // window replaced it at once and started the review of the new head.
         assertThat(occasions)
-                .extracting(ItemEvent::getName)
+                .extracting(OccasionHistory::getName)
                 .containsOnlyOnce(
                         ScmItemEvents.PULL_REQUEST_READY.value(), ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value());
         assertThat(itemReviews(prepared))
                 .extracting(Review::getStatus)
                 .containsExactlyInAnyOrder(ReviewStatus.CANCELLED, ReviewStatus.QUEUED);
-        assertThat(occasions).extracting(ItemEvent::getReason).doesNotContain(ReviewRequestReason.REVIEW_IN_PROGRESS);
+        assertThat(occasions)
+                .extracting(OccasionHistory::getReason)
+                .doesNotContain(ReviewRequestReason.REVIEW_IN_PROGRESS);
         long jobsBefore = jobs(prepared);
 
         // The provider delivers both again after the push: the ready payload still names the first head.
@@ -1965,15 +1982,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         deliver(prepared, "synchronize", synchronize);
 
         assertThat(itemEvents(prepared))
-                .extracting(ItemEvent::getId)
+                .extracting(OccasionHistory::getId)
                 .containsExactlyInAnyOrderElementsOf(
-                        occasions.stream().map(ItemEvent::getId).toList());
+                        occasions.stream().map(OccasionHistory::getId).toList());
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactlyInAnyOrderElementsOf(admitted);
         assertThat(jobs(prepared)).isEqualTo(jobsBefore);
         assertThat(occasions)
                 .filteredOn(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_READY.value()))
                 .singleElement()
-                .extracting(ItemEvent::getItemVersion)
+                .extracting(OccasionHistory::getItemVersion)
                 .isEqualTo(prepared.version().value());
     }
 
@@ -2007,7 +2024,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(jobs(prepared)).isEqualTo(jobsBefore);
         assertThat(itemEvents(prepared))
                 .filteredOn(occasion -> occasion.getState() == ItemEventState.WAITING)
-                .extracting(ItemEvent::getReason)
+                .extracting(OccasionHistory::getReason)
                 .containsOnly(ReviewRequestReason.REVIEW_IN_PROGRESS);
     }
 
@@ -2092,14 +2109,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             awaitLatch(read.reading());
             var occasion = event(prepared);
             transactions.executeWithoutResult(ignored ->
-                    publisher.publishEvent(new ItemEventRecorded(item.workspaceId(), occasion.getId(), item.itemId())));
+                    publisher.publishEvent(new ItemEventOffered(item.workspaceId(), occasion.getId(), item.itemId())));
             var started = reviews.findByWorkspaceIdAndEventId(item.workspaceId(), occasion.getId())
                     .orElseThrow();
             read.release().countDown();
             published.get(30, TimeUnit.SECONDS);
 
             assertThat(read.seen()).hasValue(Fetch.FREE);
-            assertThat(events.findById(occasion.getId()).orElseThrow().getState())
+            assertThat(events.findById(occasion.getId())
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
                     .isEqualTo(ItemEventState.STARTED);
             assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(started.getId());
             // The overtaken offer finds the occasion decided and completes, so it is not sent again.
@@ -2181,6 +2201,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             item.itemId(),
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
                             version.value())
+                    .map(OccasionHistory::of)
                     .orElseThrow();
             assertThat(occasion.getState()).isEqualTo(ItemEventState.STARTED);
             var review = reviews.findByWorkspaceIdAndEventId(item.workspaceId(), occasion.getId())
@@ -2278,18 +2299,27 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .practiceIds(List.of())
                 .occasions(Set.of(prepared.name()))
                 .build());
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.STARTED);
         // The reaper expires only an open occasion, so a started one outlives its deadline.
-        transactions.executeWithoutResult(ignored -> events.expire(
-                Instant.now().plus(Duration.ofDays(365)),
-                Instant.now(),
-                ReviewRequestReason.PENDING_DEADLINE_EXCEEDED));
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        reaper.advance(clock.instant().plus(ledger.pendingLapseAfter()).plusSeconds(1));
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.STARTED);
 
         transactions.executeWithoutResult(ignored ->
-                publisher.publishEvent(new ItemEventRecorded(item.workspaceId(), occasion.getId(), item.itemId())));
+                publisher.publishEvent(new ItemEventOffered(item.workspaceId(), occasion.getId(), item.itemId())));
 
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.STARTED);
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(recorded);
     }
 
@@ -2309,7 +2339,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         // The work itself did not change, so the stop names the unavailable original, never a changed version.
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
@@ -2339,7 +2369,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         offerAgain(prepared, occasion);
 
         // No retry repairs the record: the occasion is withheld with no usable record, and the publication completes.
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(itemReviews(prepared)).isEmpty();
@@ -2364,7 +2394,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         offerAgain(prepared, occasion);
 
         // No retry repairs the record: the occasion is withheld with no usable record, and the publication completes.
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(itemReviews(prepared)).isEmpty();
@@ -2390,7 +2420,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         offerAgain(prepared, occasion);
 
         // No retry repairs the record: the occasion is withheld with no usable record, and the publication completes.
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(itemReviews(prepared)).isEmpty();
@@ -2410,7 +2440,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         refusal ->
                                 assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.PRACTICES_CHANGED));
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.WAITING);
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.WAITING);
     }
 
     @Test
@@ -2419,13 +2453,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var occasion = waitingOccasion(prepared);
         var recorded = service.request(eventRequest(prepared, occasion, Set.of()));
         // An earlier release recorded the review and stopped before its settlement committed.
-        jdbc.update(
-                "UPDATE item_event SET state = 'WAITING', reason = 'BUDGET_EXHAUSTED', decided_at = now() WHERE id = ?",
-                occasion.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET state = 'WAITING', reason = 'BUDGET_EXHAUSTED', decided_at = now() WHERE id = ?",
+                        occasion.getId());
 
         assertThat(service.request(eventRequest(prepared, occasion, Set.of()))).isEqualTo(recorded);
 
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.STARTED);
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(recorded);
     }
 
@@ -2438,30 +2477,24 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var initialReason = state == ItemEventState.RECORDED || state == ItemEventState.STARTED
                 ? null
                 : ReviewRequestReason.BUDGET_EXHAUSTED;
-        jdbc.update(
-                "UPDATE item_event SET state = ?, reason = ? WHERE id = ?",
-                state.name(),
-                initialReason == null ? null : initialReason.name(),
-                occasion.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET state = ?, reason = ? WHERE id = ?",
+                        state.name(),
+                        initialReason == null ? null : initialReason.name(),
+                        occasion.getId());
 
         var now = occasion.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1);
-        var sweep = new PendingItemEventReaper(
-                events,
-                ledger,
-                publisher,
-                Clock.fixed(now, clock.getZone()),
-                new MockEnvironment().withProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, "true"));
-        transactions.executeWithoutResult(ignored -> sweep.sweep());
-
+        reaper.advance(now);
         var expected = (OccasionSettlement.Next.Decide)
                 OccasionSettlement.next(state, OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.EXPIRED, null)
                         .orElse(new OccasionSettlement.Next.Decide(state, initialReason));
-        var settled = events.findById(occasion.getId()).orElseThrow();
+        var settled = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(settled.getState()).isEqualTo(expected.state());
         assertThat(settled.getReason()).isEqualTo(expected.reason());
     }
 
-    private static ReviewRequest eventRequest(Prepared prepared, ItemEvent occasion, Set<UUID> coalesced) {
+    private static ReviewRequest eventRequest(Prepared prepared, OccasionHistory occasion, Set<UUID> coalesced) {
         return ReviewRequest.builder()
                 .workspaceId(prepared.item().workspaceId())
                 .itemId(prepared.item().itemId())
@@ -2481,8 +2514,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var item = prepared.item();
         var occasion = waitingOccasion(prepared);
         // The other offer withheld the occasion after this one was admitted and pinned, before it took the lock.
-        jdbc.update(
-                "UPDATE item_event SET state = 'WITHHELD', reason = 'ITEM_NOT_VISIBLE' WHERE id = ?", occasion.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET state = 'WITHHELD', reason = 'ITEM_NOT_VISIBLE' WHERE id = ?",
+                        occasion.getId());
 
         assertThatThrownBy(() -> service.request(ReviewRequest.builder()
                         .workspaceId(item.workspaceId())
@@ -2499,7 +2534,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         refusal ->
                                 assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.REQUEST_CONFLICT));
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(events.findById(occasion.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.WITHHELD);
     }
 
     @Test
@@ -2514,7 +2553,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
         assertThat(itemReviews(prepared)).isEmpty();
@@ -2530,11 +2569,26 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var waiting = events.findById(occasion.getId()).orElseThrow();
+        var waiting = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
         assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.BUDGET_EXHAUSTED);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+        assertThat(incompletePublications(occasion)).isEmpty();
+        var wake = occasions.due(clock.instant().plusSeconds(301), Integer.MAX_VALUE).stream()
+                .filter(pending -> occasion.getId().equals(pending.eventId()))
+                .findFirst()
+                .orElseThrow();
+
+        // The source is available again. Recover from the row alone, then deliver the same wake after completion.
+        doReturn(true).when(budget).canRequest(eq(prepared.item().workspaceId()), eq(ReviewKind.ITEM), isNull());
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(wake));
+        assertThat(itemReviews(prepared))
+                .singleElement()
+                .satisfies(review -> assertThat(review.getEventId()).isEqualTo(occasion.getId()));
+        assertThat(occasions.due(clock.instant().plusSeconds(301), Integer.MAX_VALUE))
+                .doesNotContain(wake);
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(wake));
+        assertThat(itemReviews(prepared)).hasSize(1);
     }
 
     @Test
@@ -2565,7 +2619,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var waiting = events.findById(occasion.getId()).orElseThrow();
+        var waiting = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
         assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.MODEL_UNAVAILABLE);
         assertThat(waiting.getRetryAt()).isAfter(clock.instant());
@@ -2593,7 +2647,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
         offerAgain(prepared, waiting);
 
-        assertThat(events.findById(waiting.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(events.findById(waiting.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.STARTED);
         assertThat(itemReviews(prepared)).hasSize(1);
     }
 
@@ -2633,7 +2691,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         offerAgain(prepared, occasion);
 
         // The event gives no reason, so nobody can tell the choice from it.
-        var started = events.findById(occasion.getId()).orElseThrow();
+        var started = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(started.getState()).isEqualTo(ItemEventState.STARTED);
         assertThat(started.getReason()).isNull();
         var review = itemReviews(prepared).getFirst();
@@ -2654,10 +2712,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var occasion = waitingOccasion(prepared);
         var recorded = service.request(eventRequest(prepared, occasion, Set.of()));
         // An earlier release recorded the review and stopped before settling its occasion.
-        jdbc.update(
-                "UPDATE item_event SET state='WAITING', reason='BUDGET_EXHAUSTED' WHERE workspace_id=? AND id=?",
-                item.workspaceId(),
-                occasion.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET state='WAITING', reason='BUDGET_EXHAUSTED' WHERE workspace_id=? AND id=?",
+                        item.workspaceId(),
+                        occasion.getId());
         long repositoryId = Objects.requireNonNull(
                 itemRows.findByIdAndWorkspaceId(Objects.requireNonNull(item.parentId()), item.workspaceId())
                         .orElseThrow()
@@ -2673,14 +2732,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 occasion.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1);
         if (expireFirst) reaper.advance(afterDeadline);
         offerAgain(prepared, occasion);
-        var settled = events.findById(occasion.getId()).orElseThrow();
+        var settled = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(settled.getState()).isEqualTo(expireFirst ? ItemEventState.EXPIRED : ItemEventState.STARTED);
         assertThat(settled.getReason()).isEqualTo(expireFirst ? ReviewRequestReason.PENDING_DEADLINE_EXCEEDED : null);
         assertThat(settled.getRetryAt()).isNull();
 
         reaper.advance(afterDeadline);
         offerAgain(prepared, occasion);
-        var repeated = events.findById(occasion.getId()).orElseThrow();
+        var repeated =
+                events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(repeated.getState()).isEqualTo(settled.getState());
         assertThat(repeated.getDecidedAt()).isEqualTo(settled.getDecidedAt());
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(recorded);
@@ -2699,7 +2759,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
         assertThat(incompletePublications(occasion)).isEmpty();
@@ -2714,7 +2774,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.EVIDENCE_TOO_LARGE);
         assertThat(decided.getRetryAt()).isNull();
@@ -2725,7 +2785,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         when(budget.canRequest(eq(prepared.item().workspaceId()), eq(ReviewKind.ITEM), isNull()))
                 .thenReturn(true);
         offerAgain(prepared, occasion);
-        var repeated = events.findById(occasion.getId()).orElseThrow();
+        var repeated =
+                events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(repeated.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(repeated.getDecidedAt()).isEqualTo(decided.getDecidedAt());
         assertThat(itemReviews(prepared)).isEmpty();
@@ -2740,14 +2801,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var open = events.findById(occasion.getId()).orElseThrow();
+        var open = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(open.getState()).isEqualTo(ItemEventState.WAITING);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(incompletePublications(occasion)).containsExactly("FAILED");
+        assertThat(incompletePublications(occasion)).isEmpty();
+        assertThat(occasions.due(clock.instant().plusSeconds(301), Integer.MAX_VALUE))
+                .anyMatch(wake -> occasion.getId().equals(wake.eventId()));
     }
 
     /** An occasion of the prepared work that waits with its version pinned, as one whose budget ran out does. */
-    private ItemEvent waitingOccasion(Prepared prepared) {
+    private OccasionHistory waitingOccasion(Prepared prepared) {
         when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(false);
         publish(prepared);
         var occasion = event(prepared);
@@ -2756,12 +2819,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return occasion;
     }
 
-    private void offerAgain(Prepared prepared, ItemEvent occasion) {
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventRecorded(
+    private void offerAgain(Prepared prepared, OccasionHistory occasion) {
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventOffered(
                 prepared.item().workspaceId(), occasion.getId(), prepared.item().itemId())));
     }
 
-    private List<@Nullable String> incompletePublications(ItemEvent occasion) {
+    private List<@Nullable String> incompletePublications(OccasionHistory occasion) {
         return jdbc.queryForList(
                 "SELECT status FROM event_publication WHERE event_type=?"
                         + " AND serialized_event::jsonb->>'eventId'=? AND completion_date IS NULL",
@@ -3027,7 +3090,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(itemEvents(prepared))
                 .filteredOn(event -> !event.getName().equals(ScmItemEvents.PULL_REQUEST_OPENED.value()))
                 .allSatisfy(event -> assertThat(event.getState()).isEqualTo(ItemEventState.WITHHELD))
-                .extracting(ItemEvent::getReason)
+                .extracting(OccasionHistory::getReason)
                 .contains(ReviewRequestReason.FEEDBACK_MODE_OFF);
         assertThat(newestReview(prepared).getId()).isEqualTo(opened.getId());
 
@@ -3145,7 +3208,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(itemEvents(prepared))
                 .filteredOn(event -> !event.getName().equals(ScmItemEvents.PULL_REQUEST_OPENED.value()))
                 .allSatisfy(event -> assertThat(event.getState()).isEqualTo(ItemEventState.WITHHELD))
-                .extracting(ItemEvent::getReason)
+                .extracting(OccasionHistory::getReason)
                 .contains(ReviewRequestReason.FEEDBACK_MODE_OFF);
         assertThat(newestReview(prepared).getId()).isEqualTo(stale.getId());
     }
@@ -3187,8 +3250,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
      * no follow-up, as the edit moved the work to a new version. The edit's review is the last at its version to end:
      * it alone asks for the follow-up of what it left unmeasured, once.
      */
-    @Test
-    void shouldAskOnceForAFollowUpFromTheLastReviewToEndWhenATitleEditReplacesAQueuedReview() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAskForAFollowUpOnlyAfterTheLastEventAtTheEditedVersionHasADecision(boolean listenerPending) {
         var prepared = prepare(
                 IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_EDITED));
         var item = prepared.item();
@@ -3236,6 +3300,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(ScmVersion.reviewedHead(prepared.version()));
         assertThat(membersOf(workspace, edited.getId())).containsOnlyKeys(delivering);
 
+        // The event has committed, but its listener has not opened the review occasion yet.
+        if (listenerPending) {
+            jdbc.update("""
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+                VALUES (gen_random_uuid(),?,?,'scm.pull_request.ready',?,now(),'WEBHOOK')
+                """, workspace, item.itemId(), edited.getItemVersion());
+        }
         // The edit's review ends before it measures the practice.
         transactions.executeWithoutResult(ignored -> closure.close(
                 reviews.findById(edited.getId()).orElseThrow(),
@@ -3244,14 +3315,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 Instant.now()));
 
         assertThat(reasonOf(membersOf(workspace, edited.getId()), delivering)).isEqualTo("NOT_RUN");
+        if (listenerPending) {
+            assertThat(followUps(prepared)).isEmpty();
+            return;
+        }
         assertThat(followUps(prepared))
                 .singleElement()
-                .extracting(ItemEvent::getItemVersion)
+                .extracting(OccasionHistory::getItemVersion)
                 .isEqualTo(edited.getItemVersion());
     }
 
     /** The follow-up occasions of the prepared item: what a review that ended owing practices asked for. */
-    private List<ItemEvent> followUps(Prepared prepared) {
+    private List<OccasionHistory> followUps(Prepared prepared) {
         return itemEvents(prepared).stream()
                 .filter(event -> event.getName()
                         .equals(ItemEventName.carried(prepared.item().kind()).value()))
@@ -3429,7 +3504,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         // An occasion at the same version leaves the review's input as it was.
         settleChecks(prepared);
-        assertThat(itemEvents.open(workspace, prepared.item().itemId()))
+        assertThat(decisions.open(workspace, prepared.item().itemId()))
                 .singleElement()
                 .satisfies(open -> assertThat(open.itemVersion()).isEqualTo(queued.getItemVersion()));
         assertThat(replaced(workspace, queued.getId())).isFalse();
@@ -3571,29 +3646,29 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         // A push also records the edit of its head. The first occasion's review is still queued and measures the
         // practice, so the later occasion waits for it instead of starting a second review.
         assertThat(occasions)
-                .extracting(ItemEvent::getName)
+                .extracting(OccasionHistory::getName)
                 .containsOnlyOnce(
                         ScmItemEvents.PULL_REQUEST_READY.value(), ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value());
         assertThat(admitted).hasSize(1);
         assertThat(occasions)
                 .filteredOn(occasion -> occasion.getState() == ItemEventState.WAITING)
-                .extracting(ItemEvent::getReason)
+                .extracting(OccasionHistory::getReason)
                 .containsOnly(ReviewRequestReason.REVIEW_IN_PROGRESS);
         long jobsBefore = jobs(prepared);
 
         deliver(prepared, "ready_for_review", ready);
 
         assertThat(itemEvents(prepared))
-                .extracting(ItemEvent::getId)
+                .extracting(OccasionHistory::getId)
                 .containsExactlyInAnyOrderElementsOf(
-                        occasions.stream().map(ItemEvent::getId).toList());
+                        occasions.stream().map(OccasionHistory::getId).toList());
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactlyInAnyOrderElementsOf(admitted);
         assertThat(jobs(prepared)).isEqualTo(jobsBefore);
         // The late ready names the work as it is now, the push's head.
         assertThat(occasions)
                 .filteredOn(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_READY.value()))
                 .singleElement()
-                .extracting(ItemEvent::getItemVersion)
+                .extracting(OccasionHistory::getItemVersion)
                 .isEqualTo(occasions.stream()
                         .filter(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value()))
                         .findFirst()
@@ -3625,11 +3700,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         deliver(prepared, "synchronize", restored, second);
 
         assertThat(pushes).hasSize(3);
-        assertThat(pushes).extracting(ItemEvent::getItemVersion).doesNotHaveDuplicates();
+        assertThat(pushes).extracting(OccasionHistory::getItemVersion).doesNotHaveDuplicates();
         assertThat(synchronizedOccasions(prepared))
-                .extracting(ItemEvent::getId)
+                .extracting(OccasionHistory::getId)
                 .containsExactlyInAnyOrderElementsOf(
-                        pushes.stream().map(ItemEvent::getId).toList());
+                        pushes.stream().map(OccasionHistory::getId).toList());
     }
 
     @Test
@@ -3667,7 +3742,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return Objects.requireNonNull(pull.getHeadRefOid());
     }
 
-    private List<ItemEvent> synchronizedOccasions(Prepared prepared) {
+    private List<OccasionHistory> synchronizedOccasions(Prepared prepared) {
         return itemEvents(prepared).stream()
                 .filter(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value()))
                 .toList();
@@ -3968,7 +4043,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
     }
 
-    private List<ItemEvent> synchronizations(Prepared prepared) {
+    private List<OccasionHistory> synchronizations(Prepared prepared) {
         return itemEvents(prepared).stream()
                 .filter(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value()))
                 .toList();
@@ -4151,7 +4226,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return retries;
     }
 
-    private List<ItemEvent> itemEvents(Prepared prepared) {
+    private List<OccasionHistory> itemEvents(Prepared prepared) {
         return jdbc
                 .queryForList(
                         "SELECT id FROM item_event WHERE workspace_id=? AND item_id=?",
@@ -4159,7 +4234,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         prepared.item().workspaceId(),
                         prepared.item().itemId())
                 .stream()
-                .map(id -> events.findById(Objects.requireNonNull(id)).orElseThrow())
+                .map(id -> events.findById(Objects.requireNonNull(id))
+                        .map(OccasionHistory::of)
+                        .orElseThrow())
                 .toList();
     }
 
@@ -4180,13 +4257,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         jdbc.update(
                 "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
                 occasion.getId());
-        var deadline = events.findById(occasion.getId()).orElseThrow().getEvidenceExpiresAt();
+        var deadline = events.findById(occasion.getId())
+                .map(OccasionHistory::of)
+                .orElseThrow()
+                .getEvidenceExpiresAt();
         // Past its expiry the evidence is no longer used, also before the reaper replaces it.
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
-        ScheduledLocks.free(jdbc, PendingItemEventReaper.class, "sweep");
-        reaper.sweep();
+        ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
+        maintenance.sweep();
 
-        var swept = events.findById(occasion.getId()).orElseThrow();
+        var swept = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(unretained(occasion.getId())).isEqualTo("EXPIRED");
         assertThat(Objects.requireNonNull(swept.getEvidence()).has("record")).isFalse();
         // The fixed expiry names no person and stays, so a later admission copies nothing for a new day.
@@ -4203,13 +4283,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         // A second sweep no longer selects the statement: it stays as it is, with the same expiry.
         var lastRun = "SELECT locked_at FROM shedlock WHERE name = 'pending-item-event-reaper'";
         var firstRun = jdbc.queryForObject(lastRun, Timestamp.class);
-        ScheduledLocks.free(jdbc, PendingItemEventReaper.class, "sweep");
-        reaper.sweep();
+        ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
+        maintenance.sweep();
         assertThat(jdbc.queryForObject(lastRun, Timestamp.class))
                 .as("the second sweep ran")
                 .isAfter(firstRun);
         assertThat(unretained(occasion.getId())).isEqualTo("EXPIRED");
-        assertThat(events.findById(occasion.getId()).orElseThrow().getEvidenceExpiresAt())
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getEvidenceExpiresAt())
                 .isEqualTo(deadline);
     }
 
@@ -4222,21 +4305,24 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(occasion.getState()).isEqualTo(ItemEventState.WAITING);
         // Both are due: the record's expiry and the occasion's next offer.
         jdbc.update(
-                "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute',"
-                        + " retry_at = now() - interval '1 minute' WHERE id = ?",
+                "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
                 occasion.getId());
-        var due = events.findById(occasion.getId()).orElseThrow();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET retry_at = now() - interval '1 minute' WHERE id = ?",
+                        occasion.getId());
+        var due = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         long offered = offers(occasion.getId());
-        var agentOff = new PendingItemEventReaper(
-                events,
-                ledger,
-                publisher,
-                clock,
-                new MockEnvironment().withProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, "false"));
+        ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
+        maintenance.sweep();
+        reaper.run(
+                clock.instant(),
+                false,
+                false,
+                ledger.sweepBatchSize(),
+                System.nanoTime() + Duration.ofSeconds(30).toNanos());
 
-        transactions.executeWithoutResult(ignored -> agentOff.sweep());
-
-        var swept = events.findById(occasion.getId()).orElseThrow();
+        var swept = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(unretained(occasion.getId())).isEqualTo("EXPIRED");
         assertThat(swept.getEvidenceExpiresAt()).isEqualTo(due.getEvidenceExpiresAt());
         assertThat(swept.getState()).isEqualTo(ItemEventState.WAITING);
@@ -4245,13 +4331,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(offers(occasion.getId())).isEqualTo(offered);
 
         // Where the agent runs, the same sweep offers the due occasion again.
-        var agentOn = new PendingItemEventReaper(
-                events,
-                ledger,
-                publisher,
-                clock,
-                new MockEnvironment().withProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, "true"));
-        transactions.executeWithoutResult(ignored -> agentOn.sweep());
+        closeDueWindows();
         assertThat(offers(occasion.getId())).isEqualTo(offered + 1);
     }
 
@@ -4297,7 +4377,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared.item().workspaceId(), prepared.item().itemId()));
 
         assertThat(unretained(occasion.getId())).isEqualTo("REMOVED");
-        assertThat(events.findById(occasion.getId()).orElseThrow().getEvidenceExpiresAt())
+        assertThat(events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getEvidenceExpiresAt())
                 .isEqualTo(deadline);
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
     }
@@ -4333,10 +4416,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
                 occasion.getId());
 
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventRecorded(
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventOffered(
                 workspaceId, occasion.getId(), prepared.item().itemId())));
 
-        var settled = events.findById(occasion.getId()).orElseThrow();
+        var settled = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(settled.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(settled.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(reviews.findByWorkspaceIdAndEventId(workspaceId, occasion.getId()))
@@ -4380,10 +4463,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
-        transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventRecorded(
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(new ItemEventOffered(
                 workspaceId, occasion.getId(), prepared.item().itemId())));
         assertThat(incompletePublications(occasion)).isEmpty();
-        var decided = events.findById(occasion.getId()).orElseThrow();
+        var decided = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertThat(reviews.findByWorkspaceIdAndEventId(workspaceId, occasion.getId()))
@@ -4421,14 +4504,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 List.of(new PersonIdentity(providerId(assignee), Long.toString(assignee.getNativeId()), null)),
                 List.of());
 
-        var deadline = events.findById(occasion).orElseThrow().getEvidenceExpiresAt();
+        var deadline =
+                events.findById(occasion).map(OccasionHistory::of).orElseThrow().getEvidenceExpiresAt();
         var selection = store.select(scope);
         assertThat(selection.rows()).extracting(row -> row.columns().get("id")).contains(occasion.toString());
         store.erase(selection, scope);
 
         assertThat(unretained(occasion)).isEqualTo("ERASED");
         // The fixed expiry names no person, so erasure keeps it to bound the copies made before.
-        assertThat(events.findById(occasion).orElseThrow().getEvidenceExpiresAt())
+        assertThat(events.findById(occasion)
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getEvidenceExpiresAt())
                 .isNotNull()
                 .isEqualTo(deadline);
         assertThat(store.select(scope).rows())
@@ -4451,7 +4538,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var occasion = recordOccasion(prepared, oversized.version());
 
         assertThat(unretained(occasion)).isEqualTo("SIZE_LIMIT");
-        var settled = events.findById(occasion).orElseThrow();
+        var settled = events.findById(occasion).map(OccasionHistory::of).orElseThrow();
         assertThat(settled.getEvidenceExpiresAt()).isNull();
         assertThat(settled.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(settled.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
@@ -4469,7 +4556,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 .getId())
                 .orElseThrow()));
         UUID restriction = databaseTestUtils.erase(providerId(author), Long.toString(author.getNativeId()), "");
-        ItemEvent occasion;
+        OccasionHistory occasion;
         try {
             publish(prepared);
             occasion = onlyEvent(prepared);
@@ -4595,12 +4682,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(withheld.getDecidedAt()).isNotNull();
         assertThat(withheld.getItemVersion()).isNull();
         assertThat(withheld.getPendingFence()).isNull();
+        assertThat(withheld.getFact().getStopReason()).isEqualTo(Stop.NO_RECORD);
         assertThat(withheld.getRetryAt()).isNull();
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE item_event SET state = 'RECORDED' WHERE workspace_id = ? AND id = ?",
+                        "UPDATE item_event SET stop_reason = NULL WHERE workspace_id = ? AND id = ?",
                         withheld.getWorkspaceId(),
                         withheld.getId()))
-                .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_item_event_version_or_fence");
     }
 
@@ -4630,7 +4717,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40))))
                 .isTrue();
 
-        var pinned = events.findById(pending.getId()).orElseThrow();
+        var pinned = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(pinned.getItemVersion()).isEqualTo(prepared.version().value());
         var completed = Objects.requireNonNull(pinned.getEvidence());
         assertThat(completed.path("itemVersion").asString())
@@ -4648,6 +4735,22 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
+    void shouldStopAPendingVersionWhenTheSourceConfirmsRemoval() {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        var pull = withoutBase(prepared);
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Gone"))
+                .when(scmItems)
+                .pin(prepared.item(), null);
+        readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40)));
+        var stopped = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
+        assertThat(stopped.getFact().getStopReason()).isEqualTo(Stop.REMOVED);
+        assertThat(stopped.getReason()).isEqualTo(ReviewRequestReason.ITEM_GONE);
+        assertThat(itemReviews(prepared)).isEmpty();
+    }
+
+    @Test
     void shouldWithholdAPendingGitLabOccasionUnchangedWhenItsFenceChangesBeforeTheBaseArrives() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var pull = withoutBase(prepared);
@@ -4659,9 +4762,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40)));
 
-        var withheld = events.findById(pending.getId()).orElseThrow();
+        var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.VERSION_SUPERSEDED);
+        assertThat(withheld.getFact().getStopReason()).isEqualTo(Stop.VERSION_MOVED);
         assertThat(withheld.getItemVersion()).isNull();
         assertThat(withheld.getEvidence()).isEqualTo(retained);
         assertThat(withheld.getEvidenceExpiresAt()).isEqualTo(pending.getEvidenceExpiresAt());
@@ -4694,7 +4798,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         staleCompletion))
                 .isTrue();
 
-        var pinned = events.findById(pending.getId()).orElseThrow();
+        var pinned = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(jdbc.queryForObject(
                         "SELECT evidence->>'unretained' FROM item_event WHERE id=?", String.class, pending.getId()))
                 .isEqualTo(reason);
@@ -4725,7 +4829,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         staleCompletion))
                 .isTrue();
 
-        var pinned = events.findById(pending.getId()).orElseThrow();
+        var pinned = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(pinned.getEvidence()).isNull();
         assertThat(pinned.getEvidenceExpiresAt()).isNull();
         assertThat(pinned.getItemVersion()).isEqualTo(prepared.version().value());
@@ -4764,7 +4868,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isTrue();
 
         assertThat(pulls.findById(pull.getId()).orElseThrow().getBaseRefOid()).isEqualTo("a".repeat(40));
-        var unresolved = events.findById(pending.getId()).orElseThrow();
+        var unresolved =
+                events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(OccasionSettlement.next(
                         pending.getState(), OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.FAULT, null))
                 .isEmpty();
@@ -4778,7 +4883,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(unresolved.getEvidenceExpiresAt()).isEqualTo(pending.getEvidenceExpiresAt());
         assertThat(reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), pending.getId()))
                 .isEmpty();
-        var completed = events.findById(otherPending.id()).orElseThrow();
+        var completed =
+                events.findById(otherPending.id()).map(OccasionHistory::of).orElseThrow();
         assertThat(completed.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(Objects.requireNonNull(completed.getEvidence())
                         .path("work")
@@ -4806,7 +4912,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isTrue();
 
         assertThat(pulls.findById(pull.getId()).orElseThrow().getBaseRefOid()).isEqualTo("a".repeat(40));
-        var unresolved = events.findById(pending.getId()).orElseThrow();
+        var unresolved =
+                events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(unresolved.getState()).isEqualTo(pending.getState());
         assertThat(unresolved.getReason()).isEqualTo(pending.getReason());
         assertThat(unresolved.getItemVersion()).isNull();
@@ -4826,6 +4933,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         prepared.item().itemId(),
                         prepared.name().value(),
                         version.value())
+                .map(OccasionHistory::of)
                 .orElseThrow()
                 .getId();
     }
@@ -4902,32 +5010,23 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(pending.getItemVersion()).isNull();
         assertThat(pending.getLastAttemptedAt()).isNull();
 
-        var agentOn = new PendingItemEventReaper(
-                events,
-                ledger,
-                publisher,
-                clock,
-                new MockEnvironment().withProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, "true"));
         Instant firstRetry = clock.instant().plus(ledger.pendingRetryAfter()).truncatedTo(ChronoUnit.MICROS);
-        transactions.executeWithoutResult(ignored -> agentOn.advance(firstRetry));
+        reaper.advance(firstRetry);
         var attempted = events.findById(pending.getId()).orElseThrow();
-        assertThat(attempted.getLastAttemptedAt())
-                .as("the ledger claims an unpinned occasion")
-                .isEqualTo(firstRetry);
-        assertThat(attempted.getRetryAt()).isEqualTo(firstRetry.plus(ledger.pendingRetryAfter()));
-        assertThat(attempted.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(attempted.getPinDueAt()).isEqualTo(firstRetry.plus(ledger.pendingRetryAfter()));
+        assertThat(OccasionHistory.of(attempted).getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(attempted.getItemVersion()).isNull();
         assertThat(itemReviews(prepared)).isEmpty();
 
         scriptReadiness(pull, "a".repeat(40));
-        transactions.executeWithoutResult(ignored ->
-                agentOn.advance(firstRetry.plus(ledger.pendingRetryAfter()).minusSeconds(1)));
-        assertThat(events.findById(pending.getId()).orElseThrow().getLastAttemptedAt())
-                .isEqualTo(firstRetry);
-        transactions.executeWithoutResult(ignored -> agentOn.advance(firstRetry.plus(ledger.pendingRetryAfter())));
+        reaper.advance(firstRetry.plus(ledger.pendingRetryAfter()).minusSeconds(1));
+        assertThat(events.findById(pending.getId()).orElseThrow().getPinDueAt())
+                .isEqualTo(firstRetry.plus(ledger.pendingRetryAfter()));
+        reaper.advance(firstRetry.plus(ledger.pendingRetryAfter()));
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            var resolved = events.findById(pending.getId()).orElseThrow();
+            var resolved =
+                    events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
             assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
             assertThat(resolved.getState()).isEqualTo(ItemEventState.STARTED);
             var review = reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), pending.getId())
@@ -4961,7 +5060,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 Instant.now(),
                 ProcessingContext.forSync(workspaceId, repository, IdentityProviderType.GITLAB));
 
-        var resolved = events.findById(pending.getId()).orElseThrow();
+        var resolved = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(resolved.getState()).isEqualTo(ItemEventState.STARTED);
         var mirror = pulls.findById(pull.getId()).orElseThrow();
@@ -5012,7 +5111,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         reaper.advance(pending.getOccurredAt().plus(ledger.pendingLapseAfter()).plusSeconds(1));
 
-        var withheld = events.findById(pending.getId()).orElseThrow();
+        var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.EXPIRED);
         assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
         assertThat(withheld.getItemVersion()).isNull();
@@ -5033,7 +5132,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40))))
                 .isTrue();
 
-        var resolved = events.findById(pending.getId()).orElseThrow();
+        var resolved = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(resolved.getState()).isEqualTo(ItemEventState.STARTED);
         var admitted = reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), pending.getId())
@@ -5062,17 +5161,156 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long offersBeforeSweep = offers(pending.getId());
         reaper.advance(deadline.minusSeconds(1));
         assertThat(offers(pending.getId())).isEqualTo(offersBeforeSweep);
-        assertThat(events.findById(pending.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(events.findById(pending.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ItemEventState.RECORDED);
 
         if (replay) offerAgain(prepared, pending);
         reaper.advance(deadline.plusSeconds(1));
 
-        var settled = events.findById(pending.getId()).orElseThrow();
+        var settled = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(settled.getState()).isEqualTo(state);
         assertThat(settled.getReason()).isEqualTo(reason);
         assertThat(settled.getItemVersion()).isNull();
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(incompletePublications(pending)).isEmpty();
+    }
+
+    @Test
+    void shouldDecideAnEventAtItsNextCheckWhenTheAgentWasOffAtItsArrival(@Autowired ReviewStarts starts) {
+        when(starts.enabled()).thenReturn(false);
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        publish(prepared);
+        var recorded = event(prepared);
+        assertThat(recorded.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(recorded.getReason()).isNull();
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        when(starts.enabled()).thenReturn(true);
+        reaper.advance(clock.instant());
+        assertThat(event(prepared).getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        reaper.advance(clock.instant().plus(ledger.pendingRetryAfter()));
+        assertThat(event(prepared).getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(recorded.getId());
+    }
+
+    @Test
+    void shouldGiveAPendingOccasionTheVersionThatWorkStoredWhenItsPublicationIsLost() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var item = prepared.item();
+        var event = UUID.randomUUID();
+        var now = clock.instant();
+        var recorded = Timestamp.from(now.minusSeconds(61));
+        jdbc.update(
+                """
+                INSERT INTO item_event(id,workspace_id,item_id,name,pending_fence,pin_due_at,occurred_at,found_by,recorded_at)
+                VALUES(?,?,?,?,'pending',?,?,'WEBHOOK',?)
+                """, event, item.workspaceId(), item.itemId(), prepared.name().value(), recorded, recorded, recorded);
+        OccasionHistory.decide(event, "RECORDED", null, now.plusSeconds(60));
+        String version = prepared.version().value();
+        jdbc.update("UPDATE item_event SET item_version=?,pin_due_at=NULL WHERE id=?", version, event);
+
+        reaper.recover(
+                now,
+                ledger.sweepBatchSize(),
+                System.nanoTime() + Duration.ofSeconds(30).toNanos());
+
+        assertThat(decisions.find(item.workspaceId(), event).orElseThrow().itemVersion())
+                .isEqualTo(version);
+    }
+
+    @Test
+    void shouldRecoverACommittedEventAndAcceptItsOldPublicationOnlyOnce() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var item = prepared.item();
+        var missed = UUID.randomUUID();
+        var stopped = UUID.randomUUID();
+        var retired = UUID.randomUUID();
+        var stoppedLater = UUID.randomUUID();
+        var now = clock.instant();
+        var recorded = Timestamp.from(now.minusSeconds(61));
+        transactions.executeWithoutResult(ignored -> {
+            var evidence = source.retain(item, prepared.version(), FoundBy.WEBHOOK);
+            jdbc.update(
+                    """
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at,recorded_at)
+                VALUES(?,?,?,?,?,?,'WEBHOOK',CAST(? AS jsonb),?,?)
+                """,
+                    missed,
+                    item.workspaceId(),
+                    item.itemId(),
+                    prepared.name().value(),
+                    prepared.version().value(),
+                    recorded,
+                    evidence,
+                    Timestamp.from(now.plus(ledger.retainFor())),
+                    recorded);
+        });
+        for (var id : List.of(stopped, retired)) {
+            jdbc.update(
+                    """
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason,recorded_at)
+                VALUES(?,?,?,?,?,?,'WEBHOOK',?,?)
+                """,
+                    id,
+                    item.workspaceId(),
+                    item.itemId(),
+                    prepared.name().value(),
+                    id.toString(),
+                    id.equals(retired)
+                            ? Timestamp.from(now.minus(ledger.retainFor()).minusSeconds(1))
+                            : recorded,
+                    id.equals(stopped) ? Stop.ARRIVED_LATE.name() : null,
+                    recorded);
+        }
+        jdbc.update(
+                """
+                INSERT INTO item_event(id,workspace_id,item_id,name,pending_fence,pin_due_at,occurred_at,found_by,recorded_at)
+                VALUES(?,?,?,?,'pending',?,?,'WEBHOOK',?)
+                """,
+                stoppedLater,
+                item.workspaceId(),
+                item.itemId(),
+                prepared.name().value(),
+                recorded,
+                recorded,
+                recorded);
+        OccasionHistory.decide(stoppedLater, "RECORDED", null, now.plusSeconds(60));
+        jdbc.update("UPDATE item_event SET stop_reason='VERSION_MOVED',pin_due_at=NULL WHERE id=?", stoppedLater);
+        assertThat(decisions.find(item.workspaceId(), missed)).isEmpty();
+        assertThat(decisions.pendingAt(
+                        item.workspaceId(), item.itemId(), prepared.version().value()))
+                .isTrue();
+        long stop = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        reaper.recover(now, ledger.sweepBatchSize(), stop);
+        assertThat(decisions.find(item.workspaceId(), missed).orElseThrow().state())
+                .isEqualTo(ItemEventState.STARTED);
+        assertThat(decisions.find(item.workspaceId(), stopped).orElseThrow().state())
+                .isEqualTo(ItemEventState.EXPIRED);
+        assertThat(decisions.find(item.workspaceId(), retired)).isEmpty();
+        assertThat(decisions
+                        .find(item.workspaceId(), stoppedLater)
+                        .orElseThrow()
+                        .state())
+                .isEqualTo(ItemEventState.WITHHELD);
+        reaper.recover(now.plusSeconds(900), ledger.sweepBatchSize(), stop);
+        var before = applicationEvents.stream(ReviewWakeEvent.class, ReviewWakeEvent::itemId, item.itemId())
+                .count();
+        assertThat(before).isEqualTo(3);
+        // This is the three-id publication stored by the preceding release.
+        var old = new ItemEventRecorded(item.workspaceId(), missed, item.itemId());
+        transactions.executeWithoutResult(ignored -> {
+            publisher.publishEvent(old);
+            publisher.publishEvent(old);
+        });
+        assertThat(applicationEvents.stream(ReviewWakeEvent.class, ReviewWakeEvent::itemId, item.itemId())
+                        .count())
+                .isEqualTo(before);
+        assertThat(itemReviews(prepared)).extracting(Review::getEventId).containsExactly(missed);
     }
 
     @Test
@@ -5100,6 +5338,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         item.itemId(),
                         ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
                         prepared.version().value())
+                .map(OccasionHistory::of)
                 .orElseThrow();
         assertThat(original.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(original.getReason()).isEqualTo(ReviewRequestReason.GATE_WITHHELD);
@@ -5120,7 +5359,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 item.itemId(),
                 ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value());
         assertThat(pendingIds).hasSize(1);
-        var pending = events.findById(pendingIds.getFirst()).orElseThrow();
+        var pending =
+                events.findById(pendingIds.getFirst()).map(OccasionHistory::of).orElseThrow();
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(resultRows.findById(current.getId()).orElseThrow().getEndedAt())
                 .isNull();
@@ -5146,12 +5386,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40))))
                 .isTrue();
 
-        var duplicate = events.findById(pending.getId()).orElseThrow();
+        var duplicate =
+                events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(duplicate.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(duplicate.getReason()).isEqualTo(ReviewRequestReason.CONCURRENT_DUPLICATE);
+        assertThat(duplicate.getFact().getStopReason()).isEqualTo(Stop.DUPLICATE_VERSION);
         assertThat(duplicate.getItemVersion()).isNull();
         assertThat(duplicate.getOccurredAt()).isEqualTo(pending.getOccurredAt());
-        var retained = events.findById(original.getId()).orElseThrow();
+        var retained =
+                events.findById(original.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(retained.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(retained.getOccurredAt()).isEqualTo(original.getOccurredAt());
         assertThat(retained.getState()).isEqualTo(original.getState());
@@ -5165,7 +5408,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(applicationEvents.stream(ItemEventRecorded.class, ItemEventRecorded::itemId, item.itemId())
                         .filter(event -> event.workspaceId() == item.workspaceId())
                         .count())
-                .isEqualTo(recorded);
+                .isEqualTo(recorded + 1);
         assertThat(source.pin(item, null).version()).isEqualTo(prepared.version());
         var retired = resultRows.findById(current.getId()).orElseThrow();
         assertThat(retired.getItemVersion()).isEqualTo(intervening.value());
@@ -5176,7 +5419,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .doesNotContain(current.getId());
         assertThat(applicationEvents.stream(ItemSourceObserved.class, ItemSourceObserved::itemId, item.itemId())
                         .filter(event -> event.workspaceId() == item.workspaceId()))
-                .hasSize(1);
+                .isEmpty();
     }
 
     private void synchronizeHead(Prepared prepared, String head, boolean withoutBase) {
@@ -5215,7 +5458,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     ScmEventPayload.PullRequestData.from(pulls.saveAndFlush(moved)), context(prepared)));
         });
 
-        var withheld = events.findById(pending.getId()).orElseThrow();
+        var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.VERSION_SUPERSEDED);
         assertThat(itemReviews(prepared)).isEmpty();
@@ -5241,7 +5484,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(readiness(pull, new GitLabMergeRequestReadinessReader.DiffRefs("b".repeat(40), "a".repeat(40))))
                 .isTrue();
 
-        var withheld = events.findById(pending.getId()).orElseThrow();
+        var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.VERSION_SUPERSEDED);
         assertThat(withheld.getItemVersion()).isNull();
@@ -5290,7 +5533,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     ScmEventPayload.IssueData.from(issueRows.saveAndFlush(issue)), Set.of("body"), context(prepared)));
         });
 
-        var withheld = events.findById(pending.getId()).orElseThrow();
+        var withheld = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.VERSION_SUPERSEDED);
         assertThat(itemReviews(prepared)).isEmpty();
@@ -5398,7 +5641,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return pulls.findById(id).orElseThrow();
     }
 
-    private ItemEvent onlyEvent(Prepared prepared) {
+    private OccasionHistory onlyEvent(Prepared prepared) {
         var ids = jdbc.queryForList(
                 "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
                 UUID.class,
@@ -5406,7 +5649,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared.item().itemId(),
                 prepared.name().value());
         assertThat(ids).hasSize(1);
-        return events.findById(ids.getFirst()).orElseThrow();
+        return events.findById(ids.getFirst()).map(OccasionHistory::of).orElseThrow();
     }
 
     private List<Review> itemReviews(Prepared prepared) {
@@ -5473,12 +5716,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 jdbc.queryForObject("SELECT provider_id FROM \"user\" WHERE id = ?", Long.class, user.getId()));
     }
 
-    private ItemEvent event(Prepared prepared) {
+    private OccasionHistory event(Prepared prepared) {
         return events.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         prepared.item().workspaceId(),
                         prepared.item().itemId(),
                         prepared.name().value(),
                         prepared.version().value())
+                .map(OccasionHistory::of)
                 .orElseThrow();
     }
 
@@ -5519,10 +5763,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         resume(practice);
         closeWindows(prepared);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND state='WAITING'",
-                        Long.class,
-                        prepared.item().workspaceId()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM review_occasion WHERE workspace_id=? AND state='WAITING'",
+                                Long.class,
+                                prepared.item().workspaceId()))
                 .isZero();
 
         deliver(
@@ -5849,7 +6094,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         // The push also recorded the edit of its head: one review runs at the newest occasion of that window.
         assertThat(itemEvents(prepared))
                 .filteredOn(event -> !event.getName().equals(ScmItemEvents.PULL_REQUEST_OPENED.value()))
-                .extracting(ItemEvent::getState)
+                .extracting(OccasionHistory::getState)
                 .containsOnly(ItemEventState.STARTED, ItemEventState.WITHHELD)
                 .containsOnlyOnce(ItemEventState.STARTED);
         assertThat(itemReviews(prepared))
@@ -6016,7 +6261,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 assertThat(review.getItemVersion()).isEqualTo(opened.getItemVersion());
                 assertThat(review.getCreatedAt()).isEqualTo(clock.instant());
             });
-            assertWaitingUntil(events.findById(opened.getId()).orElseThrow(), closesAt);
+            assertWaitingUntil(
+                    events.findById(opened.getId()).map(OccasionHistory::of).orElseThrow(), closesAt);
         }
 
         /** The occasion already left its quiet window, so another offer asks at once and never hides the reason. */
@@ -6032,20 +6278,28 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertWaitingUntil(opened, clock.instant().plus(Duration.ofMinutes(30)));
             advance(Duration.ofMinutes(30));
             closeDueWindows();
-            assertThat(events.findById(opened.getId()).orElseThrow().getReason())
+            assertThat(events.findById(opened.getId())
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getReason())
                     .isEqualTo(reason);
 
             advance(Duration.ofHours(1));
             offerAgain(prepared, opened);
 
-            var waiting = events.findById(opened.getId()).orElseThrow();
+            var waiting =
+                    events.findById(opened.getId()).map(OccasionHistory::of).orElseThrow();
             assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
             assertThat(waiting.getReason()).isEqualTo(reason);
 
             doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
             offerAgain(prepared, opened);
 
-            assertThat(events.findById(opened.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+            assertThat(events.findById(opened.getId())
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(ItemEventState.STARTED);
             assertThat(itemReviews(prepared)).hasSize(1);
         }
 
@@ -6082,7 +6336,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         assertThat(review.getItemVersion()).isEqualTo(pushed.getItemVersion());
                         assertThat(review.getCreatedAt()).isEqualTo(clock.instant());
                     });
-            assertWaitingUntil(events.findById(pushed.getId()).orElseThrow(), closesAt);
+            assertWaitingUntil(
+                    events.findById(pushed.getId()).map(OccasionHistory::of).orElseThrow(), closesAt);
         }
 
         @ParameterizedTest(name = "Later push: {0}, window closes at minute {1}")
@@ -6124,16 +6379,19 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             }
             assertThat(freshness.capturedCurrentness(workspace, requested))
                     .isEqualTo(laterPush ? Currentness.STALE : Currentness.CURRENT);
-            var newest = itemEvents.open(workspace, item.itemId()).getLast();
+            var newest = decisions.open(workspace, item.itemId()).getLast();
             var dueAt = firstPushAt.plus(Duration.ofMinutes(dueMinute));
-            assertWaitingUntil(events.findById(newest.id()).orElseThrow(), dueAt);
+            assertWaitingUntil(
+                    events.findById(newest.id()).map(OccasionHistory::of).orElseThrow(), dueAt);
 
             advance(Duration.between(clock.instant(), dueAt));
             closeDueWindows();
 
             var offers = applicationEvents.of(ItemEventOffered.class, ItemEventOffered::itemId, item.itemId());
             assertThat(offers).hasSize(1);
-            var held = events.findById(offers.getFirst().eventId()).orElseThrow();
+            var held = events.findById(offers.getFirst().eventId())
+                    .map(OccasionHistory::of)
+                    .orElseThrow();
             assertThat(held.getState()).isEqualTo(ItemEventState.WAITING);
             assertThat(held.getReason()).isEqualTo(ReviewRequestReason.REVIEW_IN_PROGRESS);
             var nextDue = dueAt.plus(ledger.pullRequestQuietWindow());
@@ -6198,7 +6456,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             assertThat(review.getEventId()).isEqualTo(newest.id());
                             assertThat(review.getItemVersion()).isEqualTo(version.value());
                         });
-                assertThat(events.findById(newest.id()).orElseThrow().getState())
+                assertThat(events.findById(newest.id())
+                                .map(OccasionHistory::of)
+                                .orElseThrow()
+                                .getState())
                         .isEqualTo(ItemEventState.STARTED);
             }
         }
@@ -6266,7 +6527,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         @Test
-        void shouldQueueTheNewestVersionAtTheCapWhenPushesKeepExtendingTheWindow() {
+        void shouldQueueOneReviewOfTheTenthPushAtTheCap() {
             var prepared = prepare(
                     IdentityProviderType.GITHUB,
                     false,
@@ -6274,25 +6535,37 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     false,
                     List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
             var firstPushAt = clock.instant();
-            var first = push(prepared, "c", "b");
-            assertWaitingUntil(first, firstPushAt.plus(Duration.ofMinutes(30)));
-            advance(Duration.ofMinutes(25));
-            var second = push(prepared, "d", "c");
-            assertWaitingUntil(second, firstPushAt.plus(Duration.ofMinutes(55)));
-            advance(Duration.ofMinutes(25));
-            var third = push(prepared, "e", "d");
             var cap = firstPushAt.plus(Duration.ofMinutes(60));
-            assertWaitingUntil(third, cap);
-
-            advance(Duration.ofMinutes(10).minusSeconds(1));
+            var pushes = new ArrayList<OccasionHistory>();
+            var before = "b";
+            for (int i = 0; i < 10; i++) {
+                String head = Integer.toHexString(i + 1);
+                var push = push(prepared, head, before);
+                pushes.add(push);
+                var quiet = clock.instant().plus(Duration.ofMinutes(30));
+                assertWaitingUntil(push, quiet.isBefore(cap) ? quiet : cap);
+                before = head;
+                if (i < 9) advance(Duration.ofMinutes(6));
+            }
+            advance(Duration.between(clock.instant(), cap).minusSeconds(1));
             closeDueWindows();
             assertThat(itemReviews(prepared)).isEmpty();
             advance(Duration.ofSeconds(1));
             closeDueWindows();
-
+            // The push and the edit of its head happen at the same time, so either of them can carry the review.
+            var newest = pushes.removeLast();
+            assertThat(itemReviews(prepared))
+                    .extracting(Review::getItemVersion)
+                    .containsExactly(newest.getItemVersion());
+            offerAgain(prepared, newest);
+            for (var older : pushes) {
+                var settled =
+                        events.findById(older.getId()).map(OccasionHistory::of).orElseThrow();
+                assertThat(settled.getReason()).isEqualTo(ReviewRequestReason.COALESCED);
+            }
             assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
                 assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
-                assertThat(review.getItemVersion()).isEqualTo(third.getItemVersion());
+                assertThat(review.getItemVersion()).isEqualTo(newest.getItemVersion());
                 assertThat(review.getCreatedAt()).isEqualTo(cap);
             });
         }
@@ -6333,7 +6606,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             });
             assertThat(itemReviews(changing)).isEmpty();
             assertWaitingUntil(
-                    events.findById(third.getId()).orElseThrow(),
+                    events.findById(third.getId()).map(OccasionHistory::of).orElseThrow(),
                     clock.instant().plus(Duration.ofMinutes(15)));
 
             advance(Duration.ofMinutes(15));
@@ -6346,7 +6619,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 assertThat(review.getItemVersion()).isEqualTo(current.value());
             });
             for (var older : List.of(first, second)) {
-                var coalesced = events.findById(older.getId()).orElseThrow();
+                var coalesced =
+                        events.findById(older.getId()).map(OccasionHistory::of).orElseThrow();
                 assertThat(coalesced.getState()).isEqualTo(ItemEventState.WITHHELD);
                 assertThat(coalesced.getReason()).isEqualTo(ReviewRequestReason.COALESCED);
             }
@@ -6356,7 +6630,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             ((MutableClock) Objects.requireNonNull(windowClock)).advance(duration);
         }
 
-        private ItemEvent push(Prepared prepared, String head, String before) {
+        private OccasionHistory push(Prepared prepared, String head, String before) {
             var item = prepared.item();
             var headOid = head.repeat(40);
             deliver(
@@ -6372,10 +6646,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             item.itemId(),
                             ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value(),
                             version.value())
+                    .map(OccasionHistory::of)
                     .orElseThrow();
         }
 
-        private void assertWaitingUntil(ItemEvent occasion, Instant closesAt) {
+        private void assertWaitingUntil(OccasionHistory occasion, Instant closesAt) {
             assertThat(occasion.getState()).isEqualTo(ItemEventState.WAITING);
             assertThat(occasion.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
             assertThat(occasion.getRetryAt()).isEqualTo(closesAt);
@@ -6403,12 +6678,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     null,
                     null,
                     source.retain(item, prepared.version(), FoundBy.WEBHOOK)))));
-            jdbc.update(
-                    "UPDATE item_event SET decided_at = now() - interval '31 minutes' WHERE workspace_id=? AND id IN"
-                            + " (?,?)",
-                    item.workspaceId(),
-                    older.getId(),
-                    newest);
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE review_occasion SET decided_at = now() - interval '31 minutes' WHERE workspace_id=? AND id IN"
+                                    + " (?,?)",
+                            item.workspaceId(),
+                            older.getId(),
+                            newest);
 
             var missingItem = new AtomicReference<@Nullable EntityNotFoundException>();
             doAnswer(call -> {
@@ -6435,10 +6711,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 offered.get(30, TimeUnit.SECONDS);
 
                 assertThat(missingItem.get()).isNotNull();
-                var waiting = events.findById(older.getId()).orElseThrow();
+                var waiting =
+                        events.findById(older.getId()).map(OccasionHistory::of).orElseThrow();
                 assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
                 assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
-                var decided = events.findById(newest).orElseThrow();
+                var decided = events.findById(newest).map(OccasionHistory::of).orElseThrow();
                 assertThat(decided.getState()).isEqualTo(ItemEventState.WITHHELD);
                 assertThat(decided.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
                 assertThat(decided.getRetryAt()).isNull();
@@ -6451,8 +6728,74 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         @Test
+        void shouldExpireAnOldWindowWhenItsWorkerReturnsBeforeTheExpiryPass() {
+            var prepared = prepare(IdentityProviderType.GITHUB, false);
+            publish(prepared);
+            var occasion = event(prepared);
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            var token = UUID.randomUUID();
+            owner.update(
+                    "UPDATE review_occasion SET wake_id=?,wake_at=now(),wake_retry_at=now() WHERE id=?",
+                    token,
+                    occasion.getId());
+            advance(ledger.pendingLapseAfter().plusSeconds(5));
+            wakes.retry(clock.instant(), ledger.sweepBatchSize());
+            var expired = OccasionHistory.of(occasion.getFact());
+            assertThat(expired.getState()).isEqualTo(ItemEventState.EXPIRED);
+            assertThat(expired.getReason()).isEqualTo(ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
+            assertThat(itemReviews(prepared)).isEmpty();
+        }
+
+        @Test
+        void shouldClaimAQueuedWakeOnceAndIgnoreItsLateAcknowledgement() {
+            var prepared = prepare(IdentityProviderType.GITHUB, false);
+            publish(prepared);
+            var occasion = event(prepared);
+            var now = clock.instant();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            var original = UUID.randomUUID();
+            owner.update(
+                    "UPDATE review_occasion SET wake_id=?,wake_at=? WHERE id=?",
+                    original,
+                    Timestamp.from(now),
+                    occasion.getId());
+            assertThat(occasions.due(now.plusSeconds(59), Integer.MAX_VALUE))
+                    .noneMatch(wake -> occasion.getId().equals(wake.eventId()));
+            var first = occasions.due(now.plusSeconds(60), Integer.MAX_VALUE).stream()
+                    .filter(wake -> occasion.getId().equals(wake.eventId()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(first.wakeId()).isNotEqualTo(original);
+            assertThat(occasions.due(now.plusSeconds(70), Integer.MAX_VALUE))
+                    .noneMatch(wake -> occasion.getId().equals(wake.eventId()));
+            transactions.executeWithoutResult(ignored -> {
+                occasionOwners.ofWorkspaceJob(first.workspaceId());
+                assertThat(occasions.attemptWake(
+                                first.workspaceId(), first.itemId(), first.wakeId(), now.plusSeconds(60)))
+                        .isOne();
+                assertThat(occasions.attemptWake(
+                                first.workspaceId(), first.itemId(), first.wakeId(), now.plusSeconds(61)))
+                        .isZero();
+            });
+            assertThat(occasions.due(now.plusSeconds(659), Integer.MAX_VALUE))
+                    .noneMatch(wake -> occasion.getId().equals(wake.eventId()));
+            var next = occasions.due(now.plusSeconds(660), Integer.MAX_VALUE).stream()
+                    .filter(wake -> occasion.getId().equals(wake.eventId()))
+                    .findFirst()
+                    .orElseThrow();
+            transactions.executeWithoutResult(ignored -> {
+                occasionOwners.ofWorkspaceJob(first.workspaceId());
+                occasions.complete(first.workspaceId(), occasion.getId(), first.wakeId());
+            });
+            assertThat(owner.queryForObject(
+                            "SELECT wake_id FROM review_occasion WHERE id=?", UUID.class, occasion.getId()))
+                    .isEqualTo(next.wakeId());
+        }
+
+        @Test
         @ExtendWith(OutputCaptureExtension.class)
-        void shouldReofferAFailedWindowWithoutWritingAPublication(CapturedOutput output) {
+        void shouldReofferAFailedWindowWithoutWritingAPublication(
+                CapturedOutput output, @Autowired ReviewEventHistory history) {
             var prepared = prepare(IdentityProviderType.GITHUB, false);
             publish(prepared);
             var occasion = event(prepared);
@@ -6462,32 +6805,75 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     "SELECT evidence::text FROM item_event WHERE id=?", String.class, occasion.getId()));
             // A record that a newer server wrote fails this offer, and a later offer can pass.
             jdbc.update(
-                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{schema}', to_jsonb(CAST(? AS integer))),"
-                            + " decided_at=? WHERE id=?",
+                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{schema}', to_jsonb(CAST(? AS integer))) WHERE id=?",
                     ScmOccasionEvidence.SCHEMA + 1,
-                    Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
                     occasion.getId());
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE review_occasion SET decided_at=? WHERE id=?",
+                            Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
+                            occasion.getId());
 
+            closeWindows(prepared);
             for (int offer = 0; offer < 2; offer++) {
-                closeWindows(prepared);
-                var waiting = events.findById(occasion.getId()).orElseThrow();
+                if (offer > 0) {
+                    advance(Duration.ofSeconds(1));
+                    wakes.retry(clock.instant(), ledger.sweepBatchSize());
+                }
+                var waiting = events.findById(occasion.getId())
+                        .map(OccasionHistory::of)
+                        .orElseThrow();
                 assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
                 assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
                 assertThat(waiting.getRetryAt()).isAfter(clock.instant());
                 assertThat(incompletePublications(occasion)).isEmpty();
+                var retry = clock.instant().plus(Duration.ofMinutes(5));
+                var ws = prepared.item().workspaceId();
+                assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                .queryForObject(
+                                        "SELECT source_unavailable FROM review_occasion WHERE workspace_id=? AND id=?",
+                                        Boolean.class,
+                                        ws,
+                                        occasion.getId()))
+                        .isTrue();
+                var shown = Objects.requireNonNull(
+                        history.references(ws, List.of(occasion.getId())).get(occasion.getId()));
+                assertThat(shown.state()).isEqualTo(ItemEventState.WAITING);
+                assertThat(shown.reason()).isEqualTo(ReviewRequestReason.SOURCE_UNAVAILABLE);
+                assertThat(shown.retryAt()).isEqualTo(retry);
+                advance(Duration.ofSeconds(299));
+                wakes.retry(clock.instant(), ledger.sweepBatchSize());
+                assertThat(history.references(ws, List.of(occasion.getId())).get(occasion.getId()))
+                        .isEqualTo(shown);
             }
             assertThat(itemReviews(prepared)).isEmpty();
             assertThat(output.getAll()
                             .lines()
-                            .filter(line ->
-                                    line.contains("The occasion offer failed and will be tried again from the ledger"))
+                            .filter(line -> line.contains("The review occasion will be tried again"))
                             .count())
                     .isEqualTo(2);
 
             jdbc.update("UPDATE item_event SET evidence=CAST(? AS jsonb) WHERE id=?", retained, occasion.getId());
-            closeWindows(prepared);
+            advance(Duration.ofSeconds(1));
+            wakes.retry(clock.instant(), ledger.sweepBatchSize());
+            var recovered =
+                    Objects.requireNonNull(history.references(prepared.item().workspaceId(), List.of(occasion.getId()))
+                            .get(occasion.getId()));
+            assertThat(recovered.state()).isEqualTo(ItemEventState.STARTED);
+            assertThat(recovered.reason()).isNull();
+            assertThat(recovered.retryAt()).isNull();
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT source_unavailable FROM review_occasion WHERE workspace_id=? AND id=?",
+                                    Boolean.class,
+                                    prepared.item().workspaceId(),
+                                    occasion.getId()))
+                    .isFalse();
 
-            assertThat(events.findById(occasion.getId()).orElseThrow().getState())
+            assertThat(events.findById(occasion.getId())
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
                     .isEqualTo(ItemEventState.STARTED);
             assertThat(itemReviews(prepared)).hasSize(1);
             assertThat(incompletePublications(occasion)).isEmpty();
@@ -6516,15 +6902,20 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     null,
                     null,
                     source.retain(item, prepared.version(), FoundBy.WEBHOOK)))));
-            assertThat(events.findById(newer).orElseThrow().getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
+            assertThat(events.findById(newer)
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getReason())
+                    .isEqualTo(ReviewRequestReason.QUIET_WINDOW);
             // Restore the unsettled occasion and close its window with a distinct event for the same version.
-            jdbc.update(
-                    "UPDATE item_event SET state='WAITING', reason='QUIET_WINDOW', decided_at=?"
-                            + " WHERE workspace_id=? AND id IN (?,?)",
-                    Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
-                    item.workspaceId(),
-                    older.getId(),
-                    newer);
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE review_occasion SET state='WAITING', reason='QUIET_WINDOW', decided_at=?"
+                                    + " WHERE workspace_id=? AND id IN (?,?)",
+                            Timestamp.from(clock.instant().minus(ledger.pullRequestQuietWindow())),
+                            item.workspaceId(),
+                            older.getId(),
+                            newer);
             assertThat(writer.remove(item.workspaceId(), Objects.requireNonNull(item.parentId()), clock.instant()))
                     .isTrue();
             assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
@@ -6534,8 +6925,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
             offerAgain(prepared, older);
 
-            var reconciled = events.findById(older.getId()).orElseThrow();
-            var withheld = events.findById(newer).orElseThrow();
+            var reconciled =
+                    events.findById(older.getId()).map(OccasionHistory::of).orElseThrow();
+            var withheld = events.findById(newer).map(OccasionHistory::of).orElseThrow();
             assertThat(reconciled.getState()).isEqualTo(ItemEventState.STARTED);
             assertThat(reconciled.getReason()).isNull();
             assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
@@ -6578,10 +6970,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .singleElement()
                     .satisfies(review -> assertThat(review.getItemVersion()).isEqualTo(pushed.getItemVersion()));
             assertThat(itemEvents(prepared))
-                    .extracting(ItemEvent::getState)
+                    .extracting(OccasionHistory::getState)
                     .containsOnly(ItemEventState.STARTED, ItemEventState.WITHHELD)
                     .containsOnlyOnce(ItemEventState.STARTED);
-            var coalesced = events.findById(opened.getId()).orElseThrow();
+            var coalesced =
+                    events.findById(opened.getId()).map(OccasionHistory::of).orElseThrow();
             assertThat(coalesced.getState()).isEqualTo(ItemEventState.WITHHELD);
             assertThat(coalesced.getReason()).isEqualTo(ReviewRequestReason.COALESCED);
         }
@@ -6604,13 +6997,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var newest = occasion(prepared, ScmItemEvents.PULL_REQUEST_SYNCHRONIZED);
             var request = eventRequest(prepared, newest, Set.of(older.getId()));
 
-            var expiry = HeldTransaction.holdIn(
-                    transactions,
-                    jdbc,
-                    () -> jdbc.update(
-                            "UPDATE item_event SET state = 'EXPIRED', reason = 'PENDING_DEADLINE_EXCEEDED', "
-                                    + "decided_at = now(), retry_at = NULL WHERE id = ?",
-                            older.getId()));
+            var expiry = HeldTransaction.holdIn(transactions, jdbc, () -> {
+                occasionOwners.ofWorkspaceJob(prepared.item().workspaceId());
+                jdbc.update(
+                        "UPDATE review_occasion SET state = 'EXPIRED', reason = 'PENDING_DEADLINE_EXCEEDED', "
+                                + "decided_at = now(), retry_at = NULL WHERE id = ?",
+                        older.getId());
+            });
             var refusal = CompletableFuture.supplyAsync(() -> catchThrowable(() -> service.request(request)));
             expiry.commitAfter(refusal, () -> assertThat(refusal).isNotDone());
 
@@ -6620,16 +7013,87 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             rejected -> assertThat(rejected.reason())
                                     .isEqualTo(ReviewRequestRejected.Reason.PRACTICES_CHANGED));
             assertThat(itemReviews(prepared)).isEmpty();
-            assertThat(events.findById(newest.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(events.findById(newest.getId())
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(ItemEventState.WAITING);
         }
 
         @Test
-        void shouldDecideAMergeAtOnceWithoutClosingTheWindow() {
+        void shouldKeepTheClosingTimeOfTheWindowWhenAHeldMergeIsOfferedAgain() {
             var prepared = prepare(
                     IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_MERGED));
+            var item = prepared.item();
             publish(prepared);
-            assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
-            var merged = Objects.requireNonNull(transactions.execute(ignored -> itemEvents.record(new ItemEventInput(
+            var opened = event(prepared);
+            var start = clock.instant();
+            var closesAt = start.plus(Duration.ofMinutes(30));
+            assertWaitingUntil(opened, closesAt);
+            transactions.executeWithoutResult(ignored -> decisions.postponeWindow(
+                    item.workspaceId(),
+                    item.itemId(),
+                    ScmItemEvents.PULL_REQUEST,
+                    opened.getId(),
+                    closesAt.minusSeconds(1)));
+            assertWaitingUntil(event(prepared), closesAt);
+
+            var merged = recordMerge(prepared);
+            OccasionHistory.decide(merged, "WAITING", "REVIEW_IN_PROGRESS", start.plus(Duration.ofMinutes(20)));
+            advance(Duration.ofMinutes(20));
+            closeDueWindows();
+            assertThat(events.findById(merged)
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
+                    .isNotEqualTo(ItemEventState.WAITING);
+            assertWaitingUntil(event(prepared), closesAt);
+
+            // The merge comes due first in the same pass. The window still closes in that pass.
+            OccasionHistory.decide(merged, "WAITING", "REVIEW_IN_PROGRESS", start.plus(Duration.ofMinutes(29)));
+            advance(Duration.ofMinutes(10));
+            closeDueWindows();
+            assertThat(event(prepared).getReason()).isNotEqualTo(ReviewRequestReason.QUIET_WINDOW);
+        }
+
+        @Test
+        void shouldReadTheSourceOnlyOnceForAWindowWhoseReadFails() {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB,
+                    false,
+                    Map.of(),
+                    false,
+                    List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+            publish(prepared);
+            push(prepared, "c", "b");
+            // A record that a newer server wrote fails each offer, and a later offer can pass.
+            jdbc.update(
+                    "UPDATE item_event SET evidence = jsonb_set(evidence, '{schema}', to_jsonb(CAST(? AS integer))) WHERE item_id=?",
+                    ScmOccasionEvidence.SCHEMA + 1,
+                    prepared.item().itemId());
+
+            // The other occasions of the window would come due 30 minutes after the first offer.
+            advance(Duration.ofMinutes(30));
+            for (int offer = 0; offer < 8; offer++) {
+                closeDueWindows();
+                wakes.retry(clock.instant(), ledger.sweepBatchSize());
+                advance(Duration.ofSeconds(301));
+            }
+
+            assertThat(itemEvents(prepared))
+                    .hasSizeGreaterThan(1)
+                    .extracting(OccasionHistory::getState)
+                    .containsOnly(ItemEventState.WAITING);
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT count(*) FROM review_occasion WHERE item_id=? AND wake_id IS NOT NULL",
+                                    Integer.class,
+                                    prepared.item().itemId()))
+                    .isOne();
+        }
+
+        private UUID recordMerge(Prepared prepared) {
+            return Objects.requireNonNull(transactions.execute(ignored -> itemEvents.record(new ItemEventInput(
                     prepared.item().workspaceId(),
                     prepared.item().itemId(),
                     ScmItemEvents.PULL_REQUEST_MERGED,
@@ -6638,7 +7102,19 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     FoundBy.WEBHOOK,
                     null,
                     null))));
-            assertThat(events.findById(merged).orElseThrow().getState())
+        }
+
+        @Test
+        void shouldDecideAMergeAtOnceWithoutClosingTheWindow() {
+            var prepared = prepare(
+                    IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_MERGED));
+            publish(prepared);
+            assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
+            var merged = recordMerge(prepared);
+            assertThat(events.findById(merged)
+                            .map(OccasionHistory::of)
+                            .orElseThrow()
+                            .getState())
                     .isNotIn(ItemEventState.RECORDED, ItemEventState.WAITING);
             assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
         }
@@ -6721,6 +7197,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sync(type, known, undated);
 
             assertExpired(known, undated, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertThat(jdbc.queryForObject(
+                            """
+                SELECT e.stop_reason FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
+                JOIN issue w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
+                """,
+                            String.class,
+                            known.item().workspaceId(),
+                            undated.nativeId(),
+                            ScmItemEvents.PULL_REQUEST_OPENED.value()))
+                    .isEqualTo(Stop.TIME_UNKNOWN.name());
             assertThat(reviewsOf(known)).isZero();
         }
 
@@ -7197,7 +7683,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     prepared.item().workspaceId(), null, IdentityProviderType.GITHUB, Instant.now());
         }
 
-        private void assertExpiredOnlyWhen(boolean old, ItemEvent occasion) {
+        private void assertExpiredOnlyWhen(boolean old, OccasionHistory occasion) {
             if (old) {
                 assertThat(occasion.getState()).isEqualTo(ItemEventState.EXPIRED);
                 assertThat(occasion.getReason()).isEqualTo(ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
@@ -7225,14 +7711,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         private List<Map<String, @Nullable Object>> occasions(Prepared known, Found found, ItemEventName name) {
-            return jdbc.queryForList(
-                    "SELECT e.state, e.reason FROM item_event e"
-                            + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
-                            + " JOIN issue w ON w.id = i.source_id"
-                            + " WHERE e.workspace_id = ? AND w.native_id = ? AND e.name = ?",
-                    known.item().workspaceId(),
-                    found.nativeId(),
-                    name.value());
+            return PostgreSQLTestContainer.ownerJdbc()
+                    .queryForList(
+                            "SELECT e.state, e.reason FROM review_occasion e"
+                                    + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
+                                    + " JOIN issue w ON w.id = i.source_id"
+                                    + " WHERE e.workspace_id = ? AND w.native_id = ? AND e.name = ?",
+                            known.item().workspaceId(),
+                            found.nativeId(),
+                            name.value());
         }
 
         private long reviewsOf(Prepared known) {
@@ -7494,7 +7981,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
     }
 
-    private ItemEvent occasion(Prepared prepared, ItemEventName name) {
+    private OccasionHistory occasion(Prepared prepared, ItemEventName name) {
         return itemEvents(prepared).stream()
                 .filter(event -> event.getName().equals(name.value()))
                 .reduce((older, newer) -> newer)
@@ -7522,17 +8009,22 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     /** Makes every window of this item due, then runs the closer once. */
     private void closeWindows(Prepared prepared) {
-        jdbc.update(
-                "UPDATE item_event SET retry_at=? WHERE workspace_id=? AND item_id=? AND state='WAITING'",
-                Timestamp.from(clock.instant().minusSeconds(1)),
-                prepared.item().workspaceId(),
-                prepared.item().itemId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET retry_at=? WHERE workspace_id=? AND item_id=? AND state='WAITING'",
+                        Timestamp.from(clock.instant().minusSeconds(1)),
+                        prepared.item().workspaceId(),
+                        prepared.item().itemId());
         closeDueWindows();
     }
 
     private void closeDueWindows() {
-        var closer = new QuietWindowCloser(events, ledger, publisher, clock);
-        transactions.executeWithoutResult(ignored -> closer.close());
+        reaper.run(
+                clock.instant(),
+                true,
+                false,
+                ledger.sweepBatchSize(),
+                System.nanoTime() + Duration.ofSeconds(30).toNanos());
     }
 
     private record Prepared(ItemRef item, ItemVersion version, ItemEventName name, ScmDomainEvent.Event event) {}

@@ -6,7 +6,6 @@ import { test } from "node:test";
 
 import {
 	executionReportSchema,
-	NOT_A_DEFINITION_ERROR,
 	parseCandidate,
 	REASONS,
 } from "../../../../../../docker/agents/practice-scripts/lib/core/contract.ts";
@@ -190,27 +189,6 @@ void test("a failed program's error is reported as the line that the server keep
 	}
 	assert.equal(errors.get("unnamed"), undefined);
 	assert.equal(errors.size, cases.length + 1);
-});
-
-void test("a program that is not a practice script is reported with its whole error", () => {
-	assert.ok(NOT_A_DEFINITION_ERROR.length <= PRACTICE_SCRIPT_ERROR_MAX_CHARS);
-	const report = parsed(
-		executionReport([
-			[
-				"not-a-script",
-				outcome({
-					program: { kind: "custom", digest: "0".repeat(64) },
-					status: "failed",
-					stopReason: "invalid-program",
-					error: NOT_A_DEFINITION_ERROR,
-					calls: noCalls,
-				}),
-			],
-		]),
-	);
-	assert.partialDeepStrictEqual(report.practices, [
-		{ status: "failed", stopReason: "invalid-program", error: NOT_A_DEFINITION_ERROR },
-	]);
 });
 
 void test("the report keeps the first practices by slug within its bounds, and says it left the rest out", () => {

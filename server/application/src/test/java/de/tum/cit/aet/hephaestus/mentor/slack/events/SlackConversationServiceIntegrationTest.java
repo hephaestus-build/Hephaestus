@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -905,7 +905,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         var claimed = claimNext();
         transactionTemplate.executeWithoutResult(status -> disconnect());
 
-        dispatchDm(claimed);
+        assertThatThrownBy(() -> dispatchDm(claimed)).hasMessage("erased-during-processing");
 
         assertThat(countNotices()).isZero();
     }
@@ -1036,7 +1036,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         claimNext();
         storedMessageEvent("slack.T1.D9.message_im", DELETION);
         var deletion = claimNext();
-        // A purge locks the workspace like this, and then deletes the events in any order.
+        // A purge locks the workspace like this, and then deletes the events.
         HeldTransaction purging = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> {
             jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId());
             jdbc.queryForList("SELECT id FROM provider_event WHERE id = ? FOR UPDATE", question);

@@ -9,7 +9,7 @@
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
 -- measure and the model connections that serve them. Functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits and model calls, a script run's calls, composition times, a composition basis's size, a
+-- of the runner's timings, a job's limits and model calls, composition times, a composition basis's size, a
 -- connection's host and the pause of sending in a workspace. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
 -- access ends on the given day. PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets
 -- a new verifier and a new last day, and grants the allowlist again.
@@ -159,20 +159,6 @@ AS $function$
     WHERE j.submitted_at >= since
 $function$;
 
--- The calls of each practice script run that finished since the given time (calls): the host's calls by kind and the
--- runner's review-session counts. The runner writes this object, so only numbers under closed keys pass.
-CREATE OR REPLACE FUNCTION diagnosis.review_job_script_run_calls(since timestamptz DEFAULT now() - interval '1 day')
-    RETURNS TABLE (job_id uuid, attempt integer, workspace_id bigint, practice_id bigint, finished_at timestamptz,
-                   calls jsonb)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT r.job_id, r.attempt, r.workspace_id, r.practice_id, r.finished_at,
-           jsonb_strip_nulls(coalesce(diagnosis.numbers(r.calls), '{}'::jsonb)
-                             || jsonb_build_object('reviewSessions', diagnosis.numbers(r.calls -> 'reviewSessions')))
-    FROM public.review_job_script_run r
-    WHERE r.finished_at >= since
-$function$;
-
 -- The model calls of review jobs and their practice scripts that started since the given time (llm_usage_event). The
 -- table also holds the calls of conversations, mentor attempts, product feedback drafts and probes, which a diagnosis
 -- of reviews has no purpose for, so only these four source types pass. The model, the costs, the payer and the pricing
@@ -195,6 +181,19 @@ AS $function$
     WHERE e.source_type IN ('REVIEW_JOB', 'PRACTICE_SCRIPT_DECISION', 'PRACTICE_SCRIPT_EMBEDDING',
                             'PRACTICE_SCRIPT_RERANKING')
       AND e.started_at >= since
+$function$;
+
+-- Expose decisions and times only. The reader has no direct access to review_occasion.
+CREATE OR REPLACE FUNCTION diagnosis.review_occasions()
+    RETURNS TABLE (workspace_id bigint, event_id uuid, state varchar, reason varchar, decided_at timestamptz,
+                   last_attempted_at timestamptz, retry_at timestamptz)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT q.workspace_id, q.event_id, q.state,
+           CASE WHEN q.source_unavailable AND q.state IN ('RECORDED', 'WAITING')
+                THEN 'SOURCE_UNAVAILABLE'::varchar ELSE q.reason END,
+           q.decided_at, q.last_attempted_at, coalesce(q.wake_retry_at, q.retry_at)
+    FROM public.review_occasion q WHERE q.event_id IS NOT NULL
 $function$;
 
 -- The review and job times used to be readable columns. The owner now reads them for the diagnostic role.
@@ -274,16 +273,16 @@ ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_job_script_run_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_occasions() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_composition_times() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_composition_basis_sizes() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
-    diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
-    diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
+    diagnosis.review_job_llm_calls(timestamptz),
+    diagnosis.review_occasions(), diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
     diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
 
 DO $$
@@ -300,8 +299,6 @@ DECLARE
             "processing_status", "cancellation_reason", "exit_code", "admission_attempt", "call_pool_id",
             "feedback_producer", "feedback_producer_reason", "submitted_at", "admitted_at", "started_at",
             "execution_started_at", "completed_at", "scan_call_until"],
-        "review_job_script_run": ["job_id", "attempt", "practice_id", "workspace_id", "practice_version_id", "status",
-            "script_kind", "stop_reason", "started_at", "finished_at", "duration_ms"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "setup_id", "lineage_setup_id", "requested_by_id", "request_key", "audience",
             "audience_team_id", "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
@@ -324,8 +321,8 @@ DECLARE
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
             "workflow_version_id", "workflow_practice_key",
             "source_commit", "identity_key", "comparability_class", "created_at"],
-        "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id", "state",
-            "reason", "occurred_at", "decided_at", "last_attempted_at", "retry_at"],
+        "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
+            "stop_reason", "occurred_at", "pin_due_at"],
         "item": ["id", "workspace_id", "kind", "parent_id", "source_id", "created_at", "removed_at"],
         "issue": ["id", "issue_type", "repository_id", "state", "is_draft", "is_merged", "head_ref_oid", "closed_at",
             "merged_at", "deleted_at", "last_sync_at"],
@@ -400,8 +397,8 @@ BEGIN
           AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
           AND p.oid NOT IN ('diagnosis.review_job_runner_timing(timestamptz)'::regprocedure,
                             'diagnosis.review_job_limits(timestamptz)'::regprocedure,
-                            'diagnosis.review_job_script_run_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
+                            'diagnosis.review_occasions()'::regprocedure,
                             'diagnosis.review_composition_times()'::regprocedure,
                             'diagnosis.review_composition_basis_sizes()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,

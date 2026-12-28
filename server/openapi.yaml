@@ -98,8 +98,9 @@ tags:
   name: Practice feedback
 - description: Asking for a review of a piece of work by hand
   name: Practice review requests
-- description: Why each practice did or did not run on one piece of work. Any workspace
-    member can read it.
+- description: "Why each practice did or did not run on one piece of work, and the\
+    \ steps of a review. An admin or owner of the workspace reads them. A member reads\
+    \ only the trace of the results about their own work."
   name: Practice review trace
 - description: "Workspace-admin access to reviews, results, and feedback delivery\
     \ history"
@@ -120,8 +121,6 @@ tags:
   name: Slack connection
 - description: Integration sync observability and manual controls
   name: Sync
-- description: What a team project decided about the problems of its work
-  name: Team decisions
 - description: "The discussion of a team review, as its readers see it"
   name: Team discussion
 - description: "A team project's reviews, as its current members read them"
@@ -138,6 +137,8 @@ tags:
   name: Workspace LLM
 - description: What an admin still has to set up in a workspace
   name: Workspace Setup
+- description: Problems that need a workspace admin
+  name: Workspace notices
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -164,6 +165,8 @@ tags:
 - description: A person's own product feedback reports and their choice about public
     issues.
   name: my-product-feedback
+- name: my-review-steps
+- name: my-reviews
 - description: |-
     Vendor OAuth redirect ingress at <code>/oauth/callback/{kind</code>}. Unauthenticated —
      identity comes from the HMAC-signed <code>state</code> param. Browsers get 302 redirects
@@ -182,6 +185,10 @@ tags:
 - name: practice-page-feedback
 - name: practice-profile-review
 - name: practice-review-output
+- description: "What can check a practice, what checks it, and the use of its published\
+    \ versions. {@link PracticeDraftController PracticeDraftController} saves and\
+    \ publishes."
+  name: practice-workflow
 - description: |-
     Practices across the workspace, read by the calling developer: everyone, the caller included, inside a count, and
      the caller's own figures beside the workspace's. Like the Practice profile, the route takes no user parameter.
@@ -2929,6 +2936,42 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - catalog-admin
+  /admin/practice-catalog/practices/{slug}/preview:
+    post:
+      operationId: previewCatalogPracticeUpdate
+      parameters:
+      - in: path
+        name: slug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogPracticeUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogOfferPreview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - catalog-admin
   /admin/practice-catalog/practices/{slug}/release:
     get:
       operationId: getCatalogPracticeRelease
@@ -2943,7 +2986,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PracticeReleaseProposal"
+                $ref: "#/components/schemas/CatalogPracticeRelease"
           description: OK
         "4XX":
           content:
@@ -2976,7 +3019,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AcceptPracticeReleaseRequest"
+              $ref: "#/components/schemas/AcceptCatalogPracticeReleaseRequest"
         required: true
       responses:
         "200":
@@ -8034,7 +8077,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Only an instance admin may create a workspace here, the account\
-            \ has no link to the provider, or the provider is not enabled"
+            \ has no link to the provider, or the provider is not enabled, or the\
+            \ account needs a recent sign-in"
         "409":
           content:
             application/problem+json:
@@ -8477,7 +8521,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/UserInfo"
+                  $ref: "#/components/schemas/HiddenContributor"
           description: Hidden contributors listed
         "400":
           content:
@@ -11626,7 +11670,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in to connect with a token
         "404":
           content:
             application/problem+json:
@@ -12295,7 +12340,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in
         "404":
           content:
             application/problem+json:
@@ -14906,6 +14952,7 @@ paths:
       - mcp-client-grant
   /workspaces/{workspaceSlug}/members:
     get:
+      description: The list of members is for workspace admins.
       operationId: listMemberships
       parameters:
       - description: Workspace slug
@@ -15644,6 +15691,154 @@ paths:
       summary: Assign a model to one purpose
       tags:
       - Model assignments
+  /workspaces/{workspaceSlug}/my-reviews:
+    get:
+      operationId: listMyReviews
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOMyReview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List reviews of your work, including reviews in progress"
+      tags:
+      - my-reviews
+  /workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps:
+    get:
+      description: "Each try of each step with its state and reason, and no contents.\
+        \ The list has the steps of the practices that your page of this review shows.\
+        \ A step is what the program says about itself. It does not prove that a source\
+        \ was read."
+      operationId: listMyReviewSteps
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewSteps"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the steps of a review of your work
+      tags:
+      - my-review-steps
+  /workspaces/{workspaceSlug}/notices:
+    get:
+      operationId: listWorkspaceNotices
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceNotice"
+          description: The latest notice for each tool and cause
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List workspace notices, with open problems first"
+      tags:
+      - Workspace notices
   /workspaces/{workspaceSlug}/onboarding/me:
     get:
       operationId: getMemberOnboarding
@@ -16692,10 +16887,13 @@ paths:
       tags:
       - practice-draft
     put:
-      description: "A slug that the workspace lacks becomes a draft practice. A draft\
-        \ takes the folder as its next version. A practice in use keeps its current\
-        \ version, and the folder becomes a version beside it to try. Nobody is reviewed,\
-        \ and no model is called."
+      description: "Takes the files of a practice folder, or an edit of a version.\
+        \ A slug that the workspace lacks becomes a draft practice. A draft practice\
+        \ gets the draft as its next version. A practice in use keeps its current\
+        \ version, and the draft becomes a version beside it. Practices in shared\
+        \ get a draft with the same workflow package. Either all drafts are saved,\
+        \ or none. Nobody is reviewed, and no model is called. The answer has this\
+        \ practice first, then the shared ones in the order of the request."
       operationId: savePracticeDraft
       parameters:
       - description: Workspace slug
@@ -16716,15 +16914,45 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PracticeFileCheckRequest"
+              $ref: "#/components/schemas/SavePracticeDraftRequest"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PracticeDraft"
-          description: OK
+                type: array
+                items:
+                  $ref: "#/components/schemas/PracticeDraft"
+          description: The saved draft of each practice
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request is not valid, or expectedVersionId is missing\
+            \ for a practice that exists"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Somebody changed a practice after it was read. conflicts names
+            each one
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The practice is too large. sizeBytes, limitBytes and largestFiles\
+            \ say by how much"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The folder is not a valid practice. problems names each file
+            to correct
         "4XX":
           content:
             application/problem+json:
@@ -16737,7 +16965,81 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Save a practice folder to try
+      summary: Save a draft of a practice
+      tags:
+      - practice-draft
+  /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish:
+    post:
+      description: "Publishes versions. The practices still use their current versions.\
+        \ If a check changed and no test answered it, confirmNotTested is needed,\
+        \ and the version keeps the state Not tested. Either all versions are published,\
+        \ or none. A version that is published already does not change: the answer\
+        \ gives its stored test state and expectation."
+      operationId: publishPracticeVersions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishPracticeVersionsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublishedPracticeVersion"
+          description: The published versions in the order of the request
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "A changed check needs expectation and reason. errors names\
+            \ the missing field, and practiceSlug the practice"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody changed a practice after it was read. conflicts names\
+            \ each one, and nothing was written"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "A version cannot be published this way. label.code names the\
+            \ reason, and practiceSlug the practice"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Publish versions
       tags:
       - practice-draft
   /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state:
@@ -17520,9 +17822,9 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace is inactive, has too many active trials or is\
-            \ busy with an update or erasure. The work may also have changed, or the\
-            \ practice may now need another source."
+          description: "The workspace is inactive or is busy with an update or erasure.\
+            \ The work may also have changed, or the practice may now need another\
+            \ source."
         "422":
           content:
             application/problem+json:
@@ -17530,7 +17832,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Hephaestus cannot try this version on this item. The problem\
             \ type and the label code name the cause. trial-refused: trial.refused.request-conflict,\
-            \ trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,\
+            \ trial.refused.cannot-run, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,\
             \ trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads.\
             \ review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable,\
             \ review.refused.version-not-nameable, review.refused.no-readable-version,\
@@ -17563,6 +17865,308 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Try a practice on one item
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/cases:
+    get:
+      operationId: listPracticeCases
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOSavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List your saved cases
+      tags:
+      - Practice reviews
+    post:
+      operationId: savePracticeCase
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCaseRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: Created
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save work for a test without running the check
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}:
+    delete:
+      operationId: deletePracticeCase
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseRef
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete the saved work and its note
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note:
+    put:
+      operationId: editPracticeCaseNote
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseRef
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseNote"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change your note on a saved case
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/comparisons:
+    post:
+      operationId: startPracticeComparison
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComparisonRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComparisonStarted"
+          description: Accepted
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Test one or two versions on a saved case
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/comparisons/plan:
+    post:
+      operationId: planPracticeComparison
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComparisonRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComparisonPlan"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Estimate the cost of testing versions on a saved case
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}:
+    get:
+      operationId: getPracticeComparison
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: comparisonId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeComparison"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read your tests on the same saved work
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/{trialId}:
@@ -18304,6 +18908,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: includeDeclined
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -18351,9 +18961,40 @@ paths:
         required: true
         schema:
           type: string
+      - in: query
+        name: expectedVersionId
+        required: true
+        schema:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
       responses:
         "204":
           description: The offered version was declined
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Check the selected fields, versions and required answers."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The current version changed. See conflicts for each affected
+            practice.
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The offer or the selection changed. Request a new preview.
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Send the preview tag in If-Match.
         "4XX":
           content:
             application/problem+json:
@@ -18386,6 +19027,12 @@ paths:
         required: true
         schema:
           type: string
+      - in: query
+        name: includeDeclined
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -18441,8 +19088,41 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Practice"
-          description: OK
+                type: array
+                items:
+                  $ref: "#/components/schemas/Practice"
+          description: The updated practices in the order of the request
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Check the selected fields, versions and required answers."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The current version changed. See conflicts for each affected
+            practice.
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The offer or the selection changed. Request a new preview.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selected check cannot be used. See label.code and practiceSlug.
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Send the preview tag in If-Match.
         "4XX":
           content:
             application/problem+json:
@@ -18456,6 +19136,71 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Accept selected fields from a practice release
+      tags:
+      - Practice Catalog
+  /workspaces/{workspaceSlug}/practices/releases/{slug}/preview:
+    post:
+      operationId: previewPracticeRelease
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: slug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreviewPracticeReleaseRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeReleaseProposal"
+          description: The selected fields and workflow with the tag for this preview
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Check the selected fields, versions and required answers."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The current version changed. See conflicts for each affected
+            practice.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selected check cannot be used. See label.code and practiceSlug.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Preview the selected catalog fields and workflow
       tags:
       - Practice Catalog
   /workspaces/{workspaceSlug}/practices/results:
@@ -20835,6 +21580,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Review"
           description: Accepted
+        "204":
+          description: Saved trial cancellation handled
         "4XX":
           content:
             application/problem+json:
@@ -21225,6 +21972,101 @@ paths:
       summary: Export a review report as SARIF
       tags:
       - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps:
+    get:
+      description: "Each step with its state and reason, and no contents. A step is\
+        \ what the program says about itself. It does not prove that a source was\
+        \ read. The steps of a personal review stay private: the list is empty and\
+        \ its content state is HIDDEN."
+      operationId: listReviewSteps
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewSteps"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the steps of a review's program
+      tags:
+      - Practice review trace
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}:
+    get:
+      description: "The contents can quote the reviewed work. They are absent after\
+        \ they were deleted, and while the work may not be read. A personal review\
+        \ has no step to get: the answer is 404."
+      operationId: getReviewStep
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: stepId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewStepDetail"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get one step with its contents
+      tags:
+      - Practice review trace
   /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace:
     get:
       description: "Each planned practice with its result or the reason why it has\
@@ -21537,13 +22379,55 @@ paths:
         required: false
         schema:
           type: string
+      - in: query
+        name: expectedVersionId
+        required: true
+        schema:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPracticeRequest"
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Practice"
-          description: OK
+          description: The practice with the catalog version in use
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Check the selected fields, versions and required answers."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The current version changed. See conflicts for each affected
+            practice.
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The offer or the selection changed. Request a new preview.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selected check cannot be used. See label.code and practiceSlug.
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Send the preview tag in If-Match.
         "4XX":
           content:
             application/problem+json:
@@ -21879,6 +22763,72 @@ paths:
       summary: Stop or resume a practice
       tags:
       - practice-catalog
+  /workspaces/{workspaceSlug}/practices/{practiceSlug}/use:
+    post:
+      description: "Reviews that start from now on use these versions. A version that\
+        \ was in use before can come back. A draft practice comes into use in feedback\
+        \ mode Off. Either all versions come into use, or none. The same request again\
+        \ gives the same answer."
+      operationId: putPracticeVersionsInUse
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsePracticeVersionsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Practice"
+          description: The practices in the order of the request
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody changed a practice after it was read. conflicts names\
+            \ each one, and nothing was written"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "A version cannot be used. label.code names the reason, and\
+            \ practiceSlug the practice"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Use published versions
+      tags:
+      - practice-workflow
   /workspaces/{workspaceSlug}/practices/{practiceSlug}/versions:
     get:
       operationId: listPracticeVersions
@@ -21920,6 +22870,56 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-catalog
+  /workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow:
+    get:
+      description: "A draft practice too. targets lists this practice and those that\
+        \ share a workflow package with it, also the ones that a change cannot reach."
+      operationId: getPracticeWorkflow
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceSlug
+        required: true
+        schema:
+          type: string
+      - description: "The version to look at. Without it, the newest one that was\
+          \ never in use"
+        in: query
+        name: versionId
+        required: false
+        schema:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeWorkflow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read what checks a practice, and the change that waits"
+      tags:
+      - practice-workflow
   /workspaces/{workspaceSlug}/product-feedback:
     post:
       operationId: submitWorkspaceProductFeedback
@@ -22405,11 +23405,11 @@ paths:
       - Team reviews
   /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion:
     get:
-      description: "The messages of the review's discussion, oldest first, from the\
-        \ first message that the cursor names. A review without a discussion has no\
-        \ thread id and no message. A message of Hephaestus that rests on something\
-        \ this reader may not read, or that is gone, is STALE and shows no content.\
-        \ Reading records nothing."
+      description: "The feedback for the review, oldest first, from the first message\
+        \ that the cursor names. A review without a discussion has no thread id and\
+        \ no message. A message of Hephaestus that rests on something this reader\
+        \ may not read, or that is gone, is STALE and shows no content. Reading records\
+        \ nothing."
       operationId: getTeamDiscussion
       parameters:
       - description: Workspace slug
@@ -22468,140 +23468,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Read the discussion of a team review
-      tags:
-      - Team discussion
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions:
-    post:
-      description: "Stores a question in the review's discussion under your name,\
-        \ where every current member of the team reads it. Hephaestus answers later\
-        \ in the same discussion. The same request key and text again answer with\
-        \ the stored question."
-      operationId: askTeamQuestion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AskTeamQuestionRequest"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamEntry"
-          description: The stored question
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The text or the request key is not valid
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No review whose discussion you may ask in: you are not a current\
-            \ member of its team, team mentoring is off in the workspace, its submitted\
-            \ version has ended, it has no discussion, the request key belongs to\
-            \ another question, or Hephaestus answers no team questions on this server"
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Hephaestus has not answered your earlier questions to this
-            team's discussions yet
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Ask Hephaestus about a team review
-      tags:
-      - Team discussion
-  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}:
-    delete:
-      description: "Removes your question's text and your name from the discussion\
-        \ for good, and Hephaestus's answer to it loses its content. The empty message\
-        \ keeps its place."
-      operationId: withdrawTeamQuestion
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: reviewId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: messageId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: The question is empty. A repeat by its author answers the same
-            while the journal keeps the record of the withdrawal
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No question of yours in this discussion: you are not a current\
-            \ member of the review's team, someone else asked it, or it is empty and\
-            \ the journal keeps no record of your withdrawal"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The question is empty and its recovery record is pending (journal-pending)
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Take back your question about a team review
       tags:
       - Team discussion
   /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
@@ -23638,136 +24504,6 @@ paths:
       summary: Leave a team project
       tags:
       - team-project-leave
-  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions:
-    get:
-      description: "The current decision about each problem, newest first. With a\
-        \ problem id, only the decision about that problem. A decision whose problem\
-        \ you cannot read now has no problem. Reading records nothing."
-      operationId: listTeamDecisions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: problemId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TeamDecision"
-          description: The team's current decisions
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project, or no problem, that you may read, or team\
-            \ mentoring is off in the workspace"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your team's decisions
-      tags:
-      - Team decisions
-    post:
-      description: "Records a decision in your own words. A later decision about the\
-        \ same problem names the current one, which it replaces. The earlier decision\
-        \ stays in the team's record."
-      operationId: recordTeamDecision
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: teamProjectId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RecordTeamDecisionRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TeamDecision"
-          description: "The decision, as the team reads it now"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The state or the note is not valid
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No team project, problem or decision that you may act on:\
-            \ the team mentor is off, your account is not active, you are not a current\
-            \ member, or the problem or decision is not your team's"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The decision about this problem changed since you saw it (problem\
-            \ type changed-since-shown), or another change is in progress. Read the\
-            \ decisions again"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Record your team's decision about a problem
-      tags:
-      - Team decisions
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews:
     get:
       description: "Open reviews come first, then the others by when they sealed,\
@@ -24048,9 +24784,8 @@ paths:
     delete:
       description: "Deletes the content of the version at once. A cleanup that runs\
         \ every hour deletes its review results and the feedback that rests on them.\
-        \ The team's decisions stay. This cannot be undone: submit the work again.\
-        \ A version that has already ended stays as it is. It works while the team\
-        \ mentor is off too."
+        \ This cannot be undone: submit the work again. A version that has already\
+        \ ended stays as it is. It works while the team mentor is off too."
       operationId: withdrawTeamVersion
       parameters:
       - description: Workspace slug
@@ -24164,7 +24899,9 @@ paths:
       - Team work
   /workspaces/{workspaceSlug}/teams:
     get:
-      description: Returns all teams in the workspace organization
+      description: Workspace admins can list all teams. The team list for members
+        omits hidden teams and their subteams. Members see a secret team only when
+        they are in it. A private group is not a secret team.
       operationId: getAllTeams
       parameters:
       - description: Workspace slug
@@ -24433,6 +25170,18 @@ components:
       - REVIEWER
       - ASSIGNEE
       - MERGER
+    AcceptCatalogPracticeReleaseRequest:
+      type: object
+      properties:
+        choices:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/PracticeReleaseChoice"
+        workflowChoice:
+          $ref: "#/components/schemas/PracticeReleaseChoice"
+      required:
+      - choices
+      - workflowChoice
     AcceptPracticeReleaseRequest:
       type: object
       properties:
@@ -24440,8 +25189,20 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/PracticeReleaseChoice"
+        confirmNotTested:
+          type: boolean
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeReleaseTarget"
+          minItems: 1
+        workflowChoice:
+          $ref: "#/components/schemas/PracticeReleaseChoice"
       required:
       - choices
+      - confirmNotTested
+      - targets
+      - workflowChoice
     AccountAiChoice:
       type: object
       description: One account-wide answer; model names belong only to workspace-specific
@@ -24516,7 +25277,7 @@ components:
       - FILE_ISSUE
       - WORK_COMMENT
       - REVIEW_COMMAND_REPLY
-      - RESOLVE_FEEDBACK_THREAD
+      - WORK_THREAD
       - SLACK_POST
       - SLACK_NOTICE
       - MENTOR_EFFECT
@@ -25246,24 +26007,6 @@ components:
           time:
             type: string
             example: 09:00
-    AskTeamQuestionRequest:
-      type: object
-      description: A member's question to Hephaestus about a team review. The team
-        reads it under the member's name
-      properties:
-        requestKey:
-          type: string
-          format: uuid
-          description: "A new id for each question. The same id and text again answers\
-            \ with the stored question, so a retried request never asks twice"
-        text:
-          type: string
-          description: "The member's own words, stored as sent"
-          maxLength: 4000
-          pattern: "[\\s\\S]*\\S[\\s\\S]*"
-      required:
-      - requestKey
-      - text
     AssignRoleRequest:
       type: object
       properties:
@@ -25323,6 +26066,9 @@ components:
       - PROVIDER_RESOURCE_RELEASE
       - PRACTICE_REPOSITORY_CHANGE
       - WORKSPACE_LLM_CONNECTION_CHANGE
+      - WORKSPACE_TOKEN_REPLACEMENT
+      - WORKSPACE_TOKEN_CONNECTION
+      - WORKSPACE_CREATION_WITH_TOKEN
       - LLM_CONNECTION_CREATED
       - LLM_CONNECTION_UPDATED
       - LLM_CONNECTION_DELETED
@@ -25614,6 +26360,17 @@ components:
       required:
       - label
       - problemId
+    CaseNote:
+      type: object
+      description: An empty string removes the note.
+      properties:
+        note:
+          type: string
+          maxLength: 4000
+          minLength: 0
+          pattern: "[^\\x00]*"
+      required:
+      - note
     Catalog:
       type: object
       properties:
@@ -25843,6 +26600,32 @@ components:
       - icon
       - name
       - position
+    CatalogOfferPreview:
+      type: object
+      description: Only an instance admin sees the number of active team workspaces
+        with a copy of this practice.
+      properties:
+        current:
+          $ref: "#/components/schemas/PracticeDefinition"
+        eligibleWorkspaceCount:
+          type: integer
+          format: int64
+        etag:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeReleaseField"
+        offered:
+          $ref: "#/components/schemas/PracticeDefinition"
+        packageChanges:
+          $ref: "#/components/schemas/PracticePackageChanges"
+        shipped:
+          $ref: "#/components/schemas/PracticeDefinition"
+        slug:
+          type: string
+        workflow:
+          $ref: "#/components/schemas/WorkflowPackage"
     CatalogOrigin:
       type: object
       properties:
@@ -25868,6 +26651,12 @@ components:
     CatalogPractice:
       type: object
       properties:
+        blockedReason:
+          type:
+          - string
+          - "null"
+          description: "Why no workspace can adopt this practice, also when it and\
+            \ its group are included. Null when nothing prevents it"
         changeKind:
           $ref: "#/components/schemas/CatalogChangeKind"
         definition:
@@ -25891,11 +26680,20 @@ components:
           anyOf:
           - $ref: "#/components/schemas/PracticeDefinition"
           - type: "null"
+        shippedWorkflowPackage:
+          anyOf:
+          - $ref: "#/components/schemas/WorkflowPackage"
+          - type: "null"
         slug:
           type: string
         state:
           $ref: "#/components/schemas/CatalogEntryState"
+        workflowPackage:
+          anyOf:
+          - $ref: "#/components/schemas/WorkflowPackage"
+          - type: "null"
       required:
+      - blockedReason
       - changeKind
       - definition
       - etag
@@ -25905,8 +26703,10 @@ components:
       - offered
       - position
       - shipped
+      - shippedWorkflowPackage
       - slug
       - state
+      - workflowPackage
     CatalogPracticeInput:
       type: object
       properties:
@@ -25931,12 +26731,22 @@ components:
           minLength: 0
           pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
             s\\S])"
+        useStandard:
+          type: boolean
+          description: Remove the package and use Standard.
+        workflow:
+          anyOf:
+          - $ref: "#/components/schemas/FolderWorkflow"
+            description: A replacement package. Omit to keep the current package.
+          - type: "null"
+          description: A replacement package. Omit to keep the current package.
       required:
       - definition
       - groupSlug
       - kind
       - position
       - slug
+      - workflow
     CatalogPracticePreview:
       type: object
       properties:
@@ -25965,6 +26775,61 @@ components:
           type: string
         slug:
           type: string
+        workflowPackage:
+          $ref: "#/components/schemas/WorkflowPackage"
+    CatalogPracticeRelease:
+      type: object
+      properties:
+        base:
+          anyOf:
+          - $ref: "#/components/schemas/PracticeDefinition"
+          - type: "null"
+        current:
+          $ref: "#/components/schemas/PracticeDefinition"
+        currentPackage:
+          anyOf:
+          - $ref: "#/components/schemas/WorkflowPackage"
+          - type: "null"
+        currentVersionId:
+          type:
+          - string
+          - "null"
+          pattern: "^[1-9][0-9]*$"
+        eligibleWorkspaceCount:
+          type: integer
+          format: int64
+        etag:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeReleaseField"
+        offered:
+          $ref: "#/components/schemas/PracticeDefinition"
+        offeredDigest:
+          type: string
+        offeredPackage:
+          anyOf:
+          - $ref: "#/components/schemas/WorkflowPackage"
+          - type: "null"
+        packageChanges:
+          anyOf:
+          - $ref: "#/components/schemas/PracticePackageChanges"
+          - type: "null"
+        practiceSlug:
+          type: string
+      required:
+      - base
+      - current
+      - currentPackage
+      - currentVersionId
+      - eligibleWorkspaceCount
+      - etag
+      - fields
+      - offered
+      - offeredDigest
+      - offeredPackage
+      - practiceSlug
     CatalogPracticeSummary:
       type: object
       properties:
@@ -26002,11 +26867,21 @@ components:
           - integer
           format: int32
           minimum: 0
+        useStandard:
+          type: boolean
+          description: Remove the package and use Standard.
+        workflow:
+          anyOf:
+          - $ref: "#/components/schemas/FolderWorkflow"
+            description: A replacement package. Omit to keep the current package.
+          - type: "null"
+          description: A replacement package. Omit to keep the current package.
       required:
       - definition
       - groupSlug
       - kind
       - position
+      - workflow
     ChangePracticeStateRequest:
       type: object
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
@@ -26146,6 +27021,109 @@ components:
       - INCOMPLETE
       - MIXED
       - NOT_COMPARABLE
+    ComparisonPlan:
+      type: object
+      properties:
+        currency:
+          type: string
+        estimatedCost:
+          type: number
+          format: decimal
+        limitations:
+          type: array
+          items:
+            type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonPlanVersion"
+      required:
+      - currency
+      - limitations
+      - versions
+    ComparisonPlanVersion:
+      type: object
+      properties:
+        model:
+          type: string
+        practiceVersionId:
+          type: string
+        scope:
+          type: string
+        version:
+          type: integer
+          format: int32
+      required:
+      - model
+      - practiceVersionId
+      - scope
+    ComparisonRequest:
+      type: object
+      description: One test of each version on the saved work.
+      properties:
+        caseRef:
+          type: string
+          format: uuid
+        practiceVersionIds:
+          type: array
+          items:
+            type: string
+            pattern: "[1-9][0-9]{0,18}"
+          maxItems: 2
+          minItems: 1
+      required:
+      - caseRef
+      - practiceVersionIds
+    ComparisonStarted:
+      type: object
+      description: "The tests of a comparison, in the order of the requested versions."
+      properties:
+        comparisonId:
+          type: string
+          format: uuid
+        reviewIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - comparisonId
+      - reviewIds
+    ComparisonTest:
+      type: object
+      properties:
+        cost:
+          type: number
+          format: decimal
+        elapsedSeconds:
+          type: integer
+          format: int64
+        model:
+          type: string
+          description: "the model that the test called, once it called one"
+        outcome:
+          $ref: "#/components/schemas/TrialOutcome"
+        practiceVersionId:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrialQuestionAnswer"
+        reason:
+          type: string
+        reviewId:
+          type: string
+          format: uuid
+        state:
+          type: string
+        version:
+          type: integer
+          format: int32
+      required:
+      - practiceVersionId
+      - questions
+      - reviewId
+      - state
     CompleteLlmModelPriceRequest:
       type: object
       description: Supply at least one missing cache rate in USD per million tokens.
@@ -26789,7 +27767,6 @@ components:
       - OBSERVATION
       - ADVICE
       - PROBLEM
-      - DECISION
       - MESSAGE
     ConversationAnswerUse:
       type: object
@@ -28050,6 +29027,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOMyReview:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyReview"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOPublicActivityWork:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -28097,6 +29087,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewSummary"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOSavedCase:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedCase"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -29082,6 +30085,8 @@ components:
           type: boolean
         state:
           $ref: "#/components/schemas/FilingReportState"
+        visibility:
+          $ref: "#/components/schemas/FilingReportVisibility"
         waitingForModel:
           type: boolean
         workspace:
@@ -29098,6 +30103,7 @@ components:
       - route
       - savedBeforeDisclosure
       - state
+      - visibility
       - waitingForModel
     FeedbackLocation:
       type: string
@@ -29514,6 +30520,13 @@ components:
       - FILING
       - FILED
       - STOPPED
+    FilingReportVisibility:
+      type: string
+      enum:
+      - PUBLIC
+      - CAN_BECOME_PUBLIC
+      - PRIVATE
+      - UNKNOWN
     FilingRepositoryCheck:
       type: string
       enum:
@@ -29542,10 +30555,23 @@ components:
       required:
       - noticeVersion
       - termsAccepted
+    FolderWorkflow:
+      type: object
+      description: The workflow package in a practice folder.
+      properties:
+        files:
+          type: object
+          additionalProperties:
+            type: string
+          description: "each text by its path in the package, such as <code>workflow.json</code>"
+        key:
+          type: string
+          description: the key of the package in its workspace
+        practiceKey:
+          type: string
     FollowedItemTrace:
       type: object
-      description: "The trace of a review of your work, with the progress that the\
-        \ stream beside this read follows"
+      description: The trace of a review of your work and its progress
       properties:
         events:
           type: array
@@ -29956,6 +30982,35 @@ components:
       type: string
       enum:
       - RULE_BASED
+    HiddenContributor:
+      type: object
+      description: A contributor hidden from workspace activity
+      properties:
+        avatarUrl:
+          type: string
+          description: URL to the user's avatar image
+        email:
+          type: string
+          description: Always empty
+        htmlUrl:
+          type: string
+          description: URL to the user's profile on the git provider
+        id:
+          type: integer
+          format: int64
+          description: Unique identifier of the user
+        login:
+          type: string
+          description: Login/username of the user
+        name:
+          type: string
+          description: Display name of the user
+      required:
+      - avatarUrl
+      - htmlUrl
+      - id
+      - login
+      - name
     HoldRestoreSendsRequest:
       type: object
       properties:
@@ -30287,6 +31342,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostPrivateCitation"
+        notReadText:
+          type: string
+          description: "What the review did not read, as a host shows it. Absent when\
+            \ Hephaestus knows of nothing that it left out, or when the summary is\
+            \ absent."
         observationId:
           type: string
           format: uuid
@@ -30463,6 +31523,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HostObservationCitation"
+        notReadText:
+          type: string
+          description: "What the review did not read, as a host shows it. Absent when\
+            \ Hephaestus knows of nothing that it left out, or when the summary is\
+            \ absent."
         observationId:
           type: string
           format: uuid
@@ -31200,6 +32265,11 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewRequestReason"
           - type: "null"
+        retryAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         reviewId:
           type:
           - string
@@ -32759,6 +33829,8 @@ components:
           $ref: "#/components/schemas/FilingReportRoute"
         state:
           $ref: "#/components/schemas/FilingReportState"
+        visibility:
+          $ref: "#/components/schemas/FilingReportVisibility"
         waitingForModel:
           type: boolean
           description: "the model is busy with other work, so the draft waits for\
@@ -32776,7 +33848,30 @@ components:
       - message
       - route
       - state
+      - visibility
       - waitingForModel
+    MyReview:
+      type: object
+      description: One link to the reader's trace. A scan can have one link per file.
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        itemId:
+          type: string
+        label:
+          type: string
+        reviewId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+      required:
+      - createdAt
+      - itemId
+      - label
+      - reviewId
+      - status
     NarrowResearchReservedDays:
       type: object
       properties:
@@ -33361,6 +34456,7 @@ components:
       enum:
       - selection
       - truncated
+      - no-access
       - unavailable
       - budget
       - deadline
@@ -33793,6 +34889,22 @@ components:
       required:
       - connectionId
       - workspaceSlug
+    PackageRef:
+      type: object
+      properties:
+        key:
+          type: string
+        practiceKey:
+          type: string
+        version:
+          type:
+          - "null"
+          - integer
+          format: int32
+      required:
+      - key
+      - practiceKey
+      - version
     PasskeyCredential:
       type: object
       properties:
@@ -34274,6 +35386,52 @@ components:
       - slug
       - state
       - updatedAt
+    PracticeComparison:
+      type: object
+      description: "One test of each version on the same saved work, in the order\
+        \ of the request."
+      properties:
+        comparisonId:
+          type: string
+          format: uuid
+        saved:
+          $ref: "#/components/schemas/SavedCase"
+        startedAt:
+          type: string
+          format: date-time
+        tests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonTest"
+      required:
+      - comparisonId
+      - saved
+      - startedAt
+      - tests
+    PracticeConflict:
+      type: object
+      description: A practice that changed after the client read it
+      properties:
+        by:
+          $ref: "#/components/schemas/AccountRef"
+          description: Who saved the current version; absent when nobody is recorded
+        changed:
+          type: array
+          description: What differs between both versions. Empty if the request named
+            no version of this practice; absent for a client that gets only the versions
+          items:
+            $ref: "#/components/schemas/PracticeFieldChange"
+        currentVersionId:
+          type: string
+        expectedVersionId:
+          type: string
+          description: The version that the request named
+        practiceSlug:
+          type: string
+      required:
+      - currentVersionId
+      - expectedVersionId
+      - practiceSlug
     PracticeDefinition:
       type: object
       additionalProperties: false
@@ -34456,6 +35614,31 @@ components:
       - versionId
       - versionNumber
       - warnings
+    PracticeExpectation:
+      type: string
+      enum:
+      - SAME
+      - NEW
+    PracticeFieldChange:
+      type: object
+      description: One field that differs between two versions of a practice
+      properties:
+        after:
+          type: string
+          description: The later value; absent when there is none
+        before:
+          type: string
+          description: The earlier value; absent when there was none
+        field:
+          type: string
+          description: "Extensible enum: a field of the definition or WORKFLOW. A\
+            \ client must accept other values."
+          examples:
+          - CRITERIA
+          - READS
+          - WORKFLOW
+      required:
+      - field
     PracticeFileCheck:
       type: object
       description: "The result of checking a practice folder. Nothing was saved, and\
@@ -34491,7 +35674,7 @@ components:
           additionalProperties:
             type: string
           description: "File contents by path, such as practice.md, guide.md, visual.svg,\
-            \ script.ts, figures/<name>.svg and workflow/workflow.json"
+            \ figures/<name>.svg and workflow/workflow.json"
       required:
       - files
     PracticeFileProblem:
@@ -34534,6 +35717,18 @@ components:
         message:
           type: string
           description: "What to change, in plain words"
+    PracticeFileSize:
+      type: object
+      description: One file of a practice folder with its size
+      properties:
+        path:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+      required:
+      - path
+      - sizeBytes
     PracticeGroup:
       type: object
       properties:
@@ -34808,6 +36003,37 @@ components:
       enum:
       - ITEM
       - MEMBER
+    PracticePackageChanges:
+      type: object
+      description: The package on each side and the paths that differ. A null side
+        uses no package.
+      properties:
+        added:
+          type: array
+          items:
+            type: string
+        after:
+          anyOf:
+          - $ref: "#/components/schemas/PackageRef"
+          - type: "null"
+        before:
+          anyOf:
+          - $ref: "#/components/schemas/PackageRef"
+          - type: "null"
+        changed:
+          type: array
+          items:
+            type: string
+        removed:
+          type: array
+          items:
+            type: string
+      required:
+      - added
+      - after
+      - before
+      - changed
+      - removed
     PracticePageCard:
       description: |-
         One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
@@ -35179,11 +36405,44 @@ components:
           $ref: "#/components/schemas/PracticeDefinitionField"
         offeredChanged:
           type: boolean
+        suggestion:
+          $ref: "#/components/schemas/PracticeReleaseChoice"
       required:
       - changedLocally
       - conflict
       - field
       - offeredChanged
+      - suggestion
+    PracticeReleasePreviewTarget:
+      type: object
+      properties:
+        after:
+          $ref: "#/components/schemas/VersionWorkflow"
+        before:
+          $ref: "#/components/schemas/VersionWorkflow"
+        blockedReason:
+          type: string
+        expectedVersionId:
+          type: string
+        mixed:
+          type: boolean
+        name:
+          type: string
+        needsExpectation:
+          type: boolean
+        practiceSlug:
+          type: string
+        selected:
+          type: boolean
+        testState:
+          $ref: "#/components/schemas/PracticeTestState"
+      required:
+      - after
+      - before
+      - expectedVersionId
+      - name
+      - practiceSlug
+      - testState
     PracticeReleaseProposal:
       type: object
       properties:
@@ -35191,33 +36450,101 @@ components:
           anyOf:
           - $ref: "#/components/schemas/PracticeDefinition"
           - type: "null"
+        baseWorkflow:
+          anyOf:
+          - $ref: "#/components/schemas/VersionWorkflow"
+          - type: "null"
+        checkChanged:
+          type: boolean
         current:
           $ref: "#/components/schemas/PracticeDefinition"
         currentVersionId:
-          type:
-          - string
-          - "null"
+          type: string
           pattern: "^[1-9][0-9]*$"
+        currentWorkflow:
+          $ref: "#/components/schemas/VersionWorkflow"
+        displacedEdits:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeDefinitionField"
         etag:
           type: string
         fields:
           type: array
           items:
             $ref: "#/components/schemas/PracticeReleaseField"
+        guideChanged:
+          type: boolean
+        merged:
+          $ref: "#/components/schemas/PracticeDefinition"
+        mixed:
+          type: boolean
+        needsExpectation:
+          type: boolean
         offered:
           $ref: "#/components/schemas/PracticeDefinition"
         offeredDigest:
           type: string
+        offeredWorkflow:
+          $ref: "#/components/schemas/VersionWorkflow"
+        packageChanges:
+          anyOf:
+          - $ref: "#/components/schemas/PracticePackageChanges"
+          - type: "null"
+        pending:
+          type: boolean
         practiceSlug:
           type: string
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeReleasePreviewTarget"
+        testState:
+          $ref: "#/components/schemas/PracticeTestState"
+        workflowChoice:
+          $ref: "#/components/schemas/PracticeReleaseChoice"
       required:
       - base
+      - baseWorkflow
+      - checkChanged
       - current
       - currentVersionId
+      - currentWorkflow
+      - displacedEdits
       - etag
       - fields
+      - guideChanged
+      - merged
+      - mixed
+      - needsExpectation
       - offered
       - offeredDigest
+      - offeredWorkflow
+      - pending
+      - practiceSlug
+      - targets
+      - testState
+      - workflowChoice
+    PracticeReleaseTarget:
+      type: object
+      description: The preview ETag identifies the candidate. A release has no workspace
+        version ID until it is accepted.
+      properties:
+        expectation:
+          $ref: "#/components/schemas/PracticeExpectation"
+        expectedVersionId:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+        practiceSlug:
+          type: string
+          maxLength: 64
+          minLength: 0
+          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+            s\\S])"
+        reason:
+          type: string
+      required:
+      - expectedVersionId
       - practiceSlug
     PracticeReviewScopePreview:
       type: object
@@ -35272,81 +36599,6 @@ components:
       - recentReviewVolume
       - selectedPeople
       - selectedRepositories
-    PracticeScriptRun:
-      type: object
-      properties:
-        attempt:
-          type: integer
-          format: int32
-        durationMs:
-          type:
-          - "null"
-          - integer
-          format: int64
-        error:
-          type:
-          - string
-          - "null"
-        finishedAt:
-          type: string
-          format: date-time
-        jobId:
-          type: string
-          format: uuid
-        noResultCause:
-          anyOf:
-          - $ref: "#/components/schemas/ScriptNoResultCause"
-            description: "Why a run that stopped as OFF_FORMAT has no result, when\
-              \ the runner's counts or the built-in's contract prove it. Absent otherwise;\
-              \ then the stop reason stands alone."
-          - type: "null"
-          description: "Why a run that stopped as OFF_FORMAT has no result, when the\
-            \ runner's counts or the built-in's contract prove it. Absent otherwise;\
-            \ then the stop reason stands alone."
-        practiceId:
-          type: string
-          pattern: "^[1-9][0-9]*$"
-        practiceVersionId:
-          type: string
-          pattern: "^[1-9][0-9]*$"
-        reviewModelCalls:
-          type:
-          - "null"
-          - integer
-          format: int32
-          description: "Model calls of the practice's review sessions, as the runner\
-            \ counted them. Not the calls the proxy billed: those are counted for\
-            \ the whole review. Absent when the runner did not record them."
-        scriptKind:
-          $ref: "#/components/schemas/ScriptKind"
-        startedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When the practice started. Absent when it was cut off before\
-            \ it ended, when no start was recorded, and in the review of a person's\
-            \ own work."
-        status:
-          $ref: "#/components/schemas/ScriptRunStatus"
-        stopReason:
-          anyOf:
-          - $ref: "#/components/schemas/ScriptStopReason"
-          - type: "null"
-      required:
-      - attempt
-      - durationMs
-      - error
-      - finishedAt
-      - jobId
-      - noResultCause
-      - practiceId
-      - practiceVersionId
-      - reviewModelCalls
-      - scriptKind
-      - startedAt
-      - status
-      - stopReason
     PracticeSettings:
       type: object
       description: "What a workspace sets for all its practices: the default in force\
@@ -35485,6 +36737,33 @@ components:
       - ACTIVE
       - STOPPED
       - DRAFT
+    PracticeTarget:
+      type: object
+      description: A version to use for one practice
+      properties:
+        expectedVersionId:
+          type: string
+          description: The current version of the practice that the admin saw
+          pattern: "[1-9][0-9]{0,17}"
+        practiceSlug:
+          type: string
+          maxLength: 64
+          minLength: 0
+          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+            s\\S])"
+        versionId:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+      required:
+      - expectedVersionId
+      - practiceSlug
+      - versionId
+    PracticeTestState:
+      type: string
+      enum:
+      - NOT_NEEDED
+      - NOT_TESTED
+      - TESTED
     PracticeTraceEntry:
       type: object
       properties:
@@ -35557,6 +36836,10 @@ components:
         number:
           type: integer
           format: int32
+        packageChanges:
+          anyOf:
+          - $ref: "#/components/schemas/PracticePackageChanges"
+          - type: "null"
         reviewChanged:
           type: boolean
         reviewDigest:
@@ -35567,6 +36850,14 @@ components:
           - "null"
           description: The commit that this version was read at when it came from
             a repository; null for every other version and for every new one
+        status:
+          anyOf:
+          - $ref: "#/components/schemas/PracticeVersionStatus"
+            description: Where the version stands. The history and the workflow of
+              a practice have it; a list of practices leaves it out
+          - type: "null"
+          description: Where the version stands. The history and the workflow of a
+            practice have it; a list of practices leaves it out
       required:
       - changed
       - createdAt
@@ -35578,6 +36869,45 @@ components:
       - reviewChanged
       - reviewDigest
       - sourceCommit
+    PracticeVersionState:
+      type: string
+      enum:
+      - DRAFT
+      - PUBLISHED
+      - IN_USE
+    PracticeVersionStatus:
+      type: object
+      description: Where a practice version stands between a draft and its use
+      properties:
+        blockedReason:
+          type: string
+          description: Why this version cannot be published or used; absent when nothing
+            prevents it
+        lastTrialId:
+          type: string
+          format: uuid
+          description: The newest test of the same check that you started; absent
+            when you started none
+        needsExpectation:
+          type: boolean
+          description: Whether the publication needs an answer to the question if
+            the expectation is the same
+        removed:
+          type: boolean
+          description: Whether the content was removed. The version can then not be
+            used
+        state:
+          $ref: "#/components/schemas/PracticeVersionState"
+        testState:
+          $ref: "#/components/schemas/PracticeTestState"
+        workflow:
+          $ref: "#/components/schemas/VersionWorkflow"
+      required:
+      - needsExpectation
+      - removed
+      - state
+      - testState
+      - workflow
     PracticeVisual:
       type: object
       additionalProperties: false
@@ -35595,6 +36925,98 @@ components:
       required:
       - alt
       - svg
+    PracticeWorkflow:
+      type: object
+      description: "What checks a practice now, and the change that waits for a publication\
+        \ or a use"
+      properties:
+        candidate:
+          $ref: "#/components/schemas/PracticeVersion"
+          description: "The version that the request asks for, or else the newest\
+            \ one that was never in use; absent when none waits"
+        changedFields:
+          type: array
+          description: What the candidate changes in the version in use
+          items:
+            $ref: "#/components/schemas/PracticeFieldChange"
+        choices:
+          type: array
+          description: The checks of the newest workflow packages that fit the item
+            kind and the read sources
+          items:
+            $ref: "#/components/schemas/WorkflowPackage"
+        current:
+          $ref: "#/components/schemas/PracticeVersion"
+          description: The version in use; absent for a draft practice
+        expectedVersionId:
+          type: string
+          description: The current version. Send it with each change
+        practiceSlug:
+          type: string
+        practiceState:
+          $ref: "#/components/schemas/PracticeState"
+        previousUse:
+          $ref: "#/components/schemas/PracticeVersion"
+          description: The version that was in use before the current one; use it
+            to go back
+        standardInstructions:
+          type: string
+          description: "The instructions that the standard workflow follows: those\
+            \ of the candidate, or else of the current version; absent when the version\
+            \ has an old format"
+        targets:
+          type: array
+          description: "This practice first, then the others that share a workflow\
+            \ package with it"
+          items:
+            $ref: "#/components/schemas/PracticeWorkflowTarget"
+      required:
+      - changedFields
+      - choices
+      - expectedVersionId
+      - practiceSlug
+      - practiceState
+      - targets
+    PracticeWorkflowKind:
+      type: string
+      enum:
+      - STANDARD
+      - PACKAGE
+      - MANUAL
+      - GUIDE
+    PracticeWorkflowTarget:
+      type: object
+      description: One practice that a change of a workflow can reach
+      properties:
+        after:
+          $ref: "#/components/schemas/PracticeVersion"
+          description: The version to publish or use; absent when this practice has
+            none for the change
+        before:
+          $ref: "#/components/schemas/PracticeVersion"
+          description: The version in use; absent for a draft practice
+        blockedReason:
+          type: string
+          description: Why this practice cannot be chosen; absent when it can
+        expectedVersionId:
+          type: string
+          description: The current version. Send it with each change
+        name:
+          type: string
+        needsExpectation:
+          type: boolean
+          description: Whether the publication needs an answer to the question if
+            the expectation is the same
+        practiceSlug:
+          type: string
+        testState:
+          $ref: "#/components/schemas/PracticeTestState"
+      required:
+      - expectedVersionId
+      - name
+      - needsExpectation
+      - practiceSlug
+      - testState
     PracticesAcrossWorkspace:
       type: object
       description: "How the workspace's developers with a current standing split across\
@@ -35670,6 +37092,27 @@ components:
       - DAYS_7
       - DAYS_30
       - DAYS_90
+    PreviewPracticeReleaseRequest:
+      type: object
+      properties:
+        choices:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/PracticeReleaseChoice"
+        reset:
+          type: boolean
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeReleaseTarget"
+          minItems: 1
+        workflowChoice:
+          $ref: "#/components/schemas/PracticeReleaseChoice"
+      required:
+      - choices
+      - reset
+      - targets
+      - workflowChoice
     PreviewRequest:
       type: object
       properties:
@@ -35794,8 +37237,6 @@ components:
         activeReviewId:
           type: string
           format: uuid
-        by:
-          type: string
         callbackError:
           type: string
           description: "Extensible enum: a client accepts a value that the examples\
@@ -35829,9 +37270,11 @@ components:
           - not_confirmed
           - other_account
           - installation_unusable
-        connectionId:
-          type: integer
-          format: int64
+        conflicts:
+          type: array
+          description: The practices that changed after the client read them
+          items:
+            $ref: "#/components/schemas/PracticeConflict"
         currentVersion:
           type: string
         currentVersionId:
@@ -35847,22 +37290,31 @@ components:
             items:
               type: string
           description: Validation messages for each field that needs a change
-        field:
-          type: string
         instance:
           type: string
           format: uri-reference
-        jobId:
-          type: integer
-          format: int64
+        keepUntil:
+          type: string
+          format: date-time
         label:
           $ref: "#/components/schemas/Label"
+        largestFiles:
+          type: array
+          description: "The largest files of a practice that is too large, the largest\
+            \ first"
+          items:
+            $ref: "#/components/schemas/PracticeFileSize"
+        limitBytes:
+          type: integer
+          format: int64
         maxAgeSeconds:
           type: integer
           format: int64
         minPeople:
           type: integer
-          format: int64
+          format: int32
+        practiceSlug:
+          type: string
         problems:
           type: array
           description: "Why a practice folder cannot become a practice: each problem\
@@ -35871,7 +37323,7 @@ components:
             $ref: "#/components/schemas/PracticeFileProblem"
         reason:
           type: string
-          description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"
+          description: "Why the request failed, such as ITEM_UNAVAILABLE"
         refusal:
           type: string
           description: "Why the indexer refused the submitted document, such as TOO_LARGE"
@@ -35885,9 +37337,10 @@ components:
         reviewId:
           type: string
           format: uuid
+        sizeBytes:
+          type: integer
+          format: int64
         slackError:
-          type: string
-        state:
           type: string
         status:
           type: integer
@@ -35900,16 +37353,16 @@ components:
           type: string
         type:
           $ref: "#/components/schemas/ProblemType"
+        versionsEndedNow:
+          type: integer
+          format: int64
+        versionsShortened:
+          type: integer
+          format: int64
         what:
           type: string
-        withholdingReason:
+        withheldReason:
           type: string
-        workspaceByteBudget:
-          type: integer
-          format: int64
-        workspaceBytes:
-          type: integer
-          format: int64
       required:
       - status
       - title
@@ -35972,9 +37425,11 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-change-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-too-large
       - https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed
       - https://docs.hephaestus.build/contributor/api-error-handling#private-reviews-off
       - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
@@ -36892,6 +38347,76 @@ components:
           pattern: "\\d{4}-(04|10)"
       required:
       - period
+    PublishPracticeVersionsRequest:
+      type: object
+      description: "The versions to publish. Either all of them are published, or\
+        \ none"
+      properties:
+        confirmNotTested:
+          type: boolean
+          description: An admin confirmed to publish a changed check that no test
+            answered
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishTarget"
+          maxItems: 100
+          minItems: 1
+      required:
+      - targets
+    PublishTarget:
+      type: object
+      description: A version to publish for one practice
+      properties:
+        expectation:
+          $ref: "#/components/schemas/PracticeExpectation"
+          description: "Whether the practice still expects the same. Required if the\
+            \ version needs it (needsExpectation), and ignored otherwise"
+        expectedVersionId:
+          type: string
+          description: The current version of the practice that the admin saw
+          pattern: "[1-9][0-9]{0,17}"
+        practiceSlug:
+          type: string
+          maxLength: 64
+          minLength: 0
+          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+            s\\S])"
+        reason:
+          type: string
+          description: "Why, in at most 1,000 characters. Required with expectation.\
+            \ Do not name people, because the workspace keeps this reason even after\
+            \ your account is deleted."
+        versionId:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+      required:
+      - expectedVersionId
+      - practiceSlug
+      - versionId
+    PublishedPracticeVersion:
+      type: object
+      description: A published version. The practice still uses its current version
+      properties:
+        expectation:
+          $ref: "#/components/schemas/PracticeExpectation"
+          description: "The stored answer about the expectation, which can differ\
+            \ from the request when the version was published before. Null when no\
+            \ answer is stored"
+        practiceSlug:
+          type: string
+        testState:
+          $ref: "#/components/schemas/PracticeTestState"
+        versionId:
+          type: string
+        versionNumber:
+          type: integer
+          format: int32
+      required:
+      - practiceSlug
+      - testState
+      - versionId
+      - versionNumber
     QueueBudgetEvidence:
       type: object
       properties:
@@ -37082,32 +38607,6 @@ components:
           minItems: 1
       required:
       - participantKeys
-    RecordTeamDecisionRequest:
-      type: object
-      description: "A member's decision about one problem of the team's work. The\
-        \ note is the member's own words, and the server stores it as sent. The server\
-        \ reads the version and the practice from the problem"
-      properties:
-        note:
-          type: string
-          description: The member's own words. Leave it out for no note
-          maxLength: 2000
-          minLength: 0
-          pattern: "[\\s\\S]*\\S[\\s\\S]*"
-        problemId:
-          type: string
-          format: uuid
-          description: The problem that the decision is about
-        state:
-          $ref: "#/components/schemas/TeamDecisionState"
-        supersedes:
-          type: string
-          format: uuid
-          description: "The current decision about this problem, which this one replaces.\
-            \ Leave it out for the first decision about the problem"
-      required:
-      - problemId
-      - state
     RecoverPasskeyRequest:
       type: object
       properties:
@@ -37580,6 +39079,13 @@ components:
       required:
       - days
       - workspaceId
+    ResetPracticeRequest:
+      type: object
+      properties:
+        expectation:
+          $ref: "#/components/schemas/PracticeExpectation"
+        reason:
+          type: string
     ResolvedIdentity:
       type: object
       description: One identity of the person. The login lets the administrator check
@@ -37842,6 +39348,13 @@ components:
           - "null"
           description: The workspace admin's reason for the active incorrect mark.
             Null when there is no active incorrect mark.
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the observation names, as text to show. Null when it knows\
+            \ of nothing that it left out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -37902,6 +39415,7 @@ components:
       - itemVersion
       - markedIncorrectAt
       - markedIncorrectReason
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -38654,6 +40168,24 @@ components:
       - requestAllowed
       - workspaceId
       - workspaceSlug
+    ReviewCost:
+      type: object
+      description: What a whole review cost.
+      properties:
+        costUsd:
+          type:
+          - string
+          - "null"
+        includesUpperBound:
+          type: boolean
+          description: "Whether costUsd counts the upper bound of a call whose usage\
+            \ was not measured, so the review cost at most costUsd"
+        priced:
+          type: boolean
+      required:
+      - costUsd
+      - includesUpperBound
+      - priced
     ReviewCoverage:
       type: object
       description: "The planned pairs of the practices of one level, by what became\
@@ -38739,6 +40271,8 @@ components:
           format: date-time
         contentState:
           $ref: "#/components/schemas/ReviewContentState"
+        cost:
+          $ref: "#/components/schemas/ReviewCost"
         coverage:
           type: array
           items:
@@ -38770,6 +40304,12 @@ components:
           format: int32
         kind:
           $ref: "#/components/schemas/ReviewKind"
+        linkedIssueNotes:
+          type: array
+          description: "Issues of other repositories that the review did not read,\
+            \ while the capture is available."
+          items:
+            type: string
         live:
           $ref: "#/components/schemas/ReviewLive"
         model:
@@ -38804,7 +40344,11 @@ components:
         runtime:
           anyOf:
           - $ref: "#/components/schemas/ReviewRuntime"
+            description: "The jobs of the review; null for a personal review, whose\
+              \ attempts can show what it observed, and after the jobs expired"
           - type: "null"
+          description: "The jobs of the review; null for a personal review, whose\
+            \ attempts can show what it observed, and after the jobs expired"
         sealedAt:
           type:
           - string
@@ -38827,7 +40371,13 @@ components:
           - $ref: "#/components/schemas/ReviewStopReason"
           - type: "null"
         usage:
-          $ref: "#/components/schemas/ReviewUsage"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewUsage"
+            description: "The model calls in detail; null for a personal review, whose\
+              \ calls can show what it observed"
+          - type: "null"
+          description: "The model calls in detail; null for a personal review, whose\
+            \ calls can show what it observed"
         versionKind:
           $ref: "#/components/schemas/ReviewVersionKind"
       required:
@@ -38837,6 +40387,7 @@ components:
       - change
       - completedAt
       - contentState
+      - cost
       - coverage
       - createdAt
       - feedback
@@ -38847,6 +40398,7 @@ components:
       - itemVersion
       - jobCount
       - kind
+      - linkedIssueNotes
       - live
       - model
       - orderedAt
@@ -39126,6 +40678,7 @@ components:
       - PENDING
       - NO_FEEDBACK
       - NOT_WRITTEN
+      - NO_MODEL
       - REVIEW_NOT_FINISHED
       - NEWER_REVIEW
       - WORK_CHANGED
@@ -39457,17 +41010,9 @@ components:
     ReviewLive:
       type: object
       description: "What a page shows of a review while it runs, for this reader only.\
-        \ To follow it, open the event stream beside the read, with cursor in the\
-        \ after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events,\
-        \ /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}.\
-        \ Each changed event says to read again. A client without a stream repeats\
-        \ the read. Feedback that is written after the review ended does not change\
-        \ this part, so read again to find it."
+        \ Repeat the read to follow the review. Feedback that is written after the\
+        \ review ended does not change this part"
       properties:
-        cursor:
-          type: string
-          description: Names this state for this reader. A client compares it and
-            reads nothing from it
         practices:
           type: array
           description: The practices that the reader may see. A person sees those
@@ -39485,7 +41030,6 @@ components:
           type: boolean
           description: "Someone asked to cancel the review, and it has not ended yet"
       required:
-      - cursor
       - practices
       - status
       - stopping
@@ -39513,7 +41057,7 @@ components:
         slug:
           type: string
         status:
-          $ref: "#/components/schemas/ReviewPracticeStatus"
+          $ref: "#/components/schemas/ReviewPracticeStage"
       required:
       - name
       - slug
@@ -39521,6 +41065,10 @@ components:
     ReviewMethod:
       type: object
       properties:
+        engineBuild:
+          type:
+          - string
+          - "null"
         epoch:
           type: integer
           format: int32
@@ -39531,6 +41079,7 @@ components:
           items:
             $ref: "#/components/schemas/BoundModelSlot"
       required:
+      - engineBuild
       - epoch
       - modelDigest
       - models
@@ -39753,6 +41302,8 @@ components:
       properties:
         itemCounts:
           $ref: "#/components/schemas/ReviewItemCounts"
+          description: "The practice's items by what became of them. While its result\
+            \ is pending, only listed is set"
         level:
           $ref: "#/components/schemas/PracticeLevel"
         number:
@@ -39781,12 +41332,8 @@ components:
           - type: "null"
           description: "The practice's outcome counts; null for a personal review,\
             \ whose observations are private"
-        script:
-          anyOf:
-          - $ref: "#/components/schemas/PracticeScriptRun"
-          - type: "null"
         status:
-          $ref: "#/components/schemas/ReviewPracticeStatus"
+          $ref: "#/components/schemas/ReviewPracticeStage"
       required:
       - itemCounts
       - level
@@ -39796,7 +41343,6 @@ components:
       - practiceVersionId
       - reason
       - results
-      - script
       - status
     ReviewPracticeCounts:
       type: object
@@ -39832,6 +41378,20 @@ components:
       - practiceSlug
       - results
       - resultsMarkedIncorrect
+    ReviewPracticeStage:
+      type: string
+      description: "The one state a status display shows for a practice of a review.\
+        \ RESULT_PENDING: the practice is finished, as the review's progress counts\
+        \ it, and the review did not accept its result yet. It does not say what the\
+        \ practice found, nor whether it found anything."
+      enum:
+      - QUEUED
+      - READY
+      - RUNNING
+      - RESULT_PENDING
+      - DONE
+      - WITHHELD
+      - FAILED
     ReviewPracticeStatus:
       type: string
       enum:
@@ -39947,9 +41507,12 @@ components:
     ReviewProblemChange:
       type: object
       description: |-
-        How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any
+        How one problem changed between a team review and its baseline. An absent problem belongs to the baseline. Any
          other is the newer review's problem, with the baseline's problem it matched, if any.
       properties:
+        checkChanged:
+          type: boolean
+          description: The check also changed when this problem was proved absent.
         priorProblemId:
           type:
           - string
@@ -39960,6 +41523,7 @@ components:
         state:
           $ref: "#/components/schemas/ProblemBaselineState"
       required:
+      - checkChanged
       - priorProblemId
       - problem
       - state
@@ -40285,6 +41849,7 @@ components:
       - CONSENT_WITHHELD
       - COMMIT_AUTHOR_UNKNOWN
       - COMMITS_UNREADABLE
+      - SOURCE_UNAVAILABLE
       - QUIET_WINDOW
       - REVIEW_IN_PROGRESS
       - ALREADY_CURRENT
@@ -40340,6 +41905,13 @@ components:
           - string
           - "null"
           format: date-time
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the observation names, as text to show. Null when it knows\
+            \ of nothing that it left out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -40391,6 +41963,7 @@ components:
       - id
       - item
       - markedIncorrectAt
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -40494,6 +42067,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ResultMark"
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the observation names, as text to show. Null when it knows\
+            \ of nothing that it left out, or when the words are hidden."
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
@@ -40556,6 +42136,7 @@ components:
       - itemVersion
       - markedIncorrectAt
       - marks
+      - notRead
       - origin
       - outcome
       - practiceName
@@ -40571,11 +42152,20 @@ components:
     ReviewRuntime:
       type: object
       properties:
+        firstStartedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the review first started. A later attempt does not change\
+            \ it, but replaces the start of its job. Null before the first start,\
+            \ and for a review that did not keep it"
         jobs:
           type: array
           items:
             $ref: "#/components/schemas/ReviewJob"
       required:
+      - firstStartedAt
       - jobs
     ReviewSchedule:
       type: object
@@ -40777,6 +42367,190 @@ components:
       - partial
       - queued
       - running
+    ReviewStep:
+      type: object
+      description: "One step, without its contents. It is what the program of the\
+        \ review says about itself."
+      properties:
+        attempt:
+          type: integer
+          format: int32
+          description: "The last attempt of the job that ran the step, counted from\
+            \ 0"
+        contents:
+          $ref: "#/components/schemas/ReviewStepContents"
+        endedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "Null while the step runs, and when its attempt ended before\
+            \ the step"
+        id:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
+          description: The job that the step belongs to
+        kind:
+          $ref: "#/components/schemas/ReviewStepKind"
+        label:
+          type:
+          - string
+          - "null"
+          description: "What the workflow package says that the step does, such as\
+            \ what it reads. Null for a step that the package does not describe"
+        name:
+          type: string
+        parentPath:
+          type:
+          - string
+          - "null"
+          description: "The step that this one runs in, or null"
+        path:
+          type: string
+          description: "The place of the step in the workflow. A run of a workflow\
+            \ and a round of a loop have a number in brackets there, counted over\
+            \ the steps of the review."
+        practice:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewStepPractice"
+            description: The practice of the review that the step checks. Null for
+              every other step
+          - type: "null"
+          description: The practice of the review that the step checks. Null for every
+            other step
+        reason:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewStepReason"
+            description: Null unless the state is FAILED
+          - type: "null"
+          description: Null unless the state is FAILED
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          $ref: "#/components/schemas/ReviewStepState"
+      required:
+      - attempt
+      - contents
+      - endedAt
+      - id
+      - jobId
+      - kind
+      - label
+      - name
+      - parentPath
+      - path
+      - practice
+      - reason
+      - startedAt
+      - state
+    ReviewStepContents:
+      type: string
+      description: "STORED: the step has at least one of them, and the reader may\
+        \ open it. EXPIRED: Hephaestus deleted them. NONE: the step stored none. UNAVAILABLE:\
+        \ the reader may not open them now."
+      enum:
+      - STORED
+      - EXPIRED
+      - NONE
+      - UNAVAILABLE
+    ReviewStepDetail:
+      type: object
+      description: One step with its contents. The contents can quote the reviewed
+        work.
+      properties:
+        error:
+          type:
+          - string
+          - "null"
+          description: One line of the program about a failure. Null unless the step
+            failed and contents is STORED.
+        loopKey:
+          type:
+          - string
+          - "null"
+          description: "What the round of the loop is about, such as a file path.\
+            \ Null when the step is no round, and unless contents is STORED."
+        output:
+          type:
+          - number
+          - boolean
+          - string
+          - "null"
+          - array
+          - object
+          description: "What the step gave back: any JSON value. Null when the step\
+            \ gave back null or did not succeed, and unless contents is STORED."
+        step:
+          $ref: "#/components/schemas/ReviewStep"
+      required:
+      - error
+      - loopKey
+      - output
+      - step
+    ReviewStepKind:
+      type: string
+      enum:
+      - WORKFLOW
+      - READ
+      - AGENT
+      - CODE
+    ReviewStepPractice:
+      type: object
+      description: "The practice that a step checks, with the name that its definition\
+        \ had in the review."
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+      - name
+      - slug
+    ReviewStepReason:
+      type: string
+      enum:
+      - READ_DENIED
+      - SOURCE_UNAVAILABLE
+      - TIMED_OUT
+      - MODEL_FAILED
+      - LIMIT
+      - INVALID_OUTPUT
+      - PROGRAM_FAILED
+      - CALL_UNKNOWN
+    ReviewStepState:
+      type: string
+      enum:
+      - RUNNING
+      - SUCCEEDED
+      - FAILED
+      - INTERRUPTED
+      - CANCELLED
+    ReviewSteps:
+      type: object
+      description: "The steps of a review, as its reader may read them."
+      properties:
+        contentState:
+          $ref: "#/components/schemas/ReviewContentState"
+          description: "HIDDEN: a review whose team the reader may not read, or a\
+            \ personal review. UNAVAILABLE: the submitted version that the review\
+            \ read is no longer available. Both list no steps."
+        reviewId:
+          type: string
+          format: uuid
+        steps:
+          type: array
+          description: "Every step, in the order in which they began. Empty when the\
+            \ review has no stored steps, and unless contentState is SHOWN."
+          items:
+            $ref: "#/components/schemas/ReviewStep"
+      required:
+      - contentState
+      - reviewId
+      - steps
     ReviewStopReason:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -40802,6 +42576,7 @@ components:
       - ENUMERATION_FAILED
       - ENUMERATION_LIMIT
       - NO_SCAN_PRACTICES
+      - ENGINE_CHANGED
       - MODEL_CHANGED
       - MODEL_UNAVAILABLE
       - ERROR
@@ -40817,9 +42592,10 @@ components:
       - PRACTICES_DISABLED
       - TEAM_AI_NOT_PERMITTED
       - PERSON_ATTRIBUTION_UNKNOWN
-      - ANSWER_CONFLICT
-      - ANSWER_MISSING
-      - ANSWER_INVALID
+      - WORKFLOW_FAILED
+      - EVIDENCE_NOT_READ
+      - LINKED_WORK_NOT_ACCESSIBLE
+      - CALL_UNKNOWN
     ReviewSummary:
       type: object
       properties:
@@ -41189,6 +42965,8 @@ components:
           - string
           - "null"
           format: date-time
+        cost:
+          $ref: "#/components/schemas/ReviewCost"
         createdAt:
           type: string
           format: date-time
@@ -41236,9 +43014,16 @@ components:
           - $ref: "#/components/schemas/ReviewStopReason"
           - type: "null"
         usage:
-          $ref: "#/components/schemas/ReviewUsage"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewUsage"
+            description: "The model calls in detail; null for a personal review, whose\
+              \ calls can show what it observed"
+          - type: "null"
+          description: "The model calls in detail; null for a personal review, whose\
+            \ calls can show what it observed"
       required:
       - completedAt
+      - cost
       - createdAt
       - feedback
       - feedbackAfterReview
@@ -41401,6 +43186,8 @@ components:
       - total
     ReviewUsage:
       type: object
+      description: "The model calls of a review in detail. What they cost stands in\
+        \ {@link ReviewCostDTO ReviewCostDTO}."
       properties:
         attempts:
           type: array
@@ -41409,30 +43196,17 @@ components:
         calls:
           type: integer
           format: int64
-        costUsd:
-          type:
-          - string
-          - "null"
-        includesUpperBound:
-          type: boolean
-          description: "Whether costUsd counts the upper bound of a call whose usage\
-            \ was not measured, so the review cost at most costUsd"
         inputTokens:
           type: integer
           format: int64
         outputTokens:
           type: integer
           format: int64
-        priced:
-          type: boolean
       required:
       - attempts
       - calls
-      - costUsd
-      - includesUpperBound
       - inputTokens
       - outputTokens
-      - priced
     ReviewUsageAttempt:
       type: object
       properties:
@@ -41637,6 +43411,20 @@ components:
         \ not name."
       examples:
       - SERVER
+    SaveCaseRequest:
+      type: object
+      description: The practice determines which sources to capture. Saving a case
+        starts no test.
+      properties:
+        note:
+          type: string
+          maxLength: 4000
+          minLength: 0
+          pattern: "[^\\x00]*"
+        trial:
+          $ref: "#/components/schemas/StartTrialRequest"
+      required:
+      - trial
     SaveMentoringPlanDraftRequest:
       type: object
       properties:
@@ -41668,6 +43456,82 @@ components:
       required:
       - revision
       - words
+    SavePracticeDraftRequest:
+      type: object
+      description: "A draft of a practice: either the files of its folder, or an edit\
+        \ of a version with instructions, a definition or a workflow package"
+      properties:
+        baseVersionId:
+          type: string
+          description: "The version that an edit starts from, such as a draft. Without\
+            \ it, the edit starts from the current version"
+          pattern: "[1-9][0-9]{0,17}"
+        definition:
+          $ref: "#/components/schemas/PracticeDefinitionInput"
+          description: "The whole definition. Without it, the draft keeps the definition\
+            \ of its base"
+        expectedVersionId:
+          type: string
+          description: The current version of the practice that the draft is based
+            on. Leave it out only for a practice that is new
+          pattern: "[1-9][0-9]{0,17}"
+        files:
+          type: object
+          additionalProperties:
+            type: string
+          description: "File contents by path, such as practice.md, guide.md, visual.svg,\
+            \ figures/<name>.svg and workflow/workflow.json. Without a workflow package,\
+            \ Hephaestus follows the instructions in practice.md"
+        instructions:
+          type: string
+          description: "Instructions for the standard workflow. They replace the criteria,\
+            \ and the draft then names no workflow package"
+          maxLength: 2147483647
+          minLength: 1
+        shared:
+          type: array
+          description: The other practices that also get a draft with this workflow
+            package. Each keeps its own definition
+          items:
+            $ref: "#/components/schemas/SharedWorkflowTarget"
+          maxItems: 100
+          minItems: 0
+        workflow:
+          $ref: "#/components/schemas/WorkflowChoice"
+          description: The workflow package that checks the practice instead of the
+            instructions
+    SavedCase:
+      type: object
+      properties:
+        capturedAt:
+          type: string
+          format: date-time
+        caseRef:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        itemId:
+          type: string
+        itemVersion:
+          type: string
+        limitations:
+          type: array
+          items:
+            type: string
+        note:
+          type: string
+        noteEditedAt:
+          type: string
+          format: date-time
+      required:
+      - capturedAt
+      - caseRef
+      - expiresAt
+      - itemId
+      - itemVersion
+      - limitations
     ScanAvailability:
       type: object
       properties:
@@ -41988,39 +43852,6 @@ components:
       required:
       - selectedPeople
       - selectedRepositories
-    ScriptKind:
-      type: string
-      enum:
-      - BUILTIN
-      - CUSTOM
-    ScriptNoResultCause:
-      type: string
-      enum:
-      - EVIDENCE_NOT_READ
-      - SESSION_ENDED
-    ScriptRunStatus:
-      type: string
-      enum:
-      - OK
-      - WITHHELD
-      - FAILED
-      - NOT_REACHED
-      - NOT_FINISHED
-    ScriptStopReason:
-      type: string
-      enum:
-      - UNAVAILABLE
-      - BUDGET
-      - DEADLINE
-      - TOO_LARGE
-      - OFF_FORMAT
-      - REFUSED
-      - ERROR
-      - CANCELLED
-      - INVALID_SCRIPT
-      - INVALID_CANDIDATE
-      - UNREAD_EVIDENCE
-      - UNCHECKED_ANSWER
     SearchWarrant:
       type: object
       properties:
@@ -42232,6 +44063,24 @@ components:
       - MAJOR
       - MINOR
       - TRIVIAL
+    SharedWorkflowTarget:
+      type: object
+      description: Another practice that uses the same workflow package and gets a
+        draft with the changed one
+      properties:
+        expectedVersionId:
+          type: string
+          description: The current version of that practice that the admin saw
+          pattern: "[1-9][0-9]{0,17}"
+        practiceSlug:
+          type: string
+          maxLength: 64
+          minLength: 0
+          pattern: "^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\\\
+            s\\S])"
+      required:
+      - expectedVersionId
+      - practiceSlug
     SilentMode:
       type: object
       description: Silent mode with the tag that a request to turn it off must name
@@ -42824,58 +44673,13 @@ components:
       - versionSequence
     TeamAnswerUse:
       type: object
-      description: "What Hephaestus used for a message, as counts from rows."
+      description: The number of distinct observations behind the feedback.
       properties:
-        decisions:
-          type: integer
-          format: int32
-        messages:
-          type: integer
-          format: int32
         observations:
           type: integer
           format: int32
       required:
-      - decisions
-      - messages
       - observations
-    TeamAuthor:
-      type: object
-      description: "A member as the discussion shows them. A member who left the team\
-        \ keeps their name, and <code>former</code> is true."
-      properties:
-        accountId:
-          type: integer
-          format: int64
-        displayName:
-          type: string
-        former:
-          type: boolean
-        you:
-          type: boolean
-      required:
-      - former
-      - you
-    TeamChoicePoint:
-      type: object
-      description: The one strategy choice that a review leaves the team on one problem.
-        Two or three options.
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        options:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamOption"
-        problemId:
-          type: string
-          format: uuid
-      required:
-      - citations
-      - options
-      - problemId
     TeamCitation:
       type: object
       description: One place in the work that a message cites. Every citation of a
@@ -42891,87 +44695,10 @@ components:
       required:
       - available
       - observationId
-    TeamDecision:
-      type: object
-      description: The current decision of a team project about one problem of its
-        work. A later decision about the problem replaces it and names its id
-      properties:
-        author:
-          $ref: "#/components/schemas/TeamDecisionAuthor"
-          description: Who recorded the decision. Null when that person's account
-            is erased
-        chainId:
-          type: string
-          format: uuid
-          description: The first decision about the problem. Every later decision
-            about it keeps this id
-        decidedAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-          description: This decision. A decision that replaces it names this id
-        note:
-          type: string
-          description: The words of the member who recorded the decision. Null when
-            they wrote none
-        problem:
-          $ref: "#/components/schemas/TeamDecisionProblem"
-          description: "The problem that the decision is about. Null when you cannot\
-            \ read it now, for example because its version was withdrawn or ended.\
-            \ The decision itself stays"
-        state:
-          $ref: "#/components/schemas/TeamDecisionState"
-      required:
-      - chainId
-      - decidedAt
-      - id
-      - state
-    TeamDecisionAuthor:
-      type: object
-      description: The member who recorded a team decision
-      properties:
-        displayName:
-          type: string
-        former:
-          type: boolean
-          description: Whether that person is no longer a member of the team
-        you:
-          type: boolean
-          description: Whether you recorded it
-      required:
-      - displayName
-      - former
-      - you
-    TeamDecisionProblem:
-      type: object
-      description: "The problem that a team decision is about, as you can read it\
-        \ now"
-      properties:
-        problemId:
-          type: string
-          format: uuid
-        summary:
-          type: string
-        versionId:
-          type: string
-          format: uuid
-          description: The submitted version that the problem was found in
-      required:
-      - problemId
-      - summary
-      - versionId
-    TeamDecisionState:
-      type: string
-      enum:
-      - OPEN
-      - ACTED_ON
-      - DISMISSED
     TeamDiscussion:
       type: object
       description: |-
-        The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
+        The discussion of one team review, as a reader reads it. It names no person, and it is read
          only through the content audience guard (ADR 0167 decision 3).
       properties:
         entries:
@@ -43003,33 +44730,36 @@ components:
       - text
     TeamEntry:
       type: object
-      description: |-
-        One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
-         and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
-         <code>createdAt</code> to a date only outside a union.
+      description: Feedback on a team review. The body and citations are absent when
+        the evidence is unavailable.
       properties:
+        answerUse:
+          $ref: "#/components/schemas/TeamAnswerUse"
+        body:
+          type: string
+          description: Only when COMPOSED
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamCitation"
         createdAt:
           type: string
           format: date-time
         id:
           type: string
           format: uuid
-        kind:
-          $ref: "#/components/schemas/TeamMessageKind"
-        member:
-          $ref: "#/components/schemas/TeamMemberPart"
-          description: Only for the kind MEMBER
-        mentor:
-          $ref: "#/components/schemas/TeamMentorPart"
-          description: Only for the kinds REVIEW_FEEDBACK and ANSWER
         seq:
           type: integer
           format: int64
+        status:
+          $ref: "#/components/schemas/TeamMentorMessageStatus"
       required:
+      - answerUse
+      - citations
       - createdAt
       - id
-      - kind
       - seq
+      - status
     TeamInfo:
       type: object
       description: "Detailed information about a team including members, repositories,\
@@ -43111,75 +44841,12 @@ components:
       required:
       - code
       - count
-    TeamMemberPart:
-      type: object
-      description: |-
-        A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
-         no author and no text, and nothing shows it as anyone's.
-      properties:
-        answerState:
-          $ref: "#/components/schemas/TeamQuestionAnswerState"
-          description: "WAITING while Hephaestus can still answer the question, NOT_ANSWERED\
-            \ when no answer comes. Absent once the answer is in the discussion, for\
-            \ a question without a request, and for a message that is not a question"
-        author:
-          $ref: "#/components/schemas/TeamAuthor"
-        deleted:
-          type: boolean
-        text:
-          type: string
-      required:
-      - deleted
     TeamMentorMessageStatus:
       type: string
       enum:
       - COMPOSED
       - NOT_COMPOSED
       - STALE
-    TeamMentorPart:
-      type: object
-      description: |-
-        Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
-         it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
-      properties:
-        answerUse:
-          $ref: "#/components/schemas/TeamAnswerUse"
-        body:
-          type: string
-          description: Only when COMPOSED
-        choicePoint:
-          $ref: "#/components/schemas/TeamChoicePoint"
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        revisits:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamRevisit"
-        status:
-          $ref: "#/components/schemas/TeamMentorMessageStatus"
-      required:
-      - answerUse
-      - citations
-      - revisits
-      - status
-    TeamMessageKind:
-      type: string
-      enum:
-      - MEMBER
-      - REVIEW_FEEDBACK
-      - ANSWER
-    TeamOption:
-      type: object
-      properties:
-        id:
-          type: string
-        text:
-          type: string
-      required:
-      - id
-      - text
     TeamPrivacy:
       type: string
       enum:
@@ -43425,11 +45092,6 @@ components:
             \ shows the earliest stored end."
       required:
       - keepAfterEnd
-    TeamQuestionAnswerState:
-      type: string
-      enum:
-      - WAITING
-      - NOT_ANSWERED
     TeamRef:
       type: object
       description: "A team, by name"
@@ -43482,38 +45144,6 @@ components:
       required:
       - id
       - practiceIds
-    TeamRevisit:
-      type: object
-      description: What a later review says about a decision that the team recorded.
-        The decision itself is read where it lives.
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamCitation"
-        conclusion:
-          $ref: "#/components/schemas/TeamRevisitConclusion"
-        decisionId:
-          type: string
-          format: uuid
-        decisionRecordId:
-          type: string
-          format: uuid
-        statement:
-          type: string
-      required:
-      - citations
-      - conclusion
-      - decisionId
-      - decisionRecordId
-      - statement
-    TeamRevisitConclusion:
-      type: string
-      enum:
-      - CHANGE_SHOWN
-      - STILL_UNCERTAIN
-      - TRADE_OFF
-      - FULLY_EVIDENCED
     TeamSnapshot:
       type: object
       properties:
@@ -43894,6 +45524,11 @@ components:
             $ref: "#/components/schemas/TrialCitation"
         explanation:
           type: string
+        notRead:
+          type: string
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the outcome names, as text to show. Absent when it knows\
+            \ of nothing that it left out."
         outcome:
           $ref: "#/components/schemas/ResultOutcome"
         problems:
@@ -44719,6 +46354,18 @@ components:
       - PRICED
       - NO_CHARGE
       - UNPRICED
+    UsePracticeVersionsRequest:
+      type: object
+      description: "The versions to use. Either all of them come into use, or none"
+      properties:
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeTarget"
+          maxItems: 100
+          minItems: 1
+      required:
+      - targets
     UsedIn:
       type: object
       description: "One workspace of the account, by its address and its name."
@@ -44737,9 +46384,6 @@ components:
         avatarUrl:
           type: string
           description: URL to the user's avatar image
-        email:
-          type: string
-          description: "Email address of the user, if public"
         htmlUrl:
           type: string
           description: URL to the user's profile on the git provider
@@ -44827,6 +46471,25 @@ components:
       required:
       - challengeId
       - credentialJson
+    VersionWorkflow:
+      type: object
+      description: What checks the work for one practice version
+      properties:
+        itemKind:
+          type: string
+          description: The item kind that it checks
+        kind:
+          $ref: "#/components/schemas/PracticeWorkflowKind"
+        reason:
+          type: string
+          description: Why people review; present for MANUAL
+        workflowPackage:
+          $ref: "#/components/schemas/WorkflowPackage"
+          description: The workflow package that the version names; absent when it
+            names none
+      required:
+      - itemKind
+      - kind
     VisibilityUpdate:
       type: object
       description: Whether a team or repository is hidden from workspace activity.
@@ -45142,6 +46805,52 @@ components:
       enum:
       - PULL_REQUEST
       - ISSUE
+    WorkflowChoice:
+      type: object
+      description: A workflow package of this workspace and the check in it that belongs
+        to the practice
+      properties:
+        practiceKey:
+          type: string
+          maxLength: 64
+          minLength: 1
+        workflowVersionId:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+      required:
+      - practiceKey
+      - workflowVersionId
+    WorkflowPackage:
+      type: object
+      description: "One version of a workflow package, and the check in it that belongs\
+        \ to the practice"
+      properties:
+        key:
+          type: string
+          description: The key of the package in its workspace. The versions of one
+            package share it
+        name:
+          type: string
+        practiceKey:
+          type: string
+          description: The key of the check for this practice in the package
+        steps:
+          type: array
+          description: "What each step does, in words for a person"
+          items:
+            type: string
+        version:
+          type: integer
+          format: int32
+          description: Absent before the workspace accepts a catalog package
+        workflowVersionId:
+          type: string
+          description: Absent before the workspace accepts a catalog package
+      required:
+      - key
+      - name
+      - practiceKey
+      - steps
     Workspace:
       type: object
       description: A workspace as each of its members sees it. Its integrations catalog
@@ -45794,6 +47503,28 @@ components:
       - publicActivityAnswered
       - role
       - roleSource
+    WorkspaceNotice:
+      type: object
+      description: "A problem for the admins of the workspace, open until Hephaestus\
+        \ sees the recovery"
+      properties:
+        action:
+          $ref: "#/components/schemas/ConnectionProblemAction"
+        cause:
+          $ref: "#/components/schemas/ConnectionProblemType"
+        closedAt:
+          type: string
+          format: date-time
+        openedAt:
+          type: string
+          format: date-time
+        tool:
+          $ref: "#/components/schemas/IntegrationKind"
+      required:
+      - action
+      - cause
+      - openedAt
+      - tool
     WorkspaceOnboarding:
       type: object
       description: |-

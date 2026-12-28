@@ -1,17 +1,11 @@
-import { Activity, UserRoundXIcon } from "lucide-react";
+import { UserRoundXIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
@@ -59,7 +53,7 @@ export function ActivityPage({
 	reviewNow,
 	notice,
 }: ActivityPageProps) {
-	const header = <PageHeader icon={<Activity />} title="Activity" />;
+	const header = <PageHeader title={PAGE_LABELS.activity} />;
 	if (account.status === "error") {
 		return (
 			<PageLayout>
@@ -78,26 +72,19 @@ export function ActivityPage({
 		return (
 			<PageLayout>
 				{header}
-				<Empty variant="outlined">
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<UserRoundXIcon />
-						</EmptyMedia>
-						<EmptyTitle role="heading" aria-level={2}>
-							No connected account
-						</EmptyTitle>
-						<EmptyDescription>
-							{`Activity shows the work you do with your ${getProviderTerms(providerType).displayName} account. Connect it to see your activity here.`}
-						</EmptyDescription>
-					</EmptyHeader>
-					<EmptyContent>{settingsLink}</EmptyContent>
-				</Empty>
+				<EmptyState
+					headingLevel={2}
+					icon={<UserRoundXIcon />}
+					title="No connected account"
+					description={`Connect your ${getProviderTerms(providerType).displayName} account to see your activity.`}
+					action={settingsLink}
+				/>
 			</PageLayout>
 		);
 	}
 	const login = account.status === "ready" ? account.login : undefined;
 	return (
-		<PageLayout className="space-y-8">
+		<PageLayout>
 			{header}
 			{notice}
 			<OpenWorkSections state={openWork} providerType={providerType} reviewNow={reviewNow} />

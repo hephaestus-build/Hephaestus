@@ -1,118 +1,93 @@
-import { useId } from "react";
+import { Section } from "@/components/patterns/page/Section";
 
-import { Button } from "@/components/ui/button";
-import {
-	Field,
-	FieldContent,
-	FieldDescription,
-	FieldGroup,
-	FieldLabel,
-} from "@/components/ui/field";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
+
+import type { WorkspacePasskeyPolicy } from "@/api/types.gen";
 import { Switch } from "@/components/ui/switch";
-import { usePendingSpinner } from "@/lib/use-pending-spinner";
+import type { PanelState } from "@/lib/panel-state";
 
 export interface WorkspacePasskeyPolicySectionProps {
-	assuranceEnforced?: boolean;
-	required?: boolean;
-	instanceRequired?: boolean;
-	owner: boolean;
-	loading?: boolean;
+	state: PanelState<WorkspacePasskeyPolicy & { owner: boolean }>;
 	pending?: boolean;
-	error?: string;
-	onRetry: () => void;
+	saveError?: string;
 	onChange: (required: boolean) => void;
 }
 
 export function WorkspacePasskeyPolicySection({
-	assuranceEnforced = true,
-	required,
-	instanceRequired = false,
-	owner,
-	loading = false,
+	state,
 	pending = false,
-	error,
-	onRetry,
+	saveError,
 	onChange,
 }: WorkspacePasskeyPolicySectionProps) {
-	const id = useId();
+	return (
+		<Section
+			size="lg"
+			title="Admin passkeys"
+			aria-busy={state.status === "loading"}
+			description="This policy applies to admins and owners when they open workspace administration."
+		>
+			{state.status === "loading" && <Skeleton className="h-10 w-full" />}
+			{state.status === "error" && (
+				<QueryErrorAlert
+					error={state.error}
+					title="We could not load the passkey policy"
+					pending={state.pending}
+					onRetry={state.onRetry}
+					retrySubject="admin passkeys"
+				/>
+			)}
+			{state.status === "ready" && (
+				<PolicyControl policy={state} pending={pending} onChange={onChange} />
+			)}
+			{saveError !== undefined && saveError !== "" && (
+				<p role="alert" className="text-sm text-destructive">
+					{saveError}
+				</p>
+			)}
+		</Section>
+	);
+}
+
+function PolicyControl({
+	policy,
+	pending,
+	onChange,
+}: {
+	policy: WorkspacePasskeyPolicy & { owner: boolean };
+	pending: boolean;
+	onChange: (required: boolean) => void;
+}) {
+	const { required, owner, assuranceEnforced, instanceRequired } = policy;
 	const instanceEnforced = assuranceEnforced && instanceRequired;
-	const showSpinner = usePendingSpinner(pending);
-	let description =
-		"This policy is saved, but extra authentication checks are disabled on this instance.";
-	if (assuranceEnforced) {
+	let description = "Verify your passkey in User settings before you change this policy.";
+	if (instanceEnforced) {
+		description = "The instance requires passkeys for all workspaces.";
+	} else if (!assuranceEnforced) {
 		description =
-			required === true || instanceRequired
-				? "Passkeys are required for workspace administration."
-				: "Passkeys are optional for workspace administration.";
+			"This policy is saved, but extra authentication checks are disabled on this instance.";
+	} else if (!owner) {
+		description = "Only a workspace owner can change this policy.";
 	}
 
 	return (
-		<section aria-labelledby={`${id}-heading`} aria-busy={loading} className="space-y-3">
-			<h2 id={`${id}-heading`} className="text-lg font-semibold">
-				Admin passkeys
-			</h2>
-			<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-				{showSpinner && (
-					<>
-						<Spinner />
-						Saving passkey policy…
-					</>
-				)}
-			</p>
-			<p className="text-sm text-muted-foreground">
-				Require passkeys before admins and owners use workspace administration. Members can still
-				use their ordinary access.
-			</p>
-			{loading ? (
-				<Skeleton className="h-10 w-full" />
-			) : (
-				<>
-					{required === undefined ? (
-						<p>We could not load the passkey policy. Try again.</p>
-					) : (
-						<FieldGroup>
-							<Field orientation="horizontal">
-								<FieldContent>
-									<FieldLabel>Require admin passkeys</FieldLabel>
-									<FieldDescription>{description}</FieldDescription>
-								</FieldContent>
-								<Switch
-									aria-busy={pending}
-									checked={required || instanceEnforced}
-									disabled={pending || !owner || instanceEnforced}
-									data-agent-confirm="Requires passkeys for the admins and owners of this workspace, or stops requiring them."
-									// The switch shows the saved value, so it refuses the change and asks for it instead.
-									onCheckedChange={(checked, details) => {
-										details.cancel();
-										onChange(checked);
-									}}
-								/>
-							</Field>
-						</FieldGroup>
-					)}
-					{instanceEnforced && (
-						<p>The instance requires passkeys. This workspace cannot weaken that requirement.</p>
-					)}
-					{!owner && required !== undefined && (
-						<p>Only a workspace owner can change this policy.</p>
-					)}
-					{assuranceEnforced && owner && !instanceEnforced && (
-						<p className="text-sm text-muted-foreground">
-							Verify your passkey in User settings before you change this policy.
-						</p>
-					)}
-				</>
-			)}
-			<div role="alert" aria-atomic="true">
-				{error !== undefined && <p>{error}</p>}
-			</div>
-			{error !== undefined && (
-				<Button variant="outline" onClick={onRetry}>
-					Retry
-				</Button>
-			)}
-		</section>
+		<Field orientation="horizontal">
+			<FieldContent>
+				<FieldLabel>Require admin passkeys</FieldLabel>
+				<FieldDescription>{description}</FieldDescription>
+			</FieldContent>
+			<Switch
+				pending={pending}
+				checked={required || instanceEnforced}
+				disabled={!owner || instanceEnforced}
+				data-agent-confirm="Requires passkeys for the admins and owners of this workspace, or stops requiring them."
+				// The switch shows the saved value, so it refuses the change and asks for it instead.
+				onCheckedChange={(checked, details) => {
+					details.cancel();
+					onChange(checked);
+				}}
+			/>
+		</Field>
 	);
 }

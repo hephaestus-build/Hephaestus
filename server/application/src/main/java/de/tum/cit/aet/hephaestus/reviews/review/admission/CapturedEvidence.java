@@ -2,23 +2,19 @@ package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -69,25 +65,9 @@ final class CapturedEvidence {
         return available;
     }
 
-    /** Every source this attempt captured or tried to capture, whatever came of it. */
-    Set<SourceKind> listedSources() {
-        return manifest.sources().stream().map(SourceCapture::kind).collect(Collectors.toSet());
-    }
-
     /** Whether {@code kind} was captured whole: a partial capture leaves files out of it. */
     boolean capturedWhole(SourceKind kind) {
         return whole(kind) != null;
-    }
-
-    /**
-     * Whether {@code kind} was captured whole at {@code version}. An identity names the version, or begins with it and
-     * a colon: the repository tree's identity is {@code <commit>:<tree>}. A partial capture leaves files out, so no
-     * search of it can show that the source lacks something.
-     */
-    boolean completeAt(SourceKind kind, String version) {
-        var whole = whole(kind);
-        String identity = whole == null ? null : whole.facts().immutableIdentity();
-        return identity != null && (identity.equals(version) || identity.startsWith(version + ":"));
     }
 
     /**
@@ -108,52 +88,6 @@ final class CapturedEvidence {
             if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available)
                 return available.limitations();
         return List.of();
-    }
-
-    /**
-     * The kinds of content that are all that the capture of {@code kind} left out, or null when it left out anything
-     * else, nothing, or names no code. A collector that names a code names one for each thing it left out, so a capture
-     * whose codes are all {@link UnreadContent} read the whole text of the source.
-     */
-    @Nullable
-    Set<UnreadContent> unreadOnly(SourceKind kind) {
-        for (var source : manifest.sources())
-            if (source.kind().equals(kind)
-                    && source.state() instanceof SourceCaptureState.Available available
-                    && available.completeness() == SourceCompleteness.PARTIAL
-                    && !available.limitations().isEmpty()) {
-                var kinds = EnumSet.noneOf(UnreadContent.class);
-                for (var code : available.limitations()) {
-                    var unread = UnreadContent.of(code);
-                    if (unread.isEmpty()) return null;
-                    kinds.add(unread.get());
-                }
-                return kinds;
-            }
-        return null;
-    }
-
-    /**
-     * What the capture of {@code kind} did not hold, in words, or null for a whole capture and for a source the capture
-     * does not hold: the limitation codes it names, or that it is partial or of unknown completeness when it names none.
-     * A truncated thread or a cut list of checks can be partial with no code, so a capture without codes still counts.
-     */
-    @Nullable
-    String gap(SourceKind kind) {
-        for (var source : manifest.sources())
-            if (source.kind().equals(kind) && source.state() instanceof SourceCaptureState.Available available) {
-                if (!available.limitations().isEmpty())
-                    return kind.value() + " left out "
-                            + String.join(
-                                    ", ",
-                                    available.limitations().stream().distinct().toList());
-                return switch (available.completeness()) {
-                    case COMPLETE -> null;
-                    case PARTIAL -> "the capture of " + kind.value() + " is partial";
-                    case UNKNOWN -> "the capture of " + kind.value() + " is of unknown completeness";
-                };
-            }
-        return null;
     }
 
     /** Whether {@code kind} holds {@link LeftOutWords#MARKER} in place of words that their authors refuse. */

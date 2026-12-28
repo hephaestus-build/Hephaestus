@@ -1,10 +1,10 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
+import { reviewPracticeDefinition } from "@/stories/practice-level-parts";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import {
 	expectSectionHeadings,
@@ -12,6 +12,7 @@ import {
 	expectSectionsFold,
 } from "@/stories/section-lines";
 
+import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
 import { practiceVersions, workspacePractices } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { PracticeLevel } from "./PracticeLevel";
@@ -19,27 +20,30 @@ import { SHEET_SECTIONS } from "./RecordSheet";
 import { practiceLevel } from "./review-levels";
 
 const [practice] = workspacePractices;
+if (!practice) {
+	throw new Error("The practice level needs a workspace practice.");
+}
 const retryPractice = fn();
 
 const meta = preview.meta({
 	component: PracticeLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		practice: {
 			status: "ready",
 			practice,
-			definitionOptions: mockPracticeDefinitionOptions,
+			definition: reviewPracticeDefinition(practice),
 			groupName: "Review-ready work",
 		},
 		versions: { status: "ready", versions: practiceVersions },
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
-		<InLevelStack entry={practiceLevel(String(practice?.slug))} path={args.path}>
+		<InLevelStack entry={practiceLevel(practice.slug)} path={args.path}>
 			{(level) => <PracticeLevel {...args} {...level} />}
 		</InLevelStack>
 	),
@@ -111,6 +115,25 @@ export const Versions = meta.story({
 	},
 });
 
+export const PackageHistory = meta.story({
+	args: {
+		versions: {
+			status: "ready",
+			versions: practiceVersions.map((version) =>
+				version.number === 3
+					? { ...version, changed: [], packageChanges: removedPackage }
+					: version,
+			),
+		},
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const history = within(panel.getByRole("list", { name: "History" }));
+		await expect(history.getByText("The workflow package changed.")).toBeVisible();
+		await expect(history.getByText("prompts/check.md")).toBeVisible();
+	},
+});
+
 /** A version that was read from a repository names the commit it was read at. */
 export const VersionReadFromARepository = meta.story({
 	args: {
@@ -156,7 +179,7 @@ export const FoldedVersionsFail = meta.story({
 		);
 		const retry = fn();
 		await mount(
-			<InLevelStack entry={practiceLevel(String(practice?.slug))} path={args.path}>
+			<InLevelStack entry={practiceLevel(practice.slug)} path={args.path}>
 				{(level) => (
 					<PracticeLevel
 						{...args}
@@ -176,7 +199,7 @@ export const FoldedVersionsFail = meta.story({
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
-			<InLevelStack entry={practiceLevel(String(practice?.slug))} path={args.path}>
+			<InLevelStack entry={practiceLevel(practice.slug)} path={args.path}>
 				{(level) => <PracticeLevel {...args} {...level} />}
 			</InLevelStack>,
 		);
@@ -191,11 +214,7 @@ export const FoldedVersionsFail = meta.story({
 /** A practice the workspace no longer has says so. */
 export const NoLongerInTheWorkspace = meta.story({
 	args: {
-		practice: {
-			status: "ready",
-			practice: undefined,
-			definitionOptions: mockPracticeDefinitionOptions,
-		},
+		practice: { status: "missing" },
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());

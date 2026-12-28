@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -10,14 +11,23 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -26,6 +36,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -42,7 +53,14 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -54,10 +72,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -69,6 +93,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -79,14 +104,20 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -96,12 +127,14 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -110,7 +143,9 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.awaitility.core.ConditionTimeoutException;
@@ -120,7 +155,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -131,6 +168,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * One review of a real pull request, from its request to its admitted results and the run that composes them, with only the container and the
@@ -382,6 +420,110 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "README.md",
                 "@@ -1 +1 @@\n-Before\n+After");
         return new OnWork(work, gitlab.threads(), ScriptedGitLabNotes.mergeRequest(pull.getNumber()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "true,true"})
+    void shouldSealAProgramWithoutAModelCall(
+            boolean fullPool, boolean spent, @Autowired JsonMapper json, @Autowired ReviewJobRepository jobs) {
+        var work = work(IdentityProviderType.GITHUB);
+        long workspace = work.workspace().getId();
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        runtime.useProgram(workspace, practice);
+        if (fullPool) {
+            long pool = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT call_pool_id FROM workspace_llm_model WHERE workspace_id=?", Long.class, workspace));
+            assertThat(jdbc.update("UPDATE llm_call_pool SET max_concurrent_calls=1 WHERE id=?", pool))
+                    .isOne();
+            var busy = new ReviewJob();
+            RuntimeJobTestData.initialize(busy, workspace);
+            ReviewJobFixtures.withStatus(busy, ReviewJobStatus.RUNNING);
+            busy.setConfigSnapshot(json.createObjectNode());
+            busy.setStartedAt(Instant.now().minus(Duration.ofMinutes(2)));
+            busy.setCallPoolId(pool);
+            jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, busy));
+        } else {
+            assertThat(jdbc.update(
+                            "UPDATE workspace_model_assignment SET enabled=false WHERE workspace_id=?", workspace))
+                    .isOne();
+        }
+        if (spent) runtime.spendTheBudget(workspace);
+        sandbox.prepare(() -> {});
+        int calls = runtime.modelRequests();
+        var review = requested(work, practice);
+        runtime.settle(review);
+
+        assertThat(sandbox.calls).anySatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"));
+        assertThat(runtime.modelRequests()).isEqualTo(calls);
+        assertThat(jdbc.queryForList("SELECT outcome FROM result WHERE review_id=?", String.class, review))
+                .containsExactly("MET");
+        var job = jdbc.queryForMap("""
+                SELECT status, call_pool_id, capture #>> '{compositionClaim,snapshot,withholdOnly}' AS reason,
+                       capture #>> '{compositionClaim,snapshot,withheld}' AS withheld
+                FROM review_job WHERE workspace_id=? AND review_id=?
+                """, workspace, review);
+        assertThat(job).containsEntry("status", "COMPLETED").containsEntry("call_pool_id", null);
+        if (fullPool) assertThat(job).containsEntry("reason", spent ? "BUDGET" : null);
+        else assertThat(job).containsEntry("reason", "NO_MODEL").containsEntry("withheld", "true");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTryADraftProgramWithoutAModelCall(boolean spent) {
+        var work = work(IdentityProviderType.GITHUB);
+        var draft = trialDraft(work, spent);
+        runtime.useProgram(work.workspace().getId(), draft);
+        sandbox.prepare(() -> {});
+        int calls = runtime.modelRequests();
+        var trial = reviews.request(trialRequest(work, draft));
+
+        runtime.settle(trial);
+
+        assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE");
+        assertThat(membership(trial, draft)).containsEntry("state", "TRIED");
+        assertThat(runtime.modelRequests()).isEqualTo(calls);
+        assertNoResultAndNoFeedback(work, trial);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseATrialThatNeedsAnUnavailableModelOrBudget(boolean spent) {
+        var work = work(IdentityProviderType.GITHUB);
+        var request = trialRequest(work, trialDraft(work, spent));
+        assertThatThrownBy(() -> reviews.request(request))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal -> assertThat(refusal.reason())
+                                .isEqualTo(
+                                        spent
+                                                ? ReviewRequestRejected.Reason.BUDGET_UNAVAILABLE
+                                                : ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+    }
+
+    private Practice trialDraft(Work work, boolean spent) {
+        long workspace = work.workspace().getId();
+        if (spent) runtime.spendTheBudget(workspace);
+        else
+            assertThat(jdbc.update(
+                            "UPDATE workspace_model_assignment SET enabled=false WHERE workspace_id=?", workspace))
+                    .isOne();
+        var like = practice(work.workspace(), Reads.THE_WORK);
+        return practiceVersions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "draft-title",
+                like.getKind(),
+                runtime.currentDefinition(workspace, like),
+                null,
+                0,
+                null,
+                PracticeState.DRAFT,
+                null));
+    }
+
+    private ReviewRequest trialRequest(Work work, Practice practice) {
+        var admin = persistUser("trial-admin-" + UUID.randomUUID());
+        ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
+        return trialRequest(work, practice, accountId(admin));
     }
 
     @Test
@@ -1033,7 +1175,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var author = practice(work.workspace(), Reads.THE_WORK);
         User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
         choose(work.developer(), choice);
-        spendTheBudget(work);
+        runtime.spendTheBudget(work.workspace().getId());
         assertThat(jdbc.update(
                         "UPDATE workspace_model_assignment SET enabled = false, data_handling_tier = ?"
                                 + " WHERE workspace_id = ?",
@@ -1056,7 +1198,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = work(IdentityProviderType.GITHUB);
         if (budgetSpent) {
             practice(work.workspace(), Reads.THE_WORK);
-            spendTheBudget(work);
+            runtime.spendTheBudget(work.workspace().getId());
         }
         choose(work.developer(), choice);
         // Only a person who has signed in can ask by a comment.
@@ -1079,16 +1221,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         work.item().itemId(),
                         new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, 44L, "address"),
                         ReviewEnded.NotStarted.AI_UNAVAILABLE);
-    }
-
-    private void spendTheBudget(Work work) {
-        WorkspaceTestFixtures.inWorkspace(
-                jdbc,
-                work.workspace().getId(),
-                bound -> assertThat(bound.update(
-                                "UPDATE llm_budget SET monthly_usd = 0, origin = NULL WHERE workspace_id = ?",
-                                work.workspace().getId()))
-                        .isEqualTo(2));
     }
 
     @Test
@@ -1198,7 +1330,45 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("stop_reason", "READINESS_REFUSED");
     }
 
-    /** An admin stops one practice while the review waits. The other one is measured, and the resume adds no review. */
+    /**
+     * The runner retried each practice in the attempt, staged why it has no result, and exits with 1 without a result
+     * file. The server must read that as the end of the review, not as a lost sandbox that gets another attempt.
+     */
+    @Test
+    void shouldCloseTheReviewAndQueueNoAttemptWhenEachPracticeFailedAgainInItsRetry() {
+        var work = work(IdentityProviderType.GITHUB);
+        var first = practice(work.workspace(), Reads.THE_WORK);
+        var second = practice(
+                work.workspace(), "another-practice", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+        sandbox.prepare(() -> {});
+        sandbox.failPrograms();
+        UUID reviewId = requested(work, first, second);
+
+        runtime.settle(reviewId);
+
+        for (var practice : List.of(first, second))
+            assertThat(membership(reviewId, practice))
+                    .containsEntry("state", "WITHHELD")
+                    .containsEntry("reason", "EXECUTION_FAILED");
+        assertThat(practicesWithResults(work, reviewId)).isEmpty();
+        assertThat(reviewRow(reviewId))
+                .containsEntry("status", "PARTIAL")
+                .containsEntry("stop_reason", "EXECUTION_FAILED");
+        assertThat(jdbc.queryForMap("SELECT status, exit_code FROM review_job WHERE review_id = ?", reviewId))
+                .containsEntry("status", "FAILED")
+                .containsEntry("exit_code", 1);
+        assertThat(jdbc.queryForList(
+                        "SELECT kind || '/' || state FROM agent_run WHERE workspace_id = ? ORDER BY created_at",
+                        String.class,
+                        work.workspace().getId()))
+                .as("one attempt measured, and no run waits")
+                .containsExactly("REVIEW/ENDED");
+        assertThat(sandbox.calls)
+                .as("each practice starts once")
+                .filteredOn(call -> call.path().equals("start-practice"))
+                .hasSize(2);
+    }
+
     @Test
     void shouldMeasureOnlyTheActivePracticeWhenAnotherWasStoppedWhileTheReviewWaited() {
         var work = work(IdentityProviderType.GITHUB);
@@ -1799,16 +1969,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var admin = persistUser("trial-admin-" + UUID.randomUUID());
         ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
         long account = accountId(admin);
-        var request = ReviewRequest.builder()
-                .requestKey(UUID.randomUUID())
-                .requestDigest("d".repeat(64))
-                .workspaceId(workspace)
-                .itemId(work.item().itemId())
-                .kind(ReviewKind.TRIAL)
-                .origin(ReviewOrigin.TRIAL)
-                .requestedById(account)
-                .practiceIds(List.of(practice.getId()))
-                .build();
+        var request = trialRequest(work, practice, account);
         UUID trial = reviews.request(request);
         assertThat(reviews.request(request)).isEqualTo(trial);
         sandbox.prepare(() -> {
@@ -1833,6 +1994,754 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         work.workspace().getId()))
                 .containsExactly("REVIEW");
         assertNoResultAndNoFeedback(work, trial);
+    }
+
+    private ReviewRequest trialRequest(Work work, Practice practice, long account) {
+        return ReviewRequest.builder()
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
+                .workspaceId(work.workspace().getId())
+                .itemId(work.item().itemId())
+                .kind(ReviewKind.TRIAL)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(account)
+                .practiceIds(List.of(practice.getId()))
+                .build();
+    }
+
+    @Autowired
+    private CaseRetention caseRetention;
+
+    @Autowired
+    private OwnerScope caseOwners;
+
+    @Autowired
+    private EvidenceFolderPersonDataCatalog caseCopies;
+
+    private Work caseWork() {
+        var work = work(ensureGitHubProvider(), true);
+        discussionReadWhole(work, true);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                work.workspace().getId());
+        return work;
+    }
+
+    private long caseAdmin(Work work) {
+        return claimAdmin(member(work, "case-admin", Membership.WorkspaceRole.ADMIN));
+    }
+
+    private long claimAdmin(User reader) {
+        long admin = accountId(reader);
+        var account = accountRepository.findById(admin).orElseThrow();
+        account.claim();
+        accountRepository.saveAndFlush(account);
+        return admin;
+    }
+
+    private WebTestClient.ResponseSpec keep(Work work, ItemRef item, Practice practice, long admin) {
+        return client.post()
+                .uri(
+                        "/workspaces/{slug}/practice-trials/cases",
+                        work.workspace().getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + admin))
+                .bodyValue(Map.of(
+                        "trial", Map.of("practiceSlug", practice.getSlug(), "itemId", Long.toString(item.itemId()))))
+                .exchange();
+    }
+
+    private SavedCaseDTO saved(Work work, ItemRef item, Practice practice, long admin) {
+        return Objects.requireNonNull(keep(work, item, practice, admin)
+                .expectStatus()
+                .isCreated()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private List<@Nullable UUID> caseIds(Work work) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT id FROM calibration_capture WHERE workspace_id=?",
+                        UUID.class,
+                        work.workspace().getId());
+    }
+
+    private void eraseCasesOf(long account, PersonScope scope) {
+        var store = caseCopies.contributors().stream()
+                .filter(c -> c.store().equals("calibration_capture"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        transactions.executeWithoutResult(status -> {
+            caseOwners.ofJob(account);
+            var selection = store.select(scope);
+            assertThat(selection.rows()).hasSize(1);
+            assertThat(store.erase(selection, scope)).isOne();
+        });
+    }
+
+    @Test
+    void shouldRunOneTestAfterTheOtherAndResumeWhenRepositoryAccessIsConfirmedAgain(
+            @Autowired TrialComparisons comparisons,
+            @Autowired ReviewPermission permission,
+            @Autowired TrialStarts starts) {
+        var work = caseWork();
+        long ws = work.workspace().getId();
+        long owner = caseAdmin(work);
+        var practice = wholeDiscussion(work, "discussion");
+        var saved = saved(work, work.item(), practice, owner);
+        var first = practice.getCurrentVersion();
+        var second = practiceVersions.append(
+                practice,
+                DefinitionTestFixtures.withCriteria(runtime.currentDefinition(ws, practice), "Name each decision."),
+                owner);
+        var act = PersonActFixture.self(owner);
+        sandbox.prepare(() -> {});
+        var started = comparisons.start(
+                act,
+                ws,
+                UUID.randomUUID(),
+                new ComparisonRequestDTO(
+                        saved.caseRef(),
+                        List.of(
+                                Objects.requireNonNull(first.getId()).toString(),
+                                Objects.requireNonNull(second.getId()).toString())));
+        var trials = started.reviewIds();
+        assertThat(trials).hasSize(2);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL WHERE workspace_id=?",
+                ws);
+        for (var trial : trials) {
+            var run = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT run_id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
+            assertThat(permission.ask(new AgentRunRef(run, ws)))
+                    .isEqualTo(new ReviewPermission.Later(WaitReason.PAUSED));
+        }
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                ws);
+        runtime.settleWith(trials.getFirst(), () -> {
+            var waiting = jdbc.queryForList(
+                    "SELECT id FROM review WHERE workspace_id=? AND kind='TRIAL' AND status='QUEUED'", UUID.class, ws);
+            assertThat(waiting).hasSize(1);
+            assertThat(transactions.<Boolean>execute(status -> starts.mustWait(ws, waiting.getFirst())))
+                    .isTrue();
+        });
+        var copy = "SELECT evidence_copy_id FROM review_job WHERE workspace_id=? AND review_id=?";
+        var captured = new AtomicReference<@Nullable UUID>();
+        sandbox.loseGatewayDuringNextMeasurement(
+                runId -> captured.set(jdbc.queryForObject(copy, UUID.class, ws, trials.getLast())));
+        runtime.settle(trials.getLast());
+        assertThat(captured.get()).as("the copy of the lost attempt").isNotNull();
+        assertThat(jdbc.queryForObject(copy, UUID.class, ws, trials.getLast()))
+                .as("the next attempt goes on with it")
+                .isEqualTo(captured.get());
+        for (var trial : trials) assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE");
+        var report = comparisons.report(act, ws, started.comparisonId());
+        assertThat(report.reviewIds()).isEqualTo(trials);
+        assertThat(report.models()).containsOnlyKeys(trials);
+    }
+
+    /** The case belongs to a person, and the steps of its trials belong to the workspace. */
+    @Test
+    void shouldStoreTheStepsOfBothWorkflowVersionsThatACaseCompares(@Autowired TrialComparisons comparisons) {
+        var work = caseWork();
+        long ws = work.workspace().getId();
+        long owner = caseAdmin(work);
+        var practice = wholeDiscussion(work, "discussion");
+        var saved = saved(work, work.item(), practice, owner);
+        var versions = List.of(
+                Objects.requireNonNull(runtime.useModelProgram(ws, practice, "export {};\n")
+                                .getId())
+                        .toString(),
+                Objects.requireNonNull(runtime.useModelProgram(ws, practice, "export {}; // changed\n")
+                                .getId())
+                        .toString());
+        var act = PersonActFixture.self(owner);
+        var request = new ComparisonRequestDTO(saved.caseRef(), versions);
+        assertThat(comparisons.plan(act, ws, request).versions()).hasSize(2);
+        sandbox.prepare(() -> {});
+        int modelRequests = runtime.modelRequests();
+
+        var started = comparisons.start(act, ws, UUID.randomUUID(), request);
+
+        var trials = started.reviewIds();
+        assertThat(trials).hasSize(2);
+        for (var trial : trials) {
+            runtime.settle(trial);
+            assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE");
+            assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
+            var steps = Objects.requireNonNull(client.get()
+                    .uri(
+                            "/workspaces/{slug}/practices/reviews/{review}/steps",
+                            work.workspace().getWorkspaceSlug(),
+                            trial)
+                    .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(ReviewStepsDTO.class)
+                    .returnResult()
+                    .getResponseBody());
+            assertThat(steps.steps())
+                    .extracting(step -> step.kind() + " " + step.state())
+                    .containsExactly("WORKFLOW SUCCEEDED", "READ SUCCEEDED", "AGENT SUCCEEDED", "CODE SUCCEEDED");
+        }
+        assertThat(runtime.modelRequests()).isEqualTo(modelRequests + 2);
+        var report = comparisons.report(act, ws, started.comparisonId());
+        assertThat(report.models()).containsOnlyKeys(trials);
+        assertThat(report.usage()).containsOnlyKeys(trials);
+    }
+
+    @Test
+    void shouldCompareSavedWorkOnlyWhileThePrivateRepositoryListsTheReader(
+            @Autowired RepositorySyncTargets targets,
+            @Autowired SavedCases cases,
+            @Autowired TrialComparisons comparisons,
+            @Autowired SavedTrialInputs inputs) {
+        var work = caseWork();
+        long ws = work.workspace().getId();
+        var reader = member(work, "case-admin", Membership.WorkspaceRole.ADMIN);
+        long owner = claimAdmin(reader);
+        var repository = Objects.requireNonNull(work.pull().getRepository());
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPrivate(true);
+        repositories.saveAndFlush(repository);
+        var monitor = monitors.findOneByWorkspaceIdAndNativeId(ws, repository.getNativeId())
+                .orElseThrow();
+        long provider = Objects.requireNonNull(repository.getProviderId());
+        targets.recordRepositoryReaders(
+                targets.beginReadersProof(ws, monitor.getId(), monitor.getNativeId(), provider),
+                new ReaderListing.Listed(Set.of(reader.getNativeId())));
+
+        var practice = wholeDiscussion(work, "discussion");
+        var saved = saved(work, work.item(), practice, owner);
+        var act = PersonActFixture.self(owner);
+        assertThat(cases.list(act, ws, null, 10).content())
+                .extracting(SavedCaseDTO::caseRef)
+                .containsExactly(saved.caseRef());
+        var version =
+                Objects.requireNonNull(practice.getCurrentVersion().getId()).toString();
+        var request = new ComparisonRequestDTO(saved.caseRef(), List.of(version));
+        assertThat(comparisons.plan(act, ws, request).versions()).hasSize(1);
+        var trials = comparisons.start(act, ws, UUID.randomUUID(), request).reviewIds();
+        assertThat(trials).hasSize(1);
+        var trial = trials.getFirst();
+        assertThat(inputs.state(ws, trial)).isEqualTo(SavedTrialInputs.State.READY);
+        assertThat(inputs.check(ws, trial)).isCloseTo(saved.expiresAt(), within(1, ChronoUnit.SECONDS));
+
+        targets.recordRepositoryReaders(
+                targets.beginReadersProof(ws, monitor.getId(), monitor.getNativeId(), provider),
+                new ReaderListing.Listed(Set.of()));
+        assertThat(cases.list(act, ws, null, 10).content()).isEmpty();
+        assertThatThrownBy(() -> comparisons.start(act, ws, UUID.randomUUID(), request))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThat(inputs.state(ws, trial)).isEqualTo(SavedTrialInputs.State.PAUSED);
+        assertThatThrownBy(() -> inputs.check(ws, trial))
+                .as("a later attempt gets no copy")
+                .isInstanceOf(ReviewSourceNotReadyException.class);
+        jdbc.update("UPDATE review SET created_at=created_at - interval '15 minutes' WHERE id=?", trial);
+        assertThat(inputs.state(ws, trial))
+                .as("nobody can cancel it, so it ends")
+                .isEqualTo(SavedTrialInputs.State.GONE);
+    }
+
+    @Test
+    void shouldRefuseToSaveWhenRepositoryAccessIsUnconfirmed() {
+        var work = caseWork();
+        var admin = caseAdmin(work);
+        var practice = wholeDiscussion(work, "discussion");
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL WHERE workspace_id=?",
+                work.workspace().getId());
+        keep(work, work.item(), practice, admin)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(JsonNode.class)
+                .value(body -> assertThat(body.toString()).contains("review.refused.case-repository-unconfirmed"));
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldEraseOnlyCasesOnTheRemovedItem(@Autowired @Qualifier("itemResultErasure") ItemErasure erasure) {
+        var work = caseWork();
+        var ws = work.workspace().getId();
+        var practice = wholeDiscussion(work, "discussion");
+        saved(work, work.item(), practice, caseAdmin(work));
+        transactions.executeWithoutResult(status ->
+                erasure.erase(ws, work.item().kind(), List.of(linkedIssue(work)), ItemErasure.Reason.REMOVED_HERE));
+        assertThat(caseIds(work)).hasSize(1);
+        transactions.executeWithoutResult(status ->
+                erasure.erase(ws, work.item().kind(), List.of(work.pull().getId()), ItemErasure.Reason.REMOVED_HERE));
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    private void restrict(User person) {
+        jdbc.update("""
+            INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
+            VALUES (?,?,?,'','ERASED')
+            """, UUID.randomUUID(), person.getProviderId(), String.valueOf(person.getNativeId()));
+    }
+
+    @Test
+    void shouldEndACaseWhenTheCommentWriterIsRemoved() {
+        var work = caseWork();
+        var writer = member(work, "removed-writer", Membership.WorkspaceRole.MEMBER);
+        remark(work.pull(), writer, "A question", "2026-10-01T12:00:00Z");
+        saved(work, work.item(), wholeDiscussion(work, "discussion"), caseAdmin(work));
+        restrict(writer);
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldWaitForErasureBeforeReadingTheWork(@Autowired PersonDataCopyFence fence) throws Exception {
+        var work = caseWork();
+        var admin = caseAdmin(work);
+        var practice = wholeDiscussion(work, "discussion");
+        var erasing =
+                HeldTransaction.holdIn(transactions, jdbc, fence::holdForErasure, () -> restrict(work.developer()));
+        var pending = CompletableFuture.supplyAsync(
+                () -> keep(work, work.item(), practice, admin), Thread::startVirtualThread);
+        erasing.commitAfter(
+                pending,
+                () -> assertThat(erasing.blockedStatements()).anyMatch(sql -> sql.contains("pg_advisory_lock_shared")));
+        pending.get(30, TimeUnit.SECONDS).expectStatus().is4xxClientError().expectBody(Void.class);
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveCasesAndRefuseAnOverlappingSaveAtDisconnect(@Autowired ConnectionLifecycle lifecycle)
+            throws Exception {
+        var work = caseWork();
+        long admin = caseAdmin(work);
+        var practice = wholeDiscussion(work, "discussion");
+        saved(work, work.item(), practice, admin);
+        var source = connections
+                .findActive(work.workspace().getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        var ending = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            assertThat(lifecycle.disconnect(
+                            source,
+                            ConnectionLifecycle.Cause.byAccount(
+                                    "DISCONNECT",
+                                    "ADMIN",
+                                    null,
+                                    UUID.randomUUID().toString(),
+                                    null),
+                            mock(ConnectionStrategy.class)))
+                    .isTrue();
+        });
+        var pending = CompletableFuture.supplyAsync(
+                () -> keep(work, work.item(), practice, admin), Thread::startVirtualThread);
+        ending.commitAfter(pending, () -> assertThat(pending).isNotDone());
+        pending.get(30, TimeUnit.SECONDS).expectStatus().is4xxClientError().expectBody(Void.class);
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSerializeDisconnectAndErasureOfACommentWriterOnAnotherAdminsCompletedTrial(
+            boolean disconnectFirst,
+            @Autowired TrialComparisons comparisons,
+            @Autowired ConnectionLifecycle lifecycle,
+            @Autowired PersonDataCopyFence fence)
+            throws Exception {
+        var work = caseWork();
+        long ws = work.workspace().getId();
+        long owner = caseAdmin(work);
+        var writer = member(work, "writer", Membership.WorkspaceRole.MEMBER);
+        remark(work.pull(), writer, "Another person's words", "2026-10-01T12:00:00Z");
+        var practice = wholeDiscussion(work, "discussion");
+        var saved = saved(work, work.item(), practice, owner);
+        var version =
+                Objects.requireNonNull(practice.getCurrentVersion().getId()).toString();
+        var act = PersonActFixture.self(owner);
+        sandbox.prepare(() -> {});
+        var trial = comparisons
+                .start(act, ws, UUID.randomUUID(), new ComparisonRequestDTO(saved.caseRef(), List.of(version)))
+                .reviewIds()
+                .getFirst();
+        runtime.settle(trial);
+        assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE");
+        assertNoResultAndNoFeedback(work, trial);
+        var identity = new PersonIdentity(writer.getProviderId(), String.valueOf(writer.getNativeId()), null);
+        long author = accountId(writer);
+        var scope = new PersonScope(author, List.of(identity), List.of());
+        var store = caseCopies.contributors().stream()
+                .filter(c -> c.store().equals("calibration_capture"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        var selection = Objects.requireNonNull(transactions.execute(status -> store.select(scope)));
+        assertThat(selection.rows()).hasSize(1);
+        var source = connections.findActive(ws, IntegrationKind.GITHUB).orElseThrow();
+        Runnable erase = () -> {
+            fence.holdForErasure();
+            caseOwners.ofJob(author);
+            store.erase(selection, scope);
+        };
+        Runnable disconnect = () -> assertThat(lifecycle.disconnect(
+                        source,
+                        ConnectionLifecycle.Cause.byAccount(
+                                "DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
+                        mock(ConnectionStrategy.class)))
+                .isTrue();
+        Runnable first = disconnectFirst ? disconnect : erase;
+        Runnable second = disconnectFirst ? erase : disconnect;
+        var held = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForObject(
+                        "SELECT id FROM review WHERE workspace_id=? AND id=? FOR UPDATE", UUID.class, ws, trial),
+                first);
+        var waiting = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> second.run()), Thread::startVirtualThread);
+        held.commitAfter(waiting, () -> {
+            assertThat(waiting).isNotDone();
+            if (disconnectFirst)
+                assertThat(held.blockedStatements()).anyMatch(sql -> sql.contains("calibration_reviews"));
+        });
+        waiting.get(30, TimeUnit.SECONDS);
+        assertThat(caseIds(work)).isEmpty();
+        assertThat(jdbc.queryForMap("SELECT saved_case_id FROM review WHERE workspace_id=? AND id=?", ws, trial))
+                .containsEntry("saved_case_id", null);
+    }
+
+    @Test
+    void shouldEraseACaseThatCopiedACommentByAnotherWriter() {
+        var work = caseWork();
+        long owner = caseAdmin(work);
+        var author = member(work, "writer", Membership.WorkspaceRole.MEMBER);
+        remark(work.pull(), author, "Another person's words", "2026-10-01T12:00:00Z");
+        saved(work, work.item(), wholeDiscussion(work, "discussion"), owner);
+        var identity = new PersonIdentity(author.getProviderId(), String.valueOf(author.getNativeId()), null);
+        eraseCasesOf(owner, new PersonScope(null, List.of(identity), List.of()));
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldEndTheCaseWhenTheCommentWriterRefusesAi() {
+        var work = caseWork();
+        var author = member(work, "writer", Membership.WorkspaceRole.MEMBER);
+        remark(work.pull(), author, "Another person's words", "2026-10-01T12:00:00Z");
+        saved(work, work.item(), wholeDiscussion(work, "discussion"), caseAdmin(work));
+        choose(author, AiChoice.NO_AI);
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    enum CaseContributor {
+        PULL_REQUEST_AUTHOR,
+        REVIEWER,
+        LINKED_ISSUE_AUTHOR
+    }
+
+    @ParameterizedTest
+    @EnumSource(CaseContributor.class)
+    void shouldEraseARealCaptureForEachContributorAlone(CaseContributor role) {
+        var work = caseWork();
+        var owner = caseAdmin(work);
+        var pull = work.pull();
+        var reviewer = member(work, "reviewer", Membership.WorkspaceRole.MEMBER);
+        var writer = member(work, "issue-maker", Membership.WorkspaceRole.MEMBER);
+        jdbc.update("UPDATE issue SET author_id=? WHERE id=?", writer.getId(), linkedIssue(work));
+        jdbc.update(
+                """
+            INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,is_dismissed,body)
+            VALUES (?,?,?,?,now(),'APPROVED',false,'It reads well.')
+            """,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                pull.getProviderId(),
+                pull.getId(),
+                reviewer.getId());
+        var practice = practice(
+                work.workspace(),
+                "decision-and-issue",
+                AboutRole.AUTHOR,
+                List.of(read("scm.pull-request.core"), read("scm.review-threads"), read("scm.linked-work-items")));
+        var kept = saved(work, work.item(), practice, owner);
+        assertThat(caseIds(work)).containsExactly(kept.caseRef());
+        var person = switch (role) {
+            case PULL_REQUEST_AUTHOR -> work.developer();
+            case REVIEWER -> reviewer;
+            case LINKED_ISSUE_AUTHOR -> writer;
+        };
+        var identity = new PersonIdentity(person.getProviderId(), String.valueOf(person.getNativeId()), null);
+        eraseCasesOf(owner, new PersonScope(null, List.of(identity), List.of()));
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldSelectACapturedRoleWithoutMatchingAnyOtherCopyKey(@Autowired JsonMapper json) {
+        var work = caseWork();
+        var owner = caseAdmin(work);
+        saved(work, work.item(), wholeDiscussion(work, "discussion"), owner);
+        var author = work.developer();
+        var identity = new PersonIdentity(author.getProviderId(), String.valueOf(author.getNativeId()), null);
+        var selected = jdbc.queryForList(
+                """
+            SELECT id FROM public.person_calibration_captures(NULL,'[]'::jsonb,'{}'::bigint[],CAST(? AS jsonb))
+            WHERE workspace_id=?
+            """,
+                UUID.class,
+                json.writeValueAsString(List.of(identity)),
+                work.workspace().getId());
+        assertThat(selected).hasSize(1);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList("""
+            SELECT id FROM calibration_capture WHERE workspace_id=? AND account_id=?
+            """, UUID.class, work.workspace().getId(), owner))
+                .containsExactlyElementsOf(selected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(boolean inline, @Autowired DiscussionEntries entries) {
+        var work = caseWork();
+        var pull = work.pull();
+        var reviewer = member(work, "reviewer", Membership.WorkspaceRole.MEMBER);
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var decision = Objects.requireNonNull(
+                jdbc.queryForObject("""
+            INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,is_dismissed,body)
+            VALUES (?,?,?,?,now(),'APPROVED',false,'') RETURNING id
+            """, Long.class, nativeId, pull.getProviderId(), pull.getId(), reviewer.getId()));
+        // The general comment and decision have the same provider ID in two different tables.
+        jdbc.update("UPDATE issue_comment SET native_id=? WHERE issue_id=?", nativeId, pull.getId());
+        if (inline) {
+            var thread = Objects.requireNonNull(
+                    jdbc.queryForObject("""
+                INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id)
+                VALUES (?,?,?) RETURNING id
+                """, Long.class, nativeId, pull.getProviderId(), pull.getId()));
+            jdbc.update(
+                    """
+                INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,review_id,
+                    thread_id,author_id,created_at,line,original_line,path,body,html_url)
+                VALUES (?,?,?,?,?,?,now(),1,1,'file.java','Comment',?)
+                """,
+                    nativeId,
+                    pull.getProviderId(),
+                    pull.getId(),
+                    decision,
+                    thread,
+                    reviewer.getId(),
+                    pull.getHtmlUrl() + "#inline");
+            // A previous erasure can leave a row with no words. It must not end the new case.
+            jdbc.update(
+                    """
+                INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,review_id,
+                    thread_id,author_id,created_at,line,original_line,path,body,html_url)
+                VALUES (?,?,?,?,?,?,now(),2,2,'file.java',NULL,?)
+                """,
+                    ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                    pull.getProviderId(),
+                    pull.getId(),
+                    decision,
+                    thread,
+                    reviewer.getId(),
+                    pull.getHtmlUrl() + "#empty");
+        }
+        var practice = practice(
+                work.workspace(),
+                "comments",
+                AboutRole.AUTHOR,
+                List.of(
+                        read("scm.pull-request.core"),
+                        read("scm.general-review-comments"),
+                        read("scm.pull-request.comments"),
+                        read("scm.review-threads")));
+        var kept = saved(work, work.item(), practice, caseAdmin(work));
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).containsExactly(kept.caseRef());
+        var review = itemWriter.upsert(new ItemRegistration(
+                work.workspace().getId(),
+                ScmItemEvents.PULL_REQUEST_REVIEW,
+                decision,
+                work.item().itemId(),
+                null));
+        var comment = new Entry(Kind.ISSUE_COMMENT, nativeId);
+        var approval = new Entry(Kind.REVIEW_DECISION, nativeId);
+        var line = new Entry(Kind.INLINE_COMMENT, nativeId);
+        var requested = Set.of(comment, approval, line);
+        assertThat(entries.present(review, requested)).isEqualTo(inline ? requested : Set.of(comment, approval));
+        if (inline) {
+            jdbc.update(
+                    "UPDATE pull_request_review_comment SET body='Edited words' WHERE review_id=? AND body IS NOT NULL",
+                    decision);
+            ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+            caseRetention.purge();
+            assertThat(caseIds(work)).containsExactly(kept.caseRef());
+            jdbc.update(
+                    "UPDATE pull_request_review_comment SET body='' WHERE review_id=? AND body IS NOT NULL", decision);
+        } else jdbc.update("DELETE FROM pull_request_review WHERE id=?", decision);
+        assertThat(entries.present(work.item(), requested))
+                .isEqualTo(inline ? Set.of(comment, approval) : Set.of(comment));
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(@Autowired DiscussionEntries entries) {
+        var work = caseWork();
+        var other = caseWork();
+        var ownIssue = new Entry(Kind.LINKED_ISSUE, linkedIssue(work));
+        var otherIssue = new Entry(Kind.LINKED_ISSUE, linkedIssue(other));
+        var otherComment = new Entry(
+                Kind.ISSUE_COMMENT,
+                Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT native_id FROM issue_comment WHERE issue_id=?",
+                        Long.class,
+                        other.pull().getId())));
+        var requested = Set.of(ownIssue, otherIssue, otherComment);
+        jdbc.update("UPDATE issue SET body=NULL WHERE id=?", ownIssue.id());
+        assertThat(entries.present(work.item(), requested)).containsExactly(ownIssue);
+        assertThat(entries.present(other.item(), requested)).containsExactlyInAnyOrder(otherIssue, otherComment);
+        jdbc.update("UPDATE issue SET deleted_at=now() WHERE id=?", ownIssue.id());
+        assertThat(entries.present(work.item(), requested)).isEmpty();
+    }
+
+    @Test
+    void shouldEndBothOwnersCasesOnCommentRemovalAndKeepTheOtherItem() {
+        var work = caseWork();
+        var practice = wholeDiscussion(work, "discussion");
+        saved(work, work.item(), practice, caseAdmin(work));
+        saved(work, work.item(), practice, caseAdmin(work));
+        var other = caseWork();
+        var kept = saved(other, other.item(), wholeDiscussion(other, "discussion"), caseAdmin(other));
+        jdbc.update(
+                "UPDATE issue_comment SET body='Edited' WHERE issue_id=?",
+                work.pull().getId());
+        remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z");
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).hasSize(2);
+        jdbc.update(
+                "DELETE FROM issue_comment WHERE issue_id=? AND body='Edited'",
+                work.pull().getId());
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).isEmpty();
+        assertThat(caseIds(other)).containsExactly(kept.caseRef());
+    }
+
+    private long linkedIssue(Work work) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM issue WHERE repository_id=? AND number=31",
+                Long.class,
+                work.pull().requireRepository().getId()));
+    }
+
+    @Test
+    void shouldKeepTheDeclaredGapAndEndTheCaseWhenItsLinkedIssueGoes() {
+        var work = caseWork();
+        var practice = practice(
+                work.workspace(),
+                "linked",
+                AboutRole.AUTHOR,
+                List.of(read("scm.pull-request.core"), read("scm.linked-work-items")));
+        var kept = saved(work, work.item(), practice, caseAdmin(work));
+        assertThat(kept.limitations()).contains("LINKED_WORK_NOT_PROVEN_COMPLETE");
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).containsExactly(kept.caseRef());
+        jdbc.update("UPDATE issue SET deleted_at=now() WHERE id=?", linkedIssue(work));
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).isEmpty();
+    }
+
+    @Test
+    void shouldEndTheSavedIssuePullRequestAndReviewOnProviderDeletion() {
+        var work = caseWork();
+        var ws = work.workspace().getId();
+        long admin = caseAdmin(work);
+        long pull = work.pull().getId();
+        long issueId = linkedIssue(work);
+        var issue = itemWriter.upsert(new ItemRegistration(
+                ws, ScmItemEvents.ISSUE, issueId, work.item().parentId(), null));
+        var reviewId = Objects.requireNonNull(jdbc.queryForObject(
+                """
+            INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,is_dismissed,body,commit_id)
+            VALUES (?,?,?,?,now(),'COMMENTED',false,'It reads well.',?) RETURNING id
+            """,
+                Long.class,
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                work.pull().getProviderId(),
+                pull,
+                member(work, "reviewer", Membership.WorkspaceRole.MEMBER).getId(),
+                work.pull().getHeadRefOid()));
+        var review = itemWriter.upsert(new ItemRegistration(
+                ws, ScmItemEvents.PULL_REQUEST_REVIEW, reviewId, work.item().itemId(), null));
+        var issuePractice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                ws,
+                "issue",
+                issue.kind(),
+                DefinitionTestFixtures.definition(issue.kind(), "Read the issue", "Describe the issue.", null),
+                null,
+                0,
+                null));
+        var base = DefinitionTestFixtures.definition(review.kind(), "Read the review", "Describe the review.", null);
+        var reviewPractice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                ws,
+                "review",
+                review.kind(),
+                new PracticeDefinition(
+                        base.name(),
+                        new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of()),
+                        null,
+                        AboutRole.REVIEWER,
+                        base.reads(),
+                        base.reviewedBy(),
+                        base.criteria(),
+                        base.script(),
+                        base.scan(),
+                        base.lineNotes(),
+                        base.guidance(),
+                        null),
+                null,
+                0,
+                null));
+        var first = saved(work, issue, issuePractice, admin);
+        var second = saved(work, work.item(), wholeDiscussion(work, "discussion"), admin);
+        var third = saved(work, review, reviewPractice, admin);
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).containsExactlyInAnyOrder(first.caseRef(), second.caseRef(), third.caseRef());
+        var event = new EventContext(
+                UUID.randomUUID(),
+                Instant.now(),
+                ws,
+                null,
+                DataSource.WEBHOOK,
+                "deleted",
+                UUID.randomUUID().toString(),
+                IdentityProviderType.GITHUB,
+                null);
+        transactions.executeWithoutResult(
+                status -> publisher.publishEvent(new ScmDomainEvent.IssueDeleted(issueId, event)));
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).containsExactlyInAnyOrder(second.caseRef(), third.caseRef());
+        transactions.executeWithoutResult(
+                status -> publisher.publishEvent(new ScmDomainEvent.ReviewDeleted(reviewId, pull, event)));
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).containsExactly(second.caseRef());
+        transactions.executeWithoutResult(
+                status -> publisher.publishEvent(new ScmDomainEvent.PullRequestDeleted(pull, event)));
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        caseRetention.purge();
+        assertThat(caseIds(work)).isEmpty();
     }
 
     private WebTestClient.ResponseSpec readTrial(Work work, UUID trial, long account) {
@@ -2142,11 +3051,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         } catch (ConditionTimeoutException timeout) {
             throw new AssertionError(
                     "The occasion did not start a review: "
-                            + jdbc.queryForList(
-                                    "SELECT name, state, reason, evidence->>'unretained' AS unretained FROM item_event"
-                                            + " WHERE workspace_id=? AND item_id=?",
-                                    workspace.getId(),
-                                    item.itemId()),
+                            + PostgreSQLTestContainer.ownerJdbc()
+                                    .queryForList(
+                                            "SELECT e.name,q.state,q.reason,e.evidence->>'unretained' AS unretained FROM item_event e LEFT JOIN review_occasion q USING(id,workspace_id,item_id)"
+                                                    + " WHERE workspace_id=? AND item_id=?",
+                                            workspace.getId(),
+                                            item.itemId()),
                     timeout);
         }
     }

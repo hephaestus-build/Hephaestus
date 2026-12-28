@@ -7,7 +7,7 @@ import {
 import type { FeedbackCard } from "@/api/types.gen";
 import type { CopyOnTheWorkProps } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { toCopyOnTheWork } from "@/areas/mentor/feedback/own-copy-on-the-work";
-import { panelState } from "@/components/common/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 /**

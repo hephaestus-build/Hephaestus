@@ -94,7 +94,7 @@ export interface WorkspaceSetupRow {
 	summary: string;
 }
 
-const UNKNOWN_SUMMARY = "We could not read this.";
+const UNKNOWN_SUMMARY = "We could not check the status.";
 
 function row(
 	id: WorkspaceSetupRowId,
@@ -116,18 +116,23 @@ function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
 				"repositories",
 				title,
 				"to-do",
-				"Not connected. Connect GitHub or GitLab so members’ work can sync.",
+				"Not connected. Connect GitHub or GitLab to sync members’ work.",
 			);
 		}
 		case "empty": {
-			return row("repositories", title, "to-do", "Connected, but no repository is added yet.");
+			return row(
+				"repositories",
+				title,
+				"to-do",
+				"Connected. Add a repository to start syncing work.",
+			);
 		}
 		case "waiting": {
 			return row(
 				"repositories",
 				title,
 				"in-progress",
-				"Waiting for the first sync. Work appears after it.",
+				"Waiting for the first sync. Work appears when it finishes.",
 			);
 		}
 		case "syncing": {
@@ -155,7 +160,12 @@ function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
 		return row("practiceReviews", title, "unknown", UNKNOWN_SUMMARY);
 	}
 	if (fact.status === "off") {
-		return row("practiceReviews", title, "to-do", "Off. Members get no practice reviews.");
+		return row(
+			"practiceReviews",
+			title,
+			"to-do",
+			"Off. Turn on practice reviews to review members’ work.",
+		);
 	}
 	if (fact.automatic) {
 		return row(
@@ -163,22 +173,17 @@ function practiceReviewsRow(fact: PracticeReviewsFact): WorkspaceSetupRow {
 			title,
 			"done",
 			fact.onRequest
-				? "On. Reviews start by themselves and on request."
-				: "On. Reviews start by themselves.",
+				? "Reviews start automatically or on request."
+				: "Reviews start automatically.",
 		);
 	}
 	return fact.onRequest
-		? row(
-				"practiceReviews",
-				title,
-				"incomplete",
-				"On request only. A review starts only when someone asks for one.",
-			)
+		? row("practiceReviews", title, "incomplete", "Reviews start only on request.")
 		: row(
 				"practiceReviews",
 				title,
 				"to-do",
-				"On, but nothing starts a review. Turn on automatic reviews or reviews on request.",
+				"No review trigger is active. Turn on automatic reviews or reviews on request.",
 			);
 }
 
@@ -188,7 +193,7 @@ function practicesRow(fact: PracticesFact): WorkspaceSetupRow {
 		return row("practices", title, "unknown", UNKNOWN_SUMMARY);
 	}
 	return fact.chosen === 0
-		? row("practices", title, "to-do", "None chosen. Choose practices from the catalog.")
+		? row("practices", title, "to-do", "None chosen. Add practices from the catalog.")
 		: row("practices", title, "done", `${fact.chosen} chosen.`);
 }
 
@@ -202,9 +207,14 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 				"reviewModel",
 				title,
 				"done",
-				"Ready. Members who chose No AI get no review. Members who chose In-house get one only from an In-house model.",
+				"Ready. No AI excludes a member’s work from reviews. In-house limits reviews to in-house models.",
 			)
-		: row("reviewModel", title, "to-do", "No review model is ready, so no review can start.");
+		: row(
+				"reviewModel",
+				title,
+				"to-do",
+				"Only practices that need no model can run until a review model is ready.",
+			);
 }
 
 function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
@@ -219,7 +229,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 			"feedbackMode",
 			title,
 			"incomplete",
-			"No default mode is chosen yet, so nothing is posted on the work.",
+			"Choose a default feedback mode. Until then, Hephaestus posts nothing on the work.",
 		);
 	}
 	const counts: [FeedbackMode, number][] = [
@@ -232,7 +242,11 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	if (used.length <= 1) {
 		// With no practice yet, the workspace default is what the first practices get.
 		const mode = used[0]?.[0] ?? fact.defaultMode;
-		summary = `${FEEDBACK_MODE_LABELS[mode]}. ${FEEDBACK_MODE_DESCRIPTIONS[mode]}`;
+		if (mode === "AUTOMATIC") {
+			summary = "Automatic. Feedback reaches practice pages and conversations.";
+		} else {
+			summary = `${FEEDBACK_MODE_LABELS[mode]}. ${FEEDBACK_MODE_DESCRIPTIONS[mode]}`;
+		}
 	} else {
 		const parts = used.map(
 			([mode, count]) =>
@@ -257,16 +271,16 @@ function workCopySentence(
 			return "";
 		}
 		return fact.defaultWorkCopyEnabled
-			? " Copies on the work are on."
-			: " Copies on the work are off, so nothing is posted there.";
+			? " Hephaestus posts copies on the work."
+			: " Hephaestus posts no copies on the work.";
 	}
 	if (fact.automaticWorkCopyOff === 0) {
-		return " Copies on the work are on.";
+		return " Hephaestus posts copies on the work.";
 	}
 	if (fact.automatic === 0) {
-		return " Copies on the work are off, so nothing is posted there.";
+		return " Hephaestus posts no copies on the work.";
 	}
-	return ` Copies on the work are on for ${fact.automatic} of ${automatic} Automatic practices.`;
+	return ` Hephaestus posts copies on the work for ${fact.automatic} of ${automatic} Automatic practices.`;
 }
 
 function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
@@ -283,7 +297,7 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 				"firstReview",
 				title,
 				"done",
-				"A review has finished. Results appear on members’ Practice profiles.",
+				"Review complete. Members can see results on their Practice profiles.",
 			);
 		}
 	}

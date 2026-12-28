@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -38,6 +39,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.core.Ordered;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ConnectionErasuresTest extends BaseUnitTest {
@@ -58,10 +60,21 @@ class ConnectionErasuresTest extends BaseUnitTest {
     /** The beans come in another order than the erasure needs. */
     @Test
     void shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources() {
-        erasures(List.of(), documents, messages, results).erase(REF);
+        var answers = new Owner("answers", ConnectionDataErasure.Rows.DERIVED, IntegrationKind.OUTLINE);
+        results.order = 1;
+        answers.order = 2;
+
+        erasures(List.of(), documents, messages, answers, results).erase(REF);
 
         assertThat(steps)
-                .containsExactly("hold results", "hold documents", "fence 7", "erase results", "erase documents");
+                .containsExactly(
+                        "hold results",
+                        "hold answers",
+                        "hold documents",
+                        "fence 7",
+                        "erase results",
+                        "erase answers",
+                        "erase documents");
         assertThat(journal.facts())
                 .containsExactly(new RecordingPrivacyJournal.Fact(
                         PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", 7L, "connectionId", 55L)));
@@ -322,16 +335,19 @@ class ConnectionErasuresTest extends BaseUnitTest {
                         fence,
                         journal,
                         new ConnectionChangeLogWriter(connections, audits),
-                        clock),
+                        mock(OpenProviderEvents.class),
+                        clock,
+                        mock()),
                 clock);
     }
 
-    private final class Owner implements ConnectionDataErasure {
+    private final class Owner implements ConnectionDataErasure, Ordered {
         private final String name;
         private final Rows rows;
         private final IntegrationKind kind;
         private @Nullable RuntimeException failure;
         private int batchesLeft = 1;
+        private int order = Ordered.LOWEST_PRECEDENCE;
 
         private Owner(String name, Rows rows, IntegrationKind kind) {
             this.name = name;
@@ -342,6 +358,11 @@ class ConnectionErasuresTest extends BaseUnitTest {
         @Override
         public boolean covers(IntegrationKind candidate) {
             return candidate == kind;
+        }
+
+        @Override
+        public int getOrder() {
+            return order;
         }
 
         @Override

@@ -7,6 +7,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 
+import type { ReactNode } from "react";
 import type { OutlineCollection } from "@/api/types.gen";
 import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/outline/OutlineCollectionIcon";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,8 @@ export interface OutlineCollectionRowProps {
 	onResume: (collection: OutlineCollection) => void;
 	/** Open the remove & erase confirmation dialog. */
 	onRemove: (collection: OutlineCollection) => void;
+	/** Mount the confirmation in the action cell so its backdrop belongs to a valid table row. */
+	removalDialog?: ReactNode;
 }
 
 /**
@@ -58,6 +61,7 @@ export function OutlineCollectionRow({
 	onPause,
 	onResume,
 	onRemove,
+	removalDialog,
 }: OutlineCollectionRowProps) {
 	const label = collection.name ?? collection.collectionId;
 	const deleted = collection.state === "DELETED";
@@ -181,6 +185,7 @@ export function OutlineCollectionRow({
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
+				{removalDialog}
 			</TableCell>
 		</TableRow>
 	);

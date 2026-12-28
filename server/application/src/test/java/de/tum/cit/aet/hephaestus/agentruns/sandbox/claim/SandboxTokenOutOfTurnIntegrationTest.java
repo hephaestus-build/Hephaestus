@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
@@ -181,8 +183,13 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 GatewayApplication.class,
                 Class.forName("de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig"),
                 Class.forName("de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrors"));
+        var drain = AgentReviewDrainFixtures.started(beans);
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
+            factory.registerSingleton(
+                    "agentNextController",
+                    new AgentNextController(
+                            sandboxes, List.of(review), drain, AgentNextWaitsFixtures.immediate(beans)));
             factory.registerSingleton("agentRunController", controller);
             factory.registerSingleton(
                     "compositionController",
@@ -215,7 +222,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             factory.registerSingleton("proxyAccounting", mock(ProxyAccounting.class));
             // The server's shared buckets, which the gateway's rate limit draws from.
             factory.registerSingleton("bucketResolver", buckets);
-            factory.registerSingleton("agentReviewDrain", AgentReviewDrainFixtures.started(beans));
+            factory.registerSingleton("agentReviewDrain", drain);
             factory.registerSingleton("globalControllerAdvice", new GlobalControllerAdvice());
         });
         gateway = application.run(
@@ -477,6 +484,29 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         assertThat(call("GET", sandbox, lease.runId(), lease.epoch(), "context", ""))
                 .isEqualTo(409);
         assertThat(state(lease)).isEqualTo(AgentRunState.ENDED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "old-image", "0000000000000000000000000000000000000000000000000000000000000000"})
+    void shouldRejectAnOldImageBeforeItCanLeaseOrSpendARetry(String engine) throws Exception {
+        var sandbox = sandbox();
+        var run = Objects.requireNonNull(transactions.execute(status -> runs.enqueue(
+                workspace,
+                AgentRunKind.REVIEW,
+                AgentRunBand.BATCH,
+                sandbox.live().subjectKey(),
+                null)));
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + gatewayPort + "/internal/agent/next"))
+                .header("Authorization", "Bearer " + sandbox.token())
+                .POST(HttpRequest.BodyPublishers.noBody());
+        if (!engine.isEmpty()) request.header("X-Review-Engine", engine);
+        assertThat(http.send(request.build(), HttpResponse.BodyHandlers.discarding())
+                        .statusCode())
+                .isEqualTo(410);
+        var facts = runs.facts(run).orElseThrow();
+        assertThat(facts.state()).isEqualTo(AgentRunState.QUEUED);
+        assertThat(facts.leaseEpoch()).isZero();
+        assertThat(facts.spentAttempts()).isZero();
     }
 
     @Test

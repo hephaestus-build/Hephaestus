@@ -1,8 +1,8 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ASK_HEPHAESTUS_LABEL } from "@/components/brand/HephaestusMark";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 import { practiceProfilePageParts } from "@/stories/practice-profile-page-parts";
@@ -17,16 +17,16 @@ import { Stateful } from "@/stories/stateful";
 import { inStoryYear } from "@/stories/story-clock";
 import { precedes } from "@/test/dom";
 
-import { withProvider } from "@/stories/decorators";
+import { withStandardPage, withProvider } from "@/stories/decorators";
 import { CopyOnTheWork } from "./CopyOnTheWork";
 import { DEFAULT_FEEDBACK_TAB } from "./feedback-search";
 import { PracticeProfilePage } from "./PracticeProfilePage";
 
 const meta = preview.meta({
-	decorators: [withProvider("GITHUB")],
+	decorators: [withStandardPage, withProvider("GITHUB")],
 	component: PracticeProfilePage,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	tags: ["page"],
 	args: {
 		...practiceProfilePageParts({
 			latestReview: LATEST_REVIEW,
@@ -56,7 +56,7 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("table", { name: "All practice groups" })).toBeNull();
 		// The cards sit under their own sub-heading and a tab row that opens on the open ones.
 		await expect(
-			canvas.getByRole("heading", { level: 2, name: "Your recurring feedback patterns" }),
+			canvas.getByRole("heading", { level: 2, name: "Recurring feedback" }),
 		).toBeVisible();
 		const tabs = within(canvas.getByRole("tablist", { name: "Feedback" })).getAllByRole("tab");
 		await expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
@@ -87,13 +87,13 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("heading", { name: "Going well" })).toBeNull();
 		const firstSection = canvas.getByRole("heading", {
 			level: 2,
-			name: "Your recurring feedback patterns",
+			name: "Recurring feedback",
 		});
 		await expect(canvas.getAllByRole("heading", { level: 2 })[0]).toBe(firstSection);
 		await expect(
 			precedes(canvas.getByRole("heading", { level: 1, name: "Practice profile" }), firstSection),
 		).toBe(true);
-		await expect(canvas.queryByRole("img", { name: ASK_HEPHAESTUS_LABEL })).toBeNull();
+		await expect(canvas.queryByRole("img", { name: PAGE_LABELS["ask-hephaestus"] })).toBeNull();
 		await expect(canvas.queryByText("What changed")).toBeNull();
 		// A card's practice pill opens the practice's level on its default tab; its "Learn more" asks
 		// for the Guide tab, where the practice is explained.
@@ -126,11 +126,14 @@ export const ExplainsTheCards = meta.story({
 		canvas.getByRole("tab", { name: "Open 6" }).focus();
 		await userEvent.tab({ shift: true });
 		await expect(trigger).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		const explanation = await screen.findByRole("dialog", { name: "About feedback cards" });
 		await expectSettledVisible(explanation);
 		const panel = within(explanation);
 		await expect(panel.getByText(/at least two pieces of your work/u)).toBeVisible();
-		await expect(panel.getByText(/come back clean/u)).toBeVisible();
+		await expect(
+			panel.getByText(/no repeat of the problem in several pieces of work in a row/u),
+		).toBeVisible();
 		await expect(panel.getByText(GROUP_COLORS_NOTE)).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 		await expectDismissed();
@@ -255,12 +258,12 @@ export const ColdStart = meta.story({
 		await expect(canvas.getByText("No open feedback yet")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Feedback appears here once a review sees the same pattern in your work more than once. Feedback posted on the work stays there.",
+				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("article")).toBeNull();
 		await expect(canvas.queryByText("Latest review")).toBeNull();
-		await expect(canvas.queryByRole("img", { name: ASK_HEPHAESTUS_LABEL })).toBeNull();
+		await expect(canvas.queryByRole("img", { name: PAGE_LABELS["ask-hephaestus"] })).toBeNull();
 	},
 });
 
@@ -342,7 +345,7 @@ export const OtherReasonStopsNewReviews = meta.story({
 	}),
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("article").length).toBeGreaterThan(0);
-		await expect(canvas.queryByText("Practice reviews are not set up here yet")).toBeNull();
+		await expect(canvas.queryByText("No review model is ready for your work")).toBeNull();
 	},
 });
 
@@ -354,10 +357,10 @@ export const NothingResolvedYet = meta.story({
 		feedbackTab: "resolved",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No resolved and closed feedback yet")).toBeVisible();
+		await expect(canvas.getByText("No resolved or closed feedback yet")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"A card moves here once your work resolves it, you mark it yourself or disagree with it, or your workspace changes its practice.",
+				"This tab includes cards your work resolved, cards you marked yourself, and cards that closed after a disagreement or a change to the practice.",
 			),
 		).toBeVisible();
 	},

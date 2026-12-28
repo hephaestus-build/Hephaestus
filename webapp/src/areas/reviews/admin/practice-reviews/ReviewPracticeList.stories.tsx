@@ -8,11 +8,9 @@ import { minutesBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import {
-	personalReview,
 	resultCounts,
 	reviewDetailCompleted,
 	reviewDetailTimed,
-	reviewPracticeScripts,
 	reviewTraceOf,
 	withheldReview,
 } from "./fixtures";
@@ -90,7 +88,6 @@ const rowOf = (canvas: Pick<typeof screen, "getByRole">, name: string) => {
 const meta = preview.meta({
 	component: ReviewPracticeList,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "demo", review: timed, trace: traced() },
 	argTypes: { review: { control: false }, trace: { control: false } },
 });
@@ -104,7 +101,6 @@ export const Default = meta.story({
 				row.getByRole("link", { name: "The controller delegates before it does anything else" }),
 			),
 		).toStrictEqual(["result:55555555-5555-5555-5555-555555555555"]);
-		await expect(canvas.getByRole("row", { name: /Wait to start/u })).toHaveTextContent("40 s");
 	},
 });
 
@@ -247,7 +243,6 @@ export const ReusedInAScan = meta.story({
 				level: "ITEM",
 				results: resultCounts(["MET"]),
 				itemCounts: { listed: 1, reviewed: 1, reused: 1, withheld: 0, notReviewed: 0 },
-				script: null,
 			}),
 			kind: "SCAN",
 			runtime: null,
@@ -256,44 +251,6 @@ export const ReusedInAScan = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(REUSED_OBSERVATION)).toBeVisible();
 		await expect(canvas.queryByText(/not described here|no record|did not get to/u)).toBeNull();
-	},
-});
-
-/**
- * The server that ran an attempt stopped before it reported. The end of the review withholds the
- * practices that it did not finish, and nothing is known about their run.
- */
-export const LostAttempt = meta.story({
-	args: {
-		trace: undefined,
-		review: {
-			...withPractices(
-				{ practiceName: "Ran to its end" },
-				{
-					practiceName: "Started, then lost",
-					status: "WITHHELD",
-					reason: "EXECUTION_FAILED",
-					results: resultCounts([]),
-					script: null,
-				},
-				{
-					practiceName: "Could not start",
-					status: "WITHHELD",
-					reason: "CHECKS_PENDING",
-					results: resultCounts([]),
-					script: null,
-				},
-			),
-			status: "FAILED",
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			rowOf(canvas, "Started, then lost").getByText(
-				`Running the review failed. ${NO_RECORD_OF_ITS_RUN}`,
-			),
-		).toBeVisible();
-		await expect(canvas.getAllByText(new RegExp(NO_RECORD_OF_ITS_RUN, "u"))).toHaveLength(1);
 	},
 });
 
@@ -308,7 +265,6 @@ export const LostInAScan = meta.story({
 				level: "ITEM",
 				results: resultCounts([]),
 				itemCounts: { listed: 1, reviewed: 0, reused: 0, withheld: 0, notReviewed: 1 },
-				script: null,
 			}),
 			kind: "SCAN",
 			status: "FAILED",
@@ -320,7 +276,7 @@ export const LostInAScan = meta.story({
 	},
 });
 
-/** A requested review keeps what an earlier one observed where nothing changed, and no script ran for it. */
+/** A requested review keeps what an earlier one observed where nothing changed. */
 export const ReusedObservation = meta.story({
 	args: {
 		trace: undefined,
@@ -329,7 +285,6 @@ export const ReusedObservation = meta.story({
 			status: "DONE",
 			results: resultCounts([]),
 			itemCounts: { listed: 1, reviewed: 1, reused: 1, withheld: 0, notReviewed: 0 },
-			script: null,
 		}),
 	},
 	play: async ({ canvas }) => {
@@ -338,62 +293,9 @@ export const ReusedObservation = meta.story({
 	},
 });
 
-/** Why a script stopped, the error it raised, and the way to repair it stand in the row of the practice. */
-export const ScriptFailed = meta.story({
-	args: {
-		trace: undefined,
-		review: withPractices(
-			{
-				practiceName: "Raised an error",
-				status: "FAILED",
-				results: resultCounts([]),
-				script: reviewPracticeScripts.failed,
-			},
-			{
-				practiceName: "Ran out of time",
-				status: "FAILED",
-				results: resultCounts([]),
-				script: reviewPracticeScripts.outOfTime,
-			},
-		),
-	},
-	play: async ({ canvas }) => {
-		const failed = rowOf(canvas, "Raised an error");
-		await expect(failed.getByText(/^TypeError: change\.files is not iterable/u)).toBeVisible();
-		await expect(failed.getByRole("link", { name: /^Edit the script/u })).toBeVisible();
-		await expect(
-			rowOf(canvas, "Ran out of time").getByRole("link", { name: /^Why scripts stop early/u }),
-		).toBeVisible();
-	},
-});
-
-/** Hephaestus leaves out the error of a personal review, and says so. */
-export const ScriptFailedInAPersonalReview = meta.story({
-	args: {
-		trace: undefined,
-		review: personalReview(
-			withPractices({
-				status: "FAILED",
-				script: { ...reviewPracticeScripts.failed, error: null, startedAt: null },
-			}),
-		),
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(/^Hephaestus does not show script errors of a personal review\./u),
-		).toBeVisible();
-		await expect(
-			canvas.getByText(/or that Hephaestus does not show it for a personal review\./u),
-		).toBeVisible();
-	},
-});
-
 const RUNNING_SINCE = minutesBefore(3);
 
-/**
- * The practices that wait already stand in the list. A run is stored when its attempt ends, so a running practice
- * has no time yet, and an unfinished run is the one of an earlier attempt.
- */
+/** The practices that wait already stand in the list. */
 export const Running = meta.story({
 	args: {
 		trace: undefined,
@@ -403,15 +305,8 @@ export const Running = meta.story({
 					practiceName: "Runs now",
 					status: "RUNNING",
 					results: resultCounts([]),
-					script: null,
 				},
-				{
-					practiceName: "Runs again",
-					status: "RUNNING",
-					results: resultCounts([]),
-					script: reviewPracticeScripts.notFinished,
-				},
-				{ practiceName: "Waits", status: "QUEUED", results: resultCounts([]), script: null },
+				{ practiceName: "Waits", status: "QUEUED", results: resultCounts([]) },
 			),
 			status: "RUNNING",
 			createdAt: RUNNING_SINCE,
@@ -420,10 +315,7 @@ export const Running = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("rowheader", { name: "Running (2) Being reviewed now." }),
-		).toBeVisible();
-		await expect(canvas.queryByRole("link", { name: /stop early/u })).toBeNull();
+		await expect(canvas.getByRole("row", { name: "Runs now Being reviewed now." })).toBeVisible();
 		await expect(canvas.queryByText(/no record/u)).toBeNull();
 	},
 });

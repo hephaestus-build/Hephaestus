@@ -2,56 +2,67 @@ import { Link } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useState } from "react";
 
-import type { AcceptPracticeReleaseRequest, PracticeReleaseProposal } from "@/api/types.gen";
-import { PracticeReleaseReview } from "@/areas/practices/admin/practices/PracticeReleaseReview";
+import type { PracticeReleaseProposal } from "@/api/types.gen";
+import {
+	PracticeReleaseReview,
+	type PracticeReleaseReviewProps,
+} from "@/areas/practices/admin/practices/PracticeReleaseReview";
 import {
 	PracticeListSkeleton,
 	PracticeReleaseSkeleton,
 } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
+import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
+import type { PanelState } from "@/lib/panel-state";
+import { WorkspaceReleaseDecision, type WorkspaceReleaseActions } from "./WorkspaceReleaseDecision";
 
-export interface WorkspaceCatalogUpdatesPageProps {
+export interface WorkspaceCatalogUpdatesPageProps extends Pick<
+	PracticeReleaseReviewProps,
+	"pending"
+> {
 	workspaceSlug: string;
 	state: PanelState<{ proposals: PracticeReleaseProposal[] }>;
-	/** The decision being saved, which holds the other one back. */
-	pending: "accept" | "decline" | null;
-	onAccept: (
-		proposal: PracticeReleaseProposal,
-		choices: AcceptPracticeReleaseRequest["choices"],
-	) => void;
+	decision: WorkspaceReleaseActions;
+	includeDeclined: boolean;
+	onShowAgain: (show: boolean) => void;
 	onDecline: (proposal: PracticeReleaseProposal) => void;
 }
 
+/** Review one pending update at a time. Each decision applies to this workspace. */
 export function WorkspaceCatalogUpdatesPage({
 	workspaceSlug,
 	state,
 	pending,
-	onAccept,
+	decision,
+	includeDeclined,
+	onShowAgain,
 	onDecline,
 }: WorkspaceCatalogUpdatesPageProps) {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<Inbox />}
 				title="Catalog updates"
-				description="Review catalog changes before they affect this workspace. Each workspace decides for itself."
-				actions={
-					<Button
-						variant="outline"
+				description="Choose which catalog changes to apply to this workspace."
+				back={
+					<PageBackLink
 						render={<Link to="/w/$workspaceSlug/admin/practices" params={{ workspaceSlug }} />}
 					>
 						Back to practice setup
+					</PageBackLink>
+				}
+				actions={
+					<Button
+						variant="outline"
+						disabled={pending !== null}
+						onClick={() => onShowAgain(!includeDeclined)}
+					>
+						{includeDeclined ? "Show pending updates" : "Review again"}
 					</Button>
 				}
 			/>
@@ -73,7 +84,7 @@ export function WorkspaceCatalogUpdatesPage({
 				<CatalogUpdateList
 					proposals={state.proposals}
 					pending={pending}
-					onAccept={onAccept}
+					decision={decision}
 					onDecline={onDecline}
 				/>
 			)}
@@ -84,57 +95,80 @@ export function WorkspaceCatalogUpdatesPage({
 function CatalogUpdateList({
 	proposals,
 	pending,
-	onAccept,
+	decision,
 	onDecline,
 }: { proposals: PracticeReleaseProposal[] } & Pick<
 	WorkspaceCatalogUpdatesPageProps,
-	"pending" | "onAccept" | "onDecline"
+	"pending" | "decision" | "onDecline"
 >) {
 	const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
 	const selected =
 		proposals.find((proposal) => proposal.practiceSlug === selectedSlug) ?? proposals[0];
 	if (selected === undefined) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Inbox />
-					</EmptyMedia>
-					<EmptyTitle>No updates to review</EmptyTitle>
-					<EmptyDescription>
-						Catalog changes to your practices appear here. Accepted and declined versions do not
-						return unless the catalog changes again. Reset to catalog stays available on each
-						practice.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<Inbox />}
+				title="No updates to review"
+				description="Catalog changes appear here. Choose Review again to see updates you can reconsider."
+			/>
 		);
 	}
 	return (
 		<div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-			<nav aria-label="Pending catalog updates" className="space-y-2">
-				{proposals.map((proposal) => (
-					<button
-						key={proposal.practiceSlug}
-						type="button"
-						aria-current={proposal.practiceSlug === selected.practiceSlug ? "true" : undefined}
-						className="w-full rounded-md border p-3 text-left text-sm hover:bg-muted aria-current:bg-muted"
-						onClick={() => setSelectedSlug(proposal.practiceSlug)}
-					>
-						<span className="block font-medium">{proposal.offered.name}</span>
-						<span className="text-muted-foreground">
-							{proposal.fields.length} changed {proposal.fields.length === 1 ? "field" : "fields"}
-						</span>
-					</button>
-				))}
+			<nav aria-label="Catalog updates" className="min-w-0">
+				<Select
+					items={proposals.map((proposal) => ({
+						value: proposal.practiceSlug,
+						label: proposal.offered.name,
+					}))}
+					value={selected.practiceSlug}
+					onValueChange={setSelectedSlug}
+					disabled={pending !== null}
+				>
+					<SelectTrigger aria-label="Update to review" className="w-full lg:hidden">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent aria-label="Updates to review" />
+				</Select>
+				<RadioGroup
+					className="hidden lg:grid"
+					aria-label="Update to review"
+					value={selected.practiceSlug}
+					onValueChange={setSelectedSlug}
+					disabled={pending !== null}
+				>
+					{proposals.map((proposal) => (
+						<RadioGroupCard key={proposal.practiceSlug} value={proposal.practiceSlug}>
+							<span className="font-medium">{proposal.offered.name}</span>
+							{!proposal.pending && (
+								<span className="text-xs text-muted-foreground">Available again</span>
+							)}
+							<span className="text-xs text-muted-foreground">
+								{proposal.fields.length} changed {proposal.fields.length === 1 ? "field" : "fields"}
+							</span>
+						</RadioGroupCard>
+					))}
+				</RadioGroup>
 			</nav>
 			<PracticeReleaseReview
-				key={selected.etag}
+				key={selected.practiceSlug}
 				proposal={selected}
 				pending={pending}
-				declineNote="Declining keeps your practice as it is until the catalog changes again. Reset to catalog stays available on the practice."
-				onAccept={(choices) => onAccept(selected, choices)}
-				onDecline={() => onDecline(selected)}
+				renderDecision={(choices, ready) => (
+					<WorkspaceReleaseDecision
+						offer={selected}
+						choices={choices}
+						ready={ready}
+						disabled={pending !== null}
+						pending={
+							pending?.practiceSlug === selected.practiceSlug && pending.etag === selected.etag
+								? pending.action
+								: null
+						}
+						decision={decision}
+						onDecline={() => onDecline(selected)}
+					/>
+				)}
 			/>
 		</div>
 	);

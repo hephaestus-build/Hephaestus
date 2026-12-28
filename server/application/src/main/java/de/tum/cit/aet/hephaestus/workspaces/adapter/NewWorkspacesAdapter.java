@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
@@ -16,16 +15,15 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @Component
@@ -43,12 +41,8 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
     private final AccountRoleHold roles;
 
     @Override
-    public void requireCreationAllowed() {
+    public void requireCreationPasskey() {
         boolean adminOnly = settings.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
-        if (adminOnly && !SecurityUtils.isSuperAdmin()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "An instance admin must create workspaces on this deployment.");
-        }
         passkeyAccess.requireWorkspaceAdmin(false, adminOnly, true);
     }
 
@@ -74,13 +68,15 @@ public class NewWorkspacesAdapter implements NewWorkspaces {
 
     @Override
     public List<Long> matching(String login) {
-        return lookup.findByAccountLogin(login).stream().map(Workspace::getId).toList();
+        return lookup.findByAccountLogin(login).stream()
+                .map(SyncedWorkspace::id)
+                .toList();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void addAdminToDefault(String login, long userId) {
-        lookup.findBySlug(login).or(lookup::findAny).ifPresent(workspace -> ensureAdmin(workspace, userId));
+        lookup.findDefault(login).ifPresent(workspace -> ensureAdmin(workspace, userId));
     }
 
     @Override

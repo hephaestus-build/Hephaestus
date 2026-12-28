@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -357,6 +358,22 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         keepCopies(running);
         var ended = running(kind);
         keepCopies(ended);
+        if (kind.equals("scm.pull_request")) {
+            sql.sql("""
+                    UPDATE review_job SET capture = jsonb_build_object('unreadIssues',
+                      '[{"reference":"org/docs#7","reason":"NOT_OPENED"},{"reference":"org/api#2","reason":"NO_ACCESS"}]'::jsonb)
+                    WHERE id=:job
+                    """).param("job", ended.jobId()).update();
+            var notes = new ReviewIssueNotes(runtimeRows);
+            var id = ended.review().getId();
+            assertThat(notes.forReview(workspace, id, true))
+                    .containsExactly(
+                            "Hephaestus has no access to org/api#2 in this workspace.",
+                            "Hephaestus does not open issues of other repositories. org/docs#7 belongs to a repository of this workspace.");
+            assertThat(notes.forReview(workspace, id, false))
+                    .containsExactly("Hephaestus did not read org/api#2.", "Hephaestus did not read org/docs#7.");
+            assertThat(notes.forReview(workspace + 1, id, true)).isEmpty();
+        }
         finishJob(ended);
         var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
         stage(other);
@@ -367,6 +384,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(stagedQuotes(running)).isFalse();
         assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(ended)).isZero();
+
+        assertThat(runtimeRows.unreadIssues(workspace, ended.review().getId())).isEmpty();
 
         // The job of the stopped review was still active, so its settlement clears what it stored.
         settle();

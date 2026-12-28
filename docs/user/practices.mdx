@@ -20,7 +20,7 @@ Your copy changes only when you edit it or accept a catalog update.
 Each practice belongs to a practice group, or it is **Unassigned**.
 Groups organize the practices on practice profiles.
 
-Each save creates a new version of the practice.
+When you change a practice and save it, Hephaestus keeps the earlier version.
 Earlier observations keep the version that judged them, so your edits never rewrite history.
 
 A badge on each practice tells you how it compares with the catalog:
@@ -58,7 +58,7 @@ To see what decides an outcome, open the practice and select **How it decides**.
 It shows the criteria and, if the practice has them, its [questions](./practice-files.mdx#ask-questions).
 
 To change a practice later, open **More actions** on the practice, then select **Edit practice**.
-Select **Save changes** to save a new version.
+If the check changes, [review the draft](#review-drafts) before you put the new version in use.
 
 ### Review guidance
 
@@ -83,9 +83,9 @@ The name is what people see in feedback, so write it for the person whose work i
 - Use plain words that say what to do, not words that only sound important.
 - Put who or what is affected in **What good looks like** when the name alone does not say it.
 
-The review reads the name and **Why it matters** together with **What to look for**.
-If you change one of them, earlier observations stay in the record, but they are marked **Historical observation**.
-Feedback that is based on them and was not sent yet is not sent.
+The review reads the name and **Why it matters**. Changing either changes the check.
+Decide whether the same work still meets the practice.
+[Review the version](#review-drafts) before you use it.
 
 ### Reviewed by
 
@@ -95,7 +95,7 @@ Feedback that is based on them and was not sent yet is not sent.
 | **People** | A developer, peer, or mentor reviews the practice. No automated review runs. Describe what the review cannot support. |
 | **Nobody** | The practice offers guidance without a review. |
 
-With **People** or **Nobody**, the practice keeps its read sources, practice script and repository review settings, unused.
+With **People** or **Nobody**, the practice keeps its workflow and repository review settings, unused.
 Choose **Hephaestus** again, and the practice reviews as it did before.
 
 To change who reviews many practices at once, open **Review settings**.
@@ -133,8 +133,9 @@ If the role has no person, or more than one possible person, the practice is wit
 
 **Reads** lists the sources that a review uses.
 Set at least one source to **Required**, because a review cannot run without one.
-**Must be captured whole** lets the review say that something is missing from a source.
+Select **Must be captured whole** when the practice needs all of a source.
 With it, a partial capture withholds the review.
+Without it, the review runs, and a line beside the observation says what Hephaestus did not read.
 A failure to capture a required source never becomes an observation.
 
 ### Applies when
@@ -152,12 +153,12 @@ If every condition is false, the observation is **Does not apply**, with your **
 Missing or incomplete evidence never makes a condition false.
 Issues have no conditions.
 
-### Practice script
+### Workflow
 
-A practice uses the built-in practice script unless you add one under **Script**.
-A practice script can prepare the review, or decide from the captured records.
-If your script is not valid, the practice stops with a reason and never falls back to the built-in script.
-[Practice script API](/admin/practice-scripts) lists what a script can use.
+The practice tells people what good work looks like. The workflow tells Hephaestus how to check it.
+Choose **Standard** to write instructions under **What to look for**.
+Choose a compatible workflow to use a different check, or [write one as files](./practice-files.mdx#the-folder).
+If the workflow cannot run, the practice gets no result. Hephaestus does not switch to Standard.
 
 ### Practices for one technology
 
@@ -168,11 +169,55 @@ Do not create one copy of a practice for each technology. The copies drift apart
 
 ## Review drafts
 
-In **Practice setup**, select **Review drafts** to see new draft practices and proposed versions of practices already in use.
-Each version shows whether anyone has tried it.
-See [Review a draft in the web app](./practice-files.mdx#review-a-draft-in-the-web-app).
+1. In **Practice setup**, open the practice. Change the instructions or choose a workflow and save a draft.
+   Reviews keep using the current version. A new draft practice reviews nothing.
+2. Check the differences for each practice that shares the workflow. Select only the practices you want to change.
+   If someone saved another version, compare it with your edits before you save again.
+3. Select **Test workflow**. [Check the result](#test-a-workflow) for each selected practice.
+4. If asked whether the expectation is the same, give a reason for each answer.
+   Choose **Yes** if the same work still counts as good. For example, you fixed a missed read.
+   Choose **No** if you now require something more, or if you are unsure. This starts a new expectation.
+5. Select **Publish**. This makes the version available in your workspace. Reviews still use the previous version.
+   To proceed without a matching test, confirm the practices and version with **Publish without testing**. The version stays **Not tested**.
+6. Check the selection again and select **Use this version**. Check the version in use for each practice.
+   Future reviews use it. On first use, feedback starts **Off**.
 
-<Screenshot src="practices/drafts" alt="Review drafts with a draft practice that nobody has tried yet." />
+When a new expectation takes effect, earlier observations from the previous expectation show **Historical observation**.
+Hephaestus withholds any unsent feedback based on those observations.
+
+To undo a switch, select **Go back to** for the previous version. Check the changes and select **Use this version**.
+This restores the practice and its workflow together. The previous version is the one you used last, even if its number is higher.
+
+To remove a proposal from the list for all admins, open it and select **Dismiss**.
+The version and its trials stay. To bring the proposal back, have your MCP client save the same definition again with `save_practice_draft`.
+
+<Screenshot src="practices/drafts" alt="The draft list shows which practices have a saved version to review." />
+
+## Test a workflow
+
+Choose a piece of work where you know what the check should find.
+A test sends no feedback, records no observation and leaves open problems alone.
+Model calls count against the workspace budget.
+
+**Tested** means Hephaestus accepted an answer from a test of the same check, including the workflow package.
+Read the answer to decide whether it was right.
+A blocked or incomplete test cannot establish that the check works. Read the reason and retry after you fix it.
+If only the guide changed, you need no new test.
+
+### Compare versions
+
+Save a case to run both versions on the same copy of the work.
+If a read fails or stops early, or the case exceeds 16 MiB, Hephaestus refuses the case.
+
+You can write down what you expect as a note, and change it later. Only you see this note. The workflow never receives it.
+Check the source limits, models, scope and estimated cost before you start. A missing estimate does not mean the test is free.
+
+Each version runs once. You see both results side by side with their steps, so you can check what each version read.
+The same check can answer differently on another run. A change of model or scope can also explain a difference.
+
+If the budget runs out, the finished tests remain, but the comparison is incomplete.
+If a source is missing or the case expires, save a new case and run both versions again.
+A comparison never publishes a version or puts it in use.
 
 ## Keep a practice as files
 
@@ -231,13 +276,15 @@ Each workspace decides for itself.
 2. Open an update.
 3. For each changed field, compare **Base**, **Current**, and **Proposed**.
    **Conflict** marks a field that both your workspace and the catalog changed.
-4. Choose **Current** or **Proposed** for each changed field.
-5. Select **Accept selected fields**, or select **Decline this update**.
+4. Review the guide and the check separately. For Standard, choose instructions and engine separately.
+   Take or keep a workflow package as a whole. Check which local edits or files you would lose.
+5. For the exact offer, select **Use this version** for the practices you want to change.
+   If you combine changes, check the preview and test the combined check or confirm that it has no test.
 
-<Screenshot src="practices/updates" alt="Catalog updates with a conflict between the workspace criteria and the proposed criteria." />
+<Screenshot src="practices/updates" alt="A catalog update compares the base, current and proposed values for a practice." />
 
-Accepting creates a new version of the practice.
-Declining keeps your practice as it is until the catalog changes again.
+To keep your version, decline the update. You can reopen it later and compare it with your latest changes.
+If the offer changed, review the new preview before you decide.
 
 ## Reset a practice to the catalog
 
@@ -247,7 +294,7 @@ Declining keeps your practice as it is until the catalog changes again.
 4. Select **Reset to catalog**.
 
 The catalog's version is saved as a new version of your practice.
-Earlier versions and their observations stay.
+Earlier versions and their observations stay. To undo the reset, [go back to the previous version](#review-drafts).
 On a group, **Reset to catalog** under **More actions** brings back the catalog's name, description, icon, and color.
 
 ## Stop a practice
@@ -267,6 +314,7 @@ The practice shows **Stopped**. It keeps its version, observations, feedback mod
 - You can still change the practice and try it.
 
 To start it again, select **Resume practice**.
+Before you resume a practice that its script stopped, select **Reset to catalog** under **More actions**, or publish and use a version without it.
 Work that changes from then on is reviewed again.
 Feedback that waited when you stopped the practice is not sent, even after you resume it.
 If only a part of the feedback was already posted, the rest is not sent.
@@ -276,7 +324,7 @@ If only a part of the feedback was already posted, the rest is not sent.
 If a practice, draft or group changes while you confirm, Hephaestus keeps it and refreshes the list.
 Review the changes before you try again.
 
-To delete a draft, open **Review drafts** and select **Review version** for the draft.
+In **Practice setup**, open the draft practice you want to delete.
 Select **Delete draft** and confirm. This also deletes all versions and trials of the draft.
 
 If a practice in use has a review or a trial, you cannot delete it.

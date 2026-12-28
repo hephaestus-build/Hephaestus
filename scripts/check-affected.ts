@@ -63,7 +63,7 @@ const webappInputsOfTheExtension = [
 	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
 	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
-	/^webapp\/src\/components\/common\/(?:status-def\.ts|FacetMultiSelect\.tsx)$/u,
+	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
 	/^webapp\/src\/lib\/(?:dates|item-kinds|sign-in-providers|text)\.ts$/u,
 	/^webapp\/src\/styles\.css$/u,
 ];
@@ -74,11 +74,12 @@ const figmaInputsOfTheWebapp = new Set([
 	"figma-plugin/src/ui.html",
 ]);
 
-// Server files the webapp's tests and stories read, so they cannot drift from them unseen. Keep in
+// Server files the webapp's tests, stories and checks read, so they cannot drift from them unseen. Keep in
 // step with the `webapp` filter in `cicd.yml`.
 const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/resources\/practices\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
+	/^server\/application\/src\/main\/resources\/templates\/email\/html\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
 ];

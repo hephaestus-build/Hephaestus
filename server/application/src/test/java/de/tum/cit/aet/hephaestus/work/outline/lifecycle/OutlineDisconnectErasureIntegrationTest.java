@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -36,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -56,6 +59,9 @@ import org.springframework.test.context.TestPropertySource;
 class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private static final String BLOCK = "test_block_outline_disconnect";
     private static final String COLLECTION = "handbook-collection";
+
+    @Autowired
+    private ProviderEventStore inbox;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -131,11 +137,17 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEraseTheDocumentsAndTheirResultsAndKeepTheResultsOfOtherWork() {
+        long failed = StoredEventHandling.leased(inbox, jdbc, workspaceId, "outline.subscription.documents~update");
+        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
         Result onDocument = resultOn(document("handbook"));
         Result onPullRequest = data.result(pullRequest, ResultOutcome.NOT_MET, Instant.now());
 
         disconnect();
 
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", failed))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
         assertThat(rows("outline_document")).isZero();
         assertThat(rows("outline_collection")).isZero();
         assertThat(exists(onDocument)).isFalse();

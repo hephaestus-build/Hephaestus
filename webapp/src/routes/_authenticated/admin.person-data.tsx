@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { combineReadFailures } from "@/lib/panel-state";
 
 import {
 	adminListPersonDataProvidersOptions,
@@ -13,15 +13,15 @@ import {
 	adminDeliverPersonDataMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ErasureRequest } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import type { ExternalCopiesResolution } from "@/areas/operations/admin/privacy/InstancePersonDataEraseDialog";
+import type { ExternalCopiesResolution } from "@/areas/accounts/admin/privacy/InstancePersonDataEraseDialog";
 import {
 	InstancePersonDataPage,
 	type InstancePersonDataPageState,
 	type PersonSelectionInput,
-} from "@/areas/operations/admin/privacy/InstancePersonDataPage";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+} from "@/areas/accounts/admin/privacy/InstancePersonDataPage";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
@@ -34,7 +34,7 @@ const ERASURE_REQUESTS = {
 } satisfies Record<ExternalCopiesResolution, ErasureRequest>;
 
 export const Route = createFileRoute("/_authenticated/admin/person-data")({
-	head: instanceAdminHead("Person data"),
+	head: instanceAdminHead(PAGE_LABELS["person-data"]),
 	validateSearch: z.object({ requestId: z.uuid().optional().catch(undefined) }),
 	component: PersonDataRoute,
 });
@@ -142,8 +142,7 @@ function PersonDataRoute() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<ShieldCheck />}
-				title="Person data"
+				title={PAGE_LABELS["person-data"]}
 				description="Answer access and erasure requests across every workspace."
 			/>
 			<InstancePersonDataPage
@@ -162,12 +161,7 @@ function PersonDataRoute() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</PageLayout>
 	);

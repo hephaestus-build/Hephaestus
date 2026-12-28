@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
 import type { ReviewResult } from "@/api/types.gen";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import {
 	clearedResultFacets,
 	clearedResultFilters,
@@ -14,9 +15,7 @@ import {
 import { ResultRows, type ResultRowsState } from "./ResultRows";
 import { clearedScope } from "./review-scope";
 import type { ResultsSearch } from "./review-search";
-import { loadingMoreRows, ReviewListEnd } from "./ReviewListEnd";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
-import { ReviewTabIntro } from "./ReviewTabIntro";
 
 export interface ResultsListPageProps {
 	search: ResultsSearch;
@@ -56,7 +55,6 @@ export function ResultsListPage({
 
 	return (
 		<section aria-label="Practice review observations" className="space-y-4">
-			<ReviewTabIntro tab="results" />
 			<ResultFilters
 				search={search}
 				onPatch={onSearchChange}
@@ -81,9 +79,9 @@ export function ResultsListPage({
 					<ResultRows
 						state={resultsState(rows, hasFilter ? reset : undefined)}
 						byDay={byDay}
-						loadingMore={loadingMoreRows(results)}
+						loadingMore={results.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					/>
-					{rows.length > 0 && <ReviewListEnd {...results} noun="observations" />}
+					{rows.length > 0 && <LoadMore {...results} items="more observations" />}
 				</>
 			)}
 		</section>

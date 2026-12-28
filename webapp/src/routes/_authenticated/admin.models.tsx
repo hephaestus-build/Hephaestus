@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { BrainCircuit, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
 	toolChoiceTestState,
 	warnUntestedToolChoice,
 } from "@/areas/ai-models/lib/llm-tool-choice-test";
-import { DocLink } from "@/components/common/DocLink";
-import { panelState, readRetry } from "@/components/common/panel-state";
+import { reportConnectionError } from "@/areas/ai-models/lib/report-connection-error";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { panelState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -50,7 +52,6 @@ import type {
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { AdminLlmConnectionFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionFormDialog";
 import { AdminLlmConnectionsTable } from "@/areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable";
 import { AdminLlmModelAccessDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelAccessDialog";
@@ -72,9 +73,10 @@ import {
 	AdminLlmModelSaveError,
 	saveAdminLlmModelSafely,
 } from "@/areas/ai-models/lib/admin-llm-model-save";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -87,10 +89,11 @@ import {
 } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/admin/models")({
-	head: instanceAdminHead("AI models"),
+	head: instanceAdminHead(PAGE_LABELS["instance-ai-models"]),
 	component: AdminLlmPage,
 });
 
+const CONNECTION_TOGGLE_MUTATION_KEY = ["adminToggleLlmConnection"];
 const CONNECTION_WRITE_MUTATION_KEY = ["adminWriteLlmConnection"];
 const MODEL_WRITE_MUTATION_KEY = ["adminWriteLlmModel"];
 const PRICE_WRITE_MUTATION_KEY = ["adminWriteLlmModelPrice"];
@@ -128,20 +131,6 @@ function challengedIf(origin: RouteDialog, challenge: StepUpChallenge) {
 	return function askOrigin(current: RouteDialog): RouteDialog {
 		return current === origin ? { kind: "challenge", challenge } : current;
 	};
-}
-
-const STEP_UP_NOTICE = "Changes were not saved. Confirm access and try again.";
-
-/**
- * Every refusal is reported here, the one that asks for a fresh sign-in included: the ask itself
- * appears only if what sent the request is still open, and the change was not saved either way.
- */
-function reportConnectionError(error: unknown, title: string) {
-	if (stepUpChallengeOf(error) === undefined) {
-		toast.error(title, { description: problemDetailOf(error) });
-	} else {
-		toast.error(STEP_UP_NOTICE);
-	}
 }
 
 /**
@@ -241,16 +230,20 @@ function AdminLlmPage() {
 		onError: (error) => reportConnectionError(error, "We could not add the connection"),
 	});
 
-	const updateConnection = useMutation({
-		...filedUnder(CONNECTION_WRITE_MUTATION_KEY, adminUpdateLlmConnectionMutation()),
+	const connectionUpdate = {
+		...adminUpdateLlmConnectionMutation(),
 		onSuccess: () => {
 			// A model's readiness depends on its connection being on, and the server decides it.
 			void invalidateConnections();
 			void invalidateModels();
 			toast.success("Connection updated");
 		},
-		onError: (error) => reportConnectionError(error, "We could not update the connection"),
-	});
+		onError: (error: unknown) => reportConnectionError(error, "We could not update the connection"),
+	};
+	const updateConnection = useMutation(filedUnder(CONNECTION_WRITE_MUTATION_KEY, connectionUpdate));
+	const toggleConnection = useMutation(
+		filedUnder(CONNECTION_TOGGLE_MUTATION_KEY, connectionUpdate),
+	);
 
 	// A write outlives the dialog it came from, which may be dismissed meanwhile, so its result is
 	// applied only to that dialog: a later one is neither closed nor sent through a fresh sign-in.
@@ -286,6 +279,9 @@ function AdminLlmPage() {
 		onError: (error) => reportConnectionError(error, "We could not delete the connection"),
 	});
 
+	const togglingIds = usePendingMutationIds(CONNECTION_TOGGLE_MUTATION_KEY, (variables) =>
+		pathNumber(variables, "id"),
+	);
 	const mutatingConnectionIds = usePendingMutationIds(CONNECTION_WRITE_MUTATION_KEY, (variables) =>
 		pathNumber(variables, "id"),
 	);
@@ -431,12 +427,11 @@ function AdminLlmPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<BrainCircuit />}
-				title="AI models"
+				title={PAGE_LABELS["instance-ai-models"]}
 				description={
 					<>
-						Connect OpenAI-compatible endpoints and share models with workspaces. Nothing runs until
-						a model is priced, turned on, shared, and assigned to a purpose in a workspace.{" "}
+						Connect a provider, add a model and its price, then activate the connection and model.
+						Workspace admins can assign shared models to specific tasks.{" "}
 						<DocLink doc="modelSetup">Set up a model step by step</DocLink>.
 					</>
 				}
@@ -455,14 +450,12 @@ function AdminLlmPage() {
 			/>
 
 			<AdminLlmConnectionsTable
-				connections={connections}
-				modelCounts={modelCounts}
-				modelCountsAvailable={modelsQuery.isSuccess}
-				loading={connectionsQuery.isLoading}
-				isError={connectionsQuery.isError}
-				error={connectionsQuery.error}
-				{...readRetry(connectionsQuery)}
-				mutatingIds={mutatingConnectionIds}
+				state={panelState(connectionsQuery, (data) => ({
+					status: "ready" as const,
+					connections: data,
+				}))}
+				modelCounts={modelsQuery.isSuccess ? modelCounts : undefined}
+				pending={{ changes: mutatingConnectionIds, toggles: togglingIds }}
 				addDisabled={createConnection.isPending}
 				selectedId={selectedConnection?.id ?? null}
 				onSelect={(connection) => {
@@ -474,7 +467,7 @@ function AdminLlmPage() {
 				}}
 				onToggleEnabled={(connection, enabled) => {
 					void runConnectionAction(
-						updateConnection.mutateAsync({ path: { id: connection.id }, body: { enabled } }),
+						toggleConnection.mutateAsync({ path: { id: connection.id }, body: { enabled } }),
 					);
 				}}
 				onDelete={(connection) => {
@@ -523,7 +516,6 @@ function AdminLlmPage() {
 				onUpdate={(id, body: UpdateLlmConnectionRequest) => {
 					void saveConnectionForm(dialog, updateConnection.mutateAsync({ path: { id }, body }));
 				}}
-				isProbing={probeDraft.isPending || probeSaved.isPending}
 				onProbe={(request, callbacks) => {
 					probeDraft.mutate(
 						{ body: request },
@@ -622,12 +614,7 @@ function AdminLlmPage() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</PageLayout>
 	);

@@ -15,15 +15,16 @@ public record RuntimeNonResultDTO(
             throw new IllegalArgumentException("Invalid practice slug");
         if (!Set.of(
                         ReviewStopReason.BUDGET,
+                        ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE,
                         ReviewStopReason.EVIDENCE_TOO_LARGE,
                         ReviewStopReason.DEADLINE,
                         ReviewStopReason.CANCELLED,
                         ReviewStopReason.MODEL_UNAVAILABLE,
                         ReviewStopReason.EXECUTION_FAILED,
                         ReviewStopReason.EXECUTION_INCOMPLETE,
-                        ReviewStopReason.ANSWER_CONFLICT,
-                        ReviewStopReason.ANSWER_MISSING,
-                        ReviewStopReason.ANSWER_INVALID)
+                        ReviewStopReason.WORKFLOW_FAILED,
+                        ReviewStopReason.EVIDENCE_NOT_READ,
+                        ReviewStopReason.CALL_UNKNOWN)
                 .contains(reason))
             throw new IllegalArgumentException("A runtime non-result requires an execution stop reason");
     }

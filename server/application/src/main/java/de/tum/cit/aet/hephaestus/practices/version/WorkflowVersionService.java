@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,14 @@ public class WorkflowVersionService {
     private final CatalogLock catalog;
     private final WorkspaceLocks workspaces;
     private final OwnerScope owners;
+    private final StoredWorkflows stored;
+
+    /** What a practice of this kind can choose: each fitting check of the newest version of each package. */
+    @Transactional
+    public List<PinnedWorkflow> choices(long workspaceId, ItemKind kind) {
+        owners.ofWorkspaceJob(workspaceId);
+        return stored.fitting(rows.newest(workspaceId), kind);
+    }
 
     /**
      * The id of the version of the package with these files. Files that the package had before give the version that

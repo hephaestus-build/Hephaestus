@@ -9,6 +9,8 @@ import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREA
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
@@ -306,8 +308,10 @@ class LlmProxyService {
                 : result.getStatusCode().value();
         if (status >= 400 && call.failure() == null) {
             String refused = result == null ? null : result.getHeaders().getFirst(REFUSAL_HEADER);
-            call.failed(new ModelCallFailure(
-                    refused == null ? GATEWAY_ERROR : "refused_" + refused.toLowerCase(Locale.ROOT), status));
+            call.failed(
+                    refused == null
+                            ? new ModelCallFailure(GATEWAY_ERROR, status)
+                            : ProxyRefusal.failure(refused, status));
         }
         return status;
     }
@@ -321,7 +325,7 @@ class LlmProxyService {
         private final ProxyRouting routing;
         private final ProxyCallLedger.Bound bound;
         private final ProxyCallsInFlight.Call inFlight;
-        private final @Nullable Long practiceId;
+        private final @Nullable PracticeSession session;
         private @Nullable UUID id;
         private LlmUsageRecorder.@Nullable CallUsage unmeasured;
         private boolean ended;
@@ -335,9 +339,9 @@ class LlmProxyService {
                 long inputBytes,
                 @Nullable Long outputTokens,
                 ProxyCallsInFlight.Call inFlight,
-                @Nullable Long practiceId) {
+                @Nullable PracticeSession session) {
             this.routing = routing;
-            this.practiceId = practiceId;
+            this.session = session;
             this.bound = new ProxyCallLedger.Bound(inputBytes, outputTokens);
             this.inFlight = inFlight;
         }
@@ -345,12 +349,12 @@ class LlmProxyService {
         /** Where the call's practice session stands in its job's start order; read only once the call may run. */
         @Nullable
         Integer sessionRank() {
-            return accounting.calls().sessionRank(routing, practiceId);
+            return accounting.calls().sessionRank(routing, session == null ? null : session.practiceId());
         }
 
         /** An upstream request leaves now; the first one opens the row. */
         void sending(String upstreamModel) {
-            if (id == null) id = accounting.calls().open(routing, bound, upstreamModel, practiceId);
+            if (id == null) id = accounting.calls().open(routing, bound, upstreamModel, session);
             unmeasured = null;
         }
 
@@ -359,7 +363,7 @@ class LlmProxyService {
          * ends with the pause as its failure.
          */
         void paused(String upstreamModel) {
-            if (id == null) accounting.calls().recordPaused(routing, upstreamModel, practiceId);
+            if (id == null) accounting.calls().recordPaused(routing, upstreamModel, session);
         }
 
         /** The provider answered the last request with an error status. */
@@ -449,7 +453,10 @@ class LlmProxyService {
                     .body("This attempt already has its most model calls in flight.");
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
-        Long practiceId = ProxyCallLedger.namedPractice(incomingHeaders);
+        var session = routing.attempt().sourceType() == UsageSourceType.REVIEW_JOB
+                ? ProxyCallLedger.namedSession(incomingHeaders)
+                : null;
+        Long practiceId = session == null ? null : session.practiceId();
         var lease = attemptCalls.acquire(routing, body, practiceId);
         CallRow row = null;
         try {
@@ -466,7 +473,7 @@ class LlmProxyService {
             } catch (JacksonException unreadable) {
                 return ResponseEntity.badRequest().body("Request body must be valid JSON");
             }
-            row = new CallRow(routing, body.length, outputBound, call, practiceId);
+            row = new CallRow(routing, body.length, outputBound, call, session);
             if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
             // A provider's limit should slow a call, not fail it. It must still be heard: past this, or when the
             // provider
@@ -630,6 +637,10 @@ class LlmProxyService {
                     return refused;
                 }
                 row.sending(credential.upstreamModelId());
+            } catch (StepRefused refused) {
+                permit.released();
+                return refusals.of(
+                        HttpStatus.FORBIDDEN, ProxyRefusal.STEP_REFUSED, "The review step or its practice is invalid.");
             } catch (ProxyCallLedger.ClaimLost lost) {
                 permit.released();
                 return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
@@ -639,6 +650,11 @@ class LlmProxyService {
                 return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
+                if (held.refusal == ProxyRefusal.PRACTICE_BUDGET)
+                    return refusals.of(
+                            HttpStatus.FORBIDDEN,
+                            held.refusal,
+                            "A practice has reached the gateway limit for calls or tokens.");
                 if (held.purse == null)
                     return refusals.of(spendingRefusal, held.refusal, "The report draft allowance is unavailable.");
                 accounting.budgetHeld(held.purse, routing.workspaceId());

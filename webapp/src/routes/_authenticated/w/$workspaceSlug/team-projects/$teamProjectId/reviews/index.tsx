@@ -1,21 +1,21 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 
 import { TeamThreadList } from "@/areas/workspaces/team-place/TeamThreadList";
-import { PageError } from "@/components/common/PageError";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
 
 import {
-	isNotFound,
+	isAccessLost,
 	isUuid,
 	teamReviewListState,
 	useTeamReviewHistory,
 	useTeamMentorGate,
 } from "./-team-review-reads";
 
-/** Opens the team project's newest sealed review. A project with none says so. */
+/** Opens the team project's newest active or finished review. A project with none says so. */
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/",
 )({
@@ -32,7 +32,7 @@ function ProjectReviewsRoute() {
 	if (
 		!valid ||
 		gate.status === "off" ||
-		(history.status === "error" && isNotFound(history.error))
+		(history.status === "error" && isAccessLost(history.error))
 	) {
 		return <PageError cause="not-found" />;
 	}
@@ -51,19 +51,31 @@ function ProjectReviewsRoute() {
 		);
 	}
 	return (
-		<StandardPageSurface>
-			<PageLayout>
-				<PageHeader title="Project reviews" />
-				<TeamThreadList
-					state={state}
-					threadLink={(thread) => (
-						<Link
-							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
-							params={{ workspaceSlug, teamProjectId, reviewId: thread.reviewId }}
-						/>
-					)}
-				/>
-			</PageLayout>
-		</StandardPageSurface>
+		<PageLayout>
+			<PageHeader
+				title="Project reviews"
+				back={
+					<PageBackLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/team-projects/$teamProjectId"
+								params={{ workspaceSlug, teamProjectId }}
+							/>
+						}
+					>
+						Back to the team
+					</PageBackLink>
+				}
+			/>
+			<TeamThreadList
+				state={state}
+				threadLink={(thread) => (
+					<Link
+						to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId"
+						params={{ workspaceSlug, teamProjectId, reviewId: thread.reviewId }}
+					/>
+				)}
+			/>
+		</PageLayout>
 	);
 }

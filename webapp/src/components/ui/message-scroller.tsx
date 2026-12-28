@@ -1,5 +1,6 @@
 // A message list on UI SDK's scroll area: it follows the reader's own scrolling, the end button and the
 // edge state come from the area, and the message log (`message-log.ts`) places the view on a row.
+import { createParts } from "@ui-sdk/react/primitive";
 import {
 	createScrollAreaController,
 	ScrollArea,
@@ -15,8 +16,14 @@ import { Button } from "@/components/ui/button";
 import { partClass } from "@/components/ui/part-class";
 import { SCROLL_VIEWPORT, ScrollBar } from "@/components/ui/scroll-area";
 
-import { createMessageLogController } from "./message-log";
-import { MessageLogList, MessageLogRoom, MessageLogRoot, MessageLogRow } from "./message-log-parts";
+import { createMessageLogController, messageLog } from "./message-log";
+
+const {
+	Root: MessageLogRoot,
+	List: MessageLogList,
+	Row: MessageLogRow,
+	Room: MessageLogRoom,
+} = createParts(messageLog, { list: "div", row: "div", room: "div" });
 
 const ScrollerContext = createContext<{
 	scrollArea: ReturnType<typeof createScrollAreaController>;

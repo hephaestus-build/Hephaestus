@@ -41,7 +41,7 @@ class PracticeVersionServiceTest extends BaseUnitTest {
     void shouldOmitAnIncompleteHistoricalDefinitionWithoutChangingRecordedFacts(ObjectNode recorded) {
         String original = recorded.toString();
         var version = TestEntities.practiceVersion(9_007_199_254_740_993L, 3, recorded, "v6:" + "a".repeat(64));
-        var view = service.view(version, null, null);
+        var view = service.view(version, null, null, null);
         assertThat(view.id()).isEqualTo("9007199254740993");
         assertThat(view.definition()).isNull();
         assertThat(version.getDefinition().toString()).isEqualTo(original);
@@ -53,7 +53,7 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         var recorded = definition();
         recorded.putNull("about");
         var version = TestEntities.practiceVersion(1L, 1, recorded, "v6:" + "b".repeat(64));
-        assertThat(service.view(version, null, null).definition()).isEqualTo(service.definitionOf(version));
+        assertThat(service.view(version, null, null, null).definition()).isEqualTo(service.definitionOf(version));
         assertThat(service.definitionOf(version).about()).isNull();
     }
 
@@ -63,9 +63,9 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         ReflectionTestUtils.setField(fromRepository, "sourceCommit", "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39");
         var madeHere = TestEntities.practiceVersion(3L, 3, definition(), "v6:" + "d".repeat(64));
 
-        assertThat(service.view(fromRepository, null, null).sourceCommit())
+        assertThat(service.view(fromRepository, null, null, null).sourceCommit())
                 .isEqualTo("4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39");
-        assertThat(service.view(madeHere, null, null).sourceCommit()).isNull();
+        assertThat(service.view(madeHere, null, null, null).sourceCommit()).isNull();
     }
 
     @Test

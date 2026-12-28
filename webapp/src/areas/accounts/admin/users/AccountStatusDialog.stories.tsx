@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { AdminAccountView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -30,8 +31,8 @@ const blocked: AdminAccountView = {
 /** Confirms blocking or unblocking an account in the instance users table. */
 const meta = preview.meta({
 	component: AccountStatusDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: renderDialog(AccountStatusDialog),
+	parameters: { docs: isolatedDocs },
 	args: { user: active, open: true, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });
 
@@ -63,11 +64,11 @@ export const Saving = meta.story({
 	},
 });
 
-/** An account without a display name is named generically. */
+/** The email identifies the account when the display name is missing. */
 export const NoName = meta.story({
 	args: { user: { ...active, displayName: "" } },
 	play: async () => {
-		await screen.findByRole("alertdialog", { name: "Block this account?" });
+		await screen.findByRole("alertdialog", { name: "Block bob@example.com?" });
 	},
 });
 

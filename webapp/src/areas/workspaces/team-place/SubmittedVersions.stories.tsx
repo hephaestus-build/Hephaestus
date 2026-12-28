@@ -37,7 +37,6 @@ const FINISHED = version(1, {
 
 const meta = preview.meta({
 	component: SubmittedVersions,
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -185,6 +184,19 @@ export const ReviewsFailed = meta.story({
 		await expect(
 			canvas.getAllByRole("button", { name: /^Withdraw \u2068Journey map/u }),
 		).toHaveLength(2);
+	},
+});
+
+/** The reviews loaded once and the last read failed: each version keeps its state, with a note. */
+export const NotUpdating = meta.story({
+	args: {
+		state: { status: "ready", versions: [version(2, { kind: "NONE" }), FINISHED] },
+		stale: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Reviews are not updating/u)).toBeVisible();
+		await expect(canvas.getByText("No review requested")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^Request review/u })).toBeVisible();
 	},
 });
 

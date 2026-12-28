@@ -148,6 +148,7 @@ erDiagram
         BOOLEAN authored_text_erased "NOT NULL"
         BOOLEAN author_erased "NOT NULL"
         BOOLEAN committer_erased "NOT NULL"
+        VARCHAR(16) metadata_state
     }
 
     Issue {
@@ -271,15 +272,13 @@ erDiagram
         VARCHAR(16) found_by "NOT NULL"
         BIGINT actor_user_id FK
         BIGINT requested_by_id FK
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(48) reason
-        TIMESTAMPTZ decided_at "NOT NULL"
-        TIMESTAMPTZ last_attempted_at
-        TIMESTAMPTZ retry_at
         VARCHAR(1024) pending_fence
         JSONB evidence
         TIMESTAMPTZ evidence_expires_at
         VARCHAR(512) source_key UK
+        VARCHAR(24) stop_reason
+        TIMESTAMPTZ pin_due_at
+        TIMESTAMPTZ recorded_at "NOT NULL"
     }
 
     Label {
@@ -585,6 +584,9 @@ erDiagram
         JSONB progress
         TEXT error_summary
         BIGINT triggered_by_account_id
+        UUID held_by
+        INTEGER lost "NOT NULL"
+        BOOLEAN again "NOT NULL"
     }
 
     Team {
@@ -834,8 +836,8 @@ erDiagram
     Workspace }o--o{ ActivityAutomation : has
     GitCommit }o--o{ CommitPullRequest : has
     Issue }o--o{ CommitPullRequest : references
-    Workspace }o--o{ ConnectionActivity : has
     Connection }o--o{ ConnectionActivity : has
+    Workspace }o--o{ ConnectionActivity : has
     User }o--o{ IssueAssignee : assigned_to
     Issue }o--o{ IssueAssignee : assigned_to
     Issue }o--o{ IssueBlocking : blocked_issue_id

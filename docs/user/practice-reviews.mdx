@@ -30,7 +30,7 @@ Open your [Practice profile](./practice-profile.mdx) to see your own observation
 The review trace also leaves out personal reviews and the links from their observations to feedback.
 Personal reviews still show in **Reviews** and in the details of a piece of work, but not how their observations came out.
 If Hephaestus withheld an observation of a personal review because it failed a check, you do not see which check.
-You also do not see the error of a practice script there.
+You also do not see workflow errors there.
 [Overview figures](#overview-figures) says where they count.
 
 **Feedback** lists feedback from personal reviews, but its details leave out the observations behind it.
@@ -167,7 +167,8 @@ Before you turn them on, tell the members of the workspace:
 
 - Reviews use the model that the workspace chose. Name the provider that runs it, and its terms.
 - Their AI choice covers their own questions to Hephaestus.
-- **In-house** also covers the reviews of their work. If the review model is not **In-house**, their work gets no review.
+- **In-house** also covers the reviews of their work. Only an **In-house** model can read it.
+  With an **In-house** assignment and no ready review model, only practices that need no model can run.
 - **No AI** stops new reviews and feedback about them.
 
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
@@ -211,7 +212,7 @@ Older reviews can show skips with no recorded reason.
 2. Open the work, for example from the **Reviews** tab.
 3. Select **Request review**.
 
-Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
+Members can also request a review of their own work, as [Your activity](./activity.mdx#request-a-review) describes.
 A request follows the review scope and the workspace budget. Hephaestus refuses it if the person who asks chose **No AI**.
 It also refuses it if that person chose **In-house** for their own work and the workspace has no in-house review model.
 
@@ -376,16 +377,9 @@ Then each note is read with the names of its row and column.
 You can change that in the preview before you submit.
 
 A review of a board does not read images, videos, embeds, widgets, drawings or stamps.
-When an observation says that the board does not show something yet, it names what it did not read.
-For example: "among the text on the board, without its images".
-
-If the board holds drawings, hidden layers or items that the team left out, the review does not say that something is missing.
-These can hold an arrow or text.
-The same applies to notes on a table that belong to no cell, because the review does not know which cell holds them.
-
-From a review, Hephaestus can also write guidance for the team about a practice.
-It keeps this guidance and uses it when it writes to the team later.
-No page shows the guidance to the team yet.
+A line beside the observation says what Hephaestus did not read, such as hidden layers or images.
+When an observation says that the board does not show something yet, it speaks for what the review read.
+Something that was not read, such as a drawing or a hidden layer, can still hold it.
 
 If the review failed or stopped before it checked every practice, a member can ask again.
 If a workspace owner or admin cancels it, the version is reviewed again only after they offer a review setup again.
@@ -411,7 +405,7 @@ You can also select **Withdraw this version** on a review of the version.
 
 The version's content is deleted at once, with what Hephaestus wrote to the team about it.
 A cleanup that runs every hour deletes the observations, problems and feedback later.
-The team's decisions and the messages that members wrote stay, and so does what Hephaestus already said in a member's own conversation.
+What Hephaestus already said in your own conversation stays there.
 The discussion of a withdrawn version no longer opens.
 
 If the submitted work is withdrawn, expires, or is removed, its reviews show **Evidence no longer available** and no observations.
@@ -440,62 +434,28 @@ Owners and admins set them through the API.
 
 ### Ask Hephaestus about a team review
 
-Each team review has a discussion that every current member of the team reads.
-Any current member can ask Hephaestus about the review there.
-
-1. Open the review on the team's project review page.
-2. Under **Discussion**, write your question in **Your question**, and select **Ask**.
-
-All current members of the team can read your question, your name and the answer, also members who join later.
-Hephaestus sends your question to the AI model that the workspace uses, even if you turned off AI in your settings.
-A question can have up to 4,000 characters.
-
-Hephaestus answers in the same discussion.
-It answers from the observations of the team's reviews, the team's decisions and guidance, and this discussion.
-It also reads short passages of the submitted work that these observations quote.
-It does not read the rest of the work or any repositories.
-
-Until the answer is there, your question says that Hephaestus has not answered yet.
-If no answer comes, the question says so.
-Hephaestus answers only a few of your questions at a time.
-If it has not answered your earlier questions, ask again when it has answered one.
-If your question is not posted, its text stays in the field.
-
-To take back your own question, select **Take back** under it and confirm.
-Your question and your name leave the discussion for good, and Hephaestus's answer to it loses its words.
-The message keeps its place as **This message was removed**.
-You can take back your question also while the team mentor is off.
-You cannot undo this.
+Current members can read the team's review results, including the feedback under **Discussion**.
+To ask about a result, open your own conversation with Hephaestus.
+Other members cannot read that conversation.
 
 ### Join a team project
 
-A workspace admin can send you a join link for a team project.
-Open the link. If Hephaestus asks you to sign in, you return to the join page after you sign in.
-The page shows the team's name, its workspace, and what joining means. Nothing changes until you select **Join**.
+Open the link from your workspace admin and sign in if prompted.
+Check the team project and workspace names, then select **Join team project**.
+If you also need to join the workspace, the page tells you before you join.
 
-If you are not a member of the workspace yet, joining the team makes you a member of the workspace.
-As a member of the team, you can read the team's whole history, also from before you joined.
-The team AI rule sets the AI that reviews the team's work.
-Your own conversations with Hephaestus stay private.
+You can read the team’s full history, including work from before you joined.
+The workspace chooses the AI that reviews the team’s work.
+Your personal AI settings do not apply to team reviews.
+Your conversations with Hephaestus stay private.
 
-Turning off AI in your settings applies to your own conversations only.
-To stop taking part, [leave the team](#open-or-leave-your-team).
-What you contributed before you leave stays with the team, except the notes that you added to versions.
+You can [leave the team](#open-or-leave-your-team) later.
+Your contributions stay with the team, except for your notes on submitted versions.
 
-If the page says **We could not confirm that you joined**, select **Join** again.
-You may be a member already, and joining again changes nothing.
+- **We could not confirm that you joined** — Select **Join team project** again. You’ll only join once.
+- **Open the link again** — Open the full link from the original message. Part of the link may be missing, or the page may have timed out.
+- **This link does not work** — Ask the person who sent it for a new link.
 
-If the page says **Open the link again**, open the link that you got once more.
-The page does not hold the link.
-The link can have lost its last part, for example when it was copied.
-Other causes are a wait of more than 30 minutes, a newer link to the same workspace, or another account in the same tab.
-In these cases the link itself may still work.
-
-You also see this text when you reload a page that said **This link does not work**. Then ask for a new link.
-
-If the page says **This link does not work**, ask the person who sent it for a new link.
-The page gives the same answer for every reason, so it never shows whether a team or a workspace exists.
-In a workspace that takes its members from GitHub or GitLab, only current members can join.
 [Team project join links](./workspace#team-project-join-links) has the details.
 
 ### Open or leave your team
@@ -518,7 +478,7 @@ To ask for the review of the newest version, select **Request review** beside it
 If Hephaestus refuses, the page says why.
 
 To leave, select **Leave team**, and confirm.
-You can no longer read the team's reviews, discussions and decisions.
+You can no longer read the team's reviews.
 What you contributed stays with the team, except the notes that you added to versions. Hephaestus deletes these notes.
 To come back, you need a working join link, or a workspace admin who adds you again.
 
@@ -532,7 +492,9 @@ You can still leave it: **Teams** lists each of your teams with its own leave bu
 Read the banner at the top of **Review settings**:
 
 - **Reviews are off**: turn on **Start practice reviews**.
-- **Reviews cannot start**: no review model is ready. Assign one in **AI models**.
+- **No review model is ready**. Only practices that need no model can run. Assign a review model in **AI models**.
+  You can request a repository review without a ready model if none of its practices needs one.
+  If any practice needs a model, request the review again when a model is ready.
 
 If **Automated review** says **Nothing can start a review**, turn on **Start from work activity** or **Start requested reviews**.
 

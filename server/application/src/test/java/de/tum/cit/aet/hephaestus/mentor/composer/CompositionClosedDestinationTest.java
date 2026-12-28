@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -118,6 +121,119 @@ class CompositionClosedDestinationTest {
                 assertEnded(server, null, ReviewJobStatus.COMPLETED);
             }
         }
+    }
+
+    @Test
+    void shouldCloseAnAnsweredConversationWithoutStartingASession() throws Exception {
+        var server = allPending("COMPLETE", Set.of(CopyCapability.CONVERSATION), true);
+
+        var outcome = ComposerReplay.node(server, request -> new ModelAnswer(503, new byte[0], null), false);
+
+        assertThat(outcome.calls().isEmpty()).isTrue();
+        assertThat(outcome.handedOn()).isNull();
+        assertWithheld(server, Set.of(FeedbackDestination.CONVERSATION), FeedbackStopReason.NOTHING_NEW);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetryASkippedPrivateReadWithoutASessionStop(boolean recovered) throws Exception {
+        var server = allPending("COMPLETE", Set.of(CopyCapability.CONVERSATION), true);
+        var reads = server.compositionAdmissions;
+        var scope = "a".repeat(64);
+        var readable = reads.beforeAnswers(server.job);
+        var failed = withoutPrivateRead(server, new IllegalStateException("The earlier feedback cannot be read"));
+        when(reads.privateScopes(server.job)).thenReturn(List.of(scope));
+        when(reads.privateProgress(server.job, scope)).thenReturn(PrivateFeedbackProgress.NONE);
+        when(reads.privateAdmission(server.job, scope, false)).thenReturn(failed, recovered ? readable : failed);
+
+        assertThat(server.sessions().next(server.job, identity(server), Set.of(FeedbackDestination.ON_WORK)))
+                .isEmpty();
+        assertThat(server.closing().close(server.job, identity(server), Map.of()))
+                .isEqualTo(recovered ? CompositionStop.UNEXPECTED : CompositionStop.ROUTING_UNAVAILABLE);
+        assertThat(server.accepted).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCloseTheOtherPersonsDestinationsBeforeRethrowingAReadFailure(boolean withholdOpen) throws Exception {
+        var server = allPending("COMPLETE", DestinationKind.PRIVATE_BOTH.capabilities, true);
+        server.spent(server.capacity.reviewRetries());
+        var reads = server.compositionAdmissions;
+        var readable = reads.beforeAnswers(server.job);
+        var failure = new IllegalStateException("The private read failed");
+        when(reads.privateScopes(server.job)).thenReturn(List.of("first", "second"));
+        when(reads.privateProgress(eq(server.job), anyString())).thenReturn(PrivateFeedbackProgress.NONE);
+        when(reads.privateAdmission(server.job, "first", withholdOpen)).thenThrow(failure);
+        when(reads.privateAdmission(eq(server.job), eq("second"), anyBoolean())).thenReturn(readable);
+
+        var closing = server.closing();
+        var identity = identity(server);
+        var stops = Map.of(
+                FeedbackDestination.PRACTICE_PAGE,
+                CompositionStop.NO_AI,
+                FeedbackDestination.CONVERSATION,
+                CompositionStop.NO_AI);
+        assertThatThrownBy(() -> {
+                    if (withholdOpen) closing.withholdOpen(server.job, identity, CompositionStop.NO_AI);
+                    else closing.close(server.job, identity, stops);
+                })
+                .isSameAs(failure);
+        assertWithheld(server, stops.keySet(), FeedbackStopReason.NO_AI);
+    }
+
+    @Test
+    void shouldRethrowTheFirstClosingFailureWithTheSecondSuppressed() throws Exception {
+        var server = allPending();
+        var reads = server.compositionAdmissions;
+        var first = new IllegalStateException("First read failed");
+        var second = new IllegalStateException("Second read failed");
+        when(reads.privateScopes(server.job)).thenReturn(List.of("first", "second"));
+        when(reads.privateProgress(server.job, "first")).thenThrow(first);
+        when(reads.privateProgress(server.job, "second")).thenThrow(second);
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isSameAs(first)
+                .hasSuppressedException(second);
+    }
+
+    @Test
+    void shouldKeepADeferredPageOpenWhenAnotherReadFailsAfterTheReviewHistoryFills() throws Exception {
+        var server = allPending("COMPLETE", DestinationKind.PRACTICE_PAGE.capabilities, true);
+        var reads = server.compositionAdmissions;
+        var readable = reads.beforeAnswers(server.job);
+        var failure = new IllegalStateException("The private read failed");
+        when(reads.privateScopes(server.job)).thenReturn(List.of("full", "deferred", "failed"));
+        when(reads.privateProgress(eq(server.job), anyString())).thenReturn(PrivateFeedbackProgress.NONE);
+        when(reads.privateAdmission(eq(server.job), anyString(), anyBoolean())).thenReturn(readable);
+        when(reads.privateAdmission(server.job, "failed", false)).thenThrow(failure);
+        var bound = new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.");
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Could not record the feedback.", bound))
+                .when(reads)
+                .publishPackage(
+                        any(),
+                        argThat(batch -> batch.composition().getFirst().withheldReason() == FeedbackStopReason.NO_AI));
+        var stops =
+                Map.of("full/PRACTICE_PAGE", CompositionStop.NO_AI, "deferred/PRACTICE_PAGE", CompositionStop.PROVIDER);
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of(), stops))
+                .isSameAs(failure);
+        verify(reads, atLeastOnce()).publishPackage(any(), any());
+        verify(reads).privateAdmission(server.job, "deferred", true);
+        verify(reads, never()).markCompositionUnrecorded(any());
+        assertThat(server.accepted).isEmpty();
+    }
+
+    @Test
+    void shouldStopClosingAsSoonAsTheAttemptLosesItsLease() throws Exception {
+        var server = allPending();
+        var reads = server.compositionAdmissions;
+        var lost = new ResultAdmissionService.StaleAttemptException();
+        when(reads.privateScopes(server.job)).thenReturn(List.of("first", "second"));
+        when(reads.privateProgress(server.job, "first")).thenThrow(lost);
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isSameAs(lost);
+        verify(reads, never()).privateProgress(server.job, "second");
     }
 
     @Test
@@ -768,6 +884,24 @@ class CompositionClosedDestinationTest {
         }
     }
 
+    @Test
+    void shouldRetryARefusedWriteForFeedbackWithoutAModel() throws Exception {
+        var destination = FeedbackDestination.PRACTICE_PAGE;
+        var ids = List.of(UUID.randomUUID());
+        var first = FeedbackPackageFixtures.privateServer(destination, ids, Set.of(), false);
+        refuse(first, CloseRefusal.RETRYABLE);
+        assertThat(first.closing().withholdOpen(first.job, identity(first), CompositionStop.NO_MODEL))
+                .isEqualTo(CompositionStop.UNEXPECTED);
+        verify(first.compositionAdmissions, never()).markCompositionUnrecorded(any());
+
+        var next = FeedbackPackageFixtures.privateServer(destination, ids, Set.of(), false);
+        next.spent(1);
+        assertThat(next.closing().withholdOpen(next.job, identity(next), CompositionStop.NO_MODEL))
+                .isNull();
+        assertThat(next.reviewStops).contains(CompositionStop.NO_MODEL.name());
+        assertWithheld(next, Set.of(destination), FeedbackStopReason.NOT_COMPOSED);
+    }
+
     private static void refuse(ComposerReplay.Server server, CloseRefusal refusal) {
         if (refusal == CloseRefusal.LAST_ATTEMPT) server.spent(server.capacity.reviewRetries());
         var bound = refusal == CloseRefusal.CHECKS_FULL
@@ -900,7 +1034,7 @@ class CompositionClosedDestinationTest {
                         deadline));
         var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
         var read = new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true);
-        when(server.trace.sources(identity, page)).thenReturn(read);
+        when(server.trace.sources(identity, page, null)).thenReturn(read);
         doThrow(new ResponseStatusException(
                         HttpStatus.CONFLICT, "A source of this composition is no longer available."))
                 .when(server.compositionAdmissions)
@@ -1111,23 +1245,34 @@ class CompositionClosedDestinationTest {
         var session = (CompositionSessions.Session)
                 sessions.next(server.job, identity(server), Set.of()).orElseThrow();
         assertThat(session.destination()).isNotEqualTo(FeedbackDestination.ON_WORK);
-        var failed = withoutPrivateRead(server, new IllegalStateException("The earlier feedback cannot be read"));
+        var failed = withoutPrivateRead(
+                server,
+                new IllegalArgumentException("private feedback body", new IllegalStateException("private evidence")));
         when(server.compositionAdmissions.compositionAdmission(server.job)).thenReturn(failed);
 
-        var answer = sessions.tool(
-                server.job,
-                identity(server),
-                new CompositionSessions.ToolCall(
-                        session.destination(),
-                        "call-1",
-                        tool,
-                        JsonNodeFactory.instance.objectNode(),
-                        session.publicationContext(),
-                        Instant.now().plusSeconds(60)));
+        try (var logs = new LogCapture(CompositionSessions.class)) {
+            var answer = sessions.tool(
+                    server.job,
+                    identity(server),
+                    new CompositionSessions.ToolCall(
+                            session.destination(),
+                            "call-1",
+                            tool,
+                            JsonNodeFactory.instance.objectNode(),
+                            session.publicationContext(),
+                            Instant.now().plusSeconds(60)));
 
-        assertThat(answer.published()).isFalse();
-        assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
-        assertThat(answer.stop()).isEqualTo(CompositionStop.UNEXPECTED);
+            assertThat(answer.published()).isFalse();
+            assertThat(answer.ending()).isEqualTo(CompositionSessions.Ending.STOPPED);
+            assertThat(answer.stop()).isEqualTo(CompositionStop.UNEXPECTED);
+            assertThat(logs.events("agent.composition.tool_failed"))
+                    .singleElement()
+                    .satisfies(fields ->
+                            assertThat(fields).containsEntry("error.type", IllegalArgumentException.class.getName()));
+            assertThat(String.join("", logs.encoded()))
+                    .contains("shouldAnswerAPrivateToolWithUnexpectedWhenThePrivateReadFails")
+                    .doesNotContain("private feedback body", "private evidence");
+        }
     }
 
     /** What the server answers while the developer's private feedback cannot be read: only the public results. */

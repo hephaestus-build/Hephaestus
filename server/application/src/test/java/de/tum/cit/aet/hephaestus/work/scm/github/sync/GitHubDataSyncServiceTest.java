@@ -41,8 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentSe
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -82,6 +80,7 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -190,8 +189,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @Mock
     private CommitMetadataEnrichmentService commitMetadataEnrichmentService;
 
-    @Mock
-    private GitHubExceptionClassifier exceptionClassifier;
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
 
     @Mock
     private GitHubTokenAccounts tokenAccounts;
@@ -234,7 +232,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitBackfillService,
                 commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService,
-                exceptionClassifier,
+                new GitHubExceptionClassifier(metrics),
                 tokenAccounts,
                 graphQlClientProvider,
                 activityLedgerRepair,
@@ -327,8 +325,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         organizationSyncReadsAccount(4242L);
         var failure = new TransientDataAccessResourceException("The connection changed");
         doThrow(failure).when(tokenAccounts).recordAccount(SCOPE_ID, 4242L);
-        when(exceptionClassifier.classifyWithDetails(failure))
-                .thenReturn(ClassificationResult.of(Category.UNKNOWN, "The connection changed"));
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
 

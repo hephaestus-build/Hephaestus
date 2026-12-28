@@ -419,6 +419,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
         assertThat(acquire(route(), "{\"max_tokens\":10}".getBytes(StandardCharsets.UTF_8)))
                 .get()
                 .satisfies(AttemptCallLimits.Hold::close);
+        verify(budget).callCap(1);
     }
 
     private static PinnedPractice withoutModel(PinnedPractice practice, long id) {
@@ -489,16 +490,15 @@ class AttemptCallGuardTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountTheBudgetOfEachPassInTheWorkBoundOfATeamsReview() {
+    void shouldCountOneBudgetForEachPracticeOfATeamsWork() {
         ordinaryReview(new ItemRef(1, 7, new ItemKind("team.board"), 9L, null, null));
-        int bound = ReviewCallFixtures.WORK_MARGIN * ReviewCallFixtures.TEAM_PASSES;
-        calls = bound * loopCalls() - 1;
-        outputTokens = bound * loopOutputTokens() - 1;
-        inputTokens = bound * loopInputTokens() - 1;
+        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls() - 1;
+        outputTokens = ReviewCallFixtures.WORK_MARGIN * loopOutputTokens() - 1;
+        inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens() - 1;
 
         assertThat(acquire(route(), "{}".getBytes(StandardCharsets.UTF_8))).containsSame(AttemptCallLimits.Hold.NONE);
 
-        calls = bound * loopCalls();
+        calls++;
         refusedForWork(route());
     }
 

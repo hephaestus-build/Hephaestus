@@ -11,7 +11,7 @@ import {
 	IssueClosedIcon,
 	IssueOpenedIcon,
 } from "@primer/octicons-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ActivityAction } from "@/api/types.gen";
 import {

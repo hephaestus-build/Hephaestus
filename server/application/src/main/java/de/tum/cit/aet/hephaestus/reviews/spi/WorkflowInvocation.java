@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * One run of a workflow package in an item review, and the practices that it checks. The review stores it when it is
+ * One run of a workflow package in a review, and the practices that it checks. The review stores it when it is
  * planned, so each attempt runs the same practices together, also when some of them already have a result.
  *
  * @param workflowId the version of the package

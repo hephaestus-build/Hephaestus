@@ -31,6 +31,9 @@ final class McpTrialCodes {
     enum Step {
         TRY_AGAIN("The trial ended without a result. This says nothing about the work. Start the trial again. If this"
                 + " occurs again, read get_review_health"),
+        FIX_WORKFLOW("The practice's workflow has a fault. It did not start, threw an error, ended without a result or"
+                + " asked for a step that Hephaestus refused. This says nothing about the work. The same version can end"
+                + " the same way again. Correct the workflow and try the new version"),
         CANCELLED("A person cancelled the trial, or Hephaestus stopped it. This says nothing about the work. Start a"
                 + " new trial if you need one"),
         CHANGED("The review settings, the review model, the workspace's access or a source that the practice reads"
@@ -45,7 +48,7 @@ final class McpTrialCodes {
         WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
                 + " when the workspace is active"),
         PRACTICE_STOPPED("An admin stopped the practice, so this review did not run it. A trial reviews a stopped"
-                + " practice too: start a new trial"),
+                + " practice too, unless its version uses a script: start a new trial"),
         PRACTICES_DISABLED(
                 "Practice reviews are off in the workspace, so the trial stopped. This says nothing about the"
                         + " work. Start the trial again when they are on"),
@@ -84,9 +87,7 @@ final class McpTrialCodes {
                     PROCESSING_FAILED,
                     LEGACY_FAILURE,
                     EXECUTION_INCOMPLETE,
-                    ANSWER_CONFLICT,
-                    ANSWER_MISSING,
-                    ANSWER_INVALID,
+                    CALL_UNKNOWN,
                     SUSPECT_LISTING,
                     USAGE_UNVERIFIABLE,
                     DEADLINE,
@@ -100,11 +101,12 @@ final class McpTrialCodes {
                     COMPOSITION_UNCONFIRMED,
                     PROVIDER_UNAVAILABLE,
                     NOT_RUN -> Step.TRY_AGAIN;
+            case WORKFLOW_FAILED -> Step.FIX_WORKFLOW;
             // A person's cancel and a runtime cancel both write CANCELLED. No code writes CANCELLED_BY_ADMIN as a stop.
-            case CANCELLED, CANCELLED_BY_ADMIN -> Step.CANCELLED;
+            case ENGINE_CHANGED, CANCELLED, CANCELLED_BY_ADMIN -> Step.CANCELLED;
             case STALE_ROLLOUT_REVISION, REPLACED, MODEL_CHANGED, CONTRACT_CHANGED, SOURCES_MOVED, AUTHORITY_CHANGED ->
                 Step.CHANGED;
-            case READINESS_REFUSED, EVIDENCE_TOO_LARGE -> Step.EVIDENCE;
+            case LINKED_WORK_NOT_ACCESSIBLE, READINESS_REFUSED, EVIDENCE_TOO_LARGE, EVIDENCE_NOT_READ -> Step.EVIDENCE;
             case BUDGET -> Step.BUDGET;
             case PRACTICES_DISABLED -> Step.PRACTICES_DISABLED;
             case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;

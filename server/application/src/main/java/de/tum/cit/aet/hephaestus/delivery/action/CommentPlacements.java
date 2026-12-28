@@ -113,4 +113,6 @@ public interface CommentPlacements {
 
         int confirmCorrection(long workspaceId, UUID ownerId, UUID copyId, String state);
     }
+
+    void removed(long workspaceId, UUID[] ids, Collection<String> references);
 }

@@ -87,6 +87,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -99,6 +100,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -110,6 +112,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -149,6 +152,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     // A plain mock, not a @MockitoBean: the services below are built over it, so the shared context stays unchanged.
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
 
+    /** The transactions of the source writes. */
+    private TransactionTemplate transactions;
+
     /** Each request to GitHub: the thread that sent it, and whether that thread had a transaction open. */
     private final List<Request> requests = new CopyOnWriteArrayList<>();
 
@@ -174,6 +180,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void repositoryAndGitHub() {
+        transactions = context.getBean(TransactionTemplate.class);
         String unique = UUID.randomUUID().toString();
         long installation = (unique.hashCode() & 0x7fffffffL) + 1L;
         workspaceId = Objects.requireNonNull(WorkspaceTestFixtures.persistInstallationWorkspace(
@@ -414,8 +421,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         visibility));
     }
 
-    @Test
-    void shouldAskGitHubWithNoTransactionOpenAndStoreTheTeams() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAskGitHubOnceWithNoTransactionOpenAndStoreTheTeams(boolean anotherTransactionWinsFirst) {
+        if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         Organization organization = organization();
         long repositoryNativeId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT native_id FROM repository WHERE id = ?", Long.class, repositoryId));
@@ -1108,8 +1117,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
     }
 
-    @Test
-    void shouldAskGitHubWithNoTransactionOpenAndStoreTheMilestones() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAskGitHubOnceWithNoTransactionOpenAndStoreTheMilestones(boolean anotherTransactionWinsFirst) {
+        if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         serve(milestonePage());
 
         int synced = milestones().syncMilestonesForRepository(workspaceId, repositoryId);
@@ -1123,8 +1134,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Release 1.0");
     }
 
-    @Test
-    void shouldAskGitHubWithNoTransactionOpenAndStoreTheLabels() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAskGitHubOnceWithNoTransactionOpenAndStoreTheLabels(boolean anotherTransactionWinsFirst) {
+        if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         serve(labelPage());
 
         int synced = labels().syncLabelsForRepository(workspaceId, repositoryId);
@@ -1136,8 +1149,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("d73a4a");
     }
 
-    @Test
-    void shouldAskGitHubWithNoTransactionOpenAndStoreTheCollaborators() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAskGitHubOnceWithNoTransactionOpenAndStoreTheCollaborators(boolean anotherTransactionWinsFirst) {
+        if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         String login = "collaborator-" + repositoryId;
         serve(collaboratorsPage(
                 repositoryNativeId,
@@ -1682,8 +1697,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 organizationId);
     }
 
-    @Test
-    void shouldAskGitHubWithNoTransactionOpenAndStoreTheIssueTypes() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAskGitHubOnceWithNoTransactionOpenAndStoreTheIssueTypes(boolean anotherTransactionWinsFirst) {
+        if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         Organization organization = organization();
         serve(issueTypePage(organization, false, "IT_bug-" + organization.getId(), "Bug"));
 
@@ -1960,7 +1977,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
                         context.getBean(GitHubCalls.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class)),
+                        SourceWritesFixture.over(transactions),
                         List.of(),
                         List.of(context.getBean(SyncTargetProvider.class))));
     }
@@ -1980,7 +1997,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
+                        SourceWritesFixture.over(transactions)));
     }
 
     private GitHubMilestoneSyncService milestones() {
@@ -1994,7 +2011,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
+                        SourceWritesFixture.over(transactions)));
     }
 
     private GitHubLabelSyncService labels() {
@@ -2004,7 +2021,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(RepositoryRepository.class),
                         clients,
                         context.getBean(GitHubLabelProcessor.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class)),
+                        SourceWritesFixture.over(transactions),
                         context.getBean(LabelRepository.class),
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
@@ -2024,7 +2041,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
+                        SourceWritesFixture.over(transactions)));
     }
 
     private GitHubOrganizationSyncService organizationSync(ErasedScmPeople erasure) {
@@ -2040,7 +2057,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
                         context.getBean(IdentityProviderLookup.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
+                        SourceWritesFixture.over(transactions)));
     }
 
     private GitHubIssueTypeSyncService issueTypes(Organization organization) {
@@ -2059,7 +2076,23 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(SyncSchedulerProperties.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
+                        SourceWritesFixture.over(transactions)));
+    }
+
+    /** Another transaction wins against the first attempt of each write, after the write has done its work. */
+    private void loseTheFirstAttemptOfEachWrite() {
+        var attempts = new AtomicInteger();
+        transactions = new TransactionTemplate(transactionManager) {
+            @Override
+            public <T extends @Nullable Object> T execute(TransactionCallback<T> action) {
+                boolean loses = attempts.getAndIncrement() % 2 == 0;
+                return super.execute(status -> {
+                    T written = action.doInTransaction(status);
+                    if (loses) throw new CannotAcquireLockException("Concurrent write");
+                    return written;
+                });
+            }
+        };
     }
 
     /** The service as Spring proxies it, so its own transaction annotations apply. */

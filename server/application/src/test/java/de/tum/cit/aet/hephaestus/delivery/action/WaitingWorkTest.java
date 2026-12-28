@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.MessageRule.Step;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyFixture;
@@ -546,7 +546,7 @@ class WaitingWorkTest extends BaseUnitTest {
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ActionKind.RESOLVE_FEEDBACK_THREAD, "<thread>:<generation>:<RESOLVE or REOPEN>")
+                    new Sent(ActionKind.WORK_THREAD, "<thread>:<generation>:<RESOLVE or REOPEN>")
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),

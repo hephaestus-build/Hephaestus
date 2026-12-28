@@ -1,21 +1,15 @@
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 
 import type { CatalogGroup, CatalogGroupInput } from "@/api/types.gen";
 import { generateSlug, isValidSlug } from "@/areas/practices/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/areas/practices/admin/practice-editor/GroupVisualPicker";
-import { type FormError, FormErrorSummary } from "@/components/common/FormErrorSummary";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { focusFormError, type FormError } from "@/components/patterns/forms/form-error";
+import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -25,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 
-import { canUseHephaestusVersion } from "./catalog-entry-state";
+import { type CatalogWrite, canUseHephaestusVersion } from "./catalog-entry-state";
 import { groupVersionFields } from "./hephaestus-version-fields";
 import { HephaestusVersionPanel } from "./HephaestusVersionPanel";
 
@@ -41,11 +35,9 @@ interface FormState {
 }
 
 interface CatalogGroupFormBaseProps {
-	pending: boolean;
+	pending?: CatalogWrite;
 	conflict?: boolean;
 	onContinueWithDraft?: () => void;
-	isResetPending?: boolean;
-	isKeepPending?: boolean;
 	onUseHephaestusVersion?: () => void;
 	onKeepCurrentDefinition?: () => void;
 	onSubmit: (value: CatalogGroupFormValue) => void;
@@ -79,8 +71,6 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 		pending,
 		conflict,
 		onContinueWithDraft,
-		isResetPending = false,
-		isKeepPending = false,
 		onUseHephaestusVersion,
 		cancel,
 		group,
@@ -91,7 +81,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	const [resetOpen, setResetOpen] = useState(false);
 	const [form, setForm] = useState<FormState>(() => initialState(group));
 	const [refusals, setRefusals] = useState(0);
-	const formDisabled = pending || isResetPending || isKeepPending;
+	const formDisabled = pending !== undefined;
 	// Compare values independent of object key order.
 	const unsavedChanges = useUnsavedChanges({
 		isDirty: !equalDraftValues(form, initialState(group)),
@@ -106,39 +96,30 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 		});
 	};
 
-	const nameError =
-		refusals > 0 && form.name.trim().length < 3
-			? "Enter a name of at least 3 characters."
-			: undefined;
+	const nameError = form.name.trim().length < 3 ? "Enter a name of at least 3 characters." : "";
 	const slugError =
-		refusals > 0 && mode === "create" && !isValidSlug(form.slug)
-			? "Use 3–64 lowercase letters, numbers and single hyphens."
-			: undefined;
-	const errorSummary: FormError[] = [
-		form.name.trim().length < 3 && {
-			fieldId: "group-name",
-			message: "Enter a name of at least 3 characters.",
-		},
-		mode === "create" &&
-			!isValidSlug(form.slug) && {
-				fieldId: "group-slug",
-				message: "Enter an identifier of 3–64 lowercase letters, numbers and single hyphens.",
-			},
-	].filter((entry): entry is FormError => Boolean(entry));
-	const valid = errorSummary.length === 0;
+		mode === "create" && !isValidSlug(form.slug)
+			? "Enter an identifier of 3–64 lowercase letters, numbers and single hyphens."
+			: "";
+	const errorSummary: FormError[] = [];
+	if (nameError) {
+		errorSummary.push({ fieldId: "group-name", message: nameError });
+	}
+	if (slugError) {
+		errorSummary.push({ fieldId: "group-slug", message: slugError });
+	}
 	const updateAvailable = mode === "edit" && group.state === "UPDATE_WAITING";
 	const resetLabel = updateAvailable ? "Apply Hephaestus update" : "Restore Hephaestus default";
 	const resetPendingLabel = updateAvailable ? "Applying update…" : "Restoring default…";
-	const submitLabel = SUBMIT_LABELS[mode][pending ? "pending" : "idle"];
+	const submitLabel = SUBMIT_LABELS[mode][pending === "save" ? "pending" : "idle"];
 
 	const submit = (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!valid) {
-			setRefusals((count) => count + 1);
-			const [first] = errorSummary;
-			if (first) {
-				requestAnimationFrame(() => document.getElementById(first.fieldId)?.focus());
-			}
+		const [first] = errorSummary;
+		if (first) {
+			// The summary mounts above the field, so it is in the page before the field scrolls into view.
+			flushSync(() => setRefusals((count) => count + 1));
+			focusFormError(first);
 			return;
 		}
 		onSubmit({
@@ -153,28 +134,14 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 	return (
 		<>
 			<AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>{resetLabel}?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This replaces the customization and discards unsaved changes. It does not change
-							whether workspace admins can add the group. Existing workspace copies remain
-							unchanged. Future updates apply automatically until the group is customized again.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isResetPending}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							pending={isResetPending}
-							onClick={() => {
-								setResetOpen(false);
-								onUseHephaestusVersion?.();
-							}}
-						>
-							{isResetPending ? resetPendingLabel : resetLabel}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+				<ConfirmDialogContent
+					title={`${resetLabel}?`}
+					description="This replaces the customization and discards unsaved changes. It does not change whether workspace admins can add the group. Existing workspace copies remain unchanged. Future updates apply automatically until the group is customized again."
+					confirmVariant="default"
+					confirmLabel={pending === "restore" ? resetPendingLabel : resetLabel}
+					pending={pending === "restore"}
+					onConfirm={() => onUseHephaestusVersion?.()}
+				/>
 			</AlertDialog>
 
 			{unsavedChanges.dialog}
@@ -189,8 +156,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 							status={group}
 							kind="group"
 							shipped={group.shipped === null ? undefined : groupVersionFields(group.shipped)}
-							isResetPending={isResetPending}
-							isKeepPending={isKeepPending}
+							pending={pending}
 							disabled={conflict ?? false}
 							onUseHephaestusVersion={
 								canUseHephaestusVersion(group) && onUseHephaestusVersion
@@ -232,10 +198,11 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 							<section className="space-y-4">
 								<h2 className="text-lg font-semibold">General</h2>
 								<FieldGroup className="gap-4">
-									<Field invalid={Boolean(nameError)}>
+									<Field>
 										<FieldLabel>Name *</FieldLabel>
 										<Input
 											id="group-name"
+											ref={(control) => control?.setCustomValidity(nameError)}
 											value={form.name}
 											onChange={(event) => handleNameChange(event.target.value)}
 											placeholder="e.g. Code review"
@@ -243,14 +210,15 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 											minLength={3}
 											maxLength={128}
 										/>
-										{nameError && <FieldError match>{nameError}</FieldError>}
+										<FieldError>{nameError}</FieldError>
 									</Field>
 
-									<Field invalid={Boolean(slugError)}>
+									<Field>
 										<FieldLabel>Identifier {mode === "create" && "*"}</FieldLabel>
 										<div className="flex items-center gap-2">
 											<Input
 												id="group-slug"
+												ref={(control) => control?.setCustomValidity(slugError)}
 												value={form.slug}
 												onChange={(event) =>
 													setForm((previous) => ({ ...previous, slug: event.target.value }))
@@ -280,7 +248,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 										<FieldDescription>
 											Used in URLs and integrations. It cannot be changed later.
 										</FieldDescription>
-										{slugError && <FieldError match>{slugError}</FieldError>}
+										<FieldError>{slugError}</FieldError>
 									</Field>
 
 									<Field>
@@ -333,7 +301,7 @@ export function CatalogGroupForm(props: CatalogGroupFormProps) {
 
 				<DrawerFooter>
 					{cancel}
-					<Button pending={pending} type="submit" disabled={formDisabled || conflict}>
+					<Button pending={pending === "save"} type="submit" disabled={formDisabled || conflict}>
 						{submitLabel}
 					</Button>
 				</DrawerFooter>

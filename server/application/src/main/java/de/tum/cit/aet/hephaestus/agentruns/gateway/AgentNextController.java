@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
 import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
@@ -18,6 +20,8 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -26,6 +30,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -40,6 +45,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnAgentRuntime
 @Profile("!specs & !cds-training")
 public class AgentNextController {
+    private static final Logger log = LoggerFactory.getLogger(AgentNextController.class);
 
     public static final String REQUEST_STARTED_AT = "hephaestus.agent.gateway.requestStartedAtNanos";
 
@@ -64,10 +70,24 @@ public class AgentNextController {
     @PostMapping("/next")
     @ApiResponse(responseCode = "200", description = "The run, leased to this sandbox", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "204", description = "No run came due while the request waited", content = @Content)
-    @ApiResponse(responseCode = "410", description = "The sandbox was retired: it stops", content = @Content)
+    @ApiResponse(
+            responseCode = "410",
+            description = "The sandbox was retired or has a different review engine",
+            content = @Content)
     public ResponseEntity<Assignment> next(
             @AuthenticationPrincipal AgentSandboxes.LiveSandbox sandbox,
+            @RequestHeader(value = "X-Review-Engine", required = false) @Nullable String engineBuild,
             @RequestAttribute(REQUEST_STARTED_AT) long startedAtNanos) {
+        if (sandbox.kind() == AgentSandboxKind.REVIEW
+                && !ReviewEngineBuild.CURRENT.digest().equals(engineBuild)) {
+            String image =
+                    engineBuild == null ? "missing" : ReviewEngineBuild.valid(engineBuild) ? engineBuild : "invalid";
+            log.warn(
+                    "Sandbox review engine differs from the server: sandboxBuild={}, serverBuild={}",
+                    image,
+                    ReviewEngineBuild.CURRENT.digest());
+            return ResponseEntity.status(HttpStatus.GONE).build();
+        }
         Set<AgentRunKind> offered = kinds.values().stream()
                 .filter(kind -> kind.sandbox() == sandbox.kind())
                 .map(SandboxRunKind::kind)

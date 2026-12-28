@@ -153,6 +153,9 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     Optional<Workspace> findByOrganizationId(Long organizationId);
 
+    @Query("SELECT w.organizationId FROM Workspace w WHERE w.id = :workspaceId")
+    Optional<Long> findOrganizationId(@Param("workspaceId") long workspaceId);
+
     /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")

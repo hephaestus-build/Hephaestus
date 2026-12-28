@@ -18,15 +18,21 @@ import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeIdentities;
+import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
+import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeIdentityDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
+import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionStatusDTO;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,6 +55,9 @@ public class CatalogOriginPresenter {
     private final WorkspaceReviewDefaultsProvider defaults;
     private final PracticeVersionRepository versionRepository;
     private final AccountReferenceService accountReferences;
+    private final StoredWorkflows workflows;
+    private final PracticeVersionStatuses statuses;
+    private final PracticePublications publications;
 
     public PracticeVersionDTO viewCurrent(Practice practice) {
         return Objects.requireNonNull(
@@ -56,24 +65,71 @@ public class CatalogOriginPresenter {
                         .get(practice.getId()));
     }
 
+    /** Where the version stands that the practice uses now. */
+    public PracticeVersionStatusDTO statusInUse(WorkspaceContext ctx, Practice practice) {
+        long id = Objects.requireNonNull(practice.getCurrentVersion().getId());
+        var version = versionRepository.findByIdAndWorkspaceId(id, ctx.id()).orElseThrow();
+        return Objects.requireNonNull(statuses.of(ctx.id(), List.of(version)).get(id));
+    }
+
     public List<PracticeVersionDTO> history(Practice practice) {
         long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
-        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
-                workspaceId, practice.getId());
+        var rows = publications.history(workspaceId, practice.getId());
+        var uses = versionRepository.findUses(workspaceId, practice.getId());
+        // A version that was never in use waits for its first use, so it comes last. If it was saved as the current
+        // one, it
+        // belongs to the time when the practice was a draft, so it comes first.
+        var inOrder = rows.stream()
+                .sorted(Comparator.comparingInt((PracticeVersion version) ->
+                                waits(version, uses) ? uses.size() : uses.lastIndexOf(version.getId()))
+                        .thenComparingInt(PracticeVersion::getNumber))
+                .toList();
         var creators = creators(workspaceId, rows);
+        var packages = workflows.comparison(workspaceId, rows);
         List<PracticeVersionDTO> history = new ArrayList<>();
-        PracticeVersion previous = null;
-        for (PracticeVersion version : rows) {
+        for (PracticeVersion version : inOrder) {
+            var previous = previous(version, rows, uses);
             var comparison = previous == null
                     ? null
                     : new PracticeVersionRepository.PreviousDefinition(
                             Objects.requireNonNull(version.getId()),
                             previous.getDefinition(),
                             previous.getMeaningKey());
-            history.add(versions.view(version, comparison, createdBy(version, creators)));
-            previous = version;
+            history.add(versions.view(
+                    version,
+                    comparison,
+                    createdBy(version, creators),
+                    packages.between(previous == null ? null : previous.getWorkflow(), version.getWorkflow())));
         }
-        return history.reversed();
+        var known = statuses.of(workspaceId, rows);
+        return history.reversed().stream()
+                .map(version -> version.withStatus(Objects.requireNonNull(known.get(Long.parseLong(version.id())))))
+                .toList();
+    }
+
+    /** Published beside the version in use, and never in use itself. */
+    private static boolean waits(PracticeVersion version, List<Long> uses) {
+        return version.isProposed() && !uses.contains(version.getId());
+    }
+
+    /**
+     * As {@link PracticeVersionRepository#previousDefinitions}, for every version of one practice. A version that waits is
+     * compared with the one in use.
+     */
+    private static @Nullable PracticeVersion previous(
+            PracticeVersion version, List<PracticeVersion> rows, List<Long> uses) {
+        int use = waits(version, uses) ? uses.size() : uses.lastIndexOf(version.getId());
+        if (use > 0) {
+            var before = uses.get(use - 1);
+            return rows.stream()
+                    .filter(row -> before.equals(row.getId()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        return rows.stream()
+                .filter(row -> !row.isProposed() && row.getNumber() < version.getNumber())
+                .max(Comparator.comparingInt(PracticeVersion::getNumber))
+                .orElse(null);
     }
 
     private Map<Long, AccountRefDTO> creators(long workspaceId, List<PracticeVersion> rows) {
@@ -93,21 +149,42 @@ public class CatalogOriginPresenter {
 
     private Map<Long, PracticeVersionDTO> currentViews(long workspaceId, List<Practice> practices) {
         if (practices.isEmpty()) return Map.of();
-        var current = practices.stream().map(Practice::getCurrentVersion).toList();
+        var current = views(
+                workspaceId, practices.stream().map(Practice::getCurrentVersion).toList());
+        return practices.stream()
+                .collect(Collectors.toMap(
+                        practice -> Objects.requireNonNull(practice.getId()),
+                        practice -> Objects.requireNonNull(
+                                current.get(practice.getCurrentVersion().getId()))));
+    }
+
+    /** Each version as the page of one practice shows it, by its ID, with where it stands. */
+    public Map<Long, PracticeVersionDTO> withStatus(long workspaceId, List<PracticeVersion> rows) {
+        if (rows.isEmpty()) return Map.of();
+        var views = views(workspaceId, rows);
+        var known = statuses.of(workspaceId, rows);
+        return views.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        view -> view.getValue().withStatus(Objects.requireNonNull(known.get(view.getKey())))));
+    }
+
+    private Map<Long, PracticeVersionDTO> views(long workspaceId, List<PracticeVersion> rows) {
         var previous = versionRepository
                 .previousDefinitions(
                         workspaceId,
-                        current.stream()
+                        rows.stream()
                                 .map(version -> Objects.requireNonNull(version.getId()))
                                 .toList())
                 .stream()
                 .collect(Collectors.toMap(PracticeVersionRepository.PreviousDefinition::currentVersionId, row -> row));
-        var creators = creators(workspaceId, current);
-        return practices.stream()
-                .collect(Collectors.toMap(practice -> Objects.requireNonNull(practice.getId()), practice -> {
-                    var version = practice.getCurrentVersion();
-                    return versions.view(version, previous.get(version.getId()), createdBy(version, creators));
-                }));
+        var creators = creators(workspaceId, rows);
+        return rows.stream()
+                .collect(Collectors.toMap(
+                        version -> Objects.requireNonNull(version.getId()),
+                        version -> versions.view(
+                                version, previous.get(version.getId()), createdBy(version, creators), null),
+                        (one, same) -> one));
     }
 
     public PracticeDTO present(Long workspaceId, Practice practice) {
@@ -120,6 +197,7 @@ public class CatalogOriginPresenter {
             @Nullable FeedbackMode mode,
             boolean workspaceWorkCopy,
             PracticeVersionDTO current,
+            WorkflowComparison packages,
             String etag) {
         var effective = FeedbackModeResolver.resolvePractice(practice, mode);
         var identity = identity(practice.getCurrentVersion());
@@ -138,7 +216,7 @@ public class CatalogOriginPresenter {
                         effective.source(),
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
-                origin(practice, effectiveCatalog),
+                origin(practice, effectiveCatalog, packages),
                 identity,
                 identity != null && PracticeIdentities.portable(identity.key()),
                 practice.getCreatedAt(),
@@ -204,6 +282,8 @@ public class CatalogOriginPresenter {
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var current = currentViews(workspaceId, practices);
+        var packages = workflows.comparison(
+                workspaceId, practices.stream().map(Practice::getCurrentVersion).toList());
         var histories = tags.histories(
                 workspaceId,
                 practices.stream().map(Practice::getId).toList(),
@@ -218,6 +298,7 @@ public class CatalogOriginPresenter {
                         mode,
                         workspaceWorkCopy,
                         Objects.requireNonNull(current.get(practice.getId())),
+                        packages,
                         tags.practice(practice, histories)))
                 .toList();
     }
@@ -239,7 +320,8 @@ public class CatalogOriginPresenter {
                 .toList();
     }
 
-    private CatalogOriginDTO origin(Practice practice, @Nullable EffectiveCatalog effectiveCatalog) {
+    private CatalogOriginDTO origin(
+            Practice practice, @Nullable EffectiveCatalog effectiveCatalog, WorkflowComparison packages) {
         String source = practice.getCatalogSlug();
         CatalogPracticeDocument base = practice.getCatalogBase();
         if (source == null) return new CatalogOriginDTO(null, CatalogEntryState.YOURS, List.of(), null);
@@ -254,7 +336,12 @@ public class CatalogOriginPresenter {
         var offer = Objects.requireNonNull(effectiveCatalog).practice(source).orElse(null);
         CatalogEntryState state = offer == null
                 ? CatalogEntryState.NO_LONGER_SHIPPED
-                : current.equals(pins.comparable(offer.effective().definition()))
+                : packages.offered(
+                                                practice.getCurrentVersion().getWorkflow(),
+                                                offer.effective().workflow())
+                                        == null
+                                && current.equals(
+                                        pins.comparable(offer.effective().definition()))
                         ? CatalogEntryState.FROM_HEPHAESTUS
                         : pins.same(base, offer.effective())
                                 ? CatalogEntryState.EDITED_HERE

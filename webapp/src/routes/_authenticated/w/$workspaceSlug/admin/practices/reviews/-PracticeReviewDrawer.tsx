@@ -1,10 +1,13 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import {
 	getItemFactsOptions,
 	getItemTraceOptions,
 	getPracticeDefinitionOptionsOptions,
+	getPracticeTrialOptions,
 	getReviewLineageOptions,
 	getReviewOptions,
 	getReviewProblemOptions,
@@ -61,15 +64,17 @@ import {
 import { RefusalFixLink } from "@/areas/reviews/practice-trace/RefusalFixLink";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { TraceRefusalAlert } from "@/areas/reviews/practice-trace/TraceRefusalAlert";
-import { combineReadFailures, panelState } from "@/components/common/panel-state";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
@@ -327,6 +332,44 @@ function useRecordedItem(workspaceSlug: string, record: RecordRef) {
 	return { itemId, traced, askChain };
 }
 
+function useTraceReview(
+	workspaceSlug: string,
+	target: ReviewLineageTarget | undefined,
+	reviewId: string | undefined,
+) {
+	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId: reviewId ?? "" } });
+	const reviewQuery = useQuery({
+		...reviewOptions,
+		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
+		refetchInterval: ({ state }) =>
+			state.data !== undefined && isActiveReview(state.data.status) ? ACTIVE_REVIEW_POLL_MS : false,
+	});
+	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
+	const current = reviewQuery.data;
+	const keepsReview = keepsLastRead(reviewQuery);
+	const review = reviewQuery.isError && !keepsReview ? undefined : current;
+	const queryClient = useQueryClient();
+	const lineageOptions = getReviewLineageOptions({
+		path: { workspaceSlug },
+		query: target ?? { kind: "REVIEW" },
+	});
+	const key = hashKey(lineageOptions.queryKey);
+	// Feedback can settle after execution; refresh the same selected chain once when its review ends.
+	const settled = current !== undefined && !isActiveReview(current.status);
+	const previous = useRef<{ key: string; reviewId: string; settled: boolean } | undefined>(
+		undefined,
+	);
+	useEffect(() => {
+		const before = previous.current;
+		previous.current =
+			reviewId === undefined || current === undefined ? undefined : { key, reviewId, settled };
+		if (before?.key === key && before.reviewId === reviewId && !before.settled && settled) {
+			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
+		}
+	});
+	return { reviewQuery, review, keepsReview };
+}
+
 function TraceLevelRead({
 	workspaceSlug,
 	nested,
@@ -390,37 +433,19 @@ function TraceLevelRead({
 
 	const ready = chain.status === "ready" ? chain.lineage : undefined;
 	const reviewId = ready?.nodes.find((node) => node.kind === "REVIEW")?.review?.id;
-	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId: reviewId ?? "" } });
-	const reviewQuery = useQuery({
-		...reviewOptions,
-		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
-		refetchInterval: ({ state }) =>
-			state.status === "success" && state.data !== undefined && isActiveReview(state.data.status)
-				? ACTIVE_REVIEW_POLL_MS
-				: false,
-	});
-	const current = reviewQuery.data;
-	const review = reviewQuery.isError ? undefined : current;
-	const queryClient = useQueryClient();
-	const lineageOptions = getReviewLineageOptions({
-		path: { workspaceSlug },
-		query: target ?? { kind: "REVIEW" },
-	});
-	const key = hashKey(lineageOptions.queryKey);
-	// Feedback can settle after execution; refresh the same selected chain once when its review ends.
-	const settled = current !== undefined && !isActiveReview(current.status);
-	const previous = useRef<{ key: string; reviewId: string; settled: boolean } | undefined>(
-		undefined,
-	);
-	useEffect(() => {
-		const before = previous.current;
-		previous.current =
-			reviewId === undefined || current === undefined ? undefined : { key, reviewId, settled };
-		if (before?.key === key && before.reviewId === reviewId && !before.settled && settled) {
-			void queryClient.invalidateQueries({ queryKey: lineageOptions.queryKey, exact: true });
+	const { reviewQuery, review, keepsReview } = useTraceReview(workspaceSlug, target, reviewId);
+	let refreshFailure: RefreshFailure | undefined = keepsReview
+		? combineReadFailures([reviewQuery])
+		: undefined;
+	if (lineage?.status === "ready" && lineage.refreshFailure !== undefined) {
+		if (review !== undefined && review.contentState !== "SHOWN") {
+			// The review's content ended after this trace was read.
+			chain = { status: "error", ...lineage.refreshFailure };
+		} else {
+			refreshFailure = lineage.refreshFailure;
 		}
-	});
-	if (chain.status === "ready") {
+	}
+	if (chain.status === "ready" && !keepsReview) {
 		chain = combineReadFailures([reviewQuery]) ?? chain;
 	}
 	const practice = practices?.find((candidate) => candidate.slug === record.id);
@@ -435,6 +460,7 @@ function TraceLevelRead({
 			)}
 			description={traceDescription(record)}
 			chain={chain}
+			refreshFailure={chain.status === "ready" ? refreshFailure : undefined}
 			here={hereOf(record, newest?.id, ready)}
 			onOpen={onOpen}
 			display={display}
@@ -462,7 +488,27 @@ function ReviewLevelRead({
 	const labelEvent = useEventLabel(workspaceSlug);
 	// The sheet shows the work, so a refusal is said on it.
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
-	const item = controller.review.status === "ready" ? controller.review.review.item : undefined;
+	const review = controller.review.status === "ready" ? controller.review.review : undefined;
+	const item = review?.item;
+	const readTrial =
+		review?.id === reviewId &&
+		review.origin === "TRIAL" &&
+		review.contentState === "SHOWN" &&
+		!isActiveReview(review.status);
+	const options = getPracticeTrialOptions({ path: { workspaceSlug, trialId: reviewId } });
+	// The trial read checks the requester and retention. A cached answer cannot stand in for that check.
+	const trial = useQuery({
+		...options,
+		queryFn: readTrial ? options.queryFn : skipToken,
+		staleTime: 0,
+		gcTime: 0,
+		retry: false,
+		refetchOnMount: "always",
+	});
+	const checked =
+		readTrial && trial.isFetchedAfterMount && trial.isSuccess && trial.data.id === reviewId
+			? trial.data
+			: undefined;
 	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
 	const activeOptions = listReviewsOptions({
 		path: { workspaceSlug },
@@ -478,6 +524,7 @@ function ReviewLevelRead({
 	const otherActive = (activeQuery.data?.content.length ?? 0) > 0;
 	return (
 		<ReviewLevel
+			trial={checked}
 			{...props}
 			{...controller}
 			workspaceSlug={workspaceSlug}
@@ -628,12 +675,23 @@ function PracticeLevelRead({
 		state = failure;
 	} else if (practicesQuery.data === undefined || optionsQuery.data === undefined) {
 		state = { status: "loading" };
+	} else if (practice === undefined) {
+		state = { status: "missing" };
 	} else {
 		state = {
 			status: "ready",
 			practice,
-			definitionOptions: optionsQuery.data,
-			groupName: groupsQuery.data?.find((group) => group.slug === practice?.groupSlug)?.name,
+			definition: (
+				<WorkspacePracticeDefinitionPreview
+					slug={practice.slug}
+					kind={practice.kind}
+					definition={currentDefinition(practice)}
+					version={practice.currentVersion.number}
+					options={optionsQuery.data}
+					headingLevel={4}
+				/>
+			),
+			groupName: groupsQuery.data?.find((group) => group.slug === practice.groupSlug)?.name,
 		};
 	}
 	return (

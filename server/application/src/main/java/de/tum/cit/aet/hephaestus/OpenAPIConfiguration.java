@@ -106,8 +106,9 @@ import tools.jackson.databind.json.JsonMapper;
             @Tag(
                     name = "Practice review trace",
                     description =
-                            "Why each practice did or did not run on one piece of work. Any workspace member can read"
-                                    + " it."),
+                            "Why each practice did or did not run on one piece of work, and the steps of a review. An admin"
+                                    + " or owner of the workspace reads them. A member reads only the trace of the"
+                                    + " results about their own work."),
         },
         servers = {@Server(url = ApiPath.PREFIX, description = "Public API")},
         security = {@SecurityRequirement(name = "bearerAuth")})
@@ -410,36 +411,33 @@ public class OpenAPIConfiguration {
                         .description("Why a practice folder cannot become a practice: each problem with its file and,"
                                 + " where known, its line and column"));
         for (String number : List.of(
+                "sizeBytes",
+                "limitBytes",
                 "maxAgeSeconds",
                 "retryAfterSeconds",
-                "connectionId",
-                "jobId",
-                "workspaceBytes",
-                "workspaceByteBudget",
-                "minPeople")) {
+                "versionsShortened",
+                "versionsEndedNow")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
+        members.put("minPeople", new IntegerSchema().format("int32"));
+        members.put("keepUntil", new StringSchema().format("date-time"));
         for (String id : List.of("reviewId", "activeReviewId")) {
             members.put(id, new StringSchema().format("uuid"));
         }
-        members.put(
-                "reason",
-                new StringSchema().description("Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"));
+        members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
         for (String text : List.of(
-                "by",
-                "field",
+                "practiceSlug",
                 "currentVersion",
                 "currentVersionId",
                 "declaredTier",
                 "slackError",
-                "state",
                 "stop",
                 "supportedRef",
                 "what",
-                "withholdingReason")) {
+                "withheldReason")) {
             members.put(text, new StringSchema());
         }
         members.forEach(problem::addProperty);

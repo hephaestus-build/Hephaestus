@@ -26,9 +26,9 @@ No integration hand-rolls a vendor DTO.
 
 | Phase | GitHub | GitLab | Slack | Outline |
 | --- | --- | --- | --- | --- |
-| **Initial sync** | When access begins, `ConnectionSync` runs one `INITIAL` job. For an App installation, the job first reads the repositories of the installation and adds their monitors. A server start runs a sync only for a connection that was active before it. A new connection always runs its full first sync, also when `hephaestus.sync.run-on-startup` is false. When GitHub ends a suspension while the workspace is active, the same listener starts one `INITIAL` job, also when `hephaestus.sync.run-on-startup` is false. A server start that finds the end of the suspension adds no sync of its own. When an admin resumes a workspace, `WorkspaceActivationService` starts it as a server start does, and with the full sync also when that setting is false. | When access begins, `ConnectionSync` calls `GitLabInitializationService.syncNewConnection` to discover projects and monitors. Then run the full sync: the same `GitLabScopeSync` body that the periodic reconcile and **Sync now** run. When `hephaestus.sync.run-on-startup` is true, a server start runs it too, except for a connection whose last successful `INITIAL` or `RECONCILIATION` job finished within `hephaestus.sync.cooldown-minutes`. An admin's resume of the workspace runs it with the same cooldown, also when `hephaestus.sync.run-on-startup` is false. A new connection always syncs. An `INITIAL` sync links commits to every merge request. Other runs link only merge requests updated since the repository's watermark, less five minutes. Each run moves a repository's watermark only after its link pass completes. A link pass that fails on every run holds the watermark, and the job warns on each run. On activation, `ConnectionUpkeep` in Connections checks the token and then registers the group webhook. It does not wait for the discovery. Where GitLab refuses group webhooks (403 or 404), `GitLabWebhookSetup` plans one webhook on each monitored project instead. Every 5 minutes `ConnectionUpkeep` compares the stored webhooks with the monitors, and asks GitLab only if a webhook is missing or no longer needed. A webhook that is not confirmed is an open problem of the connection (`WEBHOOK_UNAVAILABLE`). `WebhookRegistrar` asks again after 5 minutes. The wait doubles with each try, up to one hour. A new token starts the check at once, and another set of monitored projects ends the wait. When a webhook delivers again after a gap, `ConnectionSync` starts a `RECONCILIATION` job. Each sync discovers the projects again. It links the organization and monitors the projects that it found, and warns if the discovery is not complete. A complete discovery reaches the end of the group listing and direct-project pass, and matches GitLab's project count. The inbox admits events of the ACTIVE connection even for projects not yet discovered. At delivery time, `GitLabRouteWrites` reads an unknown project from GitLab for `GitLabEventInterceptor`. It checks the stable ID and connected-group membership. Only when repository selection permits it does it create or reconcile the monitor. | **None at connect.** Ingestion is per channel and starts at activation, one retention window before the consent announcement. | When access begins, `ConnectionSync` starts a recency sync as a recorded job. On activation, `ConnectionUpkeep` in Connections registers the webhook subscription. |
+| **Initial sync** | When access begins, `ConnectionSync` runs one `INITIAL` job. For an App installation, the job first reads the repositories of the installation and adds their monitors. A server start runs a sync only for a connection that was active before it. A new connection always runs its full first sync, also when `hephaestus.sync.run-on-startup` is false. When GitHub ends a suspension while the workspace is active, the same listener starts one `INITIAL` job, also when `hephaestus.sync.run-on-startup` is false. A server start that finds the end of the suspension adds no sync of its own. When an admin resumes a workspace, `WorkspaceActivationService` starts it as a server start does, and with the full sync also when that setting is false. | When access begins, `ConnectionSync` calls `GitLabInitializationService.syncNewConnection` to discover projects and monitors. Then run the full sync: the same `GitLabScopeSync` body that the periodic reconcile and **Sync now** run. When `hephaestus.sync.run-on-startup` is true, a server start runs it too, except for a connection whose last successful `INITIAL` or `RECONCILIATION` job finished within `hephaestus.sync.cooldown-minutes`. An admin's resume of the workspace runs it with the same cooldown, also when `hephaestus.sync.run-on-startup` is false. A new connection always syncs. An `INITIAL` sync links commits to every merge request. Other runs link only merge requests updated since the repository's watermark, less five minutes. Each run moves a repository's watermark only after its link pass completes. A link pass that fails on every run holds the watermark, and the job warns on each run. On activation, `ConnectionUpkeep` in Connections checks the token and then registers the group webhook. It does not wait for the discovery. Where GitLab refuses group webhooks (403 or 404), `GitLabWebhookSetup` plans one webhook on each monitored project instead. Every 5 minutes `ConnectionUpkeep` compares the stored webhooks with the monitors, and asks GitLab only if a webhook is missing or no longer needed. A webhook that is not confirmed is an open problem of the connection (`WEBHOOK_UNAVAILABLE`). `WebhookRegistrar` asks again after 5 minutes. The wait doubles with each try, up to one hour. A new token starts the check at once, and another set of monitored projects ends the wait. When a webhook delivers again after a gap, `ConnectionSync` starts a `RECONCILIATION` job. Each sync discovers the projects again. It links the organization and monitors the projects that it found, and warns if the discovery is not complete. A complete discovery reaches the end of the group listing and direct-project pass, and matches GitLab's project count. The inbox admits events of the ACTIVE connection even for projects not yet discovered. At delivery time, `GitLabRouteWrites` reads an unknown project from GitLab for `GitLabEventInterceptor`. It checks the stable ID and connected-group membership. Only when repository selection permits it does it create or reconcile the monitor. | **None at connect.** Ingestion is per channel and starts at activation, one retention window before the consent announcement. | When access begins, `ConnectionSync` asks for an `INITIAL` job, and [a server takes it](#a-sync-job-continues-after-a-restart). On activation, `ConnectionUpkeep` in Connections registers the webhook subscription. |
 | **Live updates** | `POST /webhooks/github` → `github.<owner>.<repo>.<event>`. Repository-lifecycle events ride `github.<owner>.?.repository`. | `POST /webhooks/gitlab/connections/{connectionId}/{keyId}/{routeId}` for the group webhook, or the project webhooks, that Hephaestus registers on connect. `X-Gitlab-Token` carries a `GitLabWebhookSecretToken` signed with `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` and bound to that connection, key, route, registration and webhook. A project webhook is also bound to its project. The receiver rejects a supplied `X-Gitlab-Instance` that differs from the signed origin. It does not use that header to select a workspace. `GitLabSubjectKeyDeriver.deriveConnectionSubject` publishes `gitlab.?connection.<connectionId>.<event>`, independent of payload paths. Admission checks the active connection, workspace, configured GitLab instance, group and current webhook before it stores an event. GitLab has no shared endpoint. | Events API → `slack.<team>.<scope>.<event>`. Consent re-checked per message. | Vendor webhook subscription → `outline.<subscriptionId>.<event>`. |
-| **Periodic reconcile** | `hephaestus.sync.cron`, default daily 03:00. The production profile and the chart run it each hour. Per-repository cooldown. | Same cron and scheduler shape. | `hephaestus.integration.slack.sync.cron`, default daily 04:00 — replays `conversations.history` for ACTIVE channels. | `…outline.sync.cron`, default every 6 h, plus a 5-minute catch-up tick for collections still awaiting a clean pass. |
+| **Periodic reconcile** | `hephaestus.sync.cron`, default daily 03:00. The production profile and the chart run it each hour. Per-repository cooldown. | Same cron and scheduler shape. | `hephaestus.integration.slack.sync.cron`, default daily 04:00 — replays `conversations.history` for ACTIVE channels. | `hephaestus.integration.outline.sync.cron`, default every 6 h. [`SyncRuns`](#a-sync-job-continues-after-a-restart) reads collections that still wait between two of these runs. |
 | **Backfill** | Supported. Scheduled cycle gated by `hephaestus.sync.backfill.enabled` (off by default, on in the production profile and the chart). Manual backfill always offered and loops until complete or canceled. | Supported. One batch per pending repository per click. The scheduled cycle drains the rest at its 5-minute cooldown. | **No separate backfill.** The first read after activation covers one retention window before the consent announcement. A resume never fetches the pause. | **Not supported.** The reconcile is a full enumeration. There is no older horizon to walk. |
 | **Upstream deletion** | `RECONCILIATION` sweep tombstones issues/PRs (fail-closed), and deletes an issue that GitHub calls deleted. The webhooks `issues.deleted`, `issue_comment.deleted` and `pull_request_review_comment.deleted` delete the row and keep the ID of the item, also if the mirror has no row. `repository.deleted` webhook removes repo + monitors. | `RECONCILIATION` sweep tombstones issues/MRs, deletes an issue or MR that GitLab says does not exist, and removes deleted issue/MR notes, including diff notes. Each parent requires a complete REST note listing with consistent pagination counts. Incomplete parents remove nothing. GitLab sends no issue/MR or note-deletion webhook. | **No inference from absence.** `message_deleted` → tombstone. `channel_deleted` → erase our copy. `channel_archive` / `channel_left` → PAUSED. | `RECONCILIATION` only: a **clean** full enumeration tombstones that collection's vanished documents (fail-closed). `collections.delete`, and a `documents.delete` or `documents.permanent_delete` that shows the document as deleted at a time, tombstone immediately, also in a suspended workspace. A collection that is missing from the catalog only gets an error: no sync tombstones its documents. |
 | **Erasure on disconnect / purge** | `ScmWorkspaceContentEraser` — hard delete, orphan-guarded. `installation.deleted` erases nothing. It closes the workspace (`workspace.closing_at`) only if it ends the active connection of the workspace (`ProviderUninstalls#record`). An event for a connection that ended before, or that another connection replaced, changes nothing. An installation on the same organization or personal account reopens a closed workspace. | Same eraser. Disconnect is GitLab's **only** erase trigger (no vendor uninstall signal). | `SlackDataEraser` — hard delete of messages, threads, monitored channels and consent. It runs right after a disconnect. After a removal of the app, `ConnectionDataSweeper` runs it on the erasure date (`connection.erase_after`). A person's choice about their channel messages stays on disconnect and ends with the workspace purge. It also erases the content of every Hephaestus entry written in Slack, stops their running turns, and clears the Slack identity of conversations. | Hard delete of `outline_document` and `outline_collection` + webhook deregistration. |
@@ -88,6 +88,33 @@ checked at its own GraphQL error path, so an error in one field does not discard
 values. An unknown note count cannot skip discussion sync.
 The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
 has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
+
+### GitHub commit metadata
+
+A push or a sync reads the authors, committer and pull requests of each new commit.
+Only GitHub sync uses `git_commit.metadata_state`. The column records the result of the read.
+If GitHub refuses the check state, the sync still stores the contributors and pull request links.
+
+If GitHub reports an error for an author or the committer, the sync skips that person and retries the commit.
+An error for the author list affects all authors on that page.
+An error for one author does not affect the other authors.
+If GitHub reports no account for a person, the sync can use their email address to check for erasure.
+
+- New commits start with `PENDING`. A missing commit, an error in either list or the committer, or an incomplete page gives `FAILED`.
+  This includes a page without the cursor for the next page.
+  The next run reads both lists again from the first page. It can write the same contributor or link again without a duplicate.
+- When both lists are complete and the committer has no error, the state becomes `COMPLETED`. This includes commits without a contributor.
+  If the credential changes between pages, the sync stores each page with its own grant.
+  The commit stays `PENDING` until a sync reads both lists with one credential.
+  An erasure can remove contributors without a change to the result of a complete read.
+- If a list needs more than 10 pages after its first page, the state becomes `PAGE_LIMIT` unless a read failed.
+  The sync leaves these commits and completed commits alone.
+
+A push or a sync reads pending commits before failed commits.
+Older commits start with `NULL`.
+The sync reads them only if they have no contributor row and no parent count.
+A known parent count shows that an earlier sync read the commit.
+After the first read, the stored state controls retries.
 
 ### A sync reads all commits of a GitHub pull request
 
@@ -413,11 +440,56 @@ After the [disconnect](./lifecycles.mdx) commits, `ConnectionErasures` gives eac
 The [lock order](./transactions.mdx#6-concurrent-writers) gives the order of these calls.
 For each tool that the server can connect, startup requires at least one owner of derived rows and exactly one owner of source rows.
 
+### A sync job continues after a restart
+
+A tool whose `IntegrationSyncRunner` names a `schedule()` gives the start of its jobs to `SyncRuns`. Today this is Outline.
+The jobs of the other tools start in their own schedulers and in `SyncStatusService`, and a stopped server ends them.
+
+A `PENDING` row of `sync_job` is a request. Every start only stores it: the schedule, **Sync now**, the first read of a connection, and a new or resumed source.
+`SyncRuns` then takes the oldest request that can run. It does so at once after a request, and each minute.
+Each claim writes a new value to `held_by`. Only the holder of this value stores pages, reports progress and ends the job.
+
+| What happens | What the job does |
+| --- | --- |
+| The server stops as planned | The runner stops between two pages, and the job goes back to `PENDING`. Another server continues the same row. |
+| The server disappears | After 3 minutes without a heartbeat, another server puts the job back to `PENDING`. This adds one to `lost`. |
+| The server disappears for the third time | The job ends as `FAILED` with the reason `The server stopped three times during this sync.` |
+| The workspace pauses | The job waits. It continues after the resume. |
+| An admin cancels it | A job that waits ends at once. The runner of a job that runs stops it. A canceled job never continues, also when its server disappears. |
+| The connection ends | The job ends as `CANCELLED` in the same transaction. |
+| An admin purges the workspace | A job that runs refuses the purge, and the admin tries again later. The purge deletes a job that waits. |
+
+A continued job skips each collection that it read completely since its first start.
+
+**The fence.** Each transaction that stores a page of such a job calls `SyncRunFence.check()` after it shares the connection.
+The check reads the row with `FOR KEY SHARE`, so the heartbeat, the progress and a cancel pass it.
+A server takes the job of another one with `FOR UPDATE SKIP LOCKED`. It leaves a job with an open page for the next minute.
+So a server that lost its job stores nothing more, and its page rolls back with `SyncRunLostException`.
+
+The hold is bound to the thread of the job. A runner that stores on other threads must hand it on.
+
+**Sources that wait.** A new or resumed source sets `again` on the job that runs, and the next job reads the sources that then wait.
+If no job runs, the job starts at once. Such a job has the trigger `SYSTEM` and reads only the sources that wait.
+If sources still wait after a job, `SyncRuns` asks for the next one after 5 minutes.
+
+A resumed collection has one exception. If an admin pauses and resumes a collection while a job reads it, that job can still mark it as read.
+Then a change in Outline during the pause waits for the next scheduled job.
+
+A source whose last read failed does not ask for a job. The source shows its error, and the job shows a warning.
+The next job reads it again, also a job that another waiting source asked for.
+
+After a job that failed, only the schedule or a person asks again.
+After an admin canceled a job, the sources that it did not read still wait, so the next job reads them after 5 minutes.
+
+All ages use the clock of the database. A server never takes a job that it runs itself.
+The gauge `integration_sync_oldest_waiting_seconds` leaves out a job that no server may take, such as one of a paused workspace.
+
 ### Sync history after a disconnect
 
 For all four integration kinds, a disconnect keeps `sync_job`, `connection_activity` and `connection_audit`.
 A workspace purge deletes these rows (ADR 0094, rule 12).
-The sync-job pruner keeps the newest runs of each connection.
+The sync-job pruner keeps the newest runs of each connection, its newest full request, and each job that waits or runs.
+The schedule counts from that request.
 After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 
@@ -550,7 +622,20 @@ For these, the compare and the write are one step, also when a sync writes the s
   The record goes with its repository.
 
 **An event records its item event once.**
-A lifecycle event has one identity, its source key.
+An issue, pull request or merge request opens once.
+A comment or review can store the work first, without reporting the opening.
+
+A GitLab note leaves the date of an open merge request without a head commit empty.
+GitHub keeps the date of the comment payload to reject older reviews.
+An opening with a head commit can replace the whole open stub, even if the comment came later.
+A sync that finds this row does not infer an opening.
+
+The opening webhook reports the stored work if it is still open, even when the payload is older.
+In that case the creation date of the work limits how late a review can start.
+Under the item lock, the recorder checks for an opening by name, also when a sync recorded it first.
+If the recorder could keep neither a version nor a fence, a later report with a version can still start a review.
+
+Other lifecycle events have a source key.
 `ScmEventIdentity` derives it, and the webhook, a late delivery, a redelivery and the sync derive the same key for the same change:
 
 - A push is the move from one head commit to the next.
@@ -993,10 +1078,11 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | Concern | Class |
 | --- | --- |
 | Job types and what each implies | `work.sync.SyncJobType` |
+| Start and continuation of jobs | `work.sync.SyncRuns`, `SyncRunRepository`, `SyncRunFence` |
 | Per-integration job bodies | `…{github,gitlab,slack,outline}…IntegrationSyncRunner` |
 | Deletion sweeps | `GitHubDeletionSweepService`, `GitLabDeletionSweepService`, `OutlineDeletionSweep#tombstoneVanished` |
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
-| Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure` |
+| Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `OutlineAnswerErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
 | Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
 | Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ProviderEvent` |

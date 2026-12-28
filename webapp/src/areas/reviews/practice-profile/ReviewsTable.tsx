@@ -1,6 +1,7 @@
 import { PulseIcon } from "@primer/octicons-react";
 import { CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
+import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
 
 import { cn } from "cn";
 
@@ -8,32 +9,25 @@ import type { ItemRef, ProfileReview, ReviewResultCounts } from "@/api/types.gen
 import { OUTCOME_COUNT_KEYS, type ReviewSaw } from "@/areas/reviews/practice-trace/review-saw";
 import { ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
 import {
-	type ReviewColumn,
 	ReviewDayTable,
 	ReviewDayTableSkeleton,
 	ReviewItemCell,
 	ReviewSawCell,
 } from "@/areas/reviews/practice-trace/ReviewDayTable";
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { ActionButton } from "@/components/common/ActionButton";
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { useNow } from "@/components/common/use-now";
+import { LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { REVIEWS_OF_YOUR_WORK } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -59,7 +53,7 @@ export interface ReviewsTableProps {
 	onTrack?: (item: ItemRef | undefined) => void;
 }
 
-const COLUMNS: readonly ReviewColumn[] = [
+const COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "What it saw" },
 	{ label: "Actions", srOnly: true, className: "w-0" },
 	{ label: "Open", srOnly: true, className: "w-40" },
@@ -111,9 +105,6 @@ export function ReviewsTable({
 				reviews={reviews}
 				dateOf={reviewedAt}
 				reviewKey={(entry) => entry.review.id}
-				// Every cell sits in the middle of its row, the controls too, so "Request review" stands at
-				// one height in every row whatever the work's name wraps to.
-				tableClassName={cn(ROWS_CENTERED, LATEST_ROW)}
 				loadingMore={isLoadingMore ? LOADING_MORE_ROWS : undefined}
 				renderRow={(entry) => (
 					<ReviewRow
@@ -121,9 +112,14 @@ export function ReviewsTable({
 						isLatest={entry.review.id === latestId}
 						open={entry.review.id === openReviewId}
 						onOpenReview={onOpenReview}
-						// Another review of a work is asked for from its latest review, the one it would follow.
-						onReviewNow={isLatestOnWork(entry) ? onReviewNow : undefined}
-						isRequesting={requesting !== undefined && requesting === entry.review.item.id}
+						request={
+							onReviewNow && entry.review.kind === "ITEM" && isLatestOnWork(entry)
+								? {
+										pending: requesting === entry.review.item.id,
+										onRequest: () => onReviewNow(entry.review.item.id),
+									}
+								: undefined
+						}
 						workName={names.work.get(entry.review.item.id) ?? entry.review.item.label}
 						trackName={names.track.get(entry.review.id) ?? entry.review.item.label}
 						track={
@@ -143,18 +139,12 @@ export function ReviewsTable({
 							<p>Only reviews that recorded something about your work appear here.</p>
 						</div>
 					) : (
-						<Empty>
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<PulseIcon />
-								</EmptyMedia>
-								<EmptyTitle>No reviews of your work yet</EmptyTitle>
-								<EmptyDescription>
-									A review appears here once it records something about your work: a pull or merge
-									request, an issue, a conversation or a document.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
+						<EmptyState
+							variant="plain"
+							icon={<PulseIcon />}
+							title="No reviews of your work yet"
+							description="A review appears here as soon as it records an observation about your work."
+						/>
 					)
 				}
 			/>
@@ -260,8 +250,7 @@ interface ReviewRowProps {
 	isLatest: boolean;
 	open: boolean;
 	onOpenReview: (reviewId: string) => void;
-	onReviewNow?: (itemId: string) => void;
-	isRequesting: boolean;
+	request?: { pending: boolean; onRequest: () => void };
 	/** The work as the row's buttons name it, unique among the works on the page. */
 	workName: string;
 	/** What Track's name says after its words, unique among the rows on the page. */
@@ -275,8 +264,7 @@ function ReviewRow({
 	isLatest,
 	open,
 	onOpenReview,
-	onReviewNow,
-	isRequesting,
+	request,
 	workName,
 	trackName,
 	track,
@@ -292,6 +280,8 @@ function ReviewRow({
 			// The latest review stands framed in the accent, as a card's next step does, and says so in
 			// its corner: no tag among the work's own.
 			data-latest={isLatest || undefined}
+			variant={isLatest ? "highlighted" : "default"}
+			className="[&>td]:align-middle!"
 			link={{
 				// The review level is the list of every practice the review reached, so the link says so.
 				text: OPEN_REVIEW_TEXT,
@@ -303,7 +293,7 @@ function ReviewRow({
 			    its sentence: one column for when and how the review ended. */}
 			<TableCell className={cn(OPEN_ROW_BAR, "align-top whitespace-nowrap")}>
 				{isLatest && (
-					<span data-latest-label="" className={LATEST_LABEL}>
+					<span data-row-label="" className={LATEST_LABEL}>
 						{LATEST_REVIEW}
 					</span>
 				)}
@@ -335,17 +325,18 @@ function ReviewRow({
 				    offers it; each names itself on hover and focus, and the line over the table says
 				    what both do. */}
 				<span className="inline-flex items-center gap-2">
-					{review.kind === "ITEM" && onReviewNow && (
-						<RowActionTip label={isRequesting ? "Requesting review…" : REQUEST_AGAIN}>
-							<ActionButton
-								pending={isRequesting}
+					{request && (
+						<RowActionTip label={request.pending ? "Requesting review…" : REQUEST_AGAIN}>
+							<Button
+								variant="action"
+								pending={request.pending}
 								type="button"
 								size="icon"
-								onClick={() => onReviewNow(item.id)}
-								aria-label={`${isRequesting ? "Requesting review…" : REQUEST_AGAIN}: ${workName}`}
+								onClick={request.onRequest}
+								aria-label={`${request.pending ? "Requesting review…" : REQUEST_AGAIN}: ${workName}`}
 							>
 								<PlayIcon aria-hidden />
-							</ActionButton>
+							</Button>
 						</RowActionTip>
 					)}
 					{track !== undefined && (
@@ -397,26 +388,12 @@ const PROVIDER_NAMES: Partial<Record<NonNullable<ItemRef["provider"]>, string>> 
 /** The words in the latest review's corner. */
 export const LATEST_REVIEW = "Latest review";
 
-/**
- * The latest review's row (`data-latest`), framed: the accent outline and the calm highlight wash of a
- * card's next step, with room at the top of each cell for the words in its corner. Below the frame's
- * `@2xl` the row is a grid and takes the room itself. Drawn by the table, as a row owns no color.
- */
-const LATEST_ROW = [
-	"[&_tr[data-latest]]:bg-highlight-wash",
-	"[&_tr[data-latest]]:outline-1 [&_tr[data-latest]]:-outline-offset-1 [&_tr[data-latest]]:outline-brand",
-	"@2xl:[&_tr[data-latest]>td]:pt-7 @max-2xl:[&_tr[data-latest]]:pt-7",
-].join(" ");
-
 /** "Latest review", small in the row's top left corner, over the time cell's own content. */
 const LATEST_LABEL =
 	"absolute top-1.5 left-2 text-xs leading-none font-medium text-highlight @max-2xl:-top-5.5";
 
 /** The words on a row's Track toggle. */
 export const TRACK_LABEL = "Track this work";
-
-/** Centers every body cell, over the record table's own top alignment of its cells. */
-const ROWS_CENTERED = "[&_tbody_td]:align-middle!";
 
 export function ReviewsTableSkeleton({ rows }: { rows: number }) {
 	return <ReviewDayTableSkeleton aria-label={REVIEWS_OF_YOUR_WORK} columns={COLUMNS} rows={rows} />;

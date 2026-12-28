@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -22,6 +23,7 @@ class TrialReviewsService implements TrialReviews {
     private final ReviewRequestAdmission admission;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
+    private final SavedTrialInputs saved;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -31,6 +33,9 @@ class TrialReviewsService implements TrialReviews {
     @Override
     public Optional<Trial> find(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(row -> !row.isSavedTrial()
+                        || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf())
+                                && saved.available(workspaceId, reviewId)))
                 .map(review -> new Trial(
                         review.getId(),
                         review.getOrigin(),
@@ -50,7 +55,8 @@ class TrialReviewsService implements TrialReviews {
     @Override
     public List<TrialPractice> practices(long workspaceId, UUID reviewId) {
         return practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
-                .map(practice -> new TrialPractice(practice.getPracticeId(), practice.getPracticeVersionId()))
+                .map(practice -> new TrialPractice(
+                        practice.getPracticeId(), practice.getPracticeVersionId(), practice.getCaptureDecision()))
                 .toList();
     }
 

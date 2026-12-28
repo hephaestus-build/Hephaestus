@@ -43,7 +43,7 @@ export function TeamCard({
 								{team.name}
 							</Heading>
 							{team.hidden && (
-								<span className="rounded bg-muted px-1.5 py-0.5 text-2xs tracking-wide text-muted-foreground uppercase">
+								<span className="rounded bg-muted px-1.5 py-0.5 text-xs tracking-wide text-muted-foreground uppercase">
 									Hidden
 								</span>
 							)}
@@ -73,7 +73,7 @@ export function TeamCard({
 									: `Hide ${team.name} from workspace activity`
 							}
 						>
-							{team.hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+							{team.hidden ? <EyeOff /> : <Eye />}
 						</Button>
 					</div>
 				</div>

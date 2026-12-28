@@ -32,13 +32,11 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
-import de.tum.cit.aet.hephaestus.mentor.runtime.TeamGuidanceChange;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
@@ -165,21 +163,6 @@ class TeamSealHandlerTest {
         assertThat(outcomes)
                 .containsExactlyInAnyOrder(
                         "WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE", "OUTPUT_LIMIT");
-        var reasons = new TreeSet<String>();
-        for (var counter : meters.find(MentorMetrics.REVISIT_REFUSED).counters()) {
-            assertThat(counter.count()).isZero();
-            reasons.add(Objects.requireNonNull(counter.getId().getTag("reason")));
-        }
-        assertThat(reasons)
-                .containsExactlyInAnyOrder(
-                        "MALFORMED",
-                        "NO_CITATION",
-                        "UNKNOWN_CITATION",
-                        "MEMBER_NAME",
-                        "GRADE_WORD",
-                        "MISSING",
-                        "LEFT_OUT",
-                        "UNEARNED_CONCLUSION");
         var replies = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.TEAM_REPLY_REFUSED).counters()) {
             assertThat(counter.count()).isZero();
@@ -188,24 +171,6 @@ class TeamSealHandlerTest {
         assertThat(replies)
                 .containsExactlyInAnyOrder(
                         "MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD", "NO_CALL");
-        var guidance = new TreeSet<String>();
-        for (var counter : meters.find(MentorMetrics.TEAM_GUIDANCE_INVALID).counters()) {
-            assertThat(counter.count()).isZero();
-            guidance.add(Objects.requireNonNull(counter.getId().getTag("reason")));
-        }
-        assertThat(guidance)
-                .containsExactlyInAnyOrderElementsOf(Arrays.stream(TeamGuidanceChange.Invalid.Reason.values())
-                        .map(Enum::name)
-                        .toList());
-        var choices = new TreeSet<String>();
-        for (var counter : meters.find(MentorMetrics.TEAM_CHOICE_DROPPED).counters()) {
-            assertThat(counter.count()).isZero();
-            choices.add(Objects.requireNonNull(counter.getId().getTag("reason")));
-        }
-        assertThat(choices)
-                .containsExactlyInAnyOrder("MALFORMED", "NO_CITATION", "UNKNOWN_CITATION", "MEMBER_NAME", "GRADE_WORD");
-        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
-                .isZero();
         var shapes = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.TEAM_REPLY_SHAPE).counters()) {
             assertThat(counter.count()).isZero();
@@ -216,213 +181,6 @@ class TeamSealHandlerTest {
                         .flatMap(part ->
                                 Arrays.stream(ReplyShape.Rule.values()).map(rule -> part.label() + ":" + rule.name()))
                         .toList());
-    }
-
-    /**
-     * A reply whose guidance entries all fail their check is still posted, once, with no other call. Each entry is
-     * left out and counted by its reason, so an operator sees which check left it out without the reply's text.
-     */
-    @Test
-    void shouldPostTheReplyAndCountEachGuidanceEntryThatTheCheckLeftOut() {
-        prepared();
-        packet();
-        when(calls.ask(any()))
-                .thenReturn(new ReviewModelCalls.Answer.Called(
-                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
-                                + route.result().id()
-                                + "\"],\"choice\":null,\"revisits\":[],\"guidance\":["
-                                + "{\"practice\":3,\"change\":\"RETIRE\",\"reason\":\"RESOLVED\",\"text\":\"Done.\"},"
-                                + "{\"practice\":99,\"change\":\"REVISE\",\"text\":\"Plan a fallback route.\","
-                                + "\"observations\":[\"" + route.result().id() + "\"],\"decisions\":[]}]}",
-                        "m"));
-
-        handler.run(lease);
-
-        verify(calls, times(1)).ask(any());
-        verify(attempts)
-                .commit(
-                        eq(lease),
-                        argThat(outcome -> writtenPost(outcome)
-                                && outcome instanceof Outcome.TeamReviewed reviewed
-                                && reviewed.guidance()
-                                        .equals(List.of(
-                                                new TeamGuidanceChange.Invalid(
-                                                        3L,
-                                                        TeamGuidanceChange.Invalid.Reason.SHAPE,
-                                                        new ReplyShape(
-                                                                ReplyShape.Path.GUIDANCE_ENTRY,
-                                                                ReplyShape.Rule.UNKNOWN_KEY)),
-                                                new TeamGuidanceChange.Invalid(
-                                                        99L, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED)))));
-        assertThat(meters.counter(MentorMetrics.TEAM_GUIDANCE_INVALID, "reason", "SHAPE")
-                        .count())
-                .isOne();
-        assertThat(meters.counter(MentorMetrics.TEAM_GUIDANCE_INVALID, "reason", "NOT_ASSESSED")
-                        .count())
-                .isOne();
-        // The shape refines SHAPE; an entry of the right shape that a later check left out has none.
-        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "guidance", "rule", "UNKNOWN_KEY")
-                        .count())
-                .isOne();
-        assertThat(meters.get(MentorMetrics.TEAM_REPLY_SHAPE).counters().stream()
-                        .mapToDouble(counter -> counter.count())
-                        .sum())
-                .isOne();
-        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
-                .isOne();
-        assertNoRefusedReply();
-    }
-
-    /**
-     * A reply whose choice fails its check is posted at once without the choice, with no other call. The drop is counted
-     * by its reason and, for a malformed choice, by its shape. One warning names the reason and the shape, never the
-     * text of the choice or a key that the model chose.
-     */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-        MALFORMED        | choice.problem:WRONG_FORM | {"problem":"secret words","options":["secret words","Compare"],"citations":["%s"]}
-        UNKNOWN_CITATION | ''                        | {"problem":"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01","options":["secret words","Compare"],"citations":["%s"]}
-        """)
-    void shouldPostWithoutTheChoiceAndCountAndWarnWhyTheCheckDroppedIt(String reason, String shape, String choice) {
-        prepared();
-        packet();
-        when(calls.ask(any()))
-                .thenReturn(new ReviewModelCalls.Answer.Called(
-                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
-                                + route.result().id()
-                                + "\"],\"choice\":"
-                                + choice.formatted(route.result().id()) + ",\"revisits\":[]}",
-                        "m"));
-        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
-        var appender = new ListAppender<ILoggingEvent>();
-        appender.start();
-        logger.addAppender(appender);
-        try {
-            handler.run(lease);
-        } finally {
-            logger.detachAppender(appender);
-        }
-
-        verify(calls, times(1)).ask(any());
-        verify(attempts)
-                .commit(
-                        eq(lease),
-                        argThat(outcome -> writtenPost(outcome)
-                                && outcome instanceof Outcome.TeamReviewed reviewed
-                                && reviewed.post().content() instanceof TeamPost.Composed composed
-                                && composed.choice() == null));
-        assertThat(meters.counter(MentorMetrics.TEAM_CHOICE_DROPPED, "reason", reason)
-                        .count())
-                .isOne();
-        assertThat(meters.get(MentorMetrics.TEAM_REPLY_SHAPE).counters().stream()
-                        .mapToDouble(counter -> counter.count())
-                        .sum())
-                .isEqualTo(shape.isEmpty() ? 0.0 : 1.0);
-        if (!shape.isEmpty()) {
-            assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "choice", "rule", "WRONG_FORM")
-                            .count())
-                    .isOne();
-        }
-        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
-                .isOne();
-        assertNoRefusedReply();
-        assertThat(appender.list).singleElement().satisfies(event -> {
-            assertThat(event.getLevel()).isEqualTo(Level.WARN);
-            Map<String, String> fields = event.getKeyValuePairs().stream()
-                    .collect(Collectors.toMap(pair -> pair.key, pair -> String.valueOf(pair.value)));
-            assertThat(fields)
-                    .containsEntry("event.name", "mentor.review.team_choice_dropped")
-                    .containsEntry("workspace.id", "41")
-                    .containsEntry("review.id", review.toString())
-                    .containsEntry("mentor.attempt.id", lease.attemptId().toString())
-                    .containsEntry("mentor.attempt.epoch", "2")
-                    .containsEntry("mentor.reply.reasons", reason)
-                    .containsEntry("mentor.reply.shapes", shape);
-            assertThat(event.getFormattedMessage() + fields).doesNotContain("secret words", "Compare");
-        });
-    }
-
-    /**
-     * A reply that offers no choice although the packet named candidates is the model's judgment that no real choice
-     * exists. The post goes out, the declined choice is counted, and nothing warns: it is no failure.
-     */
-    @Test
-    void shouldCountAChoiceThatTheMentorDeclinedWithoutAWarning() {
-        prepared();
-        packet(List.of(), true);
-        when(calls.ask(any())).thenReturn(valid());
-        var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
-        var appender = new ListAppender<ILoggingEvent>();
-        appender.start();
-        logger.addAppender(appender);
-        try {
-            handler.run(lease);
-        } finally {
-            logger.detachAppender(appender);
-        }
-
-        verify(calls, times(1)).ask(any());
-        verify(attempts).commit(eq(lease), argThat(outcome -> writtenPost(outcome)));
-        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
-                .isOne();
-        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DROPPED).counters())
-                .allSatisfy(counter -> assertThat(counter.count()).isZero());
-        assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.WARN);
-    }
-
-    /** A choice that the reply offers and the check keeps is no declined choice. */
-    @Test
-    void shouldCountNoDeclinedChoiceWhenTheReplyOffersAChoiceThatTheCheckKeeps() {
-        prepared();
-        var candidate = packet(List.of(), true).getFirst();
-        when(calls.ask(any()))
-                .thenReturn(withChoice("{\"problem\":\"" + candidate.problemId()
-                        + "\",\"options\":[\"Verify the route\",\"Compare another route\"],\"citations\":[\""
-                        + route.result().id() + "\"]}"));
-
-        handler.run(lease);
-
-        verify(attempts)
-                .commit(
-                        eq(lease),
-                        argThat(outcome -> writtenPost(outcome)
-                                && outcome instanceof Outcome.TeamReviewed reviewed
-                                && reviewed.post().content() instanceof TeamPost.Composed composed
-                                && composed.choice() != null));
-        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
-                .isZero();
-    }
-
-    /** A choice that the check dropped counts as dropped, never also as declined. */
-    @Test
-    void shouldCountNoDeclinedChoiceWhenTheCheckDroppedTheChoice() {
-        prepared();
-        packet(List.of(), true);
-        when(calls.ask(any()))
-                .thenReturn(withChoice("{\"problem\":\"not an id\",\"options\":[\"Verify\","
-                        + "\"Compare\"],\"citations\":[\"" + route.result().id() + "\"]}"));
-
-        handler.run(lease);
-
-        assertThat(meters.counter(MentorMetrics.TEAM_CHOICE_DROPPED, "reason", "MALFORMED")
-                        .count())
-                .isOne();
-        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
-                .isZero();
-    }
-
-    /** With no candidate in the packet, a reply without a choice declines nothing. */
-    @Test
-    void shouldCountNoDeclinedChoiceWhenThePacketNamesNoCandidate() {
-        prepared();
-        packet();
-        when(calls.ask(any())).thenReturn(valid());
-
-        handler.run(lease);
-
-        verify(attempts).commit(eq(lease), argThat(outcome -> writtenPost(outcome)));
-        assertThat(meters.get(MentorMetrics.TEAM_CHOICE_DECLINED).counter().count())
-                .isZero();
     }
 
     @Test
@@ -579,9 +337,7 @@ class TeamSealHandlerTest {
         when(calls.ask(any()))
                 .thenReturn(
                         new ReviewModelCalls.Answer.NoCall(),
-                        new ReviewModelCalls.Answer.Called(
-                                "{\"body\": \"secret words\", \"citations\": [], \"choice\": null, \"revisits\": []}",
-                                "m"));
+                        new ReviewModelCalls.Answer.Called("{\"body\": \"secret words\", \"citations\": []}", "m"));
         var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
@@ -624,7 +380,7 @@ class TeamSealHandlerTest {
                         new ReviewModelCalls.Answer.Called(
                                 "{\"body\":\"The route.\",\"citations\":[\""
                                         + route.result().id()
-                                        + "\"],\"choice\":null,\"revisits\":[],\"secretKey\":\"secret words\"}",
+                                        + "\"],\"secretKey\":\"secret words\"}",
                                 "m"));
         var logger = (Logger) LoggerFactory.getLogger(TeamSealHandler.class);
         var appender = new ListAppender<ILoggingEvent>();
@@ -653,36 +409,6 @@ class TeamSealHandlerTest {
                     .containsEntry("mentor.reply.shapes", "reply:NOT_JSON,reply:UNKNOWN_KEY");
             assertThat(event.getFormattedMessage() + fields).doesNotContain("secretKey", "secret words");
         });
-    }
-
-    /**
-     * A posted reply whose revisit is malformed leaves that revisit out. The revisit is counted by its reason and by
-     * the schema path and rule that it broke.
-     */
-    @Test
-    void shouldCountTheShapeOfARevisitThatThePostLeftOut() {
-        prepared();
-        var decision = dueDecision();
-        packet(List.of(decision));
-        when(calls.ask(any()))
-                .thenReturn(new ReviewModelCalls.Answer.Called(
-                        "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
-                                + route.result().id()
-                                + "\"],\"choice\":null,\"revisits\":[{\"decision\":\"" + decision.id()
-                                + "\",\"conclusion\":\"RESOLVED\",\"statement\":\"The route is documented.\","
-                                + "\"citations\":[\"" + route.result().id() + "\"],\"parts\":[]}]}",
-                        "m"));
-
-        handler.run(lease);
-
-        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
-        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MALFORMED")
-                        .count())
-                .isOne();
-        assertThat(meters.counter(MentorMetrics.TEAM_REPLY_SHAPE, "part", "revisits", "rule", "UNKNOWN_VALUE")
-                        .count())
-                .isOne();
-        assertNoRefusedReply();
     }
 
     /**
@@ -729,8 +455,7 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(ReviewOutcome.OUTPUT_LIMIT, ReviewOutcome.OUTPUT_LIMIT)));
+                        new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.OUTPUT_LIMIT)));
         assertThat(meters.get(MentorMetrics.TEAM_POST)
                         .tag("outcome", "OUTPUT_LIMIT")
                         .counter()
@@ -751,8 +476,7 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(ReviewOutcome.ANSWER_INVALID, ReviewOutcome.ANSWER_INVALID)));
+                        new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)));
     }
 
     /** A slow call can outlast the lease: it is renewed after each call, before the retry and before the commit. */
@@ -793,125 +517,15 @@ class TeamSealHandlerTest {
                 && composed.body().startsWith("The route");
     }
 
-    private ReviewModelCalls.Answer withChoice(String choice) {
-        return new ReviewModelCalls.Answer.Called(
-                "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
-                        + route.result().id() + "\"],\"choice\":" + choice + ",\"revisits\":[]}",
-                "m");
-    }
-
     private ReviewModelCalls.Answer valid() {
         return new ReviewModelCalls.Answer.Called(
                 "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
-                        + route.result().id() + "\"],\"choice\":null,\"revisits\":[]}",
+                        + route.result().id() + "\"]}",
                 "m");
     }
 
     private void prepared() {
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
-    }
-
-    /**
-     * V53: an accepted reply that leaves a due revisit out gets one more call. When the second leaves it out too, the
-     * first is posted, the revisit stays silent and its reason is counted.
-     */
-    @Test
-    void shouldCallOnceMoreForAMissingRevisitAndCountItWhenItStaysMissing() {
-        prepared();
-        var decision = new TeamDecisionReads.Head(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                3,
-                "key:route",
-                UUID.randomUUID(),
-                TeamDecisionReads.State.OPEN,
-                "We will check the route.",
-                SEALED.minusSeconds(3600));
-        packet(List.of(decision));
-        when(calls.ask(any())).thenReturn(valid());
-
-        handler.run(lease);
-
-        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
-        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
-        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
-                        .count())
-                .isEqualTo(1);
-        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
-                .isEqualTo(1);
-    }
-
-    /** A commit that ends the attempt withheld settles the request, but no post and no revisit came of the reply. */
-    @Test
-    void shouldCountNoPostAndNoRevisitWhenTheCommitEndsWithheld() {
-        prepared();
-        packet(List.of(dueDecision()));
-        when(calls.ask(any())).thenReturn(valid());
-        var withheld = new CommitResult.Settled(MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED);
-        when(attempts.commit(eq(lease), any())).thenReturn(withheld);
-
-        assertThat(handler.run(lease)).isEqualTo(withheld);
-
-        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
-                        .count())
-                .isZero();
-        assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "WRITTEN").count())
-                .isZero();
-    }
-
-    /**
-     * V53: a second call that fails without ending the attempt (a provider error, a rate limit, a budget that open calls
-     * hold, an answer too large) does not discard the accepted first reply. It is posted, and its missing revisit is counted.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"STATUS_502", "STATUS_429", "BUDGET_HELD", "RESPONSE_TOO_LARGE"})
-    void shouldPostTheAcceptedReplyWhenTheRevisitCallFails(String reason) {
-        prepared();
-        packet(List.of(dueDecision()));
-        when(calls.ask(any())).thenReturn(valid(), new ReviewModelCalls.Answer.Refused(reason, false));
-
-        handler.run(lease);
-
-        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
-        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
-        assertRefused("passing");
-        assertThat(meters.counter(MentorMetrics.PROVIDER_UNAVAILABLE, "owner", "team")
-                        .count())
-                .isEqualTo(reason.startsWith("STATUS_") ? 1 : 0);
-        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
-                        .count())
-                .isEqualTo(1);
-    }
-
-    /** A second call that ends the attempt still ends it: the first reply was answered on a route that is gone. */
-    @Test
-    void shouldFailWhenTheRevisitCallEndsTheAttempt() {
-        prepared();
-        packet(List.of(dueDecision()));
-        when(calls.ask(any())).thenReturn(valid(), new ReviewModelCalls.Answer.Refused("ROUTE_CHANGED", true));
-
-        handler.run(lease);
-
-        verify(attempts).commit(lease, new Outcome.Failed(Refusal.NOT_ADMITTED));
-    }
-
-    /**
-     * A due decision that the budget dropped was never read: the post goes without its revisit, counted as left out,
-     * and no second call is made for it, since no call could write it.
-     */
-    @Test
-    void shouldCountADueDecisionThatTheBudgetDroppedWithoutAnotherCall() {
-        prepared();
-        packet(List.of(dueDecision("We will check the route. " + "x".repeat(10_000))));
-        when(calls.ask(any())).thenReturn(valid());
-
-        handler.run(lease);
-
-        verify(calls, times(1)).ask(any());
-        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
-        assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "LEFT_OUT")
-                        .count())
-                .isEqualTo(1);
     }
 
     /** Must include (12-08): a review too large for the budget ends with its own code, and the code is counted. */
@@ -933,36 +547,6 @@ class TeamSealHandlerTest {
     }
 
     private void packet() {
-        packet(List.of());
-    }
-
-    /** A current decision recorded on an earlier version, so this review owes it one revisit. */
-    private static TeamDecisionReads.Head dueDecision() {
-        return dueDecision("We will check the route.");
-    }
-
-    private static TeamDecisionReads.Head dueDecision(String note) {
-        return new TeamDecisionReads.Head(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                3,
-                "key:route",
-                UUID.randomUUID(),
-                TeamDecisionReads.State.OPEN,
-                note,
-                SEALED.minusSeconds(3600));
-    }
-
-    /** The packet of the review, with these current decisions of the team, and no problem that leaves a choice. */
-    private void packet(List<TeamDecisionReads.Head> decisions) {
-        packet(decisions, false);
-    }
-
-    /**
-     * The packet of the review, with these current decisions of the team. With {@code offered}, the read names the
-     * review's problems that leave the team a choice as candidates, and returns them.
-     */
-    private List<TeamChoices.Candidate> packet(List<TeamDecisionReads.Head> decisions, boolean offered) {
         var packet = TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
@@ -972,23 +556,17 @@ class TeamSealHandlerTest {
                         SEALED,
                         List.of(route),
                         null,
-                        decisions,
-                        Set.of(),
-                        List.of(),
                         new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var assembled = ContextPacket.assemble(
                 mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens);
         assertThat(assembled).isInstanceOf(ContextPacket.Ready.class);
-        if (!(assembled instanceof ContextPacket.Ready ready)) return List.of();
+        if (!(assembled instanceof ContextPacket.Ready ready)) throw new AssertionError(assembled);
         var read = packet.read(ready);
-        List<TeamChoices.Candidate> candidates = offered ? TeamChoices.of(read, List.of()) : List.of();
         when(reads.read(lease))
                 .thenReturn(new TeamSealRead.Packet(
                         new SealedReviewRef(41, review, UUID.randomUUID(), "a".repeat(64)),
                         read,
                         ready,
-                        candidates,
                         new TeamSealReply.MemberNames(Set.of("Jo"), Set.of())));
-        return candidates;
     }
 }

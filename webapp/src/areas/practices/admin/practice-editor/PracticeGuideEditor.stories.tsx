@@ -4,6 +4,7 @@ import { chooseFile } from "@/stories/file-picker";
 
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { StatefulPatch } from "@/stories/stateful";
+import { deferred, nextFrame } from "@/test/async";
 
 import { NO_GUIDE } from "./practice-guidance-draft";
 import { PracticeGuideEditor } from "./PracticeGuideEditor";
@@ -44,7 +45,6 @@ const meta = preview.meta({
 			)}
 		</StatefulPatch>
 	),
-	tags: ["autodocs"],
 });
 
 /** No guide yet, so there is nothing to remove. */
@@ -103,6 +103,21 @@ export const AddFigure = meta.story({
 	},
 });
 
+export const AddSomethingElse = meta.story({
+	name: "File is not a figure",
+	play: async ({ args, canvasElement, canvas }) => {
+		chooseFile(canvasElement, new File(["not a picture"], "photo.png", { type: "image/png" }));
+
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"“photo.png” is not an SVG file. Choose an SVG file.",
+		);
+		await expect(canvas.getByRole("button", { name: "Add figure" })).toHaveAccessibleDescription(
+			/“photo\.png” is not an SVG file\. Choose an SVG file\.$/u,
+		);
+		await expect(args.onChange).not.toHaveBeenCalled();
+	},
+});
+
 /**
  * The caret moved to the end of the first paragraph without typing, then focus left the text: the
  * figure still goes at the caret, not at the end of the guide.
@@ -131,6 +146,43 @@ export const AddFigureAtTheCaret = meta.story({
 				"Split the work in this order.\n\n![Describe the figure](figures/split-order-2.svg)\n\nThen review each part.",
 			);
 		});
+	},
+});
+
+/** Text typed while a figure is still being read stays, and the figure goes to the cursor. */
+export const WriteDuringUpload = meta.story({
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File([figureSvg], "Split order.svg", { type: "image/svg+xml" });
+		file.text = async () => result.promise;
+		chooseFile(canvasElement, file);
+		const text = canvas.getByRole("textbox", { name: "Guide text" });
+		await userEvent.type(text, "Split the work.");
+		result.resolve(figureSvg);
+		await waitFor(async () =>
+			expect(text).toHaveValue(
+				"Split the work.\n\n![Describe the figure](figures/split-order.svg)",
+			),
+		);
+		await expect(canvas.getByRole("button", { name: "Remove figure split-order" })).toBeVisible();
+	},
+});
+
+/** A figure that is still being read does not bring back a guide that the author removed. */
+export const RemoveGuideDuringUpload = meta.story({
+	args: { value: bundledGuidance.guide },
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File([figureSvg], "late.svg", { type: "image/svg+xml" });
+		const read = fn(async () => result.promise);
+		file.text = read;
+		chooseFile(canvasElement, file);
+		await waitFor(async () => expect(read).toHaveBeenCalledOnce());
+		await userEvent.click(canvas.getByRole("button", { name: "Remove guide" }));
+		result.resolve(figureSvg);
+		await nextFrame();
+		await expect(canvas.getByRole("textbox", { name: "Guide text" })).toHaveValue("");
+		await expect(canvas.queryByRole("list", { name: "Figures" })).toBeNull();
 	},
 });
 

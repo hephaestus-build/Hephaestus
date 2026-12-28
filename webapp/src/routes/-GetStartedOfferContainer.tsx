@@ -34,15 +34,9 @@ export default function GetStartedOfferContainer({
 	const pageLink = (
 		<Link to="/w/$workspaceSlug/onboarding" params={{ workspaceSlug }} hash="get-started" />
 	);
-	const onHide = () => {
-		// The button that held focus leaves with the offer, so focus goes to the page, where the skip
-		// link leads too.
-		document.getElementById("main-content")?.focus({ preventScroll: true });
-		hide();
-	};
 	return variant === "sidebar" ? (
-		<GetStarted state={state} pageLink={pageLink} onHide={onHide} />
+		<GetStarted state={state} pageLink={pageLink} onHide={hide} />
 	) : (
-		<GetStartedEntry state={state} pageLink={pageLink} onHide={onHide} />
+		<GetStartedEntry state={state} pageLink={pageLink} onHide={hide} />
 	);
 }

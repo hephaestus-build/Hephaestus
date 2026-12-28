@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -157,17 +158,19 @@ class ReviewStartServiceTest extends BaseUnitTest {
     }
 
     private ReviewStartService starts() {
+        var engines = mock(ReviewEngines.class);
+        lenient().when(engines.pin(any())).thenReturn(true);
         return new ReviewStartService(
                 reviews,
+                engines,
                 items,
                 mock(ItemDescriptorRegistry.class),
-                mock(ItemEventService.class),
+                mock(ReviewOccasions.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ReviewFeedbackRepairs.class),
                 mock(ReviewFreshness.class),
                 mock(ReviewClosure.class),
                 mock(ReviewItemRepository.class),
-                mock(ReviewPracticeRepository.class),
                 mock(WorkspaceQueries.class),
                 mock(PracticeReviewCoverageService.class));
     }

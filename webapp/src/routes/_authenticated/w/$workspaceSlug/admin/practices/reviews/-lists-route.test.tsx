@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
@@ -17,9 +17,10 @@ import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-fo
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -171,6 +172,10 @@ describe("practice review list routes", () => {
 			),
 		ROUTE_RENDER_WAIT.timeout,
 	);
+	// Restoring the per-test intersection observer also clears the drawer's setup stub.
+	beforeEach(() => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});
@@ -332,7 +337,6 @@ describe("practice review list routes", () => {
 		const [first, second] = reviewResults;
 		assert(first);
 		assert(second);
-		vi.stubGlobal("ResizeObserver", ObserverStub);
 		recordRequests();
 		const withoutSummaryRow = {
 			...second,
@@ -548,9 +552,9 @@ describe("practice review list routes", () => {
 
 	/**
 	 * A running review changes after the list loaded, also under a status filter: the list follows
-	 * the active reviews it shows until they stop, reads itself again, and then stops asking.
+	 * the active reviews it shows until they stop, reads itself again, and then asks only now and then.
 	 */
-	it("follows a running review until it stops, then stops asking", async () => {
+	it("follows a running review until it stops, then only looks for new reviews", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
 			recordRequests();
@@ -576,6 +580,10 @@ describe("practice review list routes", () => {
 			const settled = polls.length;
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS * 2);
 			expect(polls).toHaveLength(settled);
+
+			review = { ...review, status: "RUNNING" };
+			await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS);
+			await within(table).findAllByText("Running", undefined, ROUTE_RENDER_WAIT);
 		} finally {
 			vi.useRealTimers();
 		}

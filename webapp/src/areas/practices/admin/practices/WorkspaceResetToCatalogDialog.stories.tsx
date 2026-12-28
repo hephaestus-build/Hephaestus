@@ -1,10 +1,12 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
+import { definitionOf } from "@/mocks/fixtures/practice";
 
+import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
 import { WorkspaceResetToCatalogDialog } from "./WorkspaceResetToCatalogDialog";
 
 const current = definitionOf({ name: "Explain the change", criteria: "Our criteria" });
@@ -12,8 +14,8 @@ const offered = { ...current, criteria: "New catalog criteria", lineNotes: false
 
 const meta = preview.meta({
 	component: WorkspaceResetToCatalogDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: renderDialog(WorkspaceResetToCatalogDialog),
+	parameters: { docs: isolatedDocs },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -31,12 +33,12 @@ export const PracticeDifferences = meta.story({
 			name: "Reset “Explain the change” to the catalog?",
 		});
 		await expectSettledVisible(dialog);
-		const table = within(dialog).getByRole("table", { name: "What the reset changes" });
-		await expect(within(table).getByRole("rowheader", { name: "Review criteria" })).toBeVisible();
-		await expect(within(table).getByText("Our criteria")).toBeVisible();
-		await expect(within(table).getByText("New catalog criteria")).toBeVisible();
-		await expect(within(table).getByRole("rowheader", { name: "Line notes" })).toBeVisible();
-		await expect(within(table).queryByRole("rowheader", { name: "Name" })).toBeNull();
+		const changes = within(dialog).getByRole("group", { name: "What the reset changes" });
+		await expect(within(changes).getByRole("heading", { name: "Review criteria" })).toBeVisible();
+		await expect(within(changes).getByText("Our criteria")).toBeVisible();
+		await expect(within(changes).getByText("New catalog criteria")).toBeVisible();
+		await expect(within(changes).getByRole("heading", { name: "Line notes" })).toBeVisible();
+		await expect(within(changes).queryByRole("heading", { name: "Name" })).toBeNull();
 		await expect(within(dialog).getByText(/saved as a new version/u)).toBeVisible();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Reset to catalog" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
@@ -63,9 +65,28 @@ export const GroupDifferences = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByRole("rowheader", { name: "Description" })).toBeVisible();
+		await expect(within(dialog).getByRole("heading", { name: "Description" })).toBeVisible();
 		await expect(within(dialog).getByText("Make each change easy to review.")).toBeVisible();
 		await expect(within(dialog).getByText(/practices stay where they are/u)).toBeVisible();
+	},
+});
+
+export const OnlyThePackageDiffers = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			comparison: { kind: "practice", current, offered: current, packageChanges: removedPackage },
+		},
+	},
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog");
+		await expectSettledVisible(dialog);
+		await expect(
+			within(dialog).getByText("Resetting removes the workflow package from this practice"),
+		).toBeVisible();
+		await expect(within(dialog).getByText("workflow.ts")).toBeVisible();
+		await expect(within(dialog).queryByText("Nothing differs from the catalog.")).toBeNull();
+		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeEnabled();
 	},
 });
 
@@ -86,7 +107,9 @@ export const Loading = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).queryByRole("table")).toBeNull();
+		await expect(
+			within(dialog).queryByRole("group", { name: "What the reset changes" }),
+		).toBeNull();
 		await expect(within(dialog).getByRole("button", { name: "Reset to catalog" })).toBeDisabled();
 	},
 });
@@ -120,5 +143,37 @@ export const ChangedWhileOpen = meta.story({
 		const dialog = await screen.findByRole("alertdialog");
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).getByRole("alert")).toHaveTextContent(/Nothing was reset/u);
+	},
+});
+
+export const WorkflowReset = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			comparison: {
+				kind: "practice",
+				current,
+				offered: current,
+				workflow: { current: "Explain · Version 2", offered: "Standard" },
+				needsExpectation: true,
+				tag: "v3",
+			},
+		},
+	},
+	play: async ({ args }) => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		const reset = dialog.getByRole("button", { name: "Reset to catalog" });
+		await expect(reset).toBeDisabled();
+		await expect(dialog.getByRole("group", { name: "Workflow" })).toBeVisible();
+		await userEvent.click(dialog.getByRole("radio", { name: "No" }));
+		await userEvent.type(
+			dialog.getByRole("textbox", { name: /Reason for/u }),
+			"The catalog adds a rule.",
+		);
+		await userEvent.click(reset);
+		await expect(args.onConfirm).toHaveBeenCalledWith({
+			expectation: "NEW",
+			reason: "The catalog adds a rule.",
+		});
 	},
 });

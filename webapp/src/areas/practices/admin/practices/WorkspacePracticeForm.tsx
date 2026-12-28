@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import { cn } from "cn";
 import type {
@@ -109,6 +109,12 @@ function EditPracticeForm({
 				<>
 					{refreshAlert}
 					{notice}
+					{currentDefinition(seeded).script !== null && (
+						<p className="max-w-2xl text-sm text-muted-foreground">
+							Saving these changes leaves the old script out of the new version. The old version
+							keeps it.
+						</p>
+					)}
 				</>
 			}
 			afterFields={

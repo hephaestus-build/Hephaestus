@@ -2,7 +2,9 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { LEGAL_PAGE_TITLES, type LegalPageId } from "@/areas/site/lib/legal";
+import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LegalPage, type LegalContentState } from "./LegalPage";
 
@@ -61,12 +63,14 @@ const ready = (key: FixtureKey, page: LegalPageId): LegalContentState => ({
 
 const meta = preview.meta({
 	component: LegalPage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: {
 		layout: "fullscreen",
 	},
 	decorators: [withStandardPage],
+	args: { back: <PageBack parent={HOME_BACK_PARENT} /> },
 	argTypes: {
+		back: { control: false },
 		state: {
 			control: false,
 		},
@@ -79,6 +83,12 @@ export const OperatorImprint = meta.story({
 
 export const OperatorPrivacy = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: ready("override", "privacy") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Privacy notice");
+		await expect(
+			canvas.getByRole("heading", { level: 2, name: "Privacy Statement" }),
+		).toBeVisible();
+	},
 });
 
 export const DisclaimerImprint = meta.story({
@@ -102,15 +112,26 @@ export const DisclaimerPrivacy = meta.story({
 export const Loading = meta.story({
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveAttribute("aria-busy", "true");
+		await expect(canvas.getByRole("region", { name: "Loading Privacy notice" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
 	},
 });
 
-export const Error = meta.story({
+export const ErrorState = meta.story({
+	name: "Error",
 	args: { title: LEGAL_PAGE_TITLES.privacy, state: { status: "error" } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Back to Home" })).toBeVisible();
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load this page");
 	},
+});
+
+export const NarrowDark = meta.story({
+	args: DisclaimerPrivacy.input.args,
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
+	play: expectNoPageOverflow,
 });
 
 export const PlainTextCode = meta.story({

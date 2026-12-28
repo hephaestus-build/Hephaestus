@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-When you rejoin a project team, Hephaestus answers questions you ask after you return.
+Team questions are removed before this change was released, so it has no effect that a user can see.

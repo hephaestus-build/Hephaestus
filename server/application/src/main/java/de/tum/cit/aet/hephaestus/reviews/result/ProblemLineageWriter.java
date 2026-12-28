@@ -75,7 +75,7 @@ class ProblemLineageWriter {
         AdmittedResultSnapshot before;
         try {
             before = proof.snapshot(prior);
-        } catch (IllegalArgumentException unverifiable) {
+        } catch (IllegalArgumentException | JacksonException unverifiable) {
             // Proof that no longer verifies, such as a problem without a basis from before 1.0, compares with nothing.
             return;
         }

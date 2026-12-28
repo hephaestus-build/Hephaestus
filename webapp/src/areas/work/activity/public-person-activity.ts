@@ -3,8 +3,8 @@ import type {
 	PublicActivityPersonDetail,
 	PublicActivityReviewBreakdown,
 } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
 import { formatUtcDayRange } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 
 import type { ActivityCategoryChartState } from "./activity-category-chart";
 import {

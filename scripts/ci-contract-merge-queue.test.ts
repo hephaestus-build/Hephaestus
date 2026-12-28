@@ -52,7 +52,6 @@ import {
 	versionBranch,
 	workflowSources,
 	writesActions,
-	hasWorkflowTrigger,
 	databaseWorkers,
 } from "./ci-contract-support.ts";
 import { parseInventory } from "./commit-image-lock.ts";
@@ -61,7 +60,7 @@ import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, asStringArray, at as valueAt, isRecord } from "./lib/json.ts";
-import { loadTasks } from "./lib/task-graph.ts";
+import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 import { QUEUE_TIER_JOBS, QUEUE_TIER_STEP } from "./report-ci-latency.ts";
 import { resolveAliasBase } from "./resolve-alias-base.ts";
 
@@ -225,8 +224,15 @@ void describe("ci-contract: merge-queue", () => {
 			}
 		}
 		const ci = taskClosure(tasks, ciRoots);
+		// A group has no command: its members are judged one by one. Build → Generated API runs the
+		// classification script itself, on the spec that it generated.
 		assert.deepEqual(
-			gates(local).filter((gate) => !ci.has(gate)),
+			gates(local).filter(
+				(gate) =>
+					!ci.has(gate) &&
+					commandsOf(tasks[gate]).length > 0 &&
+					gate !== "gate:api-operation-classification",
+			),
 			[],
 		);
 		assert.deepEqual(
@@ -286,21 +292,6 @@ void describe("ci-contract: merge-queue", () => {
 			}),
 			"true",
 		);
-		const changed = String(
-			orchestrator.getIn(["jobs", "detect-changes", "outputs", "server-changed"]),
-		);
-		for (const [filter, expected] of [
-			[{ server: "true" }, "true"],
-			[{ "test-config": "true" }, "true"],
-			[{ docs: "true" }, "false"],
-		] as const) {
-			assert.equal(
-				evaluateTierOutput(changed, "pull_request", { light: "true", filter }),
-				expected,
-				`server change, ${JSON.stringify(filter)}`,
-			);
-		}
-		assert.match(changed, / \|\| steps\.unnamed_paths\.outputs\.found == 'true' \}\}$/u);
 		// A same-repository pull request leaves the numbered shards to its merge group, which runs them on
 		// the merged result. `ci:full`, a failed read or a release candidate selects them. A ready fork pull
 		// request runs them, because its author cannot add `ci:full`. A layer of a stack runs neither.
@@ -545,8 +536,7 @@ void describe("ci-contract: merge-queue", () => {
 				`${name} skips drafts`,
 			);
 		}
-		// Marking a draft ready starts the run it skipped. Enabling auto-merge starts no run:
-		// ci-cd.mdx § Full integration status.
+		// Marking a draft ready starts the run it skipped. Enabling auto-merge starts no run.
 		const types = orchestrator.getIn(["on", "pull_request", "types"]);
 		assert.ok(isSeq(types));
 		assert.deepEqual(types.toJSON(), ["opened", "synchronize", "reopened", "ready_for_review"]);
@@ -563,8 +553,7 @@ void describe("ci-contract: merge-queue", () => {
 			JSON.stringify(orchestrator.getIn(["on", "pull_request"]) ?? {}),
 			/labeled/u,
 		);
-		// The `Full integration` status reports on the numbered shards, so they take their own
-		// selector. ci-cd.mdx § Full integration status.
+		// The numbered shards take their own selector. ci-cd.mdx § Server suites on pull requests.
 		for (const [caller, input, output] of [
 			["Build", "queue_tier", "queue-tier"],
 			["Browser-tests", "queue_tier", "queue-tier"],
@@ -897,331 +886,6 @@ void describe("ci-contract: merge-queue", () => {
 				`The final verdict must require ${name}`,
 			);
 		}
-	});
-
-	void test("only a run of the numbered shards passes or fails `Full integration`", async () => {
-		const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-		const jobPath = ["jobs", "report-full-integration"];
-		// Rulesets match a required context against check runs too, and both come from the Actions app.
-		for (const file of await readdir(".github/workflows")) {
-			const jobs = parseDocument(await readFile(`.github/workflows/${file}`, "utf8")).get("jobs");
-			for (const entry of isMap(jobs) ? jobs.items : []) {
-				assert.ok(
-					!isMap(entry.value) || entry.value.get("name") !== "Full integration",
-					`${file} names a job like the required status`,
-				);
-			}
-		}
-		const condition = asString(workflow.getIn([...jobPath, "if"]), "reporter condition");
-		const parsed = new Parser(
-			new Lexer(condition).lex().tokens,
-			["github", "needs"],
-			[{ name: "always", minArgs: 0, maxArgs: 0 }],
-		).parse();
-		const always = new Map([
-			[
-				"always",
-				{ name: "always", minArgs: 0, maxArgs: 0, call: () => new data.BooleanData(true) },
-			],
-		]);
-		const reports = (
-			event: string,
-			pullRequest: Record<string, unknown> = {},
-			changes = "success",
-			outputs?: Record<string, string>,
-			tests = "success",
-		) => {
-			const context: unknown = JSON.parse(
-				JSON.stringify({
-					github: {
-						event_name: event,
-						repository: "owner/repo",
-						event: { repository: { default_branch: "main" }, pull_request: pullRequest },
-					},
-					needs: {
-						"detect-changes": {
-							result: changes,
-							outputs: outputs ?? { "server-changed": "true", "full-integration": "false" },
-						},
-						Test: { result: tests },
-					},
-				}),
-				data.reviver,
-			);
-			assert.ok(context instanceof data.Dictionary);
-			return new Evaluator(parsed, context, always).evaluate().coerceString() === "true";
-		};
-		const ownPullRequest = { base: { ref: "main" }, head: { repo: { full_name: "owner/repo" } } };
-		assert.ok(reports("merge_group"));
-		assert.ok(reports("pull_request", ownPullRequest));
-		// A stacked layer enters the queue with its stack.
-		assert.ok(reports("pull_request", { ...ownPullRequest, base: { ref: "layer" } }));
-		// A fork's job runs only when it has a verdict, because its conclusion is that verdict.
-		const fork = { ...ownPullRequest, head: { repo: { full_name: "fork/repo" } } };
-		const base = { "pull-request-base": "main" };
-		const shardRun = { ...base, "server-changed": "true", "full-integration": "true" };
-		const noServerChange = { ...base, "server-changed": "false" };
-		assert.ok(!reports("pull_request", fork, "success", { ...base, "server-changed": "true" }));
-		assert.ok(reports("pull_request", fork, "success", noServerChange));
-		assert.ok(reports("pull_request", fork, "success", shardRun, "success"));
-		assert.ok(reports("pull_request", fork, "success", shardRun, "failure"));
-		for (const tests of ["cancelled", "skipped"]) {
-			assert.ok(!reports("pull_request", fork, "success", shardRun, tests), tests);
-		}
-		// One fork branch can head a pull request into each base: only the run into the default
-		// branch, as the run read it, has a verdict. An unreadable base has none.
-		for (const other of ["feature", ""]) {
-			const into = { "pull-request-base": other };
-			assert.ok(!reports("pull_request", fork, "success", { ...noServerChange, ...into }), other);
-			assert.ok(
-				!reports("pull_request", fork, "success", { ...shardRun, ...into }, "success"),
-				other,
-			);
-		}
-		assert.ok(!reports("pull_request", ownPullRequest, "failure"));
-		assert.ok(!reports("push"));
-
-		const publisher = namedStep(workflow, jobPath, "Create commit status");
-		for (const [name, value] of [
-			["SERVER_CHANGED", "needs.detect-changes.outputs.server-changed"],
-			["FULL_INTEGRATION", "needs.detect-changes.outputs.full-integration"],
-			["TESTS", "needs.Test.result"],
-		] as const) {
-			assert.equal(publisher.getIn(["env", name]), `\${{ ${value} }}`);
-		}
-		const script = String(stepInputs(publisher).get("script"));
-		const head = "b".repeat(40);
-		const outcome = { notice: 0, failed: 0 };
-		const published = async (
-			eventName: string,
-			environment: Record<string, string>,
-			repository: string | null = "owner/repo",
-		) => {
-			const calls: Record<string, unknown>[] = [];
-			outcome.notice = 0;
-			outcome.failed = 0;
-			const sandbox = {
-				context: {
-					eventName,
-					payload:
-						eventName === "pull_request"
-							? {
-									pull_request: {
-										head: {
-											sha: head,
-											repo: repository === null ? null : { full_name: repository },
-										},
-									},
-								}
-							: {},
-					sha: "a".repeat(40),
-					repo: { owner: "owner", repo: "repo" },
-					serverUrl: "https://github.com",
-					runId: 1,
-				},
-				github: {
-					rest: {
-						repos: {
-							createCommitStatus: async (payload: unknown) => {
-								calls.push(asRecord(payload, "commit status"));
-							},
-						},
-					},
-				},
-				core: {
-					info: () => undefined,
-					notice: () => {
-						outcome.notice += 1;
-					},
-					setFailed: () => {
-						outcome.failed += 1;
-					},
-				},
-				process: { env: environment },
-				done: Promise.resolve(),
-			};
-			runInNewContext(`done = (async () => {\n${script}\n})();`, sandbox);
-			await sandbox.done;
-			assert.ok(calls.length <= 1);
-			const [call] = calls;
-			if (call === undefined) {
-				return null;
-			}
-			assert.equal(call.context, "Full integration");
-			assert.equal(call.sha, eventName === "pull_request" ? head : "a".repeat(40));
-			return call.state;
-		};
-		const shards = { SERVER_CHANGED: "true", FULL_INTEGRATION: "true" };
-		const fastTier = { SERVER_CHANGED: "true", FULL_INTEGRATION: "false", TESTS: "success" };
-		assert.equal(await published("merge_group", {}), "success");
-		assert.equal(await published("pull_request", { SERVER_CHANGED: "false" }), "success");
-		assert.equal(await published("pull_request", { ...shards, TESTS: "success" }), "success");
-		assert.equal(await published("pull_request", { ...shards, TESTS: "failure" }), "failure");
-		for (const result of ["cancelled", "skipped", ""]) {
-			assert.equal(await published("pull_request", { ...shards, TESTS: result }), null, result);
-		}
-		// A fast-tier run ran no shard, so it has no verdict, and it posts nothing.
-		assert.equal(await published("pull_request", fastTier), null);
-		// A fork's token cannot write statuses: its job ends in the verdict instead of publishing it.
-		for (const [environment, notices, failures] of [
-			[{ ...shards, TESTS: "success" }, 1, 0],
-			[{ SERVER_CHANGED: "false" }, 1, 0],
-			[{ ...shards, TESTS: "failure" }, 0, 1],
-			[fastTier, 0, 0],
-		] as const) {
-			assert.equal(await published("pull_request", environment, "fork/repo"), null);
-			assert.deepEqual(outcome, { notice: notices, failed: failures }, JSON.stringify(environment));
-		}
-		// A deleted fork leaves no head repository; the run is still a fork's and publishes nothing.
-		assert.equal(await published("pull_request", { SERVER_CHANGED: "false" }, null), null);
-		assert.deepEqual(outcome, { notice: 1, failed: 0 });
-	});
-
-	void test("a fork's verdict reaches its head commit without running fork code", async () => {
-		const source = await readFile(".github/workflows/full-integration-fork.yml", "utf8");
-		const workflow = parseDocument(source);
-		assert.equal(hasWorkflowTrigger(workflow, "pull_request_target"), false);
-		const plain = asRecord(workflow.toJS(), "full-integration-fork.yml");
-		assert.deepEqual(asRecord(plain.on, "on").workflow_run, {
-			workflows: ["CI/CD"],
-			types: ["completed"],
-		});
-		assert.deepEqual(plain.permissions, {});
-		const jobs = asRecord(plain.jobs, "jobs");
-		assert.deepEqual(Object.keys(jobs), ["report"]);
-		assert.deepEqual(asRecord(jobs.report, "report").permissions, {
-			actions: "read",
-			"pull-requests": "read",
-			statuses: "write",
-		});
-		const jobPath = ["jobs", "report"];
-		assert.match(
-			String(workflow.getIn([...jobPath, "if"])),
-			/github\.event\.workflow_run\.event == 'pull_request' &&\s+github\.event\.workflow_run\.path == '\.github\/workflows\/cicd\.yml' &&\s+github\.event\.workflow_run\.head_repository\.full_name != github\.repository/u,
-		);
-		// No checkout, no shell: the job reads one job's conclusion through the API and nothing else.
-		const steps = workflow.getIn([...jobPath, "steps"]);
-		assert.ok(isSeq(steps) && steps.items.length === 1);
-		const publisher = namedStep(workflow, jobPath, "Create commit status");
-		assert.match(String(publisher.get("uses")), /^actions\/github-script@[0-9a-f]{40}$/u);
-		assert.equal(publisher.get("run"), undefined);
-		assert.doesNotMatch(source, /actions\/checkout|actions\/download-artifact/u);
-		for (const [name, value] of [
-			["RUN_ID", "github.event.workflow_run.id"],
-			["RUN_ATTEMPT", "github.event.workflow_run.run_attempt"],
-			["HEAD_SHA", "github.event.workflow_run.head_sha"],
-			["HEAD_REPOSITORY", "github.event.workflow_run.head_repository.full_name"],
-			["HEAD_BRANCH", "github.event.workflow_run.head_branch"],
-			["DEFAULT_BRANCH", "github.event.repository.default_branch"],
-			["RUN_URL", "github.event.workflow_run.html_url"],
-		] as const) {
-			assert.equal(publisher.getIn(["env", name]), `\${{ ${value} }}`);
-		}
-		const script = String(stepInputs(publisher).get("script"));
-		assert.doesNotMatch(
-			script,
-			/\$\{\{/u,
-			"event data reaches the script only through its environment",
-		);
-		// It reads the job that the fork's own run ends in its verdict, by the name cicd.yml gives it.
-		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-		const name = String(orchestrator.getIn(["jobs", "report-full-integration", "name"]));
-		assert.ok(script.includes(`job.name === '${name}'`));
-		const head = "c".repeat(40);
-		const fork = "fork/repo";
-		const intoMain = { head: { sha: head, repo: { full_name: fork } }, base: { ref: "main" } };
-		const published = async (
-			conclusion: string | undefined,
-			pulls: unknown[] = [intoMain],
-			latestAttempt = 2,
-		) => {
-			const calls: Record<string, unknown>[] = [];
-			const listed: unknown[] = [];
-			const searched: unknown[] = [];
-			const sandbox = {
-				context: { repo: { owner: "owner", repo: "repo" } },
-				github: {
-					paginate: async (_method: unknown, parameters: unknown) => {
-						listed.push(parameters);
-						return [
-							{
-								name: `Server tests / Integration (1 of ${committedShards()})`,
-								conclusion: "success",
-							},
-							...(conclusion === undefined ? [] : [{ name, conclusion }]),
-						];
-					},
-					rest: {
-						actions: {
-							listJobsForWorkflowRunAttempt: {},
-							getWorkflowRun: async () => ({ data: { run_attempt: latestAttempt } }),
-						},
-						pulls: {
-							list: async (parameters: unknown) => {
-								searched.push(parameters);
-								return { data: pulls };
-							},
-						},
-						repos: {
-							createCommitStatus: async (payload: unknown) => {
-								calls.push(asRecord(payload, "commit status"));
-							},
-						},
-					},
-				},
-				core: { info: () => undefined },
-				process: {
-					env: {
-						RUN_ID: "7",
-						RUN_ATTEMPT: "2",
-						HEAD_SHA: head,
-						HEAD_REPOSITORY: fork,
-						HEAD_BRANCH: "topic",
-						DEFAULT_BRANCH: "main",
-						RUN_URL: "https://run",
-					},
-				},
-				done: Promise.resolve(),
-			};
-			runInNewContext(`done = (async () => {\n${script}\n})();`, sandbox);
-			await sandbox.done;
-			// The sandbox builds its objects in another realm, so compare them as data.
-			assert.deepEqual(structuredClone(searched), [
-				{ owner: "owner", repo: "repo", state: "open", head: "fork:topic", per_page: 100 },
-			]);
-			assert.ok(listed.length <= 1);
-			if (listed.length === 1) {
-				assert.deepEqual(structuredClone(listed), [
-					{ owner: "owner", repo: "repo", run_id: 7, attempt_number: 2, per_page: 100 },
-				]);
-			}
-			assert.ok(calls.length <= 1);
-			const [call] = calls;
-			if (call === undefined) {
-				return null;
-			}
-			assert.equal(call.sha, head);
-			assert.equal(call.context, "Full integration");
-			return call.state;
-		};
-		assert.equal(await published("success"), "success");
-		assert.equal(await published("failure"), "failure");
-		for (const conclusion of ["skipped", "cancelled", undefined]) {
-			assert.equal(await published(conclusion), null, String(conclusion));
-		}
-		// A shared commit heads another pull request too: only a fork pull request into the default
-		// branch whose head is this commit takes the verdict.
-		for (const pull of [
-			{ ...intoMain, base: { ref: "feature" } },
-			{ ...intoMain, head: { ...intoMain.head, sha: "d".repeat(40) } },
-			{ ...intoMain, head: { ...intoMain.head, repo: { full_name: "other/repo" } } },
-			{ ...intoMain, head: { ...intoMain.head, repo: null } },
-		]) {
-			assert.equal(await published("success", [pull]), null, JSON.stringify(pull));
-		}
-		assert.equal(await published("success", []), null);
-		// A later attempt of the run decides instead.
-		assert.equal(await published("success", [intoMain], 3), null);
 	});
 
 	void test("reports a failed merge-group run on its pull request, and only a failure", async () => {
@@ -2614,6 +2278,7 @@ void test("a layer of a stack and a draft build their Storybook and defer the br
 		"./.github/actions/setup-browsers",
 		"Check the generated assets",
 		"Check affected story renders",
+		"Play selected stories in plain frames",
 	]);
 	for (const [light, draft] of [
 		["false", "false"],
@@ -4028,7 +3693,7 @@ void test("a merge group stacked behind another detects changes from where the g
 // A merge group's commit becomes a main commit, so a status that a run outside a pull request
 // posts shows on main. Only the statuses that gate a merge belong there. A review signal, such as
 // the Storybook preview, posts on the pull request alone.
-const GATE_STATUSES = new Set(["All CI Passed", "Full integration"]);
+const GATE_STATUSES = new Set(["All CI Passed"]);
 
 void test("outside a pull request, a workflow posts only the commit statuses that gate a merge", async () => {
 	const posters: string[] = [];
@@ -4063,9 +3728,5 @@ void test("outside a pull request, a workflow posts only the commit statuses tha
 			}
 		}
 	}
-	assert.deepEqual([...new Set(posters)].toSorted(), [
-		"All CI Passed",
-		"Full integration",
-		"Preview / Storybook",
-	]);
+	assert.deepEqual([...new Set(posters)].toSorted(), ["All CI Passed", "Preview / Storybook"]);
 });

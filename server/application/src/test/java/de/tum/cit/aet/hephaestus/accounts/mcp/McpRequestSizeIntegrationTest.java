@@ -179,7 +179,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         String file = "\\\"".repeat(384 * 1024);
         return """
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_practice_files",
-                 "arguments": {"slug": "any-practice", "files": {"practice.md": "%s", "script.ts": "%s"}}}}
+                 "arguments": {"slug": "any-practice", "files": {"practice.md": "%s", "guide.md": "%s"}}}}
                 """.formatted(file, file);
     }
 

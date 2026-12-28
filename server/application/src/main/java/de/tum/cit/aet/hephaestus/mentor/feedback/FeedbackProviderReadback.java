@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
@@ -32,7 +32,7 @@ public class FeedbackProviderReadback {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final FeedbackTargetResolver targets;
-    private final List<FeedbackCopyReader> readers;
+    private final List<CommentCopyReader> readers;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -57,8 +57,11 @@ public class FeedbackProviderReadback {
                         Objects.requireNonNull(copy.getWriteMarker()),
                         copy.getPath() == null
                                 ? null
-                                : new FeedbackAnchor(
-                                        copy.getPath(), copy.getStartLine(), copy.getEndLine(), copy.getSide())))
+                                : new CommentAnchor(
+                                        copy.getPath(),
+                                        copy.getStartLine(),
+                                        copy.getEndLine(),
+                                        CommentSides.forComment(copy.getSide()))))
                 .toList();
         List<CopyReadback> observed = requested.stream()
                 .map(copy -> CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE))

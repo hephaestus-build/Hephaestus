@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -36,9 +37,8 @@ class PracticeFilesTest extends BaseUnitTest {
     private static final Map<String, String> PACKAGE = Map.of(
             "workflow.json",
             "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
-                    + "\"steps\":[{\"name\":\"read-linked-issue\",\"label\":\"Reading the linked issue\"}],"
-                    + "\"practices\":{\"names-issue\":{\"itemKind\":\"scm.pull_request\",\"modelPurposes\":[],"
-                    + "\"reads\":{\"contract\":\"1\",\"sources\":[]}}}}",
+                    + "\"steps\":[{\"name\":\"read-linked-issue\",\"kind\":\"READ\",\"label\":\"Reading the linked issue\"}],"
+                    + "\"practices\":{\"names-issue\":{\"itemKind\":\"scm.pull_request\",\"modelPurposes\":[]}}}",
             "workflow.ts",
             "export {};\n",
             "prompts/check.md",
@@ -60,7 +60,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldParseEveryBundledPracticeBackToAnEqualDefinition() {
-        var practices = catalog.catalog().practices();
+        var practices = offered();
         assertThat(practices).isNotEmpty();
         for (var practice : practices) {
             var written = files.write(practice.definition());
@@ -72,7 +72,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldWriteTheSameFilesAgainFromAParsedFolder() {
-        for (var practice : catalog.catalog().practices()) {
+        for (var practice : offered()) {
             var written = files.write(practice.definition());
             var again = files.write(
                     Objects.requireNonNull(files.read(practice.slug(), written).document()));
@@ -80,9 +80,25 @@ class PracticeFilesTest extends BaseUnitTest {
         }
     }
 
+    /** The export of a version from before workflows still shows its script, and no folder brings one back. */
+    @Test
+    void shouldExportAStoredScriptAndRefuseItInAFolder() {
+        var stored = offered().getFirst().definition();
+        var folder = files.write(new CatalogPracticeDocument(
+                stored.kind(),
+                stored.groupSlug(),
+                DefinitionTestFixtures.withScript(stored.definition(), "export default {};")));
+        assertThat(folder).containsEntry("script.ts", "export default {};");
+
+        assertThat(problems(folder)).singleElement().satisfies(problem -> {
+            assertThat(problem.file()).isEqualTo("script.ts");
+            assertThat(problem.message()).startsWith("Practice scripts are now workflows.");
+        });
+    }
+
     @Test
     void shouldRoundTripFieldsThatNoBundledPracticeUses() {
-        var practice = catalog.catalog().practices().getFirst();
+        var practice = offered().getFirst();
         ObjectNode tree = json.valueToTree(practice.definition().definition());
         tree.putNull("about");
         // Text that a YAML writer could leave bare as a number or a boolean.
@@ -105,11 +121,10 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldRoundTripTheQuestionsInTheirOrder() {
-        // A scan, a practice with its own script, or one that reads the repository files cannot have questions.
+        // A scan or a practice that reads the repository files cannot have questions.
         var checkout = new SourceKind("scm.repository.tree");
-        var practice = catalog.catalog().practices().stream()
+        var practice = offered().stream()
                 .filter(candidate -> candidate.definition().definition().scan() == null
-                        && candidate.definition().definition().script() == null
                         && candidate.definition().definition().reads().sources().stream()
                                 .noneMatch(read -> read.source().equals(checkout)))
                 .findFirst()
@@ -134,7 +149,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldKeepATrailingNewlineOfTheCriteria() {
-        var practice = catalog.catalog().practices().getFirst();
+        var practice = offered().getFirst();
         ObjectNode tree = json.valueToTree(practice.definition().definition());
         tree.put("criteria", tree.get("criteria").asString() + "\n");
         var document = new CatalogPracticeDocument(
@@ -306,7 +321,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldRoundTripTheWorkflowPackageOfAPractice() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var workflow = new FolderWorkflow("hand-off", "names-issue", PACKAGE);
 
         var written = files.write(document, workflow);
@@ -320,7 +335,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPackageThatIsIncompleteOrThatNobodyNames() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var unnamed = bundled();
         PACKAGE.forEach((path, text) -> unnamed.put("workflow/" + path, text));
         assertThat(problems(unnamed))
@@ -344,7 +359,7 @@ class PracticeFilesTest extends BaseUnitTest {
     /** The text has only quotes and line ends, the longest that JSON requires for a practice that can be saved. */
     @Test
     void shouldFitTheLargestPracticeInOneMcpRequestThatEscapesOnlyWhatJsonRequires() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var largest = largest(document, "\"\n");
         var folder = files.write(document, largest);
         files.requireSavable(document, largest.files());
@@ -367,7 +382,7 @@ class PracticeFilesTest extends BaseUnitTest {
     /** A real practice in German, repeated up to the limit, from a client that writes only ASCII. */
     @Test
     void shouldFitARealPracticeOfTheLargestSizeFromAClientThatWritesOnlyAscii() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var text = document.definition().criteria() + "\nPrüfe, ob die Änderung für andere verständlich ist.\n";
         var folder = files.write(document, largest(document, text));
 
@@ -381,7 +396,7 @@ class PracticeFilesTest extends BaseUnitTest {
     /** The same conditions in one line of YAML are shorter than the lines that an export writes for them. */
     @Test
     void shouldRefuseAFolderWithinTheLimitWhoseExportIsLarger() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var folder = new HashMap<>(files.write(document, largest(document, "x")));
         var events = json.valueToTree(document.definition().reviewOn()).toString();
         folder.put(
@@ -397,7 +412,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldCountTheFolderAsItIsSavedAndNotItsWindowsLineEnds() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var folder = files.write(document, largest(document, "x\n"));
         var windows = new HashMap<>(folder);
         windows.replaceAll((path, text) -> text.replace("\n", "\r\n"));
@@ -410,7 +425,7 @@ class PracticeFilesTest extends BaseUnitTest {
     /** YAML writes a key of only digits in quotes, so it is longer than each other key. */
     @Test
     void shouldLeaveRoomForTheLongestGroupAndKeysWithTheirQuotes() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var digits = "1".repeat(64);
         var moved = new CatalogPracticeDocument(document.kind(), digits, document.definition());
         long rest = files.write(moved, new FolderWorkflow(digits, digits, PACKAGE)).values().stream()
@@ -426,7 +441,7 @@ class PracticeFilesTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseControlCharactersAndNameThePlace() {
-        var document = catalog.catalog().practices().getFirst().definition();
+        var document = offered().getFirst().definition();
         var allowed = json.<ObjectNode>valueToTree(document.definition());
         allowed.put("criteria", "One\ttwo\r\nthree");
         files.requireSavable(with(document, allowed), Map.of());
@@ -494,8 +509,21 @@ class PracticeFilesTest extends BaseUnitTest {
                 Map.of("name", "save_practice_draft", "arguments", Map.of("slug", "a-practice", "files", folder)));
     }
 
+    /** The practices that the catalog offers, each without its package. */
+    private List<BundledPracticeCatalog.BundledEntry<CatalogPracticeDocument>> offered() {
+        return catalog.catalog().practices().stream()
+                .map(entry -> new BundledPracticeCatalog.BundledEntry<>(
+                        entry.slug(),
+                        new CatalogPracticeDocument(
+                                entry.definition().kind(),
+                                entry.definition().groupSlug(),
+                                entry.definition().definition()),
+                        entry.position()))
+                .toList();
+    }
+
     private Map<String, String> bundled() {
-        var practice = catalog.catalog().practices().getFirst();
+        var practice = offered().getFirst();
         return new HashMap<>(files.write(practice.definition()));
     }
 

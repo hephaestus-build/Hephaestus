@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /** Runs a Node script of the test resources until it ends. The caller judges how it ended. */
@@ -21,17 +22,24 @@ public final class NodeScript {
      * @param input the standard input, which can be empty
      */
     public static Ended run(Path script, byte[] input, String... arguments) throws IOException, InterruptedException {
+        return run(script, input, Map.of(), arguments);
+    }
+
+    /** Supplies the image environment when a test runs a sandbox program directly. */
+    public static Ended run(Path script, byte[] input, Map<String, String> environment, String... arguments)
+            throws IOException, InterruptedException {
         var command = new ArrayList<>(List.of("node", script.toString()));
         command.addAll(List.of(arguments));
         Path stdin = Files.write(Files.createTempFile("node-script-", ".in"), input);
         Path output = Files.createTempFile("node-script-", ".out");
         Path errors = Files.createTempFile("node-script-", ".err");
         try {
-            var process = new ProcessBuilder(command)
+            var builder = new ProcessBuilder(command)
                     .redirectInput(stdin.toFile())
                     .redirectOutput(output.toFile())
-                    .redirectError(errors.toFile())
-                    .start();
+                    .redirectError(errors.toFile());
+            builder.environment().putAll(environment);
+            var process = builder.start();
             try {
                 if (!process.waitFor(2, TimeUnit.MINUTES))
                     throw new IllegalStateException(script.getFileName() + " did not end within two minutes: "

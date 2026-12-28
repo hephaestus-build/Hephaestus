@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -37,11 +38,21 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     Optional<OpenJob> findOpenJob(
             @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("attempt") int attempt);
 
-    /** One try of a path, without its contents. */
-    interface Try {
-        UUID getId();
+    /** A finish waits until the call has its receipt or the reservation rolls back. */
+    @Query(value = """
+        SELECT s.path FROM review_step s
+        JOIN review_job j ON j.id=s.job_id AND j.workspace_id=s.workspace_id AND j.evidence_copy_id=s.evidence_copy_id
+        WHERE s.workspace_id=:workspaceId AND s.job_id=:#{#claim.jobId()} AND s.id=:stepId
+          AND s.run_id=:#{#claim.runId()} AND s.lease_epoch=:#{#claim.epoch()} AND s.job_attempt=:#{#claim.attempt()}
+          AND s.status='RUNNING' AND s.kind='AGENT' AND j.admission_digest IS NULL
+        FOR SHARE OF s
+        """, nativeQuery = true)
+    Optional<String> lockAgentStep(
+            @Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("stepId") UUID stepId);
 
-        int getTryNumber();
+    /** A step without its contents. */
+    interface Found {
+        UUID getId();
 
         String getKind();
 
@@ -53,38 +64,52 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
         int getLeaseEpoch();
 
+        String getWorkflowDigest();
+
         String getInputDigest();
+
+        int getLostCalls();
     }
 
+    /** Another call of the path waits here until this one has ended. */
     @Query(value = """
-        SELECT id AS "id", try_number AS "tryNumber", kind AS "kind", status AS "status",
-               evidence_copy_id AS "evidenceCopyId", run_id AS "runId", lease_epoch AS "leaseEpoch", input_digest AS "inputDigest"
-        FROM review_step WHERE workspace_id=:workspaceId AND job_id=:jobId AND path=:path ORDER BY try_number
+        SELECT id AS "id", kind AS "kind", status AS "status", evidence_copy_id AS "evidenceCopyId", run_id AS "runId",
+               lease_epoch AS "leaseEpoch", workflow_digest AS "workflowDigest", input_digest AS "inputDigest",
+               lost_calls AS "lostCalls"
+        FROM review_step WHERE workspace_id=:workspaceId AND job_id=:jobId AND path=:path FOR UPDATE
         """, nativeQuery = true)
-    List<Try> findTries(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("path") String path);
+    Optional<Found> lockStep(
+            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("path") String path);
+
+    /** Whether this claim opened the step and did not end it. */
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM review_step
+          WHERE workspace_id=:workspaceId AND job_id=:#{#claim.jobId()} AND path=:path AND status='RUNNING'
+            AND run_id=:#{#claim.runId()} AND lease_epoch=:#{#claim.epoch()})
+        """, nativeQuery = true)
+    boolean isOpen(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("path") String path);
 
     interface Success {
-        String getPath();
 
         String getKind();
 
         String getWorkflowDigest();
 
-        String getOutputDigest();
+        boolean getDecision();
     }
 
-    /** The successes of these paths in one copy, in the order of their paths. */
+    /** The step of this path, if it succeeded in this copy of the work. */
     @Query(value = """
-        SELECT path AS "path", kind AS "kind", workflow_digest AS "workflowDigest", output_digest AS "outputDigest"
+        SELECT kind AS "kind", workflow_digest AS "workflowDigest",
+               (content->'output'->'candidate') IS NOT NULL AS "decision"
         FROM review_step
-        WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId AND status='SUCCEEDED'
-          AND path=ANY(CAST(:paths AS text[])) ORDER BY path COLLATE "C"
+        WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId AND status='SUCCEEDED' AND path=:path
         """, nativeQuery = true)
-    List<Success> findSuccesses(
+    Optional<Success> findSuccess(
             @Param("workspaceId") long workspaceId,
             @Param("jobId") UUID jobId,
             @Param("copyId") UUID copyId,
-            @Param("paths") String[] paths);
+            @Param("path") String path);
 
     /** The output as JSON text; empty when its contents are gone. */
     @Query(value = """
@@ -102,18 +127,29 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     /** What the job stores of one copy of the work, also of contents that are gone. */
     @Query(value = """
         SELECT count(*) AS "steps",
-               coalesce(sum(content_bytes+octet_length(array_to_string(depends_on,','))),0) AS "bytes" FROM review_step
+               coalesce(sum(content_bytes),0) AS "bytes" FROM review_step
         WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId
         """, nativeQuery = true)
     Stored storedOf(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
 
-    /** Closes a try whose attempt is gone. */
+    /**
+     * Counts a claim that lost the step with a model call that has no measurement. The second one ends the step. When a
+     * sandbox dies during its call, the gateway ends that call without usage, so an ended call counts too. A late
+     * measurement takes its call out, so the ledger is read when the next claim comes to the step.
+     */
     @Modifying
     @Query(value = """
-        UPDATE review_step SET status='INTERRUPTED', ended_at=clock_timestamp()
-        WHERE workspace_id=:workspaceId AND id=:id AND status='RUNNING'
+        UPDATE review_step s SET lost_calls=s.lost_calls+1,
+          status=CASE WHEN s.lost_calls=0 THEN s.status ELSE 'FAILED' END,
+          reason=CASE WHEN s.lost_calls=0 THEN s.reason ELSE 'CALL_UNKNOWN' END,
+          ended_at=CASE WHEN s.lost_calls=0 THEN s.ended_at ELSE clock_timestamp() END
+        WHERE s.workspace_id=:workspaceId AND s.id=:id AND s.status='RUNNING' AND s.kind='AGENT'
+          AND EXISTS (
+              SELECT 1 FROM llm_usage_event e
+              WHERE e.workspace_id=:workspaceId AND e.run_id=s.run_id AND e.lease_epoch=s.lease_epoch
+                AND e.review_step_id=s.id AND (e.call_state='OPEN' OR e.measurement_verification='UNVERIFIABLE'))
         """, nativeQuery = true)
-    int interrupt(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+    int countLostCall(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
     /** The claim of a run that stores the steps of its job. */
     record Claim(UUID jobId, UUID runId, int epoch) {
@@ -122,38 +158,38 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         }
     }
 
-    /** @param content the loop key, or null */
-    record NewTry(
-            UUID id,
-            int number,
-            UUID copyId,
-            String inputDigest,
-            @Nullable String content) {}
-
-    /** A second writer of the path waits here for the first and inserts nothing. */
+    /**
+     * Starts the step for this claim, also again after an earlier claim. It changes nothing when another call of this claim
+     * started the step first. The id stays, so the model calls of every claim count for one step.
+     */
     @Modifying
     @Query(value = """
-        INSERT INTO review_step(id,workspace_id,job_id,path,try_number,parent_path,name,kind,evidence_copy_id,
-          job_attempt,run_id,lease_epoch,workflow_digest,input_digest,depends_on,status,started_at,content,content_bytes)
-        VALUES (:#{#begun.id()},:workspaceId,:#{#claim.jobId()},:#{#step.path().value()},:#{#begun.number()},
-          CAST(:#{#step.path().parent()} AS text),:#{#step.path().name()},:#{#step.kind().name()},:#{#begun.copyId()},
-          :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},:#{#step.workflowDigest()},:#{#begun.inputDigest()},
-          CAST(:dependsOn AS text[]),'RUNNING',clock_timestamp(),CAST(:#{#begun.content()} AS jsonb),
-          coalesce(octet_length(CAST(:#{#begun.content()} AS text)),0))
-        ON CONFLICT DO NOTHING
+        INSERT INTO review_step AS s (id,workspace_id,job_id,path,kind,evidence_copy_id,job_attempt,run_id,lease_epoch,
+          workflow_digest,input_digest,lost_calls,status,started_at,content,content_bytes)
+        VALUES (:id,:workspaceId,:#{#claim.jobId()},:#{#step.path().value()},:#{#step.kind().name()},:copyId,
+          :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},:#{#step.workflowDigest()},:#{#step.inputDigest()},0,
+          'RUNNING',clock_timestamp(),CAST(:key AS jsonb),coalesce(octet_length(CAST(:key AS text)),0))
+        ON CONFLICT (job_id,workspace_id,path) DO UPDATE SET kind=excluded.kind,
+          lost_calls=CASE WHEN s.evidence_copy_id=excluded.evidence_copy_id THEN s.lost_calls ELSE 0 END,
+          evidence_copy_id=excluded.evidence_copy_id, job_attempt=excluded.job_attempt, run_id=excluded.run_id,
+          lease_epoch=excluded.lease_epoch, workflow_digest=excluded.workflow_digest, input_digest=excluded.input_digest,
+          status=excluded.status, reason=NULL, started_at=excluded.started_at, ended_at=NULL, content=excluded.content,
+          content_bytes=excluded.content_bytes
+        WHERE (s.run_id,s.lease_epoch)<>(excluded.run_id,excluded.lease_epoch)
         """, nativeQuery = true)
-    int insert(
+    int start(
             @Param("workspaceId") long workspaceId,
             @Param("claim") Claim claim,
             @Param("step") ReviewSteps.Begin step,
-            @Param("begun") NewTry begun,
-            @Param("dependsOn") String[] dependsOn);
+            @Param("id") UUID id,
+            @Param("copyId") UUID copyId,
+            @Param("key") @Nullable String key);
 
-    /** Ends the try of this claim. It matches nothing after another end. */
+    /** Ends the step of this claim. It matches nothing after another end. */
     @Modifying
     @Query(value = """
         UPDATE review_step SET status=:#{#end.status().name()}, reason=CAST(:#{#end.reason()?.name()} AS text),
-          output_digest=CAST(:#{#end.outputDigest()} AS text), ended_at=clock_timestamp(),
+          ended_at=clock_timestamp(),
           content_bytes=content_bytes+coalesce(octet_length(CAST(:#{#end.content()} AS text)),0),
           content=CASE WHEN CAST(:#{#end.content()} AS jsonb) IS NULL THEN content
                        ELSE coalesce(content,CAST('{}' AS jsonb)) || CAST(:#{#end.content()} AS jsonb) END
@@ -166,25 +202,19 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("id") UUID id,
             @Param("end") ReviewSteps.Finish end);
 
-    /** How a try of this claim ended, and what its kind is. */
-    interface End {
-        String getKind();
-
-        String getStatus();
-
-        @Nullable
-        String getReason();
-
-        @Nullable
-        String getOutputDigest();
-    }
-
+    /** The kind of the step, if this claim ended it in this way. */
     @Query(value = """
-        SELECT kind AS "kind", status AS "status", reason AS "reason", output_digest AS "outputDigest" FROM review_step
+        SELECT kind FROM review_step
         WHERE workspace_id=:workspaceId AND job_id=:#{#claim.jobId()} AND id=:id
-          AND run_id=:#{#claim.runId()} AND lease_epoch=:#{#claim.epoch()}
+          AND run_id=:#{#claim.runId()} AND lease_epoch=:#{#claim.epoch()} AND status=:#{#end.status().name()}
+          AND reason IS NOT DISTINCT FROM CAST(:#{#end.reason()?.name()} AS text)
+          AND content->'output' IS NOT DISTINCT FROM CAST(:#{#end.content()} AS jsonb)->'output'
         """, nativeQuery = true)
-    Optional<End> findEnd(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
+    Optional<String> findEnded(
+            @Param("workspaceId") long workspaceId,
+            @Param("claim") Claim claim,
+            @Param("id") UUID id,
+            @Param("end") ReviewSteps.Finish end);
 
     /** A step as it is stored. {@link ReviewStepQuery} says what of it a reader learns. */
     interface Row {
@@ -194,13 +224,6 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
         String getPath();
 
-        int getTryNumber();
-
-        @Nullable
-        String getParentPath();
-
-        String getName();
-
         String getKind();
 
         UUID getEvidenceCopyId();
@@ -208,11 +231,6 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         int getJobAttempt();
 
         String getWorkflowDigest();
-
-        @Nullable
-        String getOutputDigest();
-
-        String[] getDependsOn();
 
         String getStatus();
 
@@ -231,27 +249,23 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         boolean getContentStored();
 
         int getContentBytes();
-
-        boolean getPersonal();
     }
 
     /**
      * The steps of a review, in the order in which they began; one step with its contents when {@code id} is not null.
-     * A try that still runs in the row, while no attempt holds it any more, ended with its attempt.
+     * A step that still runs in the row, while no attempt holds it any more, ended with its attempt.
      */
     @Query(value = """
-        SELECT s.id AS "id", s.job_id AS "jobId", s.path AS "path", s.try_number AS "tryNumber",
-               s.parent_path AS "parentPath", s.name AS "name", s.kind AS "kind", s.evidence_copy_id AS "evidenceCopyId",
-               s.job_attempt AS "jobAttempt", s.workflow_digest AS "workflowDigest", s.output_digest AS "outputDigest",
-               s.depends_on AS "dependsOn", s.reason AS "reason", s.started_at AS "startedAt", s.ended_at AS "endedAt",
+        SELECT s.id AS "id", s.job_id AS "jobId", s.path AS "path", s.kind AS "kind",
+               s.evidence_copy_id AS "evidenceCopyId", s.job_attempt AS "jobAttempt", s.workflow_digest AS "workflowDigest",
+               s.reason AS "reason", s.started_at AS "startedAt", s.ended_at AS "endedAt",
                CASE WHEN s.status<>'RUNNING' THEN s.status
                     WHEN j.status='CANCELLED' THEN 'CANCELLED'
                     WHEN j.status='RUNNING' AND j.run_id=s.run_id AND j.attempt=s.job_attempt
                          AND j.admission_digest IS NULL THEN 'RUNNING'
                     ELSE 'INTERRUPTED' END AS "status",
                CASE WHEN CAST(:id AS uuid) IS NOT NULL THEN CAST(s.content AS text) END AS "content",
-               s.content IS NOT NULL AS "contentStored", s.content_bytes AS "contentBytes",
-               r.audience='PERSONAL' AS "personal"
+               s.content IS NOT NULL AS "contentStored", s.content_bytes AS "contentBytes"
         FROM review_step s
         JOIN review_job j ON j.id=s.job_id AND j.workspace_id=s.workspace_id
         JOIN review r ON r.id=j.review_id AND r.workspace_id=j.workspace_id
@@ -260,4 +274,18 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """, nativeQuery = true)
     List<Row> findSteps(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("id") @Nullable UUID id);
+
+    /** The practice versions that the review used. */
+    @Query(value = """
+        SELECT practice_version_id FROM review_practice
+        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND practice_version_id IS NOT NULL
+        """, nativeQuery = true)
+    Set<Long> findPracticeVersions(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
+    /** The runs of workflow packages that the review stored, as JSON. */
+    @Query(value = """
+        SELECT CAST(checks->'invocations' AS text) FROM review WHERE workspace_id=:workspaceId AND id=:reviewId
+        """, nativeQuery = true)
+    @Nullable
+    String findRuns(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 }

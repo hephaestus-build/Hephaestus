@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,6 +48,7 @@ public class ReviewJobCompletionService {
     /** A pass starts no settlement after this, so it ends well before its scheduler lock. */
     private static final Duration PASS = Duration.ofMinutes(1);
 
+    private final ReviewOccasionPass occasions;
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final ReviewWriteGuard writeGuard;
@@ -66,6 +69,14 @@ public class ReviewJobCompletionService {
     @SchedulerLock(name = "practice-job-completion", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Enumerates bounded terminal job identities; each settlement carries its workspace")
     public void tick() {
+        try {
+            occasions.tick();
+        } catch (RuntimeException failure) {
+            telemetry.occasionFailed();
+            log.warn(
+                    "Could not check pending review occasions, failure={}",
+                    failure.getClass().getSimpleName());
+        }
         var stop = clock.instant().plus(PASS);
         int skipped = resumeOffset;
         while (true) {
@@ -225,19 +236,16 @@ public class ReviewJobCompletionService {
         var capture = job.getCapture();
         ReviewStopReason runtimeStop = null;
         if (admitted && capture != null && !capture.path("nonResults").isEmpty()) {
-            // The seal also lists staged non-results among the withheld assignments.
-            boolean onlyTooLarge = capture.path("withheld")
-                    .valueStream()
-                    .allMatch(row -> ReviewStopReason.EVIDENCE_TOO_LARGE
-                            .name()
-                            .equals(row.path("reason").asString()));
+            var reasons = new HashSet<String>();
+            var stopped = new HashSet<String>();
             var bySlug = assignments.bySlug(job);
             for (var nonResult : capture.path("nonResults")) {
                 var assignment = Objects.requireNonNull(
                         bySlug.get(nonResult.path("practiceSlug").asString()));
                 var runtimeReason =
                         ReviewStopReason.valueOf(nonResult.path("reason").asString());
-                onlyTooLarge &= runtimeReason == ReviewStopReason.EVIDENCE_TOO_LARGE;
+                reasons.add(runtimeReason.name());
+                stopped.add(nonResult.path("practiceSlug").asString());
                 members.fail(
                         job.getWorkspaceId(),
                         assignment,
@@ -245,7 +253,18 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
-            runtimeStop = onlyTooLarge ? ReviewStopReason.EVIDENCE_TOO_LARGE : ReviewStopReason.EXECUTION_INCOMPLETE;
+            // The seal also lists staged non-results as withheld, there with the reason that the practice keeps.
+            for (var withheld : capture.path("withheld"))
+                if (!stopped.contains(withheld.path("practiceSlug").asString()))
+                    reasons.add(withheld.path("reason").asString());
+            runtimeStop = reasons.size() == 1
+                    ? switch (reasons.iterator().next()) {
+                        case "DEADLINE" -> ReviewStopReason.DEADLINE;
+                        case "EVIDENCE_TOO_LARGE" -> ReviewStopReason.EVIDENCE_TOO_LARGE;
+                        case "LINKED_WORK_NOT_ACCESSIBLE" -> ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+                        default -> ReviewStopReason.EXECUTION_INCOMPLETE;
+                    }
+                    : ReviewStopReason.EXECUTION_INCOMPLETE;
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
@@ -288,7 +307,8 @@ public class ReviewJobCompletionService {
                         status,
                         stop,
                         clock.instant(),
-                        runs.requireFacts(job.run()).availableAt()));
+                        runs.requireFacts(job.run()).availableAt(),
+                        completed && admitted));
     }
 
     /**

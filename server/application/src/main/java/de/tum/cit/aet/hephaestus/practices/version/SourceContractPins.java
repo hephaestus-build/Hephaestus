@@ -85,12 +85,6 @@ public class SourceContractPins {
         return comparable(one).equals(comparable(other));
     }
 
-    /** Whether two reads are the same sources, each at an accepted pin or both at the same one. */
-    boolean sameReads(PracticeReads one, PracticeReads other) {
-        return one.sources().equals(other.sources())
-                && (one.contract().equals(other.contract()) || (accepts(one) && accepts(other)));
-    }
-
     /** The definition with each combination of accepted pins: every form that {@link #same} takes as this definition. */
     public List<PracticeDefinition> acceptedForms(PracticeDefinition definition) {
         var scan = definition.scan();
@@ -117,7 +111,8 @@ public class SourceContractPins {
     }
 
     private CatalogPracticeDocument comparable(CatalogPracticeDocument document) {
-        return new CatalogPracticeDocument(document.kind(), document.groupSlug(), comparable(document.definition()));
+        return new CatalogPracticeDocument(
+                document.kind(), document.groupSlug(), comparable(document.definition()), document.workflow());
     }
 
     private PracticeDefinition keepingPins(

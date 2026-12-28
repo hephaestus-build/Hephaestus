@@ -113,6 +113,29 @@ function recordShowAgain() {
 }
 
 describe("workspace settings route", () => {
+	it("links an open notice to the integrations of this workspace", async () => {
+		server.use(
+			http.get("*/workspaces/acme/notices", () =>
+				HttpResponse.json([
+					{
+						tool: "GITHUB",
+						cause: "PROVIDER_SUSPENDED",
+						action: "RESTORE_AT_PROVIDER",
+						openedAt: "2026-01-02T03:04:05Z",
+					},
+				]),
+			),
+		);
+		renderSettingsRoute(true);
+
+		const link = await screen.findByRole(
+			"link",
+			{ name: "The app is suspended in GitHub" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
+	});
+
 	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {
 		let policyReads = 0;
 		server.use(
@@ -124,7 +147,7 @@ describe("workspace settings route", () => {
 		renderSettingsRoute(true);
 
 		await screen.findByRole("heading", { name: "Capabilities" }, ROUTE_RENDER_WAIT);
-		screen.getByText(/^On\./u);
+		screen.getByText("On");
 		expect(
 			within(screen.getByRole("region", { name: "Capabilities" })).queryByRole("switch"),
 		).toBeNull();
@@ -137,7 +160,7 @@ describe("workspace settings route", () => {
 	it("says practice reviews are off when the workspace has not turned them on", async () => {
 		renderSettingsRoute(false);
 
-		await screen.findByText(/^Off\./u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Off", undefined, ROUTE_RENDER_WAIT);
 	});
 });
 
@@ -446,7 +469,7 @@ describe("the setup summary", () => {
 		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
 		await waitFor(() =>
 			expect(setupRow("Review model").textContent).toContain(
-				"No review model is ready, so no review can start.",
+				"Only practices that need no model can run until a review model is ready.",
 			),
 		);
 	});
@@ -815,7 +838,7 @@ describe("the public activity page setting", () => {
 		await waitFor(() => expect(reads).toBe(1));
 		expect(page.querySelector("[data-slot='skeleton']")).not.toBeNull();
 		expect(within(page).queryByRole("button", { name: "Show again" })).toBeNull();
-		expect(within(page).queryByText("No person without a membership is hidden.")).toBeNull();
+		expect(within(page).queryByText("No hidden nonmembers.")).toBeNull();
 
 		first.resolve(HttpResponse.json({ status: 500 }, { status: 500 }));
 		await within(page).findByText("We could not load hidden people");
@@ -1418,7 +1441,7 @@ describe("instance administrator workspace settings", () => {
 			});
 		});
 		await screen.findByText("Tutors updated administration");
-		within(screen.getByRole("region", { name: "Capabilities" })).getByText(/^Off\./u);
+		within(screen.getByRole("region", { name: "Capabilities" })).getByText("Off");
 		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual([
 			workspaceListItem("acme"),
 		]);

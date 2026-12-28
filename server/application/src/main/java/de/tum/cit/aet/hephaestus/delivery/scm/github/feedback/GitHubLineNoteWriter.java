@@ -3,19 +3,22 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter.Footer;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter.Footer;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubSummaryWriter.PrCoordinates;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
@@ -24,17 +27,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,13 +51,13 @@ import org.springframework.stereotype.Component;
 /**
  * Stages a package as one pending review with its threads, then submits it once, the only notifying write. A stop
  * before the submission deletes the pending review, so a private draft never outlives the send that staged it.
- * A lost response permits readback only. Verify copies at {@link FeedbackTarget#version}; resolved or
+ * A lost response permits readback only. Verify copies at {@link CommentTarget#version}; resolved or
  * outdated threads still count.
  */
 @Component
 @ConditionalOnServerRole
 @OutboundEgressGateway
-public class GitHubLineNoteWriter implements LineNoteWriter {
+public class GitHubLineNoteWriter implements InlineCommentWriter {
 
     private static final int THREADS_PAGE_SIZE = 100;
 
@@ -71,16 +70,16 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     private final GitHubPrNodeIdResolver prNodeIdResolver;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
-    private final ScmFeedbackFormatter formatter;
+    private final ScmCommentTargetResolver targets;
+    private final ScmCommentFormatter formatter;
     private final GitHubOwnComments own;
 
     public GitHubLineNoteWriter(
             GitHubCalls gitHub,
             GitHubPrNodeIdResolver prNodeIdResolver,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets,
-            ScmFeedbackFormatter formatter) {
+            ScmCommentTargetResolver targets,
+            ScmCommentFormatter formatter) {
         this.gitHub = gitHub;
         this.prNodeIdResolver = prNodeIdResolver;
         this.egressGuard = egressGuard;
@@ -95,7 +94,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public LiveHead liveHead(FeedbackTarget target) {
+    public LiveHead liveHead(CommentTarget target) {
         try {
             String reviewed = commitOid(target);
             if (reviewed == null) return LiveHead.READ_FAILED;
@@ -116,7 +115,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+    public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
         if (publication.copyIds().isEmpty()) return CopyWriteResult.of(List.of());
         long workspace = target.item().workspaceId();
         var work = Reach.work(target);
@@ -126,7 +125,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         try {
             String commit = commitOid(target);
             if (commit == null)
-                return LineNoteWriter.notSent(
+                return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
             var footer = formatter.footer(target.item());
             var pr = GitHubSummaryWriter.parseSubjectExternalId(targets.subject(target, kind()));
@@ -136,17 +135,18 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                     : GitHubSummaryWriter.reviewBody(targets, target, pr, footer.summary(publication.summary()));
             var reviews = reviewLookup(work, pr, packageMarker(publication), commit, noteMarkers(publication));
             if (reviews.conflict())
-                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.REVIEW_CONFLICT, Level.WARN);
+                return InlineCommentWriter.notSent(
+                        this, target, publication, CopyNotSentReason.REVIEW_CONFLICT, Level.WARN);
             if (reviews.submitted() != null) {
                 // A receipt is recorded only on a fenced copy.
                 if (!fence.beforeCreate(publication.copyIds(), List.of()))
-                    return LineNoteWriter.notSent(
+                    return InlineCommentWriter.notSent(
                             this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
                 return CopyWriteResult.of(receipts(publication, reviews.submitted(), copies));
             }
             if (publication.notes().stream().anyMatch(note -> copies.containsKey(note.writeKey()))
                     && reviews.pending() == null)
-                return LineNoteWriter.notSent(
+                return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.PENDING_REVIEW_MISSING, Level.WARN);
             String pending = reviews.pending();
             // Before the fence, so that a limit at the read of the pull request lets the feedback wait.
@@ -167,11 +167,13 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                     .map(RateLimitSnapshot::remaining)
                     .filter(left -> left < calls)
                     .isPresent())
-                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
+                return InlineCommentWriter.notSent(
+                        this, target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             egressGuard.requireDeliveryAllowed("github.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
-                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
+                return InlineCommentWriter.notSent(
+                        this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
             fenced = true;
             staged = pending;
             if (pending == null) {
@@ -221,7 +223,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             // A timeout can follow submission; only readback may establish success on the next attempt.
             if (!fenced) {
                 var reason = FeedbackDeliveryException.beforeWrite(unknown);
-                return LineNoteWriter.notSent(
+                return InlineCommentWriter.notSent(
                         this,
                         target,
                         publication,
@@ -238,9 +240,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
      * Ends a send that stopped before its submission. Nothing was published, so once GitHub confirms that the pending
      * review is gone, no copy of the package exists.
      */
-    private CopyWriteResult discarded(FeedbackTarget target, String review, OnWorkPackage publication, Level level) {
+    private CopyWriteResult discarded(CommentTarget target, String review, CommentBatch publication, Level level) {
         return discard(Reach.work(target), review)
-                ? LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
+                ? InlineCommentWriter.notSent(this, target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
                 : publication.attempted();
     }
 
@@ -256,7 +258,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
+    public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
         var reach = new Reach(target.item().workspaceId(), ConnectionPurpose.STARTED_WRITE);
         try {
             String commit = commitOid(target);
@@ -288,7 +290,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     /** Whose access a call uses, and what for. A started write is read back also while the workspace is not active. */
     private record Reach(long workspace, ConnectionPurpose purpose) {
-        static Reach work(FeedbackTarget target) {
+        static Reach work(CommentTarget target) {
             return new Reach(target.item().workspaceId(), ConnectionPurpose.WORK);
         }
     }
@@ -314,7 +316,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         String after = null;
         String pending = null;
         int pendingComments = 0;
-        SummaryHandle submitted = null;
+        SummaryReceipt submitted = null;
         for (int page = 0; page < MAX_THREAD_PAGES; page++) {
             var variables = new HashMap<String, Object>();
             variables.put("owner", pr.owner());
@@ -339,7 +341,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 // draft.
                 if (!state.equals("PENDING")) complete &= watch(review, body, watched, seen);
                 if (!Boolean.TRUE.equals(review.get("viewerDidAuthor"))) continue;
-                boolean same = ScmFeedbackFormatter.carries(body, marker)
+                boolean same = ScmCommentFormatter.carries(body, marker)
                         && review.get("commit") instanceof Map<?, ?> revision
                         && commit.equals(revision.get("oid"));
                 if (state.equals("PENDING")) {
@@ -355,7 +357,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                                             || !Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
                                             || !(comment.get("body") instanceof String posted)
                                             || noteMarkers.stream()
-                                                    .noneMatch(note -> ScmFeedbackFormatter.carries(posted, note)))
+                                                    .noneMatch(note -> ScmCommentFormatter.carries(posted, note)))
                             || entries.stream()
                                             .map(entry -> ((Map<?, ?>) entry).get("body"))
                                             .distinct()
@@ -365,7 +367,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                     pendingComments = entries.size();
                 } else if (same) {
                     if (submitted != null) return new ReviewLookup(null, 0, null, true, Set.of(), false);
-                    submitted = new SummaryHandle(id, review.get("url") instanceof String url ? url : null);
+                    submitted = new SummaryReceipt(id, review.get("url") instanceof String url ? url : null);
                 } else if (body.contains(marker)) return new ReviewLookup(null, 0, null, true, Set.of(), false);
             }
             if (Boolean.FALSE.equals(info.get("hasNextPage")))
@@ -380,7 +382,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private static List<CopyReceipt> receipts(
-            OnWorkPackage publication, SummaryHandle review, Map<String, Copy> copies) {
+            CommentBatch publication, SummaryReceipt review, Map<String, Copy> copies) {
         var receipts = new ArrayList<CopyReceipt>();
         if (publication.summary() != null)
             receipts.add(new CopyReceipt(
@@ -405,7 +407,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     private record ReviewLookup(
             @Nullable String pending,
             int pendingComments,
-            @Nullable SummaryHandle submitted,
+            @Nullable SummaryReceipt submitted,
             boolean conflict,
             Set<String> seen,
             boolean complete) {}
@@ -423,7 +425,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     /** A review with no summary still needs an identity for its private draft. */
-    private static String packageMarker(OnWorkPackage publication) {
+    private static String packageMarker(CommentBatch publication) {
         var summary = publication.summary();
         if (summary != null) return Objects.requireNonNull(summary.writeMarker(), "A package summary has a marker");
         var marker = DeliveryKeys.workMarkerOf(publication.notes().getFirst().writeMarker())
@@ -432,16 +434,16 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 Objects.requireNonNull(marker.lane()), Objects.requireNonNull(marker.gen()), marker.key(), "package");
     }
 
-    private static Set<String> noteMarkers(OnWorkPackage publication) {
-        return publication.notes().stream().map(LineNote::writeMarker).collect(Collectors.toSet());
+    private static Set<String> noteMarkers(CommentBatch publication) {
+        return publication.notes().stream().map(InlineComment::writeMarker).collect(Collectors.toSet());
     }
 
     // Partial pagination cannot prove absence; retain mismatched copies as conflicts.
     private Map<String, Copy> indexCopies(
-            Reach reach, PrCoordinates pr, List<LineNote> items, @Nullable String commitOid) {
+            Reach reach, PrCoordinates pr, List<InlineComment> items, @Nullable String commitOid) {
         if (items.isEmpty()) return Map.of();
-        Map<String, LineNote> expected = new HashMap<>();
-        for (LineNote item : items) {
+        Map<String, InlineComment> expected = new HashMap<>();
+        for (InlineComment item : items) {
             expected.putIfAbsent(item.writeKey(), item);
         }
         Map<String, Copy> copies = new LinkedHashMap<>();
@@ -497,7 +499,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
 
     private void indexThread(
             @Nullable Object node,
-            Map<String, LineNote> expected,
+            Map<String, InlineComment> expected,
             @Nullable String commitOid,
             Map<String, Copy> copies) {
         if (!(node instanceof Map<?, ?> thread)
@@ -514,11 +516,11 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 || threadId.isBlank()) {
             throw new FeedbackDeliveryException("A GitHub review comment was not read completely");
         }
-        String key = ScmFeedbackFormatter.lastDeliveryKey(body);
+        String key = ScmCommentFormatter.lastDeliveryKey(body);
         if (key == null) {
             return;
         }
-        LineNote item = expected.get(key);
+        InlineComment item = expected.get(key);
         boolean verified = item != null && ours(thread, firstComment, body, item, commitOid);
         String url = firstComment.get("url") instanceof String commentUrl ? commentUrl : null;
         Copy previous = copies.get(key);
@@ -530,21 +532,21 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private static boolean ours(
-            Map<?, ?> thread, Map<?, ?> comment, String body, LineNote item, @Nullable String commitOid) {
-        FeedbackAnchor diff = item.anchor();
+            Map<?, ?> thread, Map<?, ?> comment, String body, InlineComment item, @Nullable String commitOid) {
+        CommentAnchor diff = item.anchor();
         if (diff.endLine() == null)
             return Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
                     && "FILE".equals(thread.get("subjectType"))
-                    && ScmFeedbackFormatter.carries(body, item.writeMarker())
+                    && ScmCommentFormatter.carries(body, item.writeMarker())
                     && diff.path().equals(comment.get("path"))
                     && comment.get("originalCommit") instanceof Map<?, ?> revision
                     && Objects.equals(commitOid, revision.get("oid"));
         if (diff.side() == null) return false;
         Integer startLine = diff.startLine();
         Integer expectedStart = startLine != null && startLine < diff.endLine() ? startLine : null;
-        String expectedSide = diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT";
+        String expectedSide = diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT";
         return Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
-                && ScmFeedbackFormatter.carries(body, item.writeMarker())
+                && ScmCommentFormatter.carries(body, item.writeMarker())
                 && expectedSide.equals(thread.get("diffSide"))
                 && (expectedStart == null || expectedSide.equals(thread.get("startDiffSide")))
                 && diff.path().equals(comment.get("path"))
@@ -560,14 +562,14 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         return value instanceof Number number ? number.intValue() : null;
     }
 
-    private static @Nullable String commitOid(FeedbackTarget target) {
+    private static @Nullable String commitOid(CommentTarget target) {
         return target.reachable().head();
     }
 
-    private String postedBody(Footer footer, LineNote item) {
-        return footer.appendLineNotePrompt(PostedText.of(item.body()))
+    private String postedBody(Footer footer, InlineComment item) {
+        return footer.appendLineNotePrompt(CommentText.of(item.body()))
                 + "\n"
-                + ScmFeedbackFormatter.provenanceLine(item.provenance())
+                + ScmCommentFormatter.provenanceLine(item.provenance())
                 + item.writeMarker();
     }
 
@@ -576,7 +578,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             String threadId,
             String commentId,
             @Nullable String url) {
-        CopyReceipt preserved(LineNote item) {
+        CopyReceipt preserved(InlineComment item) {
             return new CopyReceipt(
                     item.copyId(),
                     CopyDisposition.PRESERVED_EXISTING,
@@ -588,7 +590,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         }
     }
 
-    private static Map<String, Object> buildThread(FeedbackAnchor diff, String body) {
+    private static Map<String, Object> buildThread(CommentAnchor diff, String body) {
         Map<String, Object> thread = new HashMap<>();
         thread.put("path", diff.path());
         thread.put("body", body);
@@ -604,49 +606,49 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         if (isMultiLine) {
             thread.put("startLine", startLine);
             thread.put("line", endLine);
-            thread.put("side", diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT");
-            thread.put("startSide", diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT");
+            thread.put("side", diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT");
+            thread.put("startSide", diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT");
         } else {
             thread.put("line", endLine);
-            thread.put("side", diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT");
+            thread.put("side", diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT");
         }
         return thread;
     }
 
     @Override
-    public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
-        return rewrite(target, copies, (copy, original) -> ScmFeedbackFormatter.withdrawnCopyBody(original));
+    public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
+        return rewrite(target, copies, (copy, original) -> ScmCommentFormatter.withdrawnCopyBody(original));
     }
 
     @Override
-    public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
+    public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
         var footer = formatter.footer(target.item());
         var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), RetractedNote::note));
         return rewrite(target, notes.stream().map(RetractedNote::copy).toList(), (copy, original) -> {
             var item = Objects.requireNonNull(byCopy.get(copy.copyId()));
-            return item.writeKey().equals(ScmFeedbackFormatter.lastDeliveryKey(original))
+            return item.writeKey().equals(ScmCommentFormatter.lastDeliveryKey(original))
                     ? postedBody(footer, item)
                     : null;
         });
     }
 
     @Override
-    public List<CopyUpdateReceipt> editOwn(FeedbackTarget target, List<OwnedEdit> notes) {
+    public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
         var footer = formatter.footer(target.item());
         var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), note -> note));
         return rewrite(target, notes.stream().map(OwnedEdit::copy).toList(), (copy, original) -> {
             var edit = Objects.requireNonNull(byCopy.get(copy.copyId()));
-            return edit.previousWriteKey().equals(ScmFeedbackFormatter.lastDeliveryKey(original))
+            return edit.previousWriteKey().equals(ScmCommentFormatter.lastDeliveryKey(original))
                     ? postedBody(footer, edit.note())
                     : null;
         });
     }
 
     @Override
-    public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+    public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
         long workspaceId = target.item().workspaceId();
         return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {
-            if (ScmFeedbackFormatter.lastDeliveryKey(original) == null) return GitHubOwnComments.unverified(copy);
+            if (ScmCommentFormatter.lastDeliveryKey(original) == null) return GitHubOwnComments.unverified(copy);
             egressGuard.requireDeliveryAllowed("github.delete-feedback-copy");
             var write = new GraphQlWrite(egressGuard);
             var request = gitHub.ofWorkspace(workspaceId)
@@ -671,7 +673,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         String body(CopyReceipt copy, String original);
     }
 
-    private List<CopyUpdateReceipt> rewrite(FeedbackTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
+    private List<CopyUpdateReceipt> rewrite(CommentTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
         long workspaceId = target.item().workspaceId();
         return own.correct(workspaceId, targets.subject(target, kind()), copies, (copy, type, original) -> {
             String rewritten = rewrite.body(copy, original);

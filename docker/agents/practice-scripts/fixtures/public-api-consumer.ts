@@ -1,6 +1,5 @@
 /** A frozen author consumer. Compile this file to check public members and accepted arguments. */
 import {
-	definePracticeScript,
 	defineWorkflow,
 	listWithin,
 	UnratedError,
@@ -11,8 +10,6 @@ import {
 	type Facts,
 	type Omission,
 	type Outcome,
-	type PracticeScriptContext,
-	type PracticeScriptDefinition,
 	type PreparedContext,
 	type Problem,
 	type ReviewLead,
@@ -62,29 +59,19 @@ import {
 /** True only when both sides name the same members. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
-/** The context's members and evidence readers: an added or removed member fails `tsc`. */
-export const contextMembers: Same<
-	keyof PracticeScriptContext,
-	| "contractVersion"
-	| "kind"
-	| "item"
-	| "about"
-	| "practice"
-	| "scope"
-	| "now"
-	| "abortSignal"
-	| "log"
-	| "evidence"
-	| "review"
+/** What a read step gives to its callback, and what the kits take. */
+type Reading = Parameters<Parameters<WorkflowContext["read"]>[1]>[0];
+
+/** The members of a context: an added or removed member fails `tsc`. */
+export const readingMembers: Same<
+	keyof Reading,
+	"kind" | "item" | "scope" | "origin" | "event" | "evidence"
 > = true;
 export const reviewOptionMembers: Same<
 	keyof ReviewOptions,
 	"leads" | "facts" | "directions" | "context" | "limitations"
 > = true;
-export const evidenceMembers: Same<
-	keyof PracticeScriptContext["evidence"],
-	"record" | "citeRecord"
-> = true;
+export const evidenceMembers: Same<keyof Reading["evidence"], "record" | "citeRecord"> = true;
 
 /** Every exported type that the consumers below do not already use: removing or renaming one fails `tsc`. */
 export type ExportedTypes = [
@@ -110,63 +97,19 @@ export type ExportedTypes = [
 	SitesOptions,
 ];
 
-const definition: PracticeScriptDefinition = definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		const summary: string = listWithin(["one", "two"], 160, "; ");
-		const options: ReviewOptions = { directions: [summary] };
-		const record: { status: "FOUND"; text: string } | { status: "ABSENT" } =
-			await ctx.evidence.record("metadata.json");
-		const citation: Citation = await ctx.evidence.citeRecord("metadata.json", 1, 2);
-		const error = new UnratedError("unavailable", "The capture was unavailable");
-		const reason: string = error.reason;
-		void [
-			record,
-			citation,
-			reason,
-			ctx.kind,
-			ctx.item,
-			ctx.scope,
-			ctx.about,
-			ctx.practice,
-			ctx.review.id,
-			ctx.review.origin,
-			ctx.review.startedAt,
-			ctx.now,
-			ctx.abortSignal,
-		];
-		ctx.log("Prepared evidence");
-		return ctx.review(options);
-	},
-});
-void definition;
-
-/** A result that code decided, returned without a review: the host measures its coverage. */
-export const decided: PracticeScriptDefinition = definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		const cited: Citation = await ctx.evidence.citeRecord("metadata.json", 36);
-		const problem: Problem = {
-			severity: "MINOR",
-			summary: "Too many changed files",
-			explanation: "The record states the count.",
-			citations: [cited],
-			basis: { type: "state", explanation: "The pull request has this state." },
-		};
-		return {
-			outcome: "NOT_MET",
-			summary: "The change is too large",
-			explanation: "The record counts the changed files.",
-			citations: [],
-			evidence: {},
-			problems: [problem],
-		};
-	},
-});
-
 export const workflowMembers: Same<
 	keyof WorkflowContext,
-	"assignments" | "read" | "review" | "answer" | "each" | "log"
+	| "scope"
+	| "origin"
+	| "event"
+	| "decide"
+	| "workflow"
+	| "input"
+	| "assignments"
+	| "read"
+	| "review"
+	| "each"
+	| "log"
 > = true;
 export const workflow: WorkflowDefinition = defineWorkflow(async (ctx) => {
 	const linked = await ctx.read("read-linked-issue", async (from) =>
@@ -176,12 +119,47 @@ export const workflow: WorkflowDefinition = defineWorkflow(async (ctx) => {
 		const candidate: Candidate = await ctx.review("check-practice", assignment, {
 			context: [{ label: "Linked issues", value: linked?.items.map((item) => item.title) ?? null }],
 		});
-		ctx.answer(assignment, candidate);
+		ctx.log(candidate.outcome);
 	});
-	ctx.log("Checked");
+	const label = await ctx.workflow<string>("server-part", "lib/review-part.ts", { part: "server" });
+	ctx.log(label);
+});
+export const childWorkflow: WorkflowDefinition = defineWorkflow(async (ctx) => {
+	const input: unknown = ctx.input;
+	return typeof input === "string" ? input : null;
 });
 
-export async function consumeKits(ctx: PracticeScriptContext) {
+/** A result that code decides without a review: the host measures its coverage. */
+export const decided: WorkflowDefinition = defineWorkflow(async (ctx) => {
+	const cited = await ctx.read("read-record", async (from) => {
+		const record: { status: "FOUND"; text: string } | { status: "ABSENT" } =
+			await from.evidence.record("metadata.json");
+		if (record.status === "ABSENT") {
+			throw new UnratedError("unavailable", listWithin(["The capture", "has no record"], 160, " "));
+		}
+		const citation: Citation = await from.evidence.citeRecord("metadata.json", 1, 2);
+		return citation;
+	});
+	const problem: Problem = {
+		severity: "MINOR",
+		summary: "Too many changed files",
+		explanation: "The record states the count.",
+		citations: [cited],
+		basis: { type: "state", explanation: "The pull request has this state." },
+	};
+	await ctx.each(ctx.assignments, async (assignment) => {
+		await ctx.decide("check-size", assignment, {
+			outcome: "NOT_MET",
+			summary: "The change is too large",
+			explanation: "The record counts the changed files.",
+			citations: [],
+			evidence: {},
+			problems: [problem],
+		});
+	});
+});
+
+export async function consumeKits(ctx: Reading) {
 	const thread = chat(ctx);
 	const channel: string = thread.item.channel;
 	const message = thread.item.messages[0];
@@ -249,7 +227,10 @@ export async function consumeKits(ctx: PracticeScriptContext) {
 		references,
 		newer,
 		knownDate,
-		issueReferences("Closes #42"),
+		issueReferences("team/other#7", {
+			repository_full_name: "team/app",
+			pr_url: "https://github.com/team/app/pull/1",
+		}).elsewhere,
 		checkableItems("- [x] Done"),
 		issueShape({ title: "Task", body: null, labels: [] }),
 		subIssueRollup({ sub_issues_total: 2, sub_issues_completed: 1, sub_issues_source: "provider" }),

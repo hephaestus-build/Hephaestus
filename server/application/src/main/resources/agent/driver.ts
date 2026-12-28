@@ -149,7 +149,7 @@ export async function next(
 ): Promise<Offered | null> {
 	const response = await fetch(`${gatewayUrl}/internal/agent/next`, {
 		method: "POST",
-		headers: auth,
+		headers: { ...auth, "x-review-engine": process.env.HEPHAESTUS_REVIEW_ENGINE ?? "development" },
 		signal: bounded(signal, CALL_TIMEOUT_MS),
 	});
 	if (response.status === 204) {

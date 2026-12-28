@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -64,6 +66,9 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeService practices;
+
+    @Autowired
+    PracticeRemoval practiceRemoval;
 
     @Autowired
     ReviewBatchSubmitter reviewSubmitter;
@@ -167,7 +172,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var ctx = WorkspaceContext.fromWorkspace(scenario.workspace(), null, null);
         var read = presenter.present(
                 ctx.id(), practices.getPractice(ctx, scenario.practice().getSlug()));
-        practices.deletePractice(ctx, scenario.practice().getSlug(), EntityTagPrecondition.parse(read.etag()));
+        practiceRemoval.deletePractice(ctx, scenario.practice().getSlug(), EntityTagPrecondition.parse(read.etag()));
 
         driver(reviewSubmitter, properties).advance(batch);
 
@@ -309,7 +314,8 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 clock,
                 reviews,
                 spend,
-                ScanScopesFixtures.repositories());
+                ScanScopesFixtures.repositories(),
+                mock(CaseRetention.class));
     }
 
     private ReviewBatch paused(ReviewBatchPauseReason reason, ReviewBatchOrigin origin, Instant at) {

@@ -25,7 +25,6 @@ const PROJECTS = [
 const meta = preview.meta({
 	component: ProjectScopeField,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		scope: "SELECTED",
 		onScopeChange: fn(),
@@ -65,6 +64,15 @@ export const Selected = meta.story({
 		await expect(canvas.getByRole("checkbox", { name: "Docs" })).not.toBeChecked();
 		await expect(canvas.getByRole("button", { name: "Previous page" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Next page" })).toBeEnabled();
+	},
+});
+
+/** After a new sign-in, projects that no page has shown yet stay out, and the form says so. */
+export const EarlierChoiceNotListed = meta.story({
+	args: { unlistedCount: 2 },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("2 projects you chose before are not selected")).toBeVisible();
+		await expect(canvas.getByText("1 project selected")).toBeVisible();
 	},
 });
 

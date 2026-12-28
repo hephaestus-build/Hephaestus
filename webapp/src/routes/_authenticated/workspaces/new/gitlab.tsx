@@ -1,17 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, OctagonXIcon } from "lucide-react";
-import {
-	type ReactNode,
-	type SubmitEvent,
-	useEffect,
-	useId,
-	useReducer,
-	useRef,
-	useState,
-} from "react";
-import { flushSync } from "react-dom";
+import { OctagonXIcon } from "lucide-react";
+import { type SubmitEvent, useEffect, useId, useReducer, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 
 import {
 	createWorkspaceMutation,
@@ -44,15 +39,28 @@ import {
 } from "@/areas/workspaces/create-workspace/wizard-context";
 import { WizardStepIndicator } from "@/areas/workspaces/create-workspace/WizardStepIndicator";
 import { usePagedChoices } from "@/areas/workspaces/hooks/use-paged-choices";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { pageHead } from "@/lib/page-title";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
+import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/gitlab")({
 	head: pageHead("Connect GitLab"),
+	// A route's loader is in the entry, so the code that reads the draft loads with the form.
+	loader: async (options) => {
+		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		return credentialLoader(options);
+	},
+	// The page consumes the draft. A cached answer would bring it back on a later visit.
+	gcTime: 0,
 	component: GitLabWizardPage,
 });
 
@@ -73,161 +81,50 @@ interface GitLabProvider {
 	displayName: string;
 }
 
-function BackToProviders() {
-	return (
-		<Link
-			to="/workspaces/new"
-			className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-		>
-			<ArrowLeftIcon className="size-3.5" />
-			Back
-		</Link>
-	);
-}
-
-/**
- * Shown when no GitLab sign-in is configured for the instance workspaces are created on, so there is
- * nothing to link. An admin must add a GitLab login provider for it first (Instance administration → Login
- * providers).
- */
-function NoGitLabProviderNotice({
-	serverUrl,
-	isAppAdmin,
-}: {
-	serverUrl: string;
-	isAppAdmin: boolean;
-}) {
-	return (
-		<div className="mx-auto w-full max-w-2xl">
-			<BackToProviders />
-			<div className="space-y-4">
-				<h1 className="type-display text-3xl">GitLab sign-in is not configured</h1>
-				<p className="text-muted-foreground">
-					GitLab workspaces are created on {serverUrl}. That instance has no GitLab login provider,
-					so you cannot connect a GitLab account there yet.
-					{isAppAdmin
-						? " Add one to turn on GitLab sign-in."
-						: " Ask an instance admin to add one (Instance administration → Login providers)."}
-				</p>
-				{isAppAdmin && (
-					<Link to="/admin/login-providers" className={buttonVariants({ className: "w-fit" })}>
-						Manage login providers
-					</Link>
-				)}
-			</div>
-		</div>
-	);
-}
-
-/**
- * Prompts the user to link their GitLab account on the instance workspaces are created on, via re-login
- * linking: a top-level redirect to that instance that attaches the identity to the current account.
- */
-function GitLabLinkPrompt({
-	serverUrl,
-	providers,
-	linkAccount,
-}: {
-	serverUrl: string;
-	providers: GitLabProvider[];
-	linkAccount: (alias: string) => void;
-}) {
-	const multiple = providers.length > 1;
-	return (
-		<div className="mx-auto w-full max-w-2xl">
-			<BackToProviders />
-			<div className="space-y-4">
-				<div className="space-y-1.5">
-					<h1 className="type-display text-3xl">Connect your GitLab account</h1>
-					<p className="text-muted-foreground">
-						To create a GitLab workspace, connect your GitLab account on {serverUrl} first.
-						Hephaestus sends you to GitLab to sign in, then adds that identity to your current
-						account.
-					</p>
-				</div>
-				<div className="flex flex-col items-start gap-2">
-					{providers.map((provider) => (
-						<Button
-							key={provider.registrationId}
-							onClick={() => linkAccount(provider.registrationId)}
-						>
-							{multiple ? `Connect ${provider.displayName}` : "Connect GitLab account"}
-						</Button>
-					))}
-				</div>
-			</div>
-		</div>
-	);
-}
-
-/** Keyed on the step, so each step's heading mounts fresh and takes focus for a screen reader to announce. */
-function StepHeading({ children }: { children: ReactNode }) {
-	const headingRef = useRef<HTMLHeadingElement>(null);
-	useEffect(() => {
-		headingRef.current?.focus();
-	}, []);
-	return (
-		<h1
-			id="wizard-heading"
-			ref={headingRef}
-			tabIndex={-1}
-			className="type-display text-3xl focus-visible:outline-hidden"
-		>
-			{children}
-		</h1>
-	);
-}
+const backToProviders = (
+	<PageBackLink render={<Link to="/workspaces/new" />}>Back to provider selection</PageBackLink>
+);
 
 function GitLabWizardPage() {
 	const { linkAccount, linkedProviders, isAppAdmin } = useAuth();
-
-	const {
-		data: providers,
-		isLoading: providersLoading,
-		isError: providersError,
-	} = useQuery({
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
+	const providers = useQuery({
 		...getProvidersOptions(),
 		staleTime: 5 * 60 * 1000,
 	});
-
-	const {
-		data: identityProviders,
-		isLoading: identityProvidersLoading,
-		isError: identityProvidersError,
-	} = useQuery({
+	const identityProviders = useQuery({
 		...listIdentityProvidersOptions(),
 		staleTime: 5 * 60 * 1000,
 	});
 
-	if (providersLoading || identityProvidersLoading) {
+	const setup = combinePanelStates([queryLoadState(providers), queryLoadState(identityProviders)]);
+	if (setup.status !== "ready") {
 		return (
-			<div className="mx-auto w-full max-w-2xl">
-				<BackToProviders />
-				<GitLabWizardSkeleton />
-			</div>
+			<PageLayout width="reading">
+				<PageHeader headingId={headingId} back={backToProviders} title="Connect GitLab" />
+				{setup.status === "loading" ? (
+					<GitLabWizardSkeleton />
+				) : (
+					<QueryErrorAlert
+						title="We could not load the GitLab setup"
+						{...setup}
+						retryRef={retryRef}
+					/>
+				)}
+			</PageLayout>
 		);
 	}
-	if (providersError || identityProvidersError) {
-		return (
-			<div className="mx-auto w-full max-w-2xl">
-				<Alert variant="destructive">
-					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>We could not load the GitLab setup</AlertTitle>
-					<AlertDescription>
-						We could not check which providers are available. Reload the page to try again.
-					</AlertDescription>
-				</Alert>
-			</div>
-		);
-	}
-	const serverUrl = providers?.available.find((provider) => provider.kind === "GITLAB")?.setupUrl;
+	const serverUrl = providers.data?.available.find(
+		(provider) => provider.kind === "GITLAB",
+	)?.setupUrl;
 	if (!hasText(serverUrl)) {
-		return <Navigate to="/workspaces/new" />;
+		return <Navigate to="/workspaces/new" replace />;
 	}
 
 	// Workspaces are created on the one GitLab instance the server syncs, and owned by the account's
 	// identity there. The server sends every URL here as an origin, so plain comparison matches.
-	const instanceLogins: GitLabProvider[] = (identityProviders ?? []).flatMap((p) =>
+	const instanceLogins: GitLabProvider[] = (identityProviders.data ?? []).flatMap((p) =>
 		p.providerType === "GITLAB" && hasText(p.registrationId) && p.baseUrl === serverUrl
 			? [
 					{
@@ -239,30 +136,76 @@ function GitLabWizardPage() {
 	);
 	const linked = linkedProviders.some((p) => p.type === "GITLAB" && p.serverUrl === serverUrl);
 
-	if (!linked && instanceLogins.length === 0) {
-		return <NoGitLabProviderNotice serverUrl={serverUrl} isAppAdmin={isAppAdmin} />;
+	if (linked) {
+		return <GitLabWizard key={serverUrl} serverUrl={serverUrl} headingId={headingId} />;
 	}
-	if (!linked) {
+
+	if (instanceLogins.length === 0) {
 		return (
-			<GitLabLinkPrompt
-				serverUrl={serverUrl}
-				providers={instanceLogins}
-				linkAccount={linkAccount}
-			/>
+			<PageLayout width="reading">
+				<PageHeader
+					back={backToProviders}
+					headingId={headingId}
+					title="GitLab sign-in is not configured"
+					description={
+						<>
+							This instance has no sign-in provider for {serverUrl}.{" "}
+							{isAppAdmin
+								? "Add one to turn on GitLab sign-in."
+								: "Ask an instance admin to add one."}
+						</>
+					}
+				/>
+				{isAppAdmin && (
+					<Button className="self-start" render={<Link to="/admin/login-providers" />}>
+						Manage sign-in providers
+					</Button>
+				)}
+			</PageLayout>
 		);
 	}
 
-	return <GitLabWizard serverUrl={serverUrl} />;
+	return (
+		<PageLayout width="reading">
+			<PageHeader
+				headingId={headingId}
+				back={backToProviders}
+				title="Connect your GitLab account"
+				description={
+					<>
+						Sign in at {serverUrl} to connect GitLab to your Hephaestus account. Then you can create
+						a workspace.
+					</>
+				}
+			/>
+			<div className="flex flex-col items-start gap-2">
+				{instanceLogins.map((provider) => (
+					<Button
+						key={provider.registrationId}
+						onClick={() => linkAccount(provider.registrationId)}
+					>
+						{instanceLogins.length > 1
+							? `Connect ${provider.displayName}`
+							: "Connect GitLab account"}
+					</Button>
+				))}
+			</div>
+		</PageLayout>
+	);
 }
 
 /** Mounted once the server has named its GitLab instance, so no request goes anywhere else. */
-function GitLabWizard({ serverUrl }: { serverUrl: string }) {
+function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: string }) {
+	const stored = useCredentialDraft(Route.useLoaderData());
+	const [saved, setSaved] = useState(
+		stored && "groupId" in stored && stored.serverUrl === serverUrl ? stored : undefined,
+	);
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
-	const [showDetailErrors, setShowDetailErrors] = useState(false);
 	const detailsFormId = useId();
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
-	const stepAnnouncement = `Step ${state.step} of 3: ${STEP_META[state.step].title}`;
+	const heading = useRef<HTMLHeadingElement>(null);
+	const focusStep = useFocusOnLeave(heading);
 
 	const tokenValidation = useMutation({
 		...validateGitLabTokenMutation(),
@@ -276,6 +219,13 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const projects = usePagedChoices(listGitLabProjectsMutation(), (body) =>
 		isForCurrentGroup(state, body),
 	);
+	const page = projects.choices.status === "ready" ? projects.choices.items : undefined;
+	useEffect(() => {
+		if (page) {
+			dispatch({ type: "PROJECTS_LISTED", projectIds: page.map(({ id }) => id) });
+		}
+	}, [page]);
+
 	const readsNoGroups =
 		groups.choices.status === "ready" &&
 		groups.choices.items.length === 0 &&
@@ -285,6 +235,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 
 	const createWorkspace = useMutation({
 		...createWorkspaceMutation(),
+		gcTime: 0,
 		onSuccess: (data) => {
 			queryClient.setQueryData<WorkspaceListItem[]>(listWorkspacesQueryKey(), (workspaces) => [
 				...(workspaces ?? []),
@@ -303,12 +254,33 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 			});
 		},
 		onError: (error) => {
+			if (stepUpChallengeOf(error)) {
+				return;
+			}
 			toast.error(problemDetailOf(error, "We could not create the workspace. Try again."));
 		},
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 	});
+
+	const confirmation = credentialConfirmation(
+		createWorkspace,
+		headingId,
+		state.selectedGroup
+			? {
+					serverUrl,
+					groupId: state.selectedGroup.id,
+					details: {
+						displayName: state.displayName,
+						workspaceSlug: state.workspaceSlug,
+						slugManuallyEdited: state.slugManuallyEdited,
+						projectScope: state.projectScope,
+						selectedProjectIds: [...state.selectedProjectIds, ...state.unlistedProjectIds],
+					},
+				}
+			: undefined,
+	);
 
 	const canAdvanceFromStep1 = state.tokenValidationResult !== null;
 	const canAdvanceFromStep2 = state.selectedGroup !== null;
@@ -330,8 +302,20 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 				serverUrl: state.serverUrl,
 			};
 			groups.readFirstPage(request, () => dispatch({ type: "ADVANCE_TO_GROUPS", request }));
-		} else if (state.step === 2 && canAdvanceFromStep2) {
-			dispatch({ type: "ADVANCE_TO_CONFIGURE" });
+		} else if (state.step === 2 && state.selectedGroup) {
+			// The new token must first list the same group. A similar name is not enough.
+			const draft = saved?.groupId === state.selectedGroup.id ? saved.details : undefined;
+			dispatch({ type: "ADVANCE_TO_CONFIGURE", draft });
+			if (draft) {
+				setSaved(undefined);
+			}
+			if (draft?.projectScope === "SELECTED") {
+				projects.readFirstPage({
+					accessToken: state.accessToken,
+					serverUrl,
+					groupFullPath: state.selectedGroup.fullPath,
+				});
+			}
 		}
 	};
 
@@ -343,24 +327,13 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		// The projects belong to the group being left; a list still on its way is dropped with them.
 		if (state.step === 3) {
 			projects.reset();
-			setShowDetailErrors(false);
 		}
 		dispatch({ type: "GO_BACK" });
 	};
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!canSubmit || !state.selectedGroup || createWorkspace.isPending) {
-			return;
-		}
-		if (!details.success) {
-			flushSync(() => setShowDetailErrors(true));
-			const firstInvalid = [...event.currentTarget.elements].find(
-				(element) => element.getAttribute("aria-invalid") === "true",
-			);
-			if (firstInvalid instanceof HTMLElement) {
-				firstInvalid.focus();
-			}
+		if (!canSubmit || !details.success || !state.selectedGroup || createWorkspace.isPending) {
 			return;
 		}
 		createWorkspace.mutate({
@@ -377,34 +350,23 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		});
 	};
 
+	if (confirmation) {
+		return confirmation;
+	}
+
 	const meta = STEP_META[state.step];
 	const wizardContextValue = { state, dispatch };
 	const isTransitioning = state.step === 1 && groups.isPending;
 	const isCreating = createWorkspace.isPending;
 	return (
-		<div className="mx-auto w-full max-w-2xl">
-			{/* Visually hidden live region for screen reader step announcements */}
-			<div aria-live="polite" aria-atomic="true" className="sr-only">
-				{stepAnnouncement}
+		<PageLayout width="reading">
+			<PageHeader headingRef={heading} headingId={headingId} back={backToProviders} {...meta} />
+			<div aria-live="polite" className="sr-only">
+				Step {state.step} of 3
 			</div>
-
-			<Link
-				to="/workspaces/new"
-				className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-				aria-label="Back to provider selection"
-			>
-				<ArrowLeftIcon className="size-3.5" />
-				Back
-			</Link>
-
-			<div className="mb-6 space-y-1.5">
-				<StepHeading key={state.step}>{meta.title}</StepHeading>
-				<p className="text-muted-foreground">{meta.description}</p>
-			</div>
-
 			<WizardStepIndicator currentStep={state.step} />
 
-			<div className="mt-6" role="region" aria-labelledby="wizard-heading">
+			<section aria-labelledby={headingId}>
 				<WizardContext value={wizardContextValue}>
 					{/* Mounted before step 2, so a token that reads no groups is announced after its heading. */}
 					<AlertRegion>{state.step === 2 && readsNoGroups && <NoGroupsFound />}</AlertRegion>
@@ -434,7 +396,6 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 					{state.step === 3 && (
 						<ConfigureWorkspaceStep
 							formId={detailsFormId}
-							showErrors={showDetailErrors}
 							projects={
 								<ProjectScopeField
 									scope={state.projectScope}
@@ -450,6 +411,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 										}
 									}}
 									selectedIds={state.selectedProjectIds}
+									unlistedCount={state.unlistedProjectIds.length}
 									onSelectedChange={(projectId, selected) =>
 										dispatch({ type: "SET_PROJECT_SELECTED", projectId, selected })
 									}
@@ -462,10 +424,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 						/>
 					)}
 				</WizardContext>
-			</div>
+			</section>
 
 			{state.step === 1 && groups.choices.status === "error" && (
-				<Alert variant="destructive" className="mt-4">
+				<Alert variant="destructive">
 					<OctagonXIcon aria-hidden="true" />
 					<AlertTitle>We could not load your groups</AlertTitle>
 					<AlertDescription>
@@ -477,15 +439,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 				</Alert>
 			)}
 
-			<div className="mt-6 flex justify-end gap-2">
+			<div key={state.step} ref={focusStep} className="flex flex-wrap justify-end gap-2">
 				{state.step > 1 && (
-					<Button
-						variant="outline"
-						onClick={handleBack}
-						disabled={isCreating}
-						aria-label="Back to previous step"
-					>
-						Back
+					<Button variant="outline" onClick={handleBack} disabled={isCreating}>
+						Previous step
 					</Button>
 				)}
 				{state.step < 3 && (
@@ -494,22 +451,21 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 						onClick={handleNext}
 						disabled={
 							(state.step === 1 && !canAdvanceFromStep1) ||
-							(state.step === 2 && !canAdvanceFromStep2) ||
-							isTransitioning
+							(state.step === 2 && !canAdvanceFromStep2)
 						}
 					>
-						Next
+						{isTransitioning ? "Loading groups…" : "Next"}
 					</Button>
 				)}
 				{state.step === 3 && (
 					// The name and slug fields join this form by `formId`; `ConfigureWorkspaceStep` says why.
-					<form id={detailsFormId} noValidate onSubmit={handleSubmit} className="contents">
-						<Button pending={isCreating} type="submit" disabled={!canSubmit || isCreating}>
-							Create workspace
+					<form id={detailsFormId} onSubmit={handleSubmit} className="contents">
+						<Button pending={isCreating} type="submit" disabled={!canSubmit}>
+							{isCreating ? "Creating…" : "Create workspace"}
 						</Button>
 					</form>
 				)}
 			</div>
-		</div>
+		</PageLayout>
 	);
 }

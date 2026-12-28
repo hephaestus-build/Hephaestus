@@ -64,30 +64,29 @@ export const CONVERSATION_NOTICE_COPY = {
 	"no-ai": {
 		title: "Ask Hephaestus is off for you",
 		description:
-			"You chose No AI. There are no new practice reviews about you and no new conversations with Hephaestus in any workspace. Your membership, earlier feedback and past conversations stay.",
+			"You chose No AI for all your workspaces. Hephaestus will not start new practice reviews of your work or answer new questions. You can still read past feedback and conversations.",
 		cta: "Change your AI choice",
 	},
 	"not-set-up": {
 		title: "Ask Hephaestus is not set up in this workspace yet",
-		description:
-			"No conversation model is ready for you here. Ask a workspace owner to set one up under AI models.",
+		description: "Ask a workspace admin to set up a conversation model under AI models.",
 	},
 	erased: {
 		title: "Hephaestus cannot reply to you",
 		description:
-			"Your personal data was erased, so Hephaestus does not answer you here. Contact your instance’s privacy contact if you have questions.",
+			"Your personal data was erased. If you have questions, contact the person responsible for privacy on this server.",
 	},
 	"choice-required": {
 		title: "Choose which AI may answer your questions",
-		description:
-			"Until you choose, Hephaestus does not answer your questions. You answer once, for all your workspaces.",
+		description: "Your choice applies to all your workspaces.",
 		cta: "Make your AI choice",
 	},
 	unavailable: {
 		title: "Ask Hephaestus is not set up for your AI choice yet",
 		description: {
 			before: "No conversation model is set up for ",
-			after: " yet. Nothing switches you elsewhere. Ask a workspace owner, or change your choice.",
+			after:
+				" in this workspace. Hephaestus keeps your choice. You can change it or ask a workspace admin to set up a model.",
 		},
 		cta: "Change your AI choice",
 	},

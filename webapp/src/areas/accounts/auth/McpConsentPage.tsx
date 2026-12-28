@@ -1,15 +1,12 @@
-import { useId } from "react";
-
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
-} from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageLayout } from "@/components/layout/PageLayout";
+} from "@/components/patterns/access/ConfirmAccessDialog";
+import { ApprovalPage } from "@/components/patterns/page/ApprovalPage";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
 	Field,
 	FieldContent,
@@ -20,6 +17,7 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 /** What the consent page knows about the client's request, as the server answers it. */
 export interface McpConsentRequestView {
@@ -84,16 +82,21 @@ const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
 	"practices:write": {
 		label: "Change practices",
 		description:
-			"Add, change and remove practices, set feedback modes, choose the repositories and people that Hephaestus reviews, and pause feedback. Try practices on work and read what a trial found. This includes reading practices.",
+			"Save and edit drafts. Change when reviews of a practice in use start, its line notes and most of its guidance directly. Stop, resume and remove practices, set feedback modes, choose the repositories and people that Hephaestus reviews, and pause feedback. Try practices on work and read what a trial found. This includes reading practices.",
+	},
+	"practices:publish": {
+		label: "Publish and use practice versions",
+		description:
+			"Publish a draft, even without a test, and choose which version Hephaestus uses for new reviews. Add practices and groups from the catalog, accept or decline catalog updates, and reset practices to the catalog.",
 	},
 	"plans:read": {
 		label: "Read plans",
-		description: "See this workspace’s Mentoring Plans.",
+		description: "See the workspace’s mentoring plans.",
 	},
 	"plans:draft": {
 		label: "Draft plans",
 		description:
-			"Write and change drafts of Mentoring Plans. The client cannot publish a plan. An admin does that here in the app.",
+			"Create and edit mentoring plan drafts. Only an admin can publish them in Hephaestus.",
 	},
 };
 
@@ -115,23 +118,14 @@ const INVALID: Record<McpAuthorizationError, string> = {
  * client cannot choose it; the client's own name is plain text below it.
  */
 export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
-	const id = useId();
 	return (
-		<PageLayout className="max-w-xl px-6 py-10">
-			<HephaestusLogo className="h-8 w-auto" />
-			<section
-				aria-labelledby={`${id}-heading`}
-				aria-busy={state.status === "loading"}
-				className="space-y-4"
-			>
-				<h1 id={`${id}-heading`} className="type-display text-3xl">
-					Connect an MCP client
-				</h1>
+		<>
+			<ApprovalPage title="Connect an MCP client" loading={state.status === "loading"}>
 				<AlertRegion>{state.status === "gone" && <Body state={state} />}</AlertRegion>
 				{state.status !== "gone" && <Body state={state} />}
-			</section>
+			</ApprovalPage>
 			{confirmAccess !== undefined && <ConfirmAccessDialog {...confirmAccess} />}
-		</PageLayout>
+		</>
 	);
 }
 
@@ -200,19 +194,21 @@ function Request({
 		chosenScopes.length > 0 &&
 		(passkey === undefined || passkey.status === "confirm");
 	return (
-		<div className="space-y-4 wrap-anywhere">
-			<div>
-				<p className="text-lg font-medium">{request.clientHost}</p>
-				<p className="text-sm text-muted-foreground">
-					Calls itself <span className="font-medium text-foreground">{request.clientName}</span>
-				</p>
-			</div>
-			<p>
-				wants to act for you in the workspace{" "}
-				<span className="font-medium">{request.workspaceName}</span>.
-			</p>
+		<div data-agent-hidden className="space-y-4 wrap-anywhere">
+			<DescriptionList variant="compact">
+				<DescriptionListRow label="Client host">
+					<bdi className="font-medium">{request.clientHost}</bdi>
+				</DescriptionListRow>
+				<DescriptionListRow label="Client’s own name">
+					<bdi>{request.clientName}</bdi>
+				</DescriptionListRow>
+				<DescriptionListRow label="Workspace">{request.workspaceName}</DescriptionListRow>
+				<DescriptionListRow label="Return to">
+					<bdi>{request.redirectHost}</bdi>
+				</DescriptionListRow>
+			</DescriptionList>
 			<FieldSet>
-				<FieldLegend>Choose what it may do</FieldLegend>
+				<FieldLegend>Choose permissions for this client</FieldLegend>
 				<FieldGroup className="gap-3">
 					{request.scopes.map((scope) => {
 						const words = SCOPE_WORDS[scope];
@@ -236,25 +232,18 @@ function Request({
 			</FieldSet>
 			<div aria-live="polite">
 				{chosenScopes.length === 0 && (
-					<p className="text-sm">Choose at least one permission, or deny the client.</p>
+					<p className="text-sm">Choose at least one permission or select Deny.</p>
 				)}
 			</div>
 			<p className="text-sm text-muted-foreground">
-				It can never read source code, observations, feedback, conversations or secrets.
-			</p>
-			<p className="text-sm text-muted-foreground">
-				It keeps this access until an admin disconnects it, or until it goes unused for 90 days.
-			</p>
-			<p className="text-sm text-muted-foreground">
-				After you answer, your browser goes to{" "}
-				<span className="font-medium">{request.redirectHost}</span>.
+				The client cannot read source code, observations, feedback, conversations or secrets. Access
+				ends after 90 days of inactivity or when an admin disconnects the client.
 			</p>
 			{request.loopbackRedirect && (
 				<Alert>
 					<AlertTitle>The client runs on this computer</AlertTitle>
 					<AlertDescription>
-						The answer goes to a program on this computer. Allow it only if you started this sign-in
-						yourself.
+						Only allow access if you started this sign-in. A local program will receive your answer.
 					</AlertDescription>
 				</Alert>
 			)}

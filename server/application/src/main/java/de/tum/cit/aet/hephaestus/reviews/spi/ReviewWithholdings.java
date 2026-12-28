@@ -129,6 +129,7 @@ public final class ReviewWithholdings {
                             PRACTICE_STOPPED,
                             MODEL_PURPOSE_UNKNOWN,
                             ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
+                            ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name(),
                             VERSION_UNAVAILABLE))
             .toList());
 

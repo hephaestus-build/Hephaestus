@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -40,6 +43,7 @@ import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -62,7 +66,14 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>Exact-person receipts span workspaces. Every job mutation also pins its workspace key.
  */
 @Component
-@PersonDataStores({"person_evidence_copy", "review_attempt_input", "review_step"})
+@PersonDataStores({
+    "person_evidence_copy",
+    "review_attempt_input",
+    "review_step",
+    "calibration_capture",
+    "calibration_file"
+})
+@ErasesColumns("calibration_capture.account_id")
 public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
@@ -110,6 +121,18 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
+                new CaseCaptures(),
+                new LiveJdbcPersonDataStore(
+                        namedJdbc,
+                        mapper,
+                        "calibration_file",
+                        "calibration_file",
+                        "t.account_id=:account",
+                        "id,workspace_id,capture_id",
+                        "id,workspace_id",
+                        "",
+                        // Before the captures: their deletion cascades to the files, which no receipt would count.
+                        -303),
                 new PersonDataCatalog.Store() {
                     @Override
                     public String store() {
@@ -261,6 +284,90 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 });
     }
 
+    void eraseOwnedCases(long account) {
+        var scope = new PersonScope(account, List.of(), List.of());
+        var cases = new CaseCaptures();
+        cases.erase(cases.select(scope), scope);
+    }
+
+    boolean hasOwnedCases(long account) {
+        var scope = new PersonScope(account, List.of(), List.of());
+        return !new CaseCaptures().select(scope).rows().isEmpty();
+    }
+
+    /** Erasure reaches every copy of a person. Export intersects that selection with the owner's own rows. */
+    private final class CaseCaptures extends JdbcPersonDataStore {
+        CaseCaptures() {
+            super(
+                    namedJdbc,
+                    EvidenceFolderPersonDataCatalog.this.mapper,
+                    "calibration_capture",
+                    "calibration_capture",
+                    "t.account_id=:account",
+                    "id,workspace_id,item_id,item_version,captured_at,expires_at,digest,note,note_edited_at",
+                    "id,workspace_id",
+                    "",
+                    -302);
+        }
+
+        @Override
+        public PersonDataSelection select(PersonScope person) {
+            return new PersonDataSelection(EvidenceFolderPersonDataCatalog.this.jdbc.query(
+                    """
+                    SELECT workspace_id,id FROM public.person_calibration_captures(?,CAST(? AS jsonb),?,CAST(? AS jsonb))
+                    """,
+                    (rs, n) -> new PersonDataSelection.RowKey(
+                            Map.of("workspace_id", rs.getString(1), "id", rs.getString(2))),
+                    person.accountId(),
+                    EvidenceFolderPersonDataCatalog.this.mapper.writeValueAsString(copyIdentities(person)),
+                    new SqlArrayValue(
+                            "bigint", recordedWork.commitRepositoriesOf(person).toArray()),
+                    EvidenceFolderPersonDataCatalog.this.mapper.writeValueAsString(person.identities())));
+        }
+
+        @Override
+        public List<JsonNode> export(PersonDataSelection selection, PersonScope person) {
+            return exportMatchingScope(selection, person);
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope person) {
+            if (selection.rows().isEmpty()) return 0;
+            // One order across the selection, including trials that another admin owns. Never take a late
+            // lock out of order. An erasure that encounters a new link retries with a fresh transaction.
+            var selected = selection.rows().stream()
+                    .map(key -> UUID.fromString(key.columns().get("id")))
+                    .toArray();
+            var locked = EvidenceFolderPersonDataCatalog.this.jdbc.queryForList(
+                    """
+                SELECT r.id FROM review r
+                JOIN public.calibration_reviews(?) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
+                ORDER BY r.id FOR UPDATE OF r
+                """, UUID.class, new SqlArrayValue("uuid", selected));
+            var current = EvidenceFolderPersonDataCatalog.this.jdbc.queryForList(
+                    "SELECT review_id FROM public.calibration_reviews(?)",
+                    UUID.class,
+                    new SqlArrayValue("uuid", selected));
+            if (!Set.copyOf(locked).containsAll(current))
+                throw new ConcurrencyFailureException("The trials of the selected cases changed.");
+            long count = 0;
+            for (var entry : selection.rows().stream()
+                    .collect(Collectors.groupingBy(
+                            key -> key.columns().get("workspace_id"), TreeMap::new, Collectors.toList()))
+                    .entrySet()) {
+                var ids = entry.getValue().stream()
+                        .map(key -> UUID.fromString(key.columns().get("id")))
+                        .toArray();
+                count += Objects.requireNonNull(EvidenceFolderPersonDataCatalog.this.jdbc.queryForObject(
+                        "SELECT public.erase_calibration_captures(?,?)",
+                        Long.class,
+                        Long.parseLong(entry.getKey()),
+                        new SqlArrayValue("uuid", ids)));
+            }
+            return count;
+        }
+    }
+
     private long eraseSteps(UUID jobId, long workspaceId) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT public.erase_review_steps(?, CAST(? AS uuid[]))",
@@ -286,16 +393,8 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         return count;
     }
 
-    private PersonDataSelection selectCopies(PersonScope person) {
-        return selectCopies(person, true);
-    }
-
-    private PersonDataSelection selectCopies(PersonScope person, boolean includeUnknown) {
-        var parameters = new HashMap<>(JdbcPersonDataStore.parameters(person, mapper));
-        var repositories = includeUnknown ? recordedWork.commitRepositoriesOf(person) : Set.<Long>of();
-        parameters.put("includeUnknown", includeUnknown);
-        parameters.put("repositories", new SqlArrayValue("bigint", repositories.toArray()));
-        var identities = jdbc.query(
+    private List<PersonCopyIdentity> copyIdentities(PersonScope person) {
+        return jdbc.query(
                 """
                 SELECT p.type,p.server_url,i.subject,i."teamId"
                 FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
@@ -307,6 +406,18 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                         Objects.requireNonNull(rs.getString(3)), rs.getString(4)),
                 mapper.writeValueAsString(person.identities()),
                 new SqlArrayValue("text", PersonCopyIdentity.PROVIDER_TYPES.toArray()));
+    }
+
+    private PersonDataSelection selectCopies(PersonScope person) {
+        return selectCopies(person, true);
+    }
+
+    private PersonDataSelection selectCopies(PersonScope person, boolean includeUnknown) {
+        var parameters = new HashMap<>(JdbcPersonDataStore.parameters(person, mapper));
+        var repositories = includeUnknown ? recordedWork.commitRepositoriesOf(person) : Set.<Long>of();
+        parameters.put("includeUnknown", includeUnknown);
+        parameters.put("repositories", new SqlArrayValue("bigint", repositories.toArray()));
+        var identities = copyIdentities(person);
         parameters.put("copyIdentities", mapper.writeValueAsString(identities));
         return new PersonDataSelection(namedJdbc.query(
                 """

@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -23,6 +23,7 @@ const ready = {
 
 const meta = preview.meta({
 	component: ConsentPage,
+	tags: ["page"],
 	args: { state: ready, onSignOut: fn(), onReload: fn() },
 	parameters: { layout: "fullscreen" },
 });
@@ -72,7 +73,16 @@ export const Default = meta.story({
 			screen.getByRole("radio", { name: /keep my data out of research/u }),
 		).not.toBeChecked();
 		await expect(screen.getByText(/Two things first: accept the terms/u)).toBeVisible();
-		// The product's own name: "Hephaestus" is retired, and "conversation" names people only.
+		// Reading either document must preserve the unsaved choices on this page.
+		const legal = within(screen.getByRole("navigation", { name: "Legal" }));
+		for (const [name, path] of [
+			["Privacy notice", "/privacy"],
+			["Imprint", "/imprint"],
+		] as const) {
+			const link = legal.getByRole("link", { name: `${name} (opens in a new tab)` });
+			await expect(link).toHaveAttribute("href", path);
+			await expect(link).toHaveAttribute("target", "_blank");
+		}
 		const intro = screen.getByText(/^I am Hephaestus\./u);
 		await expect(intro).toBeVisible();
 		await expect(intro.textContent).not.toMatch(/\bConversation\b|\bmentor\b/iu);

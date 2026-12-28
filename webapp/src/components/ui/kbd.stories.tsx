@@ -2,14 +2,14 @@ import { expect, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Kbd, KbdGroup, KbdSequence } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const meta = preview.meta({
 	component: Kbd,
-	subcomponents: { KbdGroup },
+	subcomponents: { KbdGroup, KbdSequence },
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
+	argTypes: { children: { control: "text" } },
 	args: { children: "⌘B" },
 });
 
@@ -36,20 +36,14 @@ export const Group = meta.story({
 	},
 });
 
-/** Two presses in a row say “then”, so nobody holds both keys. A lone letter keeps a square cap. */
+/** A chevron separates consecutive key presses. A screen reader announces their order. */
 export const Sequence = meta.story({
-	args: { children: "G" },
-	render: (args) => (
-		<dl className="flex items-center gap-6 text-sm">
-			<dt>Go to Activity</dt>
-			<dd className="flex items-center gap-1 text-xs text-muted-foreground">
-				<Kbd {...args} /> then <Kbd>A</Kbd>
-			</dd>
-		</dl>
-	),
+	render: () => <KbdSequence first="G" second="A" />,
 	play: async ({ canvas }) => {
-		const { width, height } = canvas.getByText("G").getBoundingClientRect();
+		const key = canvas.getByText("G");
+		const { width, height } = key.getBoundingClientRect();
 		await expect(width).toBeCloseTo(height, 0);
+		await expect(key.parentElement).toHaveTextContent("G then A");
 	},
 });
 
@@ -80,6 +74,5 @@ export const InTooltip = meta.story({
 
 export const DarkMode = meta.story({
 	...Group.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

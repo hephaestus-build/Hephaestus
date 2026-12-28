@@ -186,8 +186,12 @@ public final class ScmDomainEvent {
             ScmEventPayload.CommentData comment, Long issueId, Set<String> changedFields, EventContext context)
             implements CommentEvent {}
 
-    public record CommentDeleted(Long commentId, @Nullable Long issueId, EventContext context)
-            implements CommentEvent {}
+    /** providerCommentId is GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it. */
+    public record CommentDeleted(
+            Long commentId,
+            @Nullable Long issueId,
+            @Nullable String providerCommentId,
+            EventContext context) implements CommentEvent {}
 
     /**
      * A stored comment's author changed to the person who wrote it, or to nobody when that person's data was erased.
@@ -237,7 +241,9 @@ public final class ScmDomainEvent {
             EventContext context)
             implements ReviewCommentEvent {}
 
-    public record ReviewCommentDeleted(Long commentId, Long pullRequestId, EventContext context)
+    /** providerCommentId is GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it. */
+    public record ReviewCommentDeleted(
+            Long commentId, Long pullRequestId, @Nullable String providerCommentId, EventContext context)
             implements ReviewCommentEvent {}
 
     /** {@link CommentAuthorCorrected} for a review comment. */

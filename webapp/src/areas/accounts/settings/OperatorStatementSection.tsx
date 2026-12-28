@@ -1,7 +1,8 @@
 import type { OperatorStatement } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { PlainTextWithLinks } from "@/components/common/PlainTextWithLinks";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { PlainTextWithLinks } from "@/components/patterns/content/PlainTextWithLinks";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export type OperatorStatementState =
@@ -20,10 +21,7 @@ export interface OperatorStatementSectionProps {
  */
 export function OperatorStatementSection({ state }: OperatorStatementSectionProps) {
 	return (
-		<section className="space-y-4" aria-labelledby="operator-statement-heading">
-			<h2 id="operator-statement-heading" className="type-display text-xl">
-				Who runs this server
-			</h2>
+		<Section title="Who runs this server" size="lg">
 			{state.status === "loading" && (
 				<div
 					className="space-y-2"
@@ -44,7 +42,7 @@ export function OperatorStatementSection({ state }: OperatorStatementSectionProp
 				/>
 			)}
 			{state.status === "ready" && <Statement statement={state.statement} />}
-		</section>
+		</Section>
 	);
 }
 
@@ -52,9 +50,7 @@ function Statement({ statement }: { statement: OperatorStatement }) {
 	return (
 		<div className="space-y-4 text-sm">
 			{statement.name === undefined ? (
-				<p className="text-muted-foreground">
-					The people who run this server have not said who they are.
-				</p>
+				<p className="text-muted-foreground">No operator details are available for this server.</p>
 			) : (
 				<div className="space-y-1">
 					<p>

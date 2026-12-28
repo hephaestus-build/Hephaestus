@@ -34,6 +34,11 @@ Spring: "self-invocation (in effect, a method within the target object calling a
 - Use `REQUIRES_NEW` only for a row that must stay after the caller rolls back, such as a failure record or an audit row.
   That row must not be a row that the caller has locked.
   Write the reason in one comment line.
+
+  Two reads of a saved case also use it, because row security binds a transaction to a person or to a workspace, never to both.
+  `CaseRows.findForTrial` reads the case, which belongs to a person, for a caller that can belong to the workspace.
+  `CaseRepositoryAccess` reads the reader list of a private repository, which belongs to the workspace, for a caller that can belong to a person.
+  The two reads run one after the other, so a caller uses at most one more connection.
 - Two pooled connections for one thread on a frequent path are a defect.
   The pool has 20 connections by default. The chart gives the server 48.
 
@@ -169,26 +174,29 @@ Add it when a transaction takes it together with a lock that is.
 | --- | --- | --- | --- |
 | 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, the start and each model call of a review, an erasure |
 | 2 | The keys of the people: native keys, then ownership keys (`ProviderSyncLocks`) | Native keys: shared, or exclusive by an erasure admission. Ownership keys: always exclusive. | A provider sync, a member event, a sign-in, a connect, a claim. An erasure admission takes only native keys. |
-| 3 | The GitHub installation ID, or the practice catalog (`CatalogLock`) | Exclusive | An installation, its OAuth completion, its adoption and its uninstall; each change of the catalog, the adoption of a practice, the save of a workflow package and a new workspace |
+| 3 | The GitHub installation ID, or the practice catalog (`CatalogLock`) | Exclusive | An installation, its OAuth completion, its adoption and its uninstall; each change of the catalog, the adoption of a practice, the save of a workflow package, alone or with its practices, and a new workspace |
 | 4 | The owner's history scope (`ConversationScopeFence`) | Shared, or exclusive by a removal from the history | A turn, its model call, a live frame, a developer's deletion, the retention sweep |
 | 5 | Workspace rows (`WorkspaceLocks`) | `FOR SHARE`, or `FOR UPDATE` to change or to purge | Each writer that needs the workspace to stay active |
-| 6 | Account rows, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. | Each write of a person's own rows, a sync, an erasure |
+| 6 | Account rows in ascending ID order, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. A block or demotion locks the target and the active instance admins together. The start of an erasure locks the admin, if there is one, the person and the unclaimed accounts of that person together. | Each write of a person's own rows, a sync, an erasure, a research dataset release, an admin change |
 | 7 | The connection row | `FOR SHARE`, or `FOR UPDATE` to end it | A sync, a webhook, a connect, a disconnect |
 | 8 | The rows of the source: channel, collection, document, or the removal locks of the repositories (`UnusedRepositories.lockForRemoval`) | Exclusive to remove, shared to write below them | A sync, a removal, an erasure |
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
 | 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
-| 11 | The review and the reviews that reuse its results, the item and its children, the revision of the review (`review_progress`), the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11 | The review and the reviews that reuse its results, the item and its children, the submitted versions, the saved captures (`calibration_capture`), the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11a | Trials of saved work, then the captures | Lock all linked reviews in UUID order in one query. Lock the captures in ID order before the results in step 11. | Deletion by the owner, retention, workspace purge and person or source erasure |
+| 11b | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A claim or the end of a check changes one row without the item lock, and then takes no other lock. `due_review_wakes` claims its rows with `SKIP LOCKED` and waits for nothing. | The event listener, the occasion pass and its worker, the request of an event review |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
-| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, restore, retention and erasure |
+| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, deletion confirmation, restore, retention and erasure |
+| 14b | Thread decisions and their messages | For a write, hold the person, the item and the feedback first. Lock the decision before its message, then the action. | The decision, a thread event, the write, its end, erasure and retention. Retention locks decisions before it deletes them and their messages. |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
 | 17 | The instance settings row, the frozen model and its connection, the usage row, the personal budget | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
 | 18 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own milestone | A change by an admin (`MentoringPlans`), a contact who takes their own name off, a person who changes their own milestone (`OwnMentoringPlans`), the purge of a workspace, which holds the workspace row first |
 | 19 | The row of the practice settings (`PracticeSettings`), after the workspace | Changed by its version | A new workspace, the installation of the catalog into a workspace, and a change of the default feedback mode by an admin, which holds the workspace row `FOR UPDATE` first |
-| 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`), and `restore-close-public-pages.sql`, after the workspaces, the accounts and the instance settings |
+| 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`), and `restore-close-public-pages.sql`, after the workspaces, the accounts and the row of the public usage choice (`PublicUsageChoice`) |
 | 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
 | 22 | The silent mode row (`silent_mode`), after the account of the admin or of the erased person, or after the restore barrier in a recovery | Changed by one statement. The statement that turns it off names the revision that it read. An erasure clears the admin and the reason. | `SilentModeService`, `SilentModePersonDataCatalog`, and `restore-clone-lockdown.sql` |
 | 23 | The public address row (`connection_public_address`), after the admin account for a decision. A recovery and `restore-clone-lockdown.sql` write silent mode first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter` and `restore-clone-lockdown.sql` |
@@ -196,6 +204,31 @@ Add it when a transaction takes it together with a lock that is.
 | 25 | The key of a person's daily limit of reports (`ProductFeedbackRepository.lockSubmission`), after the workspace, if the report has one, and the write fence of the person | Exclusive | A report from **Send feedback**, unless an instance admin sends it (`FeedbackService.add`) |
 | 26 | The row of the GitHub destinations of reports (`ProductFeedbackDestination`), as the last lock of its transaction | Exclusive | The admission of a draft (`ProxyCallLedger.draftCall`) takes the filing, the run, the installation budget, the model and then this row. The end of a filing (`FilingService.ended`) takes the filing and then this row. An admin who changes the destinations (`DestinationService.update`), the refresh of the list of open public issues, and the erasure of that admin take only this row of the two. |
 | 27 | The row of the operator statement (`operator_statement`), after the account of the admin | Changed by one statement, which names the revision that it read. The first save inserts the row. | `OperatorStatementService` |
+| 28 | Workspace notices (`notice`) | Lock existing rows by tool and cause after the workspace (5) and its connections in ID order (7). | After commit, a listener reads the current reports with the same locks as the hourly check. A purge holds the workspace exclusively. |
+
+A save holds the person data copy fence, the workspace, the account and the shared context lock.
+For team work it also holds the submitted version.
+Workspace purge and account merge lock saved captures after the reviews and before the results.
+Both erasure functions lock captures in ID order with `FOR UPDATE` before deletion.
+
+A comparison starts under the same locks as a save.
+It records all of its trials in that transaction. A repeated request key returns the same trials.
+The queue limits the trials of a workspace that run at once. `TrialStarts.mustWait` tries an advisory lock of the workspace before it counts the running trials.
+The claim keeps that lock until it commits the start. It never waits for the lock.
+
+Deletion of a capture clears `review.saved_case_id` on each trial.
+For an owner deletion and for retention, lock the workspace and the linked trials in ID order before the capture.
+The workspace lock excludes a new trial until the deletion commits.
+Person erasure holds the exclusive copy fence. It locks trials across all workspaces of the selection in one query.
+Only `EvidenceFolderPersonDataCatalog.CaseCaptures.erase` calls `calibration_reviews`.
+The function returns only workspace and review IDs. The eraser reads the links again after it locks the trials.
+If a new trial appeared, the erasure must retry in a new transaction.
+For source removal, the first query of `PracticesPrivacyRepository.lockReviews` includes all reviews of the item, including trials.
+Only removal without a person filter deletes the captures of the item.
+Deletion of a draft holds the workspace for update, then locks its trials in ID order before deletion.
+The step that clears the requester also clears the link to the case.
+Retention skips a busy workspace or copy fence and tries again on its next pass.
+When the owner cancels a saved trial, the same transaction locks the workspace and then that trial.
 
 Before the erasure steps start, the preparation cancels active review jobs.
 It settles each selected job that still needs settlement in a separate transaction.
@@ -311,6 +344,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The Slack retention sweep can end a review when it erases an old thread.
   If PostgreSQL rolls back the transaction for that workspace, the sweep continues with the other workspaces.
   The next daily sweep selects the old threads again.
+- **The item before a new review.** The request of an event review locks the item before it inserts the review (`ReviewServiceImpl.request`), because the item lock orders the decisions about its occasions.
+  It then locks no review that was there before, and no other transaction can see the new one until the commit.
+  So the end of a review can wait for the request at the item, but the request never waits for a review.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
@@ -320,7 +356,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
   The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
-  The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.
 - **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
   No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - **The account of the admin who ends a connection.** Each way to end a connection locks the workspace row first, then the connection row.
@@ -349,15 +384,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
-- **The seal post of a team.** Its commit writes the team's guidance after the commit's own locks and before the post.
-  The seal holds the sources for the post and all guidance revisions together (`Results.holdForTeam`).
-  Reviews first asks Work to hold the submitted versions (`SubmittedVersions.holdAll`).
-  Then Reviews holds the results.
-  Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
-  A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
-  The team feedback row and the discussion thread come last.
-- **The withdrawal of a member's question.** It takes the team's owner row and the request before the team redaction lock (`TeamQuestionWithdrawals`).
-  The seal post takes the owner row first too, so the two take turns there.
+- **The seal post of a team.** Its commit writes the team feedback row first.
+  Then it holds the source versions (`SubmittedVersions.holdAll`) and the source results together (`Results.holdForTeam`).
+  It locks the discussion thread last.
+  The commit holds the key of the review before that row, and the row goes only with its review. So a delete of the review waits at the review.
 
 #### People and workspaces
 
@@ -454,8 +484,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It also stops the resumed composition of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- A team post, a guidance revision and a private answer about team work hold the submitted versions before the results.
-  Each hold takes shared locks in ID order, before the thread, guidance entry or conversation tree.
+- A team post and a private answer about team work hold the submitted versions before the results.
+  Each hold takes shared locks in ID order, before the thread or the conversation tree.
   `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.
@@ -485,11 +515,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
   The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
   Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
-- A transaction takes the row of `review_progress` only while it holds the row of that review.
-  The triggers of `review`, `review_practice` and `review_item` take it when a page would show the change, so a writer of such a change locks the review first.
-  An update of many reviews takes their rows in review ID order.
-  The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ScanReportReferencePersonDataStore`).
-  The cleanup of staged payloads skips a review that another transaction holds (`ReviewStagedPayloadRepository.discardUnusable`).
+- The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ScanReportReferencePersonDataStore`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.
   The marks of a deleted result go in the commit that deletes the result, so no writer finds the result without its mark.
@@ -511,6 +537,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Only after that do they claim an inbox step or delete the channel's stored events.
   A workspace purge locks the workspace, deletes the stored events, and then locks the channels.
   So without the workspace row, a channel removal could hold the channel while it waits for the events, and the purge would wait for the channel.
+  A Slack removal notice locks the workspace before it claims its inbox step too, because a disconnect locks the workspace before the events.
+- Each erasure of many stored events locks them in ID order. The inbox retention skips a locked event and deletes it in its next pass.
 - The Slack retention sweep first checks for an old thread without locks.
   If it finds one, it shares the workspace row, locks all channel rows in ID order, and selects the old threads again.
   It erases only threads from the second read. A new reply can keep a thread until the next sweep.
@@ -534,6 +562,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 
   A workspace purge or a restore must finish in the caller's transaction.
   Call every `hold` before the fence, then erase all batches in the same order.
+  Two owners of derived rows go in their `@Order`: Reviews (place 11) before the Mentor (place 12).
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.

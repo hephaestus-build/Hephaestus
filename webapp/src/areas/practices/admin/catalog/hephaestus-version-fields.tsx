@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
 
 import type {
 	GroupDefinition,
 	PracticeDefinition,
 	PracticeDefinitionOptions,
+	WorkflowPackage,
 } from "@/api/types.gen";
 import {
 	PracticeGuideVersion,
@@ -40,6 +42,7 @@ export function practiceVersionFields(
 	shipped: PracticeDefinition,
 	itemKind: string,
 	definitionOptions: PracticeDefinitionOptions,
+	workflowPackage?: WorkflowPackage | null,
 ): VersionField[] {
 	const itemType = definitionOptions.itemTypes.find((option) => option.kind === itemKind);
 	const eventLabel = (name: string) =>
@@ -72,7 +75,12 @@ export function practiceVersionFields(
 		{ label: "Reviewed by", value: definitionFieldText(shipped, "REVIEWED_BY") },
 		{ label: "Criteria", value: shipped.criteria },
 		{ label: "Questions", value: definitionFieldText(shipped, "QUESTIONS") },
-		{ label: "Script", value: shipped.script ?? "Built-in", mono: shipped.script !== null },
+		shipped.script !== null && !workflowPackage
+			? { label: "Script", value: shipped.script, mono: true }
+			: {
+					label: "Workflow",
+					value: describeCatalogWorkflow(workflowPackage, shipped.reviewedBy.by),
+				},
 		{
 			label: "Repository reviews",
 			value: scanComparisonLines(scan, itemKind, sourceLabel).join("\n"),

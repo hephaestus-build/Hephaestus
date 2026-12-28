@@ -193,6 +193,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("makeMyProductFeedbackPrivate", "provider-call"),
                         Map.entry("purgeWorkspace", "provider-call"),
                         Map.entry("registerOutlineCollection", "provider-call"),
+                        Map.entry("updateOutlineCollectionState", "provider-call"),
                         Map.entry("registerSlackChannel", "provider-call"),
                         Map.entry("replaceConnectionToken", "provider-call"),
                         Map.entry("updateProductFeedbackDestinations", "provider-call"),
@@ -214,6 +215,10 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("retryFeedback", "start-work"),
                         Map.entry("retryProductFeedbackFiling", "start-work"),
                         Map.entry("startPracticeTrial", "start-work"),
+                        Map.entry("savePracticeCase", "start-work"),
+                        Map.entry("editPracticeCaseNote", "start-work"),
+                        Map.entry("planPracticeComparison", "start-work"),
+                        Map.entry("startPracticeComparison", "start-work"),
                         Map.entry("reviewRepository", "start-work"),
                         Map.entry("submitInstanceProductFeedback", "start-work"),
                         Map.entry("submitWorkspaceProductFeedback", "start-work"),
@@ -224,8 +229,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("updateReviewSchedule", "start-work"),
                         Map.entry("exportReviewSarif", "file-export"),
                         Map.entry("releaseResearchDataset", "file-export"),
-                        Map.entry("requestTeamReview", "review-request"),
-                        Map.entry("askTeamQuestion", "conversation-turns")));
+                        Map.entry("requestTeamReview", "review-request")));
     }
 
     // Spring Security and the MCP transport register these routes outside the generated API.

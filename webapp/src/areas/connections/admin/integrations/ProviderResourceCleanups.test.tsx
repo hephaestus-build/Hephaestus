@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
+import { deferred } from "@/test/async";
 import { ProviderResourceCleanups } from "./ProviderResourceCleanups";
 
 const cleanup: ProviderResourceCleanup = {
@@ -23,7 +24,8 @@ const cleanup: ProviderResourceCleanup = {
 describe("provider resource cleanup confirmation", () => {
 	it("requires an explicit provider check before a release", async () => {
 		const user = userEvent.setup();
-		const onRelease = vi.fn(async () => undefined);
+		const release = deferred();
+		const onRelease = vi.fn(async () => release.promise);
 		render(
 			<ProviderResourceCleanups
 				state={{ status: "ready", cleanups: [cleanup] }}
@@ -36,7 +38,13 @@ describe("provider resource cleanup confirmation", () => {
 			within(dialog).getByRole<HTMLButtonElement>("button", { name: "Release block" }).disabled,
 		).toBe(true);
 		await user.click(within(dialog).getByRole("checkbox"));
-		await user.click(within(dialog).getByRole("button", { name: "Release block" }));
+		const submit = within(dialog).getByRole("button", { name: "Release block" });
+		await user.click(submit);
+		expect(submit.getAttribute("aria-busy")).toBe("true");
+		await user.keyboard("{Escape}");
+		expect(screen.getByRole("dialog")).toBe(dialog);
+		expect(onRelease).toHaveBeenCalledExactlyOnceWith(cleanup);
+		release.resolve();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 

@@ -1,21 +1,17 @@
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { useId, useRef, useState } from "react";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { CurrentList } from "@/components/ui/current-list";
 
 import type { ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { useNow } from "@/components/common/use-now";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";
 import { Button } from "@/components/ui/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useNow } from "@/hooks/use-now";
 import { formatWeekdayDay } from "@/lib/dates";
+import { focusOnArrival } from "@/lib/focus-on-arrival";
 
 import { TermSentence } from "./GlossaryTerm";
 import {
@@ -72,6 +68,8 @@ export interface ReviewLineageGraphProps {
 	 * marked, as in the state matrix.
 	 */
 	here?: TraceNode;
+	/** When the reader opens a trace from a record, bring that record into view. */
+	revealOrigin?: boolean;
 	onOpen?: (record: RecordRef) => void;
 	/**
 	 * What the trace shows on top of its steps, for the whole trace at once: times, system info,
@@ -91,6 +89,7 @@ export interface ReviewLineageGraphProps {
 export function ReviewLineageGraph({
 	lineage: full,
 	here,
+	revealOrigin = false,
 	onOpen,
 	display: displayProp,
 	defaultDisplay = DEFAULT_TRACE_DISPLAY,
@@ -136,7 +135,7 @@ export function ReviewLineageGraph({
 	};
 	const box = useRef<HTMLDivElement>(null);
 	const rail = useRef<HTMLDivElement>(null);
-	useReveal(rail, hereKey);
+	const revealed = useRef<string>(undefined);
 
 	const lineage = filteredLineage(full, filter);
 	const fullRecords = lineageRecords(full);
@@ -192,6 +191,15 @@ export function ReviewLineageGraph({
 	};
 
 	const context: StoryContext = {
+		reveal: (control) => {
+			if (!revealOrigin || !control || revealed.current === hereKey) {
+				return;
+			}
+			revealed.current = hereKey;
+			// Include the "You started here" marker above the control.
+			control.parentElement?.scrollIntoView({ block: "nearest" });
+			focusOnArrival(control);
+		},
 		here,
 		recordOf,
 		open: onOpen,
@@ -265,7 +273,6 @@ export function ReviewLineageGraph({
 							<Button
 								variant="ghost"
 								size="sm"
-								aria-expanded={expanded}
 								title={
 									expanded
 										? "Fold the observations, the siblings and the facts"
@@ -302,14 +309,20 @@ export function ReviewLineageGraph({
 									traced={traced}
 								/>
 							)}
-							<ol
-								aria-label="Steps, oldest first"
-								className="text-xs"
-								style={{
-									"--lane-gutter": laneGutter(lanes),
-									// With connectors, every step's words end at one edge, where the lanes start.
-									"--time-column": lanes.length > 0 && display.times ? "6.5rem" : undefined,
-								}}
+							<CurrentList
+								currentId={hereKey}
+								kind="step"
+								render={
+									<ol
+										aria-label="Steps, oldest first"
+										className="text-xs"
+										style={{
+											"--lane-gutter": laneGutter(lanes),
+											// With connectors, every step's words end at one edge, where the lanes start.
+											"--time-column": lanes.length > 0 && display.times ? "6.5rem" : undefined,
+										}}
+									/>
+								}
 							>
 								{stages.map((stage, index) => (
 									<StageSteps
@@ -337,7 +350,7 @@ export function ReviewLineageGraph({
 										onShowSiblings={() => setSiblingsOpen(true)}
 									/>
 								))}
-							</ol>
+							</CurrentList>
 						</div>
 					</div>
 				</LineageTimes>
@@ -472,13 +485,7 @@ function TraceFilterSelect({
 			<SelectTrigger size="sm" aria-labelledby={labelId} className="w-48 max-w-full">
 				<SelectValue />
 			</SelectTrigger>
-			<SelectContent aria-labelledby={labelId}>
-				{items.map((item) => (
-					<SelectItem key={item.value} value={item.value}>
-						{item.label}
-					</SelectItem>
-				))}
-			</SelectContent>
+			<SelectContent aria-labelledby={labelId} />
 		</Select>
 	);
 }
@@ -486,28 +493,6 @@ function TraceFilterSelect({
 function DayLabel({ day }: { day: Date }) {
 	const now = useNow();
 	return <time dateTime={day.toISOString()}>{formatWeekdayDay(day, new Date(now))}</time>;
-}
-
-/**
- * Brings the record the reader started from into the viewport and focuses its control, once, when
- * the trace arrives on it. Opening another record over the trace moves neither.
- */
-function useReveal(rail: React.RefObject<HTMLElement | null>, step: string | undefined) {
-	const done = useRef<string>(undefined);
-	useEffect(() => {
-		if (step === undefined || done.current === step) {
-			return;
-		}
-		const element = rail.current?.querySelector<HTMLElement>(
-			`[data-step-key="${CSS.escape(step)}"]`,
-		);
-		if (element === undefined || element === null) {
-			return;
-		}
-		done.current = step;
-		element.scrollIntoView({ block: "nearest" });
-		element.querySelector<HTMLElement>("[data-step-control]")?.focus({ preventScroll: true });
-	});
 }
 
 function pathResults(

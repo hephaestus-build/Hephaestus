@@ -1,17 +1,18 @@
 // pi-workflow.ts — runs a workflow package for the practices that one stored run of a review checks.
 //
-// The program asks for steps. Each one is stored (review-steps.ts), so a later attempt goes on after the steps that
-// ended well and pays for none of them again. What the program hands over with `ctx.answer` is staged practice by
-// practice, also when the program then fails.
+// The program asks for steps, and each one is stored (review-steps.ts). A later attempt runs the program again from its
+// start and pays for no model step again that ended well. Each practice that the program finished is staged, also when
+// the program then fails. The practices with a technical failure get one retry in the same attempt.
 
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import nodePath from "node:path";
 
 import { GatewayUnavailableError } from "./gateway-connection.ts";
-import { CHANGE_ROOT } from "./pi-change.ts";
+import { CHANGE_ROOT, readChange } from "./pi-change.ts";
 import { diagnose } from "./pi-diagnostics.ts";
 import type { StoredAnswer } from "./pi-question-review.ts";
+import { validateChangeBasis } from "./pi-result-normalize.ts";
 import {
 	readAssignedInputs,
 	runScope,
@@ -42,8 +43,8 @@ import {
 	type EvidenceSources,
 	type Receipts,
 } from "./work/practice-scripts/lib/core/evidence-reader.ts";
-import type { Assignment } from "./work/practice-scripts/lib/core/ipc.ts";
-import { canonicalJson } from "./work/practice-scripts/lib/core/json.ts";
+import type { Assignment, WorkflowJob } from "./work/practice-scripts/lib/core/ipc.ts";
+import { canonicalJson, isJsonObject } from "./work/practice-scripts/lib/core/json.ts";
 import {
 	reasonOf,
 	UnratedError,
@@ -51,14 +52,20 @@ import {
 	type UnratedReason,
 } from "./work/practice-scripts/lib/core/practice-script.ts";
 import {
+	checkProgramAnswer,
 	withProgramReads,
 	type ProgramOutcome,
 } from "./work/practice-scripts/lib/core/program-host.ts";
 import { forkedProgram, RETURN_MS } from "./work/practice-scripts/lib/core/script-run.ts";
-import type { AssignmentOutcome } from "./work/practice-scripts/lib/core/workflow-answers.ts";
+import type {
+	AssignmentOutcome,
+	WorkflowOutcome,
+} from "./work/practice-scripts/lib/core/workflow-answers.ts";
 import {
+	errorOf,
 	runWorkflow,
 	WorkflowStopError,
+	type WorkflowCaller,
 	type WorkflowServices,
 	type WorkflowStep,
 } from "./work/practice-scripts/lib/core/workflow-host.ts";
@@ -68,8 +75,6 @@ const runSchema = z.object({
 	packageKey: z.string().min(1),
 	packageDigest: z.string().regex(/^[0-9a-f]{64}$/u),
 	identity: z.string().min(1),
-	/** The names that a step of the run can have. The server refuses each other one too. */
-	steps: z.array(z.string()).min(1),
 	assignments: z
 		.array(z.object({ key: z.string().min(1), practice: z.string().min(1), slug: z.string() }))
 		.min(1),
@@ -79,6 +84,7 @@ const RUN_FILE = "run.json";
 
 /** What the host needs of the package's manifest, `workflow.json`. */
 const manifestSchema = z.object({
+	steps: z.array(z.object({ name: z.string(), file: z.string().optional() })),
 	practices: z.record(z.string(), z.object({ modelPurposes: z.array(z.string()) })),
 });
 
@@ -88,7 +94,10 @@ const REVIEW_AGENT = "review-agent";
 /** One stored run of a package, with the practices that are still open and the code of the package. */
 export interface WorkflowRun extends z.infer<typeof runSchema> {
 	code: Readonly<Record<string, string>>;
+	prompts: ReadonlyMap<string, string>;
 	practices: z.infer<typeof manifestSchema>["practices"];
+	/** The file of each step that is a child workflow. */
+	files: ReadonlyMap<string, string | undefined>;
 }
 
 /**
@@ -110,13 +119,22 @@ export function readWorkflowRuns(root: string): WorkflowRun[] {
 		.map((place) => {
 			const folder = nodePath.join(root, place);
 			const read = (file: string) => readFileSync(nodePath.join(folder, file), "utf8");
-			const code = readdirSync(folder, { recursive: true, encoding: "utf8" })
+			const files = readdirSync(folder, { recursive: true, encoding: "utf8" });
+			const prompts = new Map(
+				files
+					.filter((path) => path.startsWith("prompts/") && path.endsWith(".md"))
+					.map((path) => [path, read(path)]),
+			);
+			const code = files
 				.filter((file) => file.endsWith(".ts"))
 				.map((file) => [file.split(nodePath.sep).join("/"), read(file)] as const);
+			const manifest = manifestSchema.parse(JSON.parse(read("workflow.json")));
 			return {
 				...runSchema.parse(JSON.parse(read(RUN_FILE))),
-				...manifestSchema.parse(JSON.parse(read("workflow.json"))),
+				practices: manifest.practices,
+				files: new Map(manifest.steps.map(({ name, file }) => [name, file])),
 				code: Object.fromEntries(code),
+				prompts,
 			};
 		});
 }
@@ -132,6 +150,7 @@ const reviewOutputSchema = z.object({
 });
 
 interface ReviewDone {
+	decided?: boolean;
 	stepPath: StepPath;
 	candidate: Candidate;
 	answers: StoredAnswer[] | undefined;
@@ -142,9 +161,11 @@ interface ReadDone {
 	key: string | null;
 	receipts: readonly ReadReceipt[];
 	reads: Receipts;
+	notCaptured: readonly string[];
 }
 
 const STEP_REASONS: Partial<Record<UnratedReason, StepReason>> = {
+	"no-access": "SOURCE_UNAVAILABLE",
 	refused: "READ_DENIED",
 	deadline: "TIMED_OUT",
 	budget: "LIMIT",
@@ -181,35 +202,35 @@ const jsonOf = (value: unknown): Json => z.json().parse(JSON.parse(canonicalJson
 const visibleTo = <T extends { key: string | null }>(done: readonly T[], key: string | null) =>
 	done.filter((each) => each.key === null || each.key === key);
 
-/** Two reads that run together end in any order, so the order of a record says nothing. */
-const inOrder = <T>(values: readonly T[]) =>
-	values
-		.map((value) => ({ value, text: canonicalJson(value) }))
-		.toSorted((a, b) => (a.text < b.text ? -1 : Number(a.text > b.text)))
-		.map(({ value }) => value);
-
-/** What a read step stores: which source it read, how the read ended, and digests in place of text. */
+/** What a read step stores: which source it read and how the read ended, with a digest in place of the pattern. */
 function readRecord(reader: EvidenceReader): Json {
 	return jsonOf({
-		reads: inOrder(
-			reader.readReceipts.map(({ pattern, ...receipt }) => ({
-				...receipt,
-				...(pattern === undefined ? {} : { patternDigest: sha256(pattern) }),
-			})),
-		),
-		notCaptured: inOrder(reader.notCapturedRecords),
+		reads: reader.readReceipts.map(({ pattern, ...receipt }) => ({
+			...receipt,
+			...(pattern === undefined ? {} : { patternDigest: sha256(pattern) }),
+		})),
+		notCaptured: reader.notCapturedRecords,
 	});
 }
 
+/** What happens to open practices when a refusal ends the run. */
+function stopOf(code: StepError["code"]): StopReason {
+	return code === "ATTEMPT_ENDED" ? "error" : "refused";
+}
+
 /**
- * Why the practices of a run have no answer when the server refuses a step. A changed, expired or repeated step gets the
- * same answer in each attempt, so it ends them. After any other refusal they stay open.
+ * A place that a practice uses twice says nothing about the steps of another practice. The same is true for a step that
+ * the retry of a practice asks for with another input: the server takes one input for each place in an attempt.
  */
-function stopOf(error: StepError): StopReason {
-	if (error.code === "ATTEMPT_ENDED") {
-		return "unavailable";
+function refusedStep(step: WorkflowStep, code: StepError["code"], retrying: boolean) {
+	const message = `the server refused a step: ${code}`;
+	if (
+		step.assignment !== null &&
+		(code === "STEP_REPEATED" || (retrying && code === "STEP_REFUSED"))
+	) {
+		return new UnratedError("refused", message);
 	}
-	return error.code === "STEP_REFUSED" ? "error" : "refused";
+	return new WorkflowStopError(stopOf(code), message);
 }
 
 /** Runs one stored run of a package. Returns why its last session stopped early, if it did. */
@@ -218,6 +239,7 @@ export async function runWorkflowRun(
 	run: WorkflowRun,
 	steps: ReviewSteps,
 	turnOf: (slug: string) => { label: string; heading: string },
+	hasModel: boolean,
 ): Promise<TurnStop | null> {
 	const { cwd, paths, evidenceSources } = context.job;
 	const { sourcesForPractice, jobFiles } = context.practices;
@@ -246,60 +268,80 @@ export async function runWorkflowRun(
 	// The practices of one run have equal reads, so the sources of one are the sources of all.
 	const sources: EvidenceSources = sourcesForPractice(first.slug, evidenceSources);
 	const slugOf = new Map(open.map(({ key, slug }) => [key, slug]));
+	const files = jobFiles(inputs, sources);
 	const startedAt = performance.now();
 
-	/** Ended steps, for the ones after them: a practice's own, and those of no practice. */
-	const ended: { key: string | null; path: StepPath }[] = [];
 	const reads: ReadDone[] = [];
-	/** Each review by the text of the candidate that the program got for it. */
-	const reviews = new Map<string, Map<string, ReviewDone>>();
+	/** The last review of each practice. */
+	const reviews = new Map<string, ReviewDone>();
+	/** Each candidate that the program got, with what the host knows of it. */
+	const given = new Map<Candidate, ReviewDone>();
 	/** The reviews that ran in this attempt, by practice. A stored one asked no model. */
 	const calls = new Map<string, number>();
+	/** The practices whose review session gave no answer, or none that counts in this attempt. */
+	const failedReviews = new Set<string>();
+	/** Why the first failed step of each practice failed, or of the whole run at null. */
+	const stepFailures = new Map<string | null, StepReason>();
+	/** The practices that the program checks: all open ones, then only the ones that get their retry. */
+	let inWork = open;
+	let retrying = false;
 	/** What ends the run of the review too: a lost gateway, or a session that did not stop. */
 	let fatal: { error: unknown } | undefined;
 	let lastStop: TurnStop | null = null;
+
+	/** Whether the failure can pass. A read that failed is no such failure, but a provider that did not answer is. */
+	const isTechnical = (slug: string) => {
+		const stop = records.executions.get(slug)?.stopReason;
+		return stop === "error" || (stop === "unavailable" && failedReviews.has(slug));
+	};
+	/** The end of the review is no failure of a practice, so it gives no retry and ends none. */
+	const measuring = () =>
+		fatal === undefined && !context.limits.measuringEnded.aborted && Date.now() < deadline;
 
 	async function stored(
 		parent: StepPath,
 		step: WorkflowStep,
 		at: Pick<StepAt, "kind" | "input">,
-		work: (stepId: string) => Promise<Json>,
+		work: (path: StepPath, stepId: string) => Promise<Json>,
 	): Promise<StepDone<Json>> {
 		const key = step.assignment?.key ?? null;
-		if (!run.steps.includes(step.name)) {
-			// The name stays out of the message: the program can make it from the work.
-			throw new UnratedError("refused", "workflow.json does not list this step");
-		}
 		try {
-			const done = await steps.step<Json>(
+			return await steps.step<Json>(
 				{
 					...at,
 					parent,
 					workflowDigest: run.packageDigest,
 					name: step.name,
 					...(step.assignment === null ? {} : { key: step.assignment.practice }),
-					dependsOn: visibleTo(ended, key).map(({ path }) => path),
 				},
-				async (_signal, _path, stepId) => {
+				async (_signal, path, stepId) => {
 					try {
-						return await work(stepId);
+						return await work(path, stepId);
 					} catch (error) {
-						throw new StepError(stepReasonOf(at.kind, error), messageOf(error), { cause: error });
+						const own = stepReasonOf(at.kind, error);
+						const earlier = stepFailures.get(key);
+						// A child workflow failed for the reason of its own step.
+						const reason = at.kind === "WORKFLOW" ? (earlier ?? own) : own;
+						stepFailures.set(key, earlier ?? reason);
+						throw new StepError(reason, messageOf(error), { cause: error });
 					}
 				},
 			);
-			ended.push({ key, path: done.path });
-			return done;
 		} catch (error) {
 			if (error instanceof GatewayUnavailableError) {
 				fatal ??= { error };
-				throw new WorkflowStopError("unavailable", error.message, { cause: error });
+				throw new WorkflowStopError("error", error.message, { cause: error });
 			}
 			if (!(error instanceof StepError)) {
 				throw error;
 			}
+			if (error.code === "CALL_UNKNOWN" && at.kind === "AGENT" && key !== null) {
+				// A program can catch the refusal and ask again. The practice must still end without a result.
+				records.workflowStops.set(slugOf.get(key) ?? key, "CALL_UNKNOWN");
+				throw new UnratedError("refused", error.message);
+			}
 			if (error.stops) {
-				throw new WorkflowStopError(stopOf(error), `the server refused a step: ${error.code}`);
+				throw refusedStep(step, error.code, retrying);
 			}
 			throw error.cause instanceof Error
 				? error.cause
@@ -312,21 +354,27 @@ export async function runWorkflowRun(
 		async (step, work) => {
 			const receipts = noReceipts();
 			const reader = new EvidenceReader(sources, receipts);
-			const attempt = { ran: false };
-			const readNow = async () => {
-				attempt.ran = true;
-				await work(reader);
+			await stored(parent, step, { kind: "READ", input: null }, async () => {
+				await work({
+					answer: async (request, signal) => {
+						const value = await reader.answer(request, signal);
+						if (
+							(request.op === "grep" || request.op === "list") &&
+							"truncated" in value &&
+							value.truncated
+						) {
+							throw new UnratedError("too-large", "a search did not return everything");
+						}
+						return value;
+					},
+				});
 				return readRecord(reader);
-			};
-			const done = await stored(parent, step, { kind: "READ", input: null }, readNow);
-			// The program needs the text again, and no step stores it. The host reads the same captured copy.
-			if (!attempt.ran && canonicalJson(await readNow()) !== canonicalJson(done.output)) {
-				throw new WorkflowStopError("refused", "the server refused a step: STEP_CHANGED");
-			}
+			});
 			reads.push({
 				key: step.assignment?.key ?? null,
 				receipts: reader.readReceipts,
 				reads: receipts,
+				notCaptured: reader.notCapturedRecords,
 			});
 		};
 
@@ -354,7 +402,7 @@ export async function runWorkflowRun(
 	 */
 	function capturedFiles(slug: string) {
 		const git = `${paths.repositoryRoot}/.git/`;
-		const captured = [...(records.sessionFiles.get(slug) ?? [])]
+		const pathsRead = [...(records.sessionFiles.get(slug) ?? [])]
 			.filter(
 				(file) =>
 					[paths.contextRoot, paths.repositoryRoot, CHANGE_ROOT].some((root) =>
@@ -364,17 +412,17 @@ export async function runWorkflowRun(
 					!isDirectory(file),
 			)
 			.toSorted();
-		const files = captured
+		const captured = pathsRead
 			.flatMap((path) => {
 				const digest = digestOf(path);
 				return digest === null ? [] : [{ path, sha256: digest }];
 			})
 			.slice(0, CANDIDATE_LIMITS.receipts);
-		return { files, complete: files.length === captured.length };
+		return { files: captured, complete: captured.length === pathsRead.length };
 	}
 
 	/** Runs today's review of this one practice, without its staging. */
-	async function reviewed(slug: string, { options, signal, stepId }: WorkflowReview) {
+	async function reviewed(slug: string, request: WorkflowReview, prompt?: string) {
 		records.executions.delete(slug);
 		records.sessionFiles.delete(slug);
 		records.questionAnswers.delete(slug);
@@ -382,7 +430,13 @@ export async function runWorkflowRun(
 		const { label, heading } = turnOf(slug);
 		try {
 			calls.set(slug, (calls.get(slug) ?? 0) + 1);
-			lastStop = await runScope(context, label, heading, [slug], { options, signal, stepId });
+			lastStop = await runScope(
+				context,
+				label,
+				prompt === undefined ? heading : `${heading}\n\n${prompt}`,
+				[slug],
+				request,
+			);
 		} catch (error) {
 			fatal ??= { error };
 			throw new WorkflowStopError("error", messageOf(error), { cause: error });
@@ -395,7 +449,12 @@ export async function runWorkflowRun(
 				answers: records.questionAnswers.get(slug),
 			});
 		}
+		// An explicit stop is a finished answer. A resumed run must not ask the model again.
+		if (execution?.stopReason === "no-access") {
+			return { skipped: "no-access" };
+		}
 		const stop = execution?.stopReason ?? "deadline";
+		failedReviews.add(slug);
 		throw new UnratedError(
 			reasonOfReview(stop),
 			execution?.error ?? "the review ended before it started",
@@ -412,6 +471,13 @@ export async function runWorkflowRun(
 			}
 			const { practice } = step.assignment;
 			// The review froze no model for it, so the gateway would refuse each call of a session.
+			if (!hasModel) {
+				throw new UnratedError("refused", "this run has no review model");
+			}
+			const prompt = step.prompt === undefined ? undefined : run.prompts.get(step.prompt);
+			if (step.prompt !== undefined && (prompt?.trim() ?? "") === "") {
+				throw new UnratedError("refused", "the package has no such prompt");
+			}
 			if (run.practices[practice]?.modelPurposes.includes(REVIEW_AGENT) !== true) {
 				throw new UnratedError(
 					"refused",
@@ -422,49 +488,65 @@ export async function runWorkflowRun(
 			const done = await stored(
 				parent,
 				step,
-				// Two practices can name one check of the package, and then their steps have one place. The assignment keeps
-				// the answer to one from the other.
-				{ kind: "AGENT", input: jsonOf({ assignment: key, options }) },
-				async (stepId) => {
+				// The session text is built from the assigned inputs, so they count beside what the program gives.
+				{
+					kind: "AGENT",
+					input: jsonOf({
+						assignment: key,
+						inputs: records.assignedInputs.get(slug),
+						options,
+						prompt: step.prompt,
+					}),
+				},
+				async (_path, stepId) => {
 					attempt.ran = true;
-					return reviewed(slug, { options, signal, stepId });
+					return reviewed(slug, { options, signal, stepId }, prompt);
 				},
 			);
+			if (isJsonObject(done.output) && done.output.skipped === "no-access") {
+				throw new UnratedError("no-access", "the practice needs an unread issue");
+			}
+			const unusable = (message: string) => {
+				failedReviews.add(slug);
+				return new UnratedError("refused", message);
+			};
 			const output = reviewOutputSchema.parse(done.output);
 			const parsed = parseCandidate(output.candidate);
 			if (!parsed.ok) {
-				throw new UnratedError("refused", `the stored review is not valid: ${parsed.reasonCode}`);
+				throw unusable(`the stored review is not valid: ${parsed.reasonCode}`);
 			}
 			// No session ran, so what the stored one read counts only while the copy still holds the same files.
 			if (
 				!attempt.ran &&
 				(!output.complete || output.files.some((file) => digestOf(file.path) !== file.sha256))
 			) {
-				throw new UnratedError(
-					"refused",
+				throw unusable(
 					output.complete
 						? "a file that the stored review read is not the same in the captured work"
 						: "the stored review does not name each file that it read",
 				);
 			}
-			const { candidate } = parsed;
-			// The host keeps the receipts: they name files, and the program has no use for them.
-			const shown = parseCandidate({
-				...candidate,
-				coverage: { ...candidate.coverage, receipts: [] },
-			});
-			if (!shown.ok) {
-				throw new UnratedError("refused", `the review is not valid: ${shown.reasonCode}`);
-			}
-			const known = reviews.get(key) ?? new Map<string, ReviewDone>();
-			known.set(canonicalJson(shown.candidate), {
+			const result = {
 				stepPath: done.path,
-				candidate,
+				candidate: parsed.candidate,
 				answers: output.answers,
-			});
-			reviews.set(key, known);
-			return shown.candidate;
+			};
+			reviews.set(key, result);
+			return shownOf(result);
 		};
+	function shownOf(result: ReviewDone) {
+		const { candidate } = result;
+		// The host keeps the receipts: they name files, and the program has no use for them.
+		const shown = parseCandidate({
+			...candidate,
+			coverage: { ...candidate.coverage, receipts: [] },
+		});
+		if (!shown.ok) {
+			throw new UnratedError("refused", `the review is not valid: ${shown.reasonCode}`);
+		}
+		given.set(shown.candidate, result);
+		return shown.candidate;
+	}
 
 	function endOf(
 		slug: string,
@@ -485,21 +567,27 @@ export async function runWorkflowRun(
 			durationMs: Math.round(performance.now() - startedAt),
 		});
 	}
-	const failed = (slug: string, stopReason: StopReason, error: string) =>
+	/** Whether the refused answer of the program lacks evidence that nobody read. */
+	function noteUnread(slug: string, stopReason: StopReason) {
+		if (stopReason === "unread-evidence") {
+			records.unreadEvidence.add(slug);
+		} else {
+			records.unreadEvidence.delete(slug);
+		}
+	}
+	function failed(slug: string, reason: StopReason, error: string) {
+		// The server refuses the whole submission for an unread issue that the capture does not name.
+		const stopReason =
+			reason === "no-access" && !context.practices.canReportUnreadIssue(slug)
+				? "invalid-program"
+				: reason;
+		if (stopReason !== "error" && !failedReviews.has(slug) && !records.workflowStops.has(slug)) {
+			records.workflowStops.set(slug, "WORKFLOW_FAILED");
+		}
 		endOf(slug, { status: "failed", stopReason, error });
+	}
 
-	/** Keeps what the program answered for one practice, or why it has no answer. */
-	function keep({ key, slug }: Assignment & { slug: string }, end: AssignmentOutcome | undefined) {
-		if (end?.status === "refused") {
-			records.workflowAnswers.set(slug, { refused: end.reason });
-			failed(slug, "invalid-candidate", `the program's answer does not count: ${end.reason}`);
-			return;
-		}
-		if (end?.status !== "answered") {
-			failed(slug, end?.failure.stopReason ?? "error", end?.failure.error ?? "no outcome");
-			return;
-		}
-		const done = reviews.get(key)?.get(canonicalJson(end.candidate));
+	function programReads(key: string) {
 		const own = visibleTo(reads, key);
 		const total = noReceipts();
 		for (const each of own) {
@@ -507,16 +595,33 @@ export async function runWorkflowRun(
 			total.truncatedReads += each.reads.truncatedReads;
 			total.failedReads += each.reads.failedReads;
 		}
-		const candidate =
-			done &&
-			withProgramReads(
-				done.candidate,
+		return { own, total };
+	}
+	/** Keeps the result of one practice, or why it has none. */
+	function keep({ key, slug }: Assignment & { slug: string }, end: AssignmentOutcome | undefined) {
+		if (end?.status !== "answered") {
+			failed(slug, end?.failure.stopReason ?? "error", end?.failure.error ?? "no outcome");
+			return;
+		}
+		const done = given.get(end.candidate);
+		if (done === undefined) {
+			failed(slug, "invalid-candidate", "no step returned this candidate");
+			return;
+		}
+		let { candidate } = done;
+		if (done.decided !== true) {
+			const { own, total } = programReads(key);
+			const checked = withProgramReads(
+				candidate,
 				total,
 				own.flatMap(({ receipts }) => receipts),
 			);
-		if (done === undefined || candidate == null) {
-			failed(slug, "too-large", "the reads of the program and the review exceed the proof bound");
-			return;
+			if ("error" in checked) {
+				noteUnread(slug, checked.stopReason);
+				failed(slug, checked.stopReason, checked.error);
+				return;
+			}
+			candidate = checked.candidate;
 		}
 		const readReceipts = candidate.coverage.receipts;
 		endOf(slug, { status: "ok", stopReason: null, candidate, readReceipts });
@@ -525,40 +630,173 @@ export async function runWorkflowRun(
 		} else {
 			records.questionAnswers.set(slug, done.answers);
 		}
-		records.workflowAnswers.set(slug, { stepPath: done.stepPath });
+		records.resultSteps.set(slug, done.stepPath);
 		records.assignmentReceipts.set(slug, readReceipts);
 		records.reviewState.set(slug, candidate);
 	}
 
-	async function runProgram(parent: StepPath): Promise<Json> {
-		const outcome = await runWorkflow(
+	/** Runs `workflow.ts`, or the file of a child workflow for its caller. */
+	async function runFile(
+		parent: StepPath,
+		child?: WorkflowJob["child"],
+		caller?: WorkflowCaller,
+	): Promise<WorkflowOutcome> {
+		return runWorkflow(
 			{
 				code: run.code,
+				child,
 				kind: inputs.kind,
 				item: inputs.item,
-				files: jobFiles(inputs, sources),
-				assignments: open,
+				files,
+				scope:
+					inputs.scope.kind === "SCAN"
+						? {
+								kind: "SCAN",
+								item: { path: inputs.scope.item.path },
+								version: inputs.scope.version,
+								commit: files?.head.commit,
+							}
+						: {
+								kind: "ITEM",
+								version: inputs.scope.version,
+								baseVersion: inputs.scope.baseVersion,
+							},
+				origin: inputs.review.origin,
+				event: inputs.review.event,
+				assignments: inWork,
 				deadline,
 			},
 			{
 				start: forkedProgram,
 				read: read(parent),
 				review: review(parent),
-				signal: context.limits.measuringEnded,
+				workflow: async (step, input, from) => {
+					const { name, file } = step;
+					if (run.files.get(name) !== file) {
+						throw new UnratedError("refused", "workflow.json names another file for this step");
+					}
+					let value: unknown;
+					await stored(parent, step, { kind: "WORKFLOW", input: null }, async (path) => {
+						const outcome = await runFile(path, { file, input }, from);
+						if (outcome.failure !== undefined) {
+							// The time of the child is the time of its caller, which can stop it first.
+							throw Date.now() < deadline
+								? errorOf(outcome.failure)
+								: new UnratedError("deadline", outcome.failure.error);
+						}
+						({ value } = outcome);
+						return { completed: true };
+					});
+					return value;
+				},
+				decide: async (step, value) => {
+					const { key } = step.assignment;
+					const slug = slugOf.get(key);
+					if (slug === undefined) {
+						throw new Error("this run has no such assignment");
+					}
+					const prior = reviews.get(key);
+					const done = await stored(parent, step, { kind: "CODE", input: null }, async () => {
+						const { own, total } = programReads(key);
+						const reader = new EvidenceReader(sources, total);
+						const coverage = prior?.candidate.coverage;
+						const edited = isJsonObject(value) && "coverage" in value;
+						if (
+							edited &&
+							(coverage === undefined ||
+								canonicalJson(value.coverage) !== canonicalJson({ ...coverage, receipts: [] }))
+						) {
+							throw new UnratedError("off-format", "the program changed the coverage");
+						}
+						const checked = checkProgramAnswer(
+							edited ? { ...value, coverage } : value,
+							inputs.scope,
+							files,
+							{
+								reader: {
+									readReceipts: own.flatMap((each) => each.receipts),
+									notCapturedRecords: own.flatMap((each) => each.notCaptured),
+									allowsCitation: (citation) => reader.allowsCitation(citation),
+								},
+								receipts: total,
+								...context.practices.requiredSourcesOf(slug),
+							},
+							prior ? [prior.candidate] : [],
+						);
+						if ("error" in checked) {
+							noteUnread(slug, checked.stopReason);
+							throw new UnratedError(reasonOfReview(checked.stopReason), checked.error);
+						}
+						const diff = existsSync(`${cwd}/${CHANGE_ROOT}/diff.patch`)
+							? readFileSync(`${cwd}/${CHANGE_ROOT}/diff.patch`, "utf8")
+							: "";
+						const range = readChange(context.job.inputPaths.contextRoot);
+						try {
+							validateChangeBasis(checked.candidate, diff, range);
+						} catch (error) {
+							throw new UnratedError("off-format", messageOf(error));
+						}
+						return jsonOf({ candidate: checked.candidate });
+					});
+					const storedCandidate = parseCandidate(
+						reviewOutputSchema.pick({ candidate: true }).parse(done.output).candidate,
+					);
+					if (!storedCandidate.ok) {
+						throw new UnratedError("off-format", "invalid stored decision");
+					}
+					return shownOf({
+						candidate: storedCandidate.candidate,
+						stepPath: done.path,
+						answers: prior?.answers,
+						decided: true,
+					});
+				},
+				signal: caller?.signal ?? context.limits.measuringEnded,
 				// A program can log what it read, so its lines leave the sandbox only as a length.
 				log: (line) => {
 					diagnose("practice.program_log", { chars: line.length });
 				},
 			},
+			caller,
 		);
-		for (const assignment of open) {
+	}
+
+	/** Runs the program for these practices. Returns the ones with a technical failure while the review goes on. */
+	async function check(parent: StepPath, assignments: WorkflowRun["assignments"]) {
+		inWork = assignments;
+		const outcome = await runFile(parent);
+		for (const assignment of assignments) {
 			keep(assignment, outcome.outcomes.get(assignment.key));
+		}
+		const failures =
+			outcome.failure?.stops === true || !measuring()
+				? []
+				: assignments.filter(({ slug }) => isTechnical(slug));
+		return { outcome, failures };
+	}
+	async function runProgram(parent: StepPath): Promise<Json> {
+		let { outcome, failures } = await check(parent, open);
+		const retried = failures.length;
+		if (retried > 0) {
+			retrying = true;
+			steps.again(parent);
+			reads.length = 0;
+			reviews.clear();
+			failedReviews.clear();
+			stepFailures.clear();
+			for (const { slug } of failures) {
+				records.unreadEvidence.delete(slug);
+			}
+			({ outcome, failures } = await check(parent, failures));
+			for (const { slug } of failures) {
+				records.failedAgain.add(slug);
+			}
 		}
 		const answered = open.filter(({ slug }) => records.reviewState.has(slug)).length;
 		diagnose("workflow.finished", {
 			practices: open.length,
 			answered,
-			unknown_answers: outcome.unknownAnswers,
+			retried,
 			program_stop: outcome.failure?.stopReason,
 			error_chars: outcome.failure?.error.length,
 		});
@@ -570,7 +808,7 @@ export async function runWorkflowRun(
 		if (fatal !== undefined) {
 			throw fatal.error;
 		}
-		return { answered, unknownAnswers: outcome.unknownAnswers };
+		return { answered };
 	}
 
 	/**
@@ -578,30 +816,45 @@ export async function runWorkflowRun(
 	 * read: then no later attempt runs the program again.
 	 */
 	async function stageAll(): Promise<void> {
-		let left = 0;
-		for (const { slug } of run.assignments) {
+		const left: WorkflowRun["assignments"] = [];
+		for (const assignment of run.assignments) {
 			try {
-				left += (await persistence.stageEnded(slug)) ? 0 : 1;
+				if (!(await persistence.stageEnded(assignment.slug))) {
+					left.push(assignment);
+				}
 			} catch (error) {
 				fatal ??= { error };
 				throw error;
 			}
 		}
-		if (left > 0 && fatal === undefined) {
-			throw new StepError("PROGRAM_FAILED", `${left} practices of this run have no end yet`);
+		const [next] = left;
+		if (next !== undefined && fatal === undefined) {
+			throw new StepError(openReason(next), `${left.length} practices of this run have no end yet`);
 		}
+	}
+	/** Why a practice stays open: its own failed step, or else the one that ended the program. */
+	function openReason({ key, slug }: WorkflowRun["assignments"][number]): StepReason {
+		const stop = records.executions.get(slug)?.stopReason;
+		if (stop === "deadline") {
+			return "TIMED_OUT";
+		}
+		return (
+			stepFailures.get(key) ??
+			// A failed read leaves no practice open.
+			[...stepFailures.values()].findLast((reason) => reason !== "SOURCE_UNAVAILABLE") ??
+			"PROGRAM_FAILED"
+		);
 	}
 
 	const program = { ended: false };
 	try {
-		// The practices that are still open are no input: a second attempt with fewer of them is the same run.
 		await steps.step<Json>(
 			{
 				workflowDigest: run.packageDigest,
 				name: run.packageKey,
 				kind: "WORKFLOW",
 				key: run.identity,
-				input: { package: run.packageDigest, identity: run.identity },
+				input: null,
 			},
 			async (_signal, path) => {
 				try {
@@ -624,13 +877,13 @@ export async function runWorkflowRun(
 		}
 		if (error.stops) {
 			for (const { slug } of open.filter((each) => !records.executions.has(each.slug))) {
-				failed(slug, stopOf(error), `the server refused a step: ${error.code}`);
+				failed(slug, stopOf(error.code), `the server refused a step: ${error.code}`);
 				await persistence.stageEnded(slug);
 			}
 		}
 	}
 	for (const { slug } of open.filter((each) => !records.executions.has(each.slug))) {
-		failed(slug, "unavailable", "the run of the package had ended before this practice did");
+		failed(slug, "error", "the run of the package had ended before this practice did");
 	}
 	return lastStop;
 }

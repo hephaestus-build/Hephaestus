@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import type { UpdatePracticeRequest } from "@/api/types.gen";
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";

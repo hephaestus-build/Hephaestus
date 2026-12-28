@@ -10,8 +10,10 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -71,6 +73,15 @@ class RunModelUsageAdapter implements RunModelUsage, ReviewCosts {
         return events.reviewUsage(workspaceId, reviewIds.toArray(UUID[]::new)).stream()
                 .map(LlmUsageEventRepository.ReviewUsageRow::usage)
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, String> reviewModels(long workspaceId, Set<UUID> reviewIds) {
+        if (reviewIds.isEmpty()) return Map.of();
+        return events.reviewModels(workspaceId, reviewIds).stream()
+                .collect(Collectors.groupingBy(
+                        LlmUsageEventRepository.ReviewModel::reviewId,
+                        Collectors.mapping(LlmUsageEventRepository.ReviewModel::model, Collectors.joining(", "))));
     }
 
     @Override

@@ -1,6 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	addTeamProjectMemberMutation,
@@ -42,7 +43,7 @@ import { toast } from "@/lib/toast";
 import { TeamJoinLink } from "./-TeamJoinLink";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/team-projects")({
-	head: workspaceAdminHead("Team projects"),
+	head: workspaceAdminHead(PAGE_LABELS["team-projects"]),
 	component: TeamProjectsRoute,
 });
 
