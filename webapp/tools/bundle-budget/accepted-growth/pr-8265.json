@@ -1,0 +1,28 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/mentoring/chat.tsx?tsr-split=component",
+			"growthBytes": 17402,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Load chat access, connected sources, and monthly model use when the reader opens the Chat tab."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/mentoring/index.tsx?tsr-split=component",
+			"growthBytes": 326565,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Load sending settings, daily activity, comment repairs, and public feedback history when the reader opens the Feedback tab."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 119986,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Load the plan editor and the member plan when the reader opens a plan."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/plans/index.tsx?tsr-split=component",
+			"growthBytes": 20990,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8265",
+			"reason": "Load the plan list with audience, dates, and milestones when the reader opens the Plans tab."
+		}
+	]
+}

@@ -9,6 +9,7 @@ import type {
 	MentoringPlan,
 	MentoringPlanSummary,
 	ModelAssignment,
+	OutlineCollection,
 	PracticeDefinitionOptions,
 	PracticeGroup,
 	PracticeSettings,
@@ -25,7 +26,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import type { Wire } from "@/lib/dates";
-import { itemKindLabel } from "@/lib/item-kinds";
+import { ITEM_KIND, itemKindLabel } from "@/lib/item-kinds";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -495,7 +496,46 @@ function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["r
 		),
 		http.get(`${base}/admin/mentoring-plans`, () => HttpResponse.json([])),
 		http.get(`${base}/mentoring-plans`, () => HttpResponse.json([])),
+		http.get(`${base}/llm/usage`, ({ request }) => {
+			const month = new URL(request.url).searchParams.get("month") ?? "2026-10";
+			return HttpResponse.json({
+				...usageReport(month),
+				instanceTotalCostUsd: 0,
+				byDay: [],
+				byJobType: [],
+			});
+		}),
+		http.get(`${base}/outline/collections`, () => HttpResponse.json(outlineCollections(course))),
 	];
+}
+
+function outlineCollections(course: typeof studioCourse): Wire<OutlineCollection>[] {
+	const sizes = new Map<string, number>();
+	for (const { item } of course.work) {
+		if (item.kind === ITEM_KIND.document && item.container !== undefined) {
+			sizes.set(item.container, (sizes.get(item.container) ?? 0) + 1);
+		}
+	}
+	return [...sizes].map(([name, count], index) => {
+		const collectionId = `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+		return {
+			id: collectionId,
+			collectionId,
+			name,
+			documentCount: count,
+			documentsUpstream: count,
+			exportsSkippedForBudget: 0,
+			color: null,
+			icon: null,
+			description: null,
+			lastSyncError: null,
+			lastSyncedAt: NOW.toISOString(),
+			createdAt: daysAgo(90),
+			state: "ENABLED",
+			syncStatus: "COMPLETE",
+			urlId: null,
+		};
+	});
 }
 
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
