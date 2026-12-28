@@ -66,9 +66,28 @@ export function stageSecurityReview(
 	const sources = [...new Set(files.map(([, kind]) => kind))];
 	const rootWorkflow = readFileSync(path.join(runtime, "review-workflow.ts"), "utf8");
 	const practiceWorkflow = `
-		import { agent, result } from "@hephaestus/workflow";
+		import { agent, result, work } from "@hephaestus/workflow";
 		export const meta = { name: "Qualification", phases: [] };
-		export default () => agent("Check the added authentication calls.", { schema: result });
+		export default async () => {
+			if (globalThis.process !== undefined) throw new Error("The program can access the host.");
+			for (const attempt of [
+				() => import("node:fs/promises"),
+				() => import("@hephaestus/workflow/review"),
+			]) {
+				try { await attempt(); } catch { continue; }
+				throw new Error("The program reached outside the workflow.");
+			}
+			if (typeof fetch !== "undefined") {
+				let blocked = false;
+				try { await fetch("http://127.0.0.1/"); } catch (error) {
+					blocked = error.message === "Network access is unavailable in a workflow.";
+				}
+				if (!blocked) throw new Error("The program can use the network.");
+			}
+			const parts = await work.parts({ sources: ["scm.pull-request.core"] });
+			if (!parts.length) throw new Error("The program did not receive the captured work.");
+			return [await agent("Check the added authentication calls.", { schema: result })];
+		}
 	`;
 	write(
 		"INDEX.json",
@@ -83,7 +102,9 @@ export function stageSecurityReview(
 	write(
 		"review.json",
 		JSON.stringify({
-			kind: "scm.pull-request",
+			kind: "scm.pull_request",
+			people: [],
+			budget: null,
 			name: "Add login",
 			item: { title: "Add login" },
 			scope: "ITEM",
@@ -93,9 +114,8 @@ export function stageSecurityReview(
 					key: "practice",
 					name: "Authentication review",
 					text: "Check added authentication calls.",
-					person: null,
+					people: [],
 					workflow: "default",
-					budget: null,
 					sources: sources
 						.filter((kind) => kind !== "scm.pull-request.checks")
 						.map((kind) => ({ kind, required: false })),
