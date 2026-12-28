@@ -1051,7 +1051,6 @@
 		"practices.catalog.CatalogPracticeDocument": "practices.version",
 		"practices.curated.BundledPracticeCatalog": "practices.catalog",
 		"practices.curated.BundledPracticeCatalogLoader": "practices.catalog",
-		"practices.curated.PracticeIdentities": "practices.version",
 		"practices.curated.adoption.CatalogAdoptionAvailability": "practices.catalog.adoption",
 		"practices.curated.adoption.CatalogAdoptionController": "practices.catalog.adoption",
 		"practices.curated.adoption.CatalogAdoptionGroupDTO": "practices.catalog.adoption",

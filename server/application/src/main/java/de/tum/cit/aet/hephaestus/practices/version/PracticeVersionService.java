@@ -146,7 +146,6 @@ public class PracticeVersionService {
             @Nullable Long createdByAccountId,
             @Nullable WorkflowPin workflow,
             boolean proposed) {
-        long workspaceId = locked.getCurrentVersion().getWorkspaceId();
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);

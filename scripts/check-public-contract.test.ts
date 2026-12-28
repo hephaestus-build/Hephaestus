@@ -424,3 +424,217 @@ void test("alert names and catalog slugs read each kind", () => {
 		["group reviews", "practice clear-comments"],
 	);
 });
+
+void test("exports come from declarations and lists, with aliases and types", () => {
+	assert.deepEqual(
+		[
+			...exportedNames(`export const a = 1;
+export async function b() {}
+export interface C {}
+export { d, e as f, type G } from "./x.ts";
+export type { H } from "./y.ts";
+const hidden = 2;
+export default hidden;
+`),
+		],
+		["a", "b", "C", "d", "f", "G", "H", "default"],
+	);
+});
+
+void test("a whole-module export and a default count as exports", () => {
+	assert.deepEqual(
+		[...exportedNames('export * from "./a.ts";\nexport const enum E {}\nexport default 1;\n')],
+		["E", 'export * from "./a.ts"', "default"],
+	);
+});
+
+const limitedChart = (maximum: number | undefined, listMaximum: number) =>
+	JSON.stringify({
+		type: "object",
+		definitions: { port: { type: "integer", maximum: listMaximum } },
+		properties: {
+			worker: {
+				type: "object",
+				properties: {
+					turns: {
+						oneOf: [
+							{ const: "auto" },
+							{ type: "integer", ...(maximum !== undefined && { maximum }) },
+						],
+					},
+					ports: { type: "array", items: { $ref: "#/definitions/port" } },
+				},
+			},
+		},
+	});
+
+void test("limits behind a reference, a branch and list items count; a wider limit is fine", () => {
+	const base = after(CHART, limitedChart(64, 65_535));
+	assert.deepEqual(findings(base, after(CHART, limitedChart(64, 65_535)), ROUTES), []);
+	assert.deepEqual(findings(base, after(CHART, limitedChart(128, 65_535)), ROUTES), []);
+	assert.deepEqual(findings(base, after(CHART, limitedChart(undefined, 65_535)), ROUTES), []);
+	assert.deepEqual(findings(base, after(CHART, limitedChart(32, 1024)), ROUTES), [
+		"Chart value worker.turns: maximum 64 became 32",
+		"Chart value worker.ports[]: maximum 65535 became 1024",
+	]);
+	const unbounded = after(CHART, limitedChart(undefined, 65_535));
+	assert.deepEqual(findings(unbounded, after(CHART, limitedChart(64, 65_535)), ROUTES), [
+		"Chart value worker.turns: maximum undefined became 64",
+	]);
+});
+
+void test("dropping an enum accepts more, so no value is lost", () => {
+	const open = chart({
+		reviews: { type: "integer", minimum: 1, maximum: 64 },
+		strategy: { type: "string" },
+	});
+	assert.deepEqual(findings(RELEASE, after(CHART, open), ROUTES), []);
+});
+
+void test("a closed constant reads across lines and ignores spacing", () => {
+	assert.equal(
+		closedConstant('export const OUTCOMES = [\n\t"MET",\n\t"NOT_MET",\n] as const;\n', "OUTCOMES"),
+		'["MET","NOT_MET",]',
+	);
+	assert.equal(closedConstant("export const OTHER = 1 as const;\n", "OUTCOMES"), undefined);
+});
+
+function readRepositoryFile(file: string) {
+	return readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+}
+
+function normalizeApiResource(resource: string) {
+	return resource
+		.replace(/^\/api(?=\/)/u, "")
+		.replace(/\?.*$/u, "")
+		.replace(/[.,;:]$/u, "")
+		.replaceAll(/\{[^/]+?\}|<[^/]+?>/gu, "{}");
+}
+
+function* curlApiRequests(source: string): Generator<{ method: string; resource: string }> {
+	const joinedLines = source.replaceAll(/\\\r?\n[\t ]*/gu, " ");
+	for (const [command] of joinedLines.matchAll(/^[\t ]*curl[\t ]+[^\r\n]+/gmu)) {
+		const method = /\s(?:--request|-X)\s+(?<method>[A-Z]+)(?=\s|$)/u.exec(command)?.groups?.method;
+		const hasData = /\s(?:--data(?:-raw|-binary|-urlencode|-ascii)?|--json|-d)(?=\s|=)/u.test(
+			command,
+		);
+		for (const match of command.matchAll(
+			/["']https?:\/\/(?:<[^>\r\n]+>|[^/"'\s]+)(?<resource>\/api\/[^"'\r\n]+)["']/gu,
+		)) {
+			const resource = match.groups?.resource;
+			assert.ok(resource !== undefined);
+			yield { method: method ?? (hasData ? "POST" : "GET"), resource };
+		}
+	}
+}
+
+function* documentedApiRequests(source: string): Generator<{ method: string; resource: string }> {
+	for (const match of source.matchAll(
+		/\b(?<verbs>(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE)(?:\s*(?:,|and|or)\s*)?)+)\s+(?:https?:\/\/(?:<[^>\r\n]+>|[^/\s"'<>]+))?(?<resource>\/(?:<[^>\r\n]+>|\{[^}\r\n]+\}|[^\s"'<>{}])+)/gu,
+	)) {
+		const { verbs, resource } = match.groups ?? {};
+		assert.ok(verbs !== undefined && resource !== undefined);
+		for (const method of verbs.match(/GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE/gu) ?? []) {
+			yield { method, resource };
+		}
+	}
+	yield* curlApiRequests(source);
+}
+
+void test("documented calls accept absolute and relative paths with placeholders", () => {
+	assert.deepEqual(
+		[
+			...documentedApiRequests(
+				"GET https://<instance host>/.well-known/oauth-authorization-server\n" +
+					"PUT or DELETE /api/workspaces/<workspace slug>/admin/team-work/retention\n" +
+					"GET https://hephaestus.example/.well-known/oauth-protected-resource/{resourcePath}\n" +
+					"The /api/workspaces/<slug>/admin/team-work/retention path supports changes.",
+			),
+		],
+		[
+			{ method: "GET", resource: "/.well-known/oauth-authorization-server" },
+			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
+			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
+			{ method: "GET", resource: "/.well-known/oauth-protected-resource/{resourcePath}" },
+		],
+	);
+});
+
+void test("the public operation list covers existing documented methods and extension SDK imports", () => {
+	const classes = apiOperationClassifications(
+		parseJson(readRepositoryFile(API_OPERATION_REGISTRY)),
+	);
+	const promised = [...classes].filter(([, item]) => item.access === "public").map(([key]) => key);
+	assert.notEqual(promised.length, 0);
+	const operations = new Map(
+		[...apiOperations(parse(readRepositoryFile("server/openapi.yaml")))].map(([key, id]) => [
+			id,
+			key,
+		]),
+	);
+	for (const operation of promised) {
+		assert.ok(
+			[...operations.values()].includes(operation),
+			`Unknown public operation: ${operation}`,
+		);
+	}
+
+	const extension = fileURLToPath(new URL("../extension/src/", import.meta.url));
+	const imported = new Set<string>();
+	for (const file of globSync("**/*.{ts,tsx}", {
+		cwd: extension,
+		exclude: ["api/**", "**/*.test.*", "testing/**"],
+	})) {
+		const source = readFileSync(path.join(extension, file), "utf8");
+		for (const name of importedOperationIds(file, source)) {
+			const operation = operations.get(name);
+			assert.ok(
+				operation !== undefined && operation !== "",
+				`${file} imports unknown SDK operation ${name}`,
+			);
+			imported.add(operation);
+			const classification = classes.get(operation);
+			assert.ok(
+				classification?.access === "public" && classification.callers.includes("extension"),
+				`${file} uses ${operation} without a public classification for the extension`,
+			);
+		}
+	}
+	assert.notEqual(imported.size, 0, "extension operations were not inspected");
+
+	const canonical = new Map(
+		[...operations.values()].map((operation) => {
+			const [method, resource] = operation.split(" ");
+			assert.ok(method !== undefined && resource !== undefined);
+			assert.notEqual(method, "");
+			assert.notEqual(resource, "");
+			return [`${method} ${normalizeApiResource(resource)}`, operation];
+		}),
+	);
+	const root = fileURLToPath(new URL("../", import.meta.url));
+	const documentedProblems: string[] = [];
+	for (const file of globSync("docs/{admin,user}/**/*.{md,mdx}", {
+		cwd: root,
+		exclude: ["docs/admin/_configuration-reference/**"],
+	})) {
+		const text = readFileSync(path.join(root, file), "utf8").replaceAll("`", "");
+		const checkDocumentedCall = (method: string, resource: string): void => {
+			const operation = canonical.get(`${method} ${normalizeApiResource(resource)}`);
+			if (operation !== undefined) {
+				const classification = classes.get(operation);
+				if (
+					classification?.access !== "public" ||
+					!classification.callers.some((caller) => caller === "operator" || caller === "automation")
+				) {
+					documentedProblems.push(
+						`${file} documents ${operation} without a public operator or automation caller`,
+					);
+				}
+			}
+		};
+		for (const { method, resource } of documentedApiRequests(text)) {
+			checkDocumentedCall(method, resource);
+		}
+	}
+	assert.deepEqual(documentedProblems, []);
+});

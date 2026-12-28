@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.UUID;
 import liquibase.Liquibase;
@@ -12,6 +13,7 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 
 @Tag("database")
 class RemovePracticeComparabilityMigrationTest {
@@ -39,11 +41,21 @@ class RemovePracticeComparabilityMigrationTest {
             INSERT INTO person_data_request (id, state, created_at, expires_at, version,
                 selections_json, counts_json, completed_json)
             VALUES ('00000000-0000-0000-0000-000000978080', 'ERASING', now(), now() + interval '1 day', 0,
-                '{"growth_point":[],"result_mark":[]}', '{"growth_point":1,"result_mark":2}',
-                '{"growth_point":1,"result_mark":0}');
+                '{"growth_point":{"rows":[]},"result_mark":{"rows":[]}}',
+                '{"growth_point":1,"result_mark":2}',
+                '{"growth_point":{"count":1,"completedAt":"2026-12-28T00:00:00Z"},
+                  "result_mark":{"count":0,"completedAt":"2026-12-28T00:00:00Z"}}');
             INSERT INTO privacy_journal (entry_id, kind, refs)
             VALUES ('00000000-0000-0000-0000-000000978081', 'GROWTH_DELETED', '{"growthPointId":7}');
             """);
+        var seed = new ClassPathResource("db/cutover-seeds/growth-point-erasure.seed.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        var expect = new ClassPathResource("db/cutover-seeds/growth-point-erasure.expect.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        PracticeMigrationFixture.execute(database, seed);
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, expect))
+                .hasStackTraceContaining("The erasure preview must keep the selection and count of result marks.");
+
         var before = PracticeMigrationFixture.column(database, VERSION);
         assertThat(before).hasSize(1);
         assertThat(PracticeMigrationFixture.column(
@@ -69,16 +81,22 @@ class RemovePracticeComparabilityMigrationTest {
               AND column_name IN ('identity_key', 'comparability_class')
             """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(database, VERSION)).isEqualTo(before);
+        PracticeMigrationFixture.execute(database, expect);
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT jsonb_build_array(state, selections_json::jsonb, counts_json::jsonb, completed_json::jsonb)::text
             FROM person_data_request WHERE id='00000000-0000-0000-0000-000000978080'
             """)).containsExactly("""
-            ["ERASING", {"result_mark": []}, {"result_mark": 2}, {"result_mark": 0}]
+            ["ERASING", {"result_mark": {"rows": []}}, {"result_mark": 2}, {"result_mark": {"count": 0, "completedAt": "2026-12-28T00:00:00Z"}}]
             """.strip());
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT kind || ':' || (refs ->> 'growthPointId') FROM privacy_journal
             WHERE entry_id='00000000-0000-0000-0000-000000978081'
             """)).containsExactly("GROWTH_DELETED:7");
+
+        PracticeMigrationFixture.execute(
+                database, "DELETE FROM person_data_request WHERE id='00000000-0000-0000-0000-000000978083'");
+        PracticeMigrationFixture.execute(database, seed);
+        PracticeMigrationFixture.execute(database, expect);
 
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, "UPDATE practice_version SET number=9 WHERE id=978005"))
