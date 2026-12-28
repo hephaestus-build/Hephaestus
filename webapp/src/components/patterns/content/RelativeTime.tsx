@@ -1,10 +1,10 @@
-import { formatDistance } from "date-fns";
+import { format, formatDistance } from "date-fns";
 import { ClockAlertIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useNow } from "@/hooks/use-now";
-import { asDate, formatLogTime, timeAgo } from "@/lib/dates";
+import { asDate, timeAgo } from "@/lib/dates";
 
 /** `unknown` is a timestamp with no known cadence; `never` is no timestamp at all. */
 export type FreshnessTone = "never" | "unknown" | "fresh" | "stale" | "veryStale";
@@ -80,7 +80,7 @@ export function RelativeTime({
 			</TooltipTrigger>
 			<TooltipContent>
 				{statusLabel && <>{statusLabel} · </>}
-				<span className="tabular-nums">{formatLogTime(date)}</span>
+				<span className="tabular-nums">{format(date, "d MMM yyyy, HH:mm:ss")}</span>
 			</TooltipContent>
 		</Tooltip>
 	);

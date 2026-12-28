@@ -1,4 +1,4 @@
-import { formatDistance, isSameDay, isSameMonth, isSameYear } from "date-fns";
+import { format, formatDistance, isSameDay, isSameMonth, isSameYear } from "date-fns";
 
 export const DATE_LOCALE = "en-GB";
 
@@ -14,19 +14,6 @@ const DATE_TIME_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
 
 export function formatDateTime(date: Date): string {
 	return DATE_TIME_FORMAT.format(date);
-}
-
-const SHORT_MONTH_FORMAT = new Intl.DateTimeFormat("en-US", { month: "short" });
-const LOG_TIME_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
-	hour: "2-digit",
-	minute: "2-digit",
-	second: "2-digit",
-	hourCycle: "h23",
-});
-
-/** Match the local time shown in run histories, with seconds on a 24-hour clock. */
-export function formatLogTime(date: Date): string {
-	return `${date.getDate()} ${SHORT_MONTH_FORMAT.format(date)} ${date.getFullYear()}, ${LOG_TIME_FORMAT.format(date)}`;
 }
 
 export type DateLike = Date | string | undefined | null;
@@ -73,7 +60,8 @@ export type Wire<T> = T extends Date
 
 /**
  * The day and the time of day as the practice surfaces write them, in one home so a card, a
- * header and a timeline use the same English, day-first convention.
+ * header and a timeline use the same English, day-first convention. Date-fns supplies the
+ * prose formats, and Intl supplies compact labels with the shared locale.
  *
  * - `formatDay`, "9 September": a day named in prose.
  * - `formatDate`, "9 September 2026": a day that may lie in another year, such as when something
@@ -90,22 +78,12 @@ export type Wire<T> = T extends Date
  * - `formatZonedDayTime`, "Monday, 7 December 2026 at 09:00": when a scheduled message comes next,
  *   on the clock of the schedule's own zone and as the schedule writes its time.
  */
-const DAY_FIELDS = { day: "numeric", month: "long" } as const;
-const DAY_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, DAY_FIELDS);
-const DATE_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, { ...DAY_FIELDS, year: "numeric" });
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "long" });
-const DAY_TIME_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
-	hour: "numeric",
-	minute: "2-digit",
-	hourCycle: "h12",
-});
-
 export function formatDay(date: Date): string {
-	return DAY_FORMAT.format(date);
+	return format(date, "d MMMM");
 }
 
 export function formatDate(date: Date): string {
-	return DATE_FORMAT.format(date);
+	return format(date, "d MMMM yyyy");
 }
 
 /**
@@ -169,8 +147,7 @@ export function formatUtcShortMonth(date: Date): string {
 }
 
 export function formatWeekdayDay(date: Date, today: Date): string {
-	const day = isSameYear(date, today) ? formatDay(date) : formatDate(date);
-	return `${WEEKDAY_FORMAT.format(date)}, ${day}`;
+	return format(date, isSameYear(date, today) ? "EEEE, d MMMM" : "EEEE, d MMMM yyyy");
 }
 
 export function formatDayRange(from: Date, to: Date): string {
@@ -178,7 +155,7 @@ export function formatDayRange(from: Date, to: Date): string {
 		return formatDate(to);
 	}
 	if (isSameMonth(from, to)) {
-		return `${from.getDate()}–${formatDate(to)}`;
+		return `${format(from, "d")}–${formatDate(to)}`;
 	}
 	if (isSameYear(from, to)) {
 		return `${formatDay(from)} – ${formatDate(to)}`;
@@ -193,7 +170,8 @@ export function formatShortDay(date: Date): string {
 }
 
 export function formatTime(date: Date): string {
-	return DAY_TIME_FORMAT.format(date).replace(/[\u00a0\u202f]/gu, " ");
+	// `aaa` is date-fns' lower-case "am"/"pm"; `a` would shout it.
+	return format(date, "h:mm aaa");
 }
 
 export function formatDayTime(date: Date, today: Date): string {

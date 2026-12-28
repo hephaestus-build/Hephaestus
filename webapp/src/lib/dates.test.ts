@@ -8,7 +8,6 @@ import {
 	formatDayRange,
 	formatDayTime,
 	formatDateTime,
-	formatLogTime,
 	formatShortDay,
 	formatWeekdayDay,
 	formatZonedDayTime,
@@ -107,10 +106,6 @@ describe("formatDayTime", () => {
 	it("writes the year of a moment in another one", () => {
 		expect(formatDayTime(new Date(2027, 0, 4, 9, 5), today)).toBe("4 January 2027, 9:05 am");
 	});
-});
-
-it("keeps the run timestamp's short month, seconds and 24-hour time", () => {
-	expect(formatLogTime(new Date(2026, 8, 9, 0, 10, 4))).toBe("9 Sep 2026, 00:10:04");
 });
 
 describe("formatDayRange", () => {
