@@ -157,9 +157,17 @@ val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
 val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
 val compileWorkflowTypes by
     tasks.registering(Exec::class) {
-        inputs.files(fileTree(workflowToolkit) {
-            include("lib/**/*.ts", "kits/**/*.ts", "host/**/*.ts", "child.ts", "tsconfig.build.json")
-        })
+        inputs.files(
+            fileTree(workflowToolkit) {
+                include(
+                    "lib/**/*.ts",
+                    "kits/**/*.ts",
+                    "host/**/*.ts",
+                    "child.ts",
+                    "tsconfig.build.json",
+                )
+            }
+        )
         inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
         outputs.dir(workflowTypes)
         commandLine(
