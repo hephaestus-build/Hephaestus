@@ -903,7 +903,6 @@ jobs:
               - 'server/public-api-operations.json'
               - 'scripts/client-generators/**'
               - 'scripts/check-api-compatibility.ts'
-              - 'scripts/check-client-generators.test.ts'
               - 'scripts/check-client-generators.ts'
               - 'scripts/ci-tool.ts'
               - 'scripts/lib/api-operation-classification.ts'
