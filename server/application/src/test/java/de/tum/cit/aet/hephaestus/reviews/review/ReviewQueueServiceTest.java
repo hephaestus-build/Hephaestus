@@ -110,6 +110,26 @@ class ReviewQueueServiceTest extends BaseUnitTest {
         verify(references, never()).developers(anyLong(), anyCollection());
     }
 
+    @Test
+    void countsWaitsBeyondTheMeasuredRangeInsteadOfUsingFiveMinutes() {
+        var range = mock(ReviewFlowQueries.Range.class);
+        when(range.getStage()).thenReturn("WAITING");
+        when(range.getSlow()).thenReturn(94.5);
+        when(reviews.stageRanges(eq(WORKSPACE), any(), any(), eq(now))).thenReturn(List.of(range));
+        var group = mock(ReviewRepository.QueueGroup.class);
+        when(group.getState()).thenReturn("WAITING");
+        when(group.getOperation()).thenReturn("REVIEW");
+        when(group.getOldest()).thenReturn(now.minusSeconds(150));
+        when(group.getAmount()).thenReturn(3L);
+        when(group.getLonger()).thenReturn(2L);
+        when(reviews.queueGroups(eq(WORKSPACE), any(), eq(now), any(), any(), eq(now.minusMillis(94500))))
+                .thenReturn(List.of(group));
+        var stage =
+                Objects.requireNonNull(withProfile().profile()).flow().stages().getFirst();
+        assertThat(stage.amount()).isEqualTo(3L);
+        assertThat(stage.aboveUsual()).isEqualTo(2L);
+    }
+
     private ReviewQueueDTO withProfile() {
         when(runtime.nextJobs(WORKSPACE, now, Set.of(review), 3)).thenReturn(List.of(job));
         when(reviews.traffic(eq(WORKSPACE), any(), eq(now.minusSeconds(21600)), eq(now)))

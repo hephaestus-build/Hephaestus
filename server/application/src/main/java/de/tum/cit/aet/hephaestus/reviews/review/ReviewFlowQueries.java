@@ -23,6 +23,7 @@ public interface ReviewFlowQueries {
          count(*) FILTER(WHERE event_type='FAILED') AS failed,
          count(*) FILTER(WHERE event_type='CANCELLED') AS removed,
          count(*) FILTER(WHERE event_type<>'REQUEST' AND stop_reason IN ('TIMED_OUT','DEADLINE')) AS timeouts,
+         count(*) FILTER(WHERE event_type='FAILED' AND stop_reason IN ('TIMED_OUT','DEADLINE')) AS failedTimeouts,
          (SELECT count(*) FROM visible WHERE status IN ('QUEUED','RUNNING')) AS pending
         FROM generate_series(0,5) h(i)
         LEFT JOIN events ON ceil(extract(epoch FROM (at_time-CAST(:start AS timestamptz)))/3600)-1=h.i
@@ -40,6 +41,8 @@ public interface ReviewFlowQueries {
         long getRemoved();
 
         long getTimeouts();
+
+        long getFailedTimeouts();
 
         long getPending();
     }

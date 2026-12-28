@@ -24,9 +24,10 @@ class ReviewFlowTest extends BaseUnitTest {
                         0L,
                         removed,
                         waiting + (6 - i) * (finished + removed - arrived),
-                        i == 6 ? timeouts : 0L))
+                        i == 6 ? timeouts : 0L,
+                        0L))
                 .toList();
-        return new ReviewFlow(pace, List.of(), List.of(), List.of())
+        return new ReviewFlow(pace, List.of(), List.of(), List.of(), List.of())
                 .describe(NOW, NOW.minusSeconds(7200), waiting, 0, Map.of());
     }
 

@@ -5736,6 +5736,7 @@ export const zReviewFlowHold = z.object({
 export const zReviewFlowHour = z.object({
 	arrived: z.int(),
 	failed: z.int(),
+	failedTimeouts: z.int(),
 	finished: z.int(),
 	open: z.int(),
 	other: z.int(),
@@ -5747,6 +5748,7 @@ export const zReviewFlowHour = z.object({
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export const zReviewFlowStage = z.object({
+	aboveUsual: z.int().optional(),
 	amount: z.int(),
 	median: z.number().optional(),
 	name: z.string(),

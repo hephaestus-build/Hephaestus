@@ -20,7 +20,11 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 record ReviewFlow(
-        List<Hour> pace, List<ReviewFlowDTO.Stage> stages, List<ReviewFlowDTO.Hold> holds, List<Running> preview) {
+        List<Hour> pace,
+        List<ReviewFlowDTO.Stage> stages,
+        List<ReviewFlowDTO.Hold> holds,
+        List<Running> preview,
+        List<ReviewRepository.QueueGroup> distribution) {
     static ReviewFlow read(ReviewRepository repo, long ws, String teams, UUID[] ids, Instant now) {
         Instant start = now.minusSeconds(21600);
         var traffic = repo.traffic(ws, teams, start, now);
@@ -35,7 +39,8 @@ record ReviewFlow(
                     point.getFailed(),
                     point.getRemoved(),
                     open,
-                    point.getTimeouts()));
+                    point.getTimeouts(),
+                    point.getFailedTimeouts()));
             open += point.getFinished() + point.getFailed() + point.getRemoved() - point.getArrived();
         }
         var holds = repo.changeHolds(ws, start).stream()
@@ -52,7 +57,35 @@ record ReviewFlow(
                 ? Map.<String, ReviewFlowQueries.Range>of()
                 : repo.stageRanges(ws, teams, now.minusSeconds(30 * 86400L), now).stream()
                         .collect(Collectors.toMap(ReviewFlowQueries.Range::getStage, Function.identity()));
-        var stages = List.of("WAITING", "PREPARING", "REVIEW", "FEEDBACK").stream()
+        var waitRange = ranges.get("WAITING");
+        var distribution = repo.queueGroups(
+                ws,
+                ids,
+                now,
+                now.minusSeconds(60),
+                now.minusSeconds(300),
+                waitRange == null ? now : threshold(now, waitRange.getSlow()));
+        var waiting = distribution.stream()
+                .filter(group -> "WAITING".equals(group.getState()) && !"CALIBRATION".equals(group.getOperation()))
+                .toList();
+        var stages = new ArrayList<ReviewFlowDTO.Stage>();
+        stages.add(new ReviewFlowDTO.Stage(
+                "WAITING",
+                waiting.stream()
+                        .mapToLong(ReviewRepository.QueueGroup::getAmount)
+                        .sum(),
+                waiting.stream()
+                        .map(ReviewRepository.QueueGroup::getOldest)
+                        .min(Instant::compareTo)
+                        .orElse(null),
+                waitRange == null ? null : waitRange.getTypical(),
+                waitRange == null ? null : waitRange.getSlow(),
+                waitRange == null
+                        ? null
+                        : waiting.stream()
+                                .mapToLong(ReviewRepository.QueueGroup::getLonger)
+                                .sum()));
+        stages.addAll(List.of("PREPARING", "REVIEW", "FEEDBACK").stream()
                 .map(name -> {
                     var active = running.stream()
                             .filter(r -> name.equals(r.getStage()))
@@ -63,19 +96,27 @@ record ReviewFlow(
                             (long) active.size(),
                             active.isEmpty() ? null : active.getFirst().getSince(),
                             range == null ? null : range.getTypical(),
-                            range == null ? null : range.getSlow());
+                            range == null ? null : range.getSlow(),
+                            range == null
+                                    ? null
+                                    : active.stream()
+                                            .filter(r -> r.getSince().isBefore(threshold(now, range.getSlow())))
+                                            .count());
                 })
-                .toList();
+                .toList());
         var preview = running.stream()
                 .sorted(Comparator.comparing((Running r) -> {
                     var range = ranges.get(r.getStage());
                     return r.getAttempt() < 3
-                            && (range == null
-                                    || !r.getSince().isBefore(now.minusSeconds((long) Math.ceil(range.getSlow()))));
+                            && (range == null || !r.getSince().isBefore(threshold(now, range.getSlow())));
                 }))
                 .limit(5)
                 .toList();
-        return new ReviewFlow(hours, stages, holds, preview);
+        return new ReviewFlow(hours, stages, holds, preview, distribution);
+    }
+
+    private static Instant threshold(Instant now, double seconds) {
+        return now.minusNanos(Math.round(seconds * 1_000_000_000));
     }
 
     private static ReviewFlowDTO.Hold summarize(String reason, List<ReviewFlowQueries.Hold> buckets) {

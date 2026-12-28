@@ -19283,6 +19283,11 @@ export const ReviewFlowHourSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		failedTimeouts: {
+			type: "integer",
+			format: "int64",
+			description: "Failures in this hour caused by a time limit.",
+		},
 		finished: {
 			type: "integer",
 			format: "int64",
@@ -19304,7 +19309,16 @@ export const ReviewFlowHourSchema = {
 			format: "int64",
 		},
 	},
-	required: ["arrived", "failed", "finished", "open", "other", "start", "timeouts"],
+	required: [
+		"arrived",
+		"failed",
+		"failedTimeouts",
+		"finished",
+		"open",
+		"other",
+		"start",
+		"timeouts",
+	],
 } as const;
 
 export const ReviewFlowRunSchema = {
@@ -19329,6 +19343,12 @@ export const ReviewFlowStageSchema = {
 	description:
 		"Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.",
 	properties: {
+		aboveUsual: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Current count above the stage's usual 90th percentile. Absent without a baseline.",
+		},
 		amount: {
 			type: "integer",
 			format: "int64",

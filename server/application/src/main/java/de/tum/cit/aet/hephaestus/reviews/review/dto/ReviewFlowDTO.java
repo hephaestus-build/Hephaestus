@@ -37,7 +37,10 @@ public record ReviewFlowDTO(
             @NonNull Long failed,
             @NonNull Long other,
             @NonNull Long open,
-            @NonNull Long timeouts) {}
+            @NonNull Long timeouts,
+
+            @Schema(description = "Failures in this hour caused by a time limit.") @NonNull
+            Long failedTimeouts) {}
 
     @Schema(
             name = "ReviewFlowStageDTO",
@@ -48,7 +51,11 @@ public record ReviewFlowDTO(
             @NonNull Long amount,
             @Nullable Instant oldest,
             @Nullable Double median,
-            @Nullable Double p90) {}
+            @Nullable Double p90,
+
+            @Schema(description = "Current count above the stage's usual 90th percentile. Absent without a baseline.")
+            @Nullable
+            Long aboveUsual) {}
 
     @Schema(
             name = "ReviewFlowHoldDTO",

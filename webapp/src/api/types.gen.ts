@@ -9088,6 +9088,10 @@ export type ReviewFlowHold = {
 export type ReviewFlowHour = {
 	arrived: number;
 	failed: number;
+	/**
+	 * Failures in this hour caused by a time limit.
+	 */
+	failedTimeouts: number;
 	finished: number;
 	open: number;
 	other: number;
@@ -9105,6 +9109,10 @@ export type ReviewFlowRun = {
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export type ReviewFlowStage = {
+	/**
+	 * Current count above the stage's usual 90th percentile. Absent without a baseline.
+	 */
+	aboveUsual?: number;
 	amount: number;
 	median?: number;
 	name: string;
