@@ -1078,7 +1078,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         null,
                         null,
-                        null,
                         job.toString())))));
         when(runtime.activeJobIds(scan.getWorkspaceId(), scan.getId())).thenReturn(Set.of(job));
         var copiedPerson = new PersonCopyIdentity("GITHUB", "https://github.com", "copied-from-refused-file", null);

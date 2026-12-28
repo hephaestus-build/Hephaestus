@@ -311,7 +311,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
     }
 

@@ -765,9 +765,6 @@ function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 						Ran for {durationBetween(job.startedAt, job.completedAt)}
 					</span>
 				)}
-				{job.exitCode !== null && (
-					<span className="text-muted-foreground tabular-nums">Exit code {job.exitCode}</span>
-				)}
 			</p>
 			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
 			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}

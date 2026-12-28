@@ -410,7 +410,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
         var capture = pinnedPractices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(

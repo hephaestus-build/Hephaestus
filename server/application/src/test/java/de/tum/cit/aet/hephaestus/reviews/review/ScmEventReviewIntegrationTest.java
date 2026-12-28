@@ -1381,7 +1381,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "late-capture")))));
     }
 

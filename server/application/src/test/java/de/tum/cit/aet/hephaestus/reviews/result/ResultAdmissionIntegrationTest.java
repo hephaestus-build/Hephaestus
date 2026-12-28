@@ -295,7 +295,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
     }
 

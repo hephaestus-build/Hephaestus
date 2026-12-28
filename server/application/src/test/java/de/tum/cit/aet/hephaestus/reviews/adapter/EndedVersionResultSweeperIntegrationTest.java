@@ -36,8 +36,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -270,14 +268,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    /** A job without an output can still store why it ended, or how its measurement ended. */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "outcome = 'AUTHORITY_CHANGED'",
-                "measured_status = 'TIMED_OUT', measured_error = 'The container timed out.'"
-            })
-    void shouldClearTheOutcomeAndTheMeasurementOfAnEndedVersionWithoutAnOutput(String stored) {
+    @Test
+    void shouldClearTheOutcomeOfAnEndedVersionWithoutAnOutput() {
         TeamWork board = teamWork(scm);
         UUID ended = version(board, 1);
         UUID settled =
@@ -286,13 +278,13 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         end(ended);
         sweeper.sweepNow();
         for (UUID job : List.of(settled, kept))
-            jdbc.sql("UPDATE review_job SET output = NULL, " + stored + " WHERE id = :id")
+            jdbc.sql("UPDATE review_job SET output = NULL, outcome = 'AUTHORITY_CHANGED' WHERE id = :id")
                     .param("id", job)
                     .update();
 
         sweeper.sweepNow();
 
-        String held = "num_nonnulls(output, outcome, measured_status, measured_error) > 0 AND id";
+        String held = "outcome IS NOT NULL AND id";
         assertThat(rows("review_job", held, settled)).isZero();
         assertThat(rows("review_job", held, kept))
                 .as("the version is still available")

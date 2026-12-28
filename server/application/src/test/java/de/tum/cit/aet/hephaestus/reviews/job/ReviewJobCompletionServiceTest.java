@@ -301,24 +301,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheMeasurementFailureReasonAfterComposition() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("proof");
-        ReviewJobFixtures.storedReport(job, new JsonMapper().createObjectNode(), MeasuredStatus.FAILED, null);
-
-        service(job, ReviewKind.ITEM).tick();
-
-        verify(reviews)
-                .complete(
-                        anyLong(),
-                        any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.EXECUTION_FAILED));
-    }
-
-    @Test
     void shouldCloseAReviewAsUnconfirmedOnlyWhenRecoveryEndedIt() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
@@ -622,12 +604,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheTeamStopWhenAnAdmittedMeasurementTimedOutBeforeComposition() {
+    void shouldKeepTheTeamStopWhenAnAdmittedJobTimedOutBeforeComposition() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        ReviewJobFixtures.storedReport(job, new JsonMapper().createObjectNode(), MeasuredStatus.TIMED_OUT, null);
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim")
                 .putObject("snapshot")
@@ -735,7 +716,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
      * admitted and then failed, records no team stop, so settlement keeps its own outcome and does not read the rule.
      */
     @ParameterizedTest
-    @CsvSource({"COMPLETED,,COMPLETE,", "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"})
+    @CsvSource({
+        "COMPLETED,,COMPLETE,",
+        "FAILED,,PARTIAL,EXECUTION_FAILED",
+        "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"
+    })
     void shouldNotRelabelADeliveredReviewWhenTheTeamAiRuleChangesAfterwards(
             ReviewJobStatus ended,
             @Nullable RefusalOutcome outcome,

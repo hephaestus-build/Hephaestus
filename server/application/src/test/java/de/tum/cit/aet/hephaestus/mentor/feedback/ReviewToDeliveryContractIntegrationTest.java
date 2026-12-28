@@ -4764,9 +4764,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject(
                             "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, queued))
                     .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
-            jdbc.update(
-                    "UPDATE review_job SET measured_status = 'TIMED_OUT', measured_error = 'It timed out.' WHERE id = ?",
-                    job.getId());
             // No sandbox claimed it while its retained inputs lasted.
             jdbc.update("UPDATE agent_run SET available_at = now() - interval '25 hours' WHERE id = ?", queued);
 
@@ -4779,8 +4776,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("stop_reason", "NOT_STARTED");
             var ended = jobs.findById(job.getId()).orElseThrow();
             assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.COMPOSITION_UNCONFIRMED);
-            assertThat(ended.getMeasuredStatus()).as("the outcome replaces it").isNull();
-            assertThat(ended.getMeasuredError()).isNull();
             assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
             assertThat(jdbc.queryForMap(
                             "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",

@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.reviews.job.MeasuredStatus;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import org.jspecify.annotations.Nullable;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 
@@ -15,16 +13,9 @@ import tools.jackson.databind.JsonNode;
 public final class ReviewJobFixtures {
     private ReviewJobFixtures() {}
 
-    /** A report that an earlier release stored, for retention, erasure and settlement. */
+    /** A report that an earlier release stored, for retention and erasure. */
     public static void storedReport(ReviewJob job, JsonNode report) {
-        storedReport(job, report, null, null);
-    }
-
-    public static void storedReport(
-            ReviewJob job, JsonNode report, @Nullable MeasuredStatus status, @Nullable String error) {
         ReflectionTestUtils.setField(job, "output", report);
-        ReflectionTestUtils.setField(job, "measuredStatus", status);
-        ReflectionTestUtils.setField(job, "measuredError", error);
     }
 
     /** A job that no longer waits for its first claim had one: its attempt is 0 unless the test sets another. */

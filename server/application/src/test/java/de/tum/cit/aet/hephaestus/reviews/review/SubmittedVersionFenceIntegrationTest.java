@@ -202,7 +202,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
 
         var withheld =

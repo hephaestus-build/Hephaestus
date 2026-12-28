@@ -648,8 +648,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         // A sandbox reads only once its attempt's execution started; the claim bound the review's items to its job.
         UUID reviewId = jobRepository.findById(jobId).orElseThrow().getReviewId();
         jdbc.update(
-                "UPDATE review_job SET execution_started_at = now(), output = '{\"rawOutput\": \"{}\"}',"
-                        + " measured_status = 'FAILED', measured_error = 'An earlier error.' WHERE id = ?",
+                "UPDATE review_job SET execution_started_at = now(), output = '{\"rawOutput\": \"{}\"}' WHERE id = ?",
                 jobId);
         jdbc.update("UPDATE review_item SET job_id=? WHERE review_id=?", jobId, reviewId);
         AgentRunFence fence =
@@ -683,8 +682,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.AUTHORITY_CHANGED);
         assertThat(ended.getOutput()).as("the outcome replaces the report").isNull();
-        assertThat(ended.getMeasuredStatus()).isNull();
-        assertThat(ended.getMeasuredError()).isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT state||'/'||stop_reason FROM agent_run WHERE id=?", String.class, fence.runId()))
                 .isEqualTo("ENDED/AUTHORITY_CHANGED");

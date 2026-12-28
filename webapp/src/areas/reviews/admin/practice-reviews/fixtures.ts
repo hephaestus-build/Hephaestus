@@ -2535,13 +2535,6 @@ function processingOf(status: ReviewJob["status"]): ReviewJob["processingStatus"
 	return status === "COMPLETED" ? "DONE" : "NONE";
 }
 
-function exitCodeOf(status: ReviewJob["status"]): number | null {
-	if (status === "RUNNING" || status === "QUEUED") {
-		return null;
-	}
-	return status === "FAILED" ? 1 : 0;
-}
-
 function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
 	const started = summary.createdAt.getTime();
 	const status = definitionFor(JOB_STATUS_OF, summary.status, "CANCELLED");
@@ -2559,7 +2552,6 @@ function jobsOf(summary: ReviewSummary, count: number): ReviewJob[] {
 			availableAt: summary.createdAt,
 			startedAt: jobStatus === "QUEUED" ? null : startedAt,
 			completedAt: ended ? new Date(startedAt.getTime() + 60_000) : null,
-			exitCode: exitCodeOf(jobStatus),
 			errorMessage:
 				jobStatus === "FAILED"
 					? "Cannot compute diff: all resolution strategies failed for commit 27f4e88c."
@@ -2761,7 +2753,7 @@ export const reviewDetailBackingOff: ReviewDetail = standaloneReview(
 			throw new Error("A backing-off review needs two jobs");
 		}
 		return [
-			{ ...first, errorMessage: "Runner exited with code 137 (out of memory).", exitCode: 137 },
+			{ ...first, errorMessage: "The agent ran out of memory." },
 			{ ...retry, id: `${retry.id.slice(0, -1)}1`, attempt: 1, availableAt: minutesAfter(3) },
 		];
 	},
@@ -2774,7 +2766,6 @@ export const reviewDetailTimedOut: ReviewDetail = standaloneReview(
 		jobsOf({ ...summary, status: "FAILED" }, 1).map((job) => ({
 			...job,
 			status: "TIMED_OUT",
-			exitCode: 124,
 			errorMessage: "The agent exceeded the 1200s timeout and was stopped.",
 		})),
 );
@@ -2793,7 +2784,7 @@ export const reviewDetailProcessingFailed: ReviewDetail = standaloneReview(
 export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
 	"0a0a0a0a-1111-4111-8111-000000000005",
 	{ status: "CANCELLED", stopReason: "BUDGET" },
-	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null, exitCode: null })),
+	(summary) => jobsOf(summary, 1).map((job) => ({ ...job, startedAt: null })),
 );
 
 /** It failed while preparing, before any model call, so it recorded no result and spent nothing. */

@@ -490,7 +490,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     private String state(Scan scan) {
         return jdbc.queryForList(
-                        "SELECT status, processing_status, exit_code, error_message FROM review_job"
+                        "SELECT status, processing_status, error_message FROM review_job"
                                 + " WHERE review_id = ? ORDER BY id",
                         scan.id())
                 .toString();

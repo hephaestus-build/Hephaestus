@@ -1425,7 +1425,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "test-trace")))));
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return store.admit(

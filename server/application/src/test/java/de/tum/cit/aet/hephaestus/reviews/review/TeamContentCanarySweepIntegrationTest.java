@@ -1901,7 +1901,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         null,
                         null,
-                        null,
                         "canary-standing")))))
                 .when(runtime)
                 .runtime(ws, review);

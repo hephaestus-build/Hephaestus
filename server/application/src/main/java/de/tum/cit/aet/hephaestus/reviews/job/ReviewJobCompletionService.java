@@ -175,8 +175,8 @@ public class ReviewJobCompletionService {
     private void settle(ReviewJob job, ReviewKind kind) {
         boolean admitted = ResultAdmissionService.isAdmitted(job);
         var outcome = job.getOutcome();
-        // The composition claim clears the attempt clock. The measuring run's recorded end still proves it ran.
-        boolean executionStarted = job.getExecutionStartedAt() != null || (admitted && job.getMeasuredStatus() != null);
+        // A composition claim clears the attempt clock. Admission still proves that the review ran.
+        boolean executionStarted = admitted || job.getExecutionStartedAt() != null;
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
         // A review that the team AI rule stopped ends with the rule's reason, taken only from what a stage recorded:
         // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
@@ -293,9 +293,7 @@ public class ReviewJobCompletionService {
                                 ? ReviewStatus.PARTIAL
                                 : completed
                                         ? runtimeStop != null ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
-                                        : admitted || job.getExecutionStartedAt() != null
-                                                ? ReviewStatus.PARTIAL
-                                                : ReviewStatus.FAILED;
+                                        : executionStarted ? ReviewStatus.PARTIAL : ReviewStatus.FAILED;
         boolean unconfirmed = outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
         var stop = teamRefused
                 ? ReviewStopReason.TEAM_AI_NOT_PERMITTED

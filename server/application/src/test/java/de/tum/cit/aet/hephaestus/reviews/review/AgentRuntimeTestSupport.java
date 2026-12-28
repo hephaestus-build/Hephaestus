@@ -504,7 +504,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
 
     private String state(UUID reviewId) {
         return jdbc.queryForList("""
-                        SELECT j.status, j.processing_status, j.exit_code, j.error_message, r.state, r.stop_reason,
+                        SELECT j.status, j.processing_status, j.error_message, r.state, r.stop_reason,
                             v.status AS review_status, v.stop_reason AS review_stop_reason
                         FROM review_job j JOIN agent_run r ON r.id = j.run_id JOIN review v ON v.id = j.review_id
                         WHERE j.review_id = ?

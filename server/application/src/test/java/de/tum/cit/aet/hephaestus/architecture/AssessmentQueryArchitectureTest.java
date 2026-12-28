@@ -203,7 +203,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .anySatisfy(query -> assertThat(query).contains("countNestedObservations("))
                 .anySatisfy(query -> assertThat(query).contains("observationExists("))
                 .anySatisfy(query -> assertThat(query).contains("observationPractice("))
-                .anySatisfy(query -> assertThat(query).contains("jobExitCode("))
+                .anySatisfy(query -> assertThat(query).contains("jobOutcome("))
                 .anySatisfy(query -> assertThat(query).contains("aggregatedJob("))
                 .anySatisfy(query -> assertThat(query).contains("captureFailureText("))
                 .anySatisfy(query -> assertThat(query).contains("endReasons("))

@@ -282,7 +282,7 @@ export const PersonalReview = meta.story({
 		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
 		await expect(panel.getByText("Cost").closest("div")).toHaveTextContent("$");
 		await expect(panel.queryByText(/Review model calls|Tokens|Input from cache/u)).toBeNull();
-		await expect(panel.queryByText(/^Jobs$|Attempt|Exit code/u)).toBeNull();
+		await expect(panel.queryByText(/^Jobs$|Attempt/u)).toBeNull();
 		await expect(panel.queryByText(JOBS_EXPIRED)).toBeNull();
 	},
 });
@@ -721,7 +721,6 @@ function continuedReview(
 		availableAt: afterRequest(890),
 		startedAt: afterRequest(894),
 		completedAt: afterRequest(1117),
-		exitCode: 0,
 		errorMessage: null,
 		traceId: "4bf92f3577b34da6a3ce929d0e0e4799",
 		...job,
@@ -832,7 +831,6 @@ export const ContinuedAndRunning = meta.story({
 				status: "RUNNING",
 				processingStatus: "NONE",
 				completedAt: null,
-				exitCode: null,
 			}),
 		),
 	},
