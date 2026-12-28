@@ -7,6 +7,8 @@ page_type: how-to
 Publish your own pages before you collect data or give people access to your instance.
 Each page has its own Markdown file.
 If the app cannot load a file, it looks for the placeholder for that page.
+For a missing imprint or privacy notice, the app tells the reader that the text is missing.
+For a missing accessibility statement, the app shows the results of the project audit.
 
 | Page | File | What the reader needs |
 | --- | --- | --- |
@@ -26,6 +28,7 @@ Replace each bracketed field with facts about your instance.
 Remove sections that do not apply.
 The app supplies the page title. Start with a short paragraph and use `##` for sections.
 Use Markdown links with an HTTPS address, a path such as `/privacy`, `mailto:` or `tel:`.
+For the imprint and privacy notice, put `Last updated: YYYY-MM-DD` on its own line above the first section.
 
 ## Write the imprint
 
@@ -36,6 +39,8 @@ Add the disclosures for your activity and legal form.
 
 ```md title="imprint.md"
 [Full legal name and legal form] operates Hephaestus at [service address].
+
+Last updated: [YYYY-MM-DD]
 
 ## Contact
 
@@ -75,6 +80,11 @@ Add the disclosures for your activity and legal form.
 6. Give the notice to people whose work you collect, including people who never sign in.
    A link on the sign-in page does not reach them.
 
+The privacy page can show the controller and privacy contact above the notice.
+Keep the `## Who is responsible?` heading and the backslash after the controller name.
+Put the privacy email address first in that section.
+If you add a separate contact section, the app uses the first email address there instead.
+
 ```md title="privacy.md"
 [Organization] runs Hephaestus at [address] to [purpose].
 It reads [connected sources] and can process your work even if you never sign in.
@@ -82,9 +92,16 @@ It reads [connected sources] and can process your work even if you never sign in
 [Main retention periods and choices.]
 For a copy, a correction, an objection or erasure, contact [private contact]. You do not need an account.
 
+Last updated: [YYYY-MM-DD]
+
 ## Who is responsible?
 
-[Controller, address, representative, privacy contact and data protection officer]
+[Controller name]\
+[Postal address]
+
+[Privacy email address]
+
+[Representative and data protection officer with contact details]
 [Other controllers and their responsibilities]
 [Effective date and version]
 
@@ -116,7 +133,7 @@ Instance admins can read your report with your name and email address.
 
 Hephaestus reads [monitored channels] after it announces monitoring.
 It can read earlier messages and use yours in answers to other people in the thread.
-Under **Settings → Privacy**, turn off **Use your channel messages** to stop this use.
+To stop this use, turn off the workspace under **Settings → Privacy → Slack messages**.
 [What this deletes, which copies can remain and how direct messages differ]
 [Purpose, basis, readers, locations and retention for Slack]
 
@@ -169,13 +186,13 @@ Security events can include your IP address and browser details.
 [How to challenge AI feedback and whether automated decisions affect you]
 [How to withdraw consent and what happens to earlier processing]
 [Access, correction, restriction, objection, erasure and when portability applies]
-You can download your data under **Settings → Privacy** and delete your account under **Settings → Account**.
+You can export your data or delete your account under **Settings → Account → Your data**.
 For records outside the download or identities outside your account, write to [privacy contact].
 [How we verify your identity, including requests without an account]
 [Copies that can remain on connected services, in logs or in backups]
 [Response times, complaint procedure and supervisory authority]
 
-[Last update and contact for questions]
+[Contact for questions]
 ```
 
 ## Write the accessibility statement
@@ -257,8 +274,9 @@ Allow time for the change to reach each Pod.
    A proxy can return an HTML page with status `200` for a file that does not exist.
 
 2. Open `/imprint`, `/privacy` and `/accessibility` without signing in.
+   Reload the app if you opened a page before the update. The app keeps the text while it is open.
 3. Check the operator name, dates, links and contact methods on each page.
-4. Check that no page shows a placeholder or an empty field.
+4. Check that each page shows your text, including your own accessibility statement.
 
 ## Undo
 
