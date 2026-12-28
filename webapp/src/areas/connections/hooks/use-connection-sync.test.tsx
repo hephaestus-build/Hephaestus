@@ -368,6 +368,8 @@ async function openPage<T>(usePage: () => T) {
 	return result;
 }
 
+const once = (paths: readonly string[]) => new Map(paths.map((path) => [path, 1]));
+
 const FAILED_EVENTS = ["/failed-events?size=1", "/failed-events?size=50"];
 
 // The section's layout route reads the catalog and the workspace every minute, so these pages read them
@@ -403,7 +405,6 @@ it.each([
 			useWorkspaceFailedEvents("acme");
 			return usePage("acme").syncStatusHeaderProps.status?.activeJob?.id;
 		});
-		const once = (paths: readonly string[]) => new Map(paths.map((path) => [path, 1]));
 		const counted = () =>
 			new Map(page.reads.map((path) => [path, page.reads.filter((read) => read === path).length]));
 

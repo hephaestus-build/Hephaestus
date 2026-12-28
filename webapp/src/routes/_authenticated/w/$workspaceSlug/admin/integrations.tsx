@@ -3,6 +3,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { getIntegrationCatalogOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
+import { WorkspaceSyncFreshnessBanner } from "@/areas/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 
@@ -17,5 +18,10 @@ function IntegrationsSection() {
 	const refetchInterval = syncPollInterval(false);
 	useQuery({ ...getIntegrationCatalogOptions({ path }), refetchInterval });
 	useQuery({ ...getWorkspaceOptions({ path }), refetchInterval });
-	return <Outlet />;
+	return (
+		<div className="space-y-6">
+			<WorkspaceSyncFreshnessBanner />
+			<Outlet />
+		</div>
+	);
 }
