@@ -45,8 +45,10 @@ export function WorkspaceActivity() {
 		enabled: selected !== undefined,
 	});
 	const selectedTeam = teamQuery.isError ? undefined : teamQuery.data;
-	const included =
-		selectedTeam?.repositories.filter((repository) => !repository.hiddenFromContributions) ?? [];
+	const activityRepositoryIds = new Set(facets.data?.repositories.map(({ id }) => id));
+	const readable =
+		selectedTeam?.repositories.filter(({ id }) => activityRepositoryIds.has(id)) ?? [];
+	const included = readable.filter((repository) => !repository.hiddenFromContributions);
 	const labels =
 		selectedTeam?.labels
 			.filter((label) => included.some((repo) => repo.id === label.repository?.id))
@@ -91,8 +93,8 @@ export function WorkspaceActivity() {
 						{" · "}
 						{selectedTeam.hidden
 							? "Hidden from workspace activity"
-							: `Counts ${formatNumber(included.length)} of ${formatNumber(selectedTeam.repositories.length)} repositories`}
-						{labels.length > 0 && ` · Labels: ${[...new Set(labels)].join(", ")}`}
+							: `Counts ${formatNumber(included.length)} of ${formatNumber(readable.length)} repositories`}
+						{labels.length > 0 && ` · Team labels: ${[...new Set(labels)].join(", ")}`}
 					</p>
 				)
 			}

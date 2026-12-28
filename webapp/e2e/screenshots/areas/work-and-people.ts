@@ -38,21 +38,27 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		teams.get(id) ?? [...teams.values()].find(({ slug }) => slug === id);
 	const update = (id: string, patch: (team: TeamInfo) => TeamInfo) => {
 		const team = findTeam(id);
-		if (!team) return new HttpResponse(null, { status: 404 });
+		if (!team) {
+			return new HttpResponse(null, { status: 404 });
+		}
 		const next = patch(team);
 		teams.set(String(next.id), next);
 		return HttpResponse.json(next);
 	};
 	const workInWorkspace = (request: Request) => {
 		const team = findTeam(new URL(request.url).searchParams.get("team") ?? "");
-		const work = filtered(request, orbitWork);
-		if (!team) return work;
+		const rows = filtered(request, orbitWork);
+		if (!team) {
+			return rows;
+		}
 		const included = new Set(
 			team.repositories.filter((repo) => !repo.hiddenFromContributions).map(({ id }) => id),
 		);
 		return team.hidden
 			? []
-			: work.filter(({ work }) => work?.repository && included.has(work.repository.id));
+			: rows.filter(
+					({ work }) => work?.repository !== undefined && included.has(work.repository.id),
+				);
 	};
 	return [
 		http.get("*/workspaces/providers", () =>
@@ -102,14 +108,18 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				: new HttpResponse(null, { status: 404 });
 		}),
 		http.patch(`${path}/teams/:teamId/visibility`, async ({ params, request }) => {
-			if (!mayManage) return new HttpResponse(null, { status: 403 });
+			if (!mayManage) {
+				return new HttpResponse(null, { status: 403 });
+			}
 			const { hidden } = zVisibilityUpdate.parse(await request.json());
 			return update(String(params.teamId), (team) => ({ ...team, hidden }));
 		}),
 		http.patch(
 			`${path}/teams/:teamId/repositories/:repositoryId/visibility`,
 			async ({ params, request }) => {
-				if (!mayManage) return new HttpResponse(null, { status: 403 });
+				if (!mayManage) {
+					return new HttpResponse(null, { status: 403 });
+				}
 				const { hidden } = zVisibilityUpdate.parse(await request.json());
 				return update(String(params.teamId), (team) => ({
 					...team,
