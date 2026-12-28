@@ -284,6 +284,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertTried(trial);
         var reports = store(practices, "trial");
         var casesOfPerson = store(captures, "calibration_capture");
+        transactions.run(() -> assertThat(casesOfPerson.erase(casesOfPerson.select(person), person)).isOne());
+        assertThat(storedCases(tried)).isZero();
         transactions.run(() -> {
             var selected = reports.select(person);
             assertThat(reports.export(selected, person)).singleElement().satisfies(row -> {
@@ -293,8 +295,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             assertThat(reports.erase(selected, person)).isOne();
         });
         assertThat(hasReport(trial)).isFalse();
-        transactions.run(() -> assertThat(casesOfPerson.erase(casesOfPerson.select(person), person)).isOne());
-        assertThat(storedCases(tried)).isZero();
     }
 
     private static PersonDataCatalog.Store store(PersonDataCatalog catalog, String name) {
