@@ -66,10 +66,7 @@ public final class SecurityHeaders {
         this.writers = writers(contentSecurityPolicy);
     }
 
-    /**
-     * The directives of every deployment, one per line. The web app's code editor check
-     * ({@code webapp/check-code-editor-runtime.ts}) serves the editor under the same file, so the policy has one home.
-     */
+    /** The directives of every deployment, one per line. */
     private static final String POLICY_DIRECTIVES = "/security/content-security-policy.txt";
 
     /**

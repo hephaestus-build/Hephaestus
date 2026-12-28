@@ -639,9 +639,6 @@ importers:
       mdast-util-from-markdown:
         specifier: 2.1.0
         version: 2.1.0(supports-color@8.1.1)
-      monaco-editor:
-        specifier: 0.56.0
-        version: 0.56.0
       motion:
         specifier: 13.5.1
         version: 13.5.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -6945,11 +6942,6 @@ packages:
     peerDependencies:
       marked: '>=15.0.0'
 
-  marked@14.0.0:
-    resolution: {integrity: sha512-uIj4+faQ+MgHgwUW1l2PsPglZLOLOT1uErt06dAPtx2kjteLAkbsd/0FiYg/MGS+i7ZKLb7w2WClxHkzOOuryQ==}
-    engines: {node: '>= 18'}
-    hasBin: true
-
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
     engines: {node: '>= 20'}
@@ -7240,9 +7232,6 @@ packages:
     resolution: {integrity: sha512-YUKCYGvmlZhjDcAzT3GSsITKyGPpRyK5eaJ6pWpBdjXwqDg4vMVO52DEduvX7bGwZDNU73zEM0Dvln1mia0WMg==}
     engines: {node: '>=22.0.0', vscode: ^1.90.0}
     hasBin: true
-
-  monaco-editor@0.56.0:
-    resolution: {integrity: sha512-sXboRm3BeBeLm938eaiyLMe0OxzfXIlZvbv4ir/jVgQy1zDhWjgmny0WoN45fuDKhCCQsYMbBJrv/A6jd8aCUg==}
 
   motion-dom@13.5.1:
     resolution: {integrity: sha512-/7CVCD20Mz1KobktorpdgvowV0V41J7UxqE+qWS3GkSJqrRr5ft+2RloOYtEKv+wvBp3JaSFBclhxt4ja8ovHg==}
@@ -15465,8 +15454,6 @@ snapshots:
     dependencies:
       marked: 18.0.11
 
-  marked@14.0.0: {}
-
   marked@16.4.2: {}
 
   marked@18.0.11: {}
@@ -16040,11 +16027,6 @@ snapshots:
       ufo: 1.6.4
 
   modern-web-guidance@0.0.206: {}
-
-  monaco-editor@0.56.0:
-    dependencies:
-      dompurify: 3.5.2
-      marked: 14.0.0
 
   motion-dom@13.5.1:
     dependencies:

@@ -42,7 +42,6 @@
 		"intl-messageformat": "12.2.0",
 		"lucide-react": "1.41.0",
 		"mdast-util-from-markdown": "2.1.0",
-		"monaco-editor": "0.56.0",
 		"motion": "13.5.1",
 		"react": "catalog:",
 		"react-dom": "catalog:",

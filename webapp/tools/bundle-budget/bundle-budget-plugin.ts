@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Plugin } from "vite";
 
 import { BUNDLE_METADATA_FILE } from "../bundle-packages.ts";
-import { bundleMetadata, componentViolations, entryViolations, measure } from "./bundle-budget.ts";
+import { bundleMetadata, entryViolations, measure } from "./bundle-budget.ts";
 
 /**
  * Every page's cold load fetches the entry's static JavaScript before it renders. With the router
@@ -17,17 +17,11 @@ const routeOnlyPackages = [
 	"@tanstack/react-table",
 	"@tanstack/table-core",
 	"mermaid",
-	"monaco-editor",
 	"motion",
 	"recharts",
 	"shiki",
 	"streamdown",
 ];
-
-/** Packages that only one lazy component may load, by that component's load. */
-const componentOnlyPackages = {
-	"monaco-editor": "src/areas/practices/admin/practice-editor/MonacoCodeEditor.tsx",
-};
 
 export function bundleBudget(): Plugin {
 	let outDir = "";
@@ -45,10 +39,7 @@ export function bundleBudget(): Plugin {
 					JSON.parse(await readFile(path.join(outDir, BUNDLE_METADATA_FILE), "utf8")),
 				);
 				const measured = measure(metadata.chunks);
-				const violations = [
-					...entryViolations(measured, routeOnlyPackages),
-					...componentViolations(measured, componentOnlyPackages),
-				];
+				const violations = entryViolations(measured, routeOnlyPackages);
 				if (violations.length > 0) {
 					throw new Error(violations.join("\n"));
 				}
