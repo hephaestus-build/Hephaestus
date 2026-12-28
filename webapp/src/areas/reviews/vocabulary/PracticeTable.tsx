@@ -301,6 +301,8 @@ export interface PracticeTableRowProps extends Omit<ComponentProps<typeof TableR
 	 * is not a control and the link's cell stays, empty, so the columns keep their width.
 	 */
 	link?: PracticeTableRowLink;
+	/** The row’s link is already in one of its fact cells. */
+	linkInCell?: boolean;
 	/**
 	 * True while the row's detail level is open over the page; the row keeps a bar on its leading
 	 * edge.
@@ -337,6 +339,7 @@ export const OPEN_ROW_BAR =
  */
 export function PracticeTableRow({
 	link,
+	linkInCell = false,
 	open = false,
 
 	action,
@@ -383,7 +386,7 @@ export function PracticeTableRow({
 					<span className="flex items-center gap-2">{action}</span>
 				</TableCell>
 			)}
-			<RowLinkCell link={link} />
+			{!linkInCell && <RowLinkCell link={link} />}
 		</TableRow>
 	);
 }
