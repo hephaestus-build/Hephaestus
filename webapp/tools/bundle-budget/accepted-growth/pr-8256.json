@@ -14,9 +14,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
-			"growthBytes": 149138,
+			"growthBytes": 150322,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home shows the last review and unfinished setup for each workspace, beside feedback, plan steps, and the private goal."
+			"reason": "Home shows the last review and unfinished setup for each workspace, beside feedback, dated plan steps, and the private goal."
 		},
 		{
 			"load": "src/routes/_authenticated/home/plans.tsx?tsr-split=component",
@@ -56,9 +56,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/plans/$planId.tsx?tsr-split=component",
-			"growthBytes": 34166,
+			"growthBytes": 43166,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "The plan timeline shows published, personal, and completion dates."
+			"reason": "The shared member plan page shows published, personal, and completion dates with the controls to change them."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
