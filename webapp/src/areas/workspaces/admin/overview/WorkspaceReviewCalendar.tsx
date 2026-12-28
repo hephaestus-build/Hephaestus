@@ -1,11 +1,13 @@
 import { type ReactNode, useState } from "react";
 import { OutcomeMix } from "@/areas/reviews/admin/practice-reviews/OutcomeMix";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { ReviewPerson } from "@/areas/reviews/admin/practice-reviews/ReviewPerson";
 import {
 	FEEDBACK_LOCATION_DEFS,
 	feedbackLocationSentence,
 } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -15,7 +17,7 @@ import {
 	REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from "@/components/ui/popover";
-import { durationText } from "@/lib/dates";
+import { durationText, formatDateTime, formatShortDay, formatTime } from "@/lib/dates";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
 
@@ -91,13 +93,24 @@ export function WorkspaceReviewCalendar({
 	const available =
 		stages === undefined ? REVIEW_STAGES : REVIEW_STAGES.filter(({ key }) => stages.includes(key));
 	const overview = state.status === "ready" ? state.overview : undefined;
-	const shown = available
+	const shown: StageDef[] = available
 		.map((stage) =>
 			stage.key === "feedback"
 				? {
 						...stage,
-						title: "Comments and practice cards",
-						noun: (count: number) => (count === 1 ? "delivery decision" : "delivery decisions"),
+						title: "Feedback comments and cards",
+						slots: (record: ReviewOverview, window?: OutcomeScope) =>
+							stage.slots(record, window).map((slot) => {
+								if (slot.key === "DELIVERED") {
+									return { ...slot, label: "sent" };
+								}
+								if (slot.key === "WITHHELD") {
+									return { ...slot, label: "not sent" };
+								}
+								return slot;
+							}),
+						noun: (count: number) =>
+							count === 1 ? "feedback comment or card" : "feedback comments and cards",
 					}
 				: stage,
 		)
@@ -149,20 +162,14 @@ export function WorkspaceReviewCalendar({
 								<ReviewStageTile
 									stage={stage}
 									caption={
-										!busy && (
-											<>
-												{stage.key === "reviews" && (
-													<WorkKinds
-														counts={overview.workKinds}
-														provider={provider}
-														scope={scope}
-														workspaceSlug={workspaceSlug}
-													/>
-												)}
-												{stage.key === "feedback" && (
-													<p className={OVERVIEW_TYPE.note}>Comments and practice cards</p>
-												)}
-											</>
+										!busy &&
+										stage.key === "reviews" && (
+											<WorkKinds
+												counts={overview.workKinds}
+												provider={provider}
+												scope={scope}
+												workspaceSlug={workspaceSlug}
+											/>
 										)
 									}
 									slotAction={
@@ -613,7 +620,11 @@ function DeliveryPlaces({
 		PRACTICE_PAGES: "added to practice pages",
 		OTHER_WORK: "posted on work",
 	};
-	const examples = recent?.filter((row) => row.location !== "CONVERSATION" && row.item !== null);
+	const examples = recent?.flatMap((row) =>
+		row.location !== "CONVERSATION" && row.location !== "PRACTICE_PAGES" && row.item !== null
+			? [{ ...row, item: row.item }]
+			: [],
+	);
 	return (
 		<CardContent className="space-y-2">
 			<ul aria-label="Where deliveries went" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
@@ -644,18 +655,47 @@ function DeliveryPlaces({
 				})}
 			</ul>
 			{examples && examples.length > 0 && (
-				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-					<span className="text-muted-foreground">Recent comments</span>
-					{examples.map((row) => (
-						<InlineLink
-							key={row.id}
-							tone="action"
-							render={<DetailStackLink entry={feedbackLevel(row.id)} single />}
-						>
-							{feedbackLocationSentence(row.location, row.item)}
-							{row.person?.displayName != null && ` · ${row.person.displayName}`}
-						</InlineLink>
-					))}
+				<div className="space-y-1">
+					<p className={OVERVIEW_TYPE.note}>Recent comments</p>
+					<ul aria-label="Recent comments" className="divide-y">
+						{examples.map(({ id, item, person, location, deliveredAt }) => {
+							const Icon = reviewedWorkIcon(item.kind, item.provider ?? undefined);
+							const reference = feedbackLocationSentence(location, item);
+							const title =
+								item.title != null && item.title !== item.label ? item.title : undefined;
+							return (
+								<li
+									key={id}
+									className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-sm @xl:grid-cols-[minmax(0,1fr)_12rem_8rem]"
+								>
+									<InlineLink
+										className="min-w-0"
+										tone="action"
+										aria-label={title ? `${reference} · ${title}` : reference}
+										render={<DetailStackLink entry={feedbackLevel(id)} single />}
+									>
+										<Icon aria-hidden className="size-3.5 shrink-0" />
+										<span className="truncate">
+											{item.label}
+											{title !== undefined && <> · {title}</>}
+										</span>
+									</InlineLink>
+									<div className="col-start-1 row-start-2 min-w-0 @xl:col-start-2 @xl:row-start-1">
+										<ReviewPerson person={person} />
+									</div>
+									{deliveredAt !== null && (
+										<time
+											className="col-start-2 row-start-1 text-right text-xs text-muted-foreground tabular-nums @xl:col-start-3"
+											dateTime={deliveredAt.toISOString()}
+											title={formatDateTime(deliveredAt)}
+										>
+											{formatShortDay(deliveredAt)} · {formatTime(deliveredAt)}
+										</time>
+									)}
+								</li>
+							);
+						})}
+					</ul>
 				</div>
 			)}
 		</CardContent>

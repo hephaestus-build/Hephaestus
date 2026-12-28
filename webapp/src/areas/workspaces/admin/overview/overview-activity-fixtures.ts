@@ -187,6 +187,10 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 				row.item !== null &&
 				(row.location === "GITHUB" || (notes > 0 && row.location === "GITLAB")),
 		)
-		.slice(0, Math.min(2, posted - cards));
+		.slice(0, Math.min(2, posted - cards))
+		.map((row, index) => ({
+			...row,
+			deliveredAt: new Date(asOf.getTime() - (index + 1) * 3_600_000),
+		}));
 	return { overview, activity, usage, timing, scope, locations, recent };
 }

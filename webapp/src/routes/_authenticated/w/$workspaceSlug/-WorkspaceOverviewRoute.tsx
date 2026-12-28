@@ -207,7 +207,7 @@ function OverviewDetails(
 	const recent = useQuery({
 		...listReviewFeedbackOptions({
 			path,
-			query: { ...deliveredQuery, destination: ["ON_WORK"], size: 3 },
+			query: { ...deliveredQuery, destination: ["ON_WORK"], size: 2 },
 		}),
 		enabled: hasDeliveries,
 		refetchInterval: BACKGROUND_POLL_MS,

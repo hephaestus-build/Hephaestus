@@ -43,7 +43,7 @@ export interface WorkspaceReviewActivityProps {
 	timing: ReviewTimingState;
 	feedbackSupported?: boolean;
 	locations?: PanelState<{ counts: ReasonCount[] }>;
-	recent?: Pick<ReviewFeedback, "id" | "item" | "location" | "person">[];
+	recent?: Pick<ReviewFeedback, "id" | "item" | "location" | "person" | "deliveredAt">[];
 }
 
 export function WorkspaceReviewActivity({

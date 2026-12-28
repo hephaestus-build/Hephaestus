@@ -122,7 +122,9 @@ export const FullOverview = meta.story({
 		await expect(canvas.getAllByRole("combobox")).toHaveLength(1);
 		const github = canvas.getByRole<HTMLAnchorElement>("link", { name: /posted on GitHub/u });
 		await expect(new URL(github.href).searchParams.get("location")).toBe("GITHUB");
-		await expect(canvas.getByText("Recent comments")).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Recent comments" })).toHaveTextContent("#1431");
+		await expect(canvas.getByRole("link", { name: "22 sent" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "2 not sent" })).toBeVisible();
 		const turn = canvas.getByRole("button", { name: /Mentoring turn details/u });
 		await userEvent.click(turn);
 		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
