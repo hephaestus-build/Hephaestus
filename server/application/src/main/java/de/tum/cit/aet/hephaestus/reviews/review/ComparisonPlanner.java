@@ -55,6 +55,9 @@ class ComparisonPlanner {
         var source = files.read(ws, capture.account(), capture.id(), capture.digest())
                 .source();
         var pinned = source.snapshot();
+        if (pinned.item().kind().isCapturedWork())
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         if (!pinned.version().value().equals(capture.version())
                 || pinned.item().workspaceId() != ws
                 || pinned.item().itemId() != capture.item()) throw CaseFiles.incomplete();

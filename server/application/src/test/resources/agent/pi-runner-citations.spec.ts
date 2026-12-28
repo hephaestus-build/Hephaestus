@@ -473,7 +473,7 @@ const CHECK_LOST_TWICE = boardReview([BOUNDED], {
 	checkFailures: 2,
 });
 /** A workflow that asks for the review of its practice twice. */
-const REVIEWED_AGAIN = teamReview(
+const REVIEWED_AGAIN = boardReview(
 	[BOUNDED, BOUNDED],
 	{ checkRefusals: NOT_ANCHORED },
 	`import { defineWorkflow } from "@hephaestus/practice-scripts";
@@ -803,7 +803,7 @@ void test("the same result sent again after its correction reaches staging", () 
 });
 
 void test("each review of a practice that its workflow reviews twice gets one correction", () => {
-	const ended = teamOutcome(REVIEWED_AGAIN);
+	const ended = boardOutcome(REVIEWED_AGAIN);
 
 	assert.equal(ended.checks.length, 2, ended.said);
 	assert.deepEqual(ended.corrections, [
