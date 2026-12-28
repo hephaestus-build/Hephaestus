@@ -67,7 +67,13 @@ export interface WorkflowPackage {
 /** What happened beside the results of one workflow call. People read it, and no outcome depends on it. */
 export interface Facts {
 	/** For each source that agents or the program got text of: "38 of 40". The unit is that of the source, such as files or messages. */
-	read: readonly { source: Source; read: number; of: number }[];
+	read: readonly {
+		source: Source;
+		read: number;
+		of: number;
+		/** The names of what was not read, at most 200. */
+		missed?: readonly string[];
+	}[];
 	agents: { asked: number; failed: number };
 	/** What the capture lacks, such as "12 pictures". */
 	notCaptured: readonly string[];
