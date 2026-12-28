@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { getPersonalGoalQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getOwnPracticeProfileOverviewQueryKey,
+	getPersonalGoalQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -12,6 +15,7 @@ import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
+	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
 
@@ -19,7 +23,7 @@ const GOAL = "*/user/personal-goal";
 const FIELD = "What do you want to get better at?";
 const WORDS = "Write review comments that say why a change matters.";
 
-beforeAll(async () => loadRouteCode("/home"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/home", "/our-work"), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () =>
@@ -47,6 +51,34 @@ it("shows the private goal alongside one empty workspace state", async () => {
 	expect(screen.getAllByRole("heading", { name: "No workspace" })).toHaveLength(1);
 	expect(screen.getByText("Kept for you.").textContent).toBe("Kept for you.");
 	expect(getGoal).toHaveBeenCalledOnce();
+});
+
+it("opens the goal from its former address", async () => {
+	server.use(http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS })));
+	const { router } = renderRouteAtWithRouter("/our-work?chromeWorkspace=garden");
+	await screen.findByText(WORDS, undefined, ROUTE_RENDER_WAIT);
+	expect(router.state.location).toMatchObject({
+		pathname: "/home",
+		hash: "goal",
+		search: { chromeWorkspace: "garden" },
+	});
+});
+
+it("does not describe unreadable review history as a first day", async () => {
+	server.use(
+		http.get("*/workspaces/garden/practice-profile/overview", () =>
+			HttpResponse.json({ status: 403 }, { status: 403 }),
+		),
+		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS })),
+	);
+	const queryClient = renderRouteAt("/home");
+	const key = getOwnPracticeProfileOverviewQueryKey({ path: { workspaceSlug: "garden" } });
+	await waitFor(
+		() => expect(queryClient.getQueryState(key)?.status).toBe("error"),
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.queryByText(/^Nothing for you yet/u)).toBeNull();
+	expect(screen.queryByText("Nothing new.")).toBeNull();
 });
 
 async function openGoalEditor(user: ReturnType<typeof userEvent.setup>, name = "Edit") {

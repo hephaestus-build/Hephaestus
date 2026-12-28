@@ -5,9 +5,12 @@ import { z } from "zod";
 
 import { listMyHomeFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { HomeFeedback } from "@/api/types.gen";
+import { FeedbackCardsInfo } from "@/areas/mentor/feedback/FeedbackCardsInfo";
+import { isResolvedOrClosedPreview } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -71,13 +74,14 @@ function AllFeedback() {
 			(practice === undefined || row.feedback.practiceSlug === practice),
 	);
 	const filtered = scoped.filter(({ feedback }) => feedback.preparedAt.getTime() >= after);
-	const open = filtered.filter(({ feedback }) => feedback.open).length;
-	const visible = filtered.filter(
-		({ feedback: card }) => view === "all" || card.open === (view === "open"),
-	);
+	const open = filtered.filter(({ feedback }) => feedback.open);
+	const closed = filtered.filter(({ feedback }) => isResolvedOrClosedPreview(feedback));
+	const visible = { all: filtered, closed, open }[view];
 	const shown = visible.slice(0, limit);
 	const direct = scoped.find(({ feedback }) => feedback.id === selected);
-	if (direct !== undefined && !shown.includes(direct)) {
+	const selectedOutsideView =
+		direct !== undefined && !visible.includes(direct) ? direct : undefined;
+	if (direct !== undefined && selectedOutsideView === undefined && !shown.includes(direct)) {
 		shown.push(direct);
 	}
 	const groups = new Map<string, HomeFeedback[]>();
@@ -103,11 +107,32 @@ function AllFeedback() {
 			resetScroll: false,
 		});
 	};
+	const renderCards = (cards: HomeFeedback[]) => (
+		<HomeFeedbackList
+			rows={cards}
+			showWorkspace={available.size > 1}
+			selected={selected}
+			onDiscuss={(row, label) => {
+				void navigate({
+					to: "/w/$workspaceSlug/conversation",
+					params: { workspaceSlug: row.workspace.slug },
+					state: { feedbackDiscussion: { id: row.feedback.id, label, returnTo: href } },
+				});
+			}}
+			onSelect={(id) => {
+				void navigate({
+					search: (previous) => ({ ...previous, feedback: id }),
+					resetScroll: false,
+				});
+			}}
+		/>
+	);
 	return (
 		<PageLayout width="focused">
 			<PageHeader
 				title="All feedback"
 				back={<PageBackLink render={<Link to="/home" />}>Home</PageBackLink>}
+				status={<FeedbackCardsInfo />}
 			/>
 			<div className="flex flex-wrap items-center gap-2">
 				<SegmentedControl
@@ -115,9 +140,11 @@ function AllFeedback() {
 					value={view}
 					onValueChange={(value) => update({ view: value ?? undefined })}
 				>
-					<SegmentedControlItem value="open">Open {result.isSuccess && open}</SegmentedControlItem>
+					<SegmentedControlItem value="open">
+						Open {result.isSuccess ? open.length : undefined}
+					</SegmentedControlItem>
 					<SegmentedControlItem value="closed">
-						Closed {result.isSuccess ? filtered.length - open : undefined}
+						Resolved and closed {result.isSuccess ? closed.length : undefined}
 					</SegmentedControlItem>
 					<SegmentedControlItem value="all">
 						All {result.isSuccess ? filtered.length : undefined}
@@ -204,6 +231,15 @@ function AllFeedback() {
 			{result.isSuccess && selected !== undefined && direct === undefined && (
 				<p className="text-sm text-muted-foreground">This feedback is no longer listed here.</p>
 			)}
+			{selectedOutsideView && (
+				<Section
+					size="label"
+					title="Selected feedback"
+					description="This card is outside the current view."
+				>
+					{renderCards([selectedOutsideView])}
+				</Section>
+			)}
 			{result.isSuccess && shown.length === 0 && (
 				<p className="text-sm text-muted-foreground">No feedback matches this view.</p>
 			)}
@@ -218,24 +254,7 @@ function AllFeedback() {
 									: "Copies on the work"}
 							</h2>
 						)}
-						<HomeFeedbackList
-							rows={cards}
-							showWorkspace={available.size > 1}
-							selected={selected}
-							onDiscuss={(row, label) => {
-								void navigate({
-									to: "/w/$workspaceSlug/conversation",
-									params: { workspaceSlug: row.workspace.slug },
-									state: { feedbackDiscussion: { id: row.feedback.id, label, returnTo: href } },
-								});
-							}}
-							onSelect={(id) => {
-								void navigate({
-									search: (previous) => ({ ...previous, feedback: id }),
-									resetScroll: false,
-								});
-							}}
-						/>
+						{renderCards(cards)}
 					</section>
 				))}
 			{limit < visible.length && (

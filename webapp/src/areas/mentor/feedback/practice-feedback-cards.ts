@@ -1,4 +1,9 @@
-import type { GroupRef, PracticePageCopyOnly, PracticePageFeedback } from "@/api/types.gen";
+import type {
+	GroupRef,
+	HomeFeedbackPreview,
+	PracticePageCopyOnly,
+	PracticePageFeedback,
+} from "@/api/types.gen";
 import { toCopySummary } from "@/areas/mentor/feedback/own-copy-on-the-work";
 import {
 	count,
@@ -18,6 +23,16 @@ import { capitalise, hasText } from "@/lib/text";
 export const CARD_TRIGGER =
 	"A card appears when reviews find the same problem in at least two pieces of your work.";
 export const CARD_GUIDANCE = `${CARD_TRIGGER} Comments stay on the original work.`;
+
+/** A withdrawn card or a remaining copy has no resolution. */
+export function isResolvedOrClosedPreview(feedback: HomeFeedbackPreview): boolean {
+	return (
+		!feedback.open &&
+		feedback.practiceSlug !== "" &&
+		feedback.closedState !== "COPY_ONLY" &&
+		feedback.closedState !== "WITHDRAWN"
+	);
+}
 
 /** Newest first, by the timestamp the card shows. */
 export function newestFirst<T extends { timestamp: Date }>(cards: T[]): T[] {

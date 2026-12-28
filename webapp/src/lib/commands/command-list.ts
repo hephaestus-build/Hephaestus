@@ -162,13 +162,20 @@ export function commandList({
 		"home",
 		"Your account",
 		linkOptions({ to: "/home", search: { chromeWorkspace } }),
-		["your feedback", "personal goal", "our work"],
+		["your feedback"],
 		{ loadWrites: true },
 	);
 
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
 	}
+	page(
+		"personal-goal",
+		"Your account",
+		linkOptions({ to: "/home", search: { chromeWorkspace }, hash: "goal" }),
+		["your goal", "our work"],
+		{ loadWrites: true },
+	);
 	page(
 		"your-mentoring-plans",
 		"Your account",

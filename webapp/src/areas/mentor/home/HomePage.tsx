@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { LockKeyhole, Milestone } from "lucide-react";
 
+import { FeedbackCardsInfo } from "@/areas/mentor/feedback/FeedbackCardsInfo";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -35,7 +36,11 @@ export function HomePage({
 	);
 	const sections = (
 		<Fragment key="activity">
-			{rendersContent(feedback) && <Section title="Your feedback">{feedback}</Section>}
+			{rendersContent(feedback) && (
+				<Section title="Your feedback" info={<FeedbackCardsInfo />}>
+					{feedback}
+				</Section>
+			)}
 			{firstSteps}
 			{rendersContent(steps) && <Section title="Next steps">{steps}</Section>}
 		</Fragment>

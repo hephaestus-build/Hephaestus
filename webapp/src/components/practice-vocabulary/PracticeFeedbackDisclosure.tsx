@@ -30,7 +30,7 @@ export interface PracticeFeedbackDisclosureProps extends Omit<PracticeFeedbackCa
 		preparedAt?: Date;
 		/** Visible below the closed card's heading, without opening the card. */
 		progress?: ReactNode;
-		state: FeedbackState;
+		state?: FeedbackState;
 		open: boolean;
 		onOpenChange: (open: boolean) => void;
 		detail: PanelState<{ card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry }>;
@@ -76,10 +76,12 @@ export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProp
 							<span className="mt-1.5 block">{disclosure.progress}</span>
 						)}
 					</span>
-					<StatusBadge
-						def={FEEDBACK_STATE_DEFS[state]}
-						className={FEEDBACK_STATE_DEFS[state].className}
-					/>
+					{state !== undefined && (
+						<StatusBadge
+							def={FEEDBACK_STATE_DEFS[state]}
+							className={FEEDBACK_STATE_DEFS[state].className}
+						/>
+					)}
 				</CollapsibleTrigger>
 				<CollapsibleContent aria-busy={detail.status === "loading"} className="border-t">
 					{detail.status === "loading" && (

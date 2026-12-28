@@ -72,6 +72,7 @@ describe("commandList", () => {
 			"home",
 			"user-settings",
 			"feedback-history",
+			"personal-goal",
 			"your-mentoring-plans",
 			"ai-choice",
 		]);
@@ -79,6 +80,7 @@ describe("commandList", () => {
 			loadWrites: true,
 			link: { to: "/home" },
 		});
+		expect(linkOf(commands, "personal-goal")).toMatchObject({ to: "/home", hash: "goal" });
 		expect(commands.find(({ id }) => id === "your-mentoring-plans")).toMatchObject({
 			loadWrites: true,
 			link: { to: "/home/plans" },
@@ -158,6 +160,7 @@ describe("commandList", () => {
 			"home",
 			"user-settings",
 			"feedback-history",
+			"personal-goal",
 			"your-mentoring-plans",
 			...EVERYONE,
 		]);
@@ -187,7 +190,7 @@ describe("commandList", () => {
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
 		["my-reviews", "My reviews"],
-		["home", "Personal goal"],
+		["personal-goal", "Personal goal"],
 		["your-mentoring-plans", "Mentoring plans"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],

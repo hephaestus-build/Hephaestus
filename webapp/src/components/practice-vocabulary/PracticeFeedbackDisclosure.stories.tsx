@@ -65,6 +65,26 @@ export const Opening = meta.story({
 	),
 });
 
+export const CopyOnlyPreview = meta.story({
+	args: {
+		disclosure: {
+			...disclosure,
+			headline: "This page no longer shows this feedback",
+			practice: "#223",
+			progress: undefined,
+			open: false,
+			state: undefined,
+			detail: { status: "loading" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", { name: /no longer shows this feedback/u }),
+		).toBeVisible();
+		await expect(canvas.queryByText("Closed", { exact: true })).toBeNull();
+	},
+});
+
 export const Unavailable = meta.story({
 	render: () => (
 		<PracticeFeedbackDisclosure

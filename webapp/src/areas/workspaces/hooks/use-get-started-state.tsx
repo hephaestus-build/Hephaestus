@@ -29,8 +29,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	// From the reader's own membership: a read of an admin page would ask an admin for a passkey step-up.
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = membership.isSuccess && hasMinimumWorkspaceRole(membership.data.role, "ADMIN");
-	const scm = workspace?.providerType;
-	const provider = scm === "GITHUB" || scm === "GITLAB" ? scm : undefined;
+	const provider = workspace?.providerType;
 	// The workspace layout holds this read already.
 	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	// No poll of its own: the Practice profile polls the same read, and the list follows it there.

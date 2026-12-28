@@ -109,9 +109,8 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 		last,
 		attempts,
 		failures: reviewFailures,
-		pending,
+		complete: reviewStatusKnown,
 	} = useLatestReview(active, nothingToAnswer);
-	const reviewStatusKnown = nothingToAnswer && !pending && reviewFailures.length === 0;
 	const firstDay =
 		reviewStatusKnown && feedbackRows.length === 0 && last === undefined && attempts.length === 0;
 	const quiet = reviewStatusKnown && !firstDay && attempts.length === 0;
@@ -326,7 +325,12 @@ function useLatestReview(workspaces: readonly WorkspaceListItem[], enabled: bool
 			attempts.push({ review: attempt, workspace });
 		}
 	}
-	return { last, attempts, failures, pending: enabled && queries.some((query) => query.isPending) };
+	return {
+		last,
+		attempts,
+		failures,
+		complete: enabled && queries.every((query) => query.isSuccess),
+	};
 }
 
 function QuietDay({ last, showWorkspace }: { last?: ReviewedAt; showWorkspace: boolean }) {

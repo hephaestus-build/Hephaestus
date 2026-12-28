@@ -200,6 +200,9 @@ export const OneWorkspace = meta.story({
 		feedback: <Cards rows={ITEMS} many={false} />,
 		nearest: undefined,
 	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "About feedback cards" })).toBeVisible();
+	},
 });
 
 export const FirstDay = meta.story({

@@ -52,7 +52,10 @@ const row: HomeFeedback = {
 	},
 };
 
-function serveCard(response: () => FeedbackResponse | null) {
+function serveCard(
+	response: () => FeedbackResponse | null,
+	evidence: PracticePageFeedback["evidence"] = [],
+) {
 	const card: Omit<PracticePageFeedback, "response"> = {
 		id: row.feedback.id,
 		kind: "FEEDBACK",
@@ -65,7 +68,7 @@ function serveCard(response: () => FeedbackResponse | null) {
 		groupSlug: null,
 		whyItMatters: null,
 		whatGoodLooksLike: null,
-		evidence: [],
+		evidence,
 		cleanNeeded: 3,
 		cleanWork: [],
 		preparedAt: daysBefore(1),
@@ -274,6 +277,83 @@ describe("the page a comment on the work links to", () => {
 		});
 		expect(screen.getByText(answer.comment).textContent).toBe(answer.comment);
 		expect(screen.queryByText("Your rating")).toBeNull();
+	});
+
+	it("keeps copies and withdrawn feedback out of the resolved count", async () => {
+		const resolved = {
+			...row.feedback,
+			headline: "The tests now cover the empty list",
+			open: false,
+			closedState: "RESOLVED",
+		} as const;
+		const withdrawn = {
+			...resolved,
+			id: "00000000-0000-4000-8000-000000000104",
+			headline: "Tests for a condition that does not apply",
+			closedState: "WITHDRAWN",
+		} as const;
+		const copy = {
+			...resolved,
+			id: "00000000-0000-4000-8000-000000000105",
+			headline: "This page no longer shows this feedback",
+			practiceSlug: "",
+			closedState: "COPY_ONLY",
+		} as const;
+		server.use(
+			http.get("*/user/home/feedback", () =>
+				HttpResponse.json({
+					feedback: [resolved, withdrawn, copy].map((feedback) => ({
+						workspace: row.workspace,
+						feedback,
+					})),
+					unavailable: [],
+				}),
+			),
+		);
+		renderRouteAt("/home/feedback?view=closed");
+		await screen.findByRole("radio", { name: "Resolved and closed 1" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: /The tests now cover the empty list.*Resolved/u });
+		expect(screen.queryByText(withdrawn.headline)).toBeNull();
+		expect(screen.queryByText(copy.headline)).toBeNull();
+		await userEvent.click(screen.getByRole("radio", { name: "All 3" }));
+		await screen.findByRole("button", {
+			name: /Tests for a condition that does not apply.*Withdrawn/u,
+		});
+		const remainingCopy = screen.getByRole("button", {
+			name: /This page no longer shows this feedback/u,
+		});
+		expect(remainingCopy.textContent).not.toContain("Closed");
+	});
+
+	it("links Why to the exact observation on the most recent cited work", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		onTestFinished(() => {
+			vi.unstubAllGlobals();
+		});
+		const { item } = ratedReview.review;
+		const latest = {
+			item,
+			reviewId: ratedReview.review.id,
+			resultId: "00000000-0000-4000-8000-000000000107",
+			recordedAt: daysBefore(1),
+			summary: "The result names the missing test.",
+		};
+		serveCard(
+			() => null,
+			[
+				{ ...latest, resultId: "00000000-0000-4000-8000-000000000106", recordedAt: daysBefore(3) },
+				latest,
+			],
+		);
+		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
+		const why = await screen.findByRole<HTMLAnchorElement>(
+			"link",
+			{ name: "Why?" },
+			ROUTE_RENDER_WAIT,
+		);
+		const address = new URL(why.href);
+		expect(address.searchParams.get("observation")).toBe(latest.resultId);
+		expect(address.searchParams.get("practiceTab")).toBe("results");
 	});
 
 	it("answers feedback on the work before asking to remove its remaining copy", async () => {

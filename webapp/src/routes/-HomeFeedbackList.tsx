@@ -35,6 +35,7 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import type { FeedbackState } from "@/components/practice-vocabulary/feedback-state-defs";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type { FeedbackPointData } from "@/components/practice-vocabulary/FeedbackPoint";
+import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
 import {
 	practiceGroupLevel,
 	practiceLevel,
@@ -438,26 +439,59 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 				void navigate({
 					to: "/w/$workspaceSlug/practices",
 					params: { workspaceSlug },
-					search: {
-						view: "yours",
-						detail: [
-							detailStackKey(reviewLevel(observed.reviewId)),
-							detailStackKey(practiceLevel(card.practiceSlug)),
-						],
-						practiceTab: "results",
-						observation: observationId,
-					},
+					search: observationSearch(card.practiceSlug, observed),
 				});
 			}
 		},
 	};
 }
 
-function previewState(feedback: HomeFeedback["feedback"], newOnArrival: boolean): FeedbackState {
+function previewState(
+	feedback: HomeFeedback["feedback"],
+	newOnArrival: boolean,
+): FeedbackState | undefined {
+	if (feedback.practiceSlug === "") {
+		return undefined;
+	}
+	switch (feedback.closedState) {
+		case "COPY_ONLY": {
+			return undefined;
+		}
+		case "WITHDRAWN": {
+			return "withdrawn";
+		}
+		case "RESOLVED": {
+			return "resolved";
+		}
+		case "MARKED": {
+			return "marked";
+		}
+		case "CLOSED": {
+			return "closed";
+		}
+		default: {
+			break;
+		}
+	}
 	if (feedback.isNew || (newOnArrival && feedback.open)) {
 		return "new";
 	}
 	return feedback.open ? "open" : "closed";
+}
+
+function observationSearch(
+	practiceSlug: string,
+	observed: Pick<PracticePageFeedback["evidence"][number], "reviewId" | "resultId">,
+) {
+	return {
+		view: "yours" as const,
+		detail: [
+			detailStackKey(reviewLevel(observed.reviewId)),
+			detailStackKey(practiceLevel(practiceSlug)),
+		],
+		practiceTab: "results" as const,
+		observation: observed.resultId,
+	};
 }
 
 function mapCard(
@@ -485,9 +519,11 @@ function useFeedbackReviewLinks({
 		...getMemberOnboardingOptions({ path: { workspaceSlug } }),
 		enabled: open && onDiscuss !== undefined,
 	});
-	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
-	const latest = card?.evidence[0];
-	const why = latest && (
+	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => open });
+	const latest = [...(card?.evidence ?? [])].sort(
+		(a, b) => b.recordedAt.getTime() - a.recordedAt.getTime(),
+	)[0];
+	const why = card && latest && (
 		<Button
 			variant="ghost"
 			size="sm"
@@ -495,7 +531,7 @@ function useFeedbackReviewLinks({
 				<Link
 					to="/w/$workspaceSlug/practices"
 					params={{ workspaceSlug }}
-					search={{ view: "yours", ...detailSearch(reviewLevel(latest.reviewId)) }}
+					search={observationSearch(card.practiceSlug, latest)}
 				/>
 			}
 		>
@@ -530,9 +566,12 @@ function useFeedbackReviewLinks({
 			</InlineLink>
 		);
 	} else if (review.refusal) {
+		const { reason } = review.refusal.outcome;
 		reviewAgain = (
 			<p role="status" className="text-muted-foreground">
-				The review request was declined.
+				{reason === undefined
+					? "The review request was declined."
+					: itemEventReasonSentence(reason)}
 			</p>
 		);
 	} else if (latest) {

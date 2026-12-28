@@ -7,6 +7,7 @@ import type { GroupRef, HomeFeedback, ResultDetail, ResultList } from "@/api/typ
 import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
 import type { PracticeTab } from "@/areas/mentor/feedback/feedback-search";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
+import { isResolvedOrClosedPreview } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { NoFeedbackShown } from "@/areas/mentor/feedback/PracticeDetailLevel";
 import {
 	PracticeGroupDetailDrawer,
@@ -621,7 +622,8 @@ function PracticeFeedbackSections({
 	renderCards: (rows: HomeFeedback[]) => ReactNode;
 }) {
 	const current = rows.filter(({ feedback }) => feedback.open);
-	const closed = rows.filter(({ feedback }) => !feedback.open);
+	const closed = rows.filter(({ feedback }) => isResolvedOrClosedPreview(feedback));
+	const withdrawn = rows.filter(({ feedback }) => feedback.closedState === "WITHDRAWN");
 	return (
 		<div className="space-y-4">
 			{selected !== undefined && !rows.some(({ feedback }) => feedback.id === selected) && (
@@ -636,6 +638,11 @@ function PracticeFeedbackSections({
 			{closed.length > 0 && (
 				<Section size="label" level={3} title="Resolved and closed feedback">
 					{renderCards(closed)}
+				</Section>
+			)}
+			{withdrawn.length > 0 && (
+				<Section size="label" level={3} title="Withdrawn feedback">
+					{renderCards(withdrawn)}
 				</Section>
 			)}
 			{rows.length > 0 && onShowAllTime !== undefined && (
