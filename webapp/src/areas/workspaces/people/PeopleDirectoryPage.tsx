@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { UsersRoundIcon } from "lucide-react";
+import type { ReactElement } from "react";
 
 import type { TeamInfo, WorkspacePerson } from "@/api/types.gen";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
@@ -35,6 +36,7 @@ interface PeopleDirectoryPageProps {
 	search: string;
 	team?: string;
 	teamSearch: string;
+	teamProjects?: ReactElement;
 	showAll?: boolean;
 	page: number;
 	pageCount: number;
@@ -55,6 +57,7 @@ export function PeopleDirectoryPage({
 	search,
 	team,
 	teamSearch,
+	teamProjects,
 	showAll,
 	page,
 	pageCount,
@@ -108,6 +111,7 @@ export function PeopleDirectoryPage({
 	return (
 		<PageLayout>
 			<PageHeader title="People" />
+			{!hasFilter && showAll !== true && teamProjects}
 			{teams.length > 0 && (
 				<SegmentedControl
 					aria-label="People view"

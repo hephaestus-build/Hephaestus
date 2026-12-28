@@ -38,6 +38,7 @@ import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/Wo
 import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
 import { HiddenContributors } from "@/areas/workspaces/people/HiddenContributors";
 import { PeopleTeams } from "@/areas/workspaces/people/PeopleTeams";
+import { OwnTeamProjects } from "@/areas/workspaces/team-projects/OwnTeamProjects";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -446,18 +447,23 @@ export function PeopleAdmin() {
 				}
 				teamDirectory={
 					teamTree ? (
-						<TeamDirectory
-							workspaceSlug={params.workspaceSlug}
-							teams={teams}
-							state={teamsState}
-							search={search.teamSearch ?? ""}
-							onSearch={(teamSearch) => {
-								void setSearch(
-									(previous) => ({ ...previous, teamSearch: teamSearch || undefined }),
-									{ replace: true },
-								);
-							}}
-						/>
+						<>
+							{chromeWorkspace !== undefined && readerRole !== undefined && (
+								<OwnTeamProjects workspaceSlug={params.workspaceSlug} />
+							)}
+							<TeamDirectory
+								workspaceSlug={params.workspaceSlug}
+								teams={teams}
+								state={teamsState}
+								search={search.teamSearch ?? ""}
+								onSearch={(teamSearch) => {
+									void setSearch(
+										(previous) => ({ ...previous, teamSearch: teamSearch || undefined }),
+										{ replace: true },
+									);
+								}}
+							/>
+						</>
 					) : undefined
 				}
 				members={members}

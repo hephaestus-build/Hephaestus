@@ -130,6 +130,7 @@ function servePeople(answers: readonly (Wire<ActivityPeople> | { status: number 
 const personDetail = {
 	from: people.from,
 	to: people.to,
+	comparisonAvailable: true,
 	person: people.people[1]?.person,
 	kind: "PERSON",
 	counts,

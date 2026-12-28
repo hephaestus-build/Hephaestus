@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
+import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Arrays;
 import java.util.List;
@@ -20,6 +21,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +37,7 @@ public class WorkspaceTeamSettingsService {
     private final WorkspaceMirror mirror;
     private final WorkspaceLocks locks;
     private final AuditLog audit;
+    private final ApplicationEventPublisher eventPublisher;
 
     public WorkspaceTeamSettingsService(
             WorkspaceTeamSettingsRepository teamSettingsRepository,
@@ -43,7 +46,8 @@ public class WorkspaceTeamSettingsService {
             RepositoryRepository repositoryRepository,
             WorkspaceMirror mirror,
             WorkspaceLocks locks,
-            AuditLog audit) {
+            AuditLog audit,
+            ApplicationEventPublisher eventPublisher) {
         this.teamSettingsRepository = teamSettingsRepository;
         this.repositorySettingsRepository = repositorySettingsRepository;
         this.labelFilterRepository = labelFilterRepository;
@@ -51,6 +55,7 @@ public class WorkspaceTeamSettingsService {
         this.mirror = mirror;
         this.locks = locks;
         this.audit = audit;
+        this.eventPublisher = eventPublisher;
     }
 
     // Team Visibility (Hidden) Settings
@@ -114,6 +119,11 @@ public class WorkspaceTeamSettingsService {
     // Repository Contribution Visibility Settings
 
     @Transactional(readOnly = true)
+    public Set<Long> getHiddenRepositoryIds(Long workspaceId) {
+        return repositorySettingsRepository.findHiddenRepositoryIdsByWorkspace(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, Set<Long>> getHiddenRepositoriesByTeam(long workspaceId) {
         return repositorySettingsRepository.findHiddenRepositories(workspaceId).stream()
                 .collect(Collectors.groupingBy(
@@ -160,6 +170,7 @@ public class WorkspaceTeamSettingsService {
                 !hiddenFromContributions);
         settings.setHiddenFromContributions(hiddenFromContributions);
         WorkspaceTeamRepositorySettings saved = repositorySettingsRepository.save(settings);
+        eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
 
         log.info(
                 "Updated repository visibility: repositoryId={}, teamId={},"

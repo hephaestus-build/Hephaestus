@@ -200,8 +200,10 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .ensureRepository(any(), anyString(), any(), any());
         var preparer =
                 new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
-        checkouts = new ScmRepositoryCheckouts(git, snapshots, preparer, credentials, pullRequests);
-        loader = new ScmContextLoader(checkouts, preparer, pullRequests, work, authoredWork, access);
+        checkouts =
+                new ScmRepositoryCheckouts(git, snapshots, preparer, credentials, pullRequests, teamRepositorySettings);
+        loader = new ScmContextLoader(
+                checkouts, preparer, teamRepositorySettings, pullRequests, work, authoredWork, access);
     }
 
     @AfterEach
@@ -212,7 +214,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveOneAnswerWhenRepositoryIsNotVisibleToTheWorkspace() {
         long workspaceId = workspace.getId();
-        for (String name : List.of("other/repo", "owner/unmonitored", "owner/unknown")) {
+        for (String name : List.of("other/repo", "owner/unmonitored", "owner/hidden", "owner/unknown")) {
             assertThatThrownBy(() -> checkouts.checkout(workspaceId, name, "main", null))
                     .as(name)
                     .isInstanceOfSatisfying(
@@ -240,6 +242,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         for (String path : List.of(
                 "repos/gitlab.checkouts.example/other/repo",
                 "repos/gitlab.checkouts.example/owner/unmonitored",
+                "repos/gitlab.checkouts.example/owner/hidden@main",
                 "repos/gitlab.checkouts.example/owner/unknown",
                 "repos/github.com/owner/repo",
                 "repos/owner/repo")) {
@@ -267,7 +270,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         assertThat(index)
                 .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: !7")
                 .contains("@merge-request/<number>")
-                .doesNotContain("other/repo", "owner/unmonitored");
+                .doesNotContain("owner/hidden", "other/repo", "owner/unmonitored");
 
         Path directory;
         try (var loaded =
@@ -283,17 +286,15 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldOmitARepositoryWhenTheReadersRoleDoesNotReadCode() {
+    void shouldListAndLoadNoRepositoryWhenTheReadersRoleDoesNotReadCode() {
         monitored.setDefaultBranch("main");
         repositories.save(monitored);
         listed(monitored, RepositoryCollaborator.Permission.READ);
 
         assertThat(loader.index(workspace.getId(), reader))
-                .contains("owner/hidden")
+                .contains(ScmContextLoader.NONE_CONFIRMED)
                 .doesNotContain("owner/repo");
-        assertThat(loader.situation(workspace.getId(), reader))
-                .contains("owner/hidden")
-                .doesNotContain("owner/repo");
+        assertThat(loader.situation(workspace.getId(), reader)).isEmpty();
         assertThatThrownBy(() -> loader.load(
                         workspace.getId(), reader, "repos/gitlab.checkouts.example/owner/repo", () -> false))
                 .isInstanceOfSatisfying(

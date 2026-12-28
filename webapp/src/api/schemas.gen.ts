@@ -434,6 +434,9 @@ export const ActivityPersonDetailSchema = {
 		breakdown: {
 			$ref: "#/components/schemas/ActivityBreakdown",
 		},
+		comparisonAvailable: {
+			type: "boolean",
+		},
 		counts: {
 			$ref: "#/components/schemas/ActivityCounts",
 		},
@@ -468,7 +471,17 @@ export const ActivityPersonDetailSchema = {
 			},
 		},
 	},
-	required: ["breakdown", "counts", "from", "kind", "person", "repositories", "to", "weeks"],
+	required: [
+		"breakdown",
+		"comparisonAvailable",
+		"counts",
+		"from",
+		"kind",
+		"person",
+		"repositories",
+		"to",
+		"weeks",
+	],
 } as const;
 
 export const ActivityRepositorySchema = {
@@ -525,6 +538,9 @@ export const ActivitySummarySchema = {
 	description:
 		"Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.",
 	properties: {
+		comparisonAvailable: {
+			type: "boolean",
+		},
 		coverage: {
 			$ref: "#/components/schemas/ActivityCoverage",
 		},
@@ -546,7 +562,7 @@ export const ActivitySummarySchema = {
 			},
 		},
 	},
-	required: ["coverage", "from", "to", "total", "weeks"],
+	required: ["comparisonAvailable", "coverage", "from", "to", "total", "weeks"],
 } as const;
 
 export const ActivitySummaryCountSchema = {

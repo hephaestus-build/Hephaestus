@@ -407,8 +407,8 @@ export function WorkspaceMembersTable({
 		({ membership }) => membership.publicActivityAnswered !== null,
 	);
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({
-		username: true,
-		joined: true,
+		username: view.sort === "username",
+		joined: false,
 	});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.

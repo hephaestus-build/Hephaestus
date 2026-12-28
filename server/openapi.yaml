@@ -15200,6 +15200,12 @@ paths:
         schema:
           type: boolean
           default: false
+      - in: query
+        name: withoutTeam
+        required: false
+        schema:
+          type: boolean
+          default: false
       - description: Zero-based page index (0..N)
         in: query
         name: page
@@ -16759,6 +16765,12 @@ paths:
         schema:
           type: string
           exclusiveMinimum: 0
+      - in: query
+        name: withoutTeam
+        required: false
+        schema:
+          type: boolean
+          default: false
       - description: Zero-based page index (0..N)
         in: query
         name: page
@@ -25936,6 +25948,8 @@ components:
       properties:
         breakdown:
           $ref: "#/components/schemas/ActivityBreakdown"
+        comparisonAvailable:
+          type: boolean
         counts:
           $ref: "#/components/schemas/ActivityCounts"
         firstContributionAt:
@@ -25961,6 +25975,7 @@ components:
             $ref: "#/components/schemas/ActivityWeek"
       required:
       - breakdown
+      - comparisonAvailable
       - counts
       - from
       - kind
@@ -26014,6 +26029,8 @@ components:
       description: Work in the same scope as the member timeline. Each change reviewed
         counts once in each bucket.
       properties:
+        comparisonAvailable:
+          type: boolean
         coverage:
           $ref: "#/components/schemas/ActivityCoverage"
         from:
@@ -26029,6 +26046,7 @@ components:
           items:
             $ref: "#/components/schemas/ActivitySummaryCount"
       required:
+      - comparisonAvailable
       - coverage
       - from
       - to

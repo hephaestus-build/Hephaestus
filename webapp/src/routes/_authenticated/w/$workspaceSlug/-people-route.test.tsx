@@ -61,6 +61,25 @@ function workspace(role: "MEMBER" | "ADMIN" = "MEMBER") {
 }
 
 describe("People", () => {
+	it("keeps the existing Leave action for a team project when the team mentor is off", async () => {
+		workspace();
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), teamMentorEnabled: false }),
+			),
+			http.get("*/workspaces/acme/teams", () => HttpResponse.json([])),
+			http.get("*/workspaces/acme/team-projects/mine", () =>
+				HttpResponse.json([{ id: "wayfinding", name: "Wayfinding" }]),
+			),
+			http.get("*/workspaces/acme/people", () =>
+				HttpResponse.json({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 }),
+			),
+		);
+		renderRouteAt("/w/acme/people");
+		await screen.findByRole("button", { name: "Leave Team Wayfinding" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: "Wayfinding" })).toBeNull();
+	});
+
 	it("searches the whole roster and opens a person who has no work", async () => {
 		workspace();
 		const requests: (string | null)[] = [];

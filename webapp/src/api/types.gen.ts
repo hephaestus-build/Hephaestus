@@ -174,6 +174,7 @@ export type ActivityPerson = {
 
 export type ActivityPersonDetail = {
 	breakdown: ActivityBreakdown;
+	comparisonAvailable: boolean;
 	counts: ActivityCounts;
 	firstContributionAt?: Date;
 	from: Date;
@@ -208,6 +209,7 @@ export type ActivitySparklineWeek = {
  * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
  */
 export type ActivitySummary = {
+	comparisonAvailable: boolean;
 	coverage: ActivityCoverage;
 	from: Date;
 	to: Date;
@@ -25614,6 +25616,7 @@ export type ListMembershipsData = {
 		active?: boolean;
 		hidden?: boolean;
 		former?: boolean;
+		withoutTeam?: boolean;
 		/**
 		 * Zero-based page index (0..N)
 		 */
@@ -26915,6 +26918,7 @@ export type ListWorkspacePeopleData = {
 	query?: {
 		q?: string;
 		team?: string;
+		withoutTeam?: boolean;
 		/**
 		 * Zero-based page index (0..N)
 		 */

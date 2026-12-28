@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { getAllTeamsOptions, listWorkspacePeopleOptions } from "@/api/@tanstack/react-query.gen";
 import { PeopleDirectoryPage } from "@/areas/workspaces/people/PeopleDirectoryPage";
+import { OwnTeamProjects } from "@/areas/workspaces/team-projects/OwnTeamProjects";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { queryLoadState } from "@/lib/panel-state";
@@ -108,6 +109,9 @@ function MemberDirectory() {
 			search={search.q ?? ""}
 			team={search.team}
 			teamSearch={search.teamSearch ?? ""}
+			teamProjects={
+				role === undefined ? undefined : <OwnTeamProjects workspaceSlug={workspaceSlug} />
+			}
 			showAll={search.all === true}
 			onShowAll={(all) => setFilter({ all: all || undefined, q: undefined, team: undefined })}
 			page={search.page ?? 0}

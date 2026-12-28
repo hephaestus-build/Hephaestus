@@ -162,7 +162,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         course = monitored("context/course");
-        hidden = repository(instance, "context/unmonitored");
+        hidden = monitored("context/hidden");
+        hide(hidden);
     }
 
     @Test
@@ -408,7 +409,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .singleElement()
                 .asString()
                 .contains("context/course");
-        assertThat(issue.toString()).doesNotContain("context/unmonitored", "context/foreign");
+        assertThat(issue.toString()).doesNotContain("context/hidden", "context/foreign");
     }
 
     /**
@@ -489,7 +490,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldDateTheDevelopersOwnReviewsCommentsAndCommitsAndLeaveOutUnmonitoredRepositories() {
+    void shouldDateTheDevelopersOwnReviewsCommentsAndCommitsAndLeaveOutHiddenRepositories() {
         PullRequest theirs = pullRequest(course, 21, tutor);
         review(theirs, student, "Please add a test for the empty input.");
         review(theirs, tutor, "Not the developer's review.");
@@ -520,7 +521,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldListAuthoredWorkWithItsDatesAndLeaveOutAnUnmonitoredRepository() {
+    void shouldListAuthoredWorkWithItsDatesAndLeaveOutAHiddenRepository() {
         pullRequest(course, 31, student);
         pullRequest(hidden, 32, student);
 
@@ -536,20 +537,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldKeepAuthoredWorkInARepositoryHiddenByATeam() {
-        hide(course);
-        pullRequest(course, 33, student);
-
-        JsonNode payload = read(recentAuthoredWork, RecentAuthoredWorkContentSource.OUTPUT_KEY);
-
-        assertThat(payload.path("pullRequests")
-                        .valueStream()
-                        .map(pr -> pr.path("number").asInt()))
-                .containsExactly(33);
-    }
-
-    @Test
-    void shouldLeaveAPullRequestInAnUnmonitoredRepositoryOutOfTheListAndItsDetail() {
+    void shouldLeaveAPullRequestInAHiddenRepositoryOutOfTheListAndItsDetail() {
         pullRequest(course, 41, student);
         PullRequest inHiddenRepository = pullRequest(hidden, 42, student);
 
@@ -680,7 +668,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldListAssignedIssuesWithTheirResourceDatesAndLabelsAndLeaveOutAnUnmonitoredRepository() {
+    void shouldListAssignedIssuesWithTheirResourceDatesAndLabelsAndLeaveOutAHiddenRepository() {
         Issue assigned = issue(course, 91, tutor, "Write the guide.");
         assigned.addAssignee(student);
         assigned = issueRepository.save(assigned);

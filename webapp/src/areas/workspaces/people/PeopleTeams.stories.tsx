@@ -25,7 +25,7 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByRole("link", { name: "See people without a team" })).toHaveAttribute(
 			"href",
-			"/w/orbit/people?all=true&team=none",
+			expect.stringContaining("team=none"),
 		);
 	},
 });

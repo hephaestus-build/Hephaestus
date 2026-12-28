@@ -147,7 +147,7 @@ export function WorkspaceTeamPage({
 						description={
 							state.team.hidden
 								? "This team is hidden from workspace activity."
-								: "Labels filter the reviews that count."
+								: "Hiding a repository removes it from this team’s activity and from the repositories Hephaestus can use in this workspace’s conversations."
 						}
 						actions={
 							settings ? (

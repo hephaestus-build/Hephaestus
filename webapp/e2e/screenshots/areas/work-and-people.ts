@@ -332,6 +332,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	});
 	return [
 		...courseDirectoryHandlers(),
+		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "SELF_SERVICE",

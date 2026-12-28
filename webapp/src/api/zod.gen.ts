@@ -137,6 +137,7 @@ export const zActivitySummaryCount = z.object({
  * Work in the same scope as the member timeline. Each change reviewed counts once in each bucket.
  */
 export const zActivitySummary = z.object({
+	comparisonAvailable: z.boolean(),
 	coverage: zActivityCoverage,
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8875,6 +8876,7 @@ export const zUserInfo = z.object({
 
 export const zActivityPersonDetail = z.object({
 	breakdown: zActivityBreakdown,
+	comparisonAvailable: z.boolean(),
 	counts: zActivityCounts,
 	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
