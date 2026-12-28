@@ -1,11 +1,16 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.MemberCount;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.WorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
@@ -16,7 +21,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,16 +38,22 @@ public class WorkspaceAdminService {
     private final MembershipRepository membershipRepository;
     private final ConnectedProvider provider;
     private final People accounts;
+    private final MembershipService membership;
+    private final AccountReferenceService accountReferences;
 
     public WorkspaceAdminService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository membershipRepository,
             ConnectedProvider provider,
-            People accounts) {
+            People accounts,
+            MembershipService membership,
+            AccountReferenceService accountReferences) {
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
         this.provider = provider;
         this.accounts = accounts;
+        this.membership = membership;
+        this.accountReferences = accountReferences;
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +89,28 @@ public class WorkspaceAdminService {
                     return toView(workspace, providerKind, owner, null);
                 });
     }
+
+    @Transactional(readOnly = true)
+    public OffsetPageDTO<OwnerCandidateDTO> ownerCandidates(long id, @Nullable String search) {
+        workspaceRepository
+                .findById(id)
+                .filter(workspace -> workspace.getKind() == WorkspaceKind.TEAM)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", id));
+        if (!membershipRepository.findOwnerAccountIds(id).isEmpty()) {
+            return OffsetPageDTO.from(Page.empty());
+        }
+        var page = membership.listMembers(id, search, null, true, PageRequest.of(0, 20, Sort.by("name")));
+        var refs = accountReferences.references(
+                id,
+                page.stream()
+                        .map(member -> Objects.requireNonNull(member.getAccountId()))
+                        .toList());
+        return OffsetPageDTO.from(page.map(member ->
+                new OwnerCandidateDTO(Objects.requireNonNull(refs.get(member.getAccountId())), member.getRole())));
+    }
+
+    public record OwnerCandidateDTO(
+            @NonNull AccountRefDTO account, @NonNull WorkspaceRole role) {}
 
     /** By workspace ID, the longest-standing owner whose account is active, so who can act as an owner. */
     private Map<Long, AccountView> actingOwners() {

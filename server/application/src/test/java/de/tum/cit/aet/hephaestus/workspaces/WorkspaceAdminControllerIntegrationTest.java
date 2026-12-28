@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -41,6 +44,9 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionProblemService connectionProblems;
 
     @Autowired
     private WorkspaceRepository workspaceRows;
@@ -131,6 +137,31 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                     .isForbidden()
                     .expectBody(Void.class);
         }
+    }
+
+    @Test
+    void shouldListTheWorkspaceWithARefusedConnection() {
+        Workspace refused = ownedWorkspace("refused-connection");
+        Workspace working = ownedWorkspace("working-connection");
+        WorkspaceTestFixtures.connectGitLab(connections, refused, "https://gitlab.example.com");
+        WorkspaceTestFixtures.connectGitLab(connections, working, "https://gitlab.example.com");
+        long connection = connections
+                .findActiveId(refused.getId(), IntegrationKind.GITLAB)
+                .orElseThrow();
+        connectionProblems.report(connection, refused.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+
+        webTestClient
+                .get()
+                .uri("/admin/workspaces/health")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]", refused.getId())
+                .isNotEmpty()
+                .jsonPath("$.refusedWorkspaceIds[?(@ == %d)]", working.getId())
+                .isEmpty();
     }
 
     @Test
