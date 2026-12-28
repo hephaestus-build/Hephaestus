@@ -4382,6 +4382,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldListTheSameRepositoriesAndTeamsAsThePeopleReadWhateverItsScope() {
             team("platform-web-ui", web.getId());
             teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
+            Team secret = team("secret", null);
+            secret.setPrivacy(Team.Privacy.SECRET);
+            teamRepository.saveAndFlush(secret);
+            summaryStatus(uri -> uri.queryParam("team", secret.getSlug()))
+                    .isNotFound()
+                    .expectBody(Void.class);
             Repository onGitLab = repository("activity-org/on-gitlab", true);
             onGitLab.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
             repositoryRepository.save(onGitLab);
@@ -4549,13 +4555,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldKeepATeamRequestWhenTheTeamIsHiddenFromWorkspaceActivity() {
+        void shouldListRequestsFromVisibleTeamsForMembers() {
             PullRequest asking = pullRequest(ada, monitored, requestingTeam(web));
-            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
             teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
 
             assertThat(openWork(zoe).teamReviewRequests().content())
-                    .as("hiding a team shapes workspace activity, not what Zoe is asked to do")
+                    .extracting(WorkItemDTO::id)
+                    .doesNotContain(asking.getId());
+            assertThat(openWork(zoe, headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                            .teamReviewRequests()
+                            .content())
                     .extracting(WorkItemDTO::id)
                     .contains(asking.getId());
         }

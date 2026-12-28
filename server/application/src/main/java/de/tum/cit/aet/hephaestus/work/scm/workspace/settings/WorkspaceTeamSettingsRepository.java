@@ -19,6 +19,24 @@ public interface WorkspaceTeamSettingsRepository
         """)
     Set<Long> findHiddenTeamIdsByWorkspace(@Param("workspaceId") Long workspaceId);
 
+    @Query(value = """
+        WITH RECURSIVE excluded (id) AS (
+            SELECT t.id FROM team t
+            JOIN identity_provider p ON p.id = t.provider_id
+            LEFT JOIN workspace_team_settings s ON s.team_id = t.id AND s.workspace_id = :workspaceId
+            WHERE t.organization_id = :organizationId
+              AND (s.hidden OR (:excludeGitHubSecret AND p.type = 'GITHUB' AND t.privacy = 'SECRET'))
+            UNION
+            SELECT t.id FROM team t JOIN excluded e ON t.parent_id = e.id
+            WHERE t.organization_id = :organizationId
+        )
+        SELECT id FROM excluded
+        """, nativeQuery = true)
+    Set<Long> findExcludedTeamIds(
+            @Param("workspaceId") long workspaceId,
+            @Param("organizationId") long organizationId,
+            @Param("excludeGitHubSecret") boolean excludeGitHubSecret);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM WorkspaceTeamSettings wts WHERE wts.id.workspaceId = :workspaceId")

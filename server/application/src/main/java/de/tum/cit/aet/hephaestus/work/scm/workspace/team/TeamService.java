@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.List;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -32,6 +34,7 @@ public class TeamService {
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final ScmMemberRepository workspaceMembershipService;
     private final RepositoryRepository repositoryRepository;
+    private final WorkspaceAccessService access;
 
     public TeamService(
             TeamRepository teamRepository,
@@ -40,7 +43,8 @@ public class TeamService {
             WorkspaceMirror mirror,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             ScmMemberRepository workspaceMembershipService,
-            RepositoryRepository repositoryRepository) {
+            RepositoryRepository repositoryRepository,
+            WorkspaceAccessService access) {
         this.teamRepository = teamRepository;
         this.workspaces = workspaces;
         this.organizations = organizations;
@@ -48,6 +52,7 @@ public class TeamService {
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
         this.repositoryRepository = repositoryRepository;
+        this.access = access;
     }
 
     private SyncedWorkspace requireTeamWorkspace(long workspaceId) {
@@ -56,7 +61,7 @@ public class TeamService {
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<TeamInfoDTO> getAllTeams(long workspaceId) {
         var workspace = requireTeamWorkspace(workspaceId);
         Organization organization =
@@ -67,13 +72,18 @@ public class TeamService {
         long organizationId = Objects.requireNonNull(organization.getId());
         long providerId = organization.getProviderId();
 
-        Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspaceId);
+        boolean admin = access.isAdmin();
+        Set<Long> hiddenTeamIds = admin ? workspaceTeamSettingsService.getHiddenTeamIds(workspaceId) : Set.of();
+        Set<Long> excluded =
+                admin ? Set.of() : workspaceTeamSettingsService.getExcludedTeamIds(workspaceId, organizationId, true);
         Set<Long> hiddenRepoIds = workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId);
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
         Set<Long> monitoredRepoIds = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
 
         List<Team> teams =
-                teamRepository.findWithRepoPermissionsByOrganizationIdAndProviderId(organizationId, providerId);
+                teamRepository.findWithRepoPermissionsByOrganizationIdAndProviderId(organizationId, providerId).stream()
+                        .filter(team -> !excluded.contains(team.getId()))
+                        .toList();
         // Fills the memberships of the teams above in this transaction; without it each team loads them on its own.
         teamRepository.findWithMembershipsByOrganizationIdAndProviderId(organizationId, providerId);
 

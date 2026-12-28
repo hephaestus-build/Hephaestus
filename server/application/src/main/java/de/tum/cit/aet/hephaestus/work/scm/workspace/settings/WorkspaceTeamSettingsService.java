@@ -59,6 +59,12 @@ public class WorkspaceTeamSettingsService {
         return teamSettingsRepository.findHiddenTeamIdsByWorkspace(workspaceId);
     }
 
+    /** A descendant can carry its parent's name in its provider path. */
+    @Transactional(readOnly = true)
+    public Set<Long> getExcludedTeamIds(long workspaceId, long organizationId, boolean excludeGitHubSecret) {
+        return teamSettingsRepository.findExcludedTeamIds(workspaceId, organizationId, excludeGitHubSecret);
+    }
+
     /** Returns empty when the team does not exist in the workspace. */
     @Transactional
     public Optional<WorkspaceTeamSettings> updateTeamVisibility(long workspaceId, Long teamId, boolean hidden) {

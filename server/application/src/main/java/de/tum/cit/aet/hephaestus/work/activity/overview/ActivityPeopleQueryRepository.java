@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -436,19 +437,15 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     @Query(value = """
-        WITH RECURSIVE hidden AS (
-            SELECT team_id FROM workspace_team_settings WHERE workspace_id = :workspace AND hidden
-            UNION
-            SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
-        )
         SELECT t.id, t.slug AS key, t.name, t.parent_id FROM team t
-        WHERE t.organization_id = :organizationId AND t.id NOT IN (SELECT team_id FROM hidden)
+        WHERE t.organization_id = :organizationId
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
-    List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
+    List<TeamRow> findTeams(@Param("organizationId") long organizationId);
 
-    default List<ActivityTeamDTO> teams(long workspace, long organizationId) {
-        return findTeams(workspace, organizationId).stream()
+    default List<ActivityTeamDTO> teams(long organizationId, Set<Long> excluded) {
+        return findTeams(organizationId).stream()
+                .filter(row -> !excluded.contains(row.getId()))
                 .map(row -> new ActivityTeamDTO(row.getId(), row.getKey(), row.getName(), row.getParentId()))
                 .toList();
     }
