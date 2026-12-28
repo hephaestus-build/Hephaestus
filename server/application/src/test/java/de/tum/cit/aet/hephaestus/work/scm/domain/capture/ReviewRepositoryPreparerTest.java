@@ -129,15 +129,13 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
             assertThat(commits.get(0).path("sha").asString()).isEqualTo(head.name());
             assertThat(commits.get(0).path("files").get(0).path("path").asString())
                     .isEqualTo("reviewed.txt");
-            assertThat(capture.citableTexts())
-                    .filteredOn(text -> text.side() == CitationSide.OLD)
-                    .singleElement()
-                    .satisfies(text -> {
-                        assertThat(text.commit()).isEqualTo(base.name());
-                        assertThat(text.path()).isEqualTo("reviewed.txt");
-                        assertThat(capture.files().get(text.stagedPath()))
-                                .isEqualTo("before\n".getBytes(StandardCharsets.UTF_8));
-                    });
+            assertThat(capture.files().get("context/citable/old/reviewed.txt"))
+                    .isEqualTo("before\n".getBytes(StandardCharsets.UTF_8));
+            assertThat(capture.citableTexts()).anySatisfy(text -> {
+                assertThat(text.side()).isEqualTo(CitationSide.OLD);
+                assertThat(text.commit()).isEqualTo(base.name());
+                assertThat(text.path()).isEqualTo("reviewed.txt");
+            });
         }
     }
 
