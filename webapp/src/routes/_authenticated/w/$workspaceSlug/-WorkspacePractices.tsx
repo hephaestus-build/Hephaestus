@@ -154,7 +154,7 @@ function addGroupsWithStandings(
 function practiceGroups(
 	data: (Practice | MemberPractice)[],
 	reads: Reads,
-	filter: { query: string; kind: string | undefined; decision: boolean },
+	filter: { query: string; kind: string | undefined; decision: boolean; active: boolean },
 	options: {
 		groups: readonly PracticeGroup[];
 		workspaceSlug: string;
@@ -184,8 +184,7 @@ function practiceGroups(
 			({ practiceSlug }) => practiceSlug,
 		),
 	);
-	const unfiltered = !filter.query && filter.kind === undefined && !filter.decision;
-	if (unfiltered) {
+	if (!filter.active) {
 		addEditableGroups(entries, options.groups, options.actions);
 	}
 	for (const practice of data) {
@@ -260,7 +259,7 @@ function practiceGroups(
 		});
 		entries.set(slug, entry);
 	}
-	if (unfiltered) {
+	if (!filter.active) {
 		addGroupsWithStandings(entries, standings.values());
 	}
 	const grouped = Array.from(entries.entries(), ([slug, group]) =>
@@ -387,13 +386,16 @@ export function WorkspacePractices() {
 			}
 			return next;
 		});
+	const query = practiceQuery.trim().toLowerCase();
+	const hasFilters = query.length > 0 || practiceKind !== undefined || practiceDecision === true;
 	const groupRows = practiceGroups(
 		data,
 		reads,
 		{
-			query: practiceQuery.trim().toLowerCase(),
+			query,
 			kind: practiceKind,
 			decision: practiceDecision === true,
+			active: hasFilters,
 		},
 		{
 			workspaceSlug,
@@ -451,9 +453,7 @@ export function WorkspacePractices() {
 						resetScroll: false,
 					});
 				}}
-				hasFilters={
-					practiceQuery.length > 0 || practiceKind !== undefined || practiceDecision === true
-				}
+				hasFilters={hasFilters}
 				onReset={reset}
 				filters={
 					<>
