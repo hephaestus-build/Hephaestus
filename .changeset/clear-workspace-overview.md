@@ -11,5 +11,6 @@ Each workspace admin can inspect the status of the tests in a running Calibratio
 
 The same period covers live reviews, all their recorded results, feedback, turns and resources.
 Expand a run to see its attempts and usage. Check failure and withholding reasons in Activity.
-Open the problems from the selected period or check how many tests ran for each practice.
+Open the problems from the selected period or check how many tests people requested for each practice.
+Compare spend and run time across reviews, mentoring and Calibration.
 Feedback counts and timing include a single review.
