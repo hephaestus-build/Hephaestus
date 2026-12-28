@@ -66,13 +66,14 @@ export interface WorkflowPackage {
 
 /**
  * What the host saw that a workflow read, with the workflows that it called. No workflow and no model reports it. A
- * source without an entry was not opened. WHOLE is all that was captured: a cut source stood whole in prompts of agents
- * that answered, any other was taken whole by the program. Tools of agents never count, but `searched` says that all of
- * the repository was searched.
+ * source without an entry was not opened. WHOLE is all that the workflow selected: a cut source stood whole in prompts of
+ * agents that answered, any other was taken whole by the program. PART is unfinished: an agent died on a piece, or a rule
+ * for files selected none. LISTED is the complete list of changed files and none of their lines. It opens the change only
+ * for DOES_NOT_APPLY. Tools of agents never count, but `searched` says that all of the repository was searched.
  */
 export type SourcesRead = Readonly<Record<string, SourceRead>>;
 export interface SourceRead {
-	state: "WHOLE" | "PART";
+	state: "WHOLE" | "PART" | "LISTED";
 	/** What a rule for files left out, such as "40 of 900 files". */
 	leftOut?: string;
 	/** What the capture lacks, such as "12 pictures". */
