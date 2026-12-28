@@ -93,7 +93,7 @@ packageExtensions:
       "@hylimo/wasm-libs": 3.0.0-alpha.2
 
 overrides:
-  mermaid: 12.2.0
+  mermaid: 12.4.1
   vitest: "catalog:"
   "@vitest/browser": "catalog:"
   dompurify: 3.5.2
