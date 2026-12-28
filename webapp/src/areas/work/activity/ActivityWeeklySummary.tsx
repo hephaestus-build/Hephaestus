@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
+import {
+	type DateSpan,
+	deltaPhrase,
+	utcBucketLabel,
+} from "@/components/patterns/metrics/time-buckets";
 import { FOCUS_RING } from "@/components/ui/focus";
 import {
 	Table,
@@ -102,7 +106,7 @@ export function ActivityWeeklySummary({
 					<>
 						{state.previous && (
 							<div>
-								{comparison(total, def.headline.count(state.previous.tally), state.previous.name)}
+								{deltaPhrase(total, def.headline.count(state.previous.tally), state.previous.name)}
 							</div>
 						)}
 						{actions.length > 0 && (
@@ -128,7 +132,7 @@ export function ActivityWeeklySummary({
 			),
 			description:
 				state.previous &&
-				comparison(
+				deltaPhrase(
 					state.overview.tally.contributions,
 					state.previous.tally.contributions,
 					state.previous.name,
@@ -138,12 +142,6 @@ export function ActivityWeeklySummary({
 		});
 	}
 	return <WeeklyWorkSeries series={series} span={state.span} week={week} />;
-}
-
-function comparison(current: number, previous: number, label: string) {
-	const change = current - previous;
-	const period = label.replace(/^the previous (?<duration>.+)$/u, "the $<duration> before");
-	return `${change > 0 ? "+" : ""}${formatNumber(change)} against ${period}`;
 }
 
 function weeklyCounts(

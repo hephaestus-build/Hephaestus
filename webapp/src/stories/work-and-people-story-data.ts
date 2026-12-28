@@ -347,14 +347,13 @@ const coverage = {
 export function workspaceSummary(
 	include: WorkScope,
 	span: typeof storyPeriod,
-	mayManage: boolean,
 ): Wire<ActivitySummary> {
 	const content = workspaceWork(include);
 	const actors = new Set(content.flatMap(({ people }) => people.map(({ id }) => id)));
 	return {
 		...span,
 		coverage,
-		comparisonAvailable: span.from >= coverage.since && (mayManage || actors.size >= 5),
+		comparisonAvailable: span.from >= coverage.since && actors.size >= 5,
 		total: summaryCount(metrics(content)),
 		weeks: weeks(content).map((week) => ({ ...summaryCount(week), start: week.start })),
 	};

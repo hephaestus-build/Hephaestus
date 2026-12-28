@@ -472,7 +472,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			HttpResponse.json(workspaceActivity(teamScope(request), periodOf(request))),
 		),
 		http.get(`${path}/activity/summary`, ({ request }) =>
-			HttpResponse.json(workspaceSummary(teamScope(request), periodOf(request), mayManage)),
+			HttpResponse.json(workspaceSummary(teamScope(request), periodOf(request))),
 		),
 		http.get(`${path}/activity/work/:workId/events`, ({ request, params }) =>
 			HttpResponse.json(

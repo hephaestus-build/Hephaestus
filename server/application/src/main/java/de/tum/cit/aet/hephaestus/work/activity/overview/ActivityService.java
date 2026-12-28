@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkEventDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
@@ -38,7 +37,6 @@ public class ActivityService {
     private final ActivityWorkAssembler workAssembler;
     private final ActivityPeopleService people;
     private final ActivityPeopleQueryRepository peopleQueries;
-    private final WorkspaceAccessService access;
     private final Clock clock;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -134,9 +132,7 @@ public class ActivityService {
                 range.from(),
                 range.to(),
                 coverage,
-                coverage.covers(range)
-                        && (access.isAdmin()
-                                || SmallCounts.enough(counted.actorIds().size())),
+                coverage.covers(range) && SmallCounts.enough(counted.actorIds().size()),
                 buckets.getFirst().toCount(),
                 buckets.stream()
                         .skip(1)
