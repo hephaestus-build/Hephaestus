@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
 	createRootRoute,
@@ -56,7 +57,11 @@ function renderMobileSidebar() {
 		history: createMemoryHistory({ initialEntries: ["/w/acme/work"] }),
 	});
 
-	render(<RouterProvider router={router} />);
+	render(
+		<QueryClientProvider client={new QueryClient()}>
+			<RouterProvider router={router} />
+		</QueryClientProvider>,
+	);
 }
 
 describe("AppSidebar on mobile", () => {

@@ -33,7 +33,12 @@ export const Route = createFileRoute("/_authenticated")({
 			context.queryClient,
 			workspaceSlug === undefined
 				? undefined
-				: { slug: workspaceSlug, pathname: location.pathname },
+				: {
+						slug: workspaceSlug,
+						pathname: location.pathname,
+						role: [...matches].reverse().find((match) => match.staticData.workspaceAccess)
+							?.staticData.workspaceAccess?.role,
+					},
 		);
 	},
 	pendingComponent: PageSkeleton,

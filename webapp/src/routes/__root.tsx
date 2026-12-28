@@ -119,6 +119,11 @@ interface MyRouterContext {
 
 declare module "@tanstack/react-router" {
 	interface StaticDataRouteOption {
+		workspaceAccess?: {
+			role: "MEMBER" | "ADMIN" | "OWNER";
+			instanceAdmin: boolean;
+			suspended?: boolean;
+		};
 		surface?: "standard" | "bleed" | "fullscreen" | "auth";
 	}
 }

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	parsePracticeReviewLevels,
@@ -16,15 +17,19 @@ import {
 	reviewsQuery,
 	reviewsSearchSchema,
 } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { ReviewQueueNow } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
 import { ReviewRepositoryDialog } from "@/areas/reviews/admin/practice-reviews/ReviewRepositoryDialog";
 import { ReviewsPage } from "@/areas/reviews/admin/practice-reviews/ReviewsPage";
+import { usePracticeReviewQueue } from "@/areas/reviews/hooks/use-practice-review-overview";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { reviewReadinessTone } from "@/components/practice-vocabulary/review-readiness";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
@@ -46,6 +51,10 @@ function ReviewsRoute() {
 	const updateSearch = (patch: Partial<ReviewsSearch>) => {
 		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
 	};
+	const readiness = useReviewReadiness(workspaceSlug);
+	const queue = usePracticeReviewQueue(workspaceSlug);
+	const stopped =
+		readiness !== undefined && !["ready", "checking"].includes(reviewReadinessTone(readiness));
 	const { groups, practices } = useReviewScopeSources(workspaceSlug);
 	const listOptions = listReviewsInfiniteOptions({
 		path: { workspaceSlug },
@@ -73,6 +82,8 @@ function ReviewsRoute() {
 
 	return (
 		<>
+			{stopped && <ReviewReadinessBanner workspaceSlug={workspaceSlug} readiness={readiness} />}
+			<ReviewQueueNow workspaceSlug={workspaceSlug} state={queue} />
 			<ReviewsPage
 				search={search}
 				onSearchChange={updateSearch}

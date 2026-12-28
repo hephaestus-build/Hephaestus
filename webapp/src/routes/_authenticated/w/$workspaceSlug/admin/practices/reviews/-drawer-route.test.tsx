@@ -53,7 +53,6 @@ beforeAll(
 );
 
 const REVIEWS = "/w/acme/admin/practices/reviews";
-const OVERVIEW = `${REVIEWS}/overview`;
 
 const requested: URL[] = [];
 const record = ({ request }: { request: Request }) => {
@@ -68,16 +67,6 @@ function requestsTo(pathname: string): URL[] {
 /** A repeatable param's values, whether the client repeated it or joined it with commas. */
 function values(url: URL | undefined, name: string): string[] {
 	return (url?.searchParams.getAll(name) ?? []).flatMap((value) => value.split(","));
-}
-
-/** The overview's own range: the read for the period before it names where it ends, this one does not. */
-function currentOverview(): URL | undefined {
-	return requestsTo("/practices/reviews/overview").find((url) => !url.searchParams.has("to"));
-}
-
-function instant(url: URL | undefined, name: string): number | undefined {
-	const value = url?.searchParams.get(name);
-	return value == null ? undefined : new Date(value).getTime();
 }
 
 beforeEach(() => {
@@ -300,98 +289,6 @@ describe("practice review levels", () => {
 		}
 		await within(drawer).findByRole("heading", { name: practice.practiceName });
 		expect(requestsTo("/practices/definition-options")).toHaveLength(1);
-	});
-});
-
-describe("the overview", () => {
-	/**
-	 * The overview asks for its range from a UTC midnight, since the server counts whole UTC days, and
-	 * sets its totals against the period of the same length before. A practice's row opens its sheet:
-	 * its definition, with no counts of its own.
-	 */
-	it("counts its range from a UTC midnight, and opens a practice as its definition", async () => {
-		const [practice] = practiceCounts;
-		assert(practice);
-		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=7d`);
-		await screen.findByRole("heading", { name: "What the reviews did" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => {
-			expect(requestsTo("/practices/reviews/overview")).toHaveLength(2);
-			expect(requestsTo("/practices/reviews/timing")).toHaveLength(1);
-		});
-		const from = instant(currentOverview(), "from");
-		assert(from !== undefined);
-		expect(new Date(from).toISOString()).toMatch(/T00:00:00\.000Z$/u);
-		const previous = requestsTo("/practices/reviews/overview").find((url) =>
-			url.searchParams.has("to"),
-		);
-		expect(instant(previous, "to")).toBe(from);
-		const previousFrom = instant(previous, "from");
-		assert(previousFrom !== undefined);
-		// Seven UTC days before.
-		expect((from - previousFrom) / 3_600_000 / 24).toBe(7);
-		const timing = requestsTo("/practices/reviews/timing").at(0);
-		expect(instant(timing, "from")).toBe(from);
-		expect(timing?.searchParams.has("to")).toBe(false);
-
-		const row = await screen.findByRole(
-			"link",
-			{ name: `Open practice ${practice.practiceName}` },
-			ROUTE_RENDER_WAIT,
-		);
-		await screen.findByRole("heading", { name: "Queue" }, ROUTE_RENDER_WAIT);
-		// Approve first has ended, so the overview owes no decision and asks for none.
-		expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
-		expect(
-			requestsTo("/practices/reviews/feedback").filter((url) =>
-				values(url, "state").includes("AWAITING_APPROVAL"),
-			),
-		).toHaveLength(0);
-		await userEvent.click(row);
-		const sheet = await screen.findByRole(
-			"dialog",
-			{ name: practice.practiceName },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(router.state.location.pathname).toBe(OVERVIEW);
-		expect(front(router)).toStrictEqual([`practice:${practice.practiceSlug}`]);
-		await within(sheet).findByRole("heading", { name: "What it is" }, ROUTE_RENDER_WAIT);
-		expect(within(sheet).queryByText(/^Counts /u)).toBeNull();
-		await waitFor(() =>
-			expect(requestsTo(`/practices/${practice.practiceSlug}/versions`)).toHaveLength(1),
-		);
-		// It is the practice alone: Practice setup's form is where it changes, and no other record is linked.
-		const links = within(sheet).getAllByRole("link");
-		expect(links.map((link) => link.textContent)).toContain("Edit in Practice setup");
-		for (const link of links) {
-			expect(link.outerHTML).not.toMatch(/\/reviews/u);
-		}
-	});
-
-	/** The address holds what the reader asked of the table, so a reload or Back keeps it. */
-	it("keeps the Practices table's sort and turned-off practices in the address, without the defaults", async () => {
-		turnOffThinControllers();
-		const turnedOff = { name: "Open practice Thin controllers" };
-		const { router } = renderRouteAtWithRouter(
-			`${OVERVIEW}?practicesSort=BUSIEST&showTurnedOff=true`,
-		);
-		await screen.findByRole("table", { name: "Practices, busiest first" }, ROUTE_RENDER_WAIT);
-		await screen.findByRole("link", turnedOff, ROUTE_RENDER_WAIT);
-
-		await userEvent.click(screen.getByRole("switch", { name: /^Show turned-off practices/u }));
-		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("showTurnedOff"));
-		await waitFor(() => expect(screen.queryByRole("link", turnedOff)).toBeNull());
-		await userEvent.click(screen.getByRole("switch", { name: /^Show turned-off practices/u }));
-		await waitFor(() => expect(router.state.location.search).toHaveProperty("showTurnedOff", true));
-
-		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Needs attention first" }));
-		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("practicesSort"));
-		await screen.findByRole("table", { name: "Practices by priority" });
-		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Busiest first" }));
-		await waitFor(() =>
-			expect(router.state.location.search).toHaveProperty("practicesSort", "BUSIEST"),
-		);
 	});
 });
 

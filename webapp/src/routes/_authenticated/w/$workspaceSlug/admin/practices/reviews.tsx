@@ -63,9 +63,6 @@ function ReviewsLayoutRoute() {
 	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const setSearch = useSearchState();
 	const matchRoute = useMatchRoute();
-	const onOverview =
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", params: { workspaceSlug } }) !==
-		false;
 	const onFeedback =
 		matchRoute({
 			to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -110,7 +107,6 @@ function ReviewsLayoutRoute() {
 									replace: true,
 								});
 							}}
-							note={onOverview ? "Not applied on the overview" : undefined}
 						/>
 					)
 				}

@@ -195,9 +195,7 @@ function OnboardingRoute() {
 }
 
 /**
- * The rest of Get started on this page: the first review, for an admin the workspace's setup, and the
- * ways to learn, from the same model as the corner. The AI choice and the accounts are this page's own form above, so their rows are not
- * repeated here. A reader who hid the corner shows it again here.
+ * The first review and the ways to learn. The AI choice and accounts have their own controls above.
  */
 function GetStartedSection({ workspaceSlug, hidden }: { workspaceSlug: string; hidden: boolean }) {
 	const { show } = useGetStartedHidden(workspaceSlug);
@@ -207,9 +205,7 @@ function GetStartedSection({ workspaceSlug, hidden }: { workspaceSlug: string; h
 		state.status === "ready"
 			? {
 					...state,
-					setup: state.setup.filter(
-						(row) => row.id === "workspace-setup" || row.id === "first-review",
-					),
+					setup: state.setup.filter((row) => row.id === "first-review"),
 					next: undefined,
 				}
 			: state;

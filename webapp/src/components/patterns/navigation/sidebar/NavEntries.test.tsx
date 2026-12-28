@@ -37,7 +37,7 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	// These lie below Practice setup or differ from each other by one character.
 	["/w/acme/admin/practices/review", "Reviews"],
 	["/w/acme/admin/practices/reviews", "Reviews"],
-	["/w/acme/admin/practices/reviews/overview", "Reviews"],
+	["/w/acme/overview", "Overview"],
 	["/w/acme/admin/practices/reviews/results", "Reviews"],
 	["/w/acme/admin/practices/reviews/problems", "Reviews"],
 	[`/w/acme/admin/practices/reviews/${PLAN}/report`, "Reviews"],

@@ -32,7 +32,7 @@ import {
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 	// Child guards receive membership or a verified administration target at navigation.
 	// Components observe live workspace facts through `useWorkspaceAccess`.
-	beforeLoad: async ({ context, params, location, preload }) => {
+	beforeLoad: async ({ context, params, location, preload, matches }) => {
 		let workspaces = await context.queryClient
 			.query(workspaceListGateOptions())
 			.catch(() => undefined);
@@ -56,10 +56,11 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 				);
 			}
 		}
-		const settingsPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin/settings`;
+		const access = [...matches].reverse().find((match) => match.staticData.workspaceAccess)
+			?.staticData.workspaceAccess;
 		// Only an admin finds a suspended workspace, and its settings are the one page it still answers.
 		const leaveSuspended = (status: WorkspaceListItem["status"]) => {
-			if (status === "SUSPENDED" && location.pathname !== settingsPath) {
+			if (status === "SUSPENDED" && access?.suspended !== true) {
 				throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
 			}
 		};
@@ -82,7 +83,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 							.catch(() => undefined)
 					: undefined;
 			// An outage must never revoke membership, so an unread setup state lets the member in.
-			if (!onboardingGateApplies(params.workspaceSlug, location.pathname)) {
+			if (!onboardingGateApplies(params.workspaceSlug, location.pathname, access?.role)) {
 				await publicActivity;
 				return { workspace, administrationWorkspace: undefined };
 			}
@@ -101,9 +102,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			return { workspace, administrationWorkspace: undefined };
 		}
 
-		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
 		if (
-			(location.pathname === adminPath || location.pathname.startsWith(`${adminPath}/`)) &&
+			access?.instanceAdmin === true &&
 			isAppAdmin(await resolveCurrentUser(context.queryClient))
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.

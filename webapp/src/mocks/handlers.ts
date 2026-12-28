@@ -22,7 +22,6 @@ import type {
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
-	WorkspaceSetup,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -144,8 +143,28 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
-	http.get("*/workspaces/:workspaceSlug/setup", () =>
-		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
+	http.get("*/workspaces/:workspaceSlug/overview/attention", () => HttpResponse.json(false)),
+	http.get("*/workspaces/:workspaceSlug/overview", () =>
+		HttpResponse.json({
+			checkedAt: "2026-12-28T08:02:00Z",
+			reviews: { automatic: true, onRequest: true, sourceReady: true, faults: [] },
+			feedback: { paused: false, automatic: true, onRequest: false, workCopyEnabled: true },
+			models: {
+				reviewReady: true,
+				chatReady: true,
+				reviewNeedsBudget: false,
+				budgetReached: false,
+				unpricedUsage: false,
+				reviewUnavailable: false,
+				chatUnavailable: false,
+			},
+			integrations: { connected: ["GITHUB"], faults: [] },
+			silentMode: false,
+			commentDeliveryFailed: false,
+			practicesChosen: true,
+			firstReviewAvailable: true,
+			pendingPracticeUpdates: 0,
+		}),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.
 	http.get("*/user/ai-choice", () =>

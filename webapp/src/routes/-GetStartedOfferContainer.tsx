@@ -7,6 +7,7 @@ import {
 	getStartedDone,
 	GetStartedEntry,
 } from "@/areas/workspaces/onboarding/GetStarted";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 
 export interface GetStartedOfferContainerProps {
 	workspaceSlug: string;
@@ -26,7 +27,8 @@ export default function GetStartedOfferContainer({
 	const here = useLocation({ select: (location) => location.href });
 	const state = useGetStartedState(workspaceSlug, here);
 	const { hide } = useGetStartedHidden(workspaceSlug);
-	const shown = state.status === "ready" && !getStartedDone(state);
+	const { isAdmin } = useWorkspaceAccess();
+	const shown = !isAdmin && state.status === "ready" && !getStartedDone(state);
 
 	if (!shown) {
 		return null;

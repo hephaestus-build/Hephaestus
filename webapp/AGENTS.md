@@ -226,11 +226,12 @@ Only those global destinations retain this search parameter. It never substitute
 Client-side gating is a UX affordance only — the server enforces authorization on every endpoint.
 Never re-invent `role === "ADMIN"`. Use the shared pieces:
 
-- **Whole admin surfaces — gate by route, not by a check.** Put workspace-admin pages under
-  `src/routes/_authenticated/w/$workspaceSlug/admin/`. Its `route.tsx` layout carries the `beforeLoad`
-  role guard, so every route in the directory inherits it.
-  A file that maps to an `/admin` URL outside that layout silently skips the gate.
-  `admin/-route.test.ts` drives every admin URL through the real router as a MEMBER to catch it. Do not weaken it.
+- **Admin routes.** Declare `staticData.workspaceAccess` on an admin route or its layout.
+  Set the required role and whether an instance admin can open the workspace without membership.
+  Set `suspended` on a route that can open a suspended workspace.
+  Put a `beforeLoad` role check on each admin route outside the `admin/` layout.
+  Within that layout, the inherited `beforeLoad` checks the admin role.
+  Add the route to the member refusal coverage in `admin/-route.test.ts`.
 - **Individual controls**: `useWorkspaceAccess()` returns `role` and `isAdmin`. The role math is
   `hasMinimumWorkspaceRole` (`src/lib/workspace-roles.ts`).
   Fetch membership only through `workspaceMembershipQueryOptions` (`src/runtime/auth/guard.ts`), so every caller shares one cache entry.

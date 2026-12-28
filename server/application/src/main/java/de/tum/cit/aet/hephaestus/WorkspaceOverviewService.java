@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCatalog;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.notices.WorkspaceNoticesPurgeContributor;
@@ -102,12 +103,10 @@ class WorkspaceOverviewService {
         List<ReviewHealthDTO.Code> faults = reviewHealth.health(workspace, reader).stream()
                 .map(ReviewHealthDTO.Problem::code)
                 .filter(code -> switch (code) {
-                    case REVIEWS_OFF,
-                            AUTOMATIC_REVIEWS_OFF,
-                            DELIVERY_PAUSED,
-                            FEEDBACK_OFF,
-                            QUEUE_HELD_FOR_BUDGET,
-                            NO_MODEL -> false;
+                    case REVIEWS_OFF, AUTOMATIC_REVIEWS_OFF, DELIVERY_PAUSED, FEEDBACK_OFF -> false;
+                    case NO_MODEL ->
+                        features.practicesEnabled()
+                                && (features.eventReviewsEnabled() || features.requestReviewsEnabled());
                     default -> true;
                 })
                 .distinct()
@@ -153,7 +152,8 @@ class WorkspaceOverviewService {
                 .map(entry -> entry.kind())
                 .toList();
         List<WorkspaceNoticeDTO> open = notices.list(workspaceId).stream()
-                .filter(notice -> notice.closedAt() == null)
+                .filter(notice ->
+                        notice.closedAt() == null && notice.cause() != ConnectionProblemType.CREDENTIAL_EXPIRING)
                 .toList();
         return new WorkspaceOverviewDTO.OverviewIntegrationState(connected, open);
     }
