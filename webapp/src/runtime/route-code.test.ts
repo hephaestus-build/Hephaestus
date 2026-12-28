@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-it("requests the page's code while the identity read is still open", async () => {
+it("requests the code of the page and of its open tab while the identity read is still open", async () => {
 	const identity = deferred<Response>();
 	let identityAnswered = false;
 	server.use(
@@ -27,12 +27,15 @@ it("requests the page's code while the identity read is still open", async () =>
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,
-		history: createMemoryHistory({ initialEntries: ["/w/acme/practices"] }),
+		history: createMemoryHistory({ initialEntries: ["/w/acme/practices?view=workspace"] }),
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
-	const { component } = router.routesById["/_authenticated/w/$workspaceSlug/practices"].options;
+	const { component, staticData } =
+		router.routesById["/_authenticated/w/$workspaceSlug/practices"].options;
 	assert(component?.preload, "The page's component is split into its own chunk");
 	const requested = vi.spyOn(component, "preload");
+	assert(staticData?.loadTab, "Each tab is split into its own chunk");
+	const tabRequested = vi.spyOn(staticData, "loadTab");
 	installEarlyRouteCode(router);
 
 	const load = router.load();
@@ -40,6 +43,7 @@ it("requests the page's code while the identity read is still open", async () =>
 	await vi.waitFor(() => {
 		expect(requested).toHaveBeenCalledWith();
 	});
+	expect(tabRequested.mock.calls).toStrictEqual([["workspace"]]);
 	expect(identityAnswered).toBe(false);
 
 	// A signed-out reader: the guard sends the load to sign-in, and it settles.

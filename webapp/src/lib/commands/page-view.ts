@@ -59,8 +59,13 @@ export const pageViewSchema = z
 	.optional()
 	.catch(undefined);
 
+/** The tab that a parsed address names, before its page has checked the rest of it. */
+export function viewOf(search: unknown): PageView | undefined {
+	return z.object({ view: pageViewSchema }).safeParse(search).data?.view;
+}
+
 /** Names the page of an address: its path, with the tab where one path has two. */
 export function pageOf(location: { pathname: string; search: unknown }) {
-	const view = z.object({ view: pageViewSchema }).safeParse(location.search).data?.view;
+	const view = viewOf(location.search);
 	return view === undefined ? location.pathname : `${location.pathname}?view=${view}`;
 }

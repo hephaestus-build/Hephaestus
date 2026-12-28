@@ -10,7 +10,9 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
+import { TabView } from "@/components/patterns/page/TabView";
 import { workspaceIdentity } from "@/lib/account-name";
+import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
@@ -18,8 +20,7 @@ import { carriedSearchParams } from "@/lib/search-params";
 
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
-import { WorkspaceActivity } from "./-WorkspaceActivity";
-import { YourActivity } from "./-YourActivity";
+import { workTabs } from "./-work-tabs";
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
 async function hasOpenWork(
@@ -39,8 +40,15 @@ async function hasOpenWork(
 	return Object.values(openWork).some(({ content }) => content.length > 0);
 }
 
+/** Behind an import of its own, because what both tabs share would otherwise load with every page. */
+async function loadTab(view: PageView) {
+	const code = await import("./-work-tabs");
+	await code.workTabs[view].preload();
+}
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	component: Work,
+	staticData: { loadTab },
 	validateSearch: workSearchSchema,
 	search: {
 		// The team and the repositories are this workspace's; only the period carries over.
@@ -76,6 +84,11 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			replace: true,
 		});
 	},
+	loaderDeps: ({ search }) => ({ view: search.view ?? "yours" }),
+	// The page before it stays until the code of the tab is there.
+	loader: async ({ deps }) => {
+		await loadTab(deps.view);
+	},
 	head: ({ match }) => ({
 		meta: [
 			{
@@ -88,6 +101,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 });
 
 function Work() {
-	const { view } = Route.useSearch();
-	return view === "workspace" ? <WorkspaceActivity /> : <YourActivity />;
+	const { view = "yours" } = Route.useSearch();
+	return <TabView key={view} tab={workTabs[view]} />;
 }
