@@ -9949,28 +9949,14 @@ export const zUpdateReviewSettingsRequest = z.object({
 
 export const zWorkspaceRunDay = z.object({
 	amount: z.int(),
+	completionSeconds: z.number().optional(),
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	elapsed: z.number().optional(),
 	operation: z.string(),
 	outcome: z.string().optional(),
-	response: z.number().optional(),
 	retried: z.int(),
 	state: z.string(),
 	waiting: z.number().optional(),
-});
-
-export const zMentoringActivity = z.object({
-	active: z.array(zActiveMentoring),
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	calibration: z.array(zWorkspacePracticeTests),
-	days: z.array(zWorkspaceRunDay),
-	knownParticipants: z.int(),
-	turnLimit: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	turns: z.int(),
 });
 
 export const zWorkspaceRunOperation = z.enum(["REVIEW", "MENTORING", "CALIBRATION"]);
@@ -10167,6 +10153,31 @@ export const zWorkspaceListItem = z.object({
  */
 export const zWorkspaceSyncProgress = z.object({
 	syncing: z.boolean(),
+});
+
+/**
+ * Practice tests by request date, including tests without a run.
+ */
+export const zWorkspaceTestDay = z.object({
+	amount: z.int(),
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	failed: z.int(),
+	partial: z.int(),
+});
+
+export const zMentoringActivity = z.object({
+	active: z.array(zActiveMentoring),
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	calibration: z.array(zWorkspacePracticeTests),
+	days: z.array(zWorkspaceRunDay),
+	knownParticipants: z.int(),
+	testDays: z.array(zWorkspaceTestDay),
+	turnLimit: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	turns: z.int(),
 });
 
 /**

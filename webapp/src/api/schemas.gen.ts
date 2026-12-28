@@ -9959,6 +9959,12 @@ export const MentoringActivitySchema = {
 			description:
 				"Distinct known participants in the period. Some historical runs have no recorded participant.",
 		},
+		testDays: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspaceTestDay",
+			},
+		},
 		turnLimit: {
 			type: "integer",
 			format: "int32",
@@ -9968,7 +9974,7 @@ export const MentoringActivitySchema = {
 			format: "int64",
 		},
 	},
-	required: ["active", "asOf", "calibration", "days", "knownParticipants", "turns"],
+	required: ["active", "asOf", "calibration", "days", "knownParticipants", "testDays", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -27615,6 +27621,12 @@ export const WorkspaceRunDaySchema = {
 			type: "integer",
 			format: "int64",
 		},
+		completionSeconds: {
+			type: "number",
+			format: "double",
+			description:
+				"Sum of seconds from creation to completion for completed runs, including the initial wait.",
+		},
 		day: {
 			type: "string",
 			format: "date-time",
@@ -27628,10 +27640,6 @@ export const WorkspaceRunDaySchema = {
 		},
 		outcome: {
 			type: "string",
-		},
-		response: {
-			type: "number",
-			format: "double",
 		},
 		retried: {
 			type: "integer",
@@ -27773,6 +27781,30 @@ export const WorkspaceSyncProgressSchema = {
 		},
 	},
 	required: ["syncing"],
+} as const;
+
+export const WorkspaceTestDaySchema = {
+	type: "object",
+	description: "Practice tests by request date, including tests without a run.",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		day: {
+			type: "string",
+			format: "date-time",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+		partial: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["amount", "day", "failed", "partial"],
 } as const;
 
 export const WorkspaceTileSchema = {

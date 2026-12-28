@@ -90,6 +90,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     /** Count the tests themselves, including tests without a job, not the attempts that run them. A trial selects one practice. */
     @Query(value = """
         SELECT p.slug AS "practiceSlug",v.name AS "practiceName",
+               date_trunc('day',q.created_at,'UTC') AS day, count(*) AS amount,
                count(DISTINCT q.saved_case_id) AS "savedCases",
                count(DISTINCT q.checks->>'comparisonId') AS comparisons,
                count(*) FILTER (WHERE q.status='QUEUED') AS queued,
@@ -103,11 +104,17 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
           LEFT JOIN practice p ON p.workspace_id=rp.workspace_id AND p.id=rp.practice_id
           LEFT JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.practice_id=p.id AND v.id=p.current_version_id
          WHERE q.workspace_id=:ws AND q.kind='TRIAL' AND q.created_at>=:start AND q.created_at<:end
-         GROUP BY p.slug,v.name ORDER BY count(*) DESC,p.slug
+         GROUP BY GROUPING SETS ((p.slug,v.name), (date_trunc('day',q.created_at,'UTC')))
+         ORDER BY day,count(*) DESC,p.slug
         """, nativeQuery = true)
     List<PracticeTests> practiceTests(long ws, Instant start, Instant end);
 
     interface PracticeTests {
+        @Nullable
+        Instant getDay();
+
+        long getAmount();
+
         @Nullable
         String getPracticeSlug();
 
@@ -142,7 +149,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
           COUNT(*) FILTER (WHERE a.lease_epoch>1) AS retried,
           SUM(EXTRACT(EPOCH FROM a.started_at-a.created_at)) AS waiting,
           SUM(EXTRACT(EPOCH FROM a.ended_at-a.started_at)) AS elapsed,
-          SUM(EXTRACT(EPOCH FROM a.ended_at-a.created_at)) FILTER (WHERE a.stop_reason='COMPLETED') AS response
+          SUM(EXTRACT(EPOCH FROM a.ended_at-a.created_at)) FILTER (WHERE a.stop_reason='COMPLETED') AS "completionSeconds"
         FROM agent_run a
         LEFT JOIN review_job j ON j.workspace_id=a.workspace_id AND j.run_id=a.id
         LEFT JOIN review q ON q.workspace_id=a.workspace_id AND q.id=coalesce(j.review_id,
@@ -175,7 +182,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         Double getElapsed();
 
         @Nullable
-        Double getResponse();
+        Double getCompletionSeconds();
     }
 
     /** How the end of a claim settles a call it left open. */

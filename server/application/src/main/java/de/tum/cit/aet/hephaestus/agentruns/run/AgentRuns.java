@@ -81,12 +81,13 @@ public class AgentRuns {
                         row.getRetried(),
                         row.getWaiting(),
                         row.getElapsed(),
-                        row.getResponse()))
+                        row.getCompletionSeconds()))
                 .toList();
         long turns = days.stream()
                 .filter(day -> day.operation().equals("TURN"))
                 .mapToLong(MentoringActivityDTO.RunDay::amount)
                 .sum();
+        var tests = runs.practiceTests(workspaceId, start, end);
         return new MentoringActivityDTO(
                 runs.databaseClock(),
                 turns,
@@ -94,7 +95,8 @@ public class AgentRuns {
                 days,
                 capacity.turns(),
                 turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end),
-                runs.practiceTests(workspaceId, start, end).stream()
+                tests.stream()
+                        .filter(row -> row.getDay() == null)
                         .map(row -> new MentoringActivityDTO.Calibration(
                                 row.getPracticeSlug(),
                                 row.getPracticeName(),
@@ -106,6 +108,11 @@ public class AgentRuns {
                                 row.getPartial(),
                                 row.getFailed(),
                                 row.getCancelled()))
+                        .toList(),
+                tests.stream()
+                        .filter(row -> row.getDay() != null)
+                        .map(row -> new MentoringActivityDTO.TestDay(
+                                row.getDay(), row.getAmount(), row.getFailed(), row.getPartial()))
                         .toList());
     }
 

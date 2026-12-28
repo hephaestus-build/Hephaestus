@@ -92,6 +92,8 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .expectBody()
                 .jsonPath("$.calibration.length()")
                 .isEqualTo(0)
+                .jsonPath("$.testDays.length()")
+                .isEqualTo(0)
                 .jsonPath("$.knownParticipants")
                 .isEqualTo(1)
                 .jsonPath("$.turns")

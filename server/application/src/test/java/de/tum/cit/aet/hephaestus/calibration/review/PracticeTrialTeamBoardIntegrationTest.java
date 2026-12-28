@@ -681,6 +681,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.calibration[0].comparisons")
                 .isEqualTo(1)
+                .jsonPath("$.testDays[0].amount")
+                .isEqualTo(2)
+                .jsonPath("$.testDays[0].failed")
+                .isEqualTo(0)
                 .jsonPath("$.calibration[0].caseId")
                 .doesNotExist();
         activeComparisons(requester())

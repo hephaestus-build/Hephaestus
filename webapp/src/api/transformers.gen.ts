@@ -2665,10 +2665,16 @@ const workspaceRunDaySchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workspaceTestDaySchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
 const mentoringActivitySchemaResponseTransformer = (data: any) => {
 	data.active = data.active.map((item: any) => activeMentoringSchemaResponseTransformer(item));
 	data.asOf = new Date(data.asOf);
 	data.days = data.days.map((item: any) => workspaceRunDaySchemaResponseTransformer(item));
+	data.testDays = data.testDays.map((item: any) => workspaceTestDaySchemaResponseTransformer(item));
 	return data;
 };
 

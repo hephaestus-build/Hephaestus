@@ -22,7 +22,18 @@ public record MentoringActivityDTO(
         @NonNull
         Long knownParticipants,
 
-        @NonNull List<Calibration> calibration) {
+        @NonNull List<Calibration> calibration,
+        @NonNull List<TestDay> testDays) {
+    @NamedInterface(name = "runs", propagate = false)
+    @Schema(
+            name = "WorkspaceTestDayDTO",
+            description = "Practice tests by request date, including tests without a run.")
+    public record TestDay(
+            @NonNull Instant day,
+            @NonNull Long amount,
+            @NonNull Long failed,
+            @NonNull Long partial) {}
+
     @NamedInterface(name = "runs", propagate = false)
     @Schema(
             name = "WorkspacePracticeTestsDTO",
@@ -64,5 +75,10 @@ public record MentoringActivityDTO(
             @NonNull Long retried,
             @Nullable Double waiting,
             @Nullable Double elapsed,
-            @Nullable Double response) {}
+
+            @Schema(
+                    description =
+                            "Sum of seconds from creation to completion for completed runs, including the initial wait.")
+            @Nullable
+            Double completionSeconds) {}
 }

@@ -5181,6 +5181,7 @@ export type MentoringActivity = {
 	 * Distinct known participants in the period. Some historical runs have no recorded participant.
 	 */
 	knownParticipants: number;
+	testDays: Array<WorkspaceTestDay>;
 	turnLimit?: number;
 	turns: number;
 };
@@ -13129,11 +13130,14 @@ export type WorkspaceReviewScope = {
 
 export type WorkspaceRunDay = {
 	amount: number;
+	/**
+	 * Sum of seconds from creation to completion for completed runs, including the initial wait.
+	 */
+	completionSeconds?: number;
 	day: Date;
 	elapsed?: number;
 	operation: string;
 	outcome?: string;
-	response?: number;
 	retried: number;
 	state: string;
 	waiting?: number;
@@ -13215,6 +13219,16 @@ export type WorkspaceSyncProgress = {
 	 * A sync job is pending or running, so more work may still arrive
 	 */
 	syncing: boolean;
+};
+
+/**
+ * Practice tests by request date, including tests without a run.
+ */
+export type WorkspaceTestDay = {
+	amount: number;
+	day: Date;
+	failed: number;
+	partial: number;
 };
 
 /**
