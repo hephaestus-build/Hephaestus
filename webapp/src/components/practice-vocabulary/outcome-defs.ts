@@ -25,7 +25,7 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 	COULD_NOT_DETERMINE: {
 		label: "Could not determine",
 		icon: CircleHelpIcon,
-		badgeVariant: "secondary",
+		badgeVariant: "default",
 		description:
 			"The review read the evidence, and a question it names stayed open, so it did not decide whether the practice standard is met.",
 	},
