@@ -88,7 +88,7 @@ export function parseDiff(diffContent: string): Map<string, DiffFile> {
 			kind = "RENAMED";
 		}
 		const generated =
-			/(?:^|\/)(?:pnpm-lock.yaml|package-lock.json|yarn.lock|bun.lockb?|Cargo.lock|go.sum)$|\.min\.(?:js|css)$/u.test(
+			/(?:^|\/)(?:pnpm-lock\.yaml|package-lock\.json|go\.sum|[^/]+\.lockb?)$|\.min\.(?:js|css)$/u.test(
 				normalizedPath,
 			);
 		files.set(normalizedPath, {
