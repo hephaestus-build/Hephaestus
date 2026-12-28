@@ -279,18 +279,15 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     String COMMENT_FILTER = "(NOT :failed OR " + OPEN_COMMENT_FAILURE + ") AND (CAST(:reason AS text) IS NULL OR "
             + COMMENT_FAILURE_REASON + " = :reason) AND " + POSTED_IN_WINDOW;
 
-    @Query(
-            value = WORK_COMMENTS + """
+    @Query(value = WORK_COMMENTS + """
         SELECT copy_id AS "copyId", feedback_id AS "feedbackId", review_id AS "reviewId", item_id AS "itemId",
                comment_state AS state, posted_at AS "postedAt", attempted_at AS "attemptedAt"
         FROM comments
         WHERE\s""" + COMMENT_FILTER + """
-        ORDER BY CASE WHEN\s"""
-                    + OPEN_COMMENT_FAILURE + "\n" + """
+        ORDER BY CASE WHEN\s""" + OPEN_COMMENT_FAILURE + "\n" + """
           THEN 0 ELSE 1 END,
           COALESCE(posted_at, attempted_at) DESC, copy_id DESC
-        """,
-            nativeQuery = true)
+        """, nativeQuery = true)
     List<WorkComment> workComments(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
@@ -301,9 +298,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("postedTo") @Nullable Instant postedTo,
             Pageable pageable);
 
-    @Query(
-            value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE " + COMMENT_FILTER,
-            nativeQuery = true)
+    @Query(value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE " + COMMENT_FILTER, nativeQuery = true)
     long countWorkComments(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
@@ -357,14 +352,16 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         int getCount();
     }
 
-    @Query(value = WORK_COMMENTS + """
+    @Query(
+            value = WORK_COMMENTS + """
         SELECT count(*) AS count,\s""" + COMMENT_FAILURE_REASON + """
          AS reason, min(failed_at) AS "oldestFailure"
         FROM comments
         WHERE\s""" + OPEN_COMMENT_FAILURE + "\n" + """
         GROUP BY reason
         ORDER BY count DESC, reason
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<DeliveryFailure> openDeliveryFailures(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,

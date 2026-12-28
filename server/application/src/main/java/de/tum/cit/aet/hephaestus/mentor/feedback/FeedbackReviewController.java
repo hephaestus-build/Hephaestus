@@ -71,8 +71,11 @@ public class FeedbackReviewController {
     OffsetPageDTO<MentoringComment> comments(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "false") boolean failed,
-            @RequestParam(required = false) @Size(max = 80)
-                    @Pattern(regexp = "[A-Z_]+/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)") @Nullable String reason,
+            @RequestParam(required = false)
+                    @Size(max = 80)
+                    @Pattern(regexp = "[A-Z_]+/(?:FAILED|UNCONFIRMED|REMOVAL_FAILED)")
+                    @Nullable
+                    String reason,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable
                     LocalDate postedFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate postedTo,
