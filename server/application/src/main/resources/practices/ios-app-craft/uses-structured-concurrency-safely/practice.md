@@ -44,7 +44,7 @@ guidance:
   goingWell: Async work is scoped to its view and cancelled with it
   visualAlt: An unscoped task, Task {…} inside .onAppear in DetailView, keeps the fetch running when the view closes. A view-scoped task, .task {…} on DetailView, cancels the fetch when the view closes.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a SCAN, read every relevant occurrence in the assigned file and use state basis. Context files support this judgment; they are not additional assigned files. Script leads are starting points, never conclusions. A sampled lead list does not narrow the standard. MET requires complete relevant reads and, in a scan, a complete read receipt for the assigned file. Do not claim to have compiled or executed code.
+Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
 
 ## On a change
 Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
@@ -63,12 +63,11 @@ Judge the concurrency code the selected code adds against a closed list. (1) Vie
 This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the added lines contain a concurrency construct that the closed list in the standard covers: a `.task` modifier, a `Task`, detached work, a `DispatchQueue` use, or a mutation of UI state from an asynchronous context. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such construct. Record COULD_NOT_DETERMINE only when an added line mutates UI state from an asynchronous context and neither the diff nor the checkout shows the isolation of its type. Name the type. In a scan, the In a scan section decides.
 
 ## In a scan
-Judge every concurrency construct in this file. Read the effective isolation and cancellation contract. A file with no concurrency construct does not apply. Use state basis and a witness in this assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge every concurrency construct in this file. Read the effective isolation and cancellation contract. A file with no concurrency construct does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
-1. The diff (`work/change/diff.patch`) with `[L<n>]` markers: the added concurrency constructs and where they sit (a view modifier, a model method, a service). It establishes what was written. It never establishes the actor a type is isolated to when that declaration is outside the diff.
-2. The checkout (`<repositoryRoot>`): the declaration of the type a mutation lands in and the target's default actor isolation, and whether a `Task` handle is stored. Read it to place a construct; it never adds one.
-3. The leads from the practice script below these criteria: the `Task {` blocks, `.onAppear` with async work, detached tasks and `DispatchQueue` uses it found, as leads, never conclusions.
+1. The diff with markers: the added concurrency constructs and where they sit (a view modifier, a model method, a service). It establishes what was written. It never establishes the actor a type is isolated to when that declaration is outside the diff.
+2. The checkout: the declaration of the type a mutation lands in and the target's default actor isolation, and whether a `Task` handle is stored. Read it to place a construct; it never adds one.
 If the diff is truncated where async code is added, report a collection gap and record no result.
 
 ## Judge
@@ -82,7 +81,7 @@ One result per practice per review, on each distinct proved problem.
 NOT_MET only; never above MAJOR on this alone — non-blocking. MINOR, the usual band: a lifecycle mismatch on a short local operation. MAJOR: a network request in an uncancelled task that writes view state, or UI state mutated from a background context. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the `[L<n>]` construct and, for an actor lapse, the declaration of the type mutated. Never claim a mutation is off the main actor without the type's isolation; never claim a task is fire-and-forget when a handle is stored in the same hunk.
+Quote the construct and, for an actor lapse, the declaration of the type mutated. Never claim a mutation is off the main actor without the type's isolation; never claim a task is fire-and-forget when a handle is stored in the same hunk.
 
 ## Defer
 Swallowed errors in async code belong to `handles-errors-instead-of-swallowing-them`; crash-shaped constructs to `avoids-unsafe-panics-and-chosen-crashes`. Here only: is the concurrency structured?

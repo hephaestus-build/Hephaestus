@@ -64,7 +64,7 @@ guidance:
   goingWell: Application code logs through the logger, never print
   visualAlt: print("Save failed") writes plain text Save failed to the console, with no level to filter by. log.error("Save failed") writes ERROR Save failed to the platform log, so it is filterable by level.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a SCAN, read every relevant occurrence in the assigned file and use state basis. Context files support this judgment; they are not additional assigned files. Script leads are starting points, never conclusions. A sampled lead list does not narrow the standard. MET requires complete relevant reads and, in a scan, a complete read receipt for the assigned file. Do not claim to have compiled or executed code.
+Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
 
 ## On a change
 Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
@@ -83,12 +83,11 @@ Judge one thing about the selected application code: when it reports a diagnosti
 This is a gate for a review of a change. It applies when the added lines contain a diagnostic call that the standard judges: a print-style call from the closed list, or a platform logger call. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such call. A diagnostic that can carry credential material is not one this practice judges: `avoids-insecure-defaults-and-over-broad-permissions` owns it. When every added diagnostic is such a call, record DOES_NOT_APPLY and name it, and never record MET for it. Record COULD_NOT_DETERMINE only when the decision turns on whether a file is an application target or a tool, and neither the diff nor the checkout tells. Name that file. In a scan, the In a scan section decides.
 
 ## In a scan
-Judge every diagnostic call in this file. Preserve deliberate program output and platform logger calls. A file with no diagnostic call does not apply. Use state basis and a witness in this assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+Judge every diagnostic call in this file. Preserve deliberate program output and platform logger calls. A file with no diagnostic call does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
-1. The diff (`work/change/diff.patch`) with `[L<n>]` markers and the file list (`work/change/files.json`): each added print-style or logger call, the file it lands in, and whether a `#if DEBUG` or a test target encloses it. It establishes what was added where. It never establishes what an unchanged file does.
-2. The checkout (`<repositoryRoot>`): whether the project already has a logger (`Logger(` definitions, a logging dependency in the manifest) and whether the file is an application target or a tool. Read it to classify the file and to say whether the print was written beside an existing logger.
-3. The leads from the practice script below these criteria: the print-style and logger calls it found per file, and whether the checkout defines a logger, as leads, never conclusions.
+1. The diff with markers and the file list: each added print-style or logger call, the file it lands in, and whether a `#if DEBUG` or a test target encloses it. It establishes what was added where. It never establishes what an unchanged file does.
+2. The checkout: whether the project already has a logger (`Logger(` definitions, a logging dependency in the manifest) and whether the file is an application target or a tool. Read it to classify the file and to say whether the print was written beside an existing logger.
 If the diff is truncated where the calls are added, report a collection gap and record no result.
 
 ## Judge
@@ -102,7 +101,7 @@ One result per practice per review, on each distinct proved problem. count the r
 NOT_MET only; never above MAJOR on this alone — non-blocking. MINOR, the usual band: one or two prints in application code. MAJOR: an error path reported only by print, or a print that emits personal data. Credential exposure belongs to the security practice named below. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the `[L<n>]` call and its file; for NOT_MET say why the file is application code (its target, its `import SwiftUI`/`UIKit`, its path). Never claim a print is debugging output without the line; never claim a file is a tool without the fact that makes it one.
+Quote the call and its file; for NOT_MET say why the file is application code (its target, its `import SwiftUI`/`UIKit`, its path). Never claim a print is debugging output without the line; never claim a file is a tool without the fact that makes it one.
 
 ## Defer
 An error swallowed rather than reported belongs to `handles-errors-instead-of-swallowing-them`; a secret in a message to `avoids-insecure-defaults-and-over-broad-permissions`; a leftover debugging line of another kind to `leaves-the-code-clean-with-intent-revealing-comments`. Do not report the same credential-bearing diagnostic here when `avoids-insecure-defaults-and-over-broad-permissions` owns its exposure. Here only: does the diagnostic go through the logger?
