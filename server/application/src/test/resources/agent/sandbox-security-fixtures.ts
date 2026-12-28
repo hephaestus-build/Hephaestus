@@ -95,7 +95,6 @@ export function stageSecurityReview(
 					text: "Check added authentication calls.",
 					person: null,
 					workflow: "default",
-					models: ["strong"],
 					budget: null,
 					sources: sources
 						.filter((kind) => kind !== "scm.pull-request.checks")
