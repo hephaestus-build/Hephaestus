@@ -100,7 +100,8 @@ export function RecordRowActions({
 	return (
 		// `relative z-10` lifts them over a list row's stretched link. Each is the app's default icon
 		// button, 32 px, apart enough that a press meant for one never lands on its neighbour.
-		<span className="relative z-10 inline-flex items-center gap-2">
+		// The margin takes the button's height out of the row, so its middle meets the first line of text.
+		<span className="relative z-10 -my-2 inline-flex items-center gap-2 align-top">
 			{selection !== undefined && <ReviewSelectToggle selection={selection} name={name} />}
 			<DetailStackLink
 				entry={traceLevel(record)}

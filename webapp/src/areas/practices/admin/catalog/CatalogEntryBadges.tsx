@@ -18,7 +18,9 @@ export function CatalogEntryBadges({ status, kind }: CatalogEntryBadgesProps) {
 		<>
 			{status.excluded && <Badge variant="outline">Excluded</Badge>}
 			{status.state !== "FROM_HEPHAESTUS" && (
-				<Badge variant={TONE_VARIANT[copy.tone]}>{copy.label}</Badge>
+				<Badge wrap variant={TONE_VARIANT[copy.tone]}>
+					{copy.label}
+				</Badge>
 			)}
 		</>
 	);

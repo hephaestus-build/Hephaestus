@@ -6,7 +6,7 @@ import { SlackIcon } from "@/components/icons/brand";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -288,24 +288,22 @@ function WorkspacePreferenceRow({
 						{changed ? "Your Slack change was not saved" : "Check your Slack connection"}
 					</AlertTitle>
 					<AlertDescription>
-						{unverified ? (
-							<>
-								You can still turn settings off. Reload your preferences before turning them on.
-								{reload && (
-									<Button
-										variant="outline"
-										size="sm"
-										pending={reload.pending}
-										onClick={reload.onReload}
-									>
-										{reload.pending ? "Reloading…" : "Reload preferences"}
-									</Button>
-								)}
-							</>
-						) : (
-							"Check the Slack workspace and your preferences, then choose again."
-						)}
+						{unverified
+							? "You can still turn settings off. Reload your preferences before turning them on."
+							: "Check the Slack workspace and your preferences, then choose again."}
 					</AlertDescription>
+					{unverified && reload && (
+						<AlertAction>
+							<Button
+								variant="outline"
+								size="sm"
+								pending={reload.pending}
+								onClick={reload.onReload}
+							>
+								{reload.pending ? "Reloading…" : "Reload preferences"}
+							</Button>
+						</AlertAction>
+					)}
 				</Alert>
 			)}
 
