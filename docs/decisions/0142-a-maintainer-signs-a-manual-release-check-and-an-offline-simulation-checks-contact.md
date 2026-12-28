@@ -15,7 +15,7 @@
 - ADR 0121 (proposed in #4862, isolation tests replace a model-based disclosure check)
 - [ADR 0141](0141-research-datasets-build-on-the-research-module.md) (reference traces)
 - [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) (one server role receives provider events into the PostgreSQL inbox)
-- [Feedback quality evaluation](../contributor/feedback-quality-evals.mdx#decision-on-the-composition-set) (the composer decision already runs on Ichnaea)
+- [Feedback quality evaluation](https://github.com/hephaestus-build/Hephaestus/blob/b2378743740/docs/contributor/feedback-quality-evals.mdx#decision-on-the-composition-set) (the composer decision already runs on Ichnaea)
 
 ## Context
 

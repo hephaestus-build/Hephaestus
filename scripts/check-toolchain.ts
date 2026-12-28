@@ -118,9 +118,7 @@ for (const [name, task] of Object.entries(tasks)) {
  * shipped package (the webapp, the extension or an agent image) holds it. docs/contributor/dependencies.mdx
  * § Exceptions to the bar gives the reason and the step that verifies a new pin.
  */
-const BUILD_COMMIT_PINS: Readonly<Record<string, RegExp>> = {
-	"@hephaestus-build/ichnaea": /^github:hephaestus-build\/ichnaea#[0-9a-f]{40}$/u,
-};
+const BUILD_COMMIT_PINS: Readonly<Record<string, RegExp>> = {};
 
 /**
  * Whether a dependency is a build-commit pin, which then has its one admitted form. It throws for such a package
