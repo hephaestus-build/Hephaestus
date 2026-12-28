@@ -37,14 +37,18 @@ export function repositoriesFact(
 	scmKind: IntegrationCatalogEntry["kind"] | undefined,
 	status: ConnectionSyncStatus | undefined,
 ): RepositoriesFact {
-	if (catalog === undefined) {
+	if (catalog === undefined || scmKind === undefined) {
 		return { status: "unknown" };
 	}
 	const entry = catalog.find((candidate) => candidate.kind === scmKind);
-	if (entry?.connectionState !== "ACTIVE" || entry.connectionId === undefined) {
+	if (
+		entry === undefined ||
+		entry.connectionState !== "ACTIVE" ||
+		entry.connectionId === undefined
+	) {
 		return { status: "not-connected" };
 	}
-	if (status === undefined) {
+	if (status === undefined || entry.problem !== undefined) {
 		return { status: "unknown" };
 	}
 	const { total, pending, errored } = status.resourceCounts;
@@ -72,14 +76,17 @@ export type PracticesFact = Unknown | { status: "known"; chosen: number };
 /** Whether a review model serves members, from `reviewModelServes`. */
 export type ReviewModelFact = Unknown | { status: "known"; serves: boolean };
 
-export type FeedbackModeFact = Unknown | ({ status: "known" } & FeedbackModeRollup);
+export type FeedbackModeFact =
+	| Unknown
+	| { status: "results-only" }
+	| ({ status: "known" } & FeedbackModeRollup);
 
 export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
 /** What decides whether members get value from the workspace, each fact read from the server. */
 export interface WorkspaceSetupFacts {
-	source?: IntegrationCatalogEntry["kind"];
 	repositories: RepositoriesFact;
+	source?: { kind: string; name: string };
 	practiceReviews: PracticeReviewsFact;
 	practices: PracticesFact;
 	reviewModel: ReviewModelFact;
@@ -110,29 +117,23 @@ function row(
 
 function repositoriesRow(
 	fact: RepositoriesFact,
-	source?: IntegrationCatalogEntry["kind"],
+	source?: WorkspaceSetupFacts["source"],
 ): WorkspaceSetupRow {
-	const service = integrationDetail(source);
-	const title = source === undefined ? "Work source" : capitalise(service.resource.many);
+	const service = integrationDetail(source?.kind);
+	const { one: unit, many: units } = service.resource;
+	const title = source === undefined ? "Work source" : capitalise(units);
+	const connect = source === undefined
+		? "Connect a source to bring work into the workspace."
+		: `Connect ${source.name} to bring work into the workspace.`;
 	switch (fact.status) {
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
 		}
 		case "not-connected": {
-			return row(
-				"repositories",
-				title,
-				"to-do",
-				"Not connected. Connect a tool to bring work into the workspace.",
-			);
+			return row("repositories", title, "to-do", `Not connected. ${connect}`);
 		}
 		case "empty": {
-			return row(
-				"repositories",
-				title,
-				"to-do",
-				`Connected. Add a ${service.resource.one} to start syncing work.`,
-			);
+			return row("repositories", title, "to-do", `Connected. Add a ${unit} to start syncing work.`);
 		}
 		case "waiting": {
 			return row(
@@ -163,7 +164,7 @@ function repositoriesRow(
 				"repositories",
 				title,
 				"done",
-				`${fact.repositories} ${fact.repositories === 1 ? service.resource.one : service.resource.many} synced.`,
+				`${fact.repositories} ${fact.repositories === 1 ? unit : units} synced.`,
 			);
 		}
 	}
@@ -236,6 +237,9 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	const title = "Feedback mode";
 	if (fact.status === "unknown") {
 		return row("feedbackMode", title, "unknown", UNKNOWN_SUMMARY);
+	}
+	if (fact.status === "results-only") {
+		return row("feedbackMode", title, "done", "Reviews record results for the selected practices.");
 	}
 	// Set up means an admin chose a default mode, with the work copy on or off. With no choice, nothing is
 	// posted on the work.
@@ -312,7 +316,7 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 				"firstReview",
 				title,
 				"done",
-				"Review complete. Members can see results on their Practice profiles.",
+				"Review complete. Members can see results on their Practices pages.",
 			);
 		}
 	}
@@ -320,13 +324,13 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 
 /** The task list, one row for each fact, in the order an admin sets them up. */
 export function workspaceSetupRows(facts: WorkspaceSetupFacts): WorkspaceSetupRow[] {
-	const source = integrationDetail(facts.source);
+	const service = integrationDetail(facts.source?.kind);
 	return [
 		repositoriesRow(facts.repositories, facts.source),
 		practiceReviewsRow(facts.practiceReviews),
 		practicesRow(facts.practices),
 		reviewModelRow(facts.reviewModel),
-		...(source.observationsOnly === true || source.personalSetup !== undefined
+		...(service.observationsOnly === true || service.personalSetup !== undefined
 			? []
 			: [feedbackModeRow(facts.feedbackMode)]),
 		firstReviewRow(facts.firstReview),

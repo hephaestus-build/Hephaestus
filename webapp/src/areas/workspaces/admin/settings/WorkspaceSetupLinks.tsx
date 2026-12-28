@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 
-import { workspaceSetupRows } from "@/areas/workspaces/admin/overview/workspace-setup";
-import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/overview/WorkspaceSetupSummary";
+import { workspaceSetupRows } from "./workspace-setup";
+import type { WorkspaceSetupSummaryState } from "./WorkspaceSetupSummary";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import {

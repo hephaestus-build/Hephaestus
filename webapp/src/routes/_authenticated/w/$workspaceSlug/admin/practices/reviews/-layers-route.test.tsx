@@ -333,7 +333,7 @@ describe("a row's own record, Track and Trace", () => {
 			{ name: `Track observation ${resultSummary(fixtureResult)}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Observations");
+		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Results");
 		await userEvent.click(track);
 
 		await waitFor(() =>

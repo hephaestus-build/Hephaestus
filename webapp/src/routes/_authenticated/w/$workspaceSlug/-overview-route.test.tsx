@@ -1,6 +1,6 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -21,11 +21,34 @@ beforeEach(() => {
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: false })]),
 		),
+		...workspaceHandlers(),
 	);
+});
+
+it("refuses a member before requesting any admin overview reads", async () => {
+	const read = vi.fn(() => new HttpResponse(null, { status: 403 }));
+	server.use(
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+		http.get("*/workspaces/acme/overview", read),
+		http.get("*/workspaces/acme/practices/reviews/overview", read),
+		http.get("*/workspaces/acme/practices/reviews/queue", read),
+		http.get("*/workspaces/acme/llm/usage", read),
+		http.get("*/workspaces/acme/connections/catalog", read),
+	);
+	const { router } = renderRouteAtWithRouter("/w/acme/overview");
+	await waitFor(
+		() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+		ROUTE_RENDER_WAIT,
+	);
+	expect(read).not.toHaveBeenCalled();
 });
 
 it("keeps a known connection fault when another read fails", async () => {
 	server.use(
+		http.get(
+			"*/workspaces/acme/practices/reviews/overview",
+			() => new HttpResponse(null, { status: 503 }),
+		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get("*/workspaces/acme/overview", () =>
 			HttpResponse.json({
@@ -49,6 +72,8 @@ it("keeps a known connection fault when another read fails", async () => {
 	const link = await screen.findByText("Open GitHub", undefined, ROUTE_RENDER_WAIT);
 	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/integrations/github");
 	expect(screen.getByText("Feedback outside Hephaestus is stopped.")).not.toBeNull();
+	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("region", { name: "The queue" })).not.toBeNull();
 	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
 	await expect(screen.findByRole("heading", { name: "Setup summary" })).resolves.not.toBeNull();
 });

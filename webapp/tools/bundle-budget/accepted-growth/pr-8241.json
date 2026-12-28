@@ -175,12 +175,6 @@
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 3520,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
 			"growthBytes": 3347,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",

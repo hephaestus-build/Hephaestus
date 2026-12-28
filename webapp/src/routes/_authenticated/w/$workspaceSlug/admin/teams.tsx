@@ -15,8 +15,9 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { TeamInfo } from "@/api/types.gen";
 import { TeamSetupPage } from "@/areas/workspaces/admin/teams/TeamSetupPage";
+import { workspaceAdminState } from "@/areas/workspaces/admin/workspace-admin-state";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";

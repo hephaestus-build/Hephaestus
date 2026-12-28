@@ -3049,6 +3049,7 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
 export const practiceReviewOverview: ShownReviewOverview = {
+	workKinds: { [ITEM_KIND.pullRequest]: 39 },
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
 	bucket: "DAY",
@@ -3088,6 +3089,7 @@ export const withheldByReasonCounts: ReasonCount[] = [
 
 export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
+	workKinds: {},
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
 		results: NOTHING_PER_DAY,
@@ -3106,6 +3108,7 @@ export const quietPracticeReviewOverview: ShownReviewOverview = {
  */
 export const withheldReviewOverview: ReviewOverview = {
 	...practiceReviewOverview,
+	workKinds: {},
 	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
 		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
 	),

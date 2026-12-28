@@ -20,6 +20,7 @@ import {
 	updateStatusMutation,
 	updateWorkspaceNameMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/workspace-setup-preference";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import {
@@ -35,6 +36,7 @@ import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspa
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -45,6 +47,7 @@ import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -277,6 +280,17 @@ function SettingsSetupLinks({ workspaceSlug, member }: { workspaceSlug: string; 
 	useQueryReadRefusal(noticesOptions.queryKey, notices.isError, notices.error);
 	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: member });
 	const { show, showing } = useShowGetStarted(workspaceSlug);
+	const { getUserId } = useAuth();
+	const [overviewSetupOpen, setOverviewSetupOpen] = useSectionOpen(
+		workspaceSetupPreferenceKey(getUserId(), workspaceSlug),
+	);
+	const getStartedHidden = member && onboarding.data?.getStartedHidden === true;
+	const showAgain = () => {
+		setOverviewSetupOpen(true);
+		if (getStartedHidden) {
+			show();
+		}
+	};
 
 	return (
 		<WorkspaceSetupLinks
@@ -287,8 +301,8 @@ function SettingsSetupLinks({ workspaceSlug, member }: { workspaceSlug: string; 
 				open: data.filter((notice) => notice.closedAt === undefined).length,
 			}))}
 			showAgain={
-				member && onboarding.data?.getStartedHidden === true
-					? { onShow: show, pending: showing }
+				!overviewSetupOpen || getStartedHidden
+					? { onShow: showAgain, pending: showing }
 					: undefined
 			}
 		/>

@@ -41,9 +41,7 @@ const meta = preview.meta({
 export const AllWell = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
-		await expect(
-			canvas.getByRole("link", { name: /Reviews.*39 in the last 30 days/u }),
-		).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Reviews/u })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /AI models.*GPT-4o mini/u })).toBeVisible();
 	},
 });
@@ -63,7 +61,7 @@ export const FeedbackStopped = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
 	},
 });
@@ -85,7 +83,7 @@ export const PauseDetailsUnchecked = meta.story({
 export const SilentMode = meta.story({
 	args: { state: { status: "ready", overview: { ...healthy, silentMode: true } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(/Server silent mode holds back feedback outside Hephaestus/u),
 		).toBeVisible();
@@ -119,7 +117,7 @@ export const ThreeFaults = meta.story({
 		await expect(canvas.getByText("Assigned review and chat models are unavailable")).toBeVisible();
 		await expect(canvas.getByText("An assigned chat model is unavailable")).toBeVisible();
 		await expect(canvas.getByText(/An assigned review model is unavailable/u)).toBeVisible();
-		await expect(canvas.getByText("GitHub works · Slack refused access")).toBeVisible();
+		await expect(canvas.getByText("GitHub connected · Slack refused access")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review update" })).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 	},

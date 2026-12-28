@@ -177,7 +177,7 @@ export function ResultFilters({
 			hasFacet={hasResultFacet(search)}
 			onReset={onReset}
 			total={total}
-			noun={["observation", "observations"]}
+			noun={["result", "results"]}
 		/>
 	);
 }

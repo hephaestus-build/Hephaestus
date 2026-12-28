@@ -88,6 +88,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.reviews.complete")
                 .isEqualTo(10)
+                .jsonPath("$.workKinds['scm.pull_request']")
+                .isEqualTo(10)
                 .jsonPath("$.results.met")
                 .isEqualTo(5)
                 .jsonPath("$.results.notMet")

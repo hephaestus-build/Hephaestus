@@ -65,7 +65,7 @@ export type StageKey = "reviews" | "results" | "feedback";
  */
 const VOLUME_FILL = "var(--color-muted-foreground)";
 
-interface StageDef {
+export interface StageDef {
 	key: StageKey;
 	title: string;
 	icon: LucideIcon;
@@ -82,7 +82,7 @@ interface StageDef {
 const isFinished = (slot: OutcomeSlot) =>
 	(ENDED_REVIEW_STATUSES as readonly string[]).includes(slot.key);
 
-const STAGES: readonly StageDef[] = [
+export const REVIEW_STAGES: readonly StageDef[] = [
 	{
 		key: "reviews",
 		title: "Reviews",
@@ -101,11 +101,11 @@ const STAGES: readonly StageDef[] = [
 	},
 	{
 		key: "results",
-		title: "Observations",
+		title: "Results",
 		icon: ScanSearchIcon,
-		noun: (count) => (count === 1 ? "observation" : "observations"),
+		noun: (count) => (count === 1 ? "result" : "results"),
 		perBucket: (bucket) => bucket.results,
-		note: "Observations from personal reviews stay private and are not counted.",
+		note: "Results from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results
@@ -151,7 +151,8 @@ export function ReviewPipeline({
 	workspaceSlug,
 }: ReviewPipelineProps) {
 	const busy = state.status === "loading" || state.stale;
-	const shown = stages === undefined ? STAGES : STAGES.filter(({ key }) => stages.includes(key));
+	const shown =
+		stages === undefined ? REVIEW_STAGES : REVIEW_STAGES.filter(({ key }) => stages.includes(key));
 	const tiles = shown.length + (lastTile === undefined ? 0 : 1);
 	return (
 		<div className="@container">
@@ -167,7 +168,7 @@ export function ReviewPipeline({
 				{shown.map((stage) => (
 					<li key={stage.key} className="flex">
 						{state.status === "ready" ? (
-							<StageTile
+							<ReviewStageTile
 								stage={stage}
 								overview={state.overview}
 								previous={previous}
@@ -188,7 +189,7 @@ export function ReviewPipeline({
 	);
 }
 
-function StageTile({
+export function ReviewStageTile({
 	stage,
 	overview,
 	previous,
@@ -196,6 +197,10 @@ function StageTile({
 	stale,
 	scope,
 	workspaceSlug,
+	calendar = false,
+	comparison,
+	selected,
+	onSelect,
 }: {
 	stage: StageDef;
 	overview: ReviewOverview;
@@ -205,6 +210,10 @@ function StageTile({
 	stale: boolean;
 	scope: OutcomeScope;
 	workspaceSlug?: string;
+	calendar?: boolean;
+	comparison?: readonly (number | null)[];
+	selected?: number;
+	onSelect?: (date: number) => void;
 }) {
 	const Icon = stage.icon;
 	const total = stage.total(overview);
@@ -222,8 +231,8 @@ function StageTile({
 				? undefined
 				: deltaPhrase(now, before, previousName);
 	}
-	return (
-		<Card size="sm" className="w-full">
+	const body = (
+		<>
 			<CardHeader>
 				<CardTitle className="flex items-center gap-2 text-sm font-medium">
 					<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -238,9 +247,18 @@ function StageTile({
 			<CardContent>
 				<OutcomeMix
 					total={total}
+					sideBySide={calendar}
 					slots={stage.slots(overview, scope)}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
+					totalLink={
+						workspaceSlug === undefined ? undefined : (
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{ list: stage.key, search: scopeSearch(scope) }}
+							/>
+						)
+					}
 					label={OUTCOME_LEGEND_LABELS[stage.key]}
 					delta={delta}
 					workspaceSlug={workspaceSlug}
@@ -261,10 +279,20 @@ function StageTile({
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}
 						fill={VOLUME_FILL}
+						previous={comparison}
+						selected={selected}
+						onSelect={onSelect}
 					/>
 				</OutcomeMix>
 				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
+		</>
+	);
+	return calendar ? (
+		body
+	) : (
+		<Card size="sm" className="w-full">
+			{body}
 		</Card>
 	);
 }
@@ -337,7 +365,7 @@ function FailedShare({
 const FailedIcon = REVIEW_STATUS_DEFS.FAILED.icon;
 
 /** A tile's shape while the overview loads: the title, the number, the bars, the legend. */
-function StageSkeleton() {
+export function StageSkeleton() {
 	return (
 		<Card size="sm" className="w-full" aria-hidden>
 			<CardHeader>

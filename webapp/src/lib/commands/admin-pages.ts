@@ -42,7 +42,7 @@ export function workspaceAdminEntries({
 				},
 				{
 					id: "review-observations",
-					tab: "Observations",
+					tab: "Results",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
 					keywords: ["results"],
 				},

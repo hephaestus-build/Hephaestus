@@ -3,7 +3,6 @@ import { useLocation } from "@tanstack/react-router";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { conversationNotice, isConversationOutOfReach } from "@/lib/conversation-availability";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /** The member's setup in the workspace that the app chrome shows, if they are a member there. */
@@ -28,7 +27,12 @@ function useMemberSetup() {
  */
 export function useConversationInNavigation(): boolean {
 	const setup = useMemberSetup();
-	return setup !== undefined && !isConversationOutOfReach(setup);
+	return (
+		setup !== undefined &&
+		setup.conversationRefusal !== "PERSON_ERASED" &&
+		(setup.conversationRefusal !== "UNAVAILABLE" ||
+			setup.aiOptions.some((option) => option.conversationReady))
+	);
 }
 
 /**
@@ -37,5 +41,5 @@ export function useConversationInNavigation(): boolean {
  */
 export function useConversationAnswers(): boolean {
 	const setup = useMemberSetup();
-	return setup !== undefined && conversationNotice(setup) === undefined;
+	return setup !== undefined && setup.conversationRefusal === undefined;
 }

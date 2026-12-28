@@ -138,7 +138,6 @@ import type {
 	GetTeamReviewResponse,
 	GetTeamVersionResponse,
 	GetTeamWorkRetentionResponse,
-	GetWorkspaceConfigAuditEventResponse,
 	GetWorkspaceOverviewResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
@@ -267,7 +266,6 @@ import type {
 	UpdateSlackChannelConsentResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
-	UpdateWorkspaceNameResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WithheldScanReportItem,
@@ -1845,13 +1843,6 @@ export const listWorkspaceConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
-export const getWorkspaceConfigAuditEventResponseTransformer = async (
-	data: any,
-): Promise<GetWorkspaceConfigAuditEventResponse> => {
-	data = configAuditEntryViewSchemaResponseTransformer(data);
-	return data;
-};
-
 const connectionProblemSchemaResponseTransformer = (data: any) => {
 	if (data.since) {
 		data.since = new Date(data.since);
@@ -2560,13 +2551,6 @@ export const listMyReviewStepsResponseTransformer = async (
 	data: any,
 ): Promise<ListMyReviewStepsResponse> => {
 	data = reviewStepsSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateWorkspaceNameResponseTransformer = async (
-	data: any,
-): Promise<UpdateWorkspaceNameResponse> => {
-	data = workspaceSchemaResponseTransformer(data);
 	return data;
 };
 
