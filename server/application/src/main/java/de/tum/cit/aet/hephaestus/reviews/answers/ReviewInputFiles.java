@@ -101,10 +101,7 @@ public class ReviewInputFiles {
                     .filter(entry -> entry.getValue().digest().equals(workflow.digest()))
                     .map(Map.Entry::getKey)
                     .findFirst()
-                    .orElseGet(() -> assignment.practiceSlug().equals("default")
-                                    || assignment.practiceSlug().equals("review")
-                            ? "practice-" + version
-                            : assignment.practiceSlug());
+                    .orElseGet(() -> "practice-" + version);
             packages.putIfAbsent(name, new FrozenWorkflow(workflow.digest(), workflow.files()));
             var value = practices.addObject();
             value.put("key", assignment.practiceSlug())

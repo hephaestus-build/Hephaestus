@@ -15,14 +15,14 @@ import org.springframework.data.repository.query.Param;
 interface TeamReviewOutputRepository extends Repository<Result, UUID> {
     String PAIRS = """
         SELECT s.id AS "resultId", s.recorded_at AS "recordedAt" FROM review_item m
-        JOIN result s ON s.id = m.result_id AND s.workspace_id = m.workspace_id
+        JOIN result s ON s.review_id=m.review_id AND s.practice_id=m.practice_id AND s.item_id=m.item_id AND s.workspace_id = m.workspace_id
         WHERE m.workspace_id = :workspaceId AND m.review_id = :reviewId
         """;
 
     String VISIBLE = PAIRS + " AND m.practice_id = ANY(CAST(:enabled AS bigint[]))";
     String NEWEST_FIRST = " ORDER BY s.recorded_at DESC, s.id DESC LIMIT :limit";
 
-    /** The observation of a pair of the review, its own or reused. */
+    /** The observation of a pair of the review, its own. */
     interface PairResult {
         UUID getResultId();
 

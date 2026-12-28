@@ -304,7 +304,6 @@ class ReviewPlanner {
         }
         var methods = methods(planned, models);
         ObjectNode checks = json.createObjectNode();
-        checks.put("reuse", request.reuse());
         var answer = request.commentAnswer();
         if (answer != null)
             checks.putObject(Review.COMMENT_ANSWER)

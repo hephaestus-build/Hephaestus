@@ -293,7 +293,6 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 .put("scope", "REVIEWED_ITEM")
                 .put("total", counts.total())
                 .put("judged", counts.judged())
-                .put("reused", counts.reused())
                 .put("withheld", counts.withheld())
                 .put("pending", counts.pending());
     }

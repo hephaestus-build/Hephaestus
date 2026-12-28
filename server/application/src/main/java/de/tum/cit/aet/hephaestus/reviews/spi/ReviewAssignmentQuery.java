@@ -62,7 +62,7 @@ public interface ReviewAssignmentQuery {
             @Nullable AssignmentCounts counts) {}
 
     /** A developer's assignments on one reviewed item of one review, by recorded state. */
-    record AssignmentCounts(long total, long judged, long reused, long withheld, long pending) {}
+    record AssignmentCounts(long total, long judged, long withheld, long pending) {}
 
     /**
      * The state of each asked review and its assignments about {@code developerId} on the asked item, including those it

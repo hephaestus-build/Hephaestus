@@ -62,10 +62,10 @@ interface EndedVersionRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT id FROM result WHERE workspace_id=:ws AND review_id=:review ORDER BY id", nativeQuery = true)
     List<UUID> resultIds(long ws, UUID review);
 
-    /** The reviews that judged or reuse a result of the review. */
+    /** The reviews that judged a result of the review. */
     @Query(value = """
         SELECT DISTINCT m.review_id FROM review_item m
-        JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
+        JOIN result r ON r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id AND r.workspace_id=m.workspace_id
         WHERE m.workspace_id=:ws AND r.review_id=:review
         """, nativeQuery = true)
     List<UUID> reviewsUsingResults(long ws, UUID review);

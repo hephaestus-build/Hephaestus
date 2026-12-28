@@ -58,7 +58,6 @@ public class ReviewBatchSubmitter {
                     .batchId(batch.getId())
                     .budgetUsd(budgetUsd)
                     .practiceIds(List.of())
-                    .reuse(true)
                     .build());
         } catch (ReviewRequestRejected refusal) {
             return switch (refusal.reason()) {

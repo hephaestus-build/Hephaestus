@@ -12,7 +12,7 @@ import org.springframework.data.repository.Repository;
 public interface ScanReportRepository extends Repository<Review, UUID> {
     @Query(value = """
         SELECT mark.kind,COUNT(DISTINCT mark.result_id) AS count FROM result_mark mark JOIN
-        review_item member ON member.result_id=mark.result_id AND member.workspace_id=mark.workspace_id
+        result r ON r.id=mark.result_id AND r.workspace_id=mark.workspace_id JOIN review_item member ON member.workspace_id=r.workspace_id AND r.review_id=member.review_id AND r.practice_id=member.practice_id AND r.item_id=member.item_id
         WHERE member.workspace_id=:ws AND member.review_id=:scan AND mark.removed_at IS NULL GROUP BY mark.kind
         """, nativeQuery = true)
     List<KindCount> markedCounts(long ws, UUID scan);
@@ -22,8 +22,8 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
 
     @Query(value = """
         SELECT COUNT(DISTINCT m.item_id) FILTER(WHERE m.item_id<>v.item_id) AS files,COUNT(*) AS pairs,
-         COUNT(*) FILTER(WHERE m.state IN ('JUDGED','REUSED')) AS reviewed,
-         COUNT(*) FILTER(WHERE m.state='REUSED') AS reused,
+         COUNT(*) FILTER(WHERE m.state='JUDGED') AS reviewed,
+
          COUNT(*) FILTER(WHERE r.outcome='MET') AS met,
          COUNT(*) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
          COUNT(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
@@ -31,14 +31,14 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
          COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
          COUNT(*) FILTER(WHERE m.state='LISTED') AS pending
         FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
-        LEFT JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
+        LEFT JOIN result r ON r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id AND r.workspace_id=m.workspace_id
         WHERE m.workspace_id=:ws AND m.review_id=:scan
           AND (CAST(:practice AS bigint) IS NULL OR m.practice_id=:practice)
         """, nativeQuery = true)
     MemberCounts counts(long ws, UUID scan, @Nullable Long practice);
 
     @Query(value = """
-        SELECT COUNT(*) FROM review_item m JOIN problem p ON p.result_id=m.result_id
+        SELECT COUNT(*) FROM review_item m JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id JOIN problem p ON p.result_id=r.id
         AND p.workspace_id=m.workspace_id WHERE m.workspace_id=:ws AND m.review_id=:scan
           AND (CAST(:practice AS bigint) IS NULL OR m.practice_id=:practice)
         """, nativeQuery = true)
@@ -54,10 +54,17 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
     @Query(value = "DELETE FROM review_item WHERE workspace_id=:ws AND review_id=:scan", nativeQuery = true)
     int deleteReviewMembers(long ws, UUID scan);
 
-    @Query(value = """
-        SELECT review_id AS reviewId,COUNT(*) AS count FROM review_item WHERE workspace_id=:ws
-        AND result_id=ANY(CAST(:ids AS uuid[])) GROUP BY review_id ORDER BY review_id
-        """, nativeQuery = true)
+    String ERASED_MEMBERS = """
+        FROM review_item m WHERE m.workspace_id=:ws AND EXISTS (
+          SELECT 1 FROM result r WHERE r.workspace_id=m.workspace_id AND r.review_id=m.review_id
+            AND r.practice_id=m.practice_id AND r.item_id=m.item_id
+          GROUP BY r.review_id HAVING bool_and(r.id=ANY(CAST(:ids AS uuid[]))))
+        """;
+
+    @Query(
+            value = "SELECT m.review_id AS reviewId,COUNT(*) AS count " + ERASED_MEMBERS
+                    + " GROUP BY m.review_id ORDER BY m.review_id",
+            nativeQuery = true)
     List<ReviewCount> affectedReviewCounts(long ws, UUID[] ids);
 
     @Modifying
@@ -73,9 +80,7 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
     int eraseProblemComparisons(long ws, UUID[] ids);
 
     @Modifying
-    @Query(
-            value = "DELETE FROM review_item WHERE workspace_id=:ws AND result_id=ANY(CAST(:ids AS uuid[]))",
-            nativeQuery = true)
+    @Query(value = "DELETE " + ERASED_MEMBERS, nativeQuery = true)
     int deleteResultMembers(long ws, UUID[] ids);
 
     interface KindCount {
@@ -102,8 +107,6 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
         long getPairs();
 
         long getReviewed();
-
-        long getReused();
 
         long getMet();
 

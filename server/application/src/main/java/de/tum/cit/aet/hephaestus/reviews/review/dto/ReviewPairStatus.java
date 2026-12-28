@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 public enum ReviewPairStatus {
     LISTED,
     JUDGED,
-    REUSED,
     WITHHELD,
     NOT_REVIEWED;
 
@@ -19,7 +18,6 @@ public enum ReviewPairStatus {
         return switch (state) {
             case LISTED -> reviewClosed ? NOT_REVIEWED : LISTED;
             case JUDGED -> JUDGED;
-            case REUSED -> REUSED;
             case WITHHELD -> WITHHELD;
             case TRIED -> throw new IllegalArgumentException("A trial's pair has no review status");
         };

@@ -182,7 +182,7 @@ public interface AssessmentPort {
             @Nullable CheckCounts counts,
             @Nullable CheckStatus checkStatus) {}
 
-    record CheckCounts(long total, long judged, long reused, long withheld, long pending) {}
+    record CheckCounts(long total, long judged, long withheld, long pending) {}
 
     enum StoredWorkVersion {
         SAME,

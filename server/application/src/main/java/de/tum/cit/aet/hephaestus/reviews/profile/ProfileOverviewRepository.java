@@ -46,7 +46,7 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
 
     /**
      * Read finished reviews in index order and stop at the first qualifying membership of each review.
-     * A policy decision or a reused result is no new attempt.
+     * A policy decision is no new attempt.
      */
     @Query(value = ATTEMPT + "CROSS JOIN LATERAL (" + SUBJECT + """
           AND m.state='WITHHELD' AND m.reason NOT IN (:deliberate) LIMIT 1

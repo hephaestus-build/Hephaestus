@@ -169,7 +169,7 @@ public class ReviewLiveQueryService {
 
     public record OwnState(ReviewLiveDTO live, Set<Long> practices) {}
 
-    /** Use the same grant for progress and for observations, including those reused from an earlier review. */
+    /** Use the same grant for progress and for observations, scoped to this review. */
     public OwnState requireOwn(long workspaceId, long itemId, UUID reviewId, long account) {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)

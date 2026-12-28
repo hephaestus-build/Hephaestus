@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ListedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.NotReviewedScanReportItemDTO;
-import de.tum.cit.aet.hephaestus.reviews.scan.dto.ReusedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
@@ -128,7 +127,7 @@ public class ScanReportItemsService {
                             Objects.requireNonNull(refs.get(key.cursor().itemId())),
                             Objects.requireNonNull(pinned.get(key.cursor().practiceId())),
                             key.problemCount());
-                    var result = resultsById.get(member.getResultId());
+                    var result = resultsById.get(key.resultId());
                     var view = result == null ? null : allViews.get(result.getId());
                     var currentness = view == null ? null : presentation.currentness(view);
                     return item(
@@ -160,35 +159,20 @@ public class ScanReportItemsService {
                 : review.getStopReason() == null ? null : review.getStopReason().name();
         if (result != null) {
             var permittedProof = permitted.contains(result.getId());
-            return member.getState() == ReviewItemState.REUSED
-                    ? new ReusedScanReportItemDTO(
-                            row.item(),
-                            p.practiceSlug(),
-                            p.practiceName(),
-                            version,
-                            result.getId(),
-                            result.getReviewId(),
-                            result.getOutcome(),
-                            result.getSeverity(),
-                            permittedProof ? result.getSummary() : null,
-                            row.problemCount(),
-                            Objects.requireNonNull(current),
-                            result.getRecordedAt(),
-                            "REUSED")
-                    : new JudgedScanReportItemDTO(
-                            row.item(),
-                            p.practiceSlug(),
-                            p.practiceName(),
-                            version,
-                            "JUDGED",
-                            result.getId(),
-                            result.getReviewId(),
-                            result.getOutcome(),
-                            result.getSeverity(),
-                            permittedProof ? result.getSummary() : null,
-                            row.problemCount(),
-                            Objects.requireNonNull(current),
-                            result.getRecordedAt());
+            return new JudgedScanReportItemDTO(
+                    row.item(),
+                    p.practiceSlug(),
+                    p.practiceName(),
+                    version,
+                    "JUDGED",
+                    result.getId(),
+                    result.getReviewId(),
+                    result.getOutcome(),
+                    result.getSeverity(),
+                    permittedProof ? result.getSummary() : null,
+                    row.problemCount(),
+                    Objects.requireNonNull(current),
+                    result.getRecordedAt());
         }
         return switch (state) {
             case "WITHHELD" ->

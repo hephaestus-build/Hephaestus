@@ -323,19 +323,17 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
 
     private static @Nullable AssignmentCounts counts(List<ReviewItem> rows) {
         long judged = 0;
-        long reused = 0;
         long withheld = 0;
         long pending = 0;
         for (var row : rows) {
             switch (row.getState()) {
                 case JUDGED -> judged++;
-                case REUSED -> reused++;
                 case WITHHELD -> withheld++;
                 case LISTED -> pending++;
                 case TRIED -> {}
             }
         }
-        long total = judged + reused + withheld + pending;
-        return total == 0 ? null : new AssignmentCounts(total, judged, reused, withheld, pending);
+        long total = judged + withheld + pending;
+        return total == 0 ? null : new AssignmentCounts(total, judged, withheld, pending);
     }
 }

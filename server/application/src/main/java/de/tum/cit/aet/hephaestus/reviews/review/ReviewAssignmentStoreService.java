@@ -224,7 +224,7 @@ public class ReviewAssignmentStoreService
             throw new IllegalArgumentException(
                     "Use a withholding detail of at most " + MAX_WITHHOLDING_DETAIL + " characters.");
         var listed = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId());
-        // An erased result takes the membership that reused it, and the review still settles.
+        // Erasure can remove an assignment, and the review still settles.
         if (terminalFailure && listed.isEmpty()) return;
         var member = listed.orElseThrow();
         if (member.getState() != ReviewItemState.LISTED) return;

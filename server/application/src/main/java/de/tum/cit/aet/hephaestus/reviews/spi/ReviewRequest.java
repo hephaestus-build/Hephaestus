@@ -38,7 +38,6 @@ public record ReviewRequest(
         @Nullable UUID requestKey,
         @Nullable String requestDigest,
         List<Long> practiceIds,
-        boolean reuse,
         Set<ItemEventName> occasions,
         Set<UUID> coalesced,
         @Nullable CommentAnswer commentAnswer,

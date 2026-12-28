@@ -122,7 +122,8 @@ public class PracticesPersonDataCatalog
     private static final String COPIED_THE_PERSON = hasCopiedIdentity(" WHERE NOT copy.only_named");
 
     private static String resultsOfItems(String condition) {
-        return "id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + condition + ")";
+        return "id IN(SELECT r.id FROM review_item m JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id WHERE "
+                + condition + ")";
     }
 
     /**
@@ -532,16 +533,18 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "review_item",
-                                "review_person",
                                 "review_item",
-                                "review_person",
-                                "t." + OF_PRIVATE_REVIEW + " OR t.result_id IN(" + RESULT_IDS
-                                        + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
+                                "t." + OF_PRIVATE_REVIEW + " OR EXISTS(SELECT 1 FROM result r"
+                                        + " WHERE (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
+                                        + "(t.workspace_id,t.review_id,t.practice_id,t.item_id)"
+                                        + " GROUP BY r.review_id HAVING bool_and(r.id IN(" + RESULT_IDS + ")))"
+                                        + " OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
-                                        + "(" + COPIED_THE_PERSON + " OR (m.result_id IS NULL AND "
-                                        + NAMED_THE_PERSON + ")))",
-                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
+                                        + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM result r WHERE"
+                                        + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
+                                        + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
+                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,job_id,attempted_at,reason,detail",
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),

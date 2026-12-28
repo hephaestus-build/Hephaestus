@@ -14,7 +14,7 @@ public record ReviewPairDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The stored code of why the pair is withheld, still listed or not reviewed: a candidate"
-                        + " refusal, a staging code or the review's stop reason. Null for a judged or reused pair."
+                        + " refusal, a staging code or the review's stop reason. Null for a judged pair."
                         + " Map each known code to a fixed line and every other code to one generic line. A reason is"
                         + " never a claim about the work.")
         @Nullable
@@ -22,7 +22,7 @@ public record ReviewPairDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The observation of a judged pair, or the reused observation of a reused pair. Null for"
+                description = "The observation of a judged pair. Null for"
                         + " every other status, and for an observation that the reader may not read: one of a personal"
                         + " review, or of a team that the reader is not in.")
         @Nullable
