@@ -2,17 +2,12 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,17 +23,14 @@ public class LlmUsageRepricer {
     private static final Logger log = LoggerFactory.getLogger(LlmUsageRepricer.class);
 
     private final LlmUsageEventRepository usageRepository;
-    private final LlmModelRepository modelRepository;
     private final LlmModelPriceRepository priceRepository;
     private final WorkspaceLlmModelRepository workspaceModelRepository;
 
     public LlmUsageRepricer(
             LlmUsageEventRepository usageRepository,
-            LlmModelRepository modelRepository,
             LlmModelPriceRepository priceRepository,
             WorkspaceLlmModelRepository workspaceModelRepository) {
         this.usageRepository = usageRepository;
-        this.modelRepository = modelRepository;
         this.workspaceModelRepository = workspaceModelRepository;
         this.priceRepository = priceRepository;
     }
@@ -143,16 +135,6 @@ public class LlmUsageRepricer {
                         || row.searchUnits() > 0));
     }
 
-    /**
-     * Find today's rates for the model this row was charged against, in order of how certainly the row
-     * identifies it.
-     *
-     * <p>The provenance ids come first because they are exact: a row that went UNPRICED only because one
-     * rate was blank still names the catalogue row it came from. The upstream-model-id lookup is the
-     * fallback for verified rows without a price snapshot. That lookup insists on a
-     * unique match: two connections may expose the same upstream id at different prices, and guessing
-     * between them would put a number the operator cannot defend into an append-only ledger.
-     */
     private @Nullable Rates resolveRates(UnpricedLedgerRow row) {
         if (row.initialPricingState() == UsagePricingState.UNPRICED
                 && row.fundingSource() == UsageFundingSource.INSTANCE) {
@@ -173,46 +155,7 @@ public class LlmUsageRepricer {
                     .map(Rates::of)
                     .orElse(null);
         }
-        if (row.model() == null || row.model().isBlank()) {
-            return null;
-        }
-        return row.fundingSource() == UsageFundingSource.WORKSPACE
-                ? uniqueWorkspaceModel(row).map(Rates::of).orElse(null)
-                : uniqueInstancePrice(row).map(Rates::of).orElse(null);
-    }
-
-    private Optional<LlmModelPrice> uniqueInstancePrice(UnpricedLedgerRow row) {
-        String model = Objects.requireNonNull(row.model());
-        List<LlmModel> candidates = modelRepository.findByUpstreamModelId(model);
-        if (candidates.size() != 1) {
-            reportAmbiguity(row, candidates.size());
-            return Optional.empty();
-        }
-        return priceRepository.findByModelIdAndEffectiveToIsNull(
-                candidates.getFirst().getId());
-    }
-
-    private Optional<WorkspaceLlmModel> uniqueWorkspaceModel(UnpricedLedgerRow row) {
-        if (row.workspaceId() == null) return Optional.empty();
-        String model = Objects.requireNonNull(row.model());
-        List<WorkspaceLlmModel> candidates =
-                workspaceModelRepository.findByWorkspaceIdAndUpstreamModelId(row.workspaceId(), model);
-        if (candidates.size() != 1) {
-            reportAmbiguity(row, candidates.size());
-            return Optional.empty();
-        }
-        return Optional.of(candidates.getFirst());
-    }
-
-    private static void reportAmbiguity(UnpricedLedgerRow row, int candidates) {
-        if (candidates > 1) {
-            log.warn(
-                    "Ledger event {} names model '{}', which {} catalogue entries claim at possibly different "
-                            + "prices; leaving it unpriced rather than guessing which was billed",
-                    row.id(),
-                    row.model(),
-                    candidates);
-        }
+        return null;
     }
 
     /** The four per-million rates and whether the catalogue considers the model priced at all. */

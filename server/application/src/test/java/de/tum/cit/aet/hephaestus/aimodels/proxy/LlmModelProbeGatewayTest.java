@@ -22,16 +22,10 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
     @Mock
     private LlmProxyService proxy;
 
-    @Mock
-    private ProxyRequestPolicy requestPolicy;
-
-    @Mock
-    private ProxyBudgetGate budgetGate;
-
     @Test
     void shouldRemoveRunCorrelationForAnInstanceProbeAndRestoreTheAdminContextWhenItFails() {
         var mapper = new ObjectMapper();
-        var gateway = new LlmModelProbeGateway(proxy, mapper, requestPolicy, budgetGate);
+        var gateway = new LlmModelProbeGateway(proxy, mapper);
         var previous = MDC.getCopyOfContextMap();
         var caller = Map.of(
                 StructuredLogKeys.RUN_ID,

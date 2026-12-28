@@ -115,7 +115,7 @@ public class LlmModelToolChoiceTests {
         }
     }
 
-    /** The one line of a test that a save or a start ran and that did not finish. It names the class, never an answer. */
+    /** The one line of a test that a save ran and that did not finish. It names the class, never an answer. */
     static void notFinished(String errorType, String trigger) {
         log.atWarn()
                 .addKeyValue("event.name", "llm.model.tool_choice_test.not_finished")

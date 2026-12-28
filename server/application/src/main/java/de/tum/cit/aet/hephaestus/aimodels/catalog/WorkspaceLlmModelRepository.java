@@ -33,9 +33,6 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
 
     Optional<WorkspaceLlmModel> findByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    /** The own-provider mirror of {@code LlmModelRepository#findByUpstreamModelId}, scoped to one tenant. */
-    List<WorkspaceLlmModel> findByWorkspaceIdAndUpstreamModelId(Long workspaceId, String upstreamModelId);
-
     /** Tenancy-safe lookup for a client-supplied id (path variable) — never trust a bare {@code findById}. */
     Optional<WorkspaceLlmModel> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
@@ -91,20 +88,4 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
             + " WHERE m.connection.id = :connectionId AND m.workspaceId = :workspaceId ORDER BY m.id")
     List<Long> findIdsByConnectionIdAndWorkspaceId(
             @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
-
-    /** A workspace's own model that no finished tool-choice test has decided. */
-    interface UntestedModel {
-        Long getId();
-
-        Long getWorkspaceId();
-
-        Long getConnectionId();
-    }
-
-    @WorkspaceAgnostic("The tool-choice test at start finds every workspace's untested models; each runs in its own")
-    @Query("SELECT m.id AS id, m.workspaceId AS workspaceId, c.id AS connectionId"
-            + " FROM WorkspaceLlmModel m JOIN m.connection c"
-            + " WHERE m.enabled = true AND c.enabled = true AND m.forcedToolChoice IS NULL"
-            + " ORDER BY m.workspaceId, m.id")
-    List<UntestedModel> findUntestedEnabled();
 }

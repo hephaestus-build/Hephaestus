@@ -29,7 +29,7 @@ export const mockAvailableModels: AvailableLlmModel[] = [
 		displayName: "GPT-5",
 		connectionDisplayName: "OpenAI production",
 		brand: "OPENAI",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 		pricingMode: "PRICED",
 		per1mInputUsd: 3,
 		per1mOutputUsd: 15,
@@ -42,7 +42,7 @@ export const mockAvailableModels: AvailableLlmModel[] = [
 		displayName: "Local Llama (self-hosted)",
 		connectionDisplayName: "On-prem GPU",
 		brand: "META",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 		pricingMode: "NO_CHARGE",
 	},
 	{
@@ -52,7 +52,7 @@ export const mockAvailableModels: AvailableLlmModel[] = [
 		displayName: "My OpenAI key",
 		connectionDisplayName: "My provider",
 		brand: "OPENAI",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 		pricingMode: "UNPRICED",
 		reasoningEffort: "MEDIUM",
 	},

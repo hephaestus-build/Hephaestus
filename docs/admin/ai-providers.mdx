@@ -347,7 +347,6 @@ Hephaestus tests a model automatically at these times:
 - You add the model.
 - You turn on a model that no test has decided.
 - You change the key of its connection. Hephaestus tests all models on that connection again. Each keeps its earlier result until a new test finishes.
-- A server starts. It tests each model that is on and that no test has decided, one at a time.
 
 **Test tool choice** in the model form starts a test immediately. Its result saves without **Save changes**.
 
@@ -361,8 +360,7 @@ The result has one of three states. The model form shows all three. The model ta
 
 A test that does not finish does not change the result.
 The save still succeeds, and the form or a warning names the cause: key, budget, timeout, provider error, or an answer without the call.
-At start, Hephaestus does not test a model of a paused workspace.
-It also does not test a model if its workspace reached its budget.
+Hephaestus does not test a workspace model after its workspace reaches its budget.
 It does not test a model or connection that it can no longer use.
 A workspace model is tested with the workspace's own connection and key, and the workspace pays for it.
 
