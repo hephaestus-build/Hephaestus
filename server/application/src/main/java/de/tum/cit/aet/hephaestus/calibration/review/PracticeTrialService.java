@@ -140,10 +140,18 @@ public class PracticeTrialService {
 
     @Transactional(readOnly = true)
     public TrialDTO get(long workspaceId, UUID trialId, long accountId) {
-        var review = trials.find(workspaceId, trialId)
+        return dto(workspaceId, requireTrial(workspaceId, trialId, accountId));
+    }
+
+    private TrialReviews.Trial requireTrial(long workspaceId, UUID trialId, long accountId) {
+        return trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
                 .filter(found -> Objects.equals(found.requestedById(), accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
+    }
+
+    private TrialDTO dto(long workspaceId, TrialReviews.Trial review) {
+        var trialId = review.id();
         var assignment = trials.practices(workspaceId, trialId).getFirst();
         long versionId = Objects.requireNonNull(assignment.practiceVersionId());
         var version = Objects.requireNonNull(
@@ -183,9 +191,10 @@ public class PracticeTrialService {
     public record ClientTrial(TrialDTO trial, boolean mayReadDetail) {}
 
     /** Checks a loaded trial again as the response is built, because an erasure can start after the load. */
+    @Transactional(readOnly = true)
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
-        boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
-        return new ClientTrial(get(workspaceId, loaded.id(), accountId), detail);
+        var current = requireTrial(workspaceId, loaded.id(), accountId);
+        return new ClientTrial(dto(workspaceId, current), mayReadDetail(workspaceId, current));
     }
 
     /**
@@ -194,15 +203,12 @@ public class PracticeTrialService {
      * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
      * words the trial copied.
      */
-    public boolean mayReadDetail(long workspaceId, UUID trialId, long accountId) {
-        var review = trials.find(workspaceId, trialId)
-                .filter(found -> found.origin() == ReviewOrigin.TRIAL)
-                .orElse(null);
-        if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
+    private boolean mayReadDetail(long workspaceId, TrialReviews.Trial trial) {
+        var trialId = trial.id();
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
         if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
-        var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
+        var item = items.findAlsoRemoved(workspaceId, trial.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
                         && sourceSuppressions.isSuppressed(

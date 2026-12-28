@@ -67,8 +67,9 @@ public class SavedTrialInputs {
     }
 
     private State currentState(Review row) {
-        var state = row.isSavedTrial() ? capture(row).map(this::stateOf).orElse(State.GONE) : stateOf(source.live(row));
-        if (row.isSavedTrial() && state == State.PAUSED
+        if (!row.isSavedTrial()) return stateOf(source.live(row));
+        var state = capture(row).map(this::stateOf).orElse(State.GONE);
+        if (state == State.PAUSED
                 && row.getStatus() == ReviewStatus.QUEUED
                 && !row.getCreatedAt().plus(MAX_PAUSED_AGE).isAfter(clock.instant())) return State.GONE;
         return state;

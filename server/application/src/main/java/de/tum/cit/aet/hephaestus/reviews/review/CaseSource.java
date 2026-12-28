@@ -40,10 +40,11 @@ class CaseSource {
         return permission(item);
     }
 
-    /** Trials and reviews of shared writing need the source's continuing permission. */
+    /** A trial of a pinned tree skips freshness checks. Shared writing also needs continuing consent. */
     Access live(Review review) {
         var kind = new ItemKind(review.getItemKind());
-        if (kind.isCapturedWork() || (review.getKind() != ReviewKind.TRIAL && kind.isRepositoryWork()))
+        if (kind.isCapturedWork()
+                || (kind.isRepositoryWork() && (review.getKind() != ReviewKind.TRIAL || !items.isScanScope(kind))))
             return Access.AVAILABLE;
         return items.find(review.getWorkspaceId(), review.getItemId())
                 .map(this::permission)
