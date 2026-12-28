@@ -27,6 +27,9 @@ export const OneAccount = meta.story({
 	args: { accounts: { status: "ready", count: 1 } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 account signs in only with this provider")).toBeVisible();
+		await expect(
+			canvas.getByText("This account cannot sign in until you enable the provider again."),
+		).toBeVisible();
 	},
 });
 

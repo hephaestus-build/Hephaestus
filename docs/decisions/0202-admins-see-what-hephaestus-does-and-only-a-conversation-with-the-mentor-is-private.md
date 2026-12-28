@@ -37,7 +37,8 @@ A minimum count applies only where numbers leave a workspace: 5 people on the pu
 The product does not explain what it hides.
 
 **The code on 2026-12-28 still follows the old rule in many places.** The pages for users and admins describe that code.
-For a board review, admins see only the status, the cost, the coverage and the day.
+For a board review, admins see only who asked for it, the status, the cost, the coverage and the day. They do not see the board, its title or its results.
+
 [#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and [#8289](https://github.com/hephaestus-build/Hephaestus/pull/8289) and [#8295](https://github.com/hephaestus-build/Hephaestus/pull/8295) change the other admin pages. A later pull request removes the rest. Each one changes the pages that describe its part.
 
 ## Consequences

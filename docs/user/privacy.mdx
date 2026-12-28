@@ -18,7 +18,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | --- | --- | --- | --- | --- |
 | Your Practices page and its feedback | No | Your feedback: its text, its delivery state and your name. Not your Practices page | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
 | Practice observations | Only unnamed counts | The Observations and Problems tabs show operational reviews | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
-| A board that you sent for a review, and its feedback and observations | Current members of the workspace who open the plugin on that board | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
+| A board that you sent for a review, and its feedback and observations | Current members of the workspace who open the plugin on that board | That you asked for a review, with your name, and its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | No | No | No |
 | What you change in a Mentoring Plan for yourself | No | No | No | No |
@@ -43,6 +43,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Each result still shows the work it is about, and GitHub or GitLab shows who wrote that work.
   Hephaestus posts feedback on the work only when a workspace admin has turned on work copies.
   An admin can try a practice on your work, to improve the practice.
+  Each workspace admin sees in the list of reviews that the trial ran, on which work and with which status.
   Workspace admins who may read the repository can read what the trial found and the lines it cites.
   A trial is not feedback for you and adds no observation about you. If you choose **No AI**, nobody can try a practice on your pull requests, merge requests or issues.
   If an admin reads the trial in an AI client, that client sends the result to its own model provider.
@@ -75,7 +76,8 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Closing the dataset removes that link from the live records. A recorded removal or account deletion removes yours earlier.
   A restricted recovery record, which a restore needs, keeps a copy of the link for longer.
 - **Reports of repository reviews** quote repository files, and a quote can contain a name.
-  An instance admin can export one from a workspace that they open as an admin.
+  A workspace admin can export one. An instance admin can do the same in a workspace that they open as an admin.
+  The export works only if Hephaestus can confirm that they may read the repository on GitHub or GitLab.
 - **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did.
   The staff views for results, problems, feedback and item traces require a workspace admin or owner role.
   Settings and the review queue remain available to instance admins.
