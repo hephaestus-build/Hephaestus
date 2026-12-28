@@ -1,13 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useState, type ReactElement, type ReactNode } from "react";
-import type { ResultList, PracticeStanding, ReviewResult } from "@/api/types.gen";
+import type { ResultList, ReviewResult } from "@/api/types.gen";
 import { dateText } from "@/areas/mentor/plans/own-plan";
-import { PRACTICE_STANDING_DEFS } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
-import {
-	countPracticeStandings,
-	STANDING_SEGMENTS,
-} from "@/areas/reviews/vocabulary/standing-counts";
-import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
@@ -226,45 +220,6 @@ export function GoalSummary({
 				{saved ? "Edit" : "Set a goal"}
 			</Button>
 		</div>
-	);
-}
-
-type HomeStanding = Pick<PracticeStanding, "name" | "slug" | "standing">;
-
-export function HomeStandings({
-	rows,
-	footer,
-	label,
-	all,
-	link,
-}: {
-	rows: readonly HomeStanding[];
-	footer?: ReactNode;
-	label: string;
-	all: ReactNode;
-	link: (slug: string) => ReactElement;
-}) {
-	const visible = STANDING_SEGMENTS.flatMap(({ standing }) =>
-		rows.filter((row) => row.standing === standing),
-	).slice(0, 5);
-	return (
-		<StandingSummaryBox layout="fill" counts={countPracticeStandings(rows)} label={label}>
-			{all}
-			<ul aria-label="Practices on Home" className="w-full divide-y border-t">
-				{visible.map((row) => (
-					<li
-						key={row.slug}
-						className="flex flex-wrap items-center justify-between gap-2 py-2 last:pb-0"
-					>
-						<InlineLink render={link(row.slug)} size="sm">
-							{row.name}
-						</InlineLink>
-						<StatusBadge wrap def={definitionFor(PRACTICE_STANDING_DEFS, row.standing)} />
-					</li>
-				))}
-			</ul>
-			{footer}
-		</StandingSummaryBox>
 	);
 }
 

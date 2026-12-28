@@ -1,10 +1,15 @@
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import { cn } from "cn";
+import type { PracticeStanding } from "@/api/types.gen";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { PRACTICE_STANDING_DEFS } from "./practice-group-standing-defs";
 import { PracticeGroupStandingRing } from "./PracticeGroupStandingRing";
-import type { StandingCounts } from "./standing-counts";
+import { type StandingCounts, countPracticeStandings, STANDING_SEGMENTS } from "./standing-counts";
 import { StandingCountsList, type StandingCountsListProps } from "./StandingCountsList";
 
 /**
@@ -99,5 +104,44 @@ export function StandingSummaryBox({
 			</div>
 			{children}
 		</div>
+	);
+}
+
+type HomeStanding = Pick<PracticeStanding, "name" | "slug" | "standing">;
+
+export function HomeStandings({
+	rows,
+	footer,
+	label,
+	all,
+	link,
+}: {
+	rows: readonly HomeStanding[];
+	footer?: ReactNode;
+	label: string;
+	all: ReactNode;
+	link: (slug: string) => ReactElement;
+}) {
+	const visible = STANDING_SEGMENTS.flatMap(({ standing }) =>
+		rows.filter((row) => row.standing === standing),
+	).slice(0, 5);
+	return (
+		<StandingSummaryBox layout="fill" counts={countPracticeStandings(rows)} label={label}>
+			{all}
+			<ul aria-label="Practices on Home" className="w-full divide-y border-t">
+				{visible.map((row) => (
+					<li
+						key={row.slug}
+						className="flex flex-wrap items-center justify-between gap-2 py-2 last:pb-0"
+					>
+						<InlineLink render={link(row.slug)} size="sm">
+							{row.name}
+						</InlineLink>
+						<StatusBadge wrap def={definitionFor(PRACTICE_STANDING_DEFS, row.standing)} />
+					</li>
+				))}
+			</ul>
+			{footer}
+		</StandingSummaryBox>
 	);
 }

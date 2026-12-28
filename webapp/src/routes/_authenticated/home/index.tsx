@@ -19,13 +19,13 @@ import type { HomeFeedback, HomePlan, ProfileReviewRef, WorkspaceListItem } from
 import {
 	HomePage,
 	HomeComparison,
-	HomeStandings,
 	RecentResults,
 	type HomeResult,
 } from "@/areas/mentor/home/HomePage";
 import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
 import { resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { LatestReviewChip } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
+import { HomeStandings } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { itemName } from "@/lib/item-kinds";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
