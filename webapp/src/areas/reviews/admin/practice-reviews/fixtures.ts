@@ -3192,6 +3192,7 @@ export const idleReviewQueue: ReviewQueue = {
 	waiting: 0,
 	heldForBudget: 0,
 	oldestWaitingSince: null,
+	profile: null,
 	head: [],
 	finishedLastHour: 12,
 	finishedLastDay: 96,

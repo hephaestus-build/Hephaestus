@@ -302,6 +302,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		})),
 		heldForBudget: 0,
 		oldestWaitingSince: waiting.at(-1)?.createdAt ?? null,
+		profile: null,
 		running: running.length,
 		waiting: waiting.length,
 	} satisfies Wire<ReviewQueue>;

@@ -21222,8 +21222,9 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/queue:
     get:
       description: "How many practice reviews run, wait and are held for budget now,\
-        \ the oldest wait, the reviews at the head of the queue, and how many reviews\
-        \ finished in the last hour and the last 24 hours."
+        \ the oldest wait, the reviews at the head of the queue, and how many jobs\
+        \ finished in the last hour and the last 24 hours. Set profile to true for\
+        \ live review counts, wait times and eligible jobs in dispatch order."
       operationId: getReviewQueue
       parameters:
       - description: Workspace slug
@@ -21235,6 +21236,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: profile
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -42241,8 +42248,13 @@ components:
           - string
           - "null"
           format: date-time
-          description: When the job that has waited longest became available. Only
-            jobs of reviews with timestamps visible to the reader contribute.
+          description: When the longest wait started. A delayed job in the queue profile
+            waits from its request. Only jobs of reviews with timestamps visible to
+            the reader contribute.
+        profile:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewQueueProfile"
+          - type: "null"
         running:
           type: integer
           format: int64
@@ -42257,8 +42269,37 @@ components:
       - head
       - heldForBudget
       - oldestWaitingSince
+      - profile
       - running
       - waiting
+    ReviewQueueGroup:
+      type: object
+      description: "Reviews of one operation and state. Wait intervals are under one\
+        \ minute, one to under five minutes and at least five minutes."
+      properties:
+        amount:
+          type: integer
+          format: int64
+        fiveOrMore:
+          type: integer
+          format: int64
+        oneToFive:
+          type: integer
+          format: int64
+        operation:
+          $ref: "#/components/schemas/WorkspaceRunOperation"
+        state:
+          $ref: "#/components/schemas/ReviewQueueState"
+        underMinute:
+          type: integer
+          format: int64
+      required:
+      - amount
+      - fiveOrMore
+      - oneToFive
+      - operation
+      - state
+      - underMinute
     ReviewQueueItem:
       type: object
       properties:
@@ -42327,6 +42368,30 @@ components:
       - since
       - status
       - tokens
+    ReviewQueueProfile:
+      type: object
+      description: "Live reviews requested and closed in the last hour, queue groups\
+        \ and the next eligible jobs. Excludes reviews with hidden timestamps."
+      properties:
+        arrived:
+          type: integer
+          format: int64
+        finished:
+          type: integer
+          format: int64
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewQueueGroup"
+        next:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewQueueItem"
+      required:
+      - arrived
+      - finished
+      - groups
+      - next
     ReviewQueueState:
       type: string
       enum:

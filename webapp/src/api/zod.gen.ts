@@ -9964,6 +9964,18 @@ export const zWorkspaceRunDay = z.object({
 
 export const zWorkspaceRunOperation = z.enum(["REVIEW", "MENTORING", "CALIBRATION"]);
 
+/**
+ * Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.
+ */
+export const zReviewQueueGroup = z.object({
+	amount: z.int(),
+	fiveOrMore: z.int(),
+	oneToFive: z.int(),
+	operation: zWorkspaceRunOperation,
+	state: zReviewQueueState,
+	underMinute: z.int(),
+});
+
 export const zReviewQueueItem = z.object({
 	attempt: z
 		.int()
@@ -9984,6 +9996,16 @@ export const zReviewQueueItem = z.object({
 	tokens: z.int().nullable(),
 });
 
+/**
+ * Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.
+ */
+export const zReviewQueueProfile = z.object({
+	arrived: z.int(),
+	finished: z.int(),
+	groups: z.array(zReviewQueueGroup),
+	next: z.array(zReviewQueueItem),
+});
+
 export const zReviewQueue = z.object({
 	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	finishedLastDay: z.int(),
@@ -9992,6 +10014,7 @@ export const zReviewQueue = z.object({
 	head: z.array(zReviewQueueItem),
 	heldForBudget: z.int(),
 	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	profile: zReviewQueueProfile.nullable(),
 	running: z.int(),
 	waiting: z.int(),
 });

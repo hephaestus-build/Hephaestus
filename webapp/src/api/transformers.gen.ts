@@ -3931,11 +3931,19 @@ const reviewQueueItemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const reviewQueueProfileSchemaResponseTransformer = (data: any) => {
+	data.next = data.next.map((item: any) => reviewQueueItemSchemaResponseTransformer(item));
+	return data;
+};
+
 const reviewQueueSchemaResponseTransformer = (data: any) => {
 	data.asOf = new Date(data.asOf);
 	data.head = data.head.map((item: any) => reviewQueueItemSchemaResponseTransformer(item));
 	if (data.oldestWaitingSince) {
 		data.oldestWaitingSince = new Date(data.oldestWaitingSince);
+	}
+	if (data.profile) {
+		data.profile = reviewQueueProfileSchemaResponseTransformer(data.profile);
 	}
 	return data;
 };

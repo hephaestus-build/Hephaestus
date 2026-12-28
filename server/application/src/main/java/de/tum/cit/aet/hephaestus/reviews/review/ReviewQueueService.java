@@ -8,18 +8,21 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO.Operation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -53,14 +56,24 @@ public class ReviewQueueService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewQueueDTO queue(long workspaceId, long readerAccountId) {
+        return queue(workspaceId, readerAccountId, false);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReviewQueueDTO queue(long workspaceId, long readerAccountId, boolean profile) {
         // The list can name a hidden review on its UTC day. The head and oldest wait carry exact times.
         var readable = readableActiveIds(workspaceId, readerAccountId);
         var snapshot = runtime.queue(workspaceId, clock.instant(), HEAD_SIZE, readable);
+        var now = snapshot.asOf();
+        var next = profile ? runtime.nextJobs(workspaceId, now, readable, 3) : List.<ReviewQueueJob>of();
+        var jobs = Stream.concat(snapshot.head().stream(), next.stream())
+                .distinct()
+                .toList();
         var items = references.items(
-                workspaceId, snapshot.head().stream().map(job -> job.itemId()).toList());
+                workspaceId, jobs.stream().map(job -> job.itemId()).toList());
         var progress = progressService.progress(
                 workspaceId,
-                snapshot.head().stream()
+                jobs.stream()
                         .collect(Collectors.toMap(
                                 job -> job.reviewId(),
                                 job -> job.status() == ReviewJobStatus.QUEUED
@@ -68,7 +81,7 @@ public class ReviewQueueService {
                                         : ReviewStatus.RUNNING,
                                 (first, second) -> first)));
         var page = reviews.findByWorkspaceIdAndIdIn(
-                workspaceId, snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet()));
+                workspaceId, jobs.stream().map(job -> job.reviewId()).collect(Collectors.toSet()));
         var states = contentStates.forReader(workspaceId, page);
         var trials = page.stream()
                 .filter(review -> review.getKind() == ReviewKind.TRIAL)
@@ -81,22 +94,22 @@ public class ReviewQueueService {
         var sources = work.repositorySources(workspaceId, scm);
         var allowed =
                 repositories.confirmedForAll(workspaceId, Set.copyOf(sources.values()), () -> List.of(readerAccountId));
-        var visible = snapshot.head().stream()
+        var visible = jobs.stream()
                 .filter(job -> states.get(job.reviewId()) == ReviewContentState.SHOWN)
                 .filter(job -> !scm.contains(job.itemId())
                         || (sources.containsKey(job.itemId()) && allowed.contains(sources.get(job.itemId()))))
                 .map(job -> job.reviewId())
                 .collect(Collectors.toSet());
         var people = people(workspaceId, visible);
-        var usage = snapshot.head().isEmpty()
+        var usage = jobs.isEmpty()
                 ? Map.<UUID, ReviewRepository.JobUsage>of()
                 : reviews
                         .jobUsage(
                                 workspaceId,
-                                snapshot.head().stream().map(job -> job.jobId()).toList())
+                                jobs.stream().map(job -> job.jobId()).toList())
                         .stream()
                         .collect(Collectors.toMap(ReviewRepository.JobUsage::getJobId, row -> row));
-        var head = snapshot.head().stream()
+        var rows = jobs.stream()
                 .filter(job -> !scm.contains(job.itemId()) || visible.contains(job.reviewId()))
                 .map(job -> {
                     // A job whose review row is gone names no work.
@@ -122,17 +135,55 @@ public class ReviewQueueService {
                             details == null ? null : details.getModels(),
                             details == null ? null : details.getTokens());
                 })
+                .collect(Collectors.toMap(ReviewQueueItemDTO::jobId, row -> row, (first, second) -> first));
+        var head = snapshot.head().stream()
+                .map(job -> rows.get(job.jobId()))
+                .filter(Objects::nonNull)
                 .toList();
+        Instant oldest = snapshot.oldestWaitingSince();
+        ReviewQueueDTO.Profile details = null;
+        if (profile) {
+            var flow = reviews.reviewFlow(
+                    workspaceId,
+                    TeamReaders.parameter(readers.readableTeams(workspaceId)),
+                    now.minusSeconds(3600),
+                    now);
+            var distribution = reviews.queueGroups(
+                    workspaceId, readable.toArray(UUID[]::new), now, now.minusSeconds(60), now.minusSeconds(300));
+            oldest = distribution.stream()
+                    .filter(group -> group.getState().equals("WAITING"))
+                    .map(ReviewRepository.QueueGroup::getOldest)
+                    .min(Instant::compareTo)
+                    .orElse(null);
+            var groups = distribution.stream()
+                    .map(g -> new ReviewQueueDTO.Group(
+                            ReviewQueueState.valueOf(g.getState()),
+                            Operation.valueOf(g.getOperation()),
+                            g.getAmount(),
+                            g.getFresh(),
+                            g.getWaiting(),
+                            g.getOlder()))
+                    .toList();
+            details = new ReviewQueueDTO.Profile(
+                    flow.arrived(),
+                    flow.finished(),
+                    groups,
+                    next.stream()
+                            .map(job -> rows.get(job.jobId()))
+                            .filter(Objects::nonNull)
+                            .toList());
+        }
         return new ReviewQueueDTO(
                 snapshot.asOf(),
                 count(workspaceId, readerAccountId, ReviewQueueState.RUNNING),
                 count(workspaceId, readerAccountId, ReviewQueueState.WAITING),
-                snapshot.oldestWaitingSince(),
+                oldest,
                 count(workspaceId, readerAccountId, ReviewQueueState.HELD),
                 head,
                 snapshot.finishedLastHour(),
                 snapshot.finishedLastDay(),
-                snapshot.finishedLastDay() / 24.0);
+                snapshot.finishedLastDay() / 24.0,
+                details);
     }
 
     private Map<UUID, List<ReviewPersonDTO>> people(long ws, Set<UUID> visible) {

@@ -596,6 +596,54 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         Long getTokens();
     }
 
+    /** One review per state, as in the review list. Do not recover a private clock from a bucket. */
+    @Query(value = """
+        WITH active AS (
+           SELECT q.id, CASE WHEN j.status='RUNNING' THEN 'RUNNING'
+                             WHEN r.hold_reason='BUDGET' THEN 'HELD' ELSE 'WAITING' END AS state,
+                  CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
+                       WHEN bool_or(r.kind='REVIEW_COMPOSE') THEN 'MENTORING' ELSE 'REVIEW' END AS operation,
+                  min(CASE WHEN j.status='RUNNING' AND r.started_at IS NOT NULL THEN r.started_at
+                           WHEN r.hold_reason IS NOT NULL OR r.available_at>:now THEN r.created_at
+                           ELSE r.available_at END) AS since
+           FROM review q JOIN review_job j ON j.workspace_id=q.workspace_id AND j.review_id=q.id
+           JOIN agent_run r ON r.workspace_id=j.workspace_id AND r.id=j.run_id
+           WHERE q.workspace_id=:ws AND q.id=ANY(CAST(:ids AS uuid[])) AND j.status IN ('RUNNING','QUEUED')
+           GROUP BY q.id,2
+        )
+        SELECT state,operation,count(*) AS amount,min(since) AS oldest,
+               count(*) FILTER(WHERE since>:minute) AS fresh,
+               count(*) FILTER(WHERE since<=:minute AND since>:five) AS waiting,
+               count(*) FILTER(WHERE since<=:five) AS older
+        FROM active GROUP BY state,operation ORDER BY state,operation
+        """, nativeQuery = true)
+    List<QueueGroup> queueGroups(long ws, UUID[] ids, Instant now, Instant minute, Instant five);
+
+    interface QueueGroup {
+        Instant getOldest();
+
+        String getState();
+
+        String getOperation();
+
+        long getAmount();
+
+        long getFresh();
+
+        long getWaiting();
+
+        long getOlder();
+    }
+
+    @Query(value = """
+        SELECT count(*) FILTER (WHERE q.created_at>:hour AND q.created_at<=:now),
+               count(*) FILTER (WHERE q.completed_at>:hour AND q.completed_at<=:now)
+        FROM review q WHERE q.workspace_id=:ws AND (q.created_at>:hour OR q.completed_at>:hour)
+          AND q.kind IN ('ITEM','SCAN') AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+    ReviewFlow reviewFlow(long ws, String readableTeams, Instant hour, Instant now);
+
+    record ReviewFlow(long arrived, long finished) {}
+
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
     @Query(
             value =

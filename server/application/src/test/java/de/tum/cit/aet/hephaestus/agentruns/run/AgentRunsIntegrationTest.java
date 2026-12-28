@@ -761,6 +761,9 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
 
         var due = runs.due(Set.of(AgentRunKind.REVIEW), 0, 10);
 
+        assertThat(runs.nextVisible(workspace, List.of(batch.id(), interactive.id()), 2))
+                .containsExactly(interactive.id(), batch.id());
+        assertThat(runs.nextVisible(workspace, List.of(batch.id()), 1)).containsExactly(batch.id());
         assertThat(due)
                 .extracting(AgentRuns.DueRun::run)
                 .as("the interactive run first, and a subject's younger run not at all")

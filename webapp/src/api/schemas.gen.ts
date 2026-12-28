@@ -20314,7 +20314,17 @@ export const ReviewQueueSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 			description:
-				"When the job that has waited longest became available. Only jobs of reviews with timestamps visible to the reader contribute.",
+				"When the longest wait started. A delayed job in the queue profile waits from its request. Only jobs of reviews with timestamps visible to the reader contribute.",
+		},
+		profile: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewQueueProfile",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		running: {
 			type: "integer",
@@ -20333,9 +20343,41 @@ export const ReviewQueueSchema = {
 		"head",
 		"heldForBudget",
 		"oldestWaitingSince",
+		"profile",
 		"running",
 		"waiting",
 	],
+} as const;
+
+export const ReviewQueueGroupSchema = {
+	type: "object",
+	description:
+		"Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.",
+	properties: {
+		amount: {
+			type: "integer",
+			format: "int64",
+		},
+		fiveOrMore: {
+			type: "integer",
+			format: "int64",
+		},
+		oneToFive: {
+			type: "integer",
+			format: "int64",
+		},
+		operation: {
+			$ref: "#/components/schemas/WorkspaceRunOperation",
+		},
+		state: {
+			$ref: "#/components/schemas/ReviewQueueState",
+		},
+		underMinute: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["amount", "fiveOrMore", "oneToFive", "operation", "state", "underMinute"],
 } as const;
 
 export const ReviewQueueItemSchema = {
@@ -20420,6 +20462,35 @@ export const ReviewQueueItemSchema = {
 		"status",
 		"tokens",
 	],
+} as const;
+
+export const ReviewQueueProfileSchema = {
+	type: "object",
+	description:
+		"Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.",
+	properties: {
+		arrived: {
+			type: "integer",
+			format: "int64",
+		},
+		finished: {
+			type: "integer",
+			format: "int64",
+		},
+		groups: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewQueueGroup",
+			},
+		},
+		next: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewQueueItem",
+			},
+		},
+	},
+	required: ["arrived", "finished", "groups", "next"],
 } as const;
 
 export const ReviewQueueStateSchema = {

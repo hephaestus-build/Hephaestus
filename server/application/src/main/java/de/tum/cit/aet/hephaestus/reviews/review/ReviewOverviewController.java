@@ -116,14 +116,16 @@ public class ReviewOverviewController {
     @GetMapping("/queue")
     @Operation(
             summary = "Show the practice review queue as it stands now",
-            description = "How many practice reviews run, wait and are held for budget now, the oldest wait, the"
-                    + " reviews at the head of the queue, and how many reviews finished in the last hour and the last"
-                    + " 24 hours.",
+            description =
+                    "How many practice reviews run, wait and are held for budget now, the oldest wait, the"
+                            + " reviews at the head of the queue, and how many jobs finished in the last hour and the last"
+                            + " 24 hours. Set profile to true for live review counts, wait times and eligible jobs in dispatch order.",
             operationId = "getReviewQueue")
     @ApiResponse(responseCode = "200", description = "Practice review queue returned")
-    public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(WorkspaceContext workspaceContext) {
+    public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(
+            WorkspaceContext workspaceContext, @RequestParam(defaultValue = "false") boolean profile) {
         return ResponseEntity.ok(queueService.queue(
-                workspaceContext.id(), SecurityUtils.getCurrentAccountId().orElseThrow()));
+                workspaceContext.id(), SecurityUtils.getCurrentAccountId().orElseThrow(), profile));
     }
 
     @GetMapping("/health")

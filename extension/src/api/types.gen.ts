@@ -9459,11 +9459,24 @@ export type ReviewQueue = {
 	head: Array<ReviewQueueItem>;
 	heldForBudget: number;
 	/**
-	 * When the job that has waited longest became available. Only jobs of reviews with timestamps visible to the reader contribute.
+	 * When the longest wait started. A delayed job in the queue profile waits from its request. Only jobs of reviews with timestamps visible to the reader contribute.
 	 */
 	oldestWaitingSince: string | null;
+	profile: ReviewQueueProfile | null;
 	running: number;
 	waiting: number;
+};
+
+/**
+ * Reviews of one operation and state. Wait intervals are under one minute, one to under five minutes and at least five minutes.
+ */
+export type ReviewQueueGroup = {
+	amount: number;
+	fiveOrMore: number;
+	oneToFive: number;
+	operation: WorkspaceRunOperation;
+	state: ReviewQueueState;
+	underMinute: number;
 };
 
 export type ReviewQueueItem = {
@@ -9483,6 +9496,16 @@ export type ReviewQueueItem = {
 	since: string;
 	status: ReviewJobStatus;
 	tokens: null | number;
+};
+
+/**
+ * Live reviews requested and closed in the last hour, queue groups and the next eligible jobs. Excludes reviews with hidden timestamps.
+ */
+export type ReviewQueueProfile = {
+	arrived: number;
+	finished: number;
+	groups: Array<ReviewQueueGroup>;
+	next: Array<ReviewQueueItem>;
 };
 
 export type ReviewQueueState = "WAITING" | "HELD" | "RUNNING";
@@ -30482,7 +30505,9 @@ export type GetReviewQueueData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		profile?: boolean;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/queue";
 };
 

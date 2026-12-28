@@ -229,7 +229,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                                 null)),
                         4,
                         48));
-        get("/queue")
+        get("/queue?profile=true")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -238,6 +238,14 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.waiting")
                 .isEqualTo(1)
                 .jsonPath("$.heldForBudget")
+                .isEqualTo(0)
+                .jsonPath("$.profile.groups[0].state")
+                .isEqualTo("WAITING")
+                .jsonPath("$.profile.groups[0].operation")
+                .isEqualTo("REVIEW")
+                .jsonPath("$.profile.groups[0].amount")
+                .isEqualTo(1)
+                .jsonPath("$.profile.next.length()")
                 .isEqualTo(0)
                 .jsonPath("$.finishedPerHourLastDay")
                 .isEqualTo(2.0)
@@ -257,6 +265,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0)
                 .jsonPath("$.head.length()")
                 .isEqualTo(0)
+                .jsonPath("$.profile")
+                .value(value -> assertThat(value).isNull())
                 .jsonPath("$.oldestWaitingSince")
                 .value(value -> assertThat(value).isNull());
     }

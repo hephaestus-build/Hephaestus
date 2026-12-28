@@ -284,6 +284,31 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .toList();
     }
 
+    @Override
+    public List<ReviewQueueJob> nextJobs(long workspaceId, Instant asOf, Set<UUID> readableReviewIds, int limit) {
+        if (readableReviewIds.isEmpty()) return List.of();
+        var open = runtime.openRuns(workspaceId, readableReviewIds.toArray(UUID[]::new));
+        var order = runs.nextVisible(workspaceId, open, limit);
+        if (order.isEmpty()) return List.of();
+        var facts = runs.facts(workspaceId, order);
+        return runtime.jobsOfRuns(workspaceId, order).stream()
+                .filter(job -> job.status() == ReviewJobStatus.QUEUED)
+                .sorted(Comparator.comparingInt(job -> order.indexOf(job.runId())))
+                .map(job -> {
+                    var run = Objects.requireNonNull(facts.get(job.runId()));
+                    return new ReviewQueueJob(
+                            job.id(),
+                            job.reviewId(),
+                            job.input().itemId(),
+                            job.status(),
+                            false,
+                            since(run, asOf),
+                            run.kind() == AgentRunKind.REVIEW_COMPOSE,
+                            null);
+                })
+                .toList();
+    }
+
     private static Instant since(AgentRunFacts run, Instant asOf) {
         if (run.state() == AgentRunState.LEASED && run.startedAt() != null) return run.startedAt();
         return run.hold() != null || run.availableAt().isAfter(asOf) ? run.createdAt() : run.availableAt();

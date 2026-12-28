@@ -116,7 +116,16 @@ class McpListToolSizeTest {
                         null))
                 .toList();
         var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17));
+                AT,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                AT,
+                Long.MAX_VALUE,
+                rows,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                1e17,
+                null));
 
         assertThat(queue.head())
                 .hasSize(5)

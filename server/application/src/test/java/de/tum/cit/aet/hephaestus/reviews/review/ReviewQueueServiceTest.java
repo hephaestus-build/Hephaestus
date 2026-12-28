@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,8 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private final WorkItems work = mock(WorkItems.class);
     private final RepositoryReadAccess repositories = mock(RepositoryReadAccess.class);
     private final UUID review = UUID.randomUUID();
+    private final ReviewQueueJob job =
+            new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now, false, null);
     private final ReviewQueueService service = new ReviewQueueService(
             runtime,
             references,
@@ -61,7 +65,6 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
         when(work.repositorySources(WORKSPACE, Set.of(5L))).thenReturn(Map.of(5L, 10L));
-        var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now, false, null);
         when(reviews.findReadableActiveIds(eq(WORKSPACE), any(), eq(READER))).thenReturn(Set.of(review));
         when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE, Set.of(review)))
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
@@ -80,14 +83,18 @@ class ReviewQueueServiceTest extends BaseUnitTest {
         when(assignments.subjects(WORKSPACE, Set.of(review))).thenReturn(List.of(subject));
         var person = new ReviewPersonDTO("3", "Alex", null, null);
         when(references.developers(WORKSPACE, List.of(3L))).thenReturn(Map.of(3L, person));
-        var row = service.queue(WORKSPACE, READER).head().getFirst();
+        var result = withProfile();
+        var row = result.head().getFirst();
+        assertThat(Objects.requireNonNull(result.profile()).next()).containsExactly(row);
         assertThat(row.item().url()).isEqualTo("https://example.test/project/pull/5");
         assertThat(row.people()).containsExactly(person);
     }
 
     @Test
     void shouldReadNoPersonAndOmitWorkWhenRepositoryAccessIsUnknown() {
-        assertThat(service.queue(WORKSPACE, READER).head()).isEmpty();
+        var result = withProfile();
+        assertThat(result.head()).isEmpty();
+        assertThat(Objects.requireNonNull(result.profile()).next()).isEmpty();
         verify(references, never()).developers(anyLong(), anyCollection());
     }
 
@@ -98,6 +105,13 @@ class ReviewQueueServiceTest extends BaseUnitTest {
         when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
         assertThat(service.queue(WORKSPACE, READER).head()).isEmpty();
         verify(references, never()).developers(anyLong(), anyCollection());
+    }
+
+    private ReviewQueueDTO withProfile() {
+        when(runtime.nextJobs(WORKSPACE, now, Set.of(review), 3)).thenReturn(List.of(job));
+        when(reviews.reviewFlow(eq(WORKSPACE), any(), eq(now.minusSeconds(3600)), eq(now)))
+                .thenReturn(new ReviewRepository.ReviewFlow(1, 0));
+        return service.queue(WORKSPACE, READER, true);
     }
 
     private static ItemRefDTO item() {

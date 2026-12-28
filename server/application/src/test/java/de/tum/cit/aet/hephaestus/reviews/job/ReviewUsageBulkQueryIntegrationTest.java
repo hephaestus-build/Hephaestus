@@ -483,12 +483,22 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldListTheQueueInTheOrderThatClaimsFollowAndCountAReviewOfASpentBudgetApart() {
         var workspace = workspace("queue-order");
         var other = workspace("queue-order-other");
-        var first = Instant.parse("2026-10-20T08:00:00Z");
+        var first = Instant.ofEpochSecond(Instant.now().getEpochSecond() - 3600);
         var held = job(workspace, 1, "QUEUED", null, first);
         hold(held, AgentRunHold.BUDGET);
         var running = job(workspace, 2, "RUNNING", null, first.plusSeconds(60));
         var noRoom = job(workspace, 3, "QUEUED", null, first.plusSeconds(120));
         hold(noRoom, AgentRunHold.SANDBOX_ROOM);
+        var requested = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT created_at FROM agent_run WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
+                        Timestamp.class,
+                        held))
+                .toInstant();
+        var started = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT started_at FROM agent_run WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
+                        Timestamp.class,
+                        running))
+                .toInstant();
         // Ten jobs of one time, stored in reverse. The run IDs are random, so only the job says the order.
         var tied = IntStream.range(0, 10)
                 .mapToObj(stored -> job(workspace, 13 - stored, "QUEUED", null, first.plusSeconds(180)))
@@ -498,7 +508,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var foreign = job(other, 15, "QUEUED", null, first.minusSeconds(120));
         var readable = reviewsOf(Stream.concat(Stream.of(held, running, noRoom, foreign), tied.stream())
                 .toList());
-        var asOf = first.plusSeconds(3600);
+        var asOf = Instant.now();
 
         var queue = runtime.queue(workspace.getId(), asOf, 5, readable);
 
@@ -510,7 +520,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                         tuple(noRoom, ReviewJobStatus.QUEUED, false),
                         tuple(tied.get(0), ReviewJobStatus.QUEUED, false),
                         tuple(tied.get(1), ReviewJobStatus.QUEUED, false));
-        assertThat(queue.head()).extracting(ReviewQueueJob::since).startsWith(first, first.plusSeconds(60));
+        assertThat(queue.head()).extracting(ReviewQueueJob::since).startsWith(requested, started);
         assertThat(queue.oldestWaitingSince())
                 .as("neither the held review nor one that the reader cannot open")
                 .isEqualTo(first.plusSeconds(120));

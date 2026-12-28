@@ -19,6 +19,7 @@ const queue = (patch: Partial<ReviewQueue> = {}): ReviewQueue => ({
 	waiting: 0,
 	heldForBudget: 0,
 	oldestWaitingSince: null,
+	profile: null,
 	head: [],
 	finishedLastHour: 0,
 	finishedLastDay: 0,
