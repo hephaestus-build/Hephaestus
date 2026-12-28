@@ -3617,6 +3617,10 @@ export type HostWorkspace = {
 	 * Whether the workspace takes a board for a board review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.
 	 */
 	boardReviews: boolean;
+	/**
+	 * Whether the member can change the workspace's practices
+	 */
+	managesPractices: boolean;
 	name: string;
 	slug: string;
 };

@@ -6950,6 +6950,10 @@ export const HostWorkspaceSchema = {
 			description:
 				"Whether the workspace takes a board for a board review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.",
 		},
+		managesPractices: {
+			type: "boolean",
+			description: "Whether the member can change the workspace's practices",
+		},
 		name: {
 			type: "string",
 		},
@@ -6957,7 +6961,7 @@ export const HostWorkspaceSchema = {
 			type: "string",
 		},
 	},
-	required: ["boardReviews", "name", "slug"],
+	required: ["boardReviews", "managesPractices", "name", "slug"],
 } as const;
 
 export const IdentitySchema = {

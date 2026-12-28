@@ -1953,6 +1953,7 @@ export const zHostSessionRefresh = z.object({
  */
 export const zHostWorkspace = z.object({
 	boardReviews: z.boolean(),
+	managesPractices: z.boolean(),
 	name: z.string(),
 	slug: z.string(),
 });

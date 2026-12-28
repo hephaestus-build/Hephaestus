@@ -219,6 +219,13 @@ async function ready(h: Harness, workspaces: HostWorkspace[] = [autumn], key?: s
 
 const texts = (lines: readonly { text: string }[] = []) => lines.map(({ text }) => text);
 
+await test("a closed review without feedback says why it shows no observation", async () => {
+	const h = setup();
+	h.stored.set(`autumn ${BOARD}`, [{ ...running, closed: true, statusText: "Review failed" }]);
+	await ready(h, [autumn], BOARD);
+	assert.deepEqual(texts(h.flow.view().reviews[0]?.lines), ["Review failed", "None yet."]);
+});
+
 await test("everybody who opens the board sees its feedback, the practice and the observations, whoever asked", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [written]);
@@ -301,7 +308,7 @@ await test("the submission is exactly the previewed document with the board's ke
 		{ versionId: "v-4", practiceIds: [1] },
 	]);
 	const view = h.flow.view();
-	assert.deepEqual(texts(view.reviews[0]?.lines), ["Review is running", "None yet."]);
+	assert.deepEqual(texts(view.reviews[0]?.lines), ["Review is running"]);
 	assert.equal(view.announcement, "Review is running");
 	assert.equal(view.message, "");
 	assert.equal(view.locked, false);

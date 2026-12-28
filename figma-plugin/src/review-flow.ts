@@ -221,13 +221,13 @@ function observationLines({
 
 /** The feedback with its practices, or the status of a review that has none. */
 function feedbackLines(
-	{ statusText, feedback }: HostBoardReviewSummary,
+	{ statusText, closed, feedback }: HostBoardReviewSummary,
 	detail: HostBoardReview | undefined,
 ): Line[] {
 	if (feedback === undefined) {
 		const lines: Line[] = [{ tag: "p", text: statusText }];
-		// Only the server knows why a review shows no observation: still running, withheld, failed or cancelled.
-		if (detail?.observationsText !== undefined) {
+		// Only the server knows why a closed review shows no observation: withheld, failed or cancelled.
+		if (closed && detail?.observationsText !== undefined) {
 			lines.push({ tag: "p", text: detail.observationsText });
 		}
 		return lines;
