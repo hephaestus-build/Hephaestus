@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -37,11 +37,11 @@ class RemovePracticeTool implements McpTool {
              "properties": {"removed": {"type": "string", "description": "The slug of the removed practice"}}}
             """;
 
-    private final PracticeService practices;
+    private final PracticeRemoval removal;
     private final McpSchema.Tool definition;
 
-    RemovePracticeTool(PracticeService practices, JsonMapper jsonMapper) {
-        this.practices = practices;
+    RemovePracticeTool(PracticeRemoval removal, JsonMapper jsonMapper) {
+        this.removal = removal;
         this.definition = McpTools.writeTool(
                 jsonMapper,
                 new McpTools.Text(
@@ -52,7 +52,7 @@ class RemovePracticeTool implements McpTool {
                                 + " A finished trial counts as review history. Use set_practice_state to stop or resume"
                                 + " a practice with history. Use remove_practice_draft for a draft."
                                 + " To create the practice again, keep the definition from get_practice. Pass it to create_practice,"
-                                + " then use try_practice and put_practice_in_use. For a catalog practice, use adopt_catalog_practice."
+                                + " then use try_practice, publish_practice and use_practice_version. For a catalog practice, use adopt_catalog_practice."
                                 + " Once the practice is in use, set its feedback mode and group."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
@@ -70,7 +70,7 @@ class RemovePracticeTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         String slug = McpTools.requiredString(arguments, "slug");
         try {
-            practices.deletePractice(WorkspaceContextHolder.getContext(), slug, McpProjections.deletionTag(arguments));
+            removal.deletePractice(WorkspaceContextHolder.getContext(), slug, McpProjections.deletionTag(arguments));
         } catch (PreconditionFailedException changed) {
             changed.getBody()
                     .setDetail(

@@ -34,6 +34,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // before the first team message lock. A deleted team review takes its discussion with it.
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceReviews(ws);
+        rows.eraseWorkspaceCases(ws);
         rows.lockWorkspaceResults(ws);
         erasure.requireWorkspaceAcknowledged(ws);
         if (rows.hasTeamReview(ws)) {

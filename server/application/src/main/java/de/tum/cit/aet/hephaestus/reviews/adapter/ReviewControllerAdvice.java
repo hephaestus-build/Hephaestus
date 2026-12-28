@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import org.springframework.core.Ordered;

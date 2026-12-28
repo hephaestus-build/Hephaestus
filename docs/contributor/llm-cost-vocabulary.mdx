@@ -241,6 +241,22 @@ The proxy measures every model call, and each call has one `llm_usage_event` row
 The row freezes the model, the funding source and the rates of the call's model kind when the call opens. A call is dated by its start, so a call that ends after midnight on the 1st stays in the month it started in.
 The runner's own usage report is not a billing source.
 
+The gateway limits the calls, the output tokens and the new input tokens of each practice.
+New input includes cache writes and excludes cache reads.
+Each open call counts as one call. Its tokens count when the measurement arrives.
+
+The runner enforces the budget of each pass.
+For a compaction, the runner counts only the input tokens.
+The proxy also counts the call and its output tokens, and it counts calls that open but do not reach the provider.
+
+Multiply the budget of one pass by the maximum number of passes for that kind of work.
+The proxy allows twice that amount.
+The proxy refuses a call with `PRACTICE_BUDGET` if the practice has reached this limit for calls, input or output.
+
+After the locks on the run and step, the proxy takes a transaction lock for the job.
+It reads the work of the practice, checks the workspace budget and inserts one row.
+The transaction ends before the request leaves, so calls can run at the same time.
+
 - A served call with a final usage report is `VERIFIED`, and its cost follows from the frozen rates.
 - A served call without a final usage report is `UNVERIFIABLE` and `UNPRICED`, with `unreported_calls = 1`.
   So is a call cut off before an answer, and a call that the end of its claim settled.
@@ -342,7 +358,7 @@ The budget alert compares confirmed spend with the cap, so a bound never raises 
 
 The reports show the bound apart from the confirmed spend: `instanceUnmeasured` and `ownProviderUnmeasured` give the calls and their summed bound for each purse.
 The screen says "Up to $X more from N calls whose usage was not measured".
-A review's usage marks a cost that includes a bound with `includesUpperBound`, and the screen says "Up to $X".
+The cost of a review marks an amount that includes a bound with `includesUpperBound`, and the screen says "Up to $X".
 The repricing pass never prices an `UNVERIFIABLE` row, so such a row keeps its bound.
 
 Chat-completion calls multiply their output bound by the requested completion count `n`.

@@ -16,6 +16,8 @@ public enum McpScope {
     PRACTICES_READ("practices:read"),
     /** Includes {@link #PRACTICES_READ}. */
     PRACTICES_WRITE("practices:write"),
+    /** Publish or use a practice version. A separate grant, even for a client that can change drafts. */
+    PRACTICES_PUBLISH("practices:publish"),
     PLANS_READ("plans:read"),
     /** Includes nothing else: a client that also reads plans asks for {@link #PLANS_READ}. */
     PLANS_DRAFT("plans:draft");

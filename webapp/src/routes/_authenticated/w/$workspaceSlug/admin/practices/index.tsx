@@ -12,6 +12,7 @@ import { saveBlobFile } from "@/lib/download";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { currentDefinition } from "@/lib/practice-definition";
 import { toast } from "@/lib/toast";
+import { ImportPractice } from "./-ImportPractice";
 
 import {
 	adoptGroupMutation,
@@ -21,6 +22,7 @@ import {
 	listAdoptablePracticesOptions,
 	listAdoptablePracticesQueryKey,
 	listPracticeGroupsOptions,
+	listPracticeProposalsOptions,
 	listPracticeGroupsQueryKey,
 	listPracticesOptions,
 	listPracticesQueryKey,
@@ -70,10 +72,7 @@ import {
 } from "@/areas/practices/admin/practices/WorkspacePracticeCatalog";
 import { WorkspacePracticeForm } from "@/areas/practices/admin/practices/WorkspacePracticeForm";
 import { WorkspacePracticeFormLevel } from "@/areas/practices/admin/practices/WorkspacePracticeFormLevel";
-import {
-	WorkspacePracticePanel,
-	type WorkspacePracticeState,
-} from "@/areas/practices/admin/practices/WorkspacePracticePanel";
+import type { WorkspacePracticeState } from "@/areas/practices/admin/practices/WorkspacePracticePanel";
 import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
 import { WorkspaceStopPracticeDialog } from "@/areas/practices/admin/practices/WorkspaceStopPracticeDialog";
 import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
@@ -92,6 +91,7 @@ import {
 } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -124,6 +124,11 @@ function headingInView() {
 }
 
 const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
+// The workflow and its calibration load with the first opened practice, not with the catalog.
+const PracticeWorkflowPanel = lazy(async () => {
+	const panel = await import("./-PracticeWorkflowPanel");
+	return { default: panel.PracticeWorkflowPanel };
+});
 
 type LevelEntry = DetailStackEntry<PracticeSetupLevelKind>;
 
@@ -284,6 +289,9 @@ function PracticeCatalogRoute() {
 	const definitionOptionsOptions = getPracticeDefinitionOptionsOptions({ path: { workspaceSlug } });
 	const groupsQuery = useQuery(groupsOptions);
 	const practicesQuery = useQuery(practicesOptions);
+	const proposalOptions = listPracticeProposalsOptions({ path: { workspaceSlug } });
+	const proposals = useQuery(proposalOptions);
+	useQueryReadRefusal(proposalOptions.queryKey, proposals.isError, proposals.error);
 	const releasesQuery = useQuery({
 		...listPracticeReleasesOptions({ path: { workspaceSlug } }),
 	});
@@ -465,6 +473,7 @@ function PracticeCatalogRoute() {
 					/>
 				)}
 				<WorkspacePracticeCatalog
+					waiting={proposals.isSuccess ? new Set(proposals.data.map((row) => row.slug)) : undefined}
 					workspaceSlug={workspaceSlug}
 					groups={groups}
 					practices={practices}
@@ -536,6 +545,9 @@ function PracticeCatalogRoute() {
 					onDeletePractice={setDeletingPractice}
 					onStopPractice={stopPractice}
 					onResumePractice={resumePractice}
+					onResetPractice={(practice) =>
+						catalogReset.open({ kind: "practice", slug: practice.slug })
+					}
 					onDownloadPractice={(practice) => {
 						if (!downloadPractice.isPending) {
 							downloadPractice.mutate(practice.slug);
@@ -768,16 +780,34 @@ function PracticeCatalogRoute() {
 				};
 			}
 			return (
-				<WorkspacePracticePanel
-					workspaceSlug={workspaceSlug}
-					nested={level.nested}
-					path={pathAt(level)}
-					state={state}
-					onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
-					onStop={stopPractice}
-					onResume={resumePractice}
-					statePending={catalog.pendingPracticeSlugs.has(entry.id)}
-				/>
+				<Suspense
+					fallback={
+						<>
+							<LevelHeader
+								nested={level.nested}
+								path={pathAt(level)}
+								current={PRACTICE_SETUP_LEVEL_LABELS.practice}
+								loading
+							/>
+							<DrawerBody>
+								<PracticeDefinitionSkeleton />
+							</DrawerBody>
+						</>
+					}
+				>
+					<PracticeWorkflowPanel
+						key={entry.id}
+						practiceSlug={entry.id}
+						workspaceSlug={workspaceSlug}
+						nested={level.nested}
+						path={pathAt(level)}
+						state={state}
+						onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
+						onStop={stopPractice}
+						onResume={resumePractice}
+						statePending={catalog.pendingPracticeSlugs.has(entry.id)}
+					/>
+				</Suspense>
 			);
 		}
 		if (entry.kind === "practice-edit" || entry.kind === "practice-new") {
@@ -841,12 +871,19 @@ function PracticeCatalogRoute() {
 				}
 			/>
 			<Collapsible key={workspaceSlug}>
-				<CollapsibleTrigger id={reviewDraftsId} render={<Button variant="outline" />}>
-					Review drafts
-				</CollapsibleTrigger>
+				<div className="flex flex-wrap gap-2">
+					<CollapsibleTrigger id={reviewDraftsId} render={<Button variant="outline" />}>
+						Review drafts
+					</CollapsibleTrigger>
+					<ImportPractice workspaceSlug={workspaceSlug} />
+				</div>
 				<CollapsibleContent className="mt-3">
 					<Suspense fallback={<Skeleton className="h-16 w-full" />}>
-						<PracticeProposals deletedFocusId={reviewDraftsId} workspaceSlug={workspaceSlug} />
+						<PracticeProposals
+							definitionOptions={definitionOptions}
+							deletedFocusId={reviewDraftsId}
+							workspaceSlug={workspaceSlug}
+						/>
 					</Suspense>
 				</CollapsibleContent>
 			</Collapsible>

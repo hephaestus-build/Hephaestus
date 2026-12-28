@@ -1,147 +1,27 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	realpathSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { after, test } from "node:test";
-
+import { test } from "node:test";
 import { fileRecordSchema } from "../../../../../../docker/agents/practice-scripts/kits/scm/records.ts";
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
-import { scan } from "../../../../../../docker/agents/practice-scripts/run-bundled.ts";
-import { PRACTICES_DIR } from "./golden-review-workspace.ts";
 import {
 	capturedLines,
+	decidingProgram,
 	field,
 	runRunner,
 	type SessionScript,
 	type StagedPractice,
-	stagePractices,
 	toldTheModel,
 } from "./program-host-runner.ts";
-
-const FILE = "Auth.ts";
-const TEXT = "insecure();\n";
-const CONTEXT_FILE = "Context.ts";
-/** A context file whose repository path also names a file of the session's own folder. */
-const COLLIDING_FILE = "Shared.ts";
-const CONTEXT_TEXT = "checked(token);\n";
-const SOURCE_PATH = "context/item.json";
-const REPOSITORY = "repos/reviewed";
-const COMMIT = "a".repeat(40);
-const FILES = [
-	{ path: FILE, text: TEXT },
-	{ path: CONTEXT_FILE, text: CONTEXT_TEXT },
-	{ path: COLLIDING_FILE, text: CONTEXT_TEXT },
-];
-
-function gitBlobId(text: string): string {
-	return createHash("sha1")
-		.update(`blob ${Buffer.byteLength(text)}\0`)
-		.update(text)
-		.digest("hex");
-}
-
-const ITEM = { ...scan(FILE).item, commitId: COMMIT, blobId: gitBlobId(TEXT) };
-
-/** A scan's workspace, whose captured record can differ from the item that its practices are assigned. */
-function stageScans(
-	practices: readonly StagedPractice[],
-	record: Record<string, string> = {},
-): string {
-	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-runner-scan-")));
-	after(() => rmSync(cwd, { recursive: true, force: true }));
-	stagePractices(cwd, practices);
-	rmSync(path.join(cwd, "evidence"), { recursive: true });
-	mkdirSync(path.join(cwd, "context"));
-	mkdirSync(path.join(cwd, REPOSITORY), { recursive: true });
-	const task: unknown = JSON.parse(readFileSync(path.join(cwd, "task.json"), "utf8"));
-	assert.ok(isJsonObject(task));
-	writeFileSync(
-		path.join(cwd, "task.json"),
-		JSON.stringify({
-			...task,
-			contextRoot: "context",
-			repositoryRoot: REPOSITORY,
-			manifest: "INDEX.json",
-		}),
-	);
-	for (const file of FILES) {
-		writeFileSync(path.join(cwd, REPOSITORY, file.path), file.text);
-	}
-	// A session file with the cited repository path must not shape the governed repair call.
-	writeFileSync(path.join(cwd, COLLIDING_FILE), "unrelated\n".repeat(40));
-	writeFileSync(path.join(cwd, SOURCE_PATH), JSON.stringify({ ...ITEM, ...record }));
-
-	const inputs = scan(FILE);
-	for (const { slug } of practices) {
-		writeFileSync(
-			path.join(cwd, PRACTICES_DIR, `${slug}.inputs.json`),
-			JSON.stringify({
-				...inputs,
-				item: ITEM,
-				practice: { ...inputs.practice, slug },
-				scope: { ...inputs.scope, version: `scm.file:v1:${ITEM.blobId}:${"b".repeat(64)}` },
-			}),
-		);
-	}
-	writeFileSync(
-		path.join(cwd, "catalog/practices/index.json"),
-		JSON.stringify(
-			practices.map(({ slug, contextPaths = [] }) => ({
-				slug,
-				name: "Authentication review",
-				versionId: "1",
-				readsSources: ["scm.repository.tree"],
-				exhaustiveSources: ["scm.repository.tree"],
-				contextPaths,
-			})),
-		),
-	);
-	writeFileSync(
-		path.join(cwd, "INDEX.json"),
-		JSON.stringify({
-			itemKind: "scm.file",
-			files: [SOURCE_PATH].map((witness) => ({
-				kind: "scm.repository.tree",
-				file: {
-					path: witness,
-					sha256: createHash("sha256")
-						.update(readFileSync(path.join(cwd, witness)))
-						.digest("hex"),
-				},
-			})),
-			sources: [
-				{
-					kind: "scm.repository.tree",
-					citation: { side: "FORBIDDEN", commit: "OPTIONAL" },
-					state: { availability: "AVAILABLE" },
-					files: [{ path: SOURCE_PATH }],
-				},
-			],
-			citableTexts: FILES.flatMap((file) =>
-				[COMMIT, null].map((version) => ({
-					source: "scm.repository.tree",
-					path: file.path,
-					side: "NEW",
-					commit: version,
-					stagedPath: `${REPOSITORY}/${file.path}`,
-					sha256: createHash("sha256").update(file.text).digest("hex"),
-				})),
-			),
-		}),
-	);
-	assert.equal(existsSync(path.join(cwd, REPOSITORY, ".git")), false);
-	assert.equal(existsSync(path.join(cwd, "context/inventory.json")), false);
-	return cwd;
-}
+import {
+	stageScans,
+	FILE,
+	TEXT,
+	CONTEXT_FILE,
+	COLLIDING_FILE,
+	SOURCE_PATH,
+	COMMIT,
+	ITEM,
+} from "./scan-workspace.ts";
 
 /** A practice whose session reads `scanReads`, then submits. */
 const reviewing = (
@@ -233,35 +113,30 @@ const CONTEXTS = (
 	};
 });
 
-const SCRIPT: StagedPractice = {
-	slug: "script",
-	program: `
-import { definePracticeScript } from "@hephaestus/practice-scripts";
-import { scm } from "@hephaestus/practice-scripts/scm";
-export default definePracticeScript({
-	meta: {},
-	async run(input) {
+const PACKAGE: StagedPractice = {
+	slug: "package",
+	program: decidingProgram(
+		`
 		const assert = process.getBuiltinModule("node:assert/strict");
-		const work = scm(input, "scm.file");
+		const work = scm(from, "scm.file");
 		assert.ok(work.head);
 		assert.equal(work.head.commit, work.item.commitId);
 		assert.equal(work.change, null);
-		const file = await work.head.read(input.scope.item.path);
+		const file = await work.head.read(from.scope.item.path);
 		assert.deepEqual(file, { status: "FOUND", text: ${JSON.stringify(TEXT)}, truncated: false });
 		return {
 			outcome: "MET",
 			summary: "The file has captured source",
 			explanation: "The assigned source is readable at its pinned commit.",
-			citations: [await work.head.cite(input.scope.item.path, 1)],
+			citations: [await work.head.cite(from.scope.item.path, 1)],
 			evidence: {},
-		};
-	},
-});
-`,
+		};`,
+		'import { scm } from "@hephaestus/practice-scripts/scm";',
+	),
 };
 
 // One practice for each case: a scan reviews its practices one after the other, and judges each alone.
-const cwd = stageScans([...[...BASES, ...CONTEXTS].map(({ practice }) => practice), SCRIPT]);
+const cwd = stageScans([...[...BASES, ...CONTEXTS].map(({ practice }) => practice), PACKAGE]);
 const exit = await runRunner(cwd, {});
 
 /** The one staging request of a practice: its result, or nothing when the run staged it without one. */
@@ -376,8 +251,8 @@ void test("a scan's captured record names its commit by its object id", () => {
 	assert.equal(fileRecordSchema.safeParse({ ...ITEM, commitId: "HEAD" }).success, false);
 });
 
-void test("a scan script receives the pinned tree and returns a citation without Git metadata", () => {
-	const result = staged(SCRIPT.slug);
+void test("a scan's package receives the pinned tree and returns a citation without Git metadata", () => {
+	const result = staged(PACKAGE.slug);
 	assert.ok(result !== undefined, exit.stderr);
 	assert.partialDeepStrictEqual(field(result, "candidate"), {
 		outcome: "MET",

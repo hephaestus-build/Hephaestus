@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.Bill;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
@@ -41,10 +43,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -87,7 +91,7 @@ class ProxyCallLedger {
      * A budget refusal, with a separate reason for a report that reached its daily draft limit.
      *
      * <p>{@code purse} is the funding source of the row that the call would have opened, the one whose cap refused it;
-     * {@code null} for a draft that failed its eligibility or daily allowance check.
+     * {@code null} for a practice limit or a draft that failed its eligibility or daily allowance check.
      */
     static final class BudgetHeld extends RuntimeException {
         @Serial
@@ -162,12 +166,11 @@ class ProxyCallLedger {
      * bound fits under its purse's cap ({@link ProxyBudgetGate#holdRefusal}). The budget gate of this replica sees the
      * bound at once.
      *
-     * @param practiceId the practice that the review sandbox names for the call; the row keeps it only when the call's
-     *     job measures that practice
+     * @param session the step and practice that the job must verify before the call leaves
      * @throws ClaimLost when the claim no longer holds its run
      * @throws BudgetHeld when the call's bound does not fit under its purse's cap
      */
-    UUID open(ProxyRouting routing, Bound bound, String upstreamModel, @Nullable Long practiceId) {
+    UUID open(ProxyRouting routing, Bound bound, String upstreamModel, @Nullable PracticeSession session) {
         var billed = routing.attempt();
         if (billed.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
         if (billed.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
@@ -176,15 +179,46 @@ class ProxyCallLedger {
         var attempt = Objects.requireNonNull(routing.ownedAttempt(), "a billed call has an owner");
         if (attempt.source() == CallSource.MENTOR) return mentorCall(routing, attempt, bound, upstreamModel);
         UUID runId = Objects.requireNonNull(attempt.runId(), "a billed call has a run");
+        var fence = new AgentRunFence(runId, attempt.workspaceId(), billed.epoch());
         UUID call;
         try {
-            call = Objects.requireNonNull(ownTransaction.execute(status -> {
-                runs.requireCurrent(new AgentRunFence(runId, attempt.workspaceId(), billed.epoch()));
-                var open = runCall(billed, attempt, runId, bound, bill(attempt, practiceId));
-                return write(routing, bound, open);
-            }));
+            call = ownTransaction.execute(status -> {
+                runs.requireCurrent(fence);
+                try {
+                    var bill = bill(attempt, session);
+                    var open = runCall(billed, attempt, runId, bound, bill);
+                    if (bill.limit() != null) {
+                        switch (recorder.practiceRoom(open, bill.limit())) {
+                            case CHANGED -> throw new StepRefused();
+                            case SPENT -> {
+                                if (!bound.equals(Bound.NOT_SENT))
+                                    throw new BudgetHeld(ProxyRefusal.PRACTICE_BUDGET, null);
+                            }
+                            case FITS -> {}
+                        }
+                    }
+                    return write(routing, bound, open);
+                } catch (StepRefused refused) {
+                    // Commit the failure before reporting it. Otherwise a previous outage can decide the retry.
+                    if (!bound.equals(Bound.NOT_SENT))
+                        recorder.recordStepRefusal(
+                                fence,
+                                attempt.id(),
+                                attempt.number(),
+                                Objects.requireNonNull(routing.connectionScope()),
+                                ProxyRefusal.failure(ProxyRefusal.STEP_REFUSED.name(), HttpStatus.FORBIDDEN.value()));
+                    return null;
+                }
+            });
         } catch (StaleRunException lost) {
             throw new ClaimLost(lost);
+        }
+        if (call == null) {
+            log.warn(
+                    "Refused model call for review step: job={}, step={}",
+                    attempt.id(),
+                    session == null ? null : session.stepId());
+            throw new StepRefused();
         }
         budgetGate.spent(attempt.workspaceId());
         opened(attempt);
@@ -202,11 +236,13 @@ class ProxyCallLedger {
      *
      * <p>Never throws: the call is refused either way.
      */
-    void recordPaused(ProxyRouting routing, String upstreamModel, @Nullable Long practiceId) {
+    void recordPaused(ProxyRouting routing, String upstreamModel, @Nullable PracticeSession session) {
         var attempt = routing.ownedAttempt();
         if (attempt == null || attempt.source() == CallSource.TURN) return;
         try {
-            open(routing, Bound.NOT_SENT, upstreamModel, practiceId);
+            open(routing, Bound.NOT_SENT, upstreamModel, session);
+        } catch (StepRefused refused) {
+            // The gateway reports the pause. It records neither the pause nor a refusal for an invalid step.
         } catch (ClaimLost ended) {
             // Another claim answers for the work now, and it reads only its own calls.
             log.debug("A paused model call has no row, its claim ended: principal={}", routing.principalDescription());
@@ -250,9 +286,9 @@ class ProxyCallLedger {
     }
 
     /** What the attempt's owner lets the call's row name, under the owner's holds in the row's transaction. */
-    private Bill bill(CallAttempt attempt, @Nullable Long practiceId) {
+    private Bill bill(CallAttempt attempt, @Nullable PracticeSession session) {
         return owners.billing(attempt.source())
-                .bill(attempt, practiceId)
+                .bill(attempt, session)
                 .orElseThrow(
                         () -> new ClaimLost(new IllegalStateException("The call's attempt may no longer bill a call")));
     }
@@ -332,14 +368,28 @@ class ProxyCallLedger {
     /** Names the practice whose review session makes the call (pi-provider.ts). */
     static final String PRACTICE_HEADER = "X-Agent-Practice";
 
-    /** A positive decimal id that a long holds. */
-    private static final Pattern PRACTICE_ID = Pattern.compile("[1-9][0-9]{0,17}");
+    static final String STEP_HEADER = "X-Agent-Step";
 
-    /** The practice that a review sandbox names for its call; null when the header is absent or no positive id. */
-    static @Nullable Long namedPractice(HttpHeaders headers) {
+    private static final Pattern PRACTICE_ID = Pattern.compile("[1-9][0-9]{0,17}");
+    private static final Pattern STEP_ID =
+            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    /** A practice outside a workflow has no step to name. */
+    static @Nullable PracticeSession namedSession(HttpHeaders headers) {
+        String step = headers.getFirst(STEP_HEADER);
         String named = headers.getFirst(PRACTICE_HEADER);
-        if (named == null || !PRACTICE_ID.matcher(named).matches()) return null;
-        return Long.parseLong(named);
+        if (headers.getOrEmpty(STEP_HEADER).size() > 1
+                || headers.getOrEmpty(PRACTICE_HEADER).size() > 1
+                || (step != null && !STEP_ID.matcher(step).matches())) throw invalidSession();
+        if (named == null || !PRACTICE_ID.matcher(named).matches()) {
+            if (step != null) throw invalidSession();
+            return null;
+        }
+        return new PracticeSession(step == null ? null : UUID.fromString(step), Long.parseLong(named));
+    }
+
+    private static ResponseStatusException invalidSession() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "The review step or its practice is invalid.");
     }
 
     /**
@@ -463,7 +513,7 @@ class ProxyCallLedger {
                 attempt.number(),
                 bill.reviewId(),
                 ModelKind.CHAT,
-                bill.practiceId(),
+                bill.session(),
                 charge.model(),
                 charge.price(),
                 costBound(charge.price(), bound));

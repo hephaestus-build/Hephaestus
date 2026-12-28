@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;

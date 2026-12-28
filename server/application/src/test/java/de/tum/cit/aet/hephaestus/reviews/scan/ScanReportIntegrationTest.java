@@ -13,6 +13,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -99,16 +101,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
@@ -729,6 +734,53 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldPinTheEngineBeforeScanReuse() {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var result = data.result(scenario, earlier);
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        long workspace = scan.getWorkspaceId();
+        assertThat(store.reuse(
+                        workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
+                .contains(result.getId());
+        assertThat(jdbcTemplate.queryForObject("""
+            SELECT r.engine_build FROM review r
+            JOIN review_practice p ON p.review_id=r.id AND p.workspace_id=r.workspace_id
+            WHERE r.workspace_id=? AND r.id=? AND p.method->>'engineBuild'=r.engine_build
+            """, String.class, workspace, scan.getId()))
+                .isEqualTo(ReviewEngineBuild.CURRENT.digest());
+    }
+
+    /** The scan has a result to reuse and a file to queue, and this build may do neither. */
+    @Test
+    void shouldEndTheScanOfAnotherEngineAtItsNextTickAndAddNothingToIt(@Autowired ReviewJobLifecycleService lifecycle) {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var result = data.result(scenario, earlier);
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        long workspace = scan.getWorkspaceId();
+        jdbcTemplate.update(
+                "UPDATE review SET engine_build='another-build' WHERE workspace_id=? AND id=?",
+                workspace,
+                scan.getId());
+        assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(workspace, scan.getId()));
+        assertThat(store.reuse(
+                        workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), result.getItemId())))
+                .isEmpty();
+        var files = mock(ReviewQueue.class);
+        var affordable = mock(ScanBudget.class);
+
+        driver(affordable, files, lifecycle).tick();
+
+        assertThat(end(scan)).isEqualTo("CANCELLED ENGINE_CHANGED");
+        verifyNoInteractions(files, affordable);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM review_job WHERE workspace_id=? AND review_id=?",
+                        Long.class,
+                        workspace,
+                        scan.getId()))
+                .isZero();
+    }
+
+    @Test
     void shouldExposeDurablePendingScanFactsAndRequireTheTenantLockTransaction() {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         assertThat(store.active(100)).contains(new ReviewScanStore.ActiveScan(scan.getWorkspaceId(), scan.getId()));
@@ -857,19 +909,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var files = mock(ReviewQueue.class);
         var affordable = mock(ScanBudget.class);
         when(affordable.permits(any(), anyList())).thenReturn(true);
-        var driver = new ScanDriver(
-                store,
-                mock(ReviewScanReuse.class),
-                reviews,
-                mock(ReviewStart.class),
-                mock(ScanService.class),
-                affordable,
-                files,
-                jobs,
-                lifecycle,
-                new TransactionTemplate(transactions),
-                new ScanProperties(100, 10000, Duration.ofMinutes(1), Duration.ofHours(24)),
-                Clock.systemUTC());
+        var driver = driver(affordable, files, lifecycle);
 
         driver.tick();
 
@@ -904,6 +944,55 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(end(other)).isEqualTo("RUNNING none");
         // Only the driver reads a review of removed work.
         assertThat(reviews.find(running.getWorkspaceId(), running.getId())).isEmpty();
+    }
+
+    private ScanDriver driver(ScanBudget affordable, ReviewQueue files, ReviewJobLifecycleService lifecycle) {
+        return new ScanDriver(
+                store,
+                mock(ReviewScanReuse.class),
+                reviews,
+                mock(ReviewStart.class),
+                mock(ScanService.class),
+                affordable,
+                files,
+                jobs,
+                lifecycle,
+                new TransactionTemplate(transactions),
+                new ScanProperties(100, 10000, Duration.ofMinutes(1), Duration.ofHours(24)),
+                Clock.systemUTC());
+    }
+
+    /** The files of the other practice are settled, so only the withheld ones keep the scan from being complete. */
+    @Test
+    void shouldEndAScanAsPartialWithTheReasonOfThePracticeThatPlanningWithheld(
+            @Autowired ReviewJobLifecycleService lifecycle, @Autowired ItemIndexService index) {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var result = data.result(scenario, earlier);
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
+        long workspace = scan.getWorkspaceId();
+        long file = scenario.file().getId();
+        assertThat(store.reuse(workspace, new ReviewAssignmentId(scan.getId(), result.getPracticeId(), file)))
+                .contains(result.getId());
+        var withheld = data.filePractice(scenario, scan, "MODEL_PURPOSE_UNKNOWN");
+        var listed = new ScanListedItem(
+                Objects.requireNonNull(index.findAll(workspace, List.of(file)).get(file)),
+                new ItemVersion(ScanReportTestData.version(), null));
+        store.list(workspace, scan.getId(), withheld.getId(), List.of(listed), true);
+        var files = mock(ReviewQueue.class);
+
+        driver(mock(ScanBudget.class), files, lifecycle).tick();
+
+        assertThat(end(scan)).isEqualTo("PARTIAL RESULT_WITHHELD");
+        verifyNoInteractions(files);
+        var report = query.report(workspace, scan.getId());
+        assertThat(report.counts().withheld()).isOne();
+        assertThat(report.practices())
+                .filteredOn(practice -> practice.practiceSlug().equals(withheld.getSlug()))
+                .singleElement()
+                .satisfies(practice -> {
+                    assertThat(practice.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+                    assertThat(practice.reason()).isEqualTo("MODEL_PURPOSE_UNKNOWN");
+                });
     }
 
     private String end(Review review) {
@@ -1223,6 +1312,47 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    /** The digest is part of the run's stable id, so a scan of the last release keeps the id that it exported before. */
+    @Test
+    void shouldExportTheStoredModelDigestAlsoWhenTheFirstPracticeHasNoModel() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        var stored = modelDigest(scan, scenario.owner().practice().getId());
+        assertThat(exportedId(scan)).contains("/" + stored + "/");
+
+        var mixed = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var other = data.filePractice(scenario, mixed, null);
+        jdbc.sql("UPDATE review_practice SET method=jsonb_build_object('epoch',1,'modelDigest',"
+                        + "review_model_digest('[]'::jsonb),'models','[]'::jsonb)"
+                        + " WHERE review_id=:review AND practice_id=:practice")
+                .param("review", mixed.getId())
+                .param("practice", scenario.owner().practice().getId())
+                .update();
+        data.result(scenario, mixed);
+        assertThat(modelDigest(mixed, other.getId())).isEqualTo(stored);
+        assertThat(exportedId(mixed)).contains("/" + stored + "/");
+    }
+
+    private String modelDigest(Review review, long practice) {
+        return jdbc.sql("SELECT method->>'modelDigest' FROM review_practice WHERE review_id=:review"
+                        + " AND practice_id=:practice")
+                .param("review", review.getId())
+                .param("practice", practice)
+                .query(String.class)
+                .single();
+    }
+
+    private String exportedId(Review review) {
+        return scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
+                        + review.getId() + "/report/sarif")
+                .path("runs")
+                .path(0)
+                .path("automationDetails")
+                .path("id")
+                .asString();
+    }
+
     /**
      * On a first scan each problem of a file is new. The repository's own problem names no file, so it carries no
      * baseline state there either, as the scan's count of problem changes leaves it out.
@@ -1514,7 +1644,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .practices())
                 .singleElement()
                 .satisfies(practice -> {
-                    assertThat(practice.status()).isEqualTo(status);
+                    assertThat(practice.status().name()).isEqualTo(status.name());
                     assertThat(practice.reason()).isEqualTo(reason);
                     // The observation that the scan kept, not a claim that it recorded none.
                     assertThat(Objects.requireNonNull(practice.results()).notMet())

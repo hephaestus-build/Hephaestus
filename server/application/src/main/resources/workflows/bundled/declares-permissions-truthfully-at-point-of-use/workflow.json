@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Declare permissions truthfully and ask at the point of use",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-change",
+			"kind": "READ",
+			"label": "Reading the change"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"declares-permissions-truthfully-at-point-of-use": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.TeamObservation;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -41,6 +42,7 @@ public class TeamObservationReads {
     private final SubmittedVersions versions;
     private final ContentAudienceGuard audience;
     private final Removals removals;
+    private final ReviewLiveQueryService live;
     private final TeamItemAttribution attribution;
     private final NotReadLines notReadLines;
 
@@ -69,7 +71,9 @@ public class TeamObservationReads {
         var reviewed = items.findAll(
                 workspaceId,
                 candidates.stream().map(Result::getItemId).distinct().toList());
+        var enabled = live.enabledResultIds(workspaceId, candidates);
         var rows = candidates.stream()
+                .filter(row -> enabled.contains(row.getId()))
                 .filter(row -> {
                     var item = reviewed.get(row.getItemId());
                     return item != null

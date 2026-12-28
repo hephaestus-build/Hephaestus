@@ -345,7 +345,7 @@ export const OtherReasonStopsNewReviews = meta.story({
 	}),
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("article").length).toBeGreaterThan(0);
-		await expect(canvas.queryByText("Practice reviews are not set up here yet")).toBeNull();
+		await expect(canvas.queryByText("No review model is ready for your work")).toBeNull();
 	},
 });
 

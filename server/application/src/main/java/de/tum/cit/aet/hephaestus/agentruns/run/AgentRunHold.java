@@ -13,15 +13,16 @@ public enum AgentRunHold {
     /** No sandbox had room for the run; it waits a growing interval for room. */
     SANDBOX_ROOM,
     /**
-     * The model's pool had no room for the review when its sandbox claimed it. The run is not due, the claim gives the
-     * sandbox back, and the dispatch starts a new one only once the pool admits the review.
+     * The model's pool had no room for the review when its sandbox claimed it, or the workspace ran as many trials as it
+     * may. The run is not due, the claim gives the sandbox back, and the dispatch starts a new one only once the review
+     * has room.
      */
     MODEL_POOL,
     /** The tool refuses this server's access to the reviewed work for now. The dispatch or the claim asks it again. */
     SOURCE,
     /**
      * The provider paused this server's access to the tool of the reviewed work, as GitHub does while its App is
-     * suspended. The end of that pause lifts it.
+     * suspended. The end of that pause lifts it. A trial also waits so while access to its saved case is paused.
      */
     SOURCE_PAUSED
 }

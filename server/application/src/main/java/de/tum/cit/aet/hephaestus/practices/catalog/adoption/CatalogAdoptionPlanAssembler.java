@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 class CatalogAdoptionPlanAssembler {
     private final CatalogService catalog;
+    private final StoredWorkflows workflows;
     private final PracticeDrafts drafts;
     private final PracticeGroupRepository groups;
     private final WorkspaceReviewDefaultsProvider workspaceDefaults;
@@ -78,6 +80,7 @@ class CatalogAdoptionPlanAssembler {
         return CatalogAdoptionPlan.create(
                 slug,
                 offer.effective(),
+                workflows.describe(offer.effective().workflow()),
                 availability(slug, existing),
                 disposition,
                 groupSlug,

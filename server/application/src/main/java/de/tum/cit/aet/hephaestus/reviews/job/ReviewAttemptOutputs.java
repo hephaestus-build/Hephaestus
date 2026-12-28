@@ -56,7 +56,6 @@ public class ReviewAttemptOutputs {
     private final ReviewJobRepository jobRepository;
     private final ReviewJobTerminal terminal;
     private final ReviewRunKind reviewRuns;
-    private final PracticeScriptRunRecorder practiceScriptRuns;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
@@ -67,7 +66,6 @@ public class ReviewAttemptOutputs {
             ReviewJobRepository jobRepository,
             ReviewJobTerminal terminal,
             ReviewRunKind reviewRuns,
-            PracticeScriptRunRecorder practiceScriptRuns,
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
@@ -75,7 +73,6 @@ public class ReviewAttemptOutputs {
         this.jobRepository = jobRepository;
         this.terminal = terminal;
         this.reviewRuns = reviewRuns;
-        this.practiceScriptRuns = practiceScriptRuns;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
@@ -193,12 +190,12 @@ public class ReviewAttemptOutputs {
     }
 
     /** What a measuring attempt's sandbox reported, which the attempt keeps when it hands its review on. */
-    record Measured(AgentResult agentResult, SandboxResult sandboxResult, Instant receivedAt) {}
+    record Measured(AgentResult agentResult, SandboxResult sandboxResult) {}
 
     /**
      * Hands the admitted review of the attempt that runs here on to the run that composes its feedback in the review's
-     * sandbox ({@link ReviewRunKind#continueToCompose}). An attempt that measured keeps its output, exit code and
-     * practice-script runs first, in the same transaction, because no later attempt reports them again.
+     * sandbox ({@link ReviewRunKind#continueToCompose}). An attempt that measured keeps its output and exit code
+     * first, in the same transaction, because no later attempt reports them again.
      *
      * @return false when the attempt no longer holds its job
      */
@@ -216,7 +213,7 @@ public class ReviewAttemptOutputs {
         }
     }
 
-    /** Keeps a measuring attempt's report on its job and records its script runs. */
+    /** Keeps a measuring attempt's report on its job. */
     private boolean keepMeasurement(UUID jobId, AgentRunFence fence, Measured measured) {
         ReviewJob locked = jobRepository.lockById(jobId).orElse(null);
         if (locked == null || !locked.isHeldBy(fence)) return false;
@@ -242,11 +239,6 @@ public class ReviewAttemptOutputs {
                             storable));
         locked.setExitCode(measured.sandboxResult().exitCode());
         jobRepository.saveAndFlush(locked);
-        practiceScriptRuns.record(
-                locked,
-                measured.sandboxResult().outputFiles().get(SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE),
-                measured.receivedAt(),
-                Instant.now());
         return true;
     }
 
@@ -294,7 +286,7 @@ public class ReviewAttemptOutputs {
     // Its lease expires, and the run reaper ends the attempt and settles its open calls.
     @Nullable
     ReviewJobStatus persistTerminalState(
-            UUID jobId, AgentRunFence fence, AgentResult agentResult, SandboxResult sandboxResult, Instant receivedAt) {
+            UUID jobId, AgentRunFence fence, AgentResult agentResult, SandboxResult sandboxResult) {
         JsonNode output = objectMapper.valueToTree(agentResult.output());
         boolean storable = textRepresentableInJsonb(output);
         if (!storable) {
@@ -303,8 +295,7 @@ public class ReviewAttemptOutputs {
         try {
             return terminalPersistRetries.execute(named(
                     "Terminal persistence for jobId=" + jobId,
-                    () -> persistTerminalStateOnce(
-                            jobId, fence, agentResult, sandboxResult, receivedAt, output, storable)));
+                    () -> persistTerminalStateOnce(jobId, fence, agentResult, sandboxResult, output, storable)));
         } catch (RetryException e) {
             throw new TerminalPersistenceException(e);
         }
@@ -315,7 +306,6 @@ public class ReviewAttemptOutputs {
             AgentRunFence fence,
             AgentResult agentResult,
             SandboxResult sandboxResult,
-            Instant receivedAt,
             JsonNode output,
             boolean storable) {
         return transactionTemplate.execute(status -> {
@@ -352,11 +342,6 @@ public class ReviewAttemptOutputs {
 
             jobRepository.saveAndFlush(freshJob);
 
-            practiceScriptRuns.record(
-                    freshJob,
-                    sandboxResult.outputFiles().get(SandboxLayout.PRACTICE_SCRIPT_REPORT_FILE),
-                    receivedAt,
-                    finishedAt);
             return terminalStatus;
         });
     }

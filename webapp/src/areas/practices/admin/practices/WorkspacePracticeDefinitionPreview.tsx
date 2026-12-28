@@ -1,7 +1,13 @@
 import { cn } from "cn";
-import type { PracticeDefinition, PracticeDefinitionOptions } from "@/api/types.gen";
+import type {
+	PracticeDefinition,
+	PracticeDefinitionOptions,
+	WorkflowPackage,
+} from "@/api/types.gen";
 import {
 	appliesWhenLines,
+	readSourceLabel,
+	reviewOnLines,
 	READ_NEED_LABELS,
 	reviewedByLines,
 	scanLines,
@@ -9,6 +15,7 @@ import {
 import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/PracticeGuideMarkdown";
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
+import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
@@ -35,6 +42,8 @@ export interface WorkspacePracticeDefinitionPreviewProps {
 	definition: PracticeDefinition;
 	options: PracticeDefinitionOptions;
 	version?: number;
+	/** A catalog preview sends null for Standard. Other callers can omit the workflow. */
+	workflowPackage?: WorkflowPackage | null;
 	/**
 	 * `4` where the definition sits under a record sheet's `h3` section: its labels and folds take
 	 * `h4`, and the headings of the guide and of the criteria `h5`. Left out, it keeps the levels of
@@ -61,21 +70,10 @@ export function WorkspacePracticeDefinitionPreview({
 	definition,
 	options,
 	version,
+	workflowPackage,
 	headingLevel,
 }: WorkspacePracticeDefinitionPreviewProps) {
 	const itemType = options.itemTypes.find((candidate) => candidate.kind === kind);
-	const eventLabel = (name: string) =>
-		itemType?.events.find((event) => event.name === name)?.label ?? name;
-	const sourceLabel = (source: string) =>
-		itemType?.readSources.find((option) => option.source === source)?.label ?? source;
-	const stateLines = Object.entries(definition.reviewOn.state).map(([name, values]) => {
-		const dimension = itemType?.reviewOnStateDimensions.find(
-			(candidate) => candidate.name === name,
-		);
-		const valueLabel = (value: string) =>
-			dimension?.values.find((candidate) => candidate.value === value)?.label ?? value;
-		return `${dimension?.label ?? name}: ${values.map(valueLabel).join(", ")}`;
-	});
 	// A stored practice is not checked again, so one can name what its kind does not offer. Hephaestus
 	// never selects it; say so here, where an admin can change it.
 	const unofferedEvents = definition.reviewOn.events.filter(
@@ -89,6 +87,7 @@ export function WorkspacePracticeDefinitionPreview({
 		options.itemTypes.flatMap((type) => type.events).find((event) => event.name === name)?.label ??
 		name;
 	const { guidance, script, scan } = definition;
+	const hasScript = script !== null && !workflowPackage;
 	const questions = definition.questions ?? [];
 	const scanSupported = itemType?.scanSupported === true;
 
@@ -133,13 +132,7 @@ export function WorkspacePracticeDefinitionPreview({
 						<WorkTypeLabel itemKind={kind} />
 					</DescriptionListRow>
 					<DescriptionListRow label="Review on">
-						<Lines
-							lines={
-								definition.reviewOn.events.length === 0 && stateLines.length === 0
-									? ["Only when someone asks"]
-									: [...definition.reviewOn.events.map(eventLabel), ...stateLines]
-							}
-						/>
+						<Lines lines={reviewOnLines(definition.reviewOn, itemType)} />
 					</DescriptionListRow>
 					<DescriptionListRow label="Applies when">
 						<Lines lines={appliesWhenLines(definition.appliesWhen)} />
@@ -152,14 +145,18 @@ export function WorkspacePracticeDefinitionPreview({
 						<DescriptionListRow label="Reads">
 							<Lines
 								lines={definition.reads.sources.map(
-									({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
+									({ source, need }) =>
+										`${readSourceLabel(source, itemType)} (${READ_NEED_LABELS[need]})`,
 								)}
 							/>
 						</DescriptionListRow>
 					)}
-					<DescriptionListRow label="Script">
-						{script === null ? "Built-in" : "Practice script"}
-					</DescriptionListRow>
+					{hasScript && <DescriptionListRow label="Script">Practice script</DescriptionListRow>}
+					{!hasScript && workflowPackage !== undefined && (
+						<DescriptionListRow label="Workflow">
+							{describeCatalogWorkflow(workflowPackage, definition.reviewedBy.by)}
+						</DescriptionListRow>
+					)}
 					<DescriptionListRow label="Repository reviews">
 						{scanSupported || scan !== null || kind === ITEM_KIND.repository ? (
 							<Lines lines={scanLines(scan, kind)} />

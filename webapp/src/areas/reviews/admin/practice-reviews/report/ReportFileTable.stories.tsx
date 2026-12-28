@@ -55,7 +55,9 @@ export const Default = meta.story({
 		await expect(within(judged).getByText("2 problems")).toBeVisible();
 		await expect(within(reused).getByText(/Reused from a review on/u)).toBeVisible();
 		await expect(
-			within(withheld).getByText("The assigned AI model was unavailable."),
+			within(withheld).getByText(
+				"This practice could not run because no review model was available.",
+			),
 		).toBeVisible();
 		await expect(withheld).not.toHaveTextContent("MODEL_UNAVAILABLE");
 		await expect(

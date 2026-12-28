@@ -66,8 +66,6 @@ thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressNotifications | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
@@ -87,5 +85,4 @@ timer de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | Retries
 timer de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig | Each server has its own scheduler pool.
 timer de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | Each server renews leases for its own calls.
 timer de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceMaintenanceConfiguration | Each server reconciles its own evidence folders.
-timer de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub | Each server batches updates for its own streams.
 timer de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention$ScheduleConfiguration | Each server checks its own mirrors again on the next pass.

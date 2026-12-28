@@ -6,16 +6,6 @@ groups:
   # The application's own metrics, from the management listener of each runtime role.
   - name: hephaestus
     rules:
-      - alert: HephaestusReviewStreamsFailing
-        expr: >-
-          sum(increase(practice_review_stream_wakes_total{job="hephaestus",outcome="failed"}[15m])) > 0
-          or sum(increase(practice_review_stream_events_total{job="hephaestus",outcome="check_failed"}[15m])) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: Open review pages show changes up to 20 seconds late
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMetricsUnavailable
         expr: up{job="hephaestus"} == 0
         for: 2m
@@ -1009,6 +999,30 @@ groups:
         annotations:
           summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewStepsFailing
+        expr: >-
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h])) > 10
+          and
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"program_failed|model_failed|source_unavailable|invalid_output"}[1h]))
+          / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than a quarter of the steps of reviews ended because of a fault
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusReviewStepsRepeated
+        expr: >-
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h])) > 10
+          and
+          sum(increase(practice_review_steps_ended_total{job="hephaestus",status=~"interrupted|failed",reason=~"none|call_unknown"}[1h]))
+          / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than a quarter of the steps of reviews were cut off and had to begin again
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentQueueStalled
         expr: max by (kind, band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
         for: 5m
@@ -1215,7 +1229,7 @@ groups:
       # These sweeps run at least each hour, and an empty backlog also counts as a run.
       - alert: HephaestusPrivacyJobNotRunning
         expr: >-
-          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|saved_case_retention|support_share_retention|team_result_cleanup|team_version_expiry"}[4h])) == 0
         for: 90m
         labels:
           severity: warning

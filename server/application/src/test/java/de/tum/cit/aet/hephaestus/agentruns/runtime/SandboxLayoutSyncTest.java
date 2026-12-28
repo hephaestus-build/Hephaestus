@@ -70,15 +70,6 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGuardScriptsInTheFolderTheServerStagesThemIn() throws IOException {
-        String imports = Files.readString(
-                repoFile("docker/agents/practice-scripts/lib/core/script-imports.ts"), StandardCharsets.UTF_8);
-
-        assertThat(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX)
-                .endsWith("/" + constant(imports, "SCRIPT_FOLDER").replace("\"", "") + "/");
-    }
-
-    @Test
     void shouldKnowALeftOutMessageByTheWordsTheCaptureStages() throws IOException {
         String toolkit = Files.readString(
                 repoFile("docker/agents/practice-scripts/lib/core/left-out.ts"), StandardCharsets.UTF_8);

@@ -15,7 +15,13 @@ import {
 import type { Values } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
-import { accountOf, finishTeamReview, teamAtProvider, type TeamWorkspace } from "./state.ts";
+import {
+	accountOf,
+	finishTeamReview,
+	storedStep,
+	teamAtProvider,
+	type TeamWorkspace,
+} from "./state.ts";
 
 const BOARD_SOURCE = "team.work.elements";
 const DAY = 86_400_000;
@@ -131,6 +137,24 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		await owner.json("GET", `${place}/practices/${ids.practiceSlug}`),
 		"practice",
 	);
+	// One comparison with one trial. End it, so that the ordinary trial does not wait for it.
+	const practiceVersion = asString(
+		asRecord(practice.currentVersion, "version").id,
+		"practice version",
+	);
+	const savedCase = await made("/practice-trials/cases", {
+		trial: { practiceSlug: ids.practiceSlug, itemId: ids.itemId },
+	});
+	const caseRef = idOf(savedCase, "caseRef");
+	const comparison = await made(
+		"/practice-trials/comparisons",
+		{ caseRef, practiceVersionIds: [practiceVersion] },
+		owner,
+		{ "idempotency-key": randomUUID() },
+	);
+	const [savedTrial] = asArray(comparison.reviewIds, "trials");
+	await owner.json("POST", `${place}/practices/reviews/${asString(savedTrial, "trial")}/cancel`);
+
 	const trial = await made(
 		"/practice-trials",
 		{
@@ -200,13 +224,31 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const feedbackSettings = await owner.json("GET", `${place}/feedback-settings`);
 	const practiceSettings = await owner.json("GET", `${place}/practice-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
+	const drafted = async (slug: string) => {
+		const [saved] = asArray(
+			await owner.json("PUT", `${place}/practice-drafts/${slug}`, {
+				files: { "practice.md": practiceFile(ids.contract) },
+			}),
+			"drafts",
+		);
+		return idOf(asRecord(saved, "draft"), "versionId");
+	};
 	const draft = `draft-${workspace.id}`;
-	const saved = asRecord(
-		await owner.json("PUT", `${place}/practice-drafts/${draft}`, {
-			files: { "practice.md": practiceFile(ids.contract) },
-		}),
-		"draft",
-	);
+	const draftVersion = await drafted(draft);
+	const publishedSlug = `published-${workspace.id}`;
+	const publishedVersion = await drafted(publishedSlug);
+	await owner.json("POST", `${place}/practice-drafts/${publishedSlug}/publish`, {
+		targets: [
+			{
+				practiceSlug: publishedSlug,
+				expectedVersionId: publishedVersion,
+				versionId: publishedVersion,
+				expectation: null,
+				reason: null,
+			},
+		],
+		confirmNotTested: true,
+	});
 	const values: Values = {
 		account: ids.accountId,
 		batch: idOf(batch),
@@ -215,7 +257,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		connection: workspace.connectionId,
 		contract: ids.contract,
 		draft,
-		draftVersion: idOf(saved, "versionId"),
+		draftVersion,
 		entry: ids.entryId,
 		feedback: review.onWorkId,
 		feedbackOnPage: review.privateIds[0] ?? "",
@@ -238,10 +280,9 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(boardPractice),
-		practiceVersion: asString(
-			asRecord(practice.currentVersion, "version").id,
-			"the id of the version",
-		),
+		practiceVersion,
+		caseRef,
+		comparisonId: idOf(comparison, "comparisonId"),
 		problem: ids.problemId,
 		project: workspace.project,
 		repository: atProvider.repositoryId,
@@ -275,7 +316,16 @@ export async function everyRecordWithClient() {
 	const { owner } = base.people;
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
-	const values: Values = { ...base.values, grant: idOf(asRecord(grant, "grant")) };
+	// A submitted version names a team item. A trial takes its id in the item index.
+	const { teams } = await client.read("list_team_projects");
+	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
+	const trialBoardItem = asString(asRecord(board, "board").itemId, "team item");
+	const values: Values = {
+		...base.values,
+		trialBoardItem,
+		grant: idOf(asRecord(grant, "grant")),
+		step: await storedStep(asString(base.values.teamReview, "team review")),
+	};
 	return { ...base, values, client };
 }
 

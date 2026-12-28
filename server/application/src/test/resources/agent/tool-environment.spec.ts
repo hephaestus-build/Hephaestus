@@ -69,6 +69,22 @@ void test("a review's bash command gets only the tool environment, even where it
 	]);
 });
 
+void test("each review session has a folder of its own for temporary files", async (t) => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "pi-session-folders-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	stagePractices(cwd, [{ slug: "first-practice" }, { slug: "second-practice" }]);
+
+	const exit = await runRunner(
+		cwd,
+		{},
+		{ PI_HOST_BASH_COMMAND: 'echo note >> "$TMPDIR/note"; wc -l < "$TMPDIR/note" >> lines.txt' },
+	);
+
+	assert.equal(exit.status, 0, exit.stderr);
+	const lines = readFileSync(path.join(cwd, "lines.txt"), "utf8").trim().split(/\s+/u);
+	assert.deepEqual(lines, ["1", "1"]);
+});
+
 void test(
 	"no process environment that a review's bash command can read holds the runner's credential",
 	{ skip: process.platform === "linux" ? false : "/proc/<pid>/environ is Linux's" },

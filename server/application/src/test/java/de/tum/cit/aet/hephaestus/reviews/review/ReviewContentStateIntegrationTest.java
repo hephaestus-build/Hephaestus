@@ -304,18 +304,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("id", data.job(result))
                 .param("error", error)
                 .update();
-        String scriptError = "Script read: the amber kite flies at noon";
-        jdbc.sql("""
-            INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
-                script_kind,stop_reason,error,finished_at)
-            VALUES(:job,1,:practice,:ws,:version,'FAILED','BUILTIN','ERROR',:error,now())
-            """)
-                .param("job", data.job(result))
-                .param("practice", result.getPracticeId())
-                .param("ws", result.getWorkspaceId())
-                .param("version", result.getPracticeVersionId())
-                .param("error", scriptError)
-                .update();
         var visible = body(path);
         assertThat(visible.path("runtime")
                         .path("jobs")
@@ -323,7 +311,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .path("errorMessage")
                         .asString())
                 .isEqualTo(error);
-        assertThat(visible.toString()).contains(scriptError);
         // The version ends in its own committed transaction after the detail read it as available.
         var separate = new TransactionTemplate(transactions);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -343,7 +330,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .get("errorMessage")
                         .isNull())
                 .isTrue();
-        assertThat(withheld.toString()).doesNotContain(error, scriptError);
+        assertThat(withheld.toString()).doesNotContain(error);
     }
 
     @Test
@@ -354,7 +341,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         rows.readBy(active.getId(), team);
         cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);
         joinTeam();
-        cancel(cancelled.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
+        cancel(cancelled.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(cancelled.getId().toString())
+                .jsonPath("$.status")
+                .isEqualTo("CANCELLED");
 
         removeTeam();
         cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);

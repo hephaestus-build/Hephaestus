@@ -124,6 +124,7 @@ public class ReviewTraceService {
                 detail.practices(),
                 detail.model(),
                 detail.runtime(),
+                detail.cost(),
                 detail.usage(),
                 results,
                 detail.feedbackAfterReview(),

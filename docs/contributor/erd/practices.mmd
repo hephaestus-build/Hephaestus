@@ -81,6 +81,40 @@ erDiagram
         VARCHAR(96) comparability_class
         TIMESTAMPTZ dismissed_at
         BIGINT meaning_key "NOT NULL"
+        BIGINT workflow_version_id FK
+        VARCHAR(64) workflow_practice_key
+    }
+
+    PracticeVersionPublication {
+        BIGINT practice_version_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT practice_id FK "NOT NULL"
+        BIGINT compared_version_id FK
+        TIMESTAMPTZ published_at "NOT NULL"
+        BIGINT published_by_account_id FK
+        VARCHAR(8) channel "NOT NULL"
+        VARCHAR(16) test_state "NOT NULL"
+        VARCHAR(8) expectation
+        VARCHAR(1000) reason
+    }
+
+    PracticeVersionUse {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT practice_id FK "NOT NULL"
+        BIGINT practice_version_id FK "NOT NULL"
+        TIMESTAMPTZ used_at "NOT NULL"
+    }
+
+    WorkflowVersion {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) workflow_key UK "NOT NULL"
+        INTEGER version UK "NOT NULL"
+        VARCHAR(64) digest UK "NOT NULL"
+        JSONB files "NOT NULL"
+        VARCHAR(64) source_commit
+        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     Account["Account · Accounts"]
@@ -90,6 +124,7 @@ erDiagram
     %% One-to-One relationships
     PracticeVersion ||--|| Practice : references
     Workspace ||--|| PracticeSetting : has
+    PracticeVersion ||--|| PracticeVersionPublication : has
 
     %% One-to-Many relationships
     Workspace ||--o{ Practice : has
@@ -97,7 +132,14 @@ erDiagram
     Workspace ||--o{ PracticeGroup : has
     Account ||--o{ PracticeVersion : has
     Practice ||--o{ PracticeVersion : has
+    WorkflowVersion ||--o{ PracticeVersion : has
     Workspace ||--o{ PracticeVersion : has
+    Account ||--o{ PracticeVersionPublication : has
+    PracticeVersion ||--o{ PracticeVersionPublication : references
+    Workspace ||--o{ PracticeVersionPublication : has
+    PracticeVersion ||--o{ PracticeVersionUse : has
+    Workspace ||--o{ PracticeVersionUse : has
+    Workspace ||--o{ WorkflowVersion : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

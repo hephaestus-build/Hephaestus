@@ -56,7 +56,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "GitLabHistoricalBackfillService.continuations",
                     "GitLabHistoricalBackfillService.repositoryCooldowns",
                     "JobEvidenceFiles.rebuilds",
-                    "ReviewProgressHub.perAccount",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
                     "TokenRenewer.seen"),

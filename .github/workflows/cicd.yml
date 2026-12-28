@@ -83,6 +83,7 @@ jobs:
       client-generators: ${{ steps.filter.outputs.client-generators }}
       android: ${{ steps.filter.outputs.android }}
       ios: ${{ steps.filter.outputs.ios }}
+      review-engine: ${{ steps.review_engine.outputs.build }}
       agent-images: ${{ steps.filter.outputs.agent-images }}
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
@@ -328,12 +329,15 @@ jobs:
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
-      - if: >-
-          github.event_name == 'pull_request' || github.event_name == 'merge_group' ||
-          (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-        uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/setup-toolchain
         with:
           install: "none"
+
+      - name: Identify the review engine for the server and sandbox
+        id: review_engine
+        run: |
+          build=$(node scripts/review-engine-build.ts)
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
       # A passing group can merge entries ahead of it, so check the whole group before comparing
       # its own additions with the preceding entry.
@@ -725,7 +729,8 @@ jobs:
               - '!webapp/src/test/**'
               - '.oxfmtrc.json'
               - 'patches/**'
-              - 'docker/agents/pi/patches/**'
+              - 'docker/agents/**'
+              - 'scripts/review-engine-build.ts'
               - 'webapp/public/**'
               - 'webapp/tools/**'
               - 'webapp/index.html'
@@ -942,23 +947,21 @@ jobs:
               - 'scripts/lib/api-operation-classification.ts'
               - 'server/public-api-operations.json'
             agent-images:
+              - 'docs/contributor/practice-feedback-language.mdx'
+              - 'scripts/review-engine-build.ts'
+              - 'server/application/src/main/resources/agent/pi-*'
+              - 'server/application/src/main/resources/agent/feedback-style.md'
+              - 'server/application/src/main/resources/agent/review-*'
+              - 'server/application/src/main/resources/agent/draft-report.ts'
               - 'docker/agents/**'
               # What docker/agents/pi/Dockerfile copies from the agent runtime: the sandbox driver, its run kinds and
               # the review kind's programs.
               - 'server/application/src/main/resources/agent/driver*.ts'
               - 'server/application/src/main/resources/agent/sandbox-paths.ts'
-              - 'server/application/src/main/resources/agent/review-measure.ts'
               - 'server/application/src/main/resources/agent/gateway-*.ts'
-              - 'server/application/src/main/resources/agent/review-composer*.ts'
               - 'server/application/src/main/resources/agent/turn.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/agent/context-folder.ts'
-              - 'server/application/src/main/resources/agent/pi-agent-sandbox.ts'
-              - 'server/application/src/main/resources/agent/pi-session.ts'
-              - 'server/application/src/main/resources/agent/pi-diagnostics.*'
-              - 'server/application/src/main/resources/agent/pi-error-text.ts'
-              - 'server/application/src/main/resources/agent/pi-provider.ts'
-              - 'server/application/src/main/resources/agent/pi-text.ts'
             postgres-image:
               - 'docker/postgres/**'
             # What the PostgreSQL drills read: the image, the pgBackRest configuration, the chart's role
@@ -1701,6 +1704,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Package the review engine build
+        env:
+          REVIEW_ENGINE: ${{ needs.detect-changes.outputs.review-engine }}
+        run: |
+          [[ $REVIEW_ENGINE =~ ^[0-9a-f]{64}$ ]]
+          echo "$REVIEW_ENGINE" > server/application/src/main/resources/agent/review-engine-build
       # Before Gradle starts: its daemon can keep the PATH that it started with, and the package step runs Node for
       # the agent runtime in the JAR. So the daemon must find the pinned Node, not the one of the runner.
       - uses: ./.github/actions/setup-toolchain
@@ -1934,6 +1943,7 @@ jobs:
       platforms: ${{ needs.detect-changes.outputs.platforms }}
       reuse-images: ${{ needs.detect-changes.outputs.queue-images }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
+      review-engine: ${{ needs.detect-changes.outputs.review-engine }}
       agent_images_changed: ${{ (needs.detect-changes.outputs.agent-images == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
       # Decides whether a PR aliases PostgreSQL. A run that builds it, because its inputs changed or a
       # check needs it, does not: both would write the tag of the head commit.

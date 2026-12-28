@@ -116,9 +116,9 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                                 + " mc.account_id=:account)) OR (t.source_type='PRODUCT_FEEDBACK_DRAFT'"
                                 + " AND t.workspace_id IS NULL AND t.source_id IN"
                                 + " (SELECT p.id FROM product_feedback p WHERE p.account_id=:account)))",
-                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,run_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,payer_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
+                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,run_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
                         "source_id,workspace_id",
-                        "review_id=NULL, payer_account_id=NULL",
+                        "review_id=NULL, review_step_id=NULL, payer_account_id=NULL",
                         -85),
                 // Another admin can change the settings while the erasure runs, and then they name that admin.
                 new StillMatchingJdbcPersonDataStore(
@@ -312,7 +312,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         /** A turn's calls are never a job's: every other source kind can name the job as its source. */
         private void detachLedger(JobKey key) {
             jdbc.update(
-                    "UPDATE llm_usage_event SET source_id=:detached, review_id=NULL"
+                    "UPDATE llm_usage_event SET source_id=:detached, review_id=NULL, review_step_id=NULL"
                             + " WHERE workspace_id=:workspace AND source_id=:job AND source_type<>'CONVERSATION_TURN'",
                     Map.of("detached", UUID.randomUUID(), "workspace", key.workspaceId(), "job", key.id()));
         }
@@ -478,7 +478,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         WITH detached AS (
                             SELECT s.workspace_id, s.source_id, gen_random_uuid() AS detached
                             FROM jsonb_to_recordset(CAST(:keys AS jsonb)) AS s(source_id uuid, workspace_id bigint))
-                        UPDATE llm_usage_event e SET source_id = d.detached, review_id = NULL,
+                        UPDATE llm_usage_event e SET source_id = d.detached, review_id = NULL, review_step_id = NULL,
                             call_state = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'
                                               THEN 'SETTLED' ELSE e.call_state END,
                             measurement_verification = CASE WHEN e.source_type='PRODUCT_FEEDBACK_DRAFT' AND e.call_state='OPEN'

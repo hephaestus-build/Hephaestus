@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
@@ -63,14 +65,15 @@ class ReviewProviderCloseTest {
         var receipts = mock(AttemptCopyReceipts.class);
         var capacity = mock(AgentCapacityProperties.class);
         var mapper = new JsonMapper();
+        lenient().when(runs.capacity()).thenReturn(capacity);
         var reviewRuns = new ReviewRunKind(
                 jobs,
                 runs,
-                capacity,
                 mock(PracticeReviewProperties.class),
                 mock(ReviewJobAssignments.class),
                 receipts,
                 mock(ReviewStart.class),
+                mock(ReviewEngines.class),
                 CompositionEndFixture.forReviews(repairs),
                 new SimpleMeterRegistry(),
                 events,

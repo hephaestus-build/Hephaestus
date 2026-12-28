@@ -32,6 +32,21 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
         """)
     List<JobRow> jobRows(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    @Query(value = """
+            SELECT issue->>'reference' AS reference, issue->>'reason' AS reason
+              FROM review_job j CROSS JOIN LATERAL jsonb_array_elements(j.capture->'unreadIssues') issue
+             WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId
+               AND (j.capture->>'copiesExpireAt' IS NULL OR CAST(j.capture->>'copiesExpireAt' AS timestamptz) > now())
+             ORDER BY j.id, reference
+            """, nativeQuery = true)
+    List<IssueRow> unreadIssues(long workspaceId, UUID reviewId);
+
+    interface IssueRow {
+        String getReference();
+
+        String getReason();
+    }
+
     /** A job as staff read it, without what its run says. */
     record JobRow(
             UUID id,

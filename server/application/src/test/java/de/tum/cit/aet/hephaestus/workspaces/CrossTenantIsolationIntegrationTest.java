@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -260,6 +263,37 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             expectDetailStatus("/practices/{key}", tenantB.practiceSlug())
                     .isNotFound()
                     .expectBody(Void.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Steps of a review")
+    class ReviewSteps {
+
+        @Test
+        @WithMentorUser
+        void shouldNotKnowTheReviewOrTheStepOfTheOtherWorkspace() {
+            // The steps of a personal review show to nobody, so these reviews are for staff.
+            var workA = modelFixtures.work(workspaceA, "steps-a", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
+            var workB = modelFixtures.work(workspaceB, "steps-b", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
+            UUID reviewA = workA.review().getId();
+            UUID reviewB = workB.review().getId();
+            UUID stepA = step(workA);
+            UUID stepB = step(workB);
+            String steps = "/practices/reviews/{key}/steps";
+            String foreign = "/practices/reviews/" + reviewB + "/steps/{key}";
+            String own = "/practices/reviews/" + reviewA + "/steps/{key}";
+
+            expectDetailStatus(steps, reviewA).isOk().expectBody(Void.class);
+            expectDetailStatus(own, stepA).isOk().expectBody(Void.class);
+            expectDetailStatus(steps, reviewB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(foreign, stepB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(own, stepB).isNotFound().expectBody(Void.class);
+        }
+
+        private UUID step(PracticeModelTestFixtures.Work work) {
+            return ReviewStepFixtures.store(
+                    work.job().getWorkspaceId(), work.job().getId(), "read", ReviewStepStatus.SUCCEEDED, null);
         }
     }
 

@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Keep each commit to one logical change",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-work",
+			"kind": "READ",
+			"label": "Reading the work"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"commits-are-atomic-and-cohesive": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

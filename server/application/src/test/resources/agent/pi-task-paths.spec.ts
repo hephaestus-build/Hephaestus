@@ -67,7 +67,7 @@ void test("ignores additive metadata without relaxing required path validation",
 });
 
 void test("accepts the envelope produced by the Java task writer, at the version the runner supports", () => {
-	assert.equal(SUPPORTED_SCHEMA_VERSION, 8);
+	assert.equal(SUPPORTED_SCHEMA_VERSION, 9);
 	const envelope: unknown = JSON.parse(
 		readFileSync(new URL("../task-fixtures/practice-review.json", import.meta.url), "utf8"),
 	);

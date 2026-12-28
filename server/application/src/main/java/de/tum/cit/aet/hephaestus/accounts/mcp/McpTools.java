@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.mcp;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.validation.ConstraintViolation;
@@ -23,6 +24,13 @@ public final class McpTools {
             """;
 
     private McpTools() {}
+
+    /** Whether the client of the current call holds the scope. Outside a checked MCP call, nobody does. */
+    public static boolean callerHolds(McpScope scope) {
+        return McpCallGrant.current()
+                .filter(grant -> grant.scopes().contains(scope))
+                .isPresent();
+    }
 
     /**
      * A read-only tool. Its description says that free text in the result is configuration to treat as

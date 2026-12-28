@@ -9,6 +9,7 @@ import type {
 	GroupDefinition,
 	PracticeDefinition,
 	ReviewedBy,
+	WorkflowPackage,
 } from "@/api/types.gen";
 
 /**
@@ -28,6 +29,16 @@ const practiceAdoptionPreview = z.object({
 	slug: z.string(),
 	kind: z.string(),
 	definition: present<PracticeDefinition>(),
+	workflowPackage: z
+		.object({
+			key: z.string(),
+			name: z.string(),
+			practiceKey: z.string(),
+			steps: z.array(z.string()),
+		})
+		.nullable()
+		.transform((pkg) => pkg ?? undefined)
+		.optional() satisfies z.ZodType<WorkflowPackage | undefined>,
 	availability: present<CatalogPracticePreview["availability"]>(),
 	group: adoptionGroup,
 	inheritedFeedbackMode: present<CatalogPracticePreview["inheritedFeedbackMode"]>(),

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.agentruns.context.PreparedJobInputsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
@@ -277,32 +276,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
             assertThat(PreparedJobInputsFixtures.files(active)).containsKey("context/quote");
             assertThat(ended.filesOnDisk().get("context/quote")).doesNotExist();
             assertThat(orphan.filesOnDisk().get("context/quote")).doesNotExist();
-        }
-    }
-
-    @Test
-    void shouldHandAStagedPracticeProgramOnAsAFileOnDisk() {
-        // SandboxSpec reads this map to give a review its program side.
-        String program = SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "a-practice.ts";
-        var files = new JobEvidenceFiles(
-                new FabricLayout(root.resolve("evidence").toString()),
-                jobs,
-                clock,
-                personCopies(),
-                receipts(),
-                captures(),
-                mock(AttemptInputs.class));
-        var inputs = PreparedJobInputsFixtures.inputs(
-                new PreparedEvidence(
-                        Map.of(program, "export default {};".getBytes(StandardCharsets.UTF_8)),
-                        Map.of(),
-                        List.of(),
-                        null,
-                        List.of()),
-                null);
-
-        try (var captured = PreparedJobInputsFixtures.prepare(files, job(), inputs)) {
-            assertThat(captured.filesOnDisk()).containsKey(program);
         }
     }
 

@@ -88,7 +88,9 @@ export const FreshWorkspace = meta.story({
 		);
 		await expect(canvas.getByText(/^Not connected\./u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
-		await expect(canvas.getByText("Set up a review model before starting reviews.")).toBeVisible();
+		await expect(
+			canvas.getByText("Only practices that need no model can run until a review model is ready."),
+		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review?section=past-work",
@@ -163,7 +165,7 @@ export const OnRequestOnly = meta.story({
 	},
 });
 
-/** Reviews are on, but no review model is ready, so none can start. */
+/** Reviews are on, but no review model is ready. */
 export const NoReviewModel = meta.story({
 	args: {
 		state: {
@@ -175,7 +177,9 @@ export const NoReviewModel = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText("Set up a review model before starting reviews.")).toBeVisible();
+		await expect(
+			canvas.getByText("Only practices that need no model can run until a review model is ready."),
+		).toBeVisible();
 	},
 });
 

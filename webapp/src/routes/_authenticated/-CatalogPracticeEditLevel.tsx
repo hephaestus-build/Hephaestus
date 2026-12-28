@@ -165,7 +165,7 @@ function LoadedCatalogPracticeEditor({
 					? await acceptCatalogPracticeRelease({
 							path,
 							headers,
-							body: { choices: change.choices },
+							body: { choices: change.choices, workflowChoice: change.workflowChoice },
 							throwOnError: true,
 						})
 					: await acknowledgeCatalogPractice({ path, headers, throwOnError: true });
@@ -357,6 +357,7 @@ function LoadedCatalogPracticeEditor({
 					headers: { "If-Match": `"${basePractice.etag}"` },
 					body: {
 						kind: basePractice.kind,
+						workflow: null,
 						groupSlug,
 						definition,
 						position: null,

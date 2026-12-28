@@ -21,11 +21,10 @@ import org.springframework.web.servlet.function.ServerResponse;
 final class McpRequestSizeFilter implements HandlerFilterFunction<ServerResponse, ServerResponse> {
 
     /**
-     * The largest calls carry one practice. A tool that takes a practice folder accepts at most 256 KiB of files, and
-     * JSON writes a byte of text as at most six, which makes 1.5 MiB. A tool that takes a definition has no limit for the
-     * whole of it, only for each field. All fields but {@code appliesWhen} fit together as plain UTF-8, each at its
-     * limit. The limits of {@code appliesWhen} alone allow 2,000,000 characters of paths or diff texts, so some valid
-     * definitions do not fit.
+     * The largest calls carry one practice, which has at most 768 KiB as files and holds no control character but a tab
+     * and line ends. A client that escapes only what JSON requires writes a byte of it as at most two, which makes
+     * 1.5 MiB. A client that escapes more, such as each non-ASCII character, can exceed the limit with a text that is
+     * mostly such characters.
      */
     static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -45,7 +44,8 @@ final class McpRequestSizeFilter implements HandlerFilterFunction<ServerResponse
     private static ServerResponse tooLarge() {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONTENT_TOO_LARGE,
-                "The request body is larger than " + MAX_BODY_BYTES + " bytes. Send a smaller one.");
+                "The request body is larger than " + MAX_BODY_BYTES + " bytes."
+                        + " The largest practice fits when the client escapes only the characters that JSON requires.");
         return ServerResponse.status(HttpStatus.CONTENT_TOO_LARGE).build((request, response) -> {
             ProblemResponse.write(response, problem);
             return null;
