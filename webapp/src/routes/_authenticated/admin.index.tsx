@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import {
 	adminGetInstanceOverviewOptions,
@@ -17,12 +17,16 @@ import { offersAppInstallations } from "@/lib/provider/app-installations";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { AdminSilentMode } from "./-AdminSilentMode";
 import { useServerReadiness } from "./-ServerReadiness";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-overview"]),
-	component: AdminOverviewRoute,
+	beforeLoad: ({ location, search }) => {
+ if (["silent-mode", "held-sends"].includes(location.hash)) {
+ throw redirect({to: "/admin/settings", search, hash:location.hash, replace:true});
+ }
+ },
+ component: AdminOverviewRoute,
 });
 
 function AdminOverviewRoute() {
@@ -56,7 +60,6 @@ function AdminOverviewRoute() {
 				};
 	return (
 		<InstanceOverviewPage
-			silentMode={<AdminSilentMode />}
 			readiness={readiness}
 			activity={<ServerActivity />}
 			state={page ?? (state.status === "ready" ? { status: "loading" } : state)}

@@ -1,4 +1,5 @@
-import { ChevronDown, Inbox } from "lucide-react";
+import { Inbox } from "lucide-react";
+import { useId } from "react";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
@@ -20,10 +21,11 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Pagination } from "@/components/ui/pagination";
+import { formatDateTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { FEEDBACK_KIND_DEFS } from "@/areas/operations/product-feedback/feedback-kind-defs";
@@ -139,6 +141,8 @@ interface FeedbackCardProps {
 }
 
 function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardProps) {
+	const headingId = useId();
+	const kind = definitionFor(FEEDBACK_KIND_DEFS, item.kind);
 	const resolved = item.resolvedAt !== undefined;
 	const visibility = definitionFor(REPORT_VISIBILITY_DEFS, item.visibility);
 	let triageLabel = resolved ? "Reopen" : "Mark resolved";
@@ -146,14 +150,27 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 		triageLabel = "Saving…";
 	}
 	return (
-		<Card>
-			<CardHeader className="flex flex-col gap-2">
-				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-					<span className="font-medium">{item.account?.displayName ?? "Reporter unavailable"}</span>
+		<Card size="sm" render={<article aria-labelledby={headingId} />}>
+			<CardHeader className="flex flex-wrap items-baseline justify-between">
+				<div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 wrap-anywhere">
+					<CardTitle
+						className="flex flex-wrap items-center gap-x-3 gap-y-1"
+						render={
+							<h3 id={headingId}>
+								<span className="inline-flex items-center gap-2">
+									<kind.icon className="size-4" aria-hidden />
+									{kind.label}
+								</span>
+								<span className="font-medium">
+									{item.account?.displayName ?? "Reporter unavailable"}
+								</span>
+							</h3>
+						}
+					/>
 					{hasText(item.account?.email) && (
 						<a
 							href={`mailto:${item.account.email}`}
-							className="break-all underline underline-offset-4"
+							className="break-all text-muted-foreground underline underline-offset-4 hover:text-foreground"
 						>
 							{item.account.email}
 						</a>
@@ -162,22 +179,10 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 						{item.workspace?.displayName ?? "No workspace"}
 					</span>
 				</div>
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<StatusBadge def={definitionFor(FEEDBACK_KIND_DEFS, item.kind)} />
-					<StatusBadge def={definitionFor(REPORT_STATE_DEFS, item.state)} />
-					<StatusBadge def={visibility} />
-					<ReportStatusLine report={item} />
-					{item.visibility === "UNKNOWN" &&
-						hasText(item.issueUrl) &&
-						item.issueNumber !== undefined && (
-							<InlineLink href={item.issueUrl} external tone="prose">
-								Check issue #{item.issueNumber}
-							</InlineLink>
-						)}
-				</div>
+				<ReportStatusLine report={item} />
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">
-				<p className="break-words whitespace-pre-wrap">{item.message}</p>
+				<p className="max-w-3xl whitespace-pre-wrap">{item.message}</p>
 				{item.state === "DRAFTING" && (
 					<DraftingProgress
 						since={item.draftingSince}
@@ -209,25 +214,32 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 				{hasText(item.issueTitle) && hasText(item.issueText) && (
 					<FiledIssue title={item.issueTitle} text={item.issueText} />
 				)}
-				<ReportDetails item={item} />
 			</CardContent>
-			{/* A filed report has nothing to press, so it shows no empty footer. */}
-			{(resolved || item.canFile || item.canTriage) && (
-				<CardFooter className="flex flex-wrap items-center justify-between gap-2">
-					{resolved ? (
-						<span className="text-muted-foreground">
-							Resolved by {item.resolvedBy?.displayName ?? "a deleted account"} ·{" "}
-							<RelativeTime value={item.resolvedAt} />
-						</span>
-					) : (
-						<span />
-					)}
-					<div className="flex flex-wrap items-center gap-2">
+			<Collapsible>
+				<CardFooter>
+					<CollapsibleSummary aria-describedby={headingId}>Report details</CollapsibleSummary>
+					<StatusBadge def={definitionFor(REPORT_STATE_DEFS, item.state)} />
+					<StatusBadge def={visibility} />
+					{item.visibility === "UNKNOWN" &&
+						hasText(item.issueUrl) &&
+						item.issueNumber !== undefined && (
+							<InlineLink href={item.issueUrl} external tone="prose">
+								Check issue #{item.issueNumber}
+							</InlineLink>
+						)}
+					<div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
+						{resolved && (
+							<span className="wrap-anywhere text-muted-foreground">
+								Resolved by {item.resolvedBy?.displayName ?? "a deleted account"}{" "}
+								<RelativeTime value={item.resolvedAt} />
+							</span>
+						)}
 						{item.canFile && (
 							<AlertDialog>
 								<AlertDialogTrigger
 									render={
 										<Button
+											aria-describedby={headingId}
 											pending={filing}
 											type="button"
 											variant="outline"
@@ -257,6 +269,7 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 						)}
 						{item.canTriage && (
 							<Button
+								aria-describedby={headingId}
 								pending={pending}
 								type="button"
 								variant="outline"
@@ -269,7 +282,12 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 						)}
 					</div>
 				</CardFooter>
-			)}
+				<CollapsibleContent>
+					<CardContent>
+						<ReportDetails item={item} />
+					</CardContent>
+				</CollapsibleContent>
+			</Collapsible>
 		</Card>
 	);
 }
@@ -285,17 +303,9 @@ function HeldDraft({ title, description }: { title: string; description?: string
 			<p className="font-medium break-words">{title}</p>
 			{hasText(description) && (
 				<Collapsible>
-					<CollapsibleTrigger
-						aria-label={`The drafted text: ${title}`}
-						render={<Button variant="ghost" size="sm" className="group" />}
-					>
+					<CollapsibleSummary aria-label={`The drafted text: ${title}`}>
 						The drafted text
-						<ChevronDown
-							data-icon="inline-end"
-							aria-hidden
-							className="transition-transform group-data-[panel-open]:rotate-180"
-						/>
-					</CollapsibleTrigger>
+					</CollapsibleSummary>
 					<CollapsibleContent>
 						<p className="mt-1 text-sm break-words whitespace-pre-wrap">{description}</p>
 					</CollapsibleContent>
@@ -306,11 +316,12 @@ function HeldDraft({ title, description }: { title: string; description?: string
 }
 
 function ReportDetails({ item }: { item: FeedbackItem }) {
-	if (!hasText(item.pagePath) && !hasText(item.appVersion)) {
-		return null;
-	}
 	return (
 		<DescriptionList variant="compact" size="sm">
+			<DescriptionListRow label="Sent">{formatDateTime(item.createdAt)}</DescriptionListRow>
+			{item.resolvedAt && (
+				<DescriptionListRow label="Resolved">{formatDateTime(item.resolvedAt)}</DescriptionListRow>
+			)}
 			{hasText(item.pagePath) && (
 				<DescriptionListRow label="Page">
 					<code className="break-all">{item.pagePath}</code>

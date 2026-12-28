@@ -15,7 +15,7 @@ import {
 } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
-beforeAll(async () => loadRouteCode("/admin/models/usage"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/admin/settings/usage"), ROUTE_RENDER_WAIT.timeout);
 
 /** The real current month: the editor and the cap state are withdrawn on a closed one. */
 const MONTH = currentMonthUtc();
@@ -72,9 +72,9 @@ function mockUsageRoutes(options: {
 	);
 }
 
-async function renderUsageRoute(url = "/admin/models/usage") {
+async function renderUsageRoute(url = "/admin/settings/usage") {
 	renderRouteAt(url);
-	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "Settings" }, ROUTE_RENDER_WAIT);
 	return screen.findByRole(
 		"button",
 		{ name: "Change budget for Acme (shared models)" },
@@ -94,7 +94,7 @@ describe("instance AI usage route", () => {
 	// `?month=` is route state, so only a mounted router exercises `usageSearchSchema`'s clamp.
 	it("clamps a future ?month= back to this month", async () => {
 		mockUsageRoutes({ budgetUsd: 50 });
-		await renderUsageRoute("/admin/models/usage?month=2999-01");
+		await renderUsageRoute("/admin/settings/usage?month=2999-01");
 
 		screen.getByText(formatMonthLabel(MONTH));
 		expect(requestedMonths).toStrictEqual([MONTH]);
@@ -219,7 +219,7 @@ async function workspaceRows() {
 describe("instance AI usage route, the workspaces table", () => {
 	it("opens on the most shared-model spend, 25 to a page", async () => {
 		mockManyWorkspaces();
-		renderRouteAt("/admin/models/usage");
+		renderRouteAt("/admin/settings/usage");
 
 		await screen.findByRole("button", { name: "Go to page 2" }, ROUTE_RENDER_WAIT);
 		const names = await workspaceRows();
@@ -229,7 +229,7 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("reads the filter and the sort from the address", async () => {
 		mockManyWorkspaces();
-		renderRouteAt("/admin/models/usage?q=Team%201&sort=workspace&desc=false");
+		renderRouteAt("/admin/settings/usage?q=Team%201&sort=workspace&desc=false");
 
 		await screen.findByText("Team 19", undefined, ROUTE_RENDER_WAIT);
 		await expect(workspaceRows()).resolves.toStrictEqual([
@@ -249,7 +249,7 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("writes the reader's choices to the address, leaving out the defaults", async () => {
 		mockManyWorkspaces();
-		const { router } = renderRouteAtWithRouter("/admin/models/usage");
+		const { router } = renderRouteAtWithRouter("/admin/settings/usage");
 
 		await screen.findByRole("button", { name: "Go to page 2" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(goToPageTwo());
@@ -277,7 +277,7 @@ describe("instance AI usage route, the workspaces table", () => {
 
 	it("reads values it cannot use as the defaults, and a page past the end as the last page", async () => {
 		mockManyWorkspaces();
-		const { router } = renderRouteAtWithRouter("/admin/models/usage?page=99&sort=bogus&desc=maybe");
+		const { router } = renderRouteAtWithRouter("/admin/settings/usage?page=99&sort=bogus&desc=maybe");
 
 		await screen.findByText("Team 05", undefined, ROUTE_RENDER_WAIT);
 		const rows = await workspaceRows();

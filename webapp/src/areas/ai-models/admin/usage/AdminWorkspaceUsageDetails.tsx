@@ -94,7 +94,7 @@ export function AdminWorkspaceUsageDetails({
 								return (
 									<UnavailableCostAlert key="unavailable-cost" uses={alert.uses}>
 										Set rates for shared models in{" "}
-										<Link to="/admin/models" className="underline underline-offset-4">
+										<Link to="/admin/settings/models" className="underline underline-offset-4">
 											AI models
 										</Link>
 										. {workspace.displayName}’s admins set rates for its own models.

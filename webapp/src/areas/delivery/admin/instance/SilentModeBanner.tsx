@@ -24,10 +24,10 @@ export function SilentModeBanner({ silentMode, readerId }: SilentModeBannerProps
 		<Alert variant="destructive">
 			<VolumeX aria-hidden />
 			<AlertTitle className="min-w-0 break-words">
-				Silent mode is on: workspace delivery is blocked
+				Silent mode is on
 			</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">
-				Hephaestus withholds practice feedback, Slack messages, and email across all workspaces.
+				Hephaestus has stopped writes to GitHub, GitLab and Slack and paused all email.
 				{actor !== undefined || engagedAt ? (
 					<>
 						{" Turned on"}
@@ -44,7 +44,7 @@ export function SilentModeBanner({ silentMode, readerId }: SilentModeBannerProps
 			</AlertDescription>
 			<AlertAction>
 				<Link
-					to="/admin"
+					to="/admin/settings"
 					hash="silent-mode"
 					className={buttonVariants({ variant: "outline", size: "sm" })}
 				>

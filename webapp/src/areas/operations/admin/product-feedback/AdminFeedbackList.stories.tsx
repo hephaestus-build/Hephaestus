@@ -1,9 +1,11 @@
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { FeedbackItem } from "@/api/types.gen";
+import { formatDateTime } from "@/lib/dates";
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { AdminFeedbackList } from "./AdminFeedbackList";
 import {
@@ -37,7 +39,7 @@ const ready = (
 
 export const Open = meta.story({
 	args: { state: ready(openFeedback, "OPEN") },
-	play: async ({ canvas, args }) => {
+	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getAllByText("Bug")).toHaveLength(1);
 		await expect(canvas.getAllByText("Idea")).toHaveLength(1);
 		await expect(canvas.getAllByText("General")).toHaveLength(2);
@@ -51,6 +53,22 @@ export const Open = meta.story({
 			await userEvent.click(within(firstCard).getByRole("button", { name: "Mark resolved" }));
 		}
 		await expect(args.onTriage).toHaveBeenCalledWith(bugReport, true);
+	},
+});
+
+export const ReportDetails = meta.story({
+	args: { state: ready([bugReport, resolvedBugReport, filedPrivateFeedback], "ALL") },
+	play: async ({ canvas, userEvent }) => {
+		const report = within(canvas.getByRole("article", { name: /Bug.*Grace Hopper/u }));
+		await expect(report.getByRole("button", { name: "Mark resolved" })).toHaveAccessibleDescription(
+			/Grace Hopper/u,
+		);
+		await expect(report.queryByText(bugReport.pagePath)).toBeNull();
+		await userEvent.click(report.getByRole("button", { name: "Report details" }));
+		await expectSettledVisible(await report.findByText(bugReport.pagePath));
+		await expect(report.getByText("Hephaestus 0.71.0")).toBeVisible();
+		await expect(report.getByText(formatDateTime(bugReport.createdAt))).toBeVisible();
+		await expect(canvas.queryByText(resolvedBugReport.pagePath)).toBeNull();
 	},
 });
 
@@ -106,7 +124,7 @@ export const WaitingForSilentMode = meta.story({
  */
 export const Held = meta.story({
 	args: { state: ready([heldFeedback], "IN_FLIGHT") },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Public soon")).toBeVisible();
 		await expect(canvas.getByText("Private for now")).toBeVisible();
 		await expect(
@@ -218,7 +236,7 @@ export const NothingOnGitHub = meta.story({
 /** A saved report that a destination can take now. */
 export const CanFile = meta.story({
 	args: { state: ready([{ ...bugReport, canFile: true }], "OPEN") },
-	play: async ({ canvas, args }) => {
+	play: async ({ canvas, args, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "File on GitHub" }));
 		await expect(args.onFile).not.toHaveBeenCalled();
 		const confirm = within(await screen.findByRole("alertdialog"));
@@ -231,7 +249,7 @@ export const CanFile = meta.story({
 /** Its author was told only about the admins, so it moves as written and no model reads it. */
 export const SavedBeforeDisclosure = meta.story({
 	args: { state: ready([{ ...bugReport, canFile: true, savedBeforeDisclosure: true }], "OPEN") },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "File on GitHub" }));
 		const confirm = within(await screen.findByRole("alertdialog"));
 		await expectSettledVisible(confirm.getByText(/No AI model reads it/u));
@@ -253,10 +271,23 @@ export const Filing = meta.story({
 
 export const Resolved = meta.story({
 	args: { state: ready(resolvedFeedback, "RESOLVED") },
-	play: async ({ canvas, args }) => {
+	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText(/Resolved by Ada Lovelace/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Report details" }));
+		await expectSettledVisible(
+			await canvas.findByText(formatDateTime(resolvedBugReport.resolvedAt)),
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Reopen" }));
 		await expect(args.onTriage).toHaveBeenCalledWith(resolvedBugReport, false);
+	},
+});
+
+export const ClosedByFormerAdmin = meta.story({
+	args: { state: ready([{ ...resolvedBugReport, resolvedBy: undefined }], "RESOLVED") },
+	globals: { theme: "dark" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Resolved by a deleted account/u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Reopen" })).toBeVisible();
 	},
 });
 
@@ -312,7 +343,13 @@ export const Error = meta.story({
 
 /** Full report text and the issue copy wrap on a narrow screen. */
 export const Reflow = meta.story({
-	args: { state: ready([heldFeedback, filedPrivateFeedback], "ALL") },
+	args: { state: ready([heldFeedback, filedPrivateFeedback, resolvedBugReport], "ALL") },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		const report = within(canvas.getByRole("article", { name: /Bug.*Margaret Hamilton/u }));
+		await userEvent.click(report.getByRole("button", { name: "Report details" }));
+		await expectSettledVisible(await report.findByText(resolvedBugReport.pagePath));
+		await expectNoPageOverflow();
+	},
 });

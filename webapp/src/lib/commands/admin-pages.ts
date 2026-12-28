@@ -145,7 +145,7 @@ export function instanceEntries(chromeWorkspace?: string, showResearch = false):
 	const workspaces = linkOptions({ to: "/admin/workspaces", search });
 	const people = linkOptions({ to: "/admin/people", search });
 	const catalog = linkOptions({ to: "/admin/catalog", search });
-	const models = linkOptions({ to: "/admin/models", search });
+	const models = linkOptions({ to: "/admin/settings/models", search });
 	const feedback = linkOptions({ to: "/admin/feedback", search });
 	const settings = linkOptions({ to: "/admin/settings", search });
 	const research = linkOptions({ to: "/admin/research", search });
@@ -157,7 +157,7 @@ export function instanceEntries(chromeWorkspace?: string, showResearch = false):
 				{
 					id: "instance-administration",
 					link: overview,
-					keywords: ["overview", "server", "silent mode"],
+					keywords: ["overview", "server"],
 				},
 			],
 		},
@@ -199,19 +199,6 @@ export function instanceEntries(chromeWorkspace?: string, showResearch = false):
 			pages: [{ id: "practice-catalog", link: catalog }],
 		},
 		{
-			id: "instance-ai-models",
-			link: models,
-			pages: [
-				{ id: "instance-ai-models", tab: "Models", link: models, keywords: ["provider"] },
-				{
-					id: "instance-ai-usage",
-					tab: "Usage and budget",
-					link: linkOptions({ to: "/admin/models/usage", search }),
-					keywords: ["AI usage", "cost"],
-				},
-			],
-		},
-		{
 			id: "reports",
 			link: feedback,
 			pages: [
@@ -231,13 +218,20 @@ export function instanceEntries(chromeWorkspace?: string, showResearch = false):
 					id: "instance-settings",
 					tab: "General",
 					link: settings,
-					keywords: ["instance settings", "public address", "email"],
+					keywords: ["instance settings", "silent mode", "public address", "email"],
 				},
 				{
 					id: "login-providers",
 					tab: "Sign-in",
 					link: linkOptions({ to: "/admin/settings/sign-in", search }),
 					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
+				},
+				{ id: "instance-ai-models", tab: "AI models", link: models, keywords: ["provider"] },
+				{
+					id: "instance-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/admin/settings/usage", search }),
+					keywords: ["AI usage", "cost"],
 				},
 				{
 					id: "instance-audit-log",

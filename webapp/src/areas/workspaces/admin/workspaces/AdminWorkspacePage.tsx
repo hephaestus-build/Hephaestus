@@ -88,7 +88,7 @@ export function AdminWorkspacePage({
 				back={
 					<PageBack
 						parent={{ path: "/admin/workspaces", name: "Workspaces" }}
-						alternateParent={{ path: "/admin/models/usage", name: "Usage and budget" }}
+						alternateParent={{ path: "/admin/settings/usage", name: "Usage and budget" }}
 					/>
 				}
 				status={workspace && <StatusBadge def={adminWorkspaceStatus(workspace)} />}
@@ -179,7 +179,7 @@ export function AdminWorkspacePage({
 							<ul className="space-y-2 text-sm">
 								{details.sharedModels.map((model) => (
 									<li key={model.id} className="flex flex-wrap items-center gap-2">
-										<InlineLink render={<Link to="/admin/models" hash={`model-${model.id}`} />}>
+										<InlineLink render={<Link to="/admin/settings/models" hash={`model-${model.id}`} />}>
 											{model.name}
 										</InlineLink>
 										{model.refusedAt != null && <StatusBadge def={integrations.REFUSED} />}

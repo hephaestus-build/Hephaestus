@@ -45,13 +45,19 @@ const meta = preview.meta({
 		hasSearch: false,
 		totalLoaded: 4,
 		currentUserId: 1,
-		onChangeRole: fn(),
-		onForceSignOut: fn(),
-		onChangeStatus: fn(),
+		actions: { onChangeRole: fn(), onForceSignOut: fn(), onChangeStatus: fn() },
 	},
 });
 
 export const Default = meta.story({
+	args: { actions: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: /^Actions for/u })).not.toBeInTheDocument();
+		await expect(canvas.getAllByRole("columnheader")).toHaveLength(5);
+		await expect(canvas.getByText("You")).toBeVisible();
+	},
+});
+export const Manage = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("Ada Admin");
 		// Roles and statuses in words, never the constants the wire carries.
@@ -80,7 +86,7 @@ export const BlockAnActiveAccount = meta.story({
 			screen.queryByRole("menuitem", { name: "Unblock account" }),
 		).not.toBeInTheDocument();
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Block account" }));
-		await expect(args.onChangeStatus).toHaveBeenCalledWith(user);
+		await expect(args.actions.onChangeStatus).toHaveBeenCalledWith(user);
 	},
 });
 
@@ -89,7 +95,7 @@ export const UnblockABlockedAccount = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Carol Blocked" }));
 		await expect(screen.queryByRole("menuitem", { name: "Block account" })).not.toBeInTheDocument();
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Unblock account" }));
-		await expect(args.onChangeStatus).toHaveBeenCalledWith(blocked);
+		await expect(args.actions.onChangeStatus).toHaveBeenCalledWith(blocked);
 	},
 });
 
@@ -107,7 +113,7 @@ export const ChangeAnotherUsersRole = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Bob User" }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Grant instance admin" }));
-		await expect(args.onChangeRole).toHaveBeenCalledWith(user);
+		await expect(args.actions.onChangeRole).toHaveBeenCalledWith(user);
 	},
 });
 

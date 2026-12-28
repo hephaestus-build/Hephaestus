@@ -79,6 +79,8 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/catalog/": {
 		url: "/admin/catalog",
 		heading: "Practice catalog",
+ },
+ "/_authenticated/admin/catalog/manage": { url: "/admin/catalog/manage", heading: "Manage practice catalog",
 		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
 	},
 	"/_authenticated/admin/workspaces/access": {
@@ -98,14 +100,15 @@ export const INSTANCE_ROUTES = {
 		mustReach: ["GitHub", "University login"],
 	},
 	"/_authenticated/admin/settings/audit": { url: "/admin/settings/audit", heading: "Settings" },
-	"/_authenticated/admin/models/": {
-		url: "/admin/models",
-		heading: "AI models",
+	"/_authenticated/admin/settings/models": {
+		url: "/admin/settings/models",
+		heading: "Settings",
 		mustReach: ["Spare provider"],
 	},
-	"/_authenticated/admin/models/usage": { url: "/admin/models/usage", heading: "AI models" },
+	"/_authenticated/admin/settings/usage": { url: "/admin/settings/usage", heading: "Settings" },
 	"/_authenticated/admin/people/requests": { url: "/admin/people/requests", heading: "People" },
-	"/_authenticated/admin/people/": { url: "/admin/people", heading: "People" },
+	"/_authenticated/admin/people/manage": {url:"/admin/people/manage",heading:"Manage people"},
+"/_authenticated/admin/people/": { url: "/admin/people", heading: "People" },
 	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research" },
 	"/_authenticated/admin/settings/": {
 		url: "/admin/settings",
@@ -121,7 +124,9 @@ const INSTANCE_REDIRECT_IDS = new Set([
 	"/_authenticated/admin/login-providers",
 	"/_authenticated/admin/person-data",
 	"/_authenticated/admin/provider-resource-cleanup",
-	"/_authenticated/admin/usage",
+	"/_authenticated/admin/models/",
+"/_authenticated/admin/models/usage",
+"/_authenticated/admin/usage",
 	"/_authenticated/admin/users",
 ]);
 

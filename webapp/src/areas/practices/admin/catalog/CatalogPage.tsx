@@ -8,25 +8,10 @@ import { ConfirmDialogContent, ConfirmDialog } from "@/components/patterns/forms
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { SearchInput } from "@/components/ui/input-group";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import {
-	requireSelection,
-	Select,
-	SelectContent,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
-import {
-	isKnownItemKind,
-	ITEM_KIND_VALUES,
-	itemKindLabel,
-	type KnownItemKind,
-} from "@/lib/item-kinds";
-import { hasText } from "@/lib/text";
-
-import { catalogChangeCounts, needsReview } from "./catalog-entry-state";
+import { catalogChangeCounts } from "./catalog-entry-state";
+import { filterCatalog } from "./catalog-filter";
 import { type CatalogSearch, catalogPracticeLevel } from "./catalog-search";
+import { CatalogFilters } from "./CatalogFilters";
 import { CatalogSummary } from "./CatalogSummary";
 import { CatalogTree } from "./CatalogTree";
 
@@ -43,32 +28,6 @@ export interface CatalogPageProps {
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onPlacePractice: (practiceSlug: string, groupSlug: string | null, position: number) => void;
 	onResetOrder: () => void;
-}
-
-type StatusFilter = "OFFERED" | "NOT_OFFERED" | "ALL";
-type KindFilter = KnownItemKind | "ALL";
-
-function kindFilters(
-	practices: readonly CatalogPractice[],
-	selected: KindFilter,
-): { value: KindFilter; label: string }[] {
-	const kinds = ITEM_KIND_VALUES.filter(
-		(kind) => kind === selected || practices.some((practice) => practice.kind === kind),
-	);
-	return [
-		{ value: "ALL", label: "All work" },
-		...kinds.map((kind) => ({ value: kind, label: itemKindLabel(kind, 2) })),
-	];
-}
-
-const STATUS_FILTERS = [
-	{ value: "ALL", label: "All" },
-	{ value: "OFFERED", label: "Included" },
-	{ value: "NOT_OFFERED", label: "Excluded" },
-] satisfies { value: StatusFilter; label: string }[];
-
-function matches(haystack: (string | null | undefined)[], needle: string): boolean {
-	return !needle || haystack.some((value) => value?.toLowerCase().includes(needle) === true);
 }
 
 const NO_SLUGS: ReadonlySet<string> = new Set();
@@ -89,47 +48,9 @@ export function CatalogPage({
 }: CatalogPageProps) {
 	const [excludingGroup, setExcludingGroup] = useState<CatalogGroup | null>(null);
 	const [resettingOrder, setResettingOrder] = useState(false);
-	const query = search.q ?? "";
-	const status: StatusFilter = search.status ?? "ALL";
-	const kind: KindFilter = search.kind ?? "ALL";
-	const reviewOnly = search.review === true;
-	const needle = query.trim().toLowerCase();
-	const groupBySlug = new Map(groups.map((group) => [group.slug, group]));
-	const matchesStatus = (offered: boolean) =>
-		status === "ALL" || (status === "OFFERED") === offered;
-
-	const visiblePractices = practices.filter(
-		(practice) =>
-			(!reviewOnly || needsReview(practice)) &&
-			matchesStatus(practice.offered) &&
-			(kind === "ALL" || practice.kind === kind) &&
-			matches(
-				[
-					practice.definition.name,
-					practice.slug,
-					practice.groupSlug,
-					hasText(practice.groupSlug) ? groupBySlug.get(practice.groupSlug)?.name : undefined,
-				],
-				needle,
-			),
-	);
+	const { visiblePractices, visibleGroups, canReorder } = filterCatalog(groups, practices, search);
 	const visiblePracticeSlugs = new Set(visiblePractices.map((practice) => practice.slug));
-	const groupsHoldingMatches = new Set(
-		visiblePractices
-			.map((practice) => practice.groupSlug)
-			.filter((slug): slug is string => hasText(slug)),
-	);
-	const visibleGroups = groups.filter(
-		(group) =>
-			groupsHoldingMatches.has(group.slug) ||
-			(kind === "ALL" &&
-				(!reviewOnly || needsReview(group)) &&
-				matchesStatus(group.offered) &&
-				matches([group.name, group.slug, group.description], needle)),
-	);
-
 	const visibleGroupSlugs = new Set(visibleGroups.map((group) => group.slug));
-	const canReorder = !needle && status === "ALL" && kind === "ALL" && !reviewOnly;
 	const forcedOpenGroups = canReorder ? undefined : visibleGroupSlugs;
 	const catalogIsEmpty = groups.length === 0 && practices.length === 0;
 	const nothingMatches = visibleGroups.length === 0 && visiblePractices.length === 0;
@@ -196,14 +117,10 @@ export function CatalogPage({
 			<div className="space-y-4">
 				<CatalogSummary
 					counts={catalogChangeCounts({ groups, practices })}
-					reviewing={reviewOnly}
+					reviewing={search.review}
 					onReviewChanges={() => onSearchChange({ review: true })}
 				/>
-				<CatalogFilters
-					search={search}
-					kinds={kindFilters(practices, kind)}
-					onSearchChange={onSearchChange}
-				/>
+				<CatalogFilters search={search} practices={practices} onSearchChange={onSearchChange} />
 				{!catalogIsEmpty && (
 					<div className="flex flex-wrap items-center justify-between gap-3 text-sm">
 						<p className="text-muted-foreground">
@@ -264,81 +181,5 @@ export function CatalogPage({
 				onConfirm={({ group }) => onGroupStatusChange(group, false)}
 			/>
 		</>
-	);
-}
-
-function CatalogFilters({
-	search,
-	kinds,
-	onSearchChange,
-}: {
-	search: CatalogSearch;
-	kinds: { value: KindFilter; label: string }[];
-	onSearchChange: (search: CatalogSearch) => void;
-}) {
-	const status: StatusFilter = search.status ?? "ALL";
-	const kind: KindFilter = search.kind ?? "ALL";
-	return (
-		<div className="grid gap-2 sm:grid-cols-2 lg:flex lg:items-center">
-			{search.review && (
-				<Button
-					variant="secondary"
-					size="sm"
-					onClick={() => onSearchChange({ ...search, review: undefined })}
-				>
-					Show all entries
-				</Button>
-			)}
-			<SearchInput
-				className="sm:col-span-2 lg:w-64"
-				value={search.q ?? ""}
-				onChange={(event) => onSearchChange({ ...search, q: event.target.value || undefined })}
-				placeholder="Search the catalog"
-				aria-label="Search the catalog"
-			/>
-			<Select
-				items={STATUS_FILTERS}
-				value={status}
-				onValueChange={requireSelection((value) =>
-					onSearchChange({ ...search, status: value === "ALL" ? undefined : value }),
-				)}
-			>
-				<SelectTrigger className="w-full lg:hidden" aria-label="Filter by inclusion in workspaces">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent aria-label="Filter by inclusion in workspaces" />
-			</Select>
-			<SegmentedControl
-				value={status}
-				onValueChange={(value) => {
-					if (value !== null) {
-						onSearchChange({ ...search, status: value === "ALL" ? undefined : value });
-					}
-				}}
-				aria-label="Filter by inclusion in workspaces"
-				className="hidden lg:inline-flex"
-			>
-				{STATUS_FILTERS.map((filter) => (
-					<SegmentedControlItem key={filter.value} value={filter.value}>
-						{filter.label}
-					</SegmentedControlItem>
-				))}
-			</SegmentedControl>
-			<Select
-				items={kinds}
-				value={kind}
-				onValueChange={requireSelection((value) =>
-					onSearchChange({
-						...search,
-						kind: isKnownItemKind(value) ? value : undefined,
-					}),
-				)}
-			>
-				<SelectTrigger className="w-full lg:w-52" aria-label="Filter by kind of work">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent aria-label="Filter by kind of work" />
-			</Select>
-		</div>
 	);
 }

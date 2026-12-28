@@ -88,7 +88,7 @@ const off = (change: number, accountId = 7) => ({
 });
 
 const SILENT_MODE = "*/admin/settings/silent-mode";
-const BANNER = "Silent mode is on: workspace delivery is blocked";
+const BANNER = "Silent mode is on";
 const TURN_ON = "Turn on silent mode…";
 const TURN_OFF = "Turn off silent mode…";
 
@@ -138,7 +138,7 @@ describe("silent mode", () => {
 			reads.answer = ok(engaged(2));
 			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
 		});
-		const queryClient = renderRouteAt("/admin");
+		const queryClient = renderRouteAt("/admin/settings");
 
 		await confirmTurnOff(user);
 		await screen.findByText(/Check the current state, then try again/u);
@@ -168,8 +168,7 @@ describe("silent mode", () => {
 		]);
 	});
 
-	it("turns on while the overview and silent mode reads fail, and keeps the typed reason until it is on", async () => {
-		serve("get", "*/admin/overview", failed(503));
+	it("turns on while the silent mode read fails, and keeps the typed reason until it is on", async () => {
 		const user = userEvent.setup();
 		const firstRead = deferred();
 		const reads = serve("get", SILENT_MODE, async () => {
@@ -181,9 +180,8 @@ describe("silent mode", () => {
 			SILENT_MODE,
 			failed(503, { title: "The change did not arrive." }),
 		);
-		const queryClient = renderRouteAt("/admin");
+		const queryClient = renderRouteAt("/admin/settings");
 
-		await screen.findByText("We could not load the server overview", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("Checking…", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
 		const { draft, confirm } = await draftTurnOn(user, "bad feedback");
@@ -227,7 +225,7 @@ describe("silent mode", () => {
 		const user = userEvent.setup();
 		serve("get", SILENT_MODE, never);
 		const changes = serve("patch", SILENT_MODE, ok(engaged(2)));
-		renderRouteAt("/admin");
+		renderRouteAt("/admin/settings");
 		const { confirm } = await draftTurnOn(user, "incident");
 		await user.click(confirm);
 		await screen.findByRole("button", { name: TURN_OFF });
@@ -244,7 +242,7 @@ describe("silent mode", () => {
 			reads.answer = ok(engaged(3));
 			return HttpResponse.json(engaged(3));
 		});
-		const queryClient = renderRouteAt("/admin");
+		const queryClient = renderRouteAt("/admin/settings");
 		const { draft, confirm } = await draftTurnOn(user, "outage");
 
 		reads.answer = ok(off(2, 8));
@@ -298,10 +296,10 @@ describe("silent mode", () => {
 			await accepted.promise;
 			return HttpResponse.json(engaged(3));
 		});
-		const queryClient = renderRouteAt("/admin");
+		const queryClient = renderRouteAt("/admin/settings");
 		await user.click(await screen.findByRole("button", { name: TURN_OFF }, ROUTE_RENDER_WAIT));
 		await screen.findByRole("alertdialog");
-		screen.getByRole("heading", { name: "Overview", hidden: true });
+		screen.getByRole("heading", { name: "Settings", hidden: true });
 
 		reads.answer = failed(403);
 		await rereadSilentMode(queryClient);
@@ -309,7 +307,7 @@ describe("silent mode", () => {
 		await screen.findByText("You do not have access to silent mode");
 		expectSettingsWithdrawn();
 		expect(screen.queryByRole("button", { name: "Retry (silent mode)" })).toBeNull();
-		screen.getByRole("heading", { name: "Overview" });
+		screen.getByRole("heading", { name: "Settings" });
 
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
@@ -353,17 +351,17 @@ describe("silent mode", () => {
 		]);
 	});
 
-	it("withdraws a refused banner on another admin page, also through a later outage", async () => {
+	it.each(["/admin", "/admin/people"])("withdraws a refused banner on %s, also through a later outage", async (path) => {
 		const user = userEvent.setup();
 		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		const queryClient = renderRouteAt("/admin/people");
+		const queryClient = renderRouteAt(path);
 		await screen.findByText(BANNER, undefined, ROUTE_RENDER_WAIT);
 
 		reads.answer = failed(403);
 		await rereadSilentMode(queryClient);
 		await screen.findByText("You do not have access to the instance delivery state");
 		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Retry (silent mode)" })).toBeNull();
 
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
@@ -371,7 +369,7 @@ describe("silent mode", () => {
 		expectSettingsWithdrawn();
 
 		reads.answer = ok(engaged(2));
-		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await user.click(screen.getByRole("button", { name: "Retry (silent mode)" }));
 		await screen.findByText(BANNER);
 		expect(reads.requests).toHaveLength(4);
 	});
@@ -644,7 +642,7 @@ describe("test email", () => {
 
 		await screen.findByText("Not sent", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("2 emails wait for another try.");
-		await screen.findByText("We could not load the instance delivery state");
+		await screen.findByText("We could not load silent mode");
 		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
 		const recipient = screen.getByRole("textbox", { name: "Recipient" });
 		await user.type(recipient, "  ops@example.org ");
@@ -737,7 +735,7 @@ describe("sends held after a restore", () => {
 		const lifted = { ...heldBarrier([]), state: "LIFTED", liftedAt: LIFTED_AT, counts: [] };
 		const reads = serve("get", BARRIER, ok(lifted));
 		const holds = serve("post", `${BARRIER}/hold`, failed(409));
-		const queryClient = renderRouteAt("/admin");
+		const queryClient = renderRouteAt("/admin/settings");
 		const hold = async () =>
 			confirmChange(user, "Hold sends again…", "Hold sends again?", "Hold sends again");
 
@@ -774,7 +772,7 @@ describe("sends held after a restore", () => {
 		const user = userEvent.setup();
 		const reads = serve("get", BARRIER, twoPages);
 		const stops = serve("post", `${BARRIER}/stop-checks`, failed(409));
-		const queryClient = renderRouteAt("/admin");
+		const queryClient = renderRouteAt("/admin/settings");
 		const stop = async () =>
 			confirmChange(user, "Stop the checks…", "Stop the checks?", "Stop the checks");
 

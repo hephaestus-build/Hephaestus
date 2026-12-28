@@ -16,7 +16,7 @@ import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/models", "/admin/models/usage"),
+	async () => loadRouteCode("/admin/settings/models", "/admin/settings/usage"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -57,8 +57,8 @@ afterEach(async () => {
 });
 
 async function renderModelsRoute() {
-	queryClient = renderRouteAt("/admin/models");
-	return screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
+	queryClient = renderRouteAt("/admin/settings/models");
+	return screen.findByRole("heading", { name: "Settings" }, ROUTE_RENDER_WAIT);
 }
 
 function saveButton() {
@@ -136,7 +136,7 @@ async function openDialog(action: string) {
 describe("instance AI models route", () => {
 	it("links the staged model setup in the admin guide", async () => {
 		mockPage();
-		renderRouteAt("/admin/models");
+		renderRouteAt("/admin/settings/models");
 
 		const guide = await screen.findByRole(
 			"link",
@@ -853,7 +853,7 @@ describe("instance AI models route", () => {
 				{ choice: "LIMIT", monthlyBudgetUsd: 40 },
 				{ choice: "NO_LIMIT" },
 			]);
-			queryClient = renderRouteAt("/admin/models/usage");
+			queryClient = renderRouteAt("/admin/settings/usage");
 
 			const dialog = await openDialog("Set default");
 			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });
@@ -876,7 +876,7 @@ describe("instance AI models route", () => {
 				),
 			);
 			const writes = recordWrites();
-			queryClient = renderRouteAt("/admin/models/usage");
+			queryClient = renderRouteAt("/admin/settings/usage");
 
 			fireEvent.click(
 				await screen.findByRole("button", { name: "Clear default" }, ROUTE_RENDER_WAIT),
@@ -897,7 +897,7 @@ describe("instance AI models route", () => {
 					),
 				),
 			);
-			queryClient = renderRouteAt("/admin/models/usage");
+			queryClient = renderRouteAt("/admin/settings/usage");
 
 			const dialog = await openDialog("Set default");
 			fireEvent.change(dialog.getByLabelText(/Monthly budget/iu), { target: { value: "40" } });

@@ -124,12 +124,12 @@ describe("commandList", () => {
 			"users",
 			"person-data",
 			"practice-catalog",
-			"instance-ai-models",
-			"instance-ai-usage",
 			"reports",
 			"feedback-destinations",
 			"instance-settings",
 			"login-providers",
+			"instance-ai-models",
+			"instance-ai-usage",
 			"instance-audit-log",
 		]);
 		expect(linkOf(commands, "users")).toStrictEqual({

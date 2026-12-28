@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
@@ -80,28 +80,27 @@ function AdminProductFeedbackPage() {
 	});
 	const feedbackQuery = useQuery({
 		...feedbackOptions,
-		placeholderData: keepPreviousData,
 		refetchInterval: (query) =>
 			query.state.data?.content.some((report) => isSettling(report.state)) === true
 				? SETTLING_REFRESH_MS
 				: false,
 	});
+	// Filing and triage both change the list and the batch eligible to move.
+	const refreshReports = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
+		]);
 	const triage = useMutation({
 		...filedUnder(TRIAGE_KEY, adminTriageProductFeedbackMutation()),
-		// Every status, not just the one showing: an item resolved here leaves "Open" and joins "Resolved".
-		onSuccess: () => {
-			void queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() });
-		},
+		onSuccess: refreshReports,
 		onError: (error) =>
 			toast.error("We could not update the feedback", { description: problemDetailOf(error) }),
 	});
 	const fileAll = useMutation({
 		...fileAllSavedProductFeedbackMutation(),
 		onSuccess: async ({ moved }) => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
-				queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
-			]);
+			await refreshReports();
 			toast.success(
 				moved === 1 ? "1 report queued for GitHub" : `${moved} reports queued for GitHub`,
 			);
@@ -131,10 +130,7 @@ function AdminProductFeedbackPage() {
 		...filedUnder(FILE_KEY, fileSavedProductFeedbackMutation()),
 		// Awaited, so the button stays busy until the row is gone and a second click cannot follow.
 		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
-				queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
-			]);
+			await refreshReports();
 			toast.success("Report queued for GitHub");
 		},
 		onError: (error) => {
@@ -148,6 +144,11 @@ function AdminProductFeedbackPage() {
 	});
 
 	const needsActionQuery = useQuery(listProductFeedbackNeedsActionOptions());
+	const refreshActions = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: listProductFeedbackNeedsActionQueryKey() }),
+			refreshReports(),
+		]);
 	const retryFiling = useMutation({
 		...filedUnder(RETRY_KEY, retryProductFeedbackFilingMutation()),
 		onSuccess: () => {
@@ -155,11 +156,7 @@ function AdminProductFeedbackPage() {
 		},
 		onError: (error) =>
 			toast.error("We could not retry the report", { description: problemDetailOf(error) }),
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: listProductFeedbackNeedsActionQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() });
-		},
+		onSettled: refreshActions,
 	});
 	const confirmCleanup = useMutation({
 		...filedUnder(CONFIRM_KEY, confirmProductFeedbackCleanupMutation()),
@@ -168,11 +165,7 @@ function AdminProductFeedbackPage() {
 		},
 		onError: (error) =>
 			toast.error("We could not confirm the step", { description: problemDetailOf(error) }),
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: listProductFeedbackNeedsActionQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() });
-		},
+		onSettled: refreshActions,
 	});
 	const retryingIds = usePendingMutationIds(RETRY_KEY, (variables) =>
 		pathString(variables, "feedbackId"),
@@ -226,24 +219,33 @@ function AdminProductFeedbackPage() {
 		};
 	}
 
+	const showActions =
+		needsActionState.status !== "ready" ||
+		needsActionState.items.length > 0 ||
+		needsActionState.cleanups.length > 0;
 	return (
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS.reports} />
 
-			<Section
-				id="feedback-needs-action"
-				title="Needs action"
-				description="Retry failed reports or finish removing GitHub issues for erased reports. If email is available, Hephaestus sends each alert to the admin address."
-			>
-				<AdminProductFeedbackNeedsActionList
-					state={needsActionState}
-					pendingIds={new Set([...retryingIds, ...confirmingIds])}
-					onRetryFiling={(item) => retryFiling.mutate({ path: { feedbackId: item.id } })}
-					onConfirmCleanup={(cleanup) => confirmCleanup.mutate({ path: { cleanupId: cleanup.id } })}
-				/>
-			</Section>
+			{showActions && (
+				<Section
+					id="feedback-needs-action"
+					title="Needs action"
+					description="Retry failed reports or finish removing GitHub issues for erased reports. If email is available, Hephaestus sends each alert to the admin address."
+				>
+					<AdminProductFeedbackNeedsActionList
+						state={needsActionState}
+						pendingIds={new Set([...retryingIds, ...confirmingIds])}
+						onRetryFiling={(item) => retryFiling.mutate({ path: { feedbackId: item.id } })}
+						onConfirmCleanup={(cleanup) =>
+							confirmCleanup.mutate({ path: { cleanupId: cleanup.id } })
+						}
+					/>
+				</Section>
+			)}
 
 			<Section
+				id={showActions ? undefined : "feedback-needs-action"}
 				title="Reports"
 				description={
 					emailStatus.data?.configured === false
@@ -265,13 +267,12 @@ function AdminProductFeedbackPage() {
 						}}
 					/>
 					<ResultCount
-						total={feedbackQuery.data?.totalElements}
+						total={state.status === "ready" ? feedbackQuery.data?.totalElements : undefined}
 						noun={
 							status === "OPEN"
 								? ["report waiting", "reports waiting"]
 								: ["piece of feedback", "pieces of feedback"]
 						}
-						hasFilter={status !== "ALL"}
 					/>
 				</div>
 

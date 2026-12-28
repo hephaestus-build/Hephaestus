@@ -13,6 +13,7 @@ import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { deferred } from "@/test/async";
 import {
 	ROUTE_RENDER_WAIT,
 	loadRouteCode,
@@ -22,12 +23,7 @@ import {
 
 // Mounting the real route pulls in the whole admin layout and its lazy modules.
 beforeAll(
-	async () =>
-		loadRouteCode(
-			"/admin/feedback",
-			"/admin/feedback/destinations",
-			"/w/acme/practices/code-review",
-		),
+	async () => loadRouteCode("/admin/feedback", "/admin/feedback/destinations"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -79,15 +75,18 @@ const INBOX_BY_STATUS: Record<string, Wire<FeedbackItem>[]> = {
 };
 
 /** Answers by status and records which status each request asked for. */
-function mockReports() {
+function mockReports(closedResponse?: Promise<void>) {
 	const requested: (string | null)[] = [];
 	server.use(
 		http.get("*/admin/settings/silent-mode", () =>
 			HttpResponse.json({ engaged: false, etag: '"0"' }),
 		),
-		http.get("*/admin/product-feedback", ({ request }) => {
+		http.get("*/admin/product-feedback", async ({ request }) => {
 			const status = new URL(request.url).searchParams.get("status");
 			requested.push(status);
+			if (status === "RESOLVED" && closedResponse) {
+				await closedResponse;
+			}
 			const content = INBOX_BY_STATUS[status ?? ""] ?? [bugReport];
 			return HttpResponse.json({
 				content,
@@ -160,6 +159,48 @@ const scrubbed = {
 		},
 	],
 } satisfies Wire<ProductFeedbackNeedsActionList>;
+
+function mockTriage() {
+	mockReports();
+	const triaged: unknown[] = [];
+	const closed = {
+		...bugReport,
+		resolvedAt: resolvedNote.resolvedAt,
+		resolvedBy: resolvedNote.resolvedBy,
+	};
+	let resolved = false;
+	server.use(
+		http.get("*/admin/product-feedback/destinations", () =>
+			HttpResponse.json({
+				...destinations,
+				privateRepository: "hephaestus-build/product-feedback",
+				privateCheck: "INSTALLED",
+				reportsToMove: resolved ? 0 : 1,
+				reportIdsToMove: resolved ? [] : [bugReport.id],
+			}),
+		),
+		http.get("*/admin/product-feedback", ({ request }) => {
+			const status = new URL(request.url).searchParams.get("status");
+			const content =
+				status === (resolved ? "RESOLVED" : "OPEN")
+					? [resolved ? closed : { ...bugReport, canFile: true }]
+					: [];
+			return HttpResponse.json({
+				content,
+				page: 0,
+				size: 20,
+				totalElements: content.length,
+				totalPages: content.length,
+			});
+		}),
+		http.patch(`*/admin/product-feedback/${bugReport.id}`, async ({ request }) => {
+			triaged.push(await request.json());
+			resolved = !resolved;
+			return HttpResponse.json(resolved ? closed : bugReport);
+		}),
+	);
+	return triaged;
+}
 
 beforeEach(() => {
 	server.use(
@@ -403,21 +444,35 @@ describe("instance product feedback route", () => {
 	);
 
 	it("shows open feedback by default and asks for the status the filter selects", async () => {
-		const requested = mockReports();
-		renderRouteAt("/admin/feedback");
+		const closed = deferred();
+		const requested = mockReports(closed.promise);
+		const client = renderRouteAt("/admin/feedback");
 		const user = userEvent.setup();
 
 		await screen.findByText(bugReport.message, undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(client.isFetching()).toBe(0));
+		expect(screen.queryByRole("heading", { name: "Needs action" })).toBeNull();
+		expect(screen.getByText("1 report waiting.")).not.toBeNull();
 		expect(requested).toContain("OPEN");
 		expect(screen.getByRole("link", { name: "grace@example.org" }).getAttribute("href")).toBe(
 			"mailto:grace@example.org",
 		);
+		const open = within(screen.getByRole("article", { name: /Bug.*Grace Hopper/u }));
+		await user.click(open.getByRole("button", { name: "Report details" }));
+		expect(open.getByText(bugReport.pagePath)).not.toBeNull();
 		expect(screen.queryByText(resolvedNote.message)).toBeNull();
 
 		await user.click(screen.getByRole("radio", { name: "Closed" }));
+		try {
+			await waitFor(() => expect(requested.at(-1)).toBe("RESOLVED"));
+			expect(screen.queryByText(bugReport.message)).toBeNull();
+			expect(screen.queryByText("1 report waiting.")).toBeNull();
+			expect(screen.getByRole("list", { name: "Loading reports" })).not.toBeNull();
+		} finally {
+			closed.resolve();
+		}
 		await screen.findByText(resolvedNote.message);
-		expect(requested.at(-1)).toBe("RESOLVED");
-		expect(screen.queryByText(bugReport.message)).toBeNull();
+		expect(screen.getByText(/Resolved by Ada Lovelace/u)).not.toBeNull();
 
 		await user.click(screen.getByRole("radio", { name: "All" }));
 		await screen.findByText(bugReport.message);
@@ -492,23 +547,20 @@ describe("instance product feedback route", () => {
 		}
 	});
 
-	it("marks feedback resolved and refreshes the reports", async () => {
-		mockReports();
-		const triaged: { id: string; body: unknown }[] = [];
-		server.use(
-			http.patch("*/admin/product-feedback/:feedbackId", async ({ params, request }) => {
-				triaged.push({ id: String(params.feedbackId), body: await request.json() });
-				return HttpResponse.json({ ...bugReport, resolvedAt: "2026-09-11T10:00:00.000Z" });
-			}),
-		);
+	it("updates both the inbox and the batch to file after resolving and reopening a report", async () => {
+		const triaged = mockTriage();
 		renderRouteAt("/admin/feedback");
 		const user = userEvent.setup();
 
-		await user.click(
-			await screen.findByRole("button", { name: "Mark resolved" }, ROUTE_RENDER_WAIT),
-		);
-
-		await waitFor(() => expect(triaged).toHaveLength(1));
-		expect(triaged[0]).toStrictEqual({ id: bugReport.id, body: { resolved: true } });
+		const move = "1 report can move to the private repository.";
+		await screen.findByText(move, undefined, ROUTE_RENDER_WAIT);
+		await user.click(await screen.findByRole("button", { name: "Mark resolved" }));
+		await screen.findByText("No reports need your attention");
+		await waitFor(() => expect(screen.queryByText(move)).toBeNull());
+		await user.click(screen.getByRole("radio", { name: "Closed" }));
+		await user.click(await screen.findByRole("button", { name: "Reopen" }));
+		await screen.findByText("No closed reports yet");
+		await screen.findByText(move);
+		expect(triaged).toStrictEqual([{ resolved: true }, { resolved: false }]);
 	});
 });

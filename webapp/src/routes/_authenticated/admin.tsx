@@ -47,16 +47,17 @@ function AdminLayout() {
 		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
 			? undefined
 			: silentModeQuery.data;
-	const onOverview = useMatchRoute()({ to: "/admin", fuzzy: false }) !== false;
+	const onSettings = useMatchRoute()({ to: "/admin/settings", fuzzy: false }) !== false;
 	let topStrip: ReactNode = null;
-	if (silentMode?.engaged === true && !onOverview) {
+	if (silentMode?.engaged === true) {
 		topStrip = <SilentModeBanner silentMode={silentMode} readerId={getUserId()} />;
-	} else if (silentModeQuery.isError && !onOverview) {
+	} else if (silentModeQuery.isError && !onSettings) {
 		// Unknown delivery state is not "delivering": say so rather than silently showing nothing.
 		topStrip = (
 			<QueryErrorAlert
 				error={silentModeQuery.error}
 				title="We could not load the instance delivery state"
+                retrySubject="silent mode"
 				{...readRetry(silentModeQuery)}
 			/>
 		);

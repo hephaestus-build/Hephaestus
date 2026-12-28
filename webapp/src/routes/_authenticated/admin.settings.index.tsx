@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { Building2, ChartColumn, Globe, KeyRound, Mail, Radio } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SettingsSections } from "@/components/patterns/page/SettingsSections";
+import { AdminSilentMode } from "./-AdminSilentMode";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
@@ -67,7 +66,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 export const Route = createFileRoute("/_authenticated/admin/settings/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-settings"]),
 	beforeLoad: ({ location, search }) => {
-		if (["silent-mode", "held-sends", "configuration", "release"].includes(location.hash)) {
+		if (["configuration", "release"].includes(location.hash)) {
 			throw redirect({ to: "/admin", search, hash: location.hash, replace: true });
 		}
 	},
@@ -337,14 +336,9 @@ function InstanceSettingsPage() {
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["instance-settings"]} />
 
-			<SettingsSections
-				cards
-				sections={[
-					{
-						id: "passkeys",
-						label: "Your passkeys",
-						icon: <KeyRound aria-hidden />,
-						content: (
+			<div className="max-w-3xl space-y-5 [&_[id]]:scroll-mt-20">
+<AdminSilentMode/>
+<div id="passkeys" tabIndex={-1}>
 							<Card>
 								<CardHeader>
 									<CardTitle>Your passkeys</CardTitle>
@@ -355,13 +349,8 @@ function InstanceSettingsPage() {
 									</CardAction>
 								</CardHeader>
 							</Card>
-						),
-					},
-					{
-						id: "public-address",
-						label: "Public address",
-						icon: <Globe aria-hidden />,
-						content: (
+</div>
+<div id="public-address" tabIndex={-1}>
 							<PublicAddressCard
 								state={publicAddress}
 								outcome={addressOutcome}
@@ -378,13 +367,8 @@ function InstanceSettingsPage() {
 									}
 								}}
 							/>
-						),
-					},
-					{
-						id: "operator",
-						label: "Who runs this server",
-						icon: <Building2 aria-hidden />,
-						content: (
+</div>
+<div id="operator" tabIndex={-1}>
 							<InstanceOperatorStatementCard
 								state={operatorStatement}
 								onSave={(change) => {
@@ -396,13 +380,8 @@ function InstanceSettingsPage() {
 									}
 								}}
 							/>
-						),
-					},
-					{
-						id: "public-activity",
-						label: "Public activity pages",
-						icon: <Radio aria-hidden />,
-						content: (
+</div>
+<div id="public-activity" tabIndex={-1}>
 							<InstancePublicActivityCard
 								state={publicActivity}
 								onAllowedChange={(allowed) => {
@@ -414,36 +393,24 @@ function InstanceSettingsPage() {
 									}
 								}}
 							/>
-						),
-					},
-					{
-						id: "public-usage",
-						label: "Public usage statistics",
-						icon: <ChartColumn aria-hidden />,
-						content: (
+</div>
+<div id="public-usage" tabIndex={-1}>
 							<InstancePublicUsageCard
 								state={publicUsage}
 								onAllowedChange={(allowed) => usagePolicyMutation.mutate({ body: { allowed } })}
 							/>
-						),
-					},
-					{
-						id: "email",
-						label: "Email",
-						icon: <Mail aria-hidden />,
-						content: (
+</div>
+<div id="email" tabIndex={-1}>
 							<InstanceEmailCard
 								state={emailState}
 								pending={testEmailMutation.isPending}
 								result={testEmailMutation.data}
 								onSendTest={(to) => testEmailMutation.mutate({ body: { to } })}
 							/>
-						),
-					},
-				]}
-			/>
+</div>
+</div>
 
-			<ConfirmAccessDialog
+<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {
 					if (!open) {

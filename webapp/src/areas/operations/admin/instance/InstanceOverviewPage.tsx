@@ -53,7 +53,7 @@ function serverFaults(overview: InstanceOverview) {
 				<Button
 					size="sm"
 					variant="outline"
-					render={<Link to="/admin/models" hash={`model-${model.id}`} />}
+					render={<Link to="/admin/settings/models" hash={`model-${model.id}`} />}
 				>
 					Open AI models
 				</Button>
@@ -216,19 +216,16 @@ function serverUnchecked(overview: InstanceOverview) {
 
 export function InstanceOverviewPage({
 	state,
-	silentMode,
 	readiness,
 	activity,
 }: {
 	state: OverviewState;
-	silentMode: ReactNode;
 	readiness?: ReactNode;
 	activity?: ReactNode;
 }) {
 	return (
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["instance-overview"]} />
-			{silentMode}
 			{state.status === "loading" && (
 				<div role="region" aria-label="Server overview" aria-busy="true" className="space-y-5">
 					<Skeleton className="h-20 w-full" aria-hidden />
@@ -354,7 +351,7 @@ function OverviewFacts({
 					{
 						id: "models",
 						label: "Shared AI models",
-						link: <Link to="/admin/models" />,
+						link: <Link to="/admin/settings/models" />,
 						value:
 							models == null ? (
 								"Could not check"
