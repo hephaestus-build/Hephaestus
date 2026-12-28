@@ -304,7 +304,13 @@ export const NextSharedBudget = meta.story({
 		await expect(
 			canvas.getByRole("link", { name: "Thesis Seminar usage details" }),
 		).toHaveAttribute("href", `/admin/workspaces/7?month=${args.month}#usage-details`);
+		await expect(
+			within(sharedBudgetCellOf(canvas, "Hephaestus Dev")).getByText(
+				"$99.20 at this pace by month end",
+			),
+		).toBeVisible();
 		await userEvent.type(canvas.getByLabelText("Search workspaces"), "Thesis");
+		await expect(await workspaceNames(canvas)).toStrictEqual(["Thesis Seminar"]);
 		await expect(canvas.getByText("20% of confirmed spend")).toBeVisible();
 		await expect(canvas.getByText("$24.80 at this pace by month end")).toBeVisible();
 		await expect(canvas.queryByText("Paused")).toBeNull();
@@ -314,6 +320,29 @@ export const NextSharedBudget = meta.story({
 		await expect(args.onEditSharedModelBudget).toHaveBeenCalledWith(seminar);
 		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
 		await expect(canvas.getByText("80% of confirmed spend")).toBeVisible();
+	},
+});
+
+/** A single call, a pause or an unknown cost makes a projection unreliable. */
+export const NoReliablePace = meta.story({
+	args: {
+		asOf: Date.parse(`${july}-10T12:00:00Z`),
+		month: july,
+		usage: {
+			status: "ready",
+			rows: [
+				{ ...seminar, events: 1 },
+				{ ...nearingItsOwnProviderCap, instancePaused: true },
+				{ ...sharedBudgetOnlyUnverifiable, instancePaused: false },
+			],
+		},
+		workspaceLink: () => undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Unavailable cost")).toBeVisible();
+		await expect(canvas.getByText("Paused")).toBeVisible();
+		await expect(canvas.queryByText(/at this pace by month end/u)).toBeNull();
+		await expect(canvas.queryByText("Next shared-model budget at risk")).toBeNull();
 	},
 });
 
@@ -567,6 +596,7 @@ export const PastMonth = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/at this pace by month end/u)).toBeNull();
 		await expect(canvas.queryByRole("progressbar")).toBeNull();
 		await expect(canvas.queryByText(/% used/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /budget for/u })).toBeNull();
