@@ -17,18 +17,21 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Git source fingerprints use the review range in the mirror. Record fingerprints use the capture renderer.
- * Neither read fetches from the provider.
+ * Git freshness is the pull request's own commits; record freshness uses the capture renderer on the synced mirror.
+ * Neither fetches from the provider.
  */
 @Component
 @ConditionalOnServerRole
@@ -56,21 +59,20 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
         // Not readable(): a removed or hidden item keeps its capture code, which the freshness read then names.
         var snapshot = source.pin(item, null);
         var fingerprints = new HashMap<SourceKind, String>();
-        var records = kinds.stream()
-                .filter(kind -> !SourceFingerprint.contentAddressed(kind))
-                .toList();
-        if (records.size() != kinds.size()) {
-            var range = transactions.read(() -> capture.currentReviewRange(snapshot));
-            if (range != null) {
-                var diff = PullRequestContentSource.DIFF;
-                var tree = RepositoryTreeContentSource.KIND;
-                if (kinds.contains(diff))
-                    fingerprints.put(diff, SourceFingerprint.git(diff, range.base() + ":" + range.head()));
-                if (kinds.contains(tree))
-                    fingerprints.put(
-                            tree,
-                            SourceFingerprint.git(tree, GitTreeSnapshots.treeIdentity(range.head(), range.base())));
+        var records = new HashSet<SourceKind>();
+        for (var kind : kinds) {
+            if (!SourceFingerprint.contentAddressed(kind)) {
+                records.add(kind);
+                continue;
             }
+            var version = ScmVersion.parse(snapshot.version());
+            if (version.isEmpty()) continue;
+            var pair = version.orElseThrow();
+            if (kind.equals(PullRequestContentSource.DIFF))
+                fingerprints.put(kind, SourceFingerprint.git(kind, pair.base() + ":" + pair.head()));
+            else if (kind.equals(RepositoryTreeContentSource.KIND))
+                fingerprints.put(
+                        kind, SourceFingerprint.git(kind, GitTreeSnapshots.treeIdentity(pair.head(), pair.base())));
         }
         if (!records.isEmpty()) {
             var held = occasion == null ? null : held(item, snapshot, occasion);
@@ -78,17 +80,18 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
             // Each source is still read alone, as ItemSource#recordFingerprints reads it, but in one capture that
             // checks
             // the pin and the occasion once for all of them.
+            var ordered = List.copyOf(records);
             var contributions = source.captureEach(
                     held != null ? held : snapshot,
-                    records.stream()
+                    ordered.stream()
                             .map(kind -> ItemSource.recordRequest(kind, read))
                             .toList(),
                     ScmCapturePreparation.fromMirror());
-            for (int index = 0; index < records.size(); index++) {
+            for (int index = 0; index < ordered.size(); index++) {
                 try {
                     var fingerprint =
-                            ItemSource.recordFingerprint(mapper, records.get(index), contributions.get(index));
-                    if (fingerprint != null) fingerprints.put(records.get(index), fingerprint);
+                            ItemSource.recordFingerprint(mapper, ordered.get(index), contributions.get(index));
+                    if (fingerprint != null) fingerprints.put(ordered.get(index), fingerprint);
                 } catch (RuntimeException failure) {
                     CaptureContribution.release(contributions.subList(index + 1, contributions.size()), failure);
                     throw failure;
@@ -99,29 +102,30 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
     }
 
     /**
-     * Fetches the reviewed repository if a source needs the mirror. Another server may have captured the result,
-     * or this server may have evicted its mirror.
+     * Fetches the reviewed repository when a record source reads the clone, as a capture does before its transaction.
+     * Another server may have captured the result, or this server may have evicted its mirror.
      */
     @Override
     public void sync(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {
         if (!ScmWorkCapture.retains(item.kind())) return;
+        var records = kinds.stream()
+                .filter(kind -> !SourceFingerprint.contentAddressed(kind))
+                .collect(Collectors.toSet());
+        if (records.isEmpty()) return;
         var current = readable(item);
         if (current.isEmpty()) return;
         var snapshot = current.orElseThrow();
-        // The range check reads the current work even when a record source reads its occasion.
-        var held = kinds.stream().anyMatch(SourceFingerprint::contentAddressed) || occasion == null
-                ? null
-                : held(item, snapshot, occasion);
+        var held = occasion == null ? null : held(item, snapshot, occasion);
         var read = held != null ? occasion : null;
         var request = new CaptureRequest(
                 new UUID(0, 0),
                 new UUID(0, 0),
                 0,
-                kinds,
+                records,
                 ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
                 3,
                 null,
-                kinds,
+                records,
                 read);
         if (!capture.readsClone(item.kind(), request)) return;
         var pinned = held != null ? held : snapshot;

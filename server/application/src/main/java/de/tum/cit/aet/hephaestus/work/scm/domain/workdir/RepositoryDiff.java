@@ -34,7 +34,7 @@ public final class RepositoryDiff {
 
     /**
      * The base of a review of {@code head} against {@code target}: a merge reachable from the target
-     * whose second parent is the head names its first parent,
+     * whose second parent is the head names its first parent (a squash or a force-push after merging),
      * otherwise the merge base. Null when the head is already part of the target or the histories are
      * disjoint.
      */
@@ -46,7 +46,7 @@ public final class RepositoryDiff {
             for (RevCommit commit : walk) {
                 RevCommit[] parents = commit.getParents();
                 if (parents.length >= 2 && parents[1].getId().equals(head)) {
-                    return walk.parseCommit(parents[0]).getId();
+                    return parents[0].getId();
                 }
             }
         }

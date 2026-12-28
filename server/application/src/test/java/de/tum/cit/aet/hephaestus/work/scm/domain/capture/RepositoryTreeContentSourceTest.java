@@ -105,8 +105,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                                 "0123456789012345678901234567890123456789",
                                 "1123456789012345678901234567890123456789",
                                 1,
-                                null,
-                                BASE)));
+                                null)));
         verify(gitTreeSnapshots)
                 .readTreeSnapshot(new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE);
         assertThat(contribution.immutableIdentities())
@@ -201,7 +200,9 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
     void shouldReportAnUnavailableReviewRange() {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(preparer.prepare(job)).thenThrow(new ReviewRepositoryPreparer.NoReviewBase());
+        when(preparer.prepare(job))
+                .thenThrow(new ItemCaptureException(
+                        ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable"));
 
         var contribution = source.capture(job, Set.of(RepositoryTreeContentSource.KIND));
         if (contribution.cleanup() != null) cleanups.add(contribution.cleanup());
@@ -210,7 +211,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         assertThat(contribution.stateOverrides())
                 .containsExactly(entry(
                         new SourceKind("scm.repository.tree"),
-                        new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_BASE_UNAVAILABLE)));
+                        new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE)));
     }
 
     @Test

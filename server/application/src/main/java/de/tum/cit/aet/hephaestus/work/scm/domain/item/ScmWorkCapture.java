@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -122,24 +121,6 @@ public class ScmWorkCapture {
                     pinned, occasionEvidence.occasion(item, eventId).work());
         var current = workLookup.current(item);
         return preparer.remote(pinned, ScmCapturedWork.of(current.work(), current.review()));
-    }
-
-    /** Reads the current review range without a provider request. */
-    public ReviewRepositoryPreparer.@Nullable PreparedReview currentReviewRange(ItemSnapshot pinned) {
-        if (!readsCommits(pinned.item().kind())) return null;
-        var pair = ScmVersion.parse(pinned.version()).orElse(null);
-        if (pair == null) return null;
-        var remote = reviewedRepository(pinned, null);
-        if (!pair.head().equals(remote.work().head())
-                || !pair.base().equals(remote.work().base())) return null;
-        try {
-            return preparer.prepareFromMirror(remote);
-        } catch (GitOperationException failure) {
-            return null;
-        } catch (ItemCaptureException failure) {
-            if (failure.code() == ItemCaptureCode.VERSION_UNAVAILABLE) return null;
-            throw failure;
-        }
     }
 
     /** Fetches the reviewed repository; the caller runs it with no transaction. */

@@ -94,8 +94,7 @@ public class RepositoryTreeContentSource {
                                 snapshot.commitSha(),
                                 snapshot.treeSha(),
                                 request.work().number(),
-                                null,
-                                range.base()))),
+                                null))),
                 List.of(),
                 citable);
     }

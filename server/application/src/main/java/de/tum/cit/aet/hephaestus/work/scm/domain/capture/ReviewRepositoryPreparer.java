@@ -12,13 +12,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import java.io.Serial;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -181,12 +179,7 @@ public class ReviewRepositoryPreparer {
      * is not on this server, as after an eviction, does not hold the range.
      */
     public PreparedReview prepare(ScmCaptureContext capture) {
-        return prepareFromMirror(authorized(capture.pinned(), capture.work()));
-    }
-
-    /** Resolves the review range from an authorized repository without contacting the provider. */
-    public PreparedReview prepareFromMirror(Remote remote) {
-        return inMirror(remote).orElseThrow(ReviewRepositoryPreparer::noRange);
+        return inMirror(authorized(capture.pinned(), capture.work())).orElseThrow(ReviewRepositoryPreparer::noRange);
     }
 
     /**
@@ -197,7 +190,7 @@ public class ReviewRepositoryPreparer {
         var held = inMirror(remote);
         if (held.isPresent()) return held.orElseThrow();
         fetch(remote);
-        return prepareFromMirror(remote);
+        return inMirror(remote).orElseThrow(ReviewRepositoryPreparer::noRange);
     }
 
     private Optional<PreparedReview> inMirror(Remote remote) {
@@ -209,23 +202,12 @@ public class ReviewRepositoryPreparer {
         String base;
         try {
             base = git.reviewBase(key, range.target(), range.head());
-        } catch (GitOperationException failure) {
-            if (failure.getCause() instanceof MissingObjectException)
-                throw new ItemCaptureException(
-                        ItemCaptureCode.VERSION_UNAVAILABLE, "Review history is incomplete", failure);
+        } catch (GitRepositoryManager.GitOperationException failure) {
+            if (failure.getCause() instanceof MissingObjectException) throw noRange();
             throw failure;
         }
-        if (base == null) throw new NoReviewBase();
+        if (base == null) throw noRange();
         return Optional.of(new PreparedReview(key, range.head(), base));
-    }
-
-    static final class NoReviewBase extends ItemCaptureException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        NoReviewBase() {
-            super(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned commits have no review base");
-        }
     }
 
     private static ItemCaptureException noRange() {
@@ -235,11 +217,8 @@ public class ReviewRepositoryPreparer {
     private record Range(String head, String target) {}
 
     private static Range range(ScmCapturedWork work) {
-        String head = work.head();
-        String base = work.base();
-        if (head == null || head.isBlank() || base == null || base.isBlank())
-            throw new ItemCaptureException(
-                    ItemCaptureCode.STORED_RECORD_INVALID, "Pinned SCM work has no head or base");
+        String head = Objects.requireNonNull(work.head(), "Pinned SCM work has no head");
+        String base = Objects.requireNonNull(work.base(), "Pinned SCM work has no base");
         if (!head.matches("[0-9a-f]{40}|[0-9a-f]{64}") || !base.matches("[0-9a-f]{40}|[0-9a-f]{64}"))
             throw new ItemCaptureException(
                     ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version has invalid Git object ids");
