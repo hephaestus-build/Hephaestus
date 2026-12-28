@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -163,7 +162,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReuseThePinnedResultAfterADeliveryEditButNotAfterANewQuestion() {
+    void shouldReuseThePinnedResultAfterADeliveryEditButNotAfterACriteriaChange() {
         var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
         var practice = s.practice();
         var original = practice.getCurrentVersion();
@@ -176,10 +175,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
         assertThat(earlier.getPracticeVersionId()).isEqualTo(original.getId());
 
         versions.append(
-                practice,
-                DefinitionTestFixtures.withQuestions(
-                        deliveryEdit, List.of(new PracticeQuestion("purpose", "Does the description explain why?"))),
-                developer);
+                practice, deliveryEdit.withCriteria("The description explains why the change is needed."), developer);
         var changed = data.activeReview(s, developer, ReviewStatus.QUEUED, now.plusSeconds(1), null);
         assertThat(reuse(changed.getId(), changed.getItemVersion())).isEmpty();
     }

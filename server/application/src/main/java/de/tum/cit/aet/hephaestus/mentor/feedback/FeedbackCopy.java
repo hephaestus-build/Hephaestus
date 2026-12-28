@@ -349,6 +349,14 @@ public class FeedbackCopy {
         return getState() == FeedbackCopyState.RETRACTED && getReadback() == FeedbackCopyReadback.TRANSIENT;
     }
 
+    /** Whether an earlier public review communicated this copy's advice. */
+    boolean countsAsSaidOnWork() {
+        return getPostedAt() != null
+                && (getState() == FeedbackCopyState.POSTED
+                        || (getState() == FeedbackCopyState.RETRACTED
+                                && (getRemovalAskedAt() != null || restoreUnconfirmed())));
+    }
+
     /** Whether a write of this copy may have reached the provider and nothing has settled it: only a check can. */
     boolean visibilityUnknown() {
         return getState() == FeedbackCopyState.WRITE_STARTED

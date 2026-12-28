@@ -266,7 +266,6 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
                 null,
                 null,
                 true,
-                original.guidance(),
-                null);
+                original.guidance());
     }
 }
