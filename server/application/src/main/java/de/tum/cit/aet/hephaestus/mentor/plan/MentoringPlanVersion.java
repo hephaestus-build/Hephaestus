@@ -51,9 +51,6 @@ class MentoringPlanVersion {
     private Instant publishedAt;
 
     @ColumnDefault("true")
-    @Column(name = "home_new", nullable = false, insertable = false, updatable = false)
-    private boolean homeNew;
-
     MentoringPlanVersion(MentoringPlan plan, int number, Instant now) {
         this.id = new Id(plan.getId(), number);
         this.workspaceId = plan.getWorkspaceId();

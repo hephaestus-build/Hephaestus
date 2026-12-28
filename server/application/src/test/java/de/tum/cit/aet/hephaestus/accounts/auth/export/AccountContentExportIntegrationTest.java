@@ -151,6 +151,11 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID delivered = feedback(result, account, "DELIVERED", "Name the tests after the behaviour.", AT);
+        jdbc.sql("UPDATE feedback SET seen_at = :seen WHERE workspace_id = :workspace AND id = :feedback")
+                .param("seen", Timestamp.from(AT.plusSeconds(5)))
+                .param("workspace", workspace)
+                .param("feedback", delivered)
+                .update();
         copy(delivered, workspace, 0, "POSTED", "Posted on the work.");
         copy(delivered, workspace, 1, "PLANNED", "Never posted.");
         // Hephaestus shows feedback in a conversation as a card: the words are in its show_feedback call, and the
@@ -190,6 +195,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "pieces",
                         "createdAt",
                         "deliveredAt",
+                        "seenAt",
                         "erasurePending");
         assertThat(file.path("feedbackResponses").path(0).propertyNames())
                 .containsSubsequence("workspace", "feedbackId", "resolution", "comment", "createdAt");
@@ -213,6 +219,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                     .extracting(FeedbackExportAdapter.Piece::body)
                     .containsExactly("Posted on the work.", CARD_WORDS);
             assertThat(received.withdrawnAt()).isNull();
+            assertThat(received.seenAt()).isEqualTo(AT.plusSeconds(5));
         });
         assertThat(bundle.feedbackReceived().getLast()).satisfies(received -> {
             assertThat(received.body()).isNull();
@@ -223,6 +230,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             assertThat(response.feedbackId()).isEqualTo(delivered);
             assertThat(response.resolution()).isEqualTo("DISAGREE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
+            assertThat(response.ratingNote()).isEqualTo("The examples made it clear.");
+            assertThat(response.ratedAt()).isEqualTo(AT.plusSeconds(20));
         });
         assertThat(mapper.writeValueAsString(file))
                 .doesNotContain(
@@ -316,11 +325,13 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         fields(file.path("conversationMessages"), "workspace conversationId surface author text writtenAt editedAt?");
         fields(
                 file.path("feedbackReceived"),
-                "workspace feedbackId destination body? pieces createdAt deliveredAt withdrawnAt? erasurePending");
+                "workspace feedbackId destination body? pieces createdAt deliveredAt seenAt? withdrawnAt? erasurePending");
         for (var feedback : file.path("feedbackReceived")) {
             fields(feedback.path("pieces"), "kind path? startLine? endLine? body? postedAt");
         }
-        fields(file.path("feedbackResponses"), "workspace feedbackId resolution? usefulness? comment? createdAt");
+        fields(
+                file.path("feedbackResponses"),
+                "workspace feedbackId resolution? usefulness? comment? createdAt answeredAt? ratedAt? ratingNote?");
         fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
@@ -518,8 +529,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
-            VALUES(:id,:ws,:feedback,:resolution,:comment,:at)
+            INSERT INTO feedback_response
+                (id,workspace_id,feedback_id,resolution,comment,created_at,usefulness,rated_at,rating_note)
+            VALUES(:id,:ws,:feedback,:resolution,:comment,:at,'HELPFUL',:at,'The examples made it clear.')
             """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspace)

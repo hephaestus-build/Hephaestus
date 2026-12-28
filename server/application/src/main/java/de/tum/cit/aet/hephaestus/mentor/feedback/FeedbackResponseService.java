@@ -105,7 +105,7 @@ public class FeedbackResponseService {
             WorkspaceContext workspace, UUID feedbackId, FeedbackResolution resolution, @Nullable String note) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         var current = lockResponse(workspace.id(), feedbackId, developerId);
-        if (current.getResolution() == resolution && Objects.equals(current.getComment(), note)) {
+        if (current.getResolution() == resolution && Objects.equals(current.answerNote(), note)) {
             return FeedbackResponses.dto(current);
         }
         if (current.getResolution() != resolution) {
@@ -124,7 +124,7 @@ public class FeedbackResponseService {
                 true,
                 current.getRatedAt(),
                 false,
-                current.getRatingNote());
+                current.ratingNote());
         return stored(workspace.id(), id);
     }
 
@@ -147,7 +147,7 @@ public class FeedbackResponseService {
                 false,
                 current.getRatedAt(),
                 false,
-                current.getRatingNote());
+                current.ratingNote());
         return stored(workspace.id(), id);
     }
 
@@ -155,7 +155,7 @@ public class FeedbackResponseService {
             WorkspaceContext workspace, UUID feedbackId, FeedbackUsefulness usefulness, @Nullable String note) {
         long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
         var current = lockResponse(workspace.id(), feedbackId, developerId);
-        if (current.getUsefulness() == usefulness && Objects.equals(current.getRatingNote(), note)) {
+        if (current.getUsefulness() == usefulness && Objects.equals(current.ratingNote(), note)) {
             return FeedbackResponses.dto(current);
         }
         var id = UUID.randomUUID();
@@ -165,7 +165,7 @@ public class FeedbackResponseService {
                 feedbackId,
                 name(current.getResolution()),
                 usefulness.name(),
-                current.getComment(),
+                current.answerNote(),
                 current.getAnswerId(),
                 current.getAnsweredAt(),
                 false,

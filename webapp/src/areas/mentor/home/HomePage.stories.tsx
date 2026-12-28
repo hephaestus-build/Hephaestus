@@ -192,8 +192,8 @@ export const ThreeWorkspaces = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Home" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "I fixed this" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /New behavior arrives/u }));
-		await expect(canvas.getByRole("button", { name: /New behavior arrives/u })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("button", { name: /^New behavior arrives/u }));
+		await expect(canvas.getByRole("button", { name: /^New behavior arrives/u })).toHaveAttribute(
 			"aria-expanded",
 			"true",
 		);

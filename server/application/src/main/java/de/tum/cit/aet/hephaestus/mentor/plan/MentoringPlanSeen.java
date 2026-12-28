@@ -23,13 +23,14 @@ class MentoringPlanSeen {
             @Column(name = "account_id", nullable = false) long accountId,
 
             @Column(name = "plan_id", nullable = false, columnDefinition = "UUID")
-            UUID planId,
-
-            @Column(name = "version", nullable = false) int version)
+            UUID planId)
             implements Serializable {}
 
     @EmbeddedId
     private Id id;
+
+    @Column(name = "version", nullable = false)
+    private int version;
 
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;

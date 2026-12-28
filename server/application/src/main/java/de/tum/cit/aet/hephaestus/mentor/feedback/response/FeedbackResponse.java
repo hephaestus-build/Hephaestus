@@ -72,4 +72,13 @@ public class FeedbackResponse {
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    public @Nullable String answerNote() {
+        return resolution == null ? null : comment;
+    }
+
+    /** Earlier rows kept the rating note in comment when there was no answer. */
+    public @Nullable String ratingNote() {
+        return ratingNote == null && resolution == null ? comment : ratingNote;
+    }
 }

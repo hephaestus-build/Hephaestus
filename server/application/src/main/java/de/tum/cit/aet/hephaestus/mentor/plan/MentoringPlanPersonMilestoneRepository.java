@@ -86,11 +86,12 @@ interface MentoringPlanPersonMilestoneRepository
 
     @Modifying
     @NativeQuery("""
-            INSERT INTO mentoring_plan_seen (account_id, plan_id, version, workspace_id)
+            INSERT INTO mentoring_plan_seen AS seen (account_id, plan_id, version, workspace_id)
             SELECT :accountId, p.plan_id, p.version, :workspaceId
             FROM public.own_mentoring_plans(:workspaceId, :planId) p
             WHERE p.plan_id = :planId AND p.version = :version
-            ON CONFLICT (account_id, plan_id, version) DO NOTHING
+            ON CONFLICT (account_id, plan_id) DO UPDATE SET version = EXCLUDED.version
+            WHERE seen.workspace_id = :workspaceId AND seen.version < EXCLUDED.version
             """)
     void markSeen(long workspaceId, long accountId, UUID planId, int version);
 
