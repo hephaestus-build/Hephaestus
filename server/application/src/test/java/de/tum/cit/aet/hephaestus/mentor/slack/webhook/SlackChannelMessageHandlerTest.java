@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -153,7 +155,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     private static void handle(SlackChannelMessageHandler handler, Event event) {
         TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
-        handler.handle(event, TestEventAttempt.receivedAt(event.receivedAt()));
+        assertThat(handler.handle(event, TestEventAttempt.receivedAt(event.receivedAt())))
+                .isInstanceOf(EventHandler.Answer.Done.class);
     }
 
     private static final String PLAIN_MESSAGE = """
