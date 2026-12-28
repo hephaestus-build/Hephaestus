@@ -77,6 +77,9 @@ const INBOX_BY_STATUS: Record<string, Wire<FeedbackItem>[]> = {
 function mockReports() {
 	const requested: (string | null)[] = [];
 	server.use(
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ engaged: false, etag: '"0"' }),
+		),
 		http.get("*/admin/product-feedback", ({ request }) => {
 			const status = new URL(request.url).searchParams.get("status");
 			requested.push(status);

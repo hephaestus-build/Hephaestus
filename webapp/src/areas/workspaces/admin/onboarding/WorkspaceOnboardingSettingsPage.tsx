@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
@@ -64,7 +65,7 @@ export function WorkspaceOnboardingSettingsPage({
 	return (
 		<PageLayout width="reading">
 			<PageHeader
-				title="Member onboarding"
+				title={PAGE_LABELS["member-onboarding"]}
 				description="Choose what new members see after they join. These settings do not grant access."
 			/>
 			{state.status === "loading" && (
@@ -190,7 +191,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								<FieldLabel>Ask members to set up on their first visit</FieldLabel>
 								<FieldDescription>
 									Members see the setup page once. They can finish it later from Your AI choice in
-									the sidebar. Each member answers once for all their workspaces, so members who
+									Your settings. Each member answers once for all their workspaces, so members who
 									answered elsewhere are only asked to connect required accounts. Practice reviews
 									do not wait for an answer.
 								</FieldDescription>

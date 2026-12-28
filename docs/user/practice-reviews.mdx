@@ -6,38 +6,39 @@ page_type: feature
 
 Practice reviews check your workspace's work against its [practices](./practices.mdx) and record observations.
 The feedback mode decides whether Hephaestus gives feedback. The **Post on the work** switch decides whether a copy also appears on the work.
-Workspace admins and owners use **Review settings** and **Practice reviews**, under **Administration → Practices**.
+Workspace admins and owners use **Reviews**, under **Admin** in the sidebar. Its **Settings** tab holds the review settings.
 
 ## Reviews, observations, and feedback
 
 A review records one observation for each practice that applies: **Met**, **Not met**, **Does not apply**, or **Could not determine**.
 Hephaestus writes feedback from the observations.
-Feedback can appear on the work, on the developer's Practice profile, and in their conversation with Hephaestus.
+Feedback can appear on the work, on the developer's Practices page, and in their conversation with Hephaestus.
 [Practice feedback](./ai-code-review.mdx#where-feedback-appears) describes each place as the developer sees it.
 
 If Hephaestus cannot capture a source that a practice needs, it records no observation.
 The practice is withheld for that work, with a reason.
 A withheld practice says nothing about the work.
 
-**Practice reviews** has five tabs: **Overview**, **Reviews**, **Observations**, **Problems**, and **Feedback**.
+**Reviews** has five tabs: **Overview**, **All reviews**, **Observations**, **Problems**, and **Settings**.
+Feedback from reviews is under **Mentoring**, on the **Feedback** tab.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
 **Observations** and **Problems** show findings from operational reviews, such as repository reviews.
 They leave out personal reviews, even when you own the workspace.
-Open your [Practice profile](./practice-profile.mdx) to see your own observations.
+Open your [Practices page](./practice-profile.mdx) to see your own observations.
 
 The review trace also leaves out personal reviews and the links from their observations to feedback.
-Personal reviews still show in **Reviews** and in the details of a piece of work, but not how their observations came out.
+Personal reviews still show in **All reviews** and in the details of a piece of work, but not how their observations came out.
 If Hephaestus withheld an observation of a personal review because it failed a check, you do not see which check.
 You also do not see workflow errors there.
 [Overview figures](#overview-figures) says where they count.
 
-**Feedback** lists feedback from personal reviews, but its details leave out the observations behind it.
-When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list.
+The **Feedback** tab of **Mentoring** lists feedback from personal reviews, but its details leave out the observations behind it.
+When you filter that tab by one practice or group, feedback from personal reviews stays off the list.
 
 ## Read one review
 
-Open a review from **Reviews**.
+Open a review from **All reviews**.
 For a review of a piece of work, **Feedback** shows what Hephaestus recorded about the comment.
 **Hephaestus has no comment on the work to show here** tells you to check the work itself.
 **Complete, feedback not written** means that the review finished but Hephaestus could not write its comment.
@@ -74,7 +75,7 @@ For a personal review, the list says that the observations stay private.
 
 ## See every review of one piece of work
 
-Open a review from **Reviews**, then select **See every review of this work**.
+Open a review from **All reviews**, then select **See every review of this work**.
 A [repository review](./repository-reviews.mdx) has no such link, because it reads many pieces of work.
 The page of the pull request, issue or document opens.
 **Reviews** on this page lists its reviews, newest first, each with its date, its state and what it observed.
@@ -150,7 +151,7 @@ You can set a different mode for one group or one practice.
 
 ## Choose the feedback mode
 
-1. Under **Administration → Practices**, open **Review settings**.
+1. Under **Admin**, open **Reviews**, then the **Settings** tab.
 2. In **Feedback mode**, choose the **Workspace default**.
 3. Optional: choose a different mode for a group or a practice in its row.
    The row then says **Set here**.
@@ -171,7 +172,7 @@ Before you turn them on, tell the members of the workspace:
 - **No AI** stops new reviews and feedback about them.
 
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
-2. In **Review settings**, open **Automated review**.
+2. Under **Reviews**, on the **Settings** tab, open **Automated review**.
 3. Turn on **Start practice reviews**.
 4. Choose how reviews start: **Start from work activity**, **Start requested reviews**, or both.
 5. Under **Review scope**, choose the repositories and the people whose work Hephaestus reviews.
@@ -185,7 +186,7 @@ Once practice reviews are on again, the next event on the work or the next reque
 If you take a repository, a branch or a person out of the scope, unsent feedback about their work stops. Automatic reviews of that work that still wait stop too.
 Other reviews and feedback go on.
 
-The banner at the top of **Review settings** says **Reviews can start** when a review can run.
+The banner at the top of the **Settings** tab says **Reviews can start** when a review can run.
 No review runs for a developer who chose **No AI**.
 No review runs for a developer who chose **In-house** when the review model is not **In-house**.
 **Review scope** does not show what a developer chose.
@@ -198,7 +199,7 @@ If someone requests a review, wait 15 minutes before you request another review 
 
 **Past work** reviews work from before practice reviews were on.
 You get an estimate of the work and the AI spend first, and nothing runs until you confirm.
-Its results appear on members' Practice profiles.
+Its results appear on members' Practices pages.
 Feedback on merged work is withheld.
 Select **Pause** to stop it, and **Resume** to continue from where it stopped.
 
@@ -207,11 +208,11 @@ Older reviews can show skips with no recorded reason.
 
 ## Request a review
 
-1. Open **Practice reviews**.
-2. Open the work, for example from the **Reviews** tab.
+1. Open **Reviews**.
+2. Open the work, for example from the **All reviews** tab.
 3. Select **Request review**.
 
-Members can also request a review of their own work, as [Your activity](./activity.mdx#request-a-review) describes.
+Members can also request a review of their own work, as [Request a review](./activity.mdx#request-a-review) describes.
 A request follows the review scope and the workspace budget. Hephaestus refuses it if the person who asks chose **No AI**.
 It also refuses it if that person chose **In-house** for their own work and the workspace has no in-house review model.
 
@@ -234,7 +235,7 @@ A draft pull request or merge request gets no feedback on the work.
 When the developer marks it ready, a practice that reviews on **Marked ready for review** can comment.
 
 Feedback that is held back for the state of the work appears under **The work moved on**, with a sentence that says why.
-A developer who turns off **Comments on your work** in [User settings](./user-settings.mdx#practice-feedback) gets no new comments on their work.
+A developer who turns off **Comments on your work** in [Your settings](./user-settings.mdx#practice-feedback) gets no new comments on their work.
 
 ## Check delivery
 
@@ -312,13 +313,13 @@ Source permissions can hide summaries, explanations, examples, and quotations.
 The outcome and delivery facts stay visible.
 Hidden detail does not mean that the observation has no problems.
 You never see a developer's private notes or conversation text.
-The lists, counts and history in Practice reviews leave out feedback for conversations.
+The lists, counts and history in **Reviews** and **Mentoring** leave out feedback for conversations.
 
 ## Board reviews
 
 A board review checks work on a FigJam board.
 It runs only in a team workspace that takes board reviews.
-A new workspace takes no board reviews. A workspace owner or admin turns on **Enable board reviews** in **Workspace settings**.
+A new workspace takes no board reviews. A workspace owner or admin turns on **Enable board reviews** in the workspace's **Settings**.
 The switch is already on in a workspace that had the team mentor on before the upgrade that removed team projects.
 The workspace also needs practice reviews and **Start requested reviews**.
 
@@ -367,7 +368,7 @@ The feedback names no person. Board reviews count in no practice standing, trend
 Hephaestus uses nothing personal of the person who asked, such as their goal, history, conversations or name, in the review.
 
 No admin page shows the content of a board review.
-Under **Practice reviews → Reviews**, owners and admins see only its status, cost, coverage and day in UTC, under **Captured board**.
+Under **Reviews → All reviews**, owners and admins see only its status, cost, coverage and day in UTC, under **Captured board**.
 
 To ask Hephaestus about the feedback, ask a question in your own conversation. Nothing from the board is attached.
 
@@ -400,7 +401,7 @@ The reviews show no observations from then on, and a cleanup that runs every hou
 
 ### No review ran
 
-Read the banner at the top of **Review settings**:
+Read the banner at the top of the **Settings** tab of **Reviews**:
 
 - **Reviews are off**: turn on **Start practice reviews**.
 - **No review model is ready**. Only practices that need no model can run. Assign a review model in **AI models**.

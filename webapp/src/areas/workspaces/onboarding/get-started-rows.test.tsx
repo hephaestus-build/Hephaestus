@@ -169,7 +169,7 @@ describe("Get started's rows", () => {
 		expect(words(row("PARTIAL")?.summary)).toMatch(/the part of your work that it reached/u);
 		// A status this client does not know: the row claims only that the review exists.
 		expect(words(row("SOMETHING_NEW")?.summary)).toBe(
-			"Your latest review is beside the title of your Practice profile.",
+			"Your latest review is at the top of your Practices page.",
 		);
 		// Still under way: a review that already recorded a result is left out of `activeReview`.
 		expect(row("RUNNING")?.status).toBe("in-progress");

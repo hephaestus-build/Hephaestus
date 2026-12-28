@@ -14,7 +14,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Practice reviews are off in Acme/u)).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Workspace settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Settings" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/settings",
 		);

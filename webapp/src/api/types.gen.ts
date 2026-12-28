@@ -624,10 +624,6 @@ export type AvailableLlmModel = {
 	 */
 	pricingMode: PricingMode;
 	/**
-	 * The model purposes this model can be assigned to, from its connection's protocol
-	 */
-	purposes: Array<ModelPurpose>;
-	/**
 	 * Reasoning effort requested of the model; null sends none, the provider's default applies
 	 */
 	reasoningEffort?: ReasoningEffort;
@@ -4296,10 +4292,6 @@ export type LlmConnection = {
 	 * When the provider first refused the stored API key; absent while no refusal is known
 	 */
 	keyRefusedAt?: Date;
-	/**
-	 * The purposes a model on this connection can serve, from its protocol
-	 */
-	purposes: Array<ModelPurpose>;
 	/**
 	 * Unique slug
 	 */
@@ -11644,10 +11636,6 @@ export type WorkspaceLlmConnection = {
 	 * When the provider first refused the stored API key; absent while no refusal is known
 	 */
 	keyRefusedAt?: Date;
-	/**
-	 * The purposes a model on this connection can serve, from its protocol
-	 */
-	purposes: Array<ModelPurpose>;
 	/**
 	 * Unique slug within the workspace
 	 */

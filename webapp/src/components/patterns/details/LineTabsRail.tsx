@@ -4,6 +4,8 @@ import { cn } from "cn";
 import type { ElementProps } from "@/components/ui/element-props";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import type { PageId } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 
 /** Aligns the line under the selected tab with the bottom edge of the row and its adjacent controls. */
@@ -54,6 +56,14 @@ export function LineTabsLink({ className, render, ...props }: ElementProps<"a">)
 		),
 		render,
 	);
+}
+
+/**
+ * A tab whose page brings its own header. The same tab in the new header takes the focus of this one.
+ */
+export function PageTabLink({ page, ...props }: ElementProps<"a"> & { page: PageId }) {
+	const id = `page-tab-${page}`;
+	return <LineTabsLink {...props} id={id} ref={useFocusOnLeave(id)} />;
 }
 
 /** Match the number of tabs that the page will show after it loads. */

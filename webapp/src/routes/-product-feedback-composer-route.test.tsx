@@ -15,7 +15,7 @@ vi.mock("./-ProductFeedbackComposer", () => {
 	throw importFailure;
 });
 
-beforeAll(async () => loadRouteCode("/w/acme/activity"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/w/acme/work?view=yours"), ROUTE_RENDER_WAIT.timeout);
 
 beforeEach(() => {
 	server.use(
@@ -30,7 +30,7 @@ beforeEach(() => {
 
 it("says the feedback form could not open and offers a page load", async () => {
 	const user = userEvent.setup();
-	renderRouteAt("/w/acme/activity");
+	renderRouteAt("/w/acme/work?view=yours");
 
 	await user.click(
 		await screen.findByRole(

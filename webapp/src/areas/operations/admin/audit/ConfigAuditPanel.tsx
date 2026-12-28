@@ -25,6 +25,7 @@ const ACTION_OPTIONS = toFacetOptions(ACTION_LABELS);
 export interface ConfigAuditPanelProps {
 	search: ConfigAuditSearch;
 	onSearchChange: (patch: Partial<ConfigAuditSearch>) => void;
+	shareAddress?: (id: number) => string;
 	resolveWorkspaceName?: (id: number) => string | undefined;
 	list: AuditListState<ConfigAuditEntryView>;
 	/** How many changes the filters match, once that read has answered. */
@@ -42,6 +43,7 @@ export function ConfigAuditPanel({
 	total: count,
 	read,
 	showWorkspace = false,
+	shareAddress,
 	resolveWorkspaceName,
 }: ConfigAuditPanelProps) {
 	const dateRange = toDateRange(search);
@@ -100,6 +102,7 @@ export function ConfigAuditPanel({
 				onResetFilters={hasAppliedFilter ? reset : undefined}
 				onFilterActor={(actorId) => onSearchChange({ actorId })}
 				showWorkspace={showWorkspace}
+				shareAddress={shareAddress}
 				resolveWorkspaceName={resolveWorkspaceName}
 			/>
 		</div>

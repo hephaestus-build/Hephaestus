@@ -165,7 +165,7 @@ const connection = {
 	enabled: true,
 	hasApiKey: true,
 	apiKeyLast4: "1234",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	createdAt: CREATED,
 } satisfies Wire<LlmConnection>;
 
@@ -660,7 +660,7 @@ const breakdown = {
 	issuesClosed: 0,
 	pullRequestsClosed: 0,
 };
-const ownActivity = {
+export const ownActivity = {
 	from: people.from,
 	to: people.to,
 	kind: "PERSON",

@@ -61,7 +61,7 @@ function PolicyControl({
 }) {
 	const { required, owner, assuranceEnforced, instanceRequired } = policy;
 	const instanceEnforced = assuranceEnforced && instanceRequired;
-	let description = "Verify your passkey in User settings before you change this policy.";
+	let description = "Verify your passkey in Your settings before you change this policy.";
 	if (instanceEnforced) {
 		description = "The instance requires passkeys for all workspaces.";
 	} else if (!assuranceEnforced) {
