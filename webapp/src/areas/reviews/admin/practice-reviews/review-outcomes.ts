@@ -253,6 +253,7 @@ export function rangeScope(from: Date, nowMs: number): OutcomeScope {
 export function scopeSearch(scope: OutcomeScope): Partial<FeedbackSearch> {
 	return {
 		...scope.feedbackScope,
+		utc: scope.from === undefined && scope.to === undefined ? undefined : true,
 		from: scope.from,
 		to: scope.to,
 		practiceSlug:

@@ -24,11 +24,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -66,9 +69,13 @@ public class FeedbackReviewController {
     OffsetPageDTO<MentoringComment> comments(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "false") boolean failed,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable
+                    LocalDate postedFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate postedTo,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(reader.comments(workspace.id(), failed, PageRequest.of(page, size)));
+        return OffsetPageDTO.from(
+                reader.comments(workspace.id(), failed, postedFrom, postedTo, PageRequest.of(page, size)));
     }
 
     @GetMapping("/feedback/delivery-summary")

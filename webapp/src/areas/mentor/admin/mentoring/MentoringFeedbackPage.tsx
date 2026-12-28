@@ -54,6 +54,10 @@ interface MentoringFeedbackPageProps {
 	exceptions?: ReactNode;
 	deliveryBreakdown?: ReactNode;
 	history?: ReactNode;
+	activity?: ReactNode;
+	commentFrom?: string;
+	commentTo?: string;
+	onClearCommentDates?: () => void;
 	pending: boolean;
 	onSetSending: (status: FeedbackSettings["deliveryStatus"]) => void;
 	summary: PanelState<{ summary: MentoringDeliverySummary }>;
@@ -73,6 +77,10 @@ export function MentoringFeedbackPage({
 	exceptions,
 	deliveryBreakdown,
 	history,
+	activity,
+	commentFrom,
+	commentTo,
+	onClearCommentDates,
 	pending,
 	onSetSending,
 	summary,
@@ -131,6 +139,7 @@ export function MentoringFeedbackPage({
 			</Section>
 			<Section
 				title="Delivery"
+				id="comments-on-the-work"
 				description={
 					deliveryAvailable
 						? undefined
@@ -186,6 +195,15 @@ export function MentoringFeedbackPage({
 						{comments.status === "error" && (
 							<QueryErrorAlert title="We could not load comments" {...comments} />
 						)}
+						{commentFrom !== undefined && (
+							<p className="flex flex-wrap items-center gap-2 text-sm">
+								Posted {commentFrom}
+								{commentTo === commentFrom ? "" : ` to ${commentTo ?? "today"}`} (UTC)
+								<Button type="button" variant="ghost" size="sm" onClick={onClearCommentDates}>
+									Clear date
+								</Button>
+							</p>
+						)}
 						{comments.status === "ready" && (
 							<>
 								{comments.refreshFailure && (
@@ -210,8 +228,13 @@ export function MentoringFeedbackPage({
 												<ItemContent>
 													<ItemTitle>{rowTitle(row)}</ItemTitle>
 													<ItemDescription>
-														{row.postedAt == null ? "Recorded " : "Posted "}
-														<RelativeTime value={row.postedAt ?? row.attemptedAt} />
+														Tried <RelativeTime value={row.attemptedAt} />
+														{row.postedAt != null && (
+															<>
+																{" "}
+																· Posted <RelativeTime value={row.postedAt} />
+															</>
+														)}
 													</ItemDescription>
 												</ItemContent>
 												<ItemActions>
@@ -228,6 +251,7 @@ export function MentoringFeedbackPage({
 					</>
 				)}
 			</Section>
+			{deliveryAvailable && activity}
 			{deliveryAvailable && deliveryBreakdown}
 			{deliveryAvailable && summary.status === "ready" && (
 				<PrivateFeedbackActivity

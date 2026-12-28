@@ -214,11 +214,14 @@ McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
 MentoringDeliveryFailure.count  # public comment failures
+MentoringDeliveryOutcome.currentCount  # public feedback records
+MentoringDeliveryOutcome.previousCount  # public feedback records
 MentoringPlanDTO.publishedVersion
 MentoringPlanDTO.revision
 MentoringPlanPreviewDTO.revision
 MentoringPlanVersionDTO.number
 MentoringPlanVersionSummaryDTO.number
+MentoringPostedDay.count  # public comments posted
 Milestone.daysAfterJoining
 Model.maxOutputTokens
 Model.temperature

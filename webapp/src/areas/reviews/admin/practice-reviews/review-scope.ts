@@ -11,6 +11,7 @@ export type TimeOrder = (typeof TIME_ORDERS)[number];
 export interface ReviewScope {
 	groupSlug?: string[];
 	practiceSlug?: string[];
+	utc?: true;
 	from?: string;
 	to?: string;
 	itemKind?: KnownItemKind;
@@ -78,6 +79,7 @@ export function readScope(search: ScopeSource): ReviewScope {
 		groupSlug: present(search.groupSlug),
 		practiceSlug: present(search.practiceSlug),
 		from: search.from,
+		utc: search.utc,
 		to: search.to,
 		itemKind: search.itemKind,
 		itemId: search.itemId,
@@ -107,6 +109,7 @@ export function clearedScopeFilters(): ReviewScope {
 		groupSlug: undefined,
 		practiceSlug: undefined,
 		from: undefined,
+		utc: undefined,
 		to: undefined,
 		itemKind: undefined,
 		itemId: undefined,

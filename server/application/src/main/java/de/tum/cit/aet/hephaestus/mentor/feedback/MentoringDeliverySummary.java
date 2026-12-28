@@ -7,4 +7,6 @@ import java.util.List;
 record MentoringDeliverySummary(
         @Schema(requiredMode = RequiredMode.REQUIRED) MentoringFeedbackPeriod current,
         @Schema(requiredMode = RequiredMode.REQUIRED) MentoringFeedbackPeriod previous,
-        @Schema(requiredMode = RequiredMode.REQUIRED) List<MentoringDeliveryFailure> openFailures) {}
+        @Schema(requiredMode = RequiredMode.REQUIRED) List<MentoringDeliveryFailure> openFailures,
+        @Schema(requiredMode = RequiredMode.REQUIRED) List<MentoringPostedDay> postedByDay,
+        @Schema(requiredMode = RequiredMode.REQUIRED) List<MentoringDeliveryOutcome> publicOutcomes) {}

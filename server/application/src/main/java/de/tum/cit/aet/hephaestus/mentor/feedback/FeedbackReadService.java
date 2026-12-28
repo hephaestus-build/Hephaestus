@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
@@ -36,6 +37,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
@@ -84,10 +86,25 @@ public class FeedbackReadService {
                                 row.getCount(),
                                 row.getOldestFailure()))
                         .toList();
+        var previousFrom = from.minus(7, ChronoUnit.DAYS);
+        var posted = queries
+                .postedCommentsByDay(
+                        workspaceId, content.teamsParameter(), content.endedReviewsParameter(), previousFrom, to)
+                .stream()
+                .map(row -> new MentoringPostedDay(row.getDay(), row.getCount()))
+                .toList();
+        var outcomes = queries
+                .publicDeliveryOutcomes(
+                        workspaceId, content.teamsParameter(), content.endedReviewsParameter(), previousFrom, from, to)
+                .stream()
+                .map(row -> new MentoringDeliveryOutcome(row.getState(), row.getCurrentCount(), row.getPreviousCount()))
+                .toList();
         return new MentoringDeliverySummary(
                 privateFeedbackPeriod(workspaceId, from, to),
-                privateFeedbackPeriod(workspaceId, from.minus(7, ChronoUnit.DAYS), from),
-                failures);
+                privateFeedbackPeriod(workspaceId, previousFrom, from),
+                failures,
+                posted,
+                outcomes);
     }
 
     private MentoringFeedbackPeriod privateFeedbackPeriod(long workspaceId, Instant from, Instant to) {
@@ -131,14 +148,24 @@ public class FeedbackReadService {
         };
     }
 
-    Page<MentoringComment> comments(long workspaceId, boolean failed, Pageable pageable) {
+    Page<MentoringComment> comments(
+            long workspaceId,
+            boolean failed,
+            @Nullable LocalDate firstPostedDay,
+            @Nullable LocalDate lastPostedDay,
+            Pageable pageable) {
         var content = teamContent.read(workspaceId);
         var teams = content.teamsParameter();
         var ended = content.endedReviewsParameter();
+        var postedFrom =
+                firstPostedDay == null ? null : firstPostedDay.atStartOfDay().toInstant(ZoneOffset.UTC);
+        var postedTo = lastPostedDay == null
+                ? null
+                : lastPostedDay.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
         var page = PageableExecutionUtils.getPage(
-                queries.workComments(workspaceId, teams, ended, failed, pageable),
+                queries.workComments(workspaceId, teams, ended, failed, postedFrom, postedTo, pageable),
                 pageable,
-                () -> queries.countWorkComments(workspaceId, teams, ended, failed));
+                () -> queries.countWorkComments(workspaceId, teams, ended, failed, postedFrom, postedTo));
         var items = references.items(
                 workspaceId,
                 page.getContent().stream()

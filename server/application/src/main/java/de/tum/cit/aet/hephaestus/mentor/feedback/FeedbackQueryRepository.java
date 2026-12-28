@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import java.time.Instant;
 import java.util.Collection;
@@ -256,13 +257,19 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
     String OPEN_COMMENT_FAILURE = "comment_state IN ('FAILED','UNCONFIRMED','REMOVAL_FAILED')";
 
+    String POSTED_IN_WINDOW = """
+        (CAST(:postedFrom AS timestamptz) IS NULL OR posted_at >= :postedFrom)
+        AND (CAST(:postedTo AS timestamptz) IS NULL OR posted_at < :postedTo)
+        """;
+
     @Query(
             value = WORK_COMMENTS + """
         SELECT copy_id AS "copyId", feedback_id AS "feedbackId", review_id AS "reviewId", item_id AS "itemId",
                comment_state AS state, posted_at AS "postedAt", attempted_at AS "attemptedAt"
         FROM comments
-        WHERE NOT :failed OR\s""" + OPEN_COMMENT_FAILURE + "\n" + """
-        ORDER BY CASE WHEN\s""" + OPEN_COMMENT_FAILURE + "\n" + """
+        WHERE (NOT :failed OR\s""" + OPEN_COMMENT_FAILURE + ") AND " + POSTED_IN_WINDOW + """
+        ORDER BY CASE WHEN\s"""
+                    + OPEN_COMMENT_FAILURE + "\n" + """
           THEN 0 ELSE 1 END,
           COALESCE(posted_at, attempted_at) DESC, copy_id DESC
         """,
@@ -272,16 +279,65 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews,
             @Param("failed") boolean failed,
+            @Param("postedFrom") @Nullable Instant postedFrom,
+            @Param("postedTo") @Nullable Instant postedTo,
             Pageable pageable);
 
     @Query(
-            value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE NOT :failed OR " + OPEN_COMMENT_FAILURE,
+            value = WORK_COMMENTS + "SELECT count(*) FROM comments WHERE (NOT :failed OR " + OPEN_COMMENT_FAILURE
+                    + ") AND " + POSTED_IN_WINDOW,
             nativeQuery = true)
     long countWorkComments(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews,
-            @Param("failed") boolean failed);
+            @Param("failed") boolean failed,
+            @Param("postedFrom") @Nullable Instant postedFrom,
+            @Param("postedTo") @Nullable Instant postedTo);
+
+    @Query(value = WORK_COMMENTS + """
+        SELECT CAST(posted_at AT TIME ZONE 'UTC' AS date) AS day, count(*) AS count
+        FROM comments
+        WHERE posted_at >= :from AND posted_at < :to
+        GROUP BY day
+        ORDER BY day
+        """, nativeQuery = true)
+    List<PostedDay> postedCommentsByDay(
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    @Query(value = LOCATED + """
+        SELECT state,
+               COUNT(*) FILTER (WHERE created_at >= :split) AS "currentCount",
+               COUNT(*) FILTER (WHERE created_at < :split) AS "previousCount"
+        FROM located
+        WHERE destination = 'ON_WORK' AND created_at >= :from AND created_at < :to
+        GROUP BY state
+        """, nativeQuery = true)
+    List<DeliveryOutcome> publicDeliveryOutcomes(
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews,
+            @Param("from") Instant from,
+            @Param("split") Instant split,
+            @Param("to") Instant to);
+
+    interface DeliveryOutcome {
+        FeedbackState getState();
+
+        long getCurrentCount();
+
+        long getPreviousCount();
+    }
+
+    interface PostedDay {
+        java.time.LocalDate getDay();
+
+        int getCount();
+    }
 
     @Query(value = WORK_COMMENTS + """
         SELECT count(*) AS count, concat(location, '/', comment_state) AS reason, min(failed_at) AS "oldestFailure"

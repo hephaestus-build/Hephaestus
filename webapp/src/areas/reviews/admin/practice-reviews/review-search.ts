@@ -19,7 +19,12 @@ import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabula
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
+import {
+	dayAfterInstant,
+	dayStartInstant,
+	fromDayParam,
+	utcDayWindow,
+} from "@/lib/date-range-search";
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
@@ -96,6 +101,7 @@ const scope = {
 	// Only `true`: the record above was picked with a crosshair, not filtered by (`review-selection.ts`).
 	selected: z.literal(true).optional().catch(undefined),
 	from: day,
+	utc: z.literal(true).optional().catch(undefined),
 	to: day,
 	groupSlug: multiValue,
 	practiceSlug: multiValue,
@@ -172,7 +178,10 @@ export type ReviewsSearch = z.infer<typeof reviewsSearchSchema>;
  * A picked pair of days becomes the half-open instant window the API takes: midnight on `from`, and
  * midnight on the day *after* `to`, so the day the reader picked last is included whole.
  */
-export function dateWindowQuery(search: { from?: string; to?: string }) {
+export function dateWindowQuery(search: { from?: string; to?: string; utc?: true }) {
+	if (search.utc === true) {
+		return utcDayWindow(search);
+	}
 	const from = fromDayParam(search.from);
 	const to = fromDayParam(search.to);
 	return {

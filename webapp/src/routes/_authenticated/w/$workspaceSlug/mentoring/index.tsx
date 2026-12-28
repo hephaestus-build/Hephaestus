@@ -41,12 +41,17 @@ import { PracticeReviewDrawer } from "@/routes/_authenticated/w/$workspaceSlug/a
 import { CommentDetails } from "./-CommentDetails";
 import { DeliveryBreakdown } from "./-DeliveryBreakdown";
 import { FeedbackHistory } from "./-FeedbackHistory";
+import { MentoringActivity } from "./-MentoringActivity";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring/")({
 	head: workspaceAdminHead(PAGE_LABELS["sent-feedback"]),
 	validateSearch: z.intersection(
 		feedbackSearchSchema,
-		practiceReviewsSearchSchema.extend({ failed: z.literal(true).optional().catch(undefined) }),
+		practiceReviewsSearchSchema.extend({
+			failed: z.literal(true).optional().catch(undefined),
+			commentFrom: z.iso.date().optional().catch(undefined),
+			commentTo: z.iso.date().optional().catch(undefined),
+		}),
 	),
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: FeedbackRoute,
@@ -55,7 +60,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring
 function FeedbackRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
-	const { failed } = search;
+	const { failed, commentFrom, commentTo } = search;
 	const { administrationWorkspaceSlug } = useWorkspaceAccess();
 	const readDelivery = administrationWorkspaceSlug === undefined;
 	const setSearch = useSearchState();
@@ -68,7 +73,7 @@ function FeedbackRoute() {
 	const summary = useQuery({ ...summaryOptions, enabled: readDelivery });
 	const commentsOptions = listMentoringCommentsInfiniteOptions({
 		path,
-		query: { failed: failed === true, size: 25 },
+		query: { failed: failed === true, postedFrom: commentFrom, postedTo: commentTo, size: 25 },
 	});
 	const comments = useInfiniteQuery({
 		...commentsOptions,
@@ -166,6 +171,21 @@ function FeedbackRoute() {
 					)
 				}
 				history={readDelivery && <FeedbackHistory workspaceSlug={workspaceSlug} search={search} />}
+				activity={
+					readDelivery &&
+					summary.isSuccess && (
+						<MentoringActivity workspaceSlug={workspaceSlug} summary={summary.data} />
+					)
+				}
+				commentFrom={commentFrom}
+				commentTo={commentTo}
+				onClearCommentDates={() => {
+					void setSearch((previous) => ({
+						...previous,
+						commentFrom: undefined,
+						commentTo: undefined,
+					}));
+				}}
 				pending={update.isPending}
 				onSetSending={(deliveryStatus) => {
 					if (sending.data !== undefined) {
@@ -180,7 +200,12 @@ function FeedbackRoute() {
 				comments={pagedListState(comments, (row) => row.id, paused)}
 				failedOnly={failed === true}
 				onChooseFailed={(show) => {
-					void setSearch((previous) => ({ ...previous, failed: show ? true : undefined }));
+					void setSearch((previous) => ({
+						...previous,
+						failed: show ? true : undefined,
+						commentFrom: undefined,
+						commentTo: undefined,
+					}));
 				}}
 				repairFor={(reason) => {
 					if (reason.endsWith("/UNCONFIRMED")) {
