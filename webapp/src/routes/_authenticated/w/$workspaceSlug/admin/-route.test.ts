@@ -63,7 +63,10 @@ const routePaths = Object.values(newRouter().routesById)
 	.map((route) => (isRecord(route) ? route.fullPath : undefined))
 	.filter((fullPath): fullPath is string => typeof fullPath === "string");
 const adminUrls = routePaths
-	.filter((fullPath) => fullPath.startsWith("/w/$workspaceSlug/admin/"))
+	.filter(
+		(fullPath) =>
+			fullPath.startsWith("/w/$workspaceSlug/admin/") || fullPath === "/w/$workspaceSlug/overview",
+	)
 	.map((fullPath) => fullPath.replace("$workspaceSlug", "acme"));
 
 function mockMembership(role: WorkspaceRole | null) {
@@ -141,7 +144,7 @@ describe("workspace-admin route gate", () => {
 		await expect(land("/w/tutors/admin/settings")).resolves.toBe("/w/tutors/settings");
 	});
 
-	it("opens a nonmember workspace's administration address on its settings", async () => {
+	it("opens a nonmember workspace's administration address on its overview", async () => {
 		server.use(
 			http.get("*/user", () => HttpResponse.json(currentUser)),
 			http.get("*/workspaces/tutors", () =>
@@ -149,7 +152,7 @@ describe("workspace-admin route gate", () => {
 			),
 		);
 		mockMembership(null);
-		await expect(land("/w/tutors/admin")).resolves.toBe("/w/tutors/settings");
+		await expect(land("/w/tutors/admin")).resolves.toBe("/w/tutors/overview");
 	});
 
 	it("freshly verifies the same nonmember administration target on navigation during a member-list outage", async () => {
@@ -267,6 +270,11 @@ describe("workspace-admin route gate", () => {
 		expect(router.state.location.pathname).toBe("/w/acme/integrations/github");
 		expect(router.state.location.search).toMatchObject({ repository: "org/repo" });
 		expect(router.state.location.hash).toBe("sync");
+	});
+
+	it.each(["/w/acme/admin", "/w/acme/admin/"])("opens %s on the overview", async (url) => {
+		mockMembership("ADMIN");
+		await expect(land(url)).resolves.toBe("/w/acme/overview");
 	});
 
 	it.each(["ADMIN", "OWNER"] as const)("opens first visit settings for an %s", async (role) => {

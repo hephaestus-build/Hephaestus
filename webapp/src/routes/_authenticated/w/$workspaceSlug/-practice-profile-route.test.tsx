@@ -55,7 +55,7 @@ beforeAll(
 			"/w/acme/example",
 			"/w/acme/onboarding",
 			"/w/acme/conversation",
-			"/w/acme/settings",
+			"/w/acme/admin/settings",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -1238,58 +1238,15 @@ describe("Get started", () => {
 		).toStrictEqual([]);
 	});
 
-	// A read of an admin page asks an admin without a recent confirmation for a passkey step-up. The
-	// setup read does not: any member may send it.
-	it("offers setup to an admin and not to a member, and reads for an admin only the workspace setup beside a member's reads", async () => {
-		const reads = { member: new Set<string>(), admin: new Set<string>() };
-		let reader: keyof typeof reads = "member";
-		const record = ({ request }: { request: Request }) => {
-			reads[reader].add(new URL(request.url).pathname);
-		};
-		server.use(dayOneOverview("REVIEWS_OFF"));
-		server.events.on("request:start", record);
-		try {
-			const { router, queryClient } = await renderProfile();
-			await screen.findByText("Practice reviews are off here", undefined, ROUTE_RENDER_WAIT);
-			screen.getByText(/Ask a workspace admin to turn reviews on\./u);
-			expect(screen.queryByRole("link", { name: "setup summary" })).toBeNull();
-			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
-			expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
-
-			reader = "admin";
-			server.use(
-				membership("ADMIN"),
-				http.get("*/workspaces/acme/setup", () => HttpResponse.json({ open: true })),
-				onboardingAnswers({
-					links: [
-						{
-							available: false,
-							connectionId: 8,
-							displayName: "Slack",
-							linked: false,
-							providerType: "SLACK",
-							required: true,
-						},
-					],
-				}),
-			);
-			await act(async () => {
-				await queryClient.invalidateQueries();
-				await router.invalidate();
-			});
-			const setup = await screen.findByRole("link", { name: "setup summary" }, ROUTE_RENDER_WAIT);
-			expect(setup.getAttribute("href")).toBe("/w/acme/settings");
-			const card = await openGetStarted("0 of 2");
-			within(card).getByText("Set up the workspace");
-			expect(
-				within(card).getByRole("link", { name: "Continue: Reconnect Slack" }).getAttribute("href"),
-			).toBe("/w/acme/integrations/slack");
-			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
-		} finally {
-			server.events.removeListener("request:start", record);
-		}
-		expect([...reads.admin].filter((path) => !reads.member.has(path))).toStrictEqual([
-			"/api/workspaces/acme/setup",
-		]);
+	it("links a workspace admin to Overview when practice reviews are off", async () => {
+		server.use(dayOneOverview("REVIEWS_OFF"), membership("ADMIN"));
+		await renderProfile();
+		const overview = await within(screen.getByRole("main")).findByRole(
+			"link",
+			{ name: "Overview" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(overview.getAttribute("href")).toBe("/w/acme/overview");
+		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
 	});
 });

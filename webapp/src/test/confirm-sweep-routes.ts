@@ -124,11 +124,6 @@ export const INSTANCE_ROUTES = {
 const WORKSPACE_SETTING_SWITCHES = ["Publish the page", "Allow search engines"];
 
 export const WORKSPACE_ADMIN_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/": {
-		url: "/w/acme/admin",
-		heading: "Workspace settings",
-		mustReach: WORKSPACE_SETTING_SWITCHES,
-	},
 	"/_authenticated/w/$workspaceSlug/settings/": {
 		url: "/w/acme/settings",
 		heading: "Workspace settings",
@@ -240,9 +235,9 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
-		url: "/w/acme/admin/practices/reviews/overview",
-		heading: "Reviews",
+	"/_authenticated/w/$workspaceSlug/overview": {
+		url: "/w/acme/overview",
+		heading: "Overview",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
 		url: "/w/acme/admin/practices/reviews/feedback",

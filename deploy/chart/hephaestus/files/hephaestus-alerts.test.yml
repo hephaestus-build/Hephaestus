@@ -4,6 +4,27 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  - name: repeated overview check failures fire by part
+    interval: 1m
+    input_series:
+      - series: 'hephaestus_workspace_overview_check_failures_total{job="hephaestus",part="integrations"}'
+        values: "0+1x30"
+      - series: 'hephaestus_workspace_overview_check_failures_total{job="hephaestus",part="models"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HephaestusWorkspaceOverviewChecksFail
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusWorkspaceOverviewChecksFail
+        exp_alerts:
+          - exp_labels:
+              part: integrations
+              severity: warning
+            exp_annotations:
+              summary: "Workspace overview could not check integrations"
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a slow practice profile route fires on its own, and a quiet or fast route stays silent
     interval: 1m
     input_series:

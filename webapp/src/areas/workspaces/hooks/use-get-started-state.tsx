@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 import {
 	getMemberOnboardingOptions,
 	getOwnPracticeProfileOverviewOptions,
-	getWorkspaceSetupOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
@@ -17,9 +16,7 @@ import { queryLoadState } from "@/lib/panel-state";
 import { useWorkProvider } from "@/lib/work-provider-context";
 
 /**
- * Get started for the reader in one workspace, from the member onboarding read, where practices are
- * on the Practice profile's overview, and for an admin the workspace's setup: the one model that the
- * sidebar button, the narrow entry and the Get started page show. `here` is the address the reader is
+ * Get started for the reader in one workspace, from the member onboarding read and first review. `here` is the address the reader is
  * on, which the AI choice page and the example lead back to. It never reads the feedback cards,
  * because reading them delivers them.
  */
@@ -39,10 +36,6 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
 		enabled: practicesEnabled,
 	});
-	const setup = useQuery({
-		...getWorkspaceSetupOptions({ path: { workspaceSlug } }),
-		enabled: isAdmin,
-	});
 	const readiness = overview.data?.reviewReadiness ?? null;
 	const facts = overview.data === undefined ? undefined : reviewFromOverview(overview.data);
 	// The overview leaves out of `activeReview` a review that already recorded a result about the
@@ -53,9 +46,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	return getStartedState({
 		workspaceName,
 		isAdmin,
-		workspaceProvider: workspace?.providerType,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
-		workspaceSetup: isAdmin ? { state: queryLoadState(setup), open: setup.data?.open } : undefined,
 		review: practicesEnabled
 			? {
 					state: queryLoadState(overview),
@@ -98,7 +89,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
 			...(isAdmin
 				? {
-						adminSetup: <Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />,
+						adminSetup: <Link to="/w/$workspaceSlug/overview" params={{ workspaceSlug }} />,
 						adminIntegration: (providerType: string) =>
 							adminIntegrationLink(workspaceSlug, providerType),
 					}
@@ -117,7 +108,7 @@ function adminIntegrationLink(workspaceSlug: string, providerType: string) {
 			return <Link to="/w/$workspaceSlug/integrations/outline" params={{ workspaceSlug }} />;
 		}
 		default: {
-			return <Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />;
+			return <Link to="/w/$workspaceSlug/settings" hash="first-visit" params={{ workspaceSlug }} />;
 		}
 	}
 }

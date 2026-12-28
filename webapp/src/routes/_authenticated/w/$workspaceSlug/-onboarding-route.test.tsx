@@ -96,30 +96,6 @@ it("keeps Get started Retry focused while the practice overview loads again", as
 	await waitFor(() => expect(retry.isConnected).toBe(false));
 });
 
-it("shows an admin the workspace setup step that a retry of its failed read finds open", async () => {
-	mockWorkspace(workspaceOnboarding(), true);
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/members/me", () =>
-			HttpResponse.json(ownMembership("ADMIN")),
-		),
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
-		),
-		http.get("*/workspaces/acme/setup", () => new HttpResponse(null, { status: 500 })),
-	);
-	renderRouteAtWithRouter("/w/acme/onboarding");
-	const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
-	const retry = await within(section).findByRole("button", { name: "Try again" });
-	expect(within(section).queryByText("Every step is done.")).toBeNull();
-
-	server.use(http.get("*/workspaces/acme/setup", () => HttpResponse.json({ open: true })));
-	fireEvent.click(retry);
-
-	await within(section).findByText("Set up the workspace");
-	expect(within(section).queryByRole("button", { name: "Try again" })).toBeNull();
-	expect(within(section).queryByText("Every step is done.")).toBeNull();
-});
-
 describe("workspace member onboarding route", () => {
 	it("stands alone while setup is owed, and is a page of the app once it is done", async () => {
 		mockWorkspace(firstVisit);

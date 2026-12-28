@@ -18,14 +18,12 @@ import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import { useActivityPerson, useActivityWork, useOpenWork } from "@/areas/work/hooks/use-activity";
-import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { type ProviderType, toScmProviderType } from "@/lib/provider/provider-terms";
 import { useSearchState } from "@/lib/search-params";
@@ -95,8 +93,6 @@ export function YourActivity() {
 
 	const mayRequestReview = workspace?.practicesEnabled === true;
 	// From the reader's own membership, so this page makes no admin read: one would ask for a passkey.
-	const { isAdmin } = useWorkspaceAccess();
-	const practiceReviewsOff = isAdmin && workspace?.practicesEnabled === false;
 	const queryClient = useQueryClient();
 	const reviewRequest = useRequestPracticeReview(workspaceSlug);
 	const requestKey = [...REQUEST_REVIEW_MUTATION_KEY, workspaceSlug];
@@ -164,16 +160,7 @@ export function YourActivity() {
 							}
 						: undefined
 				}
-				notice={
-					practiceReviewsOff ? (
-						<PracticeReviewsOffNote
-							workspaceName={workspace.displayName}
-							settingsLink={<Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />}
-						/>
-					) : (
-						reviewRequestedNotice
-					)
-				}
+				notice={reviewRequestedNotice}
 				providerType={providerType}
 				account={accountOf(membership, login)}
 				period={period}

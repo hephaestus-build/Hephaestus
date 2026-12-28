@@ -5,6 +5,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 
 import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
+	practiceReviewTiming,
 	resultDetail,
 	reviewDetailCompleted,
 	reviewFeedback,
@@ -166,7 +167,7 @@ describe("practice review list routes", () => {
 	beforeAll(
 		async () =>
 			loadRouteCode(
-				...["", "overview", "results", "problems", "feedback"].map(
+				...["", "results", "problems", "feedback"].map(
 					(list) => `/w/acme/admin/practices/reviews/${list}`,
 				),
 			),
@@ -180,7 +181,7 @@ describe("practice review list routes", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("opens the partly delivered overview count as its matching feedback row", async () => {
+	it("opens the partly delivered feedback row", async () => {
 		server.use(...reviewHandlers());
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback?partlyDelivered=true");
 		await screen.findByText(
@@ -588,6 +589,28 @@ describe("practice review list routes", () => {
 		}
 	});
 
+	it("opens review timing and practice outcomes from All reviews", async () => {
+		const timingRequests: string[] = [];
+		server.use(...reviewHandlers());
+		server.use(
+			http.get("*/workspaces/acme/practices/reviews/timing", ({ request }) => {
+				timingRequests.push(request.url);
+				return HttpResponse.json(practiceReviewTiming);
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/admin/practices/reviews");
+		const activity = await screen.findByRole(
+			"button",
+			{ name: "Review activity" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(timingRequests).toStrictEqual([]);
+		await userEvent.click(activity);
+		await screen.findByRole("region", { name: "Review time" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("table", { name: "Practices by priority" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(timingRequests).toHaveLength(1));
+	});
+
 	it("sends the shared practice, group, range and review to the reviews endpoint", async () => {
 		const { reviewUrls } = recordRequests();
 		const scopedReview = reviewDetailCompleted;
@@ -597,7 +620,12 @@ describe("practice review list routes", () => {
 		);
 		await screen.findByText("No reviews match these filters", undefined, ROUTE_RENDER_WAIT);
 		// The scope names the review it narrows to by its work.
-		await screen.findByText(scopedReview.item.label, { exact: false }, ROUTE_RENDER_WAIT);
+		const scope = await screen.findByRole(
+			"group",
+			{ name: "Applies to every list" },
+			ROUTE_RENDER_WAIT,
+		);
+		await within(scope).findByText(scopedReview.item.label, { exact: false }, ROUTE_RENDER_WAIT);
 
 		const requested = reviewUrls.at(-1);
 		expect(requested?.searchParams.has("personId")).toBe(false);
@@ -652,22 +680,6 @@ describe("practice review list routes", () => {
 			expect(within(filters).queryByRole("button", { name: "Clear scope" })).toBeNull();
 		},
 	);
-
-	/** The overview keeps the scope it does not apply in the same row below the tabs. */
-	it("keeps the scope below the tabs on the overview, marked as not applied", async () => {
-		recordRequests();
-		renderRouteAtWithRouter(
-			"/w/acme/admin/practices/reviews/overview?from=2026-09-01&to=2026-09-10",
-		);
-
-		const scope = await screen.findByRole(
-			"group",
-			{ name: "Applies to every list" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(precedes(screen.getByRole("navigation", { name: "Reviews" }), scope)).toBe(true);
-		within(scope).getByText("Not applied on the overview");
-	});
 
 	/** Reset clears the list's own facets; the shared scope stays for this tab and the next. */
 	it("keeps the shared scope when the reader resets the list's own facets", async () => {

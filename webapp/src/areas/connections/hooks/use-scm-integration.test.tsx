@@ -11,7 +11,7 @@ import {
 	getRepositoriesToMonitorQueryKey,
 	getStoppedGitLabProjectsQueryKey,
 	getWorkspaceQueryKey,
-	getWorkspaceSetupQueryKey,
+	getWorkspaceOverviewQueryKey,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
@@ -134,7 +134,7 @@ it("refreshes the repository list and reports the pending copy after monitoring 
 		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([]),
 	);
 	// The workspace may have lost its last repository in scope, so Get started reads its setup again.
-	expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceOverviewQueryKey(acme) });
 });
 
 describe("disconnect", () => {
@@ -154,7 +154,7 @@ describe("disconnect", () => {
 
 		await screen.findByText("GitLab disconnected");
 		// Get started names the missing part from the workspace list, so both reads start again.
-		expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceOverviewQueryKey(acme) });
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: listWorkspacesQueryKey() });
 	});
 

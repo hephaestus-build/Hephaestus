@@ -809,11 +809,14 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
-	GetWorkspaceConfigAuditEventData,
-	GetWorkspaceConfigAuditEventErrors,
-	GetWorkspaceConfigAuditEventResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
+	GetWorkspaceOverviewAttentionData,
+	GetWorkspaceOverviewAttentionErrors,
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewData,
+	GetWorkspaceOverviewErrors,
+	GetWorkspaceOverviewResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -821,9 +824,6 @@ import type {
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
 	GetWorkspaceResponses,
-	GetWorkspaceSetupData,
-	GetWorkspaceSetupErrors,
-	GetWorkspaceSetupResponses,
 	GetWorkspaceSupportResourcesData,
 	GetWorkspaceSupportResourcesErrors,
 	GetWorkspaceSupportResourcesResponses,
@@ -1049,9 +1049,6 @@ import type {
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
-	ListWorkspaceNoticesData,
-	ListWorkspaceNoticesErrors,
-	ListWorkspaceNoticesResponses,
 	ListWorkspacesData,
 	ListWorkspacesErrors,
 	ListWorkspacesResponses,
@@ -1481,9 +1478,6 @@ import type {
 	UpdateWorkspaceLlmBudgetData,
 	UpdateWorkspaceLlmBudgetErrors,
 	UpdateWorkspaceLlmBudgetResponses,
-	UpdateWorkspaceNameData,
-	UpdateWorkspaceNameErrors,
-	UpdateWorkspaceNameResponses,
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyErrors,
 	UpdateWorkspacePasskeyPolicyResponses,
@@ -7666,32 +7660,6 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 		...options,
 	});
 
-/**
- * Read a workspace configuration change
- */
-export const getWorkspaceConfigAuditEvent = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkspaceConfigAuditEventData, ThrowOnError>,
-): RequestResult<
-	GetWorkspaceConfigAuditEventResponses,
-	GetWorkspaceConfigAuditEventErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetWorkspaceConfigAuditEventResponses,
-		GetWorkspaceConfigAuditEventErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/config-audit/{id}",
-		...options,
-	});
-
 export const list = <ThrowOnError extends boolean = false>(
 	options: Options<ListData, ThrowOnError>,
 ): RequestResult<ListResponses, ListErrors, ThrowOnError> =>
@@ -9452,54 +9420,6 @@ export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * Change the workspace display name
- */
-export const updateWorkspaceName = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateWorkspaceNameData, ThrowOnError>,
-): RequestResult<UpdateWorkspaceNameResponses, UpdateWorkspaceNameErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdateWorkspaceNameResponses,
-		UpdateWorkspaceNameErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/name",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List workspace notices, with open problems first
- */
-export const listWorkspaceNotices = <ThrowOnError extends boolean = false>(
-	options: Options<ListWorkspaceNoticesData, ThrowOnError>,
-): RequestResult<ListWorkspaceNoticesResponses, ListWorkspaceNoticesErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListWorkspaceNoticesResponses,
-		ListWorkspaceNoticesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/notices",
-		...options,
-	});
-
-/**
  * Get your first-visit setup and AI choice in this workspace
  */
 export const getMemberOnboarding = <ThrowOnError extends boolean = false>(
@@ -9801,6 +9721,54 @@ export const updateOutlineCollectionState = <ThrowOnError extends boolean = fals
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Read the workspace overview
+ */
+export const getWorkspaceOverview = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewData, ThrowOnError>,
+): RequestResult<GetWorkspaceOverviewResponses, GetWorkspaceOverviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewResponses,
+		GetWorkspaceOverviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview",
+		...options,
+	});
+
+/**
+ * Check if a workspace needs an admin
+ */
+export const getWorkspaceOverviewAttention = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceOverviewAttentionData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceOverviewAttentionResponses,
+	GetWorkspaceOverviewAttentionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceOverviewAttentionResponses,
+		GetWorkspaceOverviewAttentionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/overview/attention",
+		...options,
 	});
 
 /**
@@ -12770,26 +12738,6 @@ export const listTeamReviewResults = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		...options,
 	});
-
-/**
- * Whether the workspace's own setup is still open
- */
-export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkspaceSetupData, ThrowOnError>,
-): RequestResult<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/setup",
-			...options,
-		},
-	);
 
 /**
  * List the workspace's allow-listed Slack channels with their consent state

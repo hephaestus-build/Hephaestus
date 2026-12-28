@@ -41,9 +41,9 @@ export function firstReviewLinks({
 		),
 		adminLinks: isAdmin
 			? {
-					setupSummary: (label) => (
+					overview: (label) => (
 						<InlineLink
-							render={<Link to="/w/$workspaceSlug/settings" params={{ workspaceSlug }} />}
+							render={<Link to="/w/$workspaceSlug/overview" params={{ workspaceSlug }} />}
 						>
 							{label}
 						</InlineLink>
