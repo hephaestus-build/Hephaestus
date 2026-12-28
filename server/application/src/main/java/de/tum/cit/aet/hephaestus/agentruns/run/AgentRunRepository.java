@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.time.Instant;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -50,14 +50,27 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     interface ActiveMentoring {
         String getOperation();
+
         String getState();
+
         Instant getSince();
-        @Nullable String getHold();
+
+        @Nullable
+        String getHold();
+
         int getAttempt();
-        @Nullable String getModels();
-        @Nullable Long getTokens();
-        @Nullable String getParticipant();
-        @Nullable BigDecimal getCost();
+
+        @Nullable
+        String getModels();
+
+        @Nullable
+        Long getTokens();
+
+        @Nullable
+        String getParticipant();
+
+        @Nullable
+        BigDecimal getCost();
     }
 
     /** One row per UTC day, operation and outcome. Time between claims is not measured separately. */
@@ -85,13 +98,24 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     interface RunDay {
         Instant getDay();
+
         String getOperation();
-        @Nullable String getOutcome();
+
+        @Nullable
+        String getOutcome();
+
         long getAmount();
+
         long getRetried();
-        @Nullable Double getWaiting();
-        @Nullable Double getElapsed();
-        @Nullable Double getResponse();
+
+        @Nullable
+        Double getWaiting();
+
+        @Nullable
+        Double getElapsed();
+
+        @Nullable
+        Double getResponse();
     }
 
     /** How the end of a claim settles a call it left open. */

@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(description="One practice’s counts for the selected period.")
+@Schema(description = "One practice’s counts for the selected period.")
 public record ReviewPracticeCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceSlug,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceName,

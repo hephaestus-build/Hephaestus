@@ -553,13 +553,25 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     interface ActiveComparison {
         UUID getComparisonId();
+
         Instant getStartedAt();
+
         String getState();
-        @Nullable Instant getCompletedAt();
-        @Nullable String getHold();
-        @Nullable Integer getAttempt();
-        @Nullable String getModels();
-        @Nullable Long getTokens();
+
+        @Nullable
+        Instant getCompletedAt();
+
+        @Nullable
+        String getHold();
+
+        @Nullable
+        Integer getAttempt();
+
+        @Nullable
+        String getModels();
+
+        @Nullable
+        Long getTokens();
     }
 
     @Query(value = """
@@ -569,13 +581,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         FROM review_job j JOIN agent_run a ON a.workspace_id=j.workspace_id AND a.id=j.run_id
         LEFT JOIN llm_usage_event e ON e.workspace_id=a.workspace_id AND e.run_id=a.id
         WHERE j.workspace_id=:ws AND j.id IN :ids GROUP BY j.id,a.lease_epoch,a.state
-        """,nativeQuery=true)
-    List<JobUsage> jobUsage(long ws,Collection<UUID> ids);
+        """, nativeQuery = true)
+    List<JobUsage> jobUsage(long ws, Collection<UUID> ids);
+
     interface JobUsage {
         UUID getJobId();
+
         int getAttempt();
-        @Nullable String getModels();
-        @Nullable Long getTokens();
+
+        @Nullable
+        String getModels();
+
+        @Nullable
+        Long getTokens();
     }
 
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */

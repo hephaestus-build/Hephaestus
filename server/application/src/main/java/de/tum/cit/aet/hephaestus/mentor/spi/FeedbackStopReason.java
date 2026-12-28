@@ -119,8 +119,16 @@ public enum FeedbackStopReason {
     /** Research exports do not identify a participant's answer or personal settings. */
     public FeedbackStopReason forResearch() {
         return switch (this) {
-            case REACTED_DISAGREE, REACTED_NOT_APPLICABLE, NOTHING_NEW, REPEATS_DELIVERED_NOTE, COMPOSER_WITHHELD, NO_AI, DELIVERY_OFF,
-                 PERSON_SUPPRESSED, RECIPIENT_UNAVAILABLE, CONSENT_WITHHELD -> NOT_SENT_AGAIN;
+            case REACTED_DISAGREE,
+                    REACTED_NOT_APPLICABLE,
+                    NOTHING_NEW,
+                    REPEATS_DELIVERED_NOTE,
+                    COMPOSER_WITHHELD,
+                    NO_AI,
+                    DELIVERY_OFF,
+                    PERSON_SUPPRESSED,
+                    RECIPIENT_UNAVAILABLE,
+                    CONSENT_WITHHELD -> NOT_SENT_AGAIN;
             default -> this;
         };
     }

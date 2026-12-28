@@ -632,12 +632,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var quiet = compositionDraft(FeedbackPackageFixtures.quiet(destination, result));
         assertThat(nothingNew.id()).isEqualTo(quiet.id());
         assertThat(nothingNew.basis()).containsExactlyElementsOf(quiet.basis());
-        if(destination==FeedbackDestination.CONVERSATION) {
-            assertSameBytes(firstStaffRead(nothingNew),firstStaffRead(quiet));
+        if (destination == FeedbackDestination.CONVERSATION) {
+            assertSameBytes(firstStaffRead(nothingNew), firstStaffRead(quiet));
             return;
         }
-        assertThat(new String(firstStaffRead(nothingNew),StandardCharsets.UTF_8)).contains("NOTHING_NEW");
-        assertThat(new String(firstStaffRead(quiet),StandardCharsets.UTF_8)).contains("COMPOSER_WITHHELD");
+        assertThat(new String(firstStaffRead(nothingNew), StandardCharsets.UTF_8))
+                .contains("NOTHING_NEW");
+        assertThat(new String(firstStaffRead(quiet), StandardCharsets.UTF_8)).contains("COMPOSER_WITHHELD");
     }
 
     @Test

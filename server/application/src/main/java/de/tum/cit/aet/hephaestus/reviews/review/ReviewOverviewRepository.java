@@ -14,7 +14,8 @@ import org.springframework.data.repository.Repository;
 
 /** Stored results for live work. Calibration cannot contribute to a workspace outcome. */
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
-    String LIVE_RESULT = "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN'))";
+    String LIVE_RESULT =
+            "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN'))";
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(
             value = "SELECT min(" + TeamAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws" + " AND "
@@ -81,7 +82,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     List<WorkKindCount> workKinds(long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams);
 
     /** Use the same time and workspace predicates as the tiles. The row counts are additive. */
-    @Query(value = """
+    @Query(
+            value = """
         SELECT 'REVIEWS' AS stage, coalesce(q.stop_reason,'UNKNOWN') AS reason, count(*) AS amount
         FROM review q WHERE q.workspace_id=:ws AND q.status='FAILED' AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
 
@@ -91,15 +93,20 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                coalesce(f.stop_reason,CASE WHEN f.state='REJECTED' THEN 'REJECTED' ELSE 'UNKNOWN' END) AS reason,
                count(*) AS amount
         FROM feedback f WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to
-          AND f.state IN ('WITHHELD','REJECTED','FAILED') AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+          AND f.state IN ('WITHHELD','REJECTED','FAILED') AND\s"""
+                    + TeamAudience.FEEDBACK_READABLE + """
 
         GROUP BY 1,2 ORDER BY 1,3 DESC,2
-        """,nativeQuery=true)
-    List<StopCount> stops(long ws,@Nullable Long reader,Instant from,Instant to,String readableTeams,String endedReviews);
+        """,
+            nativeQuery = true)
+    List<StopCount> stops(
+            long ws, @Nullable Long reader, Instant from, Instant to, String readableTeams, String endedReviews);
 
     interface StopCount {
         String getStage();
+
         String getReason();
+
         int getAmount();
     }
 

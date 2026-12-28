@@ -126,16 +126,16 @@ public class FeedbackReadService {
         var withdrawnAt = Optional.ofNullable(
                 visibility.withdrawnAt(workspaceId, List.of(id)).get(id));
         var activeSend = (withdrawnAt.isPresent()
-                                ? sends.current(workspaceId, id)
-                                : sends.currentWithoutRetraction(workspaceId, id, removalAsked.orElse(null)))
-                                .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
-                                .map(send -> removalAsked
-                                        .filter(asked -> !send.createdAt().isBefore(asked))
-                                        .flatMap(_ -> withdrawnAt)
-                                        .map(send::notBefore)
-                                        .orElse(send))
-                                .stream()
-                                .toList();
+                        ? sends.current(workspaceId, id)
+                        : sends.currentWithoutRetraction(workspaceId, id, removalAsked.orElse(null)))
+                        .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                        .map(send -> removalAsked
+                                .filter(asked -> !send.createdAt().isBefore(asked))
+                                .flatMap(_ -> withdrawnAt)
+                                .map(send::notBefore)
+                                .orElse(send))
+                        .stream()
+                        .toList();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),

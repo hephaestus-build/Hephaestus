@@ -65,10 +65,10 @@ public class ReviewOverviewService {
         // Run totals count the rows that All reviews shows, including a hidden review on its UTC day.
         // Results are counted at recording time. Feedback is counted at creation time.
         var content = teamContent.read(ws);
-        var outcomes = counts.outcomes(ws,range.from(),range.to());
+        var outcomes = counts.outcomes(ws, range.from(), range.to());
         var feedback = counts.feedback(
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
-        var incorrect = counts.incorrect(ws,range.from(),range.to());
+        var incorrect = counts.incorrect(ws, range.from(), range.to());
         var cells = counts.cellReviews(
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
         var status = counts.statuses(ws, reader, range.from(), range.to(), content.teamsParameter()).stream()
@@ -108,9 +108,14 @@ public class ReviewOverviewService {
                 .sorted(PRACTICE_ORDER)
                 .map(RankedRow::row)
                 .toList();
-        var stops=counts.stops(ws,reader,range.from(),range.to(),content.teamsParameter(),content.endedReviewsParameter())
-            .stream().collect(Collectors.groupingBy(ReviewOverviewRepository.StopCount::getStage,
-                Collectors.toMap(ReviewOverviewRepository.StopCount::getReason,ReviewOverviewRepository.StopCount::getAmount)));
+        var stops = counts
+                .stops(ws, reader, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter())
+                .stream()
+                .collect(Collectors.groupingBy(
+                        ReviewOverviewRepository.StopCount::getStage,
+                        Collectors.toMap(
+                                ReviewOverviewRepository.StopCount::getReason,
+                                ReviewOverviewRepository.StopCount::getAmount)));
         return new ReviewOverviewDTO(
                 range.from(),
                 range.to(),
@@ -125,8 +130,9 @@ public class ReviewOverviewService {
                         .collect(Collectors.toMap(
                                 ReviewOverviewRepository.WorkKindCount::getKind,
                                 ReviewOverviewRepository.WorkKindCount::getCount)),
-                stops.getOrDefault("REVIEWS",Map.of()),stops.getOrDefault("WITHHELD",Map.of()),
-                stops.getOrDefault("DELIVERY",Map.of()));
+                stops.getOrDefault("REVIEWS", Map.of()),
+                stops.getOrDefault("WITHHELD", Map.of()),
+                stops.getOrDefault("DELIVERY", Map.of()));
     }
 
     private record RankedRow(ReviewPracticeCountsDTO row, int reviews) {}

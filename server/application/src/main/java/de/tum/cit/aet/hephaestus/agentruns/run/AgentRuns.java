@@ -56,12 +56,31 @@ public class AgentRuns {
     public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end) {
         var active = runs.activeMentoring(workspaceId).stream()
                 .map(row -> new MentoringActivityDTO.Active(
-                        row.getOperation(), row.getState(), row.getSince(), row.getHold(),
-                        row.getAttempt(),row.getModels(),row.getTokens(),row.getParticipant(),row.getCost()))
+                        row.getOperation(),
+                        row.getState(),
+                        row.getSince(),
+                        row.getHold(),
+                        row.getAttempt(),
+                        row.getModels(),
+                        row.getTokens(),
+                        row.getParticipant(),
+                        row.getCost()))
                 .toList();
-        var days=runs.runDays(workspaceId,start,end).stream().map(row->new MentoringActivityDTO.RunDay(
-            row.getDay(),row.getOperation(),row.getOutcome(),row.getAmount(),row.getRetried(),row.getWaiting(),row.getElapsed(),row.getResponse())).toList();
-        long turns=days.stream().filter(day->day.operation().equals("TURN")).mapToLong(MentoringActivityDTO.RunDay::amount).sum();
+        var days = runs.runDays(workspaceId, start, end).stream()
+                .map(row -> new MentoringActivityDTO.RunDay(
+                        row.getDay(),
+                        row.getOperation(),
+                        row.getOutcome(),
+                        row.getAmount(),
+                        row.getRetried(),
+                        row.getWaiting(),
+                        row.getElapsed(),
+                        row.getResponse()))
+                .toList();
+        long turns = days.stream()
+                .filter(day -> day.operation().equals("TURN"))
+                .mapToLong(MentoringActivityDTO.RunDay::amount)
+                .sum();
         return new MentoringActivityDTO(runs.databaseClock(), turns, active, days, capacity.turns());
     }
 

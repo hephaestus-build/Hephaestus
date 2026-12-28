@@ -59,7 +59,9 @@ public class LlmUsageService {
     @Transactional(readOnly = true)
     public PeriodUsageDTO period(long workspaceId, TimeRange range, boolean partialHistory) {
         var models = usageRepository.periodModels(workspaceId, range.from(), range.to()).stream()
-                .map(row -> new PeriodUsageDTO.Model(row.getDay(),row.getOperation(),
+                .map(row -> new PeriodUsageDTO.Model(
+                        row.getDay(),
+                        row.getOperation(),
                         row.getFunding(),
                         row.getModel(),
                         row.getConfirmedUsd(),

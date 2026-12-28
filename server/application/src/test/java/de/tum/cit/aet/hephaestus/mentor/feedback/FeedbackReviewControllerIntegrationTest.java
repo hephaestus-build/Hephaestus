@@ -303,13 +303,24 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         var notApplicable = withheld(FeedbackStopReason.REACTED_NOT_APPLICABLE);
         var composer = withheld(FeedbackStopReason.COMPOSER_WITHHELD);
         var capped = withheld(FeedbackStopReason.VOLUME_CAPPED);
-        for (var parent:List.of(disagreed,notApplicable,composer,capped)) {
+        for (var parent : List.of(disagreed, notApplicable, composer, capped)) {
             String reason = Objects.requireNonNull(parent.getStopReason()).name();
-            detail(parent).jsonPath("$.stopReason").isEqualTo(reason).jsonPath("$.checks[0].reason").isEqualTo(reason);
-            selects("?stopReason="+reason,1);
+            detail(parent)
+                    .jsonPath("$.stopReason")
+                    .isEqualTo(reason)
+                    .jsonPath("$.checks[0].reason")
+                    .isEqualTo(reason);
+            selects("?stopReason=" + reason, 1);
         }
-        client.get().uri(route()+"/reasons").headers(TestAuthUtils.withCurrentUser()).exchange()
-            .expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(4);
+        client.get()
+                .uri(route() + "/reasons")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(4);
     }
 
     /**
@@ -436,11 +447,17 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @Test
     @WithAdminUser
     void countsWithheldCopiesByTheirRecordedReason() {
-        for(var reason:List.of(FeedbackStopReason.REACTED_DISAGREE,FeedbackStopReason.REACTED_NOT_APPLICABLE,FeedbackStopReason.VOLUME_CAPPED)){
-            var live=piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-            summary(live,FeedbackCopyState.WITHHELD,reason);
-            detail(live).jsonPath("$.copies[0].stopReason").isEqualTo(reason.name())
-                .jsonPath("$.copyCounts.withheld").isEqualTo(1);
+        for (var reason : List.of(
+                FeedbackStopReason.REACTED_DISAGREE,
+                FeedbackStopReason.REACTED_NOT_APPLICABLE,
+                FeedbackStopReason.VOLUME_CAPPED)) {
+            var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+            summary(live, FeedbackCopyState.WITHHELD, reason);
+            detail(live)
+                    .jsonPath("$.copies[0].stopReason")
+                    .isEqualTo(reason.name())
+                    .jsonPath("$.copyCounts.withheld")
+                    .isEqualTo(1);
         }
     }
 

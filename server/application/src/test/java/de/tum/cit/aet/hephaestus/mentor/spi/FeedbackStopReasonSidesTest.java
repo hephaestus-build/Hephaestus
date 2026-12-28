@@ -83,5 +83,4 @@ class FeedbackStopReasonSidesTest {
     void shouldShowThePersonOnlyTheReasonsTheyCanActOn() {
         assertThat(FeedbackStopReason.SHOWN_TO_PERSON).containsExactlyInAnyOrderElementsOf(SHOWN);
     }
-
 }

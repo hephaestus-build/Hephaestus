@@ -31,9 +31,10 @@ public record ReviewOverviewDTO(
 
         @Schema(description = "Review requests by kind of work, as listed in All reviews.")
         Map<String, Integer> workKinds,
-        Map<String,Integer> failedReviews,
-        Map<String,Integer> withheldFeedback,
-        Map<String,Integer> failedFeedback) {
+
+        Map<String, Integer> failedReviews,
+        Map<String, Integer> withheldFeedback,
+        Map<String, Integer> failedFeedback) {
     public ReviewOverviewDTO {
         buckets = List.copyOf(buckets);
         practices = List.copyOf(practices);

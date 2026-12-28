@@ -50,8 +50,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             ) d) AS withdrawn,
             f.stop_reason AS shown_stop_reason
           FROM feedback f
-          WHERE f.workspace_id=:workspaceId AND\s"""
-            + FeedbackAudience.READABLE + """
+          WHERE f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE + """
         )
         """;
     /**

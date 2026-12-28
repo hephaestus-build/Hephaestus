@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -81,15 +81,25 @@ class TrialComparisonsService implements TrialComparisons {
     @Override
     @Transactional(readOnly = true)
     public List<ActiveComparisonDTO> active(long ws) {
-        var result = new LinkedHashMap<UUID,List<ActiveComparisonDTO.Test>>();
-        for(var row: reviews.activeComparisons(ws)) {
-            result.computeIfAbsent(row.getComparisonId(), _ -> new ArrayList<>()).add(
-                new ActiveComparisonDTO.Test(row.getState(),row.getStartedAt(),row.getCompletedAt(),
-                    row.getHold(),row.getAttempt(),row.getModels(),row.getTokens()));
+        var result = new LinkedHashMap<UUID, List<ActiveComparisonDTO.Test>>();
+        for (var row : reviews.activeComparisons(ws)) {
+            result.computeIfAbsent(row.getComparisonId(), _ -> new ArrayList<>())
+                    .add(new ActiveComparisonDTO.Test(
+                            row.getState(),
+                            row.getStartedAt(),
+                            row.getCompletedAt(),
+                            row.getHold(),
+                            row.getAttempt(),
+                            row.getModels(),
+                            row.getTokens()));
         }
-        return result.entrySet().stream().map(entry -> new ActiveComparisonDTO(entry.getKey(),
-            entry.getValue().getFirst().startedAt(),entry.getValue().stream().anyMatch(test->test.state().equals("RUNNING")),
-            entry.getValue())).toList();
+        return result.entrySet().stream()
+                .map(entry -> new ActiveComparisonDTO(
+                        entry.getKey(),
+                        entry.getValue().getFirst().startedAt(),
+                        entry.getValue().stream().anyMatch(test -> test.state().equals("RUNNING")),
+                        entry.getValue()))
+                .toList();
     }
 
     @Override

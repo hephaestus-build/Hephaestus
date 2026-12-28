@@ -369,11 +369,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.readBy(queued.getId(), team);
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        assertThat(reviewsOf(body("/practices/reviews/queue").get("head"))).doesNotContain(queued.getId().toString());
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
+                .doesNotContain(queued.getId().toString());
         joinTeam();
-        assertThat(reviewsOf(body("/practices/reviews/queue").get("head"))).doesNotContain(queued.getId().toString(),twin.getId().toString());
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
+                .doesNotContain(queued.getId().toString(), twin.getId().toString());
         removeTeam();
-        assertThat(reviewsOf(body("/practices/reviews/queue").get("head"))).doesNotContain(queued.getId().toString());
+        assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
+                .doesNotContain(queued.getId().toString());
     }
 
     /** Result counts include all teams. The feedback counts match the feedback list. */
@@ -723,16 +726,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldOmitEndedContentFromOverviewTimingAndSummaryCounts() {
+    void shouldKeepRecordedResultsButRemoveDeliveryDetailsWhenTheVersionEnds() {
         var work = teamWork();
         var version = version(work, 1);
         var ended = submitted(work, version);
         withheldAfterMerge(ended);
         withheldAfterMerge(shown);
         data.mark(ended, ResultMarkKind.INCORRECT, developer);
-        // A single unmarked observation would withhold the containing overview breakdown.
         data.mark(shown, ResultMarkKind.INCORRECT, developer);
-        // Five more reviews that stay, so that each figure is shown before and after the version ends.
         for (int i = 0; i < 5; i++) {
             var stays = shownResult();
             data.mark(stays, ResultMarkKind.INCORRECT, developer);
@@ -750,11 +751,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         var after = body(overviewPath);
         assertThat(after.get("results").get("notMet").asInt())
-                .isEqualTo(before.get("results").get("notMet").asInt() - 1);
+                .isEqualTo(before.get("results").get("notMet").asInt());
         assertThat(after.get("feedback").get("withheld").asInt())
                 .isEqualTo(before.get("feedback").get("withheld").asInt() - 1);
         assertThat(after.get("resultsMarkedIncorrect").asInt())
-                .isEqualTo(before.get("resultsMarkedIncorrect").asInt() - 1);
+                .isEqualTo(before.get("resultsMarkedIncorrect").asInt());
         assertThat(body(timingPath).get("feedbackWithheldAsMerged").asLong())
                 .isEqualTo(timingBefore.get("feedbackWithheldAsMerged").asLong() - 1);
         var review = body(summaryPath);
@@ -779,7 +780,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var feedback = withheld(result);
         withheldAfterMerge(result);
         data.mark(result, ResultMarkKind.INCORRECT, developer);
-        // Each figure rests on five reviews or more in every state, so the floor withholds none (ADR 0125 decision 14).
         // Another team's work stays outside the restriction and the end.
         var others = teamWork(developer);
         for (int number = 1; number <= 5; number++) {
@@ -805,8 +805,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(ids(body("/practices/reviews/feedback?size=100"))).doesNotContain(feedback.toString());
         var withheldCounts = counts(body(overviewPath), body(timingPath));
         var counts = counts(before, timingBefore);
-        for (int i = 0; i < counts.size(); i++)
-            assertThat(withheldCounts.get(i)).as("count %d", i).isLessThan(counts.get(i));
+        assertThat(withheldCounts.getFirst()).isEqualTo(counts.getFirst());
+        assertThat(withheldCounts.get(1)).isLessThan(counts.get(1));
+        assertThat(withheldCounts.get(2)).isEqualTo(counts.get(2));
+        assertThat(withheldCounts.getLast()).isLessThan(counts.getLast());
         assertUnavailable(body("/practices/reviews/" + result.getReviewId()));
 
         lift(restriction);
@@ -828,14 +830,13 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountOnlyIndividuallyShownReviewsInContentAndTimingFiguresUnderAdr0167() {
+    void shouldCountAllStoredResultsAndOnlyAccessibleFeedback() {
         var inWindow = at.truncatedTo(ChronoUnit.DAYS).minus(7, ChronoUnit.DAYS).plusSeconds(3600);
         var range = "?from=" + inWindow.minusSeconds(1) + "&to=" + inWindow.plusSeconds(1);
         var reviewsPath = "/practices/reviews";
         var overviewPath = reviewsPath + "/overview" + range;
         var timingPath = reviewsPath + "/timing" + range;
 
-        // ADR 0167's premise: each review counted in a content or timing figure can be opened on its own.
         for (int i = 0; i < 5; i++) {
             var control = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
             withheldAfterMerge(control, inWindow);
@@ -865,9 +866,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertUnavailable(body(reviewsPath + "/" + ended.getReviewId()));
 
         var afterOverview = body(overviewPath);
-        for (var field : List.of("results", "resultsMarkedIncorrect", "feedback", "practices")) {
-            assertThat(afterOverview.get(field)).as(field).isEqualTo(beforeOverview.get(field));
-        }
+        assertThat(afterOverview.at("/results/notMet").asInt()).isEqualTo(7);
+        assertThat(afterOverview.at("/resultsMarkedIncorrect").asInt()).isEqualTo(7);
+        assertThat(afterOverview.get("feedback")).isEqualTo(beforeOverview.get("feedback"));
         assertThat(body(timingPath)).isEqualTo(beforeTiming);
     }
 
