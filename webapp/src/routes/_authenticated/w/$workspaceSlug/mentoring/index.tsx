@@ -309,13 +309,13 @@ function FeedbackRoute() {
 							<Link
 								to="/w/$workspaceSlug/mentoring"
 								params={path}
-								search={(previous) => ({
-									...previous,
+								search={{
+									...search,
 									failed: true,
 									commentReason: reason,
 									commentFrom: undefined,
 									commentTo: undefined,
-								})}
+								}}
 								hash="comments-on-the-work"
 							/>
 						}

@@ -88,7 +88,7 @@ export function MentoringFeedbackPage({
 	defaults,
 	exceptions,
 	workLimits,
-	reviewOnly,
+	reviewOnly = false,
 	publicDelivery = true,
 	privateDelivery = true,
 	workCopyAvailable = publicDelivery,

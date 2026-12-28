@@ -263,18 +263,18 @@ const latestResults = groups.flatMap(({ practices }) =>
 	practices.flatMap(({ name, slug, results }) =>
 		results
 			.filter(({ item }) => item.id === latestReview.item.id)
-			.map((result) => ({
-				id: result.resultId,
-				item: result.item,
+			.map((observation) => ({
+				id: observation.resultId,
+				item: observation.item,
 				reviewId: latestReview.id,
 				practiceSlug: slug,
 				practiceName: name,
-				outcome: result.outcome,
+				outcome: observation.outcome,
 				recordedAt: latestReview.createdAt,
 				currentness: "CURRENT" as const,
-				origin: result.origin,
+				origin: observation.origin,
 				problems: [],
-				summary: result.title,
+				summary: observation.title,
 			})),
 	),
 );
