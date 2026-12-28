@@ -6,7 +6,14 @@ import {
 	FootprintsIcon,
 	PackageIcon,
 } from "lucide-react";
-import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
+import {
+	type ComponentProps,
+	type ComponentType,
+	type ReactElement,
+	type ReactNode,
+	useId,
+	useState,
+} from "react";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -941,9 +948,9 @@ function CardWords({
 	);
 }
 
-function ReviewedWork({ strip, timeline }: { strip: ReactNode; timeline: ReactNode }) {
+function ReviewedWork({ strip, timeline }: { strip: ReactNode; timeline: ReactElement }) {
 	if (strip == null || strip === false) {
-		return <>{timeline}</>;
+		return timeline;
 	}
 	return (
 		<>

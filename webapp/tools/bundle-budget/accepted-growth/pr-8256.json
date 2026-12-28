@@ -8,15 +8,15 @@
 		},
 		{
 			"load": "src/routes/_authenticated/home/feedback.tsx?tsr-split=component",
-			"growthBytes": 95530,
+			"growthBytes": 96988,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "The feedback list shows why cards appear, distinguishes withdrawn feedback and copies, and links to the original observation."
+			"reason": "The feedback list distinguishes withdrawn feedback and copies and links to recent practice results and their history."
 		},
 		{
 			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
-			"growthBytes": 150322,
+			"growthBytes": 151447,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "Home shows the last review and unfinished setup for each workspace, beside feedback, dated plan steps, and the private goal."
+			"reason": "Home shows recent practice results and unfinished setup for each workspace, beside feedback, dated plan steps, and the private goal."
 		},
 		{
 			"load": "src/routes/_authenticated/home/plans.tsx?tsr-split=component",
@@ -32,9 +32,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 247790,
+			"growthBytes": 249241,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
-			"reason": "The personal practice view shows each group's breakdown, examples from reviews, and open pattern progress."
+			"reason": "The personal practice view shows each group's breakdown, review examples, open pattern progress, and recent results on feedback cards."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",

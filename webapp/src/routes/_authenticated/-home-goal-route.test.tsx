@@ -16,7 +16,6 @@ import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
-	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
 
@@ -134,7 +133,7 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 	expect(feedback.textContent).toContain("Garden planner");
 });
 
-it("reads the recent results in the card's workspace and opens the exact observation", async () => {
+it("reads the five latest results in the card's workspace and links its practice history", async () => {
 	const preparedAt = "2026-10-19T13:00:00Z";
 	const id = "00000000-0000-4000-8000-000000000241";
 	const reviewId = "00000000-0000-4000-8000-000000000242";
@@ -143,6 +142,7 @@ it("reads the recent results in the card's workspace and opens the exact observa
 	const headline = "Explain the changed behavior";
 	const reads: URLSearchParams[] = [];
 	server.use(
+		http.get("*/workspaces/garden/practice-groups/standings", () => HttpResponse.json([])),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
 				feedback: [
@@ -209,12 +209,8 @@ it("reads the recent results in the card's workspace and opens the exact observa
 		}),
 		http.get(GOAL, () => HttpResponse.json({ revision: 1, words: WORDS })),
 	);
-	const { router } = renderRouteAtWithRouter("/home");
-	const mark = await screen.findByRole(
-		"button",
-		{ name: /#42.*Does not apply/u },
-		ROUTE_RENDER_WAIT,
-	);
+	renderRouteAt("/home");
+	await screen.findByRole("button", { name: /#42.*Does not apply/u }, ROUTE_RENDER_WAIT);
 	expect(reads.map((query) => Object.fromEntries(query))).toStrictEqual([
 		{
 			practiceSlug,
@@ -222,17 +218,12 @@ it("reads the recent results in the card's workspace and opens the exact observa
 			sort: "NEWEST",
 		},
 	]);
-	expect(screen.getByRole("link", { name: "Practice history" }).getAttribute("href")).toContain(
-		"practiceTab=results",
+	const history = new URL(
+		screen.getByRole<HTMLAnchorElement>("link", { name: "Practice history" }).href,
 	);
-	await userEvent.setup().click(mark);
-	await waitFor(() => {
-		expect(router.state.location.pathname).toBe("/w/garden/practices");
-		expect(router.state.location.search).toMatchObject({
-			practiceTab: "results",
-			observation: resultId,
-		});
-	}, ROUTE_RENDER_WAIT);
+	expect(history.pathname).toBe("/w/garden/practices");
+	expect(history.searchParams.get("practiceTab")).toBe("results");
+	expect(history.searchParams.get("detail")).toContain(practiceSlug);
 });
 
 async function openGoalEditor(user: ReturnType<typeof userEvent.setup>, name = "Edit") {
