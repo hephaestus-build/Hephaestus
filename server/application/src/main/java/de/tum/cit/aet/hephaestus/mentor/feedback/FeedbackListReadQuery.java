@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import java.util.EnumMap;
@@ -45,20 +44,14 @@ public class FeedbackListReadQuery {
     private final Practices practices;
     private final ObjectMapper mapper;
 
-    public long count(long workspaceId, FeedbackQueryFilter filter, TeamContent content) {
-        return queries.countMatching(
-                workspaceId, parameter(workspaceId, filter), content.teamsParameter(), content.endedReviewsParameter());
+    public long count(long workspaceId, FeedbackQueryFilter filter) {
+        return queries.countMatching(workspaceId, parameter(workspaceId, filter));
     }
 
     /** @param byLocation whether to count by location, or else by the reason that staff read */
     public List<FeedbackQueryRepository.CountRow> counts(
-            long workspaceId, FeedbackQueryFilter filter, boolean byLocation, TeamContent content) {
-        return queries.counts(
-                workspaceId,
-                parameter(workspaceId, filter),
-                byLocation,
-                content.teamsParameter(),
-                content.endedReviewsParameter());
+            long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
+        return queries.counts(workspaceId, parameter(workspaceId, filter), byLocation);
     }
 
     /**
@@ -76,37 +69,27 @@ public class FeedbackListReadQuery {
         return mapper.writeValueAsString(parameter);
     }
 
-    /**
-     * The {@code :readableTeams} parameter uses {@code TeamReaders.parameter} to name the teams whose feedback the
-     * reader may read. The {@code :endedReviews} parameter excludes feedback that rests on a review of an ended
-     * submitted version. Both come from {@code content}.
-     */
-    public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, TeamContent content) {
+    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var filterJson = parameter(workspaceId, filter);
-        var teams = content.teamsParameter();
-        var ended = content.endedReviewsParameter();
         var page = PageableExecutionUtils.getPage(
-                queries.page(workspaceId, filterJson, teams, ended, request),
+                queries.page(workspaceId, filterJson, request),
                 request,
-                () -> queries.countMatching(workspaceId, filterJson, teams, ended));
+                () -> queries.countMatching(workspaceId, filterJson));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
         var ids = page.getContent().stream().map(Feedback::getId).toList();
-        var locations =
-                queries.locations(workspaceId, ids, content.teamsParameter(), content.endedReviewsParameter()).stream()
-                        .collect(Collectors.toMap(
-                                FeedbackQueryRepository.LocationRow::getId,
-                                FeedbackQueryRepository.LocationRow::getLocation));
-        var facts = facts(workspaceId, page.getContent(), content);
+        var locations = queries.locations(workspaceId, ids).stream()
+                .collect(Collectors.toMap(
+                        FeedbackQueryRepository.LocationRow::getId, FeedbackQueryRepository.LocationRow::getLocation));
+        var facts = facts(workspaceId, page.getContent());
         return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
     }
 
-    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, TeamContent content) {
-        return summary(row, location, facts(row.getWorkspaceId(), List.of(row), content));
+    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location) {
+        return summary(row, location, facts(row.getWorkspaceId(), List.of(row)));
     }
 
-    private Facts facts(long workspaceId, List<Feedback> feedback, TeamContent content) {
+    private Facts facts(long workspaceId, List<Feedback> feedback) {
         var ids = feedback.stream().map(Feedback::getId).toList();
         var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
                 .collect(Collectors.groupingBy(
@@ -127,7 +110,7 @@ public class FeedbackListReadQuery {
                                 .map(Feedback::getDeveloperId)
                                 .distinct()
                                 .toList()),
-                basis.readAll(workspaceId, ids, content),
+                basis.readAll(workspaceId, ids),
                 copyFacts,
                 visibility.withdrawnAt(workspaceId, ids).keySet());
     }

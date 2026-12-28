@@ -4,8 +4,7 @@ import java.util.List;
 
 /**
  * Phase 1 of a person's erasure (MENTOR-RUNTIME-CONTRACT § Retract → Erasure ports): before the store steps, the
- * mentor asks to remove each of the person's Slack posts. Their own effects go, and those of the questions that they
- * asked a project team.
+ * mentor asks to remove each of the person's Slack posts.
  */
 public interface MentorEffectRetractions {
     /**

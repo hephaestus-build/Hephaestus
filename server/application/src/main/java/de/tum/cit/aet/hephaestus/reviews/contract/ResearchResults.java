@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 public interface ResearchResults {
     /**
      * The results about these accounts in one workspace, recorded in {@code [from, to)}, with their problems. No
-     * result of a team review or a private review is in it. Empty when more than {@code limit} results match:
+     * result of a board review is in it. Empty when more than {@code limit} results match:
      * they are counted before a row is read. It runs in the caller's transaction, so it reads the same state as the
      * caller.
      */

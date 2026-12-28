@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.List;
 import java.util.Objects;
@@ -78,8 +77,7 @@ public class FeedbackSupersession {
                 .toList();
         var review = reviews.findBefore(workspaceId, previous.getReviewId(), laterReview)
                 .orElse(null);
-        // A team review's feedback is never another review's to replace (ADR 0167 decision 3).
-        if (review == null || !TeamAudience.shown(review)) return null;
+        if (review == null) return null;
         var primary = review.getChecks()
                 .path("feedbackComposition")
                 .path(previousId.toString())

@@ -51,12 +51,11 @@ public class ReviewOverviewService {
     private final ReviewOverviewRepository counts;
     private final ReviewPracticeQueries practices;
     private final Clock clock;
-    private final TeamContentReader teamContent;
 
     public TimeRange allTime(long ws, @Nullable Instant to) {
         var now = clock.instant();
         var end = to == null || to.isAfter(now) ? now : to;
-        var first = counts.first(ws, teamContent.read(ws).teamsParameter());
+        var first = counts.first(ws);
         return new TimeRange(first.filter(t -> t.isBefore(end)).orElse(end), end);
     }
 
@@ -65,30 +64,17 @@ public class ReviewOverviewService {
     public ReviewOverviewDTO overview(long ws, TimeRange requested) {
         var buckets = TimeBuckets.of(requested.utcDays(), ZoneOffset.UTC);
         var range = buckets.range();
-        // Run totals cover the workspace, and count a hidden review on its UTC day. Outcome and feedback counts follow
-        // the reader's team memberships. Outcome and practice counts leave out personal reviews.
-        var content = teamContent.read(ws);
-        var outcomes = counts.outcomes(
-                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
-        var feedback = counts.feedback(
-                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
-        var incorrect = counts.incorrect(
-                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
-        var cells = counts.cellReviews(
-                ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());
-        var status = counts.statuses(ws, range.from(), range.to(), content.teamsParameter()).stream()
+        // Run totals cover the workspace, and count a hidden review on its UTC day. Outcome, feedback
+        // and practice counts leave out personal and board reviews.
+        var outcomes = counts.outcomes(ws, range.from(), range.to());
+        var feedback = counts.feedback(ws, range.from(), range.to());
+        var incorrect = counts.incorrect(ws, range.from(), range.to());
+        var cells = counts.cellReviews(ws, range.from(), range.to());
+        var status = counts.statuses(ws, range.from(), range.to()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
-        var groupedBuckets = counts
-                .buckets(
-                        ws,
-                        range.from(),
-                        range.to(),
-                        buckets.epochSeconds(),
-                        content.teamsParameter(),
-                        content.endedReviewsParameter())
-                .stream()
+        var groupedBuckets = counts.buckets(ws, range.from(), range.to(), buckets.epochSeconds()).stream()
                 .collect(Collectors.toMap(ReviewOverviewRepository.BucketCount::getBucket, b -> b));
         boolean withheldReviewBucket =
                 groupedBuckets.values().stream().anyMatch(b -> ReviewFloor.withholds(b.getReviews()));

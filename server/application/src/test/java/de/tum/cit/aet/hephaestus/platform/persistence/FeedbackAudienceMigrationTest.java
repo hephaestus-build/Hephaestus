@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +17,6 @@ import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -30,14 +28,6 @@ class FeedbackAudienceMigrationTest {
     void shouldCopyTheAudienceAndTheItemOfEachReview() throws Exception {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         execute(administrator(database), seed("seed"));
-        var shownBefore = shown(database, TeamAudience.FEEDBACK);
-        assertThat(shownBefore)
-                .contains("00000000-0000-0000-0000-000000985331")
-                .doesNotContain(
-                        "00000000-0000-0000-0000-000000985332",
-                        "00000000-0000-0000-0000-000000985333",
-                        "00000000-0000-0000-0000-000000985334",
-                        "00000000-0000-0000-0000-000000985335");
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -48,10 +38,21 @@ class FeedbackAudienceMigrationTest {
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
 
-            execute(database, seed("expect"));
-            assertThat(shown(database, FeedbackAudience.SHOWN))
-                    .as("each row has the readers that it had")
-                    .isEqualTo(shownBefore);
+            assertThat(column(database, """
+                    SELECT concat_ws('|', right(id::text, 1), audience, audience_team_id, reviewed_item_id)
+                      FROM feedback WHERE workspace_id = 985300 ORDER BY id
+                    """))
+                    .containsExactly(
+                            "1|OPEN|985301",
+                            "2|TEAM|00000000-0000-0000-0000-000000985390|985302",
+                            "3|PRIVATE|985303",
+                            "4|PRIVATE|985301",
+                            "5|PRIVATE|985301");
+            assertThat(column(
+                            database,
+                            "SELECT right(f.id::text, 1) FROM feedback f WHERE f.workspace_id = 985300 AND "
+                                    + FeedbackAudience.SHOWN))
+                    .containsExactly("1");
             // A writer that does not know the columns, as the previous release.
             write(database, "After the upgrade");
             assertThat(column(database, """
@@ -70,7 +71,6 @@ class FeedbackAudienceMigrationTest {
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
             write(database, "After the rollback");
-            assertThat(shown(database, TeamAudience.FEEDBACK)).containsAll(shownBefore);
             // The earlier rule compares only the teams, so it takes the result of the private review.
             execute(database, source(3));
         }
@@ -106,7 +106,7 @@ class FeedbackAudienceMigrationTest {
                     'id', '00000000-0000-0000-0000-00000098532' || n,
                     'review_id', '00000000-0000-0000-0000-00000098531' || n,
                     'practice_id', 985300 + n, 'item_id', 985301)) later
-            WHERE seeded.id = '00000000-0000-0000-0000-000000985322';
+            WHERE seeded.id = '00000000-0000-0000-0000-000000985323';
             RESET session_replication_role;
             """);
 
@@ -116,15 +116,11 @@ class FeedbackAudienceMigrationTest {
                     VALUES (gen_random_uuid(),985300,'00000000-0000-0000-0000-00000098531%d',985300,'PRACTICE_PAGE','READY','Later')
                     """.formatted(review)))
                     .as("feedback of review %d", review)
-                    .hasStackTraceContaining("null value in column \"audience\"");
+                    .hasStackTraceContaining("this review has no feedback for one person");
             assertThatThrownBy(() -> execute(database, source(review)))
                     .as("open feedback on a result of review %d", review)
                     .hasStackTraceContaining("feedback rests only on results that its readers may read");
         }
-    }
-
-    private static List<@Nullable String> shown(TestDatabase database, String condition) {
-        return column(database, "SELECT f.id FROM feedback f WHERE " + condition + " ORDER BY f.id");
     }
 
     /** The seeded open feedback also rests on the seeded result {@code result}. */

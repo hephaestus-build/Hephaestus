@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.BoardSwitchUnreadable;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -249,7 +249,7 @@ class ReviewSteps {
                                 () -> new ResponseStatusException(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED));
                 return Optional.of(write.apply(job));
             }));
-        } catch (TransientDataAccessException | TransactionTimedOutException | TeamAiRuleUnreadable unread) {
+        } catch (TransientDataAccessException | TransactionTimedOutException | BoardSwitchUnreadable unread) {
             throw busy(unread);
         }
         return written.orElseGet(() -> {

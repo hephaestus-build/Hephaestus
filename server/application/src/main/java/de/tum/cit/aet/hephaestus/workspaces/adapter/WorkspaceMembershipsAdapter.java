@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -28,7 +27,6 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships, Worksp
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
     private final MembershipService memberVisibility;
-    private final MembershipByLink byLink;
     private final AuditLog audit;
 
     @Override
@@ -93,17 +91,6 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships, Worksp
                 workspaceId,
                 new ObjectionSnapshot(before),
                 new ObjectionSnapshot(hidden)));
-    }
-
-    @Override
-    public boolean membersFollowProviderRoster(long workspaceId) {
-        return byLink.membersFollowProviderRoster(workspaceId);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean joinByLink(long workspaceId, long accountId) {
-        return byLink.join(workspaceId, accountId);
     }
 
     record ObjectionSnapshot(boolean contributorHidden) implements ConfigAuditSnapshot {}

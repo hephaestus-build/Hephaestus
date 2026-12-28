@@ -86,11 +86,10 @@ class FeedbackReviewsService implements FeedbackReviews {
     }
 
     @Override
-    public UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId, TeamContent content) {
+    public UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(row -> access.permitsInHistory(row, readerAccountId))
+                .filter(row -> access.permitsInHistory(row, readerAccountId) && BoardAudience.shown(row))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
-        TeamReaders.require(content, review);
         return review.getId();
     }
 

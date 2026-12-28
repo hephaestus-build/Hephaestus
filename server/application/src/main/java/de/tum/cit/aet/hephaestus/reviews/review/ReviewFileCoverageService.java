@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository.CoveragePair;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageFileDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoveragePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewExcludedFileDTO;
@@ -23,12 +22,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,11 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Which files a review covered, practice by practice (REVIEWS-CONTRACT § Coverage by file). A projection of the planned
  * pairs and of the inventory's exclusions; it stores nothing. The read costs the same number of statements for one file
  * as for ten thousand: one for the pairs, one for their paths, and the exclusions come with the review row. The check
- * of which observations the reader may read adds statements only when a pair has one.
+ * of which results staff may read adds statements only when a pair has one.
  *
- * <p>A team review reads only for a reader whom the content audience guard admits (ADR 0167 decision 3). Every other
- * reader gets the answer of an unknown review, and a pair's observation stays null unless the guard admits it too. Of
- * any other review, a pair names only an observation that Practice reviews shows to staff.
+ * <p>A board review reads as unknown, as on every shared page (ADR 0167 decision 3). A pair names only a result that
+ * Practice reviews shows to staff.
  */
 @Service
 @ConditionalOnServerRole
@@ -66,33 +61,20 @@ public class ReviewFileCoverageService {
     private final Practices labels;
     private final ReviewPracticeQueries practices;
     private final ReviewItemRepository members;
-    private final ReviewContentStates contentStates;
-    private final ContentAudienceGuard audience;
     private final ItemIndexService items;
     private final ScanReportService scanReports;
-    private final TeamReviewQueryService teamReviews;
-    private final ReviewLiveQueryService live;
     private final ResultFactsQuery results;
+    private final WorkReadAccess access;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
-        return coverage(workspaceId, reviewId, readerAccountId, false);
-    }
-
-    private ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId, boolean member) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(found -> live.permitsCoverage(found, readerAccountId))
+                .filter(found -> access.permitsInHistory(found, readerAccountId) && BoardAudience.shown(found))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
-        if (member && !review.getStatus().isTerminal())
-            throw new EntityNotFoundException("Review", reviewId.toString());
-        var visible = member ? live.enabledForTeam(workspaceId, reviewId) : Set.<Long>of();
         var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
-                .filter(row -> !member || visible.contains(row.getPracticeId()))
                 .toList();
         var counts = members.practiceCounts(workspaceId, List.of(reviewId)).stream()
                 .collect(Collectors.toMap(ReviewItemRepository.PracticeCounts::getPracticeId, Function.identity()));
-        var pairs = members.coveragePairs(workspaceId, reviewId).stream()
-                .filter(pair -> !member || visible.contains(pair.getPracticeId()))
-                .toList();
+        var pairs = members.coveragePairs(workspaceId, reviewId).stream().toList();
         var paths = items.paths(
                 workspaceId,
                 pairs.stream()
@@ -100,15 +82,11 @@ public class ReviewFileCoverageService {
                         .map(CoveragePair::getItemId)
                         .distinct()
                         .toList());
-        // Read after the rows: a version that ended in between, and whose rows went, must not read as zero coverage.
-        if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty()) return unavailable(review);
         var resultIds = pairs.stream()
                 .map(CoveragePair::getResultId)
                 .filter(Objects::nonNull)
                 .toList();
-        var readable = review.getAudience() == ReviewAudience.TEAM
-                ? readableObservations(workspaceId, resultIds, readerAccountId)
-                : results.readableByStaff(workspaceId, resultIds, TeamContent.NONE);
+        var readable = results.readableByStaff(workspaceId, resultIds);
         var slugs = labels
                 .practices(
                         workspaceId,
@@ -132,7 +110,7 @@ public class ReviewFileCoverageService {
             // As its counts, a pair says nothing before the review accepts the practice's result.
             var pair = pending.contains(row.getPracticeId())
                     ? new ReviewPairDTO(slug, ReviewPairStatus.LISTED, null, null)
-                    : pair(review, row, slug, readable, member);
+                    : pair(review, row, slug, readable);
             if (row.getOnReviewedItem()) itemPairs.put(row.getPracticeId(), pair);
             else
                 files.computeIfAbsent(Objects.requireNonNull(paths.get(row.getItemId())), path -> new ArrayList<>())
@@ -142,7 +120,6 @@ public class ReviewFileCoverageService {
         return new ReviewFileCoverageDTO(
                 review.getId(),
                 review.getStatus(),
-                ReviewContentState.SHOWN,
                 practices(review, rows, slugs, counts, itemPairs),
                 files.entrySet().stream()
                         .limit(CAP)
@@ -159,34 +136,10 @@ public class ReviewFileCoverageService {
                 excluded == null ? null : excluded.size() > CAP);
     }
 
-    /**
-     * The observations among {@code resultIds} that the guard lets the reader read. The guard binds one parameter for
-     * each id, so a scan with more judged pairs than a statement can bind asks it in parts of {@link #CAP}.
-     */
-    private Set<UUID> readableObservations(long workspaceId, List<UUID> resultIds, long readerAccountId) {
-        Set<UUID> readable = new HashSet<>();
-        for (int from = 0; from < resultIds.size(); from += CAP)
-            readable.addAll(audience.readableObservations(
-                    workspaceId, resultIds.subList(from, Math.min(from + CAP, resultIds.size())), readerAccountId));
-        return readable;
-    }
-
-    /**
-     * The coverage of a review of the team project {@code teamId}, on the team's member routes. A review that the reader
-     * may not read, a review of another team project and an unknown review read alike, as an unknown review.
-     */
-    public ReviewFileCoverageDTO teamCoverage(long workspaceId, UUID teamId, UUID reviewId, long readerAccountId) {
-        var review = teamReviews.readable(workspaceId, reviewId, readerAccountId);
-        if (!teamId.equals(review.getAudienceTeamId()))
-            throw new EntityNotFoundException("Review", reviewId.toString());
-        return coverage(workspaceId, reviewId, readerAccountId, true);
-    }
-
-    private static ReviewPairDTO pair(
-            Review review, CoveragePair row, String slug, Set<UUID> readable, boolean member) {
+    private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, Set<UUID> readable) {
         var status = ReviewPairStatus.of(
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
-        var stop = member ? null : review.getStopReason();
+        var stop = review.getStopReason();
         var stopReason = stop == null ? null : stop.name();
         var stored = ReviewWithholdings.shownToStaff(review.getAudience(), row.getReason());
         var reason = switch (status) {
@@ -244,20 +197,5 @@ public class ReviewFileCoverageService {
                 .map(file -> new ReviewExcludedFileDTO(file.path(), file.reason()))
                 .sorted(Comparator.comparing(ReviewExcludedFileDTO::path))
                 .toList();
-    }
-
-    /** A review whose submitted version ended: no rows and no counts, never zero coverage (W5). */
-    private static ReviewFileCoverageDTO unavailable(Review review) {
-        return new ReviewFileCoverageDTO(
-                review.getId(),
-                review.getStatus(),
-                ReviewContentState.UNAVAILABLE,
-                List.of(),
-                List.of(),
-                null,
-                false,
-                List.of(),
-                null,
-                false);
     }
 }

@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
@@ -49,10 +50,9 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     }
 
     /**
-     * A workspace admin who is a member of a team reads the team's results on the admin routes, which read sources for
-     * operator evidence review, and reads as a member (ADR 0165, ADR 0167 amendment of 2026-12-06). That holds while
-     * every source permits both purposes alike; a source that differs needs its own decision for those routes. The
-     * captured work of one member differs: no admin route shows its results, also not to the member (ADR 0165).
+     * A workspace admin reads the feedback of a work review on the admin routes, which read sources for operator
+     * evidence review. That holds while every source permits both purposes alike; a source that differs needs its own
+     * decision for those routes. A captured board differs: no admin route shows its results (ADR 0165).
      */
     @Test
     void shouldPermitOperatorEvidenceReviewWherePracticeFeedbackDeliveryIsPermitted() {
@@ -67,7 +67,7 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 instants.add(decidedAt.isAfter(decision.recordedAt()) ? decidedAt : decision.recordedAt());
             }
         var delivered = new HashSet<SourceKind>();
-        var ownWork = new SourceKind("design.work.elements");
+        var board = new SourceKind("design.work.elements");
         for (var instant : instants) {
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.fixed(instant, ZoneOffset.UTC));
             for (var source : sources) {
@@ -76,7 +76,7 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 if (delivery) delivered.add(source.kind());
                 assertThat(registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                         .as("%s at %s", source.kind(), instant)
-                        .isEqualTo(delivery && !source.kind().equals(ownWork));
+                        .isEqualTo(delivery && !source.kind().equals(board));
             }
         }
         assertThat(delivered)
@@ -241,18 +241,21 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 decidedAt);
     }
 
-    /** A future change to an old source fails here: it then needs a new cut and an explicit upgrade. */
+    /** A change to an old source fails here: it then needs a new cut and an explicit upgrade, as these three had. */
     @Test
-    void shouldKeepEverySourceOfEachEarlierContractIdenticalSoItsPinsStillRun() throws IOException {
+    void shouldKeepEveryOtherSourceOfEachEarlierContractIdenticalSoItsPinsStillRun() throws IOException {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var changed = Set.of("team.work.elements", "team.work.supporting", "design.work.elements");
 
-        assertThat(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS).containsExactly("3.0.0", "3.1.0");
+        assertThat(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS).containsExactly("3.0.0", "3.1.0", "3.2.0");
         for (String version : ClasspathSourceCatalogRegistry.EARLIER_VERSIONS) {
             var kinds = new ArrayList<SourceKind>();
             read("contracts/source-use/" + version + "/catalog.json")
                     .path("sources")
-                    .forEach(source ->
-                            kinds.add(new SourceKind(source.path("kind").asString())));
+                    .forEach(source -> {
+                        String kind = source.path("kind").asString();
+                        if (!changed.contains(kind)) kinds.add(new SourceKind(kind));
+                    });
 
             assertThat(kinds).as(version).isNotEmpty();
             assertThat(registry.acceptedSources(version)).as(version).containsExactlyInAnyOrderElementsOf(kinds);
@@ -261,19 +264,17 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAcceptTheCurrentPinAndEachEarlierPinOnlyForItsOwnSources() {
+    void shouldAcceptTheCurrentPinAndEachEarlierPinOnlyForUnchangedSources() {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
         var design = new SourceKind("design.work.elements");
-        var team = new SourceKind("team.work.elements");
         var core = new SourceKind("scm.pull-request.core");
 
-        assertThat(registry.acceptsPin(
-                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(design, team, core)))
+        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(design, core)))
                 .isTrue();
-        assertThat(registry.acceptsPin("3.1.0", List.of(core, team))).isTrue();
-        assertThat(registry.acceptsPin("3.1.0", List.of(team, design))).isFalse();
+        assertThat(registry.acceptsPin("3.2.0", List.of(core))).isTrue();
+        assertThat(registry.acceptsPin("3.2.0", List.of(core, design))).isFalse();
         assertThat(registry.acceptsPin("3.0.0", List.of(core))).isTrue();
-        assertThat(registry.acceptsPin("3.0.0", List.of(core, team))).isFalse();
+        assertThat(registry.acceptsPin("3.0.0", List.of(core, design))).isFalse();
         assertThat(registry.acceptsPin("2.0.0", List.of(core))).isFalse();
         assertThat(registry.acceptsPin("2.0.0", List.of())).isFalse();
     }

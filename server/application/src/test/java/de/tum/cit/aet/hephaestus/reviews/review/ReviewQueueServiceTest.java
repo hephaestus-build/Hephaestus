@@ -11,13 +11,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,21 +37,21 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     private final ReviewProgressService progress = mock(ReviewProgressService.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
-    private final ReviewContentStates states = mock(ReviewContentStates.class);
-    private final TeamReaders readers = mock(TeamReaders.class);
-    private final ReviewQueueService service = new ReviewQueueService(
-            runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states, readers);
+    private final ReviewQueueService service =
+            new ReviewQueueService(runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews);
 
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
         var review = UUID.randomUUID();
         var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now);
-        when(reviews.findReadableActiveIds(eq(WORKSPACE), any(), eq(READER))).thenReturn(Set.of(review));
+        when(reviews.findReadableActiveIds(WORKSPACE, READER)).thenReturn(Set.of(review));
         when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE, Set.of(review)))
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());
-        when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(review, ReviewContentState.SHOWN));
+        var shown =
+                Review.builder().id(review).audience(ReviewAudience.PERSONAL).build();
+        when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection())).thenReturn(List.of(shown));
     }
 
     /** ADR 0125: the queue shows the waiting work, never whose work it is. */
@@ -62,14 +63,14 @@ class ReviewQueueServiceTest extends BaseUnitTest {
         verify(references, never()).accounts(anyLong(), anyCollection());
     }
 
-    /** A job whose review row is gone, or of another workspace, names no work: it reads as a team review would. */
+    /** A job whose review row is gone, or of another workspace, names no work: it reads as a board review would. */
     @Test
     void shouldNameNoWorkForAJobWhoseReviewWasNotRead() {
-        when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
+        when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection())).thenReturn(List.of());
 
         var item = service.queue(WORKSPACE, READER).head().getFirst().item();
 
-        assertThat(item.label()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(item.label()).isEqualTo(ReviewContentStates.CAPTURED_LABEL);
         assertThat(item.title()).isNull();
         assertThat(item.url()).isNull();
     }

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
@@ -76,13 +75,13 @@ class ReviewToolsContentStateTest {
         assertThat(result.linkedIssueNotes()).isEmpty();
     }
 
-    /** A closed team review as the summaries build it: no practices and no outcome counts unless it is shown. */
+    /** A closed board review as the summaries build it: no practices and no outcome counts unless it is shown. */
     private static ReviewSummaryDTO summary(ReviewContentState state) {
         return new ReviewSummaryDTO(
                 UUID.randomUUID(),
                 state,
                 ReviewKind.ITEM,
-                new ItemRefDTO("9001", "team.board", null, null, "Team work", null, null, null, null, null),
+                new ItemRefDTO("9001", "design.board", null, null, "Board", null, null, null, null, null),
                 null,
                 ReviewOrigin.REQUEST,
                 ReviewStatus.COMPLETE,
@@ -101,10 +100,8 @@ class ReviewToolsContentStateTest {
                 0,
                 null,
                 null,
-                null,
                 ReviewVersionKind.SUBMITTED_VERSION,
-                new ReviewAudienceDTO(ReviewAudience.TEAM, UUID.randomUUID()),
-                null,
+                ReviewAudience.BOARD,
                 List.of(),
                 null);
     }
@@ -138,10 +135,8 @@ class ReviewToolsContentStateTest {
                 new ReviewUsageDTO(0, 0, 0, List.of()),
                 null,
                 s.progress(),
-                s.setup(),
                 s.versionKind(),
                 s.audience(),
-                s.reviewedVersion(),
                 s.coverage(),
                 s.change(),
                 new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of()),

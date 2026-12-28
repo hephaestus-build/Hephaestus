@@ -21,5 +21,3 @@ Work slack_monitored_channel writes
 Work slack_participant_consent writes
 Work slack_thread reads
 Work slack_thread writes
-Work team_item database-reads
-Work team_item_version database-reads

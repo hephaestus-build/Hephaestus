@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -20,18 +19,17 @@ class ReviewKindRulesTest {
             mock(ReviewAuthority.class),
             mock(ReviewRouteAdmission.class),
             mock(OnWorkFeedback.class),
-            mock(TeamAiReviewCheck.class),
-            mock(TeamSealCommit.class));
+            mock(BoardFeedbackCommit.class));
 
     @Test
-    void shouldAdmitOnlyATeamForAReview() {
+    void shouldAdmitOnlyABoardForAReview() {
         for (var owner : OwnerKind.values()) {
-            assertThat(rules.serves(owner)).isEqualTo(owner == OwnerKind.TEAM);
+            assertThat(rules.serves(owner)).isEqualTo(owner == OwnerKind.BOARD);
         }
     }
 
     @Test
-    void shouldRefuseATeamPostOnAPersonalRequest() {
+    void shouldRefuseABoardOutcomeOnAPersonalRequest() {
         var request = mock(MentorRequest.class);
         when(request.owner()).thenReturn(new ReviewScope.Personal(1L));
         var silent = new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY));

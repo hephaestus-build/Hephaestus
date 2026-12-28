@@ -954,13 +954,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 main.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK,
-                        "What is in this file?",
-                        "slack:T:D:7.1",
-                        "7.1",
-                        null,
-                        List.of(),
-                        true));
+                        ConversationTurn.Surface.SLACK, "What is in this file?", "slack:T:D:7.1", "7.1", null, true));
         ConversationTurnService.Submission withoutFile = ask(main, "What did we decide?");
 
         assertThat(exported("conversation_turn"))

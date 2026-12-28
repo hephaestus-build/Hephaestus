@@ -504,3 +504,8 @@ Measure comprehension of questions and receipts, missed or unnecessary prompts, 
 ## Already priced and declined
 
 - A separate AI choice for each membership repeats the choice in every workspace. [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md#considered-options)
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
+No review is the review of a team project, so no course rule for team AI applies. For a board review, the AI choice of the member who asks applies in full.

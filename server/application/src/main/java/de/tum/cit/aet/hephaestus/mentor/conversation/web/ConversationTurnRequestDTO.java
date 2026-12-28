@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.platform.web.Storable;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -17,9 +13,9 @@ import org.jspecify.annotations.Nullable;
 public record ConversationTurnRequestDTO(
         @NotNull
         @Schema(
-                description = "Chosen by the app for each message. Sending the same id again with the same text and "
-                        + "attachments returns the first submission, so a retried request never asks twice. The "
-                        + "same id with other text or attachments is refused (conversation-rejected).")
+                description = "Chosen by the app for each message. Sending the same id again with the same text "
+                        + "returns the first submission, so a retried request never asks twice. The "
+                        + "same id with other text is refused (conversation-rejected).")
         @NonNull
         UUID requestId,
 
@@ -38,16 +34,4 @@ public record ConversationTurnRequestDTO(
         @Storable
         @Schema(description = "The page the developer asks from, for example \"Pull request #421 in acme/web\"")
         @Nullable
-        String pageContext,
-
-        @ArraySchema(
-                arraySchema =
-                        @Schema(
-                                description = "Team evidence to answer from, in order: the team's work at one version"
-                                        + " first, then at most eight elements of that version, then at most three"
-                                        + " observations of that version. Any one that the developer cannot read now,"
-                                        + " or an element id that the version does not hold, refuses the whole"
-                                        + " question (conversation-rejected), and nothing is stored."),
-                maxItems = ConversationAnchors.MAX)
-        @Nullable
-        List<@Valid ConversationTurnAnchorDTO> anchors) {}
+        String pageContext) {}

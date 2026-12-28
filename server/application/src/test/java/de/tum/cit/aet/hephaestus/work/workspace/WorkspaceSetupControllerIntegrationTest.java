@@ -118,7 +118,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldUseTheBoardPolicyWithoutAConnectionOrCapture() {
         var workspace = workspaceWithReaderRole("setup-board", Membership.WorkspaceRole.ADMIN);
         workspace.getFeatures().setPracticesEnabled(true);
-        workspace.getFeatures().setTeamMentorEnabled(true);
+        workspace.getFeatures().setBoardReviewsEnabled(true);
         workspaces.saveAndFlush(workspace);
         readSetup(workspace)
                 .expectBody()

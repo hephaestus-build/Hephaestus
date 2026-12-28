@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewStepsDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -40,7 +39,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReviewStepsService {
     private final ReviewSummaryQueryService reviews;
-    private final ReviewContentStates contentStates;
     private final ReviewStepQuery steps;
     private final ResultSourceAuthorization sources;
     private final OwnItemTraceQueryService own;
@@ -48,10 +46,10 @@ public class ReviewStepsService {
     /** Every step. A trial that the reader may not read reads as an unknown review. */
     public ReviewStepsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
+        var state = ReviewContentStates.of(review);
+        if (state != ReviewContentState.SHOWN) return new ReviewStepsDTO(reviewId, state, List.of());
         var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
         if (found == null) return new ReviewStepsDTO(reviewId, ReviewContentState.HIDDEN, List.of());
-        var state = contentState(workspaceId, review);
-        if (state != ReviewContentState.SHOWN) return new ReviewStepsDTO(reviewId, state, List.of());
         var open = mayOpen(workspaceId, review, found);
         return new ReviewStepsDTO(
                 reviewId,
@@ -98,9 +96,10 @@ public class ReviewStepsService {
     /** One step with its contents. A step of a review that the reader does not read is unknown. */
     public ReviewStepDetailDTO one(long workspaceId, UUID reviewId, UUID stepId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
+        if (ReviewContentStates.of(review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var step = ReviewRunDetails.of(
                 review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
-        if (step == null || contentState(workspaceId, review) != ReviewContentState.SHOWN) throw unknown(stepId);
+        if (step == null) throw unknown(stepId);
         var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
         boolean stored = contents == ReviewStepContents.STORED;
         return new ReviewStepDetailDTO(
@@ -112,11 +111,6 @@ public class ReviewStepsService {
 
     private static EntityNotFoundException unknown(UUID stepId) {
         return new EntityNotFoundException("Review step", stepId.toString());
-    }
-
-    private ReviewContentState contentState(long workspaceId, Review review) {
-        return Objects.requireNonNull(
-                contentStates.forReader(workspaceId, List.of(review)).get(review.getId()));
     }
 
     /**

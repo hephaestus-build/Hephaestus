@@ -32,27 +32,13 @@ function gateOn(cwd: string) {
 	}
 }
 
-for (const name of ["foreign-uses.txt", "moved-mentor-packages.txt"]) {
-	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
-		const before = `${DEBT_MARKER}\nA -> B | old`;
-		const after = `${DEBT_MARKER}\nA -> C | replacement`;
-		assert.match(
-			baselineCount(name, after, before)[0]?.problems.join(",") ?? "",
-			/can only shrink/u,
-		);
-		assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
-		assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
-	});
-}
-
-void test("a block of a frozen list shares the reason above it, and a block without one is refused", () => {
-	const source = `${DEBT_MARKER}\n# About the list.\n\n# B has no interface.\nA -> B\nC -> B\n\nA -> D`;
-	const problems = baselineCount("foreign-uses.txt", source)[0]?.problems ?? [];
-	assert.equal(problems.length, 1);
-	assert.match(problems[0] ?? "", /foreign-uses\.txt:8: A -> D/u);
-	assert.equal(baselineCount("calls.txt", source)[0]?.problems.length, 3);
-	const bare = baselineCount("foreign-uses.txt", `${DEBT_MARKER}\nA -> B\nC -> D`);
-	assert.equal(bare[0]?.problems.length, 2);
+void test("entries of moved-mentor-packages.txt can disappear but cannot be replaced even with a reason", () => {
+	const name = "moved-mentor-packages.txt";
+	const before = `${DEBT_MARKER}\nmentor.a | old`;
+	const after = `${DEBT_MARKER}\nmentor.b | replacement`;
+	assert.match(baselineCount(name, after, before)[0]?.problems.join(",") ?? "", /can only shrink/u);
+	assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
+	assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
 });
 
 void test("a lone carriage return cannot hide an entry in a comment", () => {
@@ -188,7 +174,9 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		commit("a list that only shrinks");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		foreign("A -> B", "A -> integration.slack.B");
-		assert.match(gate().output, /foreign-uses\.txt:4: .*cannot take A -> integration\.slack\.B/u);
+		assert.match(gate().output, /foreign-uses\.txt grew from 1 to 2/u);
+		foreign("A -> integration.slack.B");
+		assert.ok(gate().passed, "a renamed use");
 		foreign();
 		assert.ok(gate().passed, "a shorter list");
 

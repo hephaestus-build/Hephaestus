@@ -75,7 +75,8 @@ public class ReviewJobService implements ReviewQueue {
                 .id());
         var pinned = assignments.load(job);
         if (ReviewMethodVerifier.programsOnly(pinned)) {
-            if (!policy.permitsReview(job, pinned) || !policy.permitsTeamWork(job.getWorkspaceId(), job.getReviewId()))
+            if (!policy.permitsReview(job, pinned)
+                    || !policy.permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
                 throw new ReviewJobStateConflictException("The review is no longer permitted");
             // Scans have no feedback composition run.
             job.setConfigSnapshot(ReviewJob.programConfig(
