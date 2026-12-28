@@ -6,6 +6,7 @@ import {
 	type OutcomeScope,
 	OUTCOME_LEGEND_LABELS,
 	resultSlots,
+	scopeSearch,
 	slotsTotal,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
@@ -58,7 +59,8 @@ function scopeOf(period: PracticeReviewPeriod, practiceSlug: string) {
 		practiceSlug,
 		from: toUtcDayParam(period.from),
 		to: toUtcDayParam(new Date(period.to.getTime() - DAY)),
-	};
+		utcDates: true,
+	} satisfies OutcomeScope;
 }
 
 export function PracticeOutcomeStrip({
@@ -85,9 +87,11 @@ export function PracticeOutcomeStrip({
 	}));
 	const label = "Review results in this period";
 	const visible = legend.filter((slot) => slot.count > 0);
-	const search = { from: scope.from, to: scope.to, practiceSlug: [practiceSlug] };
 	const resultList = (
-		<ReviewListLink workspaceSlug={workspaceSlug} destination={{ list: "results", search }} />
+		<ReviewListLink
+			workspaceSlug={workspaceSlug}
+			destination={{ list: "results", search: scopeSearch(scope) }}
+		/>
 	);
 	return (
 		<div className="space-y-1 text-muted-foreground">
@@ -222,10 +226,7 @@ function PeriodCard({
 					totalLink={
 						<ReviewListLink
 							workspaceSlug={workspaceSlug}
-							destination={{
-								list: "feedback",
-								search: { from: scope.from, to: scope.to, practiceSlug: [practiceSlug] },
-							}}
+							destination={{ list: "feedback", search: scopeSearch(scope) }}
 						/>
 					}
 					workspaceSlug={workspaceSlug}

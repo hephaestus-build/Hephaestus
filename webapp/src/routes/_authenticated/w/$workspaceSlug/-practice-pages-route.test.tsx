@@ -78,7 +78,15 @@ it("keeps the result counts and case links the same from the workspace list to t
 					practiceName: name,
 					group: null,
 					results: { met: 6, notMet: 2, couldNotDetermine: 0, doesNotApply: 0 },
-					feedback: null,
+					feedback: {
+						delivered: 1,
+						withheld: 0,
+						ready: 0,
+						rejected: 0,
+						failed: 0,
+						replaced: 0,
+						unconfirmed: 0,
+					},
 					resultsMarkedIncorrect: 0,
 				},
 			],
@@ -91,6 +99,7 @@ it("keeps the result counts and case links the same from the workspace list to t
 	const href = link.getAttribute("href");
 	expect(href).toContain(slug);
 	expect(href).toContain("NOT_MET");
+	expect(href).toContain("utcDates=true");
 	await expect(screen.findAllByText("No results in 30 days")).resolves.not.toHaveLength(0);
 	await userEvent.click(screen.getByRole("link", { name }));
 	const periods = await screen.findAllByRole(
@@ -100,6 +109,10 @@ it("keeps the result counts and case links the same from the workspace list to t
 	);
 	expect(periods).toHaveLength(2);
 	expect(periods[0]?.getAttribute("href")).toBe(href);
+	const totals = screen.getAllByRole("link", { name: /^(8 results|1 feedback)$/u });
+	expect(
+		totals.map((total) => total.getAttribute("href")?.includes("utcDates=true")),
+	).toStrictEqual([true, true, true, true]);
 	expect(windows).toStrictEqual(new Set([30]));
 });
 
