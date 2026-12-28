@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -5632,7 +5633,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @ParameterizedTest
     @CsvSource({"GITHUB,true", "GITHUB,false", "GITLAB,true", "GITLAB,false"})
     void shouldKeepOneReviewWhenBothSyncAndWebhookFindTheCommand(IdentityProviderType type, boolean syncFirst) {
-        var prepared = prepare(type, false);
+        var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var author = commandAuthor(pull);
         long noteId = nativeId();
@@ -5644,6 +5645,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sync.run();
             assertThat(itemReviews(prepared)).hasSize(1);
             webhook.run();
+            assertThat(commandEvents(prepared, noteId)).hasSize(2);
         } else {
             webhook.run();
             assertThat(itemReviews(prepared)).hasSize(1);
@@ -5660,7 +5662,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldKeepOneReviewWhenSyncAndWebhookWriteTheCommandConcurrently(IdentityProviderType type) throws Exception {
-        var prepared = prepare(type, false);
+        var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var author = commandAuthor(pull);
         long noteId = nativeId();
@@ -5692,7 +5694,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldAnswerOnceWhenSyncAndWebhookFindAnUnauthorizedCommand(IdentityProviderType type) {
-        var prepared = prepare(type, false);
+        var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var provider = providers.findById(pull.getProviderId()).orElseThrow();
         var commenter =
@@ -5704,6 +5706,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(commandReplies(prepared)).isEqualTo(1);
         webhookCommand(prepared, pull, commenter, type, noteId, at).run();
 
+        assertThat(commandEvents(prepared, noteId)).hasSize(2);
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(commandReplies(prepared)).isEqualTo(1);
     }
@@ -5776,6 +5779,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .toList();
     }
 
+    private Prepared prepareWebhookCommand(IdentityProviderType type) {
+        if (type != IdentityProviderType.GITLAB) return prepare(type, false);
+        var fixture = fixture(type, context.getBean(GitLabCalls.class).defaultServerUrl());
+        return prepare(fixture, false, Map.of(), false, List.of(), null);
+    }
+
     private PullRequest commandPull(Prepared prepared) {
         return pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
                 .orElseThrow();
@@ -5840,7 +5849,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                "https://gitlab.example.test");
+                context.getBean(GitLabCalls.class).defaultServerUrl());
         return () -> route.handle(
                 workspace,
                 repository,
