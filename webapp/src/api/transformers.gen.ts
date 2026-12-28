@@ -138,6 +138,7 @@ import type {
 	GetTeamReviewResponse,
 	GetTeamVersionResponse,
 	GetTeamWorkRetentionResponse,
+	GetWorkspaceOverviewResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	JoinTeamProjectResponse,
@@ -194,7 +195,6 @@ import type {
 	ListTeamReviewsResponse,
 	ListTeamVersionsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
-	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MakeMyProductFeedbackPrivateResponse,
 	MarkConversationReadResponse,
@@ -2553,21 +2553,6 @@ export const listMyReviewStepsResponseTransformer = async (
 	return data;
 };
 
-const workspaceNoticeSchemaResponseTransformer = (data: any) => {
-	if (data.closedAt) {
-		data.closedAt = new Date(data.closedAt);
-	}
-	data.openedAt = new Date(data.openedAt);
-	return data;
-};
-
-export const listWorkspaceNoticesResponseTransformer = async (
-	data: any,
-): Promise<ListWorkspaceNoticesResponse> => {
-	data = data.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
-	return data;
-};
-
 const outlineCollectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.lastSyncedAt) {
@@ -2594,6 +2579,49 @@ export const updateOutlineCollectionStateResponseTransformer = async (
 	data: any,
 ): Promise<UpdateOutlineCollectionStateResponse> => {
 	data = outlineCollectionSchemaResponseTransformer(data);
+	return data;
+};
+
+const overviewFeedbackPauseSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const overviewFeedbackStateSchemaResponseTransformer = (data: any) => {
+	if (data.pause) {
+		data.pause = overviewFeedbackPauseSchemaResponseTransformer(data.pause);
+	}
+	return data;
+};
+
+const workspaceNoticeSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	data.openedAt = new Date(data.openedAt);
+	return data;
+};
+
+const overviewIntegrationStateSchemaResponseTransformer = (data: any) => {
+	data.faults = data.faults.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
+	return data;
+};
+
+const workspaceOverviewSchemaResponseTransformer = (data: any) => {
+	data.checkedAt = new Date(data.checkedAt);
+	if (data.feedback) {
+		data.feedback = overviewFeedbackStateSchemaResponseTransformer(data.feedback);
+	}
+	if (data.integrations) {
+		data.integrations = overviewIntegrationStateSchemaResponseTransformer(data.integrations);
+	}
+	return data;
+};
+
+export const getWorkspaceOverviewResponseTransformer = async (
+	data: any,
+): Promise<GetWorkspaceOverviewResponse> => {
+	data = workspaceOverviewSchemaResponseTransformer(data);
 	return data;
 };
 

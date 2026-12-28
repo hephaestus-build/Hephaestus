@@ -768,6 +768,14 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
+	getWorkspaceOverviewOptions,
+	getWorkspaceOverviewQueryKey,
+} from "./react-query/getWorkspaceOverview.gen.js";
+export {
+	getWorkspaceOverviewAttentionOptions,
+	getWorkspaceOverviewAttentionQueryKey,
+} from "./react-query/getWorkspaceOverviewAttention.gen.js";
+export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
 } from "./react-query/getWorkspacePasskeyPolicy.gen.js";
@@ -775,10 +783,6 @@ export {
 	getWorkspacePublicActivitySettingsOptions,
 	getWorkspacePublicActivitySettingsQueryKey,
 } from "./react-query/getWorkspacePublicActivitySettings.gen.js";
-export {
-	getWorkspaceSetupOptions,
-	getWorkspaceSetupQueryKey,
-} from "./react-query/getWorkspaceSetup.gen.js";
 export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
@@ -1095,10 +1099,6 @@ export {
 	listWorkspaceConfigAuditEventsOptions,
 	listWorkspaceConfigAuditEventsQueryKey,
 } from "./react-query/listWorkspaceConfigAuditEvents.gen.js";
-export {
-	listWorkspaceNoticesOptions,
-	listWorkspaceNoticesQueryKey,
-} from "./react-query/listWorkspaceNotices.gen.js";
 export { listWorkspacesOptions, listWorkspacesQueryKey } from "./react-query/listWorkspaces.gen.js";
 export { logoutMutation } from "./react-query/logout.gen.js";
 export { logoutClientSessionMutation } from "./react-query/logoutClientSession.gen.js";

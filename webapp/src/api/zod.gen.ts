@@ -3346,6 +3346,29 @@ export const zOutlineCollection = z.object({
 	urlId: z.string().nullable(),
 });
 
+export const zOverviewFeedbackPause = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	by: z.string().optional(),
+});
+
+export const zOverviewFeedbackState = z.object({
+	automatic: z.boolean().optional(),
+	onRequest: z.boolean().optional(),
+	pause: zOverviewFeedbackPause.optional(),
+	paused: z.boolean().optional(),
+	workCopyEnabled: z.boolean().optional(),
+});
+
+export const zOverviewModelState = z.object({
+	budgetReached: z.boolean().optional(),
+	chatReady: z.boolean().optional(),
+	chatUnavailable: z.boolean().optional(),
+	reviewNeedsBudget: z.boolean().optional(),
+	reviewReady: z.boolean().optional(),
+	reviewUnavailable: z.boolean().optional(),
+	unpricedUsage: z.boolean().optional(),
+});
+
 export const zOverviewWindow = z.object({
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	until: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -5572,6 +5595,13 @@ export const zReviewHealthCode = z.enum([
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
 ]);
+
+export const zOverviewReviewState = z.object({
+	automatic: z.boolean().optional(),
+	faults: z.array(zReviewHealthCode),
+	onRequest: z.boolean().optional(),
+	sourceReady: z.boolean().optional(),
+});
 
 export const zReviewHealthSeverity = z.enum(["CRITICAL", "WARNING"]);
 
@@ -9631,6 +9661,11 @@ export const zWorkspaceNotice = z.object({
 	tool: zIntegrationKind,
 });
 
+export const zOverviewIntegrationState = z.object({
+	connected: z.array(zIntegrationKind),
+	faults: z.array(zWorkspaceNotice),
+});
+
 export const zWorkspaceOnboardingLink = z.object({
 	available: z.boolean(),
 	connectionId: z.int(),
@@ -9662,6 +9697,19 @@ export const zWorkspaceOnboardingSettings = z.object({
 	enabled: z.boolean(),
 	requiredConnectionIds: z.array(z.int()).min(0).max(20),
 	revision: z.int(),
+});
+
+export const zWorkspaceOverview = z.object({
+	checkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	commentDeliveryFailed: z.boolean().optional(),
+	feedback: zOverviewFeedbackState.optional(),
+	firstReviewAvailable: z.boolean().optional(),
+	integrations: zOverviewIntegrationState.optional(),
+	models: zOverviewModelState.optional(),
+	pendingPracticeUpdates: z.int().optional(),
+	practicesChosen: z.boolean().optional(),
+	reviews: zOverviewReviewState.optional(),
+	silentMode: z.boolean().optional(),
 });
 
 export const zWorkspacePasskeyPolicy = z.object({
@@ -9740,10 +9788,6 @@ export const zReviewSettings = z.object({
 export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
-});
-
-export const zWorkspaceSetup = z.object({
-	open: z.boolean().optional(),
 });
 
 /**
