@@ -19,6 +19,8 @@ import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -137,10 +139,23 @@ public class SourceWrites {
         });
     }
 
+    /** Holds the active connection for a job write that has no provider read grant. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void checkWithConnection() {
+        var connection = fence.heldConnection();
+        if (connection.isEmpty()) return;
+        var held = connection.get();
+        if (!workspaceLocks.holdActive(held.workspaceId())
+                || !locks.shareActive(held.workspaceId(), held.connectionId())) {
+            throw new ConnectionEndedException(held.workspaceId());
+        }
+        fence.check();
+    }
+
     /** A write from stored data, without a provider answer. A sync must still own its job and connection. */
     public <T extends @Nullable Object> T writeLocal(Supplier<T> write) {
         return transactions.execute(status -> {
-            fence.checkWithConnection();
+            checkWithConnection();
             return write.get();
         });
     }

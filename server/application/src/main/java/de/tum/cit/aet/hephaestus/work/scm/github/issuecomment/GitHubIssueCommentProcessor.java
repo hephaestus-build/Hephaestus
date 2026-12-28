@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -71,7 +71,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private final ApplicationEventPublisher eventPublisher;
     private final GitHubMisfiledWork misfiledWork;
     private final DeletedItems deletedItems;
-    private final SyncRunFence fence;
+    private final SourceWrites sourceWrites;
 
     public GitHubIssueCommentProcessor(
             IssueCommentRepository commentRepository,
@@ -84,7 +84,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             ApplicationEventPublisher eventPublisher,
             GitHubMisfiledWork misfiledWork,
             DeletedItems deletedItems,
-            SyncRunFence fence) {
+            SourceWrites sourceWrites) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.commentRepository = commentRepository;
         this.issueRepository = issueRepository;
@@ -92,7 +92,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         this.eventPublisher = eventPublisher;
         this.misfiledWork = misfiledWork;
         this.deletedItems = deletedItems;
-        this.fence = fence;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -437,7 +437,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             return new ParentRepair(ceiling, 0);
         }
         long last = ids.getLast();
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         return new ParentRepair(last, commentRepository.moveToCanonicalPullRequest(repositoryId, ids));
     }
 

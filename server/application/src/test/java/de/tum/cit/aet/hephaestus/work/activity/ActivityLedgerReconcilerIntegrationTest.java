@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -85,7 +85,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLocks workspaceLocks;
 
     @Autowired
-    private SyncRunFence fence;
+    private SourceWrites sourceWrites;
 
     @Autowired
     private QueryPlans plans;
@@ -136,7 +136,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 actorSelector,
                 identityProviders,
                 workspaceLocks,
-                fence);
+                sourceWrites);
     }
 
     private long author(long nativeId, String login) {
@@ -288,7 +288,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 actorSelector,
                 identityProviders,
                 workspaceLocks,
-                fence);
+                sourceWrites);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 removals.holdForErasure(List.of(new PersonIdentity(providerId, "2", null)));

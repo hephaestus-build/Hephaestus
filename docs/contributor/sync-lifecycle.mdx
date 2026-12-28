@@ -474,7 +474,7 @@ A server that lost its job can no longer store a page, a cursor or other sync st
 The transaction rolls back with `SyncRunLostException`.
 Repairs that a sync job runs check the fence in each write transaction.
 
-For a separate write of a cursor, timestamp or error, `SyncRunFence.checkWithConnection()` first shares the workspace and the connection.
+For a separate write of a cursor, timestamp or error, `SourceWrites.checkWithConnection()` first shares the workspace and the connection.
 The hold is bound to the thread of the job. A runner that stores on other threads must hand it on.
 
 **Sources that wait.** A new or resumed source sets `again` on the job that runs, and the next job reads the sources that then wait.

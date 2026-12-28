@@ -68,9 +68,6 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     private JdbcTemplate jdbc;
 
     @Autowired
-    private SyncRunFence fence;
-
-    @Autowired
     private WorkspaceSyncStates states;
 
     @Autowired
@@ -115,7 +112,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var page = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> first.run(fence::checkWithConnection),
+                () -> first.run(writes::checkWithConnection),
                 () -> first.run(() -> targets.updateTeamsSyncTimestamp(id, at)));
         var other = CompletableFuture.runAsync(
                 () -> second.run(() -> targets.updateScopeSyncTimestamp(id, SyncType.ISSUE_TYPES, at)),

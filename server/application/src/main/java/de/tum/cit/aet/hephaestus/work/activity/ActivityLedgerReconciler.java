@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
@@ -28,7 +28,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private final WorkspaceActorSelector actors;
     private final IdentityProviderLookup providers;
     private final WorkspaceLocks workspaceLocks;
-    private final SyncRunFence fence;
+    private final SourceWrites sourceWrites;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -86,17 +86,17 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             long last) {
         var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
         if (source == Source.REPLY_REVIEW) {
-            fence.checkWithConnection();
+            sourceWrites.checkWithConnection();
             repository.deleteReplyEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.INVALID_ISSUE) {
-            fence.checkWithConnection();
+            sourceWrites.checkWithConnection();
             repository.deleteInvalidIssueEvents(workspaceId, repositoryId, chunk);
             return 0;
         }
         if (source == Source.MERGED_WORK) {
-            fence.checkWithConnection();
+            sourceWrites.checkWithConnection();
             repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
             return 0;
         }
@@ -108,7 +108,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
         // them.
         if (!workspaceLocks.holdActive(workspaceId)
                 || !repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
     }
 

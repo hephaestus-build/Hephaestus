@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,26 +17,22 @@ public class SyncRunFence {
     private static final ScopedValue<Hold> HOLD = ScopedValue.newInstance();
 
     private final SyncRunRepository runs;
-    private final WorkspaceLocks workspaces;
-    private final ConnectionLocks connections;
 
-    private record Hold(long workspaceId, long connectionId, long jobId, UUID value) {}
+    /** The workspace and connection that the job reads. */
+    public record RunConnection(long workspaceId, long connectionId) {}
+
+    private record Hold(RunConnection connection, long jobId, UUID value) {}
 
     static void run(SyncJob job, UUID hold, Runnable body) {
-        ScopedValue.where(HOLD, new Hold(job.getWorkspaceId(), job.getConnectionId(), job.getId(), hold))
+        ScopedValue.where(
+                        HOLD,
+                        new Hold(new RunConnection(job.getWorkspaceId(), job.getConnectionId()), job.getId(), hold))
                 .run(body);
     }
 
-    /** For a separate progress write that does not already share the connection of a page. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void checkWithConnection() {
-        if (!HOLD.isBound()) return;
-        Hold hold = HOLD.get();
-        if (!workspaces.holdActive(hold.workspaceId())
-                || !connections.shareActive(hold.workspaceId(), hold.connectionId())) {
-            throw new ConnectionEndedException(hold.workspaceId());
-        }
-        checkHold(hold);
+    /** The connection of the job that this thread runs, if any. */
+    public Optional<RunConnection> heldConnection() {
+        return HOLD.isBound() ? Optional.of(HOLD.get().connection()) : Optional.empty();
     }
 
     /**

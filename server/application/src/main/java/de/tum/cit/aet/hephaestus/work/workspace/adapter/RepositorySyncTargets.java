@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.MonitoredWork;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
@@ -37,10 +37,10 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     private final RepositorySyncScope scope;
     private final ActiveConnections sources;
-    private final SyncRunFence fence;
+    private final SourceWrites sourceWrites;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources, SyncRunFence fence) {
-        this.fence = fence;
+    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources, SourceWrites sourceWrites) {
+        this.sourceWrites = sourceWrites;
         this.scope = scope;
         this.sources = sources;
     }
@@ -87,14 +87,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional
     public void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordSynced(syncTargetId, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
     @Override
     @Transactional
     public void updateSyncError(Long syncTargetId, SyncPass pass, @Nullable String error) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordSyncError(syncTargetId, ErrorPass.valueOf(pass.name()), error);
     }
 
@@ -111,7 +111,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional
     public void recordRepositoryLoss(ReadersRead read) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordRepositoryLoss(read);
     }
 
@@ -123,14 +123,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional
     public void recordRepositoryReaders(ReadersRead read, ReaderListing listing) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordRepositoryReaders(read, listing);
     }
 
     @Override
     @Transactional
     public boolean deferUnavailableRepository(Long scopeId, Long syncTargetId) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         return scope.deferUnavailableRepository(scopeId, syncTargetId);
     }
 
@@ -142,14 +142,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional
     public void retryUnavailableRepository(Long scopeId, Long syncTargetId) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.retryUnavailableRepository(scopeId, syncTargetId);
     }
 
     @Override
     @Transactional
     public void recheckUnavailableRepositories(Long scopeId) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recheckUnavailableRepositories(scopeId);
     }
 
@@ -174,14 +174,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional
     public void updateScopeSyncTimestamp(Long scopeId, SyncType syncType, Instant syncedAt) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
     @Override
     @Transactional
     public void updateTeamsSyncTimestamp(Long scopeId, Instant syncedAt) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordTeamsSynced(scopeId, syncedAt);
     }
 
@@ -203,7 +203,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
             int providerCount,
             long storedCount,
             boolean repairIncompleteCoverage) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         if (!scope.restartCompletedBackfill(
                 workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage)) {
             return Optional.empty();
@@ -218,7 +218,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordBackfillState(syncTargetId, MonitoredWork.ISSUE, highWaterMark, checkpoint, lastRunAt);
     }
 
@@ -229,21 +229,21 @@ public class RepositorySyncTargets implements SyncTargetProvider {
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordBackfillState(syncTargetId, MonitoredWork.PULL_REQUEST, highWaterMark, checkpoint, lastRunAt);
     }
 
     @Override
     @Transactional
     public void removeSyncTarget(Long syncTargetId) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.removeMonitor(syncTargetId);
     }
 
     @Override
     @Transactional
     public boolean mergeSyncTarget(Long keptSyncTargetId, Long duplicateSyncTargetId) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         return scope.mergeMonitors(keptSyncTargetId, duplicateSyncTargetId);
     }
 
@@ -251,7 +251,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Transactional
     public void reconcileSyncTargetIdentity(
             Long syncTargetId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.reconcileMonitorIdentity(syncTargetId, resolvedNativeId, resolvedNameWithOwner);
     }
 
@@ -259,14 +259,14 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Transactional
     public void reconcileSyncTargetsForRepository(
             long providerId, @Nullable Long nativeId, @Nullable String newNameWithOwner) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.reconcileMonitorsOfRepository(providerId, nativeId, newNameWithOwner);
     }
 
     @Override
     @Transactional
     public void updateRecentWindow(Long syncTargetId, SyncCursorKind kind, @Nullable RecentWindow window) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordRecentWindow(
                 syncTargetId,
                 MonitoredWork.valueOf(kind.name()),
@@ -277,7 +277,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional
     public void updateSyncCursor(Long syncTargetId, SyncCursorKind kind, @Nullable String cursor) {
-        fence.checkWithConnection();
+        sourceWrites.checkWithConnection();
         scope.recordSyncCursor(syncTargetId, MonitoredWork.valueOf(kind.name()), cursor);
     }
 
