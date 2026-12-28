@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackAppUninstalledEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
@@ -96,7 +96,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
         SlackChannelLifecycleService lifecycle = mock(SlackChannelLifecycleService.class);
         SlackBotTokenRevocationService botTokenRevocation = mock(SlackBotTokenRevocationService.class);
         var channels = new SlackChannelEventsConfiguration();
-        List<ProviderEventHandler<?>> handlers = List.of(
+        List<EventHandler> handlers = List.of(
                 new SlackChannelMessageHandler(mock(SlackIngestService.class)),
                 new SlackConversationDmMessageHandler(
                         mock(SlackConversationService.class),
@@ -114,7 +114,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
                 channels.slackGroupDeleted(lifecycle),
                 channels.slackChannelRename(lifecycle),
                 channels.slackGroupRename(lifecycle));
-        return handlers.stream().map(h -> h.key().eventType()).collect(Collectors.toCollection(LinkedHashSet::new));
+        return handlers.stream().map(h -> h.eventName()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /** String-anchored parse of the {@code bot_events:} block (indented {@code - <event>} lines until dedent). */

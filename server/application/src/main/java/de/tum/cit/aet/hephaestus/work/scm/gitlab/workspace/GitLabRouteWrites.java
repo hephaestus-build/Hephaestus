@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInt
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -186,7 +186,7 @@ public class GitLabRouteWrites {
             JsonNode payload,
             GitLabProjectAdmission.ConnectionRead read,
             Supplier<Optional<String>> presentGroupPath,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         String eventName = text(payload, "event_name");
         if (eventName != null && eventName.startsWith("project_")) {
             Long nativeId = number(payload, "project_id");
@@ -256,7 +256,7 @@ public class GitLabRouteWrites {
             GitLabProjectAdmission.ConnectionRead read,
             boolean destroy,
             Supplier<Optional<String>> presentGroupPath,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         var metadata = projectAdmission.beginRepositoryReads(read).forRepository(nativeId);
         final GitLabProjectResponse reported;
         try {
@@ -348,7 +348,7 @@ public class GitLabRouteWrites {
             ReadersRead metadata,
             boolean destroy,
             boolean unavailable,
-            EventAttempt attempt) {
+            EventSteps attempt) {
         long nativeId = metadata.repositoryNativeId();
         var project = destroy && metadata.syncTargetId() != null && metadata.credential() != null
                 ? repositoryRepository

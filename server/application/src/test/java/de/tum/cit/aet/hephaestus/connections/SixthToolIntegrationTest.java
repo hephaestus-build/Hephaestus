@@ -22,12 +22,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -80,7 +80,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.JsonNode;
 
 /**
  * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
@@ -157,9 +156,20 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(consumer.claimAndHandle()).isFalse();
         assertThat(received.events()).singleElement().satisfies(event -> {
-            assertThat(event.subject()).isEqualTo("figma.team-a.changed");
-            assertThat(event.details().sourceServerUrl()).isEqualTo(TestTool.SERVER);
+            assertThat(event.tool()).isEqualTo(TOOL.path());
+            assertThat(event.name()).isEqualTo("changed");
+            assertThat(event.workspaceId()).isEqualTo(connected.getWorkspaceId());
         });
+        assertThat(jdbc.queryForObject(
+                        "SELECT subject FROM provider_event WHERE provider = 'figma' AND workspace_id = ?",
+                        String.class,
+                        connected.getWorkspaceId()))
+                .isEqualTo("figma.team-a.changed");
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_server_url FROM provider_event WHERE provider = 'figma' AND workspace_id = ?",
+                        String.class,
+                        connected.getWorkspaceId()))
+                .isEqualTo(TestTool.SERVER);
     }
 
     @Test
@@ -176,7 +186,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldReportATokenThatTheNewToolRefusesUntilAnAdminReplacesIt() {
         var workspace = workspace("sixth-a");
         var connected = connect(workspace, "team-a");
-        received.answers().add(new Answer.TokenRefused());
+        received.answers().add(new ToolResponse.TokenRefused());
         deliver("signed", HttpStatus.ACCEPTED);
 
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -205,7 +215,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldHandleAnEventOnlyAfterTheTimeThatTheNewToolNames() {
         connect(workspace("sixth-a"), "team-a");
         var until = Instant.now().plus(Duration.ofMinutes(10));
-        received.answers().add(new Answer.WaitUntil(until));
+        received.answers().add(new ToolResponse.WaitUntil(until));
         deliver("signed", HttpStatus.ACCEPTED);
 
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -341,15 +351,15 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** What the adapter was asked to do, and what the tool says to its next requests if it does not do them. */
     record Received(
-            List<ProviderEvent> events,
+            List<Event> events,
             List<WorkspaceConnectionRef> erased,
             List<Removed> removed,
-            Queue<Answer> answers) {}
+            Queue<ToolResponse> answers) {}
 
-    sealed interface Answer {
-        record TokenRefused() implements Answer {}
+    sealed interface ToolResponse {
+        record TokenRefused() implements ToolResponse {}
 
-        record WaitUntil(Instant until) implements Answer {}
+        record WaitUntil(Instant until) implements ToolResponse {}
     }
 
     record Removed(String team, @Nullable CredentialBundle credential) {}
@@ -533,25 +543,24 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Bean
-        ProviderEventHandler<?> sixthHandler(
-                Received received, ConnectionService tokens, ConnectionProblemRecorder recorder) {
-            return new ProviderEventHandler<JsonNode>() {
+        EventHandler sixthHandler(Received received, ConnectionService tokens, ConnectionProblemRecorder recorder) {
+            return new EventHandler() {
                 @Override
-                public EventTypeKey key() {
-                    return new EventTypeKey(TOOL, "changed");
+                public String tool() {
+                    return TOOL.path();
                 }
 
                 @Override
-                public Class<JsonNode> payloadType() {
-                    return JsonNode.class;
+                public String eventName() {
+                    return "changed";
                 }
 
                 @Override
-                public void handle(JsonNode payload, EventAttempt attempt) {
+                public Answer handle(Event delivery, EventSteps attempt) {
                     switch (received.answers().poll()) {
-                        case null -> received.events().add(attempt.stored());
-                        case Answer.WaitUntil wait -> throw new ThrottleException(wait.until());
-                        case Answer.TokenRefused _ -> {
+                        case null -> received.events().add(delivery);
+                        case ToolResponse.WaitUntil wait -> throw new ThrottleException(wait.until());
+                        case ToolResponse.TokenRefused _ -> {
                             long workspaceId = Objects.requireNonNull(IntegrationDispatchScope.current()
                                     .orElseThrow()
                                     .workspaceId());
@@ -562,6 +571,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             throw new IllegalStateException("The tool refused the token");
                         }
                     }
+                    return new Answer.Done();
                 }
             };
         }

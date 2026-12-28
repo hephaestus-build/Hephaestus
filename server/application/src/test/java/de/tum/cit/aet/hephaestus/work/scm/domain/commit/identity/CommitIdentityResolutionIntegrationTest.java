@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest;
@@ -558,7 +558,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         contributors.upsertContributor(commit.getId(), author, "CO_AUTHOR", "A", EMAIL, 1),
                 null);
 
-        assertThat(capture.persist(details, repository, origin, EventAttempt.none()))
+        assertThat(capture.persist(details, repository, origin, EventSteps.untracked()))
                 .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 
         assertThat(authorOf(commitId)).isEqualTo(correct.getId());

@@ -7,10 +7,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import java.time.Instant;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -28,7 +29,7 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
     private static final SlackChannelEventsConfiguration HANDLERS = new SlackChannelEventsConfiguration();
 
     private final SlackChannelLifecycleService channels = mock(SlackChannelLifecycleService.class);
-    private final EventAttempt attempt = mock(EventAttempt.class);
+    private final EventSteps attempt = mock(EventSteps.class);
 
     private static Stream<Arguments> routing() {
         Decision left = (channels, event, attempt) -> channels.onBotRemoved("T1", event, attempt);
@@ -56,12 +57,12 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
     void shouldAskForTheDecisionOfTheEventType(
             String eventType, Function<SlackChannelLifecycleService, SlackEventHandler> build, Decision decision) {
         var handler = build.apply(channels);
-        assertThat(handler.key().eventType()).isEqualTo(eventType);
+        assertThat(handler.eventName()).isEqualTo(eventType);
         var root = json("""
                 {"team_id":"T1","event_time":1700000000,"event":{"type":"%s","channel":"C1"}}
                 """.formatted(eventType));
 
-        handler.handle(root, attempt);
+        TestEventAttempt.handle(handler, root, attempt);
 
         decision.ask(verify(channels), root.path("event"), attempt);
         verifyNoMoreInteractions(channels);
@@ -74,7 +75,7 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
                  "event":{"type":"channel_deleted","channel":"C1","event_ts":"1699999990.250000"}}
                 """);
 
-        HANDLERS.slackChannelDeleted(channels).handle(root, attempt);
+        TestEventAttempt.handle(HANDLERS.slackChannelDeleted(channels), root, attempt);
 
         verify(channels).onDeleted("T1", root.path("event"), Instant.parse("2023-11-14T22:13:10.250Z"), attempt);
     }
@@ -83,14 +84,14 @@ class SlackChannelEventsConfigurationTest extends BaseUnitTest {
     void shouldLeaveADeletionWithoutATimeForAReplay() {
         var root = json("{\"team_id\":\"T1\",\"event\":{\"type\":\"channel_deleted\",\"channel\":\"C1\"}}");
 
-        assertThatThrownBy(() -> HANDLERS.slackChannelDeleted(channels).handle(root, attempt))
+        assertThatThrownBy(() -> TestEventAttempt.handle(HANDLERS.slackChannelDeleted(channels), root, attempt))
                 .isInstanceOf(PayloadParsingException.class);
 
         verifyNoInteractions(channels);
     }
 
     private interface Decision {
-        void ask(SlackChannelLifecycleService channels, JsonNode event, EventAttempt attempt);
+        void ask(SlackChannelLifecycleService channels, JsonNode event, EventSteps attempt);
     }
 
     private static JsonNode json(String body) {
