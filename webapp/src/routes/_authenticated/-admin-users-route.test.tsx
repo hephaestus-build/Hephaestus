@@ -333,7 +333,7 @@ describe("instance users route", () => {
 		await user.click(await screen.findByRole("button", { name: "Force sign out" }));
 
 		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByText(/couldn’t sign the user out/u)).toBeNull();
+		expect(screen.queryByText(/Couldn’t sign the user out/u)).toBeNull();
 	});
 
 	it("blocks an account after confirmation and then offers to unblock it", async () => {
@@ -376,7 +376,7 @@ describe("instance users route", () => {
 		await user.click(await screen.findByRole("button", { name: "Block account" }));
 
 		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByText(/couldn’t change the account/u)).toBeNull();
+		expect(screen.queryByText(/Couldn’t change the account/u)).toBeNull();
 	});
 
 	it("says nothing about a recent sign-in when the refusal is an ordinary one", async () => {
