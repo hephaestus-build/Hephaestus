@@ -22128,6 +22128,9 @@ paths:
       tags:
       - workspace
     get:
+      description: Workspace admins can list every monitored repository. Members can
+        list the repositories that every current workspace member can read on the
+        provider.
       operationId: getRepositoriesToMonitor
       parameters:
       - description: Workspace slug
@@ -23954,7 +23957,9 @@ paths:
     get:
       description: Workspace admins can list all teams. The team list for members
         omits hidden teams and their subteams. Members see a secret team only when
-        they are in it. A private group is not a secret team.
+        they are in it. A private group is not a secret team. Members see repositories
+        and repository labels when every current workspace member can read the repository
+        on the provider.
       operationId: getAllTeams
       parameters:
       - description: Workspace slug

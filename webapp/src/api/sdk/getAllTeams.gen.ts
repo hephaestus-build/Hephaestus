@@ -9,7 +9,7 @@ import type { GetAllTeamsData, GetAllTeamsErrors, GetAllTeamsResponses } from ".
 /**
  * List teams
  *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team.
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see repositories and repository labels when every current workspace member can read the repository on the provider.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,
