@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261228092825-1" author="hephaestus">
+        <!-- A committed rename can outlive its Liquibase history write. Retry only skips the exact constraint. -->
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <sqlCheck expectedResult="0">
+                SELECT count(*) FROM pg_constraint c
+                WHERE c.conrelid = 'practice'::regclass AND c.conname = 'sfk_practice_workspace'
+                  AND c.contype = 'f' AND c.convalidated AND NOT c.condeferrable
+                  AND c.confrelid = 'workspace'::regclass
+                  AND c.confdeltype = 'r' AND c.confupdtype = 'a' AND c.confmatchtype = 's'
+                  AND ARRAY['workspace_id'] = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num ORDER BY k.pos)
+                  AND ARRAY['id'] = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.num ORDER BY k.pos)
+            </sqlCheck>
+        </preConditions>
+        <comment>Rename the workspace foreign key for the practice table. Keep its columns and delete rule.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE practice RENAME CONSTRAINT fk_practice_workspace TO sfk_practice_workspace;
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE practice RENAME CONSTRAINT sfk_practice_workspace TO fk_practice_workspace;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261228092825-2" author="hephaestus">
+        <!-- A committed rename can outlive its Liquibase history write. Retry only skips the exact constraint. -->
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <sqlCheck expectedResult="0">
+                SELECT count(*) FROM pg_constraint c
+                WHERE c.conrelid = 'practice_group'::regclass AND c.conname = 'sfk_practice_group_workspace'
+                  AND c.contype = 'f' AND c.convalidated AND NOT c.condeferrable
+                  AND c.confrelid = 'workspace'::regclass
+                  AND c.confdeltype = 'r' AND c.confupdtype = 'a' AND c.confmatchtype = 's'
+                  AND ARRAY['workspace_id'] = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num ORDER BY k.pos)
+                  AND ARRAY['id'] = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.num ORDER BY k.pos)
+            </sqlCheck>
+        </preConditions>
+        <comment>Rename the workspace foreign key for the practice_group table. Keep its columns and delete rule.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE practice_group RENAME CONSTRAINT fk_practice_group_workspace TO sfk_practice_group_workspace;
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE practice_group RENAME CONSTRAINT sfk_practice_group_workspace TO fk_practice_group_workspace;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

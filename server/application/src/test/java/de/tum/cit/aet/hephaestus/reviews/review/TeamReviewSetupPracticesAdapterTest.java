@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
@@ -80,7 +81,17 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
     private static PresentPractice practice(long id, String slug, String state) {
         var version = PracticeContractFixtures.version(id * 10, 1, slug, null);
         return new PresentPractice(
-                id, slug, 0, null, !state.equals("DRAFT"), state, "scm.pull_request", false, null, null, version);
+                id,
+                slug,
+                0,
+                null,
+                !state.equals("DRAFT"),
+                state,
+                "scm.pull_request",
+                false,
+                new PracticeFeedbackMode.FollowsWorkspace(),
+                null,
+                version);
     }
 
     @Test

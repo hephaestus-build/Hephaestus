@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
@@ -84,7 +85,7 @@ class PracticePageSupportReaderTest {
                 "ACTIVE",
                 "scm.pull_request",
                 false,
-                null,
+                new PracticeFeedbackMode.FollowsWorkspace(),
                 stoppedAt,
                 renamed);
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));

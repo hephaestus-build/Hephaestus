@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.MeaningKeys;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
@@ -39,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class PracticeContractAdapter implements Practices {
+class PracticeContractAdapter implements Practices, PracticeVersions {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
@@ -64,6 +66,14 @@ class PracticeContractAdapter implements Practices {
                 practices.findWithDraftsByWorkspaceIdAndIdInOrderBySlugAsc(workspaceId, practiceIds),
                 this::present,
                 PresentPractice::id);
+    }
+
+    @Override
+    public Map<Long, String> slugs(long workspaceId, Set<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        return practices.assignmentLabelsWithDrafts(workspaceId, practiceIds).stream()
+                .collect(toUnmodifiableMap(
+                        PracticeRepository.AssignmentLabel::id, PracticeRepository.AssignmentLabel::slug));
     }
 
     @Override
@@ -159,12 +169,9 @@ class PracticeContractAdapter implements Practices {
                 practice.getState().name(),
                 practice.getKind().value(),
                 practice.isStopped(),
-                chosen == null ? null : chosen.name(),
+                chosen == null ? new PracticeFeedbackMode.FollowsWorkspace() : new PracticeFeedbackMode.Own(chosen),
                 practice.getStoppedAt(),
-                facts(
-                        practice,
-                        practice.getCurrentVersion(),
-                        practice.getCurrentVersion().getMeaningKey()));
+                facts(practice, current, current.getMeaningKey()));
     }
 
     private static PresentPractice.Group group(PracticeGroup group) {

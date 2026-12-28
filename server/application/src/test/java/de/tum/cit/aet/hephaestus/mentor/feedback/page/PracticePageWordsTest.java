@@ -49,7 +49,7 @@ class PracticePageWordsTest {
         "AUTOMATIC, AUTOMATIC, false, false"
     })
     void shouldShowACardWhileThePracticeSendsFeedbackToThePage(
-            @Nullable String chosen, FeedbackMode workspace, boolean inUse, boolean shown) {
+            @Nullable FeedbackMode chosen, FeedbackMode workspace, boolean inUse, boolean shown) {
         var piece = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)

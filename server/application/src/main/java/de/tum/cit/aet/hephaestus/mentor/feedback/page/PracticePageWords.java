@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -86,8 +87,11 @@ public class PracticePageWords {
     }
 
     private static FeedbackMode mode(PresentPractice practice, FeedbackMode workspaceMode) {
-        var chosen = practice.feedbackMode();
-        return chosen == null ? workspaceMode : FeedbackMode.valueOf(chosen);
+        return switch (practice.feedbackMode()) {
+            case PracticeFeedbackMode.NotDecided ignored -> FeedbackMode.OFF;
+            case PracticeFeedbackMode.FollowsWorkspace ignored -> workspaceMode;
+            case PracticeFeedbackMode.Own own -> own.mode();
+        };
     }
 
     /** The pieces the page may show: every one already delivered, and each unread one the egress gate admits now. */

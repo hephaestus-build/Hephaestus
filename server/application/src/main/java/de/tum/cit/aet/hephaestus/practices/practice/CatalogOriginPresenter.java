@@ -61,8 +61,7 @@ public class CatalogOriginPresenter {
 
     public PracticeVersionDTO viewCurrent(Practice practice) {
         return Objects.requireNonNull(
-                currentViews(Objects.requireNonNull(practice.getWorkspace().getId()), List.of(practice))
-                        .get(practice.getId()));
+                currentViews(practice.getWorkspaceId(), List.of(practice)).get(practice.getId()));
     }
 
     /** Where the version stands that the practice uses now. */
@@ -73,7 +72,7 @@ public class CatalogOriginPresenter {
     }
 
     public List<PracticeVersionDTO> history(Practice practice) {
-        long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
+        long workspaceId = practice.getWorkspaceId();
         var rows = publications.history(workspaceId, practice.getId());
         var uses = versionRepository.findUses(workspaceId, practice.getId());
         // A version that was never in use waits for its first use, so it comes last. If it was saved as the current

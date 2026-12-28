@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -124,7 +123,7 @@ public class ReviewFileCoverageService {
                 .map(ReviewPractice::getPracticeId)
                 .collect(Collectors.toSet());
         for (var row : pairs) {
-            var slug = Objects.requireNonNull(slugs.get(row.getPracticeId())).slug();
+            var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()));
             // As its counts, a pair says nothing before the review accepts the practice's result.
             var pair = pending.contains(row.getPracticeId())
                     ? new ReviewPairDTO(slug, ReviewPairStatus.LISTED, null, null)
@@ -210,7 +209,7 @@ public class ReviewFileCoverageService {
     private List<ReviewCoveragePracticeDTO> practices(
             Review review,
             List<ReviewPractice> rows,
-            Map<Long, PresentPractice> slugs,
+            Map<Long, String> slugs,
             Map<Long, ReviewItemRepository.ReviewPracticeCounts> counts,
             Map<Long, ReviewPairDTO> itemPairs) {
         var versionIds = rows.stream()
@@ -220,8 +219,7 @@ public class ReviewFileCoverageService {
         var versionsById = practices.versions(review.getWorkspaceId(), versionIds);
         return rows.stream()
                 .map(row -> {
-                    var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()))
-                            .slug();
+                    var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()));
                     var version =
                             PracticeVersionFacts.pinned(versionsById, row.getPracticeId(), row.getPracticeVersionId());
                     var level = row.getLevel();

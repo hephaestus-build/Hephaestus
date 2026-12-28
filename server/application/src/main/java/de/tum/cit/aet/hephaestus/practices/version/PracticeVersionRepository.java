@@ -25,7 +25,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
      */
     @Query("""
         SELECT v FROM PracticeVersion v JOIN FETCH v.practice p
-        WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
         ORDER BY p.slug, v.name, v.id
         """)
     List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
@@ -34,7 +34,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$WithCurrentMeaning(v, p, cv.meaningKey)
         FROM PracticeVersion v JOIN v.practice p
         LEFT JOIN p.currentVersion cv ON cv.workspaceId = :workspaceId AND cv.practice.id = p.id
-        WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
         ORDER BY p.slug, v.name, v.id
         """)
     List<WithCurrentMeaning> findWithCurrentMeaning(long workspaceId, Collection<Long> ids);

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
@@ -42,7 +44,7 @@ public final class PracticeContractFixtures {
         return practice(current, true, null);
     }
 
-    public static PresentPractice practice(VersionFacts current, boolean inUse, @Nullable String feedbackMode) {
+    public static PresentPractice practice(VersionFacts current, boolean inUse, @Nullable FeedbackMode feedbackMode) {
         return new PresentPractice(
                 current.practiceId(),
                 current.practiceSlug(),
@@ -52,7 +54,9 @@ public final class PracticeContractFixtures {
                 inUse ? "ACTIVE" : "DRAFT",
                 "scm.pull_request",
                 false,
-                feedbackMode,
+                feedbackMode == null
+                        ? new PracticeFeedbackMode.FollowsWorkspace()
+                        : new PracticeFeedbackMode.Own(feedbackMode),
                 null,
                 current);
     }
