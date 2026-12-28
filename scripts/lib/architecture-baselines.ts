@@ -6,11 +6,6 @@ export function isDebt(source: string) {
 	return source.split("\n", 1)[0]?.trim() === DEBT_MARKER;
 }
 
-/** Lists that no reason can extend. An entry leaves when its cause is gone, and nothing takes its place. */
-export function isFrozen(name: string) {
-	return name === "moved-mentor-packages.txt" || name === "foreign-uses.txt";
-}
-
 // LegacyBoundaryBaseline separates a reason with " |". A field name can contain a literal #.
 export function storeEntry(raw: string) {
 	const line = raw.trim();
