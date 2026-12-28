@@ -7,7 +7,6 @@ import {
 	credentialConfirmation,
 	useCredentialDraft,
 } from "@/routes/_authenticated/-credential-confirmation";
-import { credentialLoader } from "@/routes/_authenticated/-credential-loader";
 
 import {
 	createWorkspaceMutation,
@@ -55,7 +54,11 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/gitlab")({
 	head: pageHead("Connect GitLab"),
-	loader: credentialLoader,
+	// A route's loader is in the entry, so the code that reads the draft loads with the form.
+	loader: async (options) => {
+		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		return credentialLoader(options);
+	},
 	// The page consumes the draft. A cached answer would bring it back on a later visit.
 	gcTime: 0,
 	component: GitLabWizardPage,
