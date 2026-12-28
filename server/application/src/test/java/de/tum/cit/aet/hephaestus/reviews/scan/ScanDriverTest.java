@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -70,7 +69,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ScanDriverTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private final ReviewScanStore scans = mock(ReviewScanStore.class);
-    private final ReviewScanReuse reuse = mock(ReviewScanReuse.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final ScanService inventory = mock(ScanService.class);
     private final ScanBudget budget = mock(ScanBudget.class);
@@ -82,7 +80,6 @@ class ScanDriverTest extends BaseUnitTest {
     private final ReviewSnapshot review = RuntimeReviewTestData.review(ReviewKind.SCAN, assignment);
     private final ScanDriver driver = new ScanDriver(
             scans,
-            reuse,
             reviews,
             starts,
             inventory,
@@ -123,7 +120,6 @@ class ScanDriverTest extends BaseUnitTest {
                 true,
                 Set.of(31L),
                 listed,
-                judged,
                 reused,
                 withheld);
     }
@@ -240,7 +236,6 @@ class ScanDriverTest extends BaseUnitTest {
                 Set.of(31L),
                 1,
                 0,
-                0,
                 0);
         driver.advance(expired);
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.DEADLINE);
@@ -312,7 +307,7 @@ class ScanDriverTest extends BaseUnitTest {
 
         assertCompletion(expectedStatus, ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
         verify(scans, never()).pending(anyLong(), any(), anyInt());
-        verifyNoInteractions(reuse, budget, queue);
+        verifyNoInteractions(budget, queue);
     }
 
     @Test
@@ -359,7 +354,6 @@ class ScanDriverTest extends BaseUnitTest {
                 Set.of(),
                 0,
                 0,
-                0,
                 0);
         givenActive(initial);
         when(scans.lock(1, review.id())).thenReturn(initial, initial, initial, recorded);
@@ -370,12 +364,6 @@ class ScanDriverTest extends BaseUnitTest {
             return prepared;
         });
         doAnswer(call -> {
-                    assertThat(inside).isFalse();
-                    return null;
-                })
-                .when(reuse)
-                .reuseListed(1, review.id(), recorded.createdAt().plus(Duration.ofHours(1)));
-        doAnswer(call -> {
                     assertThat(inside).isTrue();
                     return null;
                 })
@@ -383,7 +371,6 @@ class ScanDriverTest extends BaseUnitTest {
                 .record(review, prepared);
         new ScanDriver(
                         scans,
-                        reuse,
                         reviews,
                         mock(ReviewStart.class),
                         inventory,
@@ -405,7 +392,6 @@ class ScanDriverTest extends BaseUnitTest {
         lenient().when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         return new ScanDriver(
                 scans,
-                reuse,
                 reviews,
                 starts,
                 inventory,
@@ -428,7 +414,7 @@ class ScanDriverTest extends BaseUnitTest {
         running().tick();
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
         verify(budget, never()).permits(any(), any());
     }
 
@@ -442,7 +428,7 @@ class ScanDriverTest extends BaseUnitTest {
         running().tick();
 
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
     }
 
     /** #5527 row 4: after a claim cancelled a file for the team AI rule, the scan queues no further file. */
@@ -469,7 +455,7 @@ class ScanDriverTest extends BaseUnitTest {
         running().tick();
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
     }
 
     @Test
@@ -484,7 +470,7 @@ class ScanDriverTest extends BaseUnitTest {
 
         verify(lifecycle, never()).cancel(1L, job.getId());
         verify(lifecycle).cancel(1L, job.getId(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reuse, queue);
+        verifyNoInteractions(queue);
     }
 
     @Test
@@ -509,7 +495,7 @@ class ScanDriverTest extends BaseUnitTest {
 
         running().tick();
 
-        verifyNoInteractions(reviews, reuse, queue);
+        verifyNoInteractions(reviews, queue);
         verify(budget, never()).permits(any(), any());
     }
 
@@ -531,7 +517,6 @@ class ScanDriverTest extends BaseUnitTest {
                 recorded,
                 recorded ? Set.of(31L) : Set.of(),
                 recorded ? 1 : 0,
-                0,
                 0,
                 0);
     }
@@ -583,7 +568,6 @@ class ScanDriverTest extends BaseUnitTest {
         verify(inventory).record(other.review(), prepared);
         verify(inventory, never()).prepare(review);
         verify(budget, never()).refusesTeamWork(gone);
-        verify(reuse, never()).reuseListed(eq(1L), any(), any());
     }
 
     @Test
@@ -604,7 +588,7 @@ class ScanDriverTest extends BaseUnitTest {
 
         driver.tick();
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
-        verifyNoInteractions(budget, reuse, queue);
+        verifyNoInteractions(budget, queue);
     }
 
     /** The store ends the scan of another engine when the driver locks it. */
@@ -620,7 +604,6 @@ class ScanDriverTest extends BaseUnitTest {
         var completed = ArgumentCaptor.forClass(UUID.class);
         verify(reviews).complete(anyLong(), completed.capture(), any());
         assertThat(completed.getAllValues()).containsExactly(stopping.review().id());
-        verify(reuse, never()).reuseListed(eq(1L), any(), any());
         verifyNoInteractions(inventory, queue);
     }
 
@@ -810,7 +793,7 @@ class ScanDriverTest extends BaseUnitTest {
         running().tick();
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
-        verifyNoInteractions(budget, reuse, queue);
+        verifyNoInteractions(budget, queue);
     }
 
     @Test

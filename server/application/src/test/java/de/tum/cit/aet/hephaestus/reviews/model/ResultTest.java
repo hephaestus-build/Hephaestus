@@ -57,7 +57,7 @@ class ResultTest {
                 .isFalse();
         assertThat(complete().evidence(null).build().facts().carriesCapturedProof())
                 .isFalse();
-        assertThat(complete().coverage(null).build().facts().carriesCapturedProof())
+        assertThat(complete().facts(null).build().facts().carriesCapturedProof())
                 .isFalse();
     }
 
@@ -76,7 +76,7 @@ class ResultTest {
                 .summary("Summary")
                 .explanation("Explanation")
                 .evidence(json.objectNode())
-                .coverage(json.objectNode())
+                .facts(json.objectNode())
                 .recordedAt(Instant.parse("2026-10-14T12:00:00Z"));
     }
 }

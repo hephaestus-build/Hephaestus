@@ -60,8 +60,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -195,9 +193,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultStore store;
-
-    @Autowired
-    PracticeStagingStore staging;
 
     @Autowired
     ProblemLineageRepository lineage;
@@ -351,29 +346,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .satisfies(withheld ->
                         assertThat(withheld.reason()).isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()));
         assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
-        assertThat(resultsOf(pending)).isZero();
-    }
-
-    /** #5527 row 7: a practice of team work that no team AI rule permits is staged without its candidate. */
-    @Test
-    void shouldStageAPracticeOfTeamWorkThatNoTeamAiRulePermitsWithoutItsCandidate() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        teamAudience(pending);
-        running(pending, 1);
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-
-        stageCandidate(pending, candidate);
-
-        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
-        assertThat(staging.receipt(
-                                pending.review().getWorkspaceId(),
-                                pending.review().getId(),
-                                pending.jobId(),
-                                new ReviewAssignmentId(
-                                        pending.review().getId(), candidate.practiceId(), candidate.itemId()))
-                        .orElseThrow()
-                        .candidate())
-                .isNull();
         assertThat(resultsOf(pending)).isZero();
     }
 
@@ -617,7 +589,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 c.explanation(),
                 c.evidence(),
                 c.example(),
-                c.coverage(),
+                c.facts(),
                 c.problems().stream().map(change).toList());
     }
 
@@ -648,27 +620,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     private static final CapturedTextProbe GONE = cited -> CapturedTextProbe.Presence.GONE;
 
     /** The candidate of a review that did not read the work whole. */
-    private static ResultCandidate readInPart(ResultCandidate c) {
-        return new ResultCandidate(
-                c.practiceId(),
-                c.practiceVersionId(),
-                c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
-                c.outcome(),
-                c.summary(),
-                c.explanation(),
-                c.evidence(),
-                c.example(),
-                incomplete((HostCoverage) c.coverage()),
-                c.problems());
-    }
-
-    private static HostCoverage incomplete(HostCoverage host) {
-        return new HostCoverage(
-                false, host.omitted(), host.reads(), host.truncatedReads(), host.failedReads(), host.receipts());
-    }
-
     @Test
     void shouldCompareNoProblemWithAResultOfATeamReview() {
         var ofTeam = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
@@ -760,14 +711,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         method, "b2", 45, ResultOutcome.MET, UnaryOperator.identity(), CapturedTextProbe.NONE)))
                 .as("the capture cannot say whether the quoted text is there")
                 .isEmpty();
-        var unread = sealed("c1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealedWith(
-                        method, "c2", 35, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
-                .as("the quoted text is gone, but the review did not read the work whole")
-                .isEmpty();
-        assertThat(standings.findStanding(scenario.workspace().getId(), List.of(problemOf(unread))))
-                .as("no result says how the problem stands now")
-                .noneMatch(standing -> !standing.getUnchained());
         practiceVersions.append(
                 scenario.practice(),
                 DefinitionTestFixtures.withCriteria(
@@ -1067,10 +1010,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // The same version again: nothing changed that could repair it.
         sealed("d1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         assertThat(lineageOf(sealed("d1", 25, ResultOutcome.MET, GONE))).isEmpty();
-        // A review that did not read the work whole.
-        sealed("e1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed("e2", 15, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
-                .isEmpty();
         // A person accepted the earlier result: a marked result proves no repair.
         var accepted = sealed("f1", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         store.mark(scenario.workspace().getId(), accepted, ResultMarkKind.ACCEPTED, scenarioAccountId, "Accepted");
@@ -1114,7 +1053,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                             c.explanation(),
                             c.evidence(),
                             c.example(),
-                            c.coverage(),
+                            c.facts(),
                             List.of(keyed, keyless.getFirst()));
                 },
                 CapturedTextProbe.NONE);
@@ -1285,35 +1224,17 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isZero();
     }
 
-    private void stageCandidate(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
-        staging.stage(
-                pending.review().getWorkspaceId(),
-                pending.jobId(),
-                new PracticeStagingStore.StagedPractice(
-                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
-                        1,
-                        "a".repeat(64),
-                        candidate,
-                        json.createObjectNode(),
-                        null,
-                        null));
-    }
-
     /** How a trial's run ends its one membership, through the production path that ends it that way. */
     enum TrialEnd {
         KEPT_AT_ADMISSION("DONE", null),
         REFUSED_AT_ADMISSION("DONE", null),
         POLICY_AT_ADMISSION("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
-        REFUSED_AT_STAGING("DONE", null),
-        POLICY_AT_STAGING("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
         // The port that ReviewOutputService.prepareStage records a verification refusal through.
         REFUSED_AT_VERIFICATION("DONE", null),
-        COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE"),
         VERSION_ENDED("WITHHELD", "VERSION_UNAVAILABLE"),
         // An ended version seals the review before capture decides the practice, so the practice is still queued.
         VERSION_ENDED_WHILE_QUEUED("WITHHELD", "VERSION_UNAVAILABLE"),
         LISTED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
-        STAGED_AT_CLOSURE("WITHHELD", "NOT_RUN"),
         FAILED_IN_THE_RUN("WITHHELD", "EXECUTION_FAILED"),
         CAPTURE_FAILED("FAILED", "PREPARATION_FAILED");
 
@@ -1335,7 +1256,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        boolean team = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
+        boolean team = end == TrialEnd.POLICY_AT_ADMISSION;
         if (team) teamAudience(pending);
         running(pending, 1);
         long ws = pending.review().getWorkspaceId();
@@ -1355,20 +1276,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 kept.explanation(),
                 kept.evidence(),
                 kept.example(),
-                kept.coverage(),
+                kept.facts(),
                 kept.problems());
         switch (end) {
             case KEPT_AT_ADMISSION, POLICY_AT_ADMISSION ->
                 store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(kept));
             case REFUSED_AT_ADMISSION -> store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(malformed));
-            case REFUSED_AT_STAGING -> stageCandidate(pending, malformed);
-            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageCandidate(pending, kept);
             case REFUSED_AT_VERIFICATION ->
                 assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
-            case COPY_REFUSED -> {
-                stageCandidate(pending, kept);
-                staging.refuseCopy(ws, pending.jobId(), 1, id);
-            }
             case VERSION_ENDED ->
                 new TransactionTemplate(transactions)
                         .executeWithoutResult(
@@ -1569,7 +1484,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 candidate.explanation(),
                 candidate.evidence(),
                 candidate.example(),
-                candidate.coverage(),
+                candidate.facts(),
                 problems);
         var receipt = store.admit(
                 scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 1, List.of(invalid));
@@ -1852,7 +1767,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 finished.explanation(),
                                 finished.evidence(),
                                 finished.example(),
-                                finished.coverage(),
+                                finished.facts(),
                                 finished.problems())));
 
         assertThat(jdbcTemplate
@@ -2056,7 +1971,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 List.of(scenario.practice().getId()),
-                false,
                 Set.of(),
                 Set.of(),
                 null,
@@ -2554,7 +2468,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .requestKey(UUID.randomUUID())
                 .requestDigest("b".repeat(64))
                 .practiceIds(List.of())
-                .reuse(true)
                 .build();
         assertThatThrownBy(() -> service.request(request))
                 .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {

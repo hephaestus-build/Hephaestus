@@ -31,7 +31,7 @@ public final class ResultTestFixtures {
                 .explanation(row.getExplanation())
                 .evidence(row.getEvidence())
                 .example(row.getExample())
-                .coverage(row.getCoverage())
+                .facts(row.getCoverage())
                 .evidenceVersion(row.getEvidenceVersion())
                 .recordedAt(row.getRecordedAt())
                 .endedAt(row.getEndedAt())

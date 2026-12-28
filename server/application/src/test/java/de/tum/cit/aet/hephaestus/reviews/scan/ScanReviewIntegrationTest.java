@@ -304,7 +304,6 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 Set.of(file.practice().practiceId()),
                 2,
                 0,
-                0,
                 1)));
 
         return queue;
@@ -367,7 +366,6 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 true,
                 Set.of(file.practice().practiceId()),
                 2,
-                1,
                 0,
                 0)));
 

@@ -83,7 +83,6 @@ class ScanBudgetTest extends BaseUnitTest {
                 Set.of(selected.id().practiceId()),
                 2,
                 0,
-                0,
                 0);
     }
 

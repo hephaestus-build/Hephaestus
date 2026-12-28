@@ -364,7 +364,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     .param("itemVersion", "retained-work-version")
                     .param("developer", about)
                     .update();
-            member.judge(result);
+            member.judge();
             items.saveAndFlush(member);
         }
         return new ReviewAssignmentId(

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.eclipse.jgit.patch.FileHeader;
@@ -84,26 +82,26 @@ public class ScmCitationVerifier implements CitationVerifier {
     @Override
     public boolean hasChangedLine(CitationCheck check) {
         if (!ScmItemEvents.CHANGES.contains(check.item().kind())) return false;
-        var head = ScmVersion.reviewedHead(check.version());
-        var base = check.version().baseVersion();
-        var changed = capturedEdits(check, base, head);
-        return check.citations().stream()
-                .anyMatch(c -> basisCommit(c, c.side(), c.side() == CitationSide.OLD ? base : head)
-                        && intersectsChange(changed, c, c.side()));
-    }
-
-    private List<? extends FileHeader> capturedEdits(
-            CitationCheck check, @Nullable String base, @Nullable String head) {
-        if (head == null || !capturedRange(check, base, head)) return List.of();
+        Path root = check.evidence().source();
+        Path path = root.resolve(PullRequestContentSource.CHANGE_FILE).normalize();
         try {
-            var change = mapper.readTree(
-                    Files.readAllBytes(check.evidence().source().resolve(PullRequestContentSource.CHANGE_FILE)));
+            if (!path.startsWith(root)
+                    || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                    || Files.size(path) > 64L * 1024 * 1024
+                    || !path.toRealPath().startsWith(root.toRealPath())) return false;
+            var change = mapper.readTree(Files.readAllBytes(path));
+            // The provider's target tip can be ahead of the merge base used to capture this diff.
+            var base = change.path("base_sha").asString(null);
+            var head = change.path("head_sha").asString(null);
             var patch = new Patch();
             byte[] bytes = change.path("diff").asString("").getBytes(StandardCharsets.UTF_8);
             patch.parse(bytes, 0, bytes.length);
-            return patch.getErrors().isEmpty() ? patch.getFiles() : List.of();
+            return patch.getErrors().isEmpty()
+                    && check.citations().stream()
+                            .anyMatch(c -> basisCommit(c, c.side(), c.side() == CitationSide.OLD ? base : head)
+                                    && intersectsChange(patch.getFiles(), c, c.side()));
         } catch (IOException | RuntimeException failed) {
-            return List.of();
+            return false;
         }
     }
 
@@ -118,22 +116,6 @@ public class ScmCitationVerifier implements CitationVerifier {
             }
         }
         return false;
-    }
-
-    private boolean capturedRange(CitationCheck check, @Nullable String base, String head) {
-        Path root = check.evidence().source();
-        Path path = root.resolve(PullRequestContentSource.CHANGE_FILE).normalize();
-        try {
-            if (!path.startsWith(root)
-                    || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
-                    || Files.size(path) > 64L * 1024 * 1024
-                    || !path.toRealPath().startsWith(root.toRealPath())) return false;
-            var range = mapper.readTree(Files.readAllBytes(path));
-            return Objects.equals(base, range.path("base_sha").asString())
-                    && head.equals(range.path("head_sha").asString());
-        } catch (IOException | RuntimeException failed) {
-            return false;
-        }
     }
 
     private static boolean basisCommit(CitationToCheck citation, CitationSide expectedSide, @Nullable String commit) {

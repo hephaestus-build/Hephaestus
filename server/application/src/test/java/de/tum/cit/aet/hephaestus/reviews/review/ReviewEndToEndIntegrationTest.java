@@ -2928,7 +2928,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 null,
                 Arrays.stream(practices).map(Practice::getId).toList(),
-                false,
                 Set.of(),
                 Set.of(),
                 null,

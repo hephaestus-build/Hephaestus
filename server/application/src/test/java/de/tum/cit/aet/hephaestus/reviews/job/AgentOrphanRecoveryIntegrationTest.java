@@ -1329,7 +1329,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .explanation("The captured event loses its failure context.")
                     .evidence(evidence)
                     .evidenceVersion((short) 1)
-                    .coverage(
+                    .facts(
                             objectMapper.readTree(
                                     "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
                     .recordedAt(Instant.now())
@@ -2298,7 +2298,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .summary("Stored result")
                     .explanation("The recorded quote supports it.")
                     .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
-                    .coverage(
+                    .facts(
                             objectMapper.readTree(
                                     "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
                     .recordedAt(Instant.now())

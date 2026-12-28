@@ -209,7 +209,7 @@ public class ReviewAnswers {
 
     private record Occurrence(EvidenceCitation citation, int offset) {}
 
-    private final class Capture {
+    final class Capture {
         private final ReviewEvidence files;
         private final ReviewAssignmentSnapshot assignment;
         private final CapturedEvidence evidence;

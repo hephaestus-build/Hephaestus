@@ -247,7 +247,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
 
     private static ReviewItem recorded(ReviewItem row, ReviewItemState state) {
         switch (state) {
-            case JUDGED -> row.judge(UUID.randomUUID());
+            case JUDGED -> row.judge();
             case WITHHELD -> row.withhold("EXECUTION_FAILED");
             default -> throw new IllegalArgumentException("Record a judged or withheld membership");
         }

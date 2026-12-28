@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
@@ -236,7 +236,7 @@ public class ReviewIntegrationData {
                 "The captured work supports this result.",
                 new ResultEvidence(List.of(), null, null, List.of()),
                 null,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 List.of());
         return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
     }
@@ -255,7 +255,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
@@ -271,8 +271,7 @@ public class ReviewIntegrationData {
 
     @Transactional
     public Result result(Scenario s, ResultOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
-        return result(
-                s, outcome, orderedAt, recordedAt, itemVersion, new HostCoverage(true, List.of(), 1, 0, 0, List.of()));
+        return result(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty());
     }
 
     @Transactional
@@ -283,15 +282,7 @@ public class ReviewIntegrationData {
     @Transactional
     public Result result(
             Scenario s, ResultOutcome outcome, Instant at, ReviewStatus status, @Nullable ReviewStopReason reason) {
-        return result(
-                s,
-                outcome,
-                at,
-                at,
-                "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
-                status,
-                reason);
+        return result(s, outcome, at, at, "version-" + UUID.randomUUID(), WorkflowFacts.empty(), status, reason);
     }
 
     @Transactional
@@ -301,7 +292,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage) {
+            WorkflowFacts coverage) {
         return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, ReviewStatus.COMPLETE, null);
     }
 
@@ -318,7 +309,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 kinds,
@@ -333,7 +324,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage,
+            WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
         return result(
@@ -374,7 +365,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 itemVersion,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
@@ -392,7 +383,7 @@ public class ReviewIntegrationData {
                 at,
                 at,
                 "version-" + UUID.randomUUID(),
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                WorkflowFacts.empty(),
                 ReviewStatus.COMPLETE,
                 null,
                 null,
@@ -407,7 +398,7 @@ public class ReviewIntegrationData {
             Instant orderedAt,
             Instant recordedAt,
             String itemVersion,
-            HostCoverage coverage,
+            WorkflowFacts coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
@@ -498,7 +489,7 @@ public class ReviewIntegrationData {
                 .explanation("The captured change supports this result.")
                 .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
                 .evidence(evidence)
-                .coverage(json.valueToTree(coverage))
+                .facts(json.valueToTree(coverage))
                 .recordedAt(recordedAt)
                 .build();
         results.saveAndFlush(result);
@@ -516,7 +507,7 @@ public class ReviewIntegrationData {
                     .basis(json.valueToTree(new IntroducedBasis(0, "The change introduces this problem.")))
                     .nextStep("Adjust the changed branch.")
                     .build());
-        member.judge(result.getId());
+        member.judge();
         member.setAttemptedAt(recordedAt);
         reviewItems.saveAndFlush(member);
         return result;

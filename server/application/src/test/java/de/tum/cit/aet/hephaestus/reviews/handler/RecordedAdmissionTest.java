@@ -20,18 +20,27 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The sealed job that a reader outside Reviews gets, as values. */
 @Tag("unit")
-class SealedAdmissionsTest {
+class RecordedAdmissionTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
-    private final SealedAdmissions admissions = new SealedAdmissions(jobs, assignments, receipts);
+    private final ResultAdmissionService admissions = new ResultAdmissionService(
+            jobs,
+            mock(de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery.class),
+            assignments,
+            receipts,
+            new tools.jackson.databind.json.JsonMapper(),
+            mock(org.springframework.transaction.PlatformTransactionManager.class),
+            mock(de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard.class),
+            mock(ReviewCompletion.class),
+            mock(de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns.class));
     private final ReviewJob job = sealedJob();
 
     /** The job's ids, the attempt that its results cite, its input and the model that it froze, as values. */
     @Test
     void shouldGiveTheSealedJobAsValues() {
         assertThat(admissions.find(job.getId(), job.getWorkspaceId(), job.getReviewId(), "admission"))
-                .contains(new SealedAdmissions.Sealed(
+                .contains(new ResultAdmissionService.Admission(
                         job.getId(),
                         job.getWorkspaceId(),
                         job.getReviewId(),
@@ -77,11 +86,11 @@ class SealedAdmissionsTest {
     @Test
     void shouldNameNoComposerModelThatTheJobDidNotFreeze() {
         job.setConfigSnapshot(new JsonMapper().createObjectNode());
-        assertThat(SealedAdmissions.composerModel(job)).isNull();
+        assertThat(ResultAdmissionService.composerModel(job)).isNull();
         var blank = new JsonMapper().createObjectNode();
         blank.putObject("model").put("upstreamModelId", " ");
         job.setConfigSnapshot(blank);
-        assertThat(SealedAdmissions.composerModel(job)).isNull();
+        assertThat(ResultAdmissionService.composerModel(job)).isNull();
     }
 
     /** Each practice is named by the slug of its first assignment. */

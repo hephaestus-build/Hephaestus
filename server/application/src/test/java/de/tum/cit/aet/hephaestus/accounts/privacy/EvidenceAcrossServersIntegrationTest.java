@@ -38,10 +38,10 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailuresFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -1124,7 +1124,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 mapper,
                 transactions,
                 context.getBean(ReviewWriteGuard.class),
-                context.getBean(PracticeResultStaging.class),
+                context.getBean(ReviewCompletion.class),
                 context.getBean(AgentRuns.class));
     }
 
