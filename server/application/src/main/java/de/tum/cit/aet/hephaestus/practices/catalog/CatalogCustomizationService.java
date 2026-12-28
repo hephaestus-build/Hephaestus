@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeInputDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
@@ -45,7 +44,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class CatalogCustomizationService {
     private final CatalogService catalogService;
     private final CatalogEntryRepository entries;
-    private final PracticeRepository practices;
     private final SourceContractPins pins;
     private final PracticeFiles files;
     private final StoredWorkflows workflows;
@@ -83,7 +81,7 @@ public class CatalogCustomizationService {
                 fields.stream().map(PracticeReleaseFieldDTO::of).toList(),
                 workflows.describe(proposed.workflow()),
                 WorkflowComparison.catalog(current.effective().workflow(), proposed.workflow()),
-                current.offered() ? practices.countWorkspacesByCatalogSlug(slug) : 0,
+                current.offered() ? catalogService.countEligibleWorkspaces(slug) : 0,
                 previewTag(current, proposed, input.position()));
     }
 

@@ -67,7 +67,7 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         expectFeedbackOff(local, true);
 
         var group = new PracticeGroup();
-        group.setWorkspace(local.workspace());
+        group.setWorkspaceId(local.workspace().getId());
         group.setSlug("health-off");
         group.setName("Health off");
         group.setFeedbackMode(FeedbackMode.OFF);
