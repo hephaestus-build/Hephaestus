@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -53,7 +53,7 @@ class ProblemLineageWriter {
     private final ProblemRepository problems;
     private final ApplicationEventPublisher events;
     private final SubmittedBaseline baseline;
-    private final PracticeMeanings meanings;
+    private final Practices meanings;
 
     void record(
             long ws,
@@ -67,7 +67,7 @@ class ProblemLineageWriter {
         // current decision: a newer result compares instead.
         var version = result.getPracticeVersionId();
         if (review.getKind() != ReviewKind.ITEM || result.getEndedAt() != null || version == null) return;
-        var alike = meanings.keys(ws, Set.of(result.getPracticeId())).alike(Set.of(version));
+        var alike = meanings.meanings(ws, Set.of(result.getPracticeId())).alike(Set.of(version));
         var prior = results.findPreviousComparable(ws, result.getId(), alike).orElse(null);
         if (prior == null || prior.isMigratedHistory() || !prior.isAdmissibleProof()) return;
         if (!baseline.admits(review, result.getPracticeId(), prior.getItemVersion())) return;

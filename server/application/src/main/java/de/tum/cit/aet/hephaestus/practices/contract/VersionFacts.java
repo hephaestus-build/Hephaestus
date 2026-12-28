@@ -7,6 +7,9 @@ import org.jspecify.annotations.Nullable;
  *
  * @param title null only in a version from before each version needed a name
  * @param meaningKey names what the version expects: versions of a practice with the same key expect the same
+ * @param currentMeaningKey the key of the practice's current version when read, if it has one
+ * @param readable whether this release can read the stored definition
+ * @param scannedKind the item kind named in the stored scan definition, if any
  * @param about the role of the person that a result is about, by its name; null when it is about nobody
  */
 public record VersionFacts(
@@ -16,6 +19,10 @@ public record VersionFacts(
         int number,
         @Nullable String title,
         long meaningKey,
+        @Nullable Long currentMeaningKey,
+        boolean reviewedByHephaestus,
+        boolean readable,
+        @Nullable String scannedKind,
         @Nullable String about,
         @Nullable String whyItMatters,
         @Nullable String whatGoodLooksLike) {}

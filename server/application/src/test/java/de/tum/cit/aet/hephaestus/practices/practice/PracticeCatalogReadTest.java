@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.catalog.BundledStandards;
 import de.tum.cit.aet.hephaestus.practices.catalog.ResearchPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
@@ -46,7 +45,6 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         when(versions.definitionOf(inherited.getCurrentVersion())).thenReturn(second);
 
         assertThat(new PracticeReadService(
-                                mock(PracticeVersions.class),
                                 practices,
                                 mock(PracticeVersionRepository.class),
                                 versions,
