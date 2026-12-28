@@ -4,28 +4,43 @@ import { z } from "zod";
 const words = z.string().trim().min(1);
 
 /**
- * A place in the captured work, as a model writes it. The server looks for the quote and returns the exact place.
- * In any schema, an object with a `path` and a `quote` is evidence.
+ * A place in the captured work. A model sees only the input: it may omit the line and cannot say `changed`. The server
+ * looks for the quote, and `agent()` returns the server's place. In any schema, an object with a `path` and a `quote` is
+ * evidence. The object is not strict, because a place of the server comes back in a result; the server asks again.
  */
-export const evidence = z.strictObject({
-	path: words.describe("The path of the text, as the work or a tool names it"),
-	line: z.int().positive().optional().describe("The number of the first line of the quote"),
-	quote: words.describe("Copied exactly. One element of a board for each quote"),
-	removed: z.literal(true).optional().describe("The change removes this line"),
-});
+export const evidence = z
+	.object({
+		path: words.describe("The path of the text, as the work or a tool names it"),
+		line: z.int().positive().optional().describe("The number of the first line of the quote"),
+		quote: words.describe("Copied exactly. One element of a board for each quote"),
+		removed: z.literal(true).optional().describe("The change removes this line"),
+	})
+	.transform((place) => ({
+		...place,
+		line: place.line ?? 1,
+		/** The change adds or removes a line of the quote. Only the server sets it. */
+		changed: false as boolean,
+	}));
 export type Evidence = z.infer<typeof evidence>;
 
 export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
 
 export const problem = z.strictObject({
-	what: words.describe("What is seen, in one sentence"),
-	why: words.describe("Why it matters here"),
-	severity: z.enum(SEVERITIES),
 	evidence: z.array(evidence).min(1),
+	what: words.describe("What is seen, in one sentence"),
+	why: words
+		.optional()
+		.describe(
+			"Only an effect that the work itself shows. Leave it out otherwise: the practice says why it matters",
+		),
+	severity: z
+		.enum(SEVERITIES)
+		.describe(
+			"CRITICAL: people or data come to harm. MAJOR: the work fails its purpose. MINOR: it costs others time. TRIVIAL: a detail",
+		),
 	missing: words
 		.optional()
 		.describe("What is not there, if the problem is that something is missing"),
-	next: words.optional().describe("One step that a person can do now"),
 });
 export type Problem = z.infer<typeof problem>;
 
@@ -34,20 +49,20 @@ const reason = words.describe("Why this outcome, in one or two sentences");
 /** The result of one practice. An answer without its proof has no shape. */
 export const result = z.discriminatedUnion("outcome", [
 	z.strictObject({
-		outcome: z.literal("MET"),
 		reason,
+		outcome: z.literal("MET"),
 		evidence: z.array(evidence).min(1),
 		example: z.strictObject({ evidence, note: words }).optional(),
 	}),
-	z.strictObject({ outcome: z.literal("NOT_MET"), reason, problems: z.array(problem).min(1) }),
+	z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
 	z.strictObject({
-		outcome: z.literal("DOES_NOT_APPLY"),
 		reason,
+		outcome: z.literal("DOES_NOT_APPLY"),
 		evidence: z.array(evidence).optional(),
 	}),
 	z.strictObject({
-		outcome: z.literal("COULD_NOT_DETERMINE"),
 		reason,
+		outcome: z.literal("COULD_NOT_DETERMINE"),
 		open: z.array(z.strictObject({ question: words, settledBy: words })).min(1),
 		evidence: z.array(evidence).optional(),
 	}),

@@ -5,7 +5,7 @@ import type { Evidence, Result } from "../lib/result.ts";
  * What the host of the workflows needs from outside: a server and agents. The review sandbox gives it the gateway of the
  * server and Pi sessions. A measurement gives it a folder and any function that calls a model.
  */
-import type { Effort, Json, ModelChoice, Practice } from "../lib/workflow.ts";
+import type { Effort, Json, ModelChoice, Part, Practice } from "../lib/workflow.ts";
 
 /** `review.json` in the input folder of the sandbox, written by the server for each attempt. */
 export interface ReviewInput {
@@ -22,21 +22,29 @@ export interface ReviewInput {
 	review: WorkflowPackage;
 	/** Epoch milliseconds. */
 	deadline: number;
-	/** Tokens, null without a limit. */
+	/** Tokens that the review had at its start, null without a limit. It is the same in each attempt. */
 	budget: number | null;
+	/** Without a quick model, the strong one serves both. */
+	models: { strong: ReviewModel; quick: ReviewModel | null };
 	limits: {
 		agentsAtOnce: number;
 		calls: number;
 		modelCallsOfAgent: number;
 		answerBytes: number;
-		contextTokens: number;
 	};
 }
 
+export interface ReviewModel {
+	/** Part of the key of a call: another model is another question. */
+	id: string;
+	contextTokens: number;
+	/** What the model knows. Empty: the host sends none. */
+	efforts: readonly Effort[];
+}
+
 export interface ReviewPractice extends Practice {
-	/** The sources that the practice may read. `required` ones must be read whole before "met" or "missing". */
-	sources: readonly { kind: string; required: boolean }[];
-	models: readonly ModelChoice[];
+	/** The entry in `workflows`: "default", or the practice's own. */
+	workflow: string;
 }
 
 export interface WorkflowPackage {
@@ -47,15 +55,25 @@ export interface WorkflowPackage {
 }
 
 /**
- * What the host saw an agent that answered, a search or the program read. No workflow and no model reports it. WHOLE is
- * all that was captured: what the capture lacks is no fault of a reader, and the prompt names it.
+ * What the host saw that a workflow read, with the workflows that it called. No workflow and no model reports it. A
+ * source without an entry was not opened. WHOLE is all that was captured: a cut source stood whole in prompts of agents
+ * that answered, any other was taken whole by the program. Tools of agents never count, but `searched` says that all of
+ * the repository was searched.
  */
-export type SourcesRead = Readonly<Record<string, "WHOLE" | "PART" | "NONE">>;
+export type SourcesRead = Readonly<Record<string, SourceRead>>;
+export interface SourceRead {
+	state: "WHOLE" | "PART";
+	/** What a rule for files left out, such as "40 of 900 files". */
+	leftOut?: string;
+	/** What the capture lacks, such as "12 pictures". */
+	gaps?: readonly string[];
+	/** The patterns that searched all of the repository. */
+	searched?: readonly string[];
+}
 
-/** The exact place of an evidence value. A line belongs to the side that the place names. */
+/** The exact place of an evidence value, the same form in the journal and in results. A line belongs to the side that the place names. */
 export interface Place extends Evidence {
 	source: string;
-	line: number;
 	endLine: number;
 	/** The label of the element of a board, the heading of a document, the author of a record. */
 	label?: string;
@@ -64,6 +82,7 @@ export type CheckedEvidence = { place: Place } | { refused: string };
 
 export type FailureReason =
 	| "NOT_CAPTURED"
+	| "NOT_READ"
 	| "NO_ACCESS"
 	| "MODEL_FAILED"
 	| "TIME"
@@ -79,39 +98,77 @@ export interface Failure {
 
 /** One `agent()` or `workflow()` call in the journal. The server keeps one row for each key in a review and copy. */
 export interface Call {
+	/**
+	 * SHA-256 of the practice and what the model gets: prompt, tools, schema, model, effort; then the count of equal
+	 * calls before. No name, order, parent or digest of a file. Equal keys in two tests are equal questions.
+	 */
 	key: string;
 	/** The parent workflow’s row id from begin(). Absent when review.ts makes the call. */
 	parent?: string;
 	kind: "AGENT" | "WORKFLOW";
 	/** A title of `meta`, so it holds no words of a person. */
 	phase?: string;
+	/**
+	 * Digits only: `2.3` is the third item of the second `parallel` or `pipeline` of its workflow, `2.3/1.1` one inside
+	 * it. Absent in line.
+	 */
+	branch?: string;
 	label?: string;
 	/** The practice that the call works for. */
 	practice?: string;
 	model?: ModelChoice;
+	effort?: Effort;
+	/** What was asked. `parts` names the work in the prompt; its text stays in the copy. */
+	asked?: { prompt: string; data?: Json; parts: readonly Part[] };
 }
 export interface BegunCall {
 	id: string;
-	answer?: { value: Json; searched?: readonly string[] };
+	answer?: Answered;
+}
+/** An answer as the server stored it, so a live and a replayed one are the same value. */
+export interface Answered {
+	value: Json;
+	/** Patterns that searched all of the repository. */
+	searched?: readonly string[];
+	/** Input and output tokens of the call, for `budget.spent()`. */
+	tokens: number;
 }
 export type CallEnd = ({ answer: Json; searched?: readonly string[] } | { failure: Failure }) & {
 	/** Answers that the agent had to correct. */
-	refused?: readonly { answer: Json; reason: string }[];
+	refused?: readonly { at: number; answer: Json; reason: string }[];
+	/** The tool calls. `on` is a path, a pattern or a program. */
+	did?: readonly { at: number; tool: string; on: string; result: "WHOLE" | "PART" | "ERROR" }[];
+	/** What the agent used, stored with the answer: a live and a replayed `budget.spent()` are equal. */
+	tokens?: number;
+	/** Of a workflow. */
+	read?: SourcesRead;
 };
 
 /** Each method can run again with the same values and then does nothing new. */
 export interface Server {
 	/** `POST …/review/calls`. With an answer, the call does not run. */
 	begin: (call: Call) => Promise<BegunCall>;
-	/** `PUT …/review/calls/{id}`. */
-	end: (id: string, end: CallEnd) => Promise<void>;
+	/** `PUT …/review/calls/{id}/start`: the call left the queue. */
+	start: (id: string) => Promise<void>;
+	/** `PUT …/review/calls/{id}`. Of an answer, the stored value. */
+	end: (id: string, end: CallEnd) => Promise<Answered | undefined>;
 	/** `PUT …/review/calls/{id}/log`: all lines of this workflow so far. */
-	log: (id: string, lines: readonly string[]) => Promise<void>;
-	/** `POST …/review/evidence`: the places in the order of the values. */
+	log: (id: string, lines: readonly { at: number; text: string }[]) => Promise<void>;
+	/** `POST …/review/evidence`: rule R1, the places in the order of the values. */
 	evidence: (practice: string, values: readonly Evidence[]) => Promise<readonly CheckedEvidence[]>;
-	/** `POST …/review/results/check`: why the result may not be kept, all reasons in one text, or undefined. */
-	check: (practice: string, result: Result, read: SourcesRead) => Promise<string | undefined>;
-	/** `PUT …/review/results/{practice}`: checks again and stores. */
+	/**
+	 * `POST …/review/results/check`: rules R2 and R3 on a result in an answer, and the search for a `missing` in the
+	 * repository. All reasons in one text, or undefined. Rule R4 is only in `save`: no agent can repair it.
+	 */
+	check: (
+		practice: string,
+		result: Result,
+		searched: readonly string[],
+	) => Promise<string | undefined>;
+	/**
+	 * `PUT …/review/results/{practice}`: all four rules, then stores. A refused result becomes the failure of its
+	 * practice, so this rejects only when the attempt ends.
+	 */
 	save: (
 		practice: string,
 		end: { result: Result; read: SourcesRead } | { failure: Failure },
@@ -124,7 +181,10 @@ export interface Server {
 export class AttemptEndedError extends Error {
 	override name = "AttemptEndedError";
 }
-/** A provider or the server stays away. The attempt ends and another one goes on later. No workflow sees it. */
+/**
+ * A provider or the server stays away: calls failed, none got anything for two minutes, and no accepted call is open.
+ * Silence of an accepted call is no failure within the gateway's five minutes. The attempt ends and another one goes on later. No workflow sees it.
+ */
 export class AwayError extends Error {
 	override name = "AwayError";
 	override readonly cause: "PROVIDER_UNAVAILABLE" | "SERVER_UNAVAILABLE" | "BUDGET";
@@ -143,15 +203,25 @@ export interface AgentTask {
 	system: string;
 	prompt: string;
 	model: ModelChoice;
-	effort: Effort;
+	/** One that the model knows, or null. */
+	effort: Effort | null;
 	/** The captured paths that its tools may read, or false without tools. */
 	reads: { sources: readonly string[] } | false;
 	/** JSON Schema of the answer tool. Without one the last text is the answer. */
 	schema?: Json;
 	/** Ends the agent with this answer, or gives a reason that the agent gets as an error of the tool. */
 	answer: (value: Json) => Promise<{ accepted: Json } | { refused: string }>;
-	/** The agent searched all captured files of a source, and got the whole answer. */
-	searchedWhole: (source: string) => void;
+	/**
+	 * An answer that never reached `answer`: cut off, one of several, or not an object. The host writes it into the
+	 * journal with the time, beside the ones that `answer` refused.
+	 */
+	refuse: (refused: { answer: Json; reason: string }) => void;
+	/** Runs a small program over the declared sources, in a process of its own. Text of an error has line and column. */
+	run: (program: string) => Promise<{ value: Json } | { error: string }>;
+	/** A grep searched all of the repository, and the agent got the whole answer. */
+	searchedWhole: (pattern: string) => void;
+	/** Every other tool call, for the journal. */
+	did: (call: { tool: string; on: string; result: "WHOLE" | "PART" | "ERROR" }) => void;
 	maxModelCalls: number;
 	signal: AbortSignal;
 }
