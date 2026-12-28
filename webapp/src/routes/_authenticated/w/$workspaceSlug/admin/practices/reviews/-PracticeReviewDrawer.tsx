@@ -78,6 +78,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 export interface PracticeReviewDrawerProps {
 	workspaceSlug: string;
+	pageLabel?: string;
 	/** The open levels: a record's sheet, a trace, or a trace with one record's sheet over it. */
 	stack: PracticeReviewLevel[];
 	onClose: (depth: number) => void;
@@ -95,11 +96,12 @@ const labelOf = (entry: PracticeReviewLevel) => PRACTICE_REVIEW_LEVEL_LABELS[ent
  */
 export function PracticeReviewDrawer({
 	workspaceSlug,
+	pageLabel = "Reviews",
 	stack,
 	onClose,
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
-	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf });
+	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>
 			{(entry, level) => {

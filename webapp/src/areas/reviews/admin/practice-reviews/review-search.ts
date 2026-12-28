@@ -239,6 +239,7 @@ export function reviewsQuery(
 		kind: search.kind,
 		queueState: search.queueState,
 		itemId: search.itemId,
+		itemKind: search.itemKind,
 		sort: search.order,
 	};
 }

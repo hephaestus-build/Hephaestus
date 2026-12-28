@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import type { Practice } from "@/api/types.gen";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -59,9 +59,7 @@ export function WorkspaceReviewActivity({
 				/>
 				<ReviewQueueCard
 					workspaceSlug={workspaceSlug}
-					openReview={(reviewId) => (
-						<Link {...report} search={{ range, detail: [detailStackKey(reviewLevel(reviewId))] }} />
-					)}
+					openReview={(reviewId) => <DetailStackLink entry={reviewLevel(reviewId)} single />}
 					queue={queue}
 					timing={timing}
 					showCommentTimes={feedbackSupported}
@@ -89,18 +87,25 @@ export function WorkspaceReviewActivity({
 			</Section>
 			<Section
 				title="Practice activity"
-				description="Practices that need a look come first, followed by those with the most results."
+				description="Practices with flagged results come first."
 				actions={
 					<Button
 						variant="outline"
 						size="sm"
 						render={<Link {...report} search={{ range }} hash="practice-review-counts" />}
 					>
-						Open the review overview
+						All practice figures
 					</Button>
 				}
 			>
-				{overview.status !== "error" && (
+				{overview.status === "error" ? (
+					<QueryErrorAlert
+						title="We could not load practice activity"
+						error={overview.error}
+						pending={overview.pending}
+						onRetry={overview.onRetry}
+					/>
+				) : (
 					<WorkspacePracticeCounts
 						feedbackSupported={feedbackSupported}
 						state={overview}

@@ -159,12 +159,10 @@ export const handlers = [
 			},
 			integrations: { connected: ["GITHUB"], faults: [] },
 			silentMode: false,
-			commentDeliveryFailed: false,
+			commentDelivery: { failed: false, unconfirmed: false },
 			practicesChosen: true,
 			firstReviewAvailable: true,
 			practiceUpdates: { total: 0 },
-			reviewActivity: { total: 0 },
-			feedbackSent: 0,
 		}),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.

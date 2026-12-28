@@ -1,5 +1,6 @@
 import { noop, useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 
 import {
 	getConnectionSyncStatusOptions,
@@ -14,6 +15,8 @@ import {
 	WorkspaceConnectionSnapshot,
 } from "@/areas/connections/admin/integrations/WorkspaceConnectionSnapshot";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
+import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { WorkspaceReviewActivity } from "@/areas/reviews/admin/practice-reviews/WorkspaceReviewActivity";
@@ -32,15 +35,23 @@ import {
 import { workspaceSetupRows } from "@/areas/workspaces/admin/settings/workspace-setup";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
-import { useSectionOpen } from "@/components/patterns/page/section-folds";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useNow } from "@/hooks/use-now";
 import { supportsPracticeFeedback } from "@/lib/item-kinds";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+const OverviewReviewDrawer = lazy(async () =>
+	import("./admin/practices/reviews/-PracticeReviewDrawer").then(({ PracticeReviewDrawer }) => ({
+		default: PracticeReviewDrawer,
+	})),
+);
 
 const route = getRouteApi("/_authenticated/w/$workspaceSlug/overview");
 
@@ -83,12 +94,11 @@ function OverviewDetails(
 	>,
 ) {
 	const { workspaceSlug, onRetry } = props;
-	const { range } = route.useSearch();
+	const { range, detail } = route.useSearch();
+	const stack = parsePracticeReviewLevels(detail);
+	const controls = useDetailStack();
 	const setSearch = useSearchState();
 	const { getUserId } = useAuth();
-	const [setupOpen, setSetupOpen] = useSectionOpen(
-		workspaceSetupPreferenceKey(getUserId(), workspaceSlug),
-	);
 	const nowMs = useNow();
 	const now = new Date(nowMs);
 	const path = { workspaceSlug };
@@ -163,62 +173,95 @@ function OverviewDetails(
 		unchecked.push("setup details");
 	}
 	return (
-		<WorkspaceOverviewPage
-			{...props}
-			onRetry={() => {
-				onRetry();
-				for (const [, check] of checks) {
-					if (check?.status === "error") {
-						check.onRetry();
+		<>
+			<WorkspaceOverviewPage
+				{...props}
+				onRetry={() => {
+					onRetry();
+					for (const [, check] of checks) {
+						if (check?.status === "error") {
+							check.onRetry();
+						}
 					}
+				}}
+				additionalUnchecked={unchecked}
+				integrationNeedsAttention={
+					integrationStatus.status === "ready" &&
+					integrationStatus.connections.some(connectionNeedsAttention)
 				}
-			}}
-			additionalUnchecked={unchecked}
-			integrationNeedsAttention={
-				integrationStatus.status === "ready" &&
-				integrationStatus.connections.some(connectionNeedsAttention)
-			}
-			checkingDetails={
-				checks.some(([, check]) => check?.status === "loading") ||
-				syncStates.some(({ status }) => status === "loading")
-			}
-			setupHidden={!setupOpen}
-			setupFacts={setup.status === "ready" ? setup.facts : undefined}
-			feedbackSupported={feedbackSupported}
-			setupComplete={setupRows.length > 0 && setupRows.every(({ status }) => status === "done")}
-			onHideSetup={() => setSetupOpen(false)}
-			onShowSetup={() => setSetupOpen(true)}
-			setupDetails={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
-			integrationStatus={
-				<WorkspaceConnectionSnapshot
-					workspaceSlug={workspaceSlug}
-					view={integrationStatus}
-					noticeTools={
-						props.state.status === "ready"
-							? props.state.overview.integrations?.faults.map(({ tool }) => tool)
-							: undefined
-					}
-				/>
-			}
-			budgetStatus={
-				<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} view={budgetStatus} now={now} />
-			}
-			reviewActivity={
-				<WorkspaceReviewActivity
-					feedbackSupported={feedbackSupported}
-					workspaceSlug={workspaceSlug}
-					range={range}
-					onRangeChange={(next) => {
-						void setSearch((search) => ({ ...search, range: next }), { replace: true });
-					}}
-					scope={scope}
-					overview={overview}
-					previous={previous}
-					queue={queue}
-					timing={timing}
-					practices={practices.isError ? undefined : practices.data}
-				/>
-			}
-		/>
+				checkingDetails={
+					checks.some(([, check]) => check?.status === "loading") ||
+					syncStates.some(({ status }) => status === "loading")
+				}
+				feedbackSupported={feedbackSupported}
+				setupComplete={setupRows.length > 0 && setupRows.every(({ status }) => status === "done")}
+				setupDetails={
+					<WorkspaceSetupSummary
+						workspaceSlug={workspaceSlug}
+						state={setup}
+						preferenceKey={workspaceSetupPreferenceKey(getUserId(), workspaceSlug)}
+						overview
+					/>
+				}
+				integrationStatus={
+					<WorkspaceConnectionSnapshot
+						workspaceSlug={workspaceSlug}
+						view={integrationStatus}
+						noticeTools={
+							props.state.status === "ready"
+								? props.state.overview.integrations?.faults.map(({ tool }) => tool)
+								: undefined
+						}
+					/>
+				}
+				budgetStatus={
+					<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} view={budgetStatus} now={now} />
+				}
+				reviewActivity={
+					<WorkspaceReviewActivity
+						feedbackSupported={feedbackSupported}
+						workspaceSlug={workspaceSlug}
+						range={range}
+						onRangeChange={(next) => {
+							void setSearch((search) => ({ ...search, range: next }), { replace: true });
+						}}
+						scope={scope}
+						overview={overview}
+						previous={previous}
+						queue={queue}
+						timing={timing}
+						practices={practices.isError ? undefined : practices.data}
+					/>
+				}
+			/>
+			{stack.length > 0 && (
+				<Suspense fallback={null}>
+					<OverviewReviewDrawer
+						workspaceSlug={workspaceSlug}
+						pageLabel={PAGE_LABELS["workspace-overview"]}
+						stack={stack}
+						onClose={controls.close}
+						onOpenOverTrace={(record) => {
+							const [trace, over] = stack;
+							if (trace?.kind !== "trace") {
+								return;
+							}
+							const level = recordLevel(record);
+							if (over === undefined) {
+								void controls.push([level]);
+							} else {
+								void setSearch(
+									(search) => ({
+										...search,
+										detail: [detailStackKey(trace), detailStackKey(level)],
+									}),
+									{ state: true, replace: true },
+								);
+							}
+						}}
+					/>
+				</Suspense>
+			)}
+		</>
 	);
 }

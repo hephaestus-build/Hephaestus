@@ -1,8 +1,20 @@
 {
 	"accepted": [
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 1636,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Integrations shares connection health and repair details with Workspace Overview."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 5061,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "The conversation bundle holds the AI refusal notice and its repair links so the app shell does not load them."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 145221,
+			"growthBytes": 145636,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Workspace Overview loads on its own route when an admin opens it."
 		}
