@@ -34,13 +34,41 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
 
     @Test
     @WithAdminUser
+    void answerKeepsTheEarlierRatingAndItsSeparateNote() {
+        var base = route(
+                piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT).getId());
+        client.put()
+                .uri(base + "/rating")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("usefulness", "HELPFUL", "note", "Clear next step"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        client.put()
+                .uri(base + "/answer")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("resolution", "ADDRESSED", "note", "Added the example"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.comment")
+                .isEqualTo("Added the example")
+                .jsonPath("$.ratingNote")
+                .isEqualTo("Clear next step")
+                .jsonPath("$.ratedAt")
+                .exists();
+    }
+
+    @Test
+    @WithAdminUser
     void ratingKeepsAnswerAndUndoKeepsRating() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var base = route(row.getId());
         client.put()
                 .uri(base + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("resolution", "ADDRESSED"))
+                .bodyValue(Map.of("resolution", "ADDRESSED", "note", "Added the example"))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -62,7 +90,11 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
                 .jsonPath("$.answerId")
                 .isEqualTo(answer.getId().toString())
                 .jsonPath("$.ratedAt")
-                .exists();
+                .exists()
+                .jsonPath("$.comment")
+                .isEqualTo("Added the example")
+                .jsonPath("$.ratingNote")
+                .isEqualTo("Clear next step");
         var rated = responses.findCurrent(workspace.getId(), row.getId()).orElseThrow();
         assertThat(rated.getAnsweredAt()).isEqualTo(answer.getAnsweredAt());
 

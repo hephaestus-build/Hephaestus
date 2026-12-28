@@ -25,7 +25,7 @@ export const AnswerAndRating = meta.story({
 		await expect(canvas.getByText(response.comment)).toBeVisible();
 		await expect(canvas.getByText("Your rating", { exact: true })).toBeVisible();
 		await expect(canvas.getByText(response.ratingNote)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Edit private answer note" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Edit answer note" }));
 		await expect(args.onEditAnswer).toHaveBeenCalledWith(response.resolution);
 		await userEvent.click(canvas.getByRole("button", { name: "Edit rating note" }));
 		await expect(args.onEditRating).toHaveBeenCalledWith(response.usefulness);

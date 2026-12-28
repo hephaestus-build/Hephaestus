@@ -6,14 +6,7 @@ import {
 	FootprintsIcon,
 	PackageIcon,
 } from "lucide-react";
-import {
-	type ComponentProps,
-	type ComponentType,
-	type ReactElement,
-	type ReactNode,
-	useId,
-	useState,
-} from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -35,12 +28,7 @@ import {
 } from "@/components/practice-vocabulary/group-visuals";
 import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { Button } from "@/components/ui/button";
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleSummary,
-	CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
@@ -338,8 +326,6 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	/** A `FeedbackPoint` in place of the card's explanation. It can also contain the next step. */
 	point?: ReactNode;
 	showNextStepWithPoint?: boolean;
-	/** The latest results for this practice, with a link to its history. */
-	workStrip?: ReactNode;
 	why?: ReactNode;
 	discuss?: ReactNode;
 	reviewAgain?: ReactNode;
@@ -553,7 +539,6 @@ function WordedCard({
 	copy,
 	point,
 	showNextStepWithPoint,
-	workStrip,
 	why,
 	discuss,
 	reviewAgain,
@@ -760,7 +745,7 @@ function WordedCard({
 								</p>
 							)}
 						</div>
-						<ReviewedWork strip={workStrip} timeline={timeline} />
+						{timeline}
 					</div>
 					{showProgress && (
 						<div data-progress-status="" className="w-full @xl/progress:w-56">
@@ -789,6 +774,7 @@ function WordedCard({
 						<ClockIcon className="size-3.5 shrink-0" aria-hidden />
 						<time dateTime={timestamp.toISOString()}>{shownTimestamp}</time>
 					</span>
+					{hasText(body) && <WrittenByHephaestusNote />}
 				</div>
 				{onRate && (
 					<ToggleGroup
@@ -859,7 +845,7 @@ function CardWords({
 				id={headingId}
 				className={cn(
 					"max-w-3xl text-lg leading-snug font-semibold",
-					point !== undefined && insideDisclosure && "sr-only",
+					insideDisclosure && "sr-only",
 				)}
 			>
 				{headline}
@@ -880,23 +866,7 @@ function CardWords({
 				) : (
 					point
 				)}
-				<WrittenByHephaestusNote />
 			</div>
-		</>
-	);
-}
-
-function ReviewedWork({ strip, timeline }: { strip: ReactNode; timeline: ReactElement }) {
-	if (strip == null || strip === false) {
-		return timeline;
-	}
-	return (
-		<>
-			{strip}
-			<Collapsible>
-				<CollapsibleSummary>Feedback timeline</CollapsibleSummary>
-				<CollapsibleContent>{timeline}</CollapsibleContent>
-			</Collapsible>
 		</>
 	);
 }

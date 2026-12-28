@@ -308,6 +308,23 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
 				page: { content: student ? feedbackRows : [] },
+				scopes: student
+					? [
+							{
+								workspace: orbit,
+								summary: {
+									open: feedbackRows.length,
+									closed: 0,
+									total: feedbackRows.length,
+									work: [],
+									practices: feedbackRows.map(({ feedback }) => ({
+										slug: feedback.practiceSlug,
+										name: feedback.practice,
+									})),
+								},
+							},
+						]
+					: [],
 				unavailable: [],
 			} satisfies Wire<HomeFeedbackList>),
 		),

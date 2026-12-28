@@ -51,7 +51,6 @@ it("shows the private goal alongside one empty workspace state", async () => {
 	await screen.findByRole("heading", { name: "No workspace" }, ROUTE_RENDER_WAIT);
 	await screen.findByText(WORDS, undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getAllByRole("heading", { name: "No workspace" })).toHaveLength(1);
-	expect(screen.getByText("Kept for you.").textContent).toBe("Kept for you.");
 	expect(getGoal).toHaveBeenCalledOnce();
 });
 
@@ -137,7 +136,7 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 	expect(feedback.textContent).toContain("Garden planner");
 });
 
-it("reads the five latest results in the card's workspace and links its practice history", async () => {
+it("reads the recent results in the card's workspace and links its practice history", async () => {
 	const preparedAt = "2026-10-19T13:00:00Z";
 	const id = "00000000-0000-4000-8000-000000000241";
 	const reviewId = "00000000-0000-4000-8000-000000000242";
@@ -220,7 +219,8 @@ it("reads the five latest results in the card's workspace and links its practice
 	expect(reads.map((query) => Object.fromEntries(query))).toStrictEqual([
 		{
 			practiceSlug,
-			size: "5",
+			size: "100",
+			page: "0",
 			sort: "NEWEST",
 		},
 	]);

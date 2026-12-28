@@ -54,7 +54,9 @@ export function PracticeFeedbackDisclosure(props: PracticeFeedbackDisclosureProp
 		.filter(Boolean)
 		.join(" · ");
 	const state =
-		disclosure.state === "new" || detail.status !== "ready" || isCopyOnly(detail.card)
+		detail.status !== "ready" ||
+		isCopyOnly(detail.card) ||
+		(disclosure.state === "new" && detail.card.state === "open")
 			? disclosure.state
 			: detail.card.state;
 	return (

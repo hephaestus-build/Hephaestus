@@ -1,18 +1,22 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, MessagesSquare } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { z } from "zod";
 
 import {
 	getMemberOnboardingOptions,
 	getOwnPracticeProfileOverviewOptions,
+	getOwnPracticeStandingsOptions,
+	listOwnResultsOptions,
 	listMyHomePlansOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { HomeFeedback, HomePlan, ProfileReviewRef, WorkspaceListItem } from "@/api/types.gen";
-import { HomePage } from "@/areas/mentor/home/HomePage";
+import { HomePage, HomeComparison } from "@/areas/mentor/home/HomePage";
 import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
 import { LatestReviewChip } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
+import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
+import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
 import {
@@ -23,19 +27,26 @@ import {
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import {
+	ALL_PRACTICE_GROUPS_LEVEL,
+	practiceLevel,
+	reviewLevel,
+} from "@/components/practice-vocabulary/practice-profile-address";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useNow } from "@/hooks/use-now";
+import { conversationNotice } from "@/lib/conversation-availability";
 import { formatShortDay } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
 import { readRetry } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
-import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
+import { HomeFeedbackList, observationSearch } from "@/routes/-HomeFeedbackList";
+
 import { HomeGoal } from "@/routes/-HomeGoal";
-import { HomePlanSteps, NearestPlanStep } from "@/routes/-HomePlanSteps";
+import { HomePlanSteps } from "@/routes/-HomePlanSteps";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -85,35 +96,31 @@ function HomeRoute() {
 function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 	const { feedback: selected } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
-	const feedbackRead = useQuery(homeFeedbackOptions());
-	const plans = useQuery(listMyHomePlansOptions());
+	const href = useLocation({ select: (location) => location.href });
 	const showWorkspace = active.length > 1;
 	const [closed, setClosed] = useState(false);
 	const [discussion, setDiscussion] = useState<{ workspace: string; label: string; id: string }>();
 	const returnFocus = useRef<HTMLElement>(null);
 	const mobile = useIsMobile();
 
-	const feedbackRows = feedbackRead.isError
-		? NO_FEEDBACK
-		: (feedbackRead.data?.feedback ?? NO_FEEDBACK);
-	const planRows = plans.isError ? NO_PLANS : (plans.data?.plans ?? NO_PLANS);
-	const { five, hasMoreNew } = useHomePreview(feedbackRows, selected, feedbackRead.isSuccess);
-	const current = closed ? undefined : (selected ?? five[0]?.feedback.id);
-	const failures = unavailableNames(
-		feedbackRead.isSuccess ? feedbackRead.data.unavailable : [],
-		plans.isSuccess ? plans.data.unavailable : [],
-	);
-	const nothingToAnswer =
-		feedbackRead.isSuccess && plans.isSuccess && failures.length === 0 && five.length === 0;
 	const {
+		feedbackRead,
+		plans,
+		planRows,
+		five,
+		hasMoreNew,
+		plansFirst,
+		current,
+		failures,
 		last,
 		attempts,
-		failures: reviewFailures,
-		complete: reviewStatusKnown,
-	} = useLatestReview(active, nothingToAnswer);
-	const firstDay =
-		reviewStatusKnown && feedbackRows.length === 0 && last === undefined && attempts.length === 0;
-	const quiet = reviewStatusKnown && !firstDay && attempts.length === 0;
+		reviewFailures,
+		quiet,
+		comparison,
+		showCards,
+		showPlans,
+		showHistory,
+	} = useHomeContent(active, selected, closed);
 	const select = (id: string | undefined) => {
 		setClosed(id === undefined);
 		void navigate({
@@ -129,7 +136,7 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 			void navigate({
 				to: "/w/$workspaceSlug/conversation",
 				params: { workspaceSlug: workspace },
-				state: { feedbackDiscussion: { label, id } },
+				state: { feedbackDiscussion: { label, id, returnTo: href } },
 			});
 		} else {
 			returnFocus.current =
@@ -140,84 +147,113 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 	return (
 		<>
 			<HomePage
-				nearest={<NearestPlanStep rows={planRows} />}
+				plansFirst={plansFirst}
+				ask={<AskInWorkspace active={active} quiet={quiet} />}
+				feedbackLink={
+					<InlineLink tone="action" size="sm" render={<Link to="/home/feedback" />}>
+						{hasMoreNew ? "See more new feedback" : "All feedback"}
+						<ArrowRight className="size-3.5" aria-hidden />
+					</InlineLink>
+				}
+				plansLink={
+					<InlineLink tone="action" size="sm" render={<Link to="/home/plans" />}>
+						All plans <ArrowRight className="size-3.5" aria-hidden />
+					</InlineLink>
+				}
 				feedback={
-					<>
-						{feedbackRead.isPending && <Skeleton className="h-28 w-full" />}
-						{feedbackRead.isError && (
-							<QueryErrorAlert
-								title="We could not load your feedback"
-								error={feedbackRead.error}
-								pending={feedbackRead.isFetching}
-								onRetry={() => {
-									void feedbackRead.refetch();
-								}}
-							/>
-						)}
-						{failures.map((name) => (
-							<div
-								key={name}
-								role="status"
-								className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
-							>
-								<span>We could not read {name}.</span>
-								<Button
-									variant="outline"
-									size="sm"
-									pending={feedbackRead.isFetching || plans.isFetching}
-									onClick={() => {
+					showCards && (
+						<>
+							{feedbackRead.isPending && <Skeleton className="h-28 w-full" />}
+							{feedbackRead.isError && (
+								<QueryErrorAlert
+									title="We could not load your feedback"
+									error={feedbackRead.error}
+									pending={feedbackRead.isFetching}
+									onRetry={() => {
 										void feedbackRead.refetch();
-										void plans.refetch();
 									}}
+								/>
+							)}
+							{failures.map((name) => (
+								<div
+									key={name}
+									role="status"
+									className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
 								>
-									Try again
-								</Button>
-							</div>
-						))}
-						{feedbackRead.isSuccess && five.length > 0 && (
-							<HomeFeedbackList
-								rows={five}
-								showWorkspace={showWorkspace}
-								selected={current}
-								onSelect={select}
-								onDiscuss={discuss}
-							/>
-						)}
-						{reviewFailures.map(({ workspace, error, retry }) => (
-							<QueryErrorAlert
-								key={workspace.workspaceSlug}
-								title="We could not load one of your review histories"
-								error={error}
-								{...retry}
-							/>
-						))}
-						{attempts.map(({ workspace, review }) => (
-							<div
-								key={workspace.workspaceSlug}
-								className="flex flex-wrap items-center gap-2 text-sm"
-							>
-								{showWorkspace && <span>{workspace.displayName}</span>}
-								<LatestReviewChip attempt={review} />
-							</div>
-						))}
-						{quiet ? (
-							<QuietDay last={last} showWorkspace={showWorkspace} />
-						) : (
-							last && <LastReview last={last} showWorkspace={showWorkspace} />
-						)}
-						{firstDay && (
-							<p className="text-sm text-muted-foreground">
-								Nothing for you yet. Hephaestus writes here when a review of your work has something
-								to say.
-							</p>
-						)}
-						{feedbackRead.isSuccess && (
-							<InlineLink tone="action" render={<Link to="/home/feedback" />}>
-								{hasMoreNew ? "See more new feedback" : "All feedback"}
-								<ArrowRight className="size-3.5" aria-hidden />
-							</InlineLink>
-						)}
-					</>
+									<span>We could not read {name}.</span>
+									<Button
+										variant="outline"
+										size="sm"
+										pending={feedbackRead.isFetching || plans.isFetching}
+										onClick={() => {
+											void feedbackRead.refetch();
+											void plans.refetch();
+										}}
+									>
+										Try again
+									</Button>
+								</div>
+							))}
+							{feedbackRead.isSuccess && five.length > 0 && (
+								<HomeFeedbackList
+									rows={five}
+									showWorkspace={showWorkspace}
+									selected={current}
+									onSelect={select}
+									onDiscuss={discuss}
+								/>
+							)}
+						</>
+					)
+				}
+				progress={
+					showHistory && (
+						<Section title={quiet ? "Your recent work" : "Your progress"}>
+							{comparison && (
+								<PracticeComparison
+									key={JSON.stringify(comparison)}
+									{...comparison}
+									workspace={
+										showWorkspace
+											? active.find((w) => w.workspaceSlug === comparison.workspaceSlug)
+													?.displayName
+											: undefined
+									}
+								/>
+							)}
+							{reviewFailures.map(({ workspace, error, retry }) => (
+								<QueryErrorAlert
+									key={workspace.workspaceSlug}
+									title="We could not load one of your review histories"
+									error={error}
+									{...retry}
+								/>
+							))}
+							{attempts.map(({ workspace, review }) => (
+								<div
+									key={workspace.workspaceSlug}
+									className="flex flex-wrap items-center gap-2 text-sm"
+								>
+									{showWorkspace && <span>{workspace.displayName}</span>}
+									<LatestReviewChip attempt={review} />
+								</div>
+							))}
+							{quiet ? (
+								<QuietDay last={last} showWorkspace={showWorkspace} />
+							) : (
+								last && <LastReview last={last} showWorkspace={showWorkspace} />
+							)}
+							{active
+								.filter((w) => w.practicesEnabled)
+								.map((workspace) => (
+									<StandingLink
+										key={workspace.workspaceSlug}
+										workspace={workspace}
+										showWorkspace={showWorkspace}
+									/>
+								))}
+						</Section>
+					)
 				}
 				firstSteps={active.map(({ workspaceSlug, displayName, practicesEnabled }) => (
 					<FirstSteps
@@ -228,28 +264,24 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 					/>
 				))}
 				steps={
-					<>
-						{plans.isPending && <Skeleton className="h-16 w-full" />}
-						{plans.isError && (
-							<QueryErrorAlert
-								title="We could not load your plans"
-								error={plans.error}
-								pending={plans.isFetching}
-								onRetry={() => {
-									void plans.refetch();
-								}}
-							/>
-						)}
-						{plans.isSuccess && <HomePlanSteps rows={planRows} showWorkspace={showWorkspace} />}
-						{plans.isSuccess && (
-							<InlineLink tone="action" render={<Link to="/home/plans" />}>
-								All plans <ArrowRight className="size-3.5" aria-hidden />
-							</InlineLink>
-						)}
-					</>
+					showPlans && (
+						<>
+							{plans.isPending && <Skeleton className="h-16 w-full" />}
+							{plans.isError && (
+								<QueryErrorAlert
+									title="We could not load your plans"
+									error={plans.error}
+									pending={plans.isFetching}
+									onRetry={() => {
+										void plans.refetch();
+									}}
+								/>
+							)}
+							{plans.isSuccess && <HomePlanSteps rows={planRows} showWorkspace={showWorkspace} />}
+						</>
+					)
 				}
 				goal={<HomeGoal />}
-				goalFirst={quiet && planRows.every(({ state }) => state !== "RUNNING")}
 			/>
 			{discussion && (
 				<Suspense fallback={null}>
@@ -296,47 +328,63 @@ interface ReviewedAt {
 	workspace: WorkspaceListItem;
 }
 
-function useLatestReview(workspaces: readonly WorkspaceListItem[], enabled: boolean) {
+function useLatestReview(workspaces: readonly WorkspaceListItem[]) {
 	const readable = workspaces.filter(({ practicesEnabled }) => practicesEnabled);
 	const queries = useQueries({
 		queries: readable.map(({ workspaceSlug }) => ({
 			...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
-			enabled,
 			retry: false,
 		})),
 	});
 	let last: ReviewedAt | undefined;
 	const attempts: ReviewedAt[] = [];
+	const moves = [];
 	const failures = [];
 	for (const [index, query] of queries.entries()) {
 		const workspace = readable[index];
 		if (workspace === undefined) {
 			continue;
 		}
-		if (query.isError && enabled && problemIsRetryable(query.error)) {
+		if (query.isError && problemIsRetryable(query.error)) {
 			failures.push({ workspace, error: query.error, retry: readRetry(query) });
 		}
+		if (query.isSuccess) {
+			for (const change of query.data.changes) {
+				if (change.practiceSlug !== undefined) {
+					moves.push({
+						practiceSlug: change.practiceSlug,
+						workspaceSlug: workspace.workspaceSlug,
+						at: change.at,
+						improved: change.direction === "UP" || change.resolvedBy === "WORK",
+					});
+				}
+			}
+		}
 		const review = query.isSuccess ? query.data.latestReview : null;
-		if (enabled && review && (!last || review.at > last.review.at)) {
+		if (review && (!last || review.at > last.review.at)) {
 			last = { review, workspace };
 		}
 		const attempt = query.data?.activeReview ?? query.data?.finishedWithoutObservations;
-		if (enabled && query.isSuccess && attempt) {
+		if (query.isSuccess && attempt) {
 			attempts.push({ review: attempt, workspace });
 		}
 	}
+	const move = moves.sort(
+		(a, b) => Number(b.improved) - Number(a.improved) || b.at.getTime() - a.at.getTime(),
+	)[0];
 	return {
+		changed: move && { workspaceSlug: move.workspaceSlug, practiceSlug: move.practiceSlug },
 		last,
 		attempts,
 		failures,
-		complete: enabled && queries.every((query) => query.isSuccess),
+		complete: queries.every((query) => query.isSuccess),
 	};
 }
 
 function QuietDay({ last, showWorkspace }: { last?: ReviewedAt; showWorkspace: boolean }) {
 	return (
 		<div className="space-y-1 text-sm">
-			<p>Nothing new.</p>
+			<p>No open feedback.</p>
 			{last && <LastReview last={last} showWorkspace={showWorkspace} />}
 		</div>
 	);
@@ -383,7 +431,17 @@ function FirstSteps({
 		getStartedDone(steps) ||
 		(!practicesEnabled && !onboarding.isError && steps.status === "loading")
 	) {
-		return null;
+		const needsConnection = onboarding.data?.links.some(
+			(link) => link.required && (!link.available || !link.linked),
+		);
+		return needsConnection === true ? (
+			<InlineLink
+				tone="action"
+				render={<Link to="/w/$workspaceSlug/onboarding" params={{ workspaceSlug }} />}
+			>
+				Check connections in {onboarding.data?.workspaceName}
+			</InlineLink>
+		) : null;
 	}
 	const progress = getStartedProgress(steps);
 	const next = steps.status === "ready" ? steps.next : undefined;
@@ -420,4 +478,269 @@ function FirstSteps({
 			)}
 		</Section>
 	);
+}
+
+function PracticeComparison({
+	workspaceSlug,
+	practiceSlug,
+	workspace,
+}: {
+	workspaceSlug: string;
+	practiceSlug: string;
+	workspace?: string;
+}) {
+	const navigate = useNavigate();
+	const [page, setPage] = useState(0);
+	const results = useQuery(
+		listOwnResultsOptions({
+			path: { workspaceSlug },
+			query: { practiceSlug, size: 100, page, sort: "NEWEST" },
+		}),
+	);
+	if (results.isPending) {
+		return <Skeleton className="h-28 w-full" />;
+	}
+	if (results.isError) {
+		return (
+			<QueryErrorAlert
+				title="We could not load your practice history"
+				error={results.error}
+				{...readRetry(results)}
+			/>
+		);
+	}
+	const visible = results.data.content.filter(
+		(row) => row.markedIncorrectAt === undefined && row.currentness !== "UNVERIFIABLE",
+	);
+	const history = (
+		<InlineLink
+			tone="action"
+			size="sm"
+			render={
+				<Link
+					to="/w/$workspaceSlug/practices"
+					params={{ workspaceSlug }}
+					search={{
+						view: "yours",
+						...detailSearch(practiceLevel(practiceSlug)),
+						practiceTab: "results",
+					}}
+				/>
+			}
+		>
+			Practice history
+		</InlineLink>
+	);
+	return (
+		<>
+			{visible.length > 0 ? (
+				<HomeComparison
+					workspace={workspace}
+					results={visible}
+					onOpen={(result) => {
+						void navigate({
+							to: "/w/$workspaceSlug/practices",
+							params: { workspaceSlug },
+							search: observationSearch(practiceSlug, {
+								reviewId: result.reviewId,
+								resultId: result.id,
+							}),
+						});
+					}}
+					history={history}
+				/>
+			) : (
+				history
+			)}
+			{results.data.totalPages > 1 && (
+				<div className="flex items-center gap-2">
+					{page > 0 && (
+						<Button variant="outline" size="sm" onClick={() => setPage(page - 1)}>
+							Newer results
+						</Button>
+					)}
+					{page + 1 < results.data.totalPages && (
+						<Button variant="outline" size="sm" onClick={() => setPage(page + 1)}>
+							Earlier results
+						</Button>
+					)}
+				</div>
+			)}
+		</>
+	);
+}
+
+function StandingLink({
+	workspace,
+	showWorkspace,
+}: {
+	workspace: WorkspaceListItem;
+	showWorkspace: boolean;
+}) {
+	const { workspaceSlug, displayName } = workspace;
+	const standings = useQuery(getOwnPracticeStandingsOptions({ path: { workspaceSlug } }));
+	if (standings.isError) {
+		return (
+			<QueryErrorAlert
+				title={`We could not load your practices in ${displayName}`}
+				error={standings.error}
+				{...readRetry(standings)}
+			/>
+		);
+	}
+	if (standings.data?.length === 0) {
+		return null;
+	}
+	return (
+		<StandingSummaryBox
+			layout="fill"
+			loading={standings.isPending}
+			counts={countPracticeStandings(standings.data ?? [])}
+			label={showWorkspace ? displayName : "Your practices"}
+		>
+			<InlineLink
+				tone="action"
+				size="sm"
+				render={
+					<Link
+						to="/w/$workspaceSlug/practices"
+						params={{ workspaceSlug }}
+						search={{ view: "yours", ...detailSearch(ALL_PRACTICE_GROUPS_LEVEL) }}
+					/>
+				}
+			>
+				All practices <ArrowRight className="size-3.5" aria-hidden />
+			</InlineLink>
+		</StandingSummaryBox>
+	);
+}
+
+function AskInWorkspace({ active, quiet }: { active: WorkspaceListItem[]; quiet: boolean }) {
+	const queries = useQueries({
+		queries: active.map(({ workspaceSlug }) =>
+			getMemberOnboardingOptions({ path: { workspaceSlug } }),
+		),
+	});
+	const available = active.filter((_, index) => {
+		const query = queries[index];
+		return query?.isSuccess === true && conversationNotice(query.data) === undefined;
+	});
+	if (available.length === 0) {
+		return null;
+	}
+	return (
+		<div className="flex flex-wrap items-center gap-2">
+			{quiet && (
+				<span className="text-sm text-muted-foreground">
+					What should I keep doing in my next change?
+				</span>
+			)}
+			{available.map(({ workspaceSlug, displayName }) => (
+				<Button
+					key={workspaceSlug}
+					variant="outline"
+					size="sm"
+					render={<Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />}
+				>
+					<MessagesSquare aria-hidden data-icon="inline-start" />
+					{active.length === 1 ? "Ask Hephaestus" : `Ask in ${displayName}`}
+				</Button>
+			))}
+		</div>
+	);
+}
+
+function usePriority(
+	planRows: HomePlan[],
+	five: HomeFeedback[],
+	selected: string | undefined,
+	closed: boolean,
+) {
+	const now = useNow();
+	const firstPlan = planRows.find(
+		(row) => row.state === "RUNNING" && row.plan.inAudience && row.nextDueAt !== undefined,
+	);
+	const contact = planRows.some((row) => row.plan.youAreContact && !row.plan.inAudience);
+	const urgent =
+		firstPlan?.nextDueAt !== undefined && firstPlan.nextDueAt.getTime() <= now + 7 * 86_400_000;
+	const plansFirst =
+		selected === undefined &&
+		(urgent || (five.length === 0 && (contact || firstPlan !== undefined)));
+	const current = closed
+		? undefined
+		: (selected ?? (plansFirst ? undefined : five[0]?.feedback.id));
+	return { firstPlan, contact, plansFirst, current };
+}
+
+function useHomeContent(
+	active: WorkspaceListItem[],
+	selected: string | undefined,
+	closed: boolean,
+) {
+	const feedbackRead = useQuery(homeFeedbackOptions());
+	const plans = useQuery(listMyHomePlansOptions());
+	const feedbackRows = feedbackRead.isError
+		? NO_FEEDBACK
+		: (feedbackRead.data?.feedback ?? NO_FEEDBACK);
+	const planRows = plans.isError ? NO_PLANS : (plans.data?.plans ?? NO_PLANS);
+	const { five, hasMoreNew } = useHomePreview(feedbackRows, selected, feedbackRead.isSuccess);
+	const { firstPlan, contact, plansFirst, current } = usePriority(planRows, five, selected, closed);
+	const failures = unavailableNames(
+		feedbackRead.isSuccess ? feedbackRead.data.unavailable : [],
+		plans.isSuccess ? plans.data.unavailable : [],
+	);
+	const nothingToAnswer =
+		feedbackRead.isSuccess && plans.isSuccess && failures.length === 0 && five.length === 0;
+	const {
+		last,
+		attempts,
+		failures: reviewFailures,
+		complete: reviewStatusKnown,
+		changed,
+	} = useLatestReview(active);
+	const firstDay =
+		nothingToAnswer &&
+		reviewStatusKnown &&
+		feedbackRows.length === 0 &&
+		last === undefined &&
+		attempts.length === 0;
+	const quiet =
+		nothingToAnswer &&
+		reviewStatusKnown &&
+		!firstDay &&
+		attempts.length === 0 &&
+		firstPlan === undefined &&
+		!contact;
+	const focused = five.find((row) => row.feedback.id === current) ?? five[0];
+	const comparison =
+		focused !== undefined && focused.feedback.practiceSlug !== ""
+			? { workspaceSlug: focused.workspace.slug, practiceSlug: focused.feedback.practiceSlug }
+			: changed;
+	const showCards =
+		feedbackRead.isPending || feedbackRead.isError || failures.length > 0 || five.length > 0;
+	const showPlans = plans.isPending || plans.isError || planRows.length > 0;
+	const showHistory =
+		comparison !== undefined ||
+		last !== undefined ||
+		attempts.length > 0 ||
+		reviewFailures.length > 0 ||
+		quiet;
+	return {
+		feedbackRead,
+		plans,
+		planRows,
+		five,
+		hasMoreNew,
+		plansFirst,
+		current,
+		failures,
+		last,
+		attempts,
+		reviewFailures,
+		quiet,
+		comparison,
+		showCards,
+		showPlans,
+		showHistory,
+	};
 }

@@ -11,151 +11,169 @@ import {
 	story,
 } from "#screenshot-story";
 import { dateText } from "@/areas/mentor/plans/own-plan";
+import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
+import { Section } from "@/components/patterns/page/Section";
 import { NoWorkspace } from "@/components/patterns/status/NoWorkspace";
 import { count, text } from "@/components/practice-vocabulary/feedback-text";
-import { FeedbackPoint } from "@/components/practice-vocabulary/FeedbackPoint";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
-import { PracticeWorkStrip } from "@/components/practice-vocabulary/PracticeWorkStrip";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { itemName } from "@/lib/item-kinds";
+
 import { withStandardPage } from "@/stories/decorators";
 
-import { GoalSummary, HomePage, UpcomingStep } from "./HomePage";
+import { GoalSummary, HomePage, HomeComparison } from "./HomePage";
 
 const save = fn();
 const openResult = fn();
 const { orbit, nightwatch } = story.workspaces;
 
-function Cards({ many }: { many: boolean }) {
-	const [open, setOpen] = useState<string | undefined>(orbitPersonalFeedback[0]?.id);
+function Cards({ many, collapsed = false }: { many: boolean; collapsed?: boolean }) {
+	const [open, setOpen] = useState<string | undefined>(
+		collapsed ? undefined : orbitPersonalFeedback[0]?.id,
+	);
 	return (
-		<>
-			<div className="space-y-2">
-				{orbitPersonalFeedback.map((card) => (
-					<PracticeFeedbackDisclosure
-						key={card.id}
-						disclosure={{
-							id: card.id,
-							headline: card.headline,
-							practice: card.practice.name,
-							workspace: many ? orbit.name : undefined,
-							state: card.isNew ? "new" : "open",
-							open: open === card.id,
-							onOpenChange: (expanded) => setOpen(expanded ? card.id : undefined),
-							detail: {
-								status: "ready",
-								card: {
-									feedbackId: card.id,
-									practiceName: card.practice.name,
-									practiceSlug: card.practice.slug,
-									group: {
-										...card.practice.group,
-										icon: getGroupVisual(card.practice.group.icon, card.practice.group.color).Icon,
-									},
-									headline: card.headline,
-									body: card.body,
-									nextStep: card.nextStep,
-									preparedAt: new Date(card.preparedAt),
-									timestamp: new Date(card.preparedAt),
-									state: "open",
-									condition: [
-										text(
-											`Resolves after ${count(card.cleanNeeded, "clean review", "clean reviews")} in a row.`,
-										),
-									],
-									cleanNeeded: card.cleanNeeded,
-									cleanWork: card.cleanWork.map(({ item, recordedAt, resultId }) => ({
-										ref: item,
-										date: new Date(recordedAt),
-										observationId: resultId,
-									})),
-									reviewedWork: card.evidence.map(({ item, recordedAt, resultId }) => ({
-										ref: item,
-										date: new Date(recordedAt),
-										outcome: "NOT_MET",
-										observationId: resultId,
-									})),
+		<div className="space-y-2">
+			{orbitPersonalFeedback.map((card) => (
+				<PracticeFeedbackDisclosure
+					key={card.id}
+					disclosure={{
+						id: card.id,
+						headline: card.headline,
+						practice: card.practice.name,
+						workspace: many ? orbit.name : undefined,
+						state: card.isNew ? "new" : "open",
+						open: open === card.id,
+						onOpenChange: (expanded) => setOpen(expanded ? card.id : undefined),
+						detail: {
+							status: "ready",
+							card: {
+								feedbackId: card.id,
+								practiceName: card.practice.name,
+								practiceSlug: card.practice.slug,
+								group: {
+									...card.practice.group,
+									icon: getGroupVisual(card.practice.group.icon, card.practice.group.color).Icon,
 								},
+								headline: card.headline,
+								body: card.body,
+								nextStep: card.nextStep,
+								preparedAt: new Date(card.preparedAt),
+								timestamp: new Date(card.preparedAt),
+								state: "open",
+								condition: [
+									text(
+										`Resolves after ${count(card.cleanNeeded, "review that meets the practice", "reviews that meet the practice")} in a row.`,
+									),
+								],
+								cleanNeeded: card.cleanNeeded,
+								cleanWork: card.cleanWork.map(({ item, recordedAt, resultId }) => ({
+									ref: item,
+									date: new Date(recordedAt),
+									observationId: resultId,
+								})),
+								reviewedWork: card.evidence.map(({ item, recordedAt, resultId }) => ({
+									ref: item,
+									date: new Date(recordedAt),
+									outcome: "NOT_MET",
+									observationId: resultId,
+								})),
 							},
-						}}
-						point={
-							<FeedbackPoint
-								showHeadline={false}
-								point={{
-									kind: "IMPROVE",
-									seen: card.headline,
-									why: card.body,
-									next: null,
-									example: null,
-									practiceNames: [card.practice.name],
-									places: [],
-								}}
-							/>
-						}
-						showNextStepWithPoint
-						workStrip={
-							<PracticeWorkStrip
-								marks={orbitPersonalResults
-									.filter(({ practice }) => practice.slug === card.practice.slug)
-									.slice(0, 5)
-									.reverse()
-									.map(({ id, review, recordedAt, outcome }) => ({
-										id,
-										work: itemName(review.item),
-										at: new Date(recordedAt),
-										outcome,
-									}))}
-								onOpenResult={openResult}
-								openHistory={<InlineLink href="#history">Practice history</InlineLink>}
-							/>
-						}
-						onResolve={save}
-						onDisagree={fn()}
-						onRate={fn()}
-						why={
-							<Button variant="ghost" size="sm">
-								Why?
-							</Button>
-						}
-						discuss={
-							<Button variant="ghost" size="sm">
-								Discuss
-							</Button>
-						}
-					/>
-				))}
-			</div>
-			<InlineLink href="#feedback" tone="action">
-				All feedback <ArrowRight className="size-3.5" aria-hidden />
-			</InlineLink>
-		</>
+						},
+					}}
+					onResolve={save}
+					onDisagree={fn()}
+					onRate={fn()}
+					why={
+						<Button variant="ghost" size="sm">
+							Why?
+						</Button>
+					}
+					discuss={
+						<Button variant="ghost" size="sm">
+							Discuss
+						</Button>
+					}
+				/>
+			))}
+		</div>
 	);
 }
 
 const goal = <GoalSummary words={story.goal} workspaceName={orbit.name} onEdit={fn()} />;
 
-const steps = (
-	<div className="space-y-2">
+function Steps() {
+	const [done, setDone] = useState(false);
+	return (
 		<div className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm">
-			<div className="space-y-1">
+			<div className="min-w-0 space-y-1">
 				<p className="font-medium">{story.plan.nextStep}</p>
 				<p className="text-muted-foreground">
-					{dateText(story.plan.due)} · {story.plan.name} · {orbit.name}
+					{done ? "Done" : dateText(story.plan.due)} ·{" "}
+					<InlineLink href="#plan">{story.plan.name}</InlineLink> · {orbit.name}
 				</p>
 				<p className="text-muted-foreground">Person to ask: {story.people.theo.name}</p>
 			</div>
-			<Button variant="outline" size="sm">
-				Done
+			<Button variant="outline" size="sm" onClick={() => setDone(!done)}>
+				{done ? "Undo" : "Mark done"}
 			</Button>
 		</div>
-		<InlineLink href="#plans" tone="action">
-			All plans <ArrowRight className="size-3.5" aria-hidden />
-		</InlineLink>
-	</div>
-);
+	);
+}
+
+const results = orbitPersonalResults
+	.filter(
+		(result) =>
+			result.practice.slug === story.feedback.verify.practice.slug &&
+			result.markedIncorrectAt == null,
+	)
+	.map(({ id, review, recordedAt, practice, outcome, problem }) => ({
+		id,
+		reviewId: review.id,
+		item: review.item,
+		recordedAt: new Date(recordedAt),
+		practiceName: practice.name,
+		outcome,
+		summary: problem?.summary,
+	}));
+function Progress({ quiet = false }: { quiet?: boolean }) {
+	return (
+		<Section title={quiet ? "Your recent work" : "Your progress"}>
+			<HomeComparison
+				workspace={orbit.name}
+				results={results}
+				history={
+					<InlineLink href="#history" tone="action" size="sm">
+						Practice history
+					</InlineLink>
+				}
+				onOpen={(result) => {
+					openResult(result.id);
+				}}
+			/>
+			{quiet && <p className="text-sm">No open feedback.</p>}
+			{orbitPersonalLatestReview?.completedAt != null && (
+				<p className="text-sm">
+					Last review{" "}
+					<InlineLink href="#review" tone="action">
+						{orbitPersonalLatestReview.item.label},{" "}
+						{dateText(orbitPersonalLatestReview.completedAt)}
+					</InlineLink>
+				</p>
+			)}
+			<StandingSummaryBox
+				layout="fill"
+				label={orbit.name}
+				counts={{ DEVELOPING: 1, MIXED: 1, STRENGTH: 2 }}
+			>
+				<InlineLink href="#practices" tone="action" size="sm">
+					All practices <ArrowRight className="size-3.5" aria-hidden />
+				</InlineLink>
+			</StandingSummaryBox>
+		</Section>
+	);
+}
 
 const meta = preview.meta({
 	component: HomePage,
@@ -164,16 +182,24 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		feedback: <Cards many />,
-		steps,
+		steps: <Steps />,
 		goal,
-		nearest: (
-			<UpcomingStep>
-				<InlineLink href="#step" tone="action">
-					{dateText(story.plan.due)} · {story.plan.nextStep} · {story.plan.name} · {orbit.name}{" "}
-					<ArrowRight className="size-3.5" aria-hidden />
-				</InlineLink>
-			</UpcomingStep>
+		ask: (
+			<Button variant="outline" size="sm">
+				Ask in {orbit.name}
+			</Button>
 		),
+		feedbackLink: (
+			<InlineLink href="#feedback" tone="action" size="sm">
+				All feedback <ArrowRight className="size-3.5" aria-hidden />
+			</InlineLink>
+		),
+		plansLink: (
+			<InlineLink href="#plans" tone="action" size="sm">
+				All plans <ArrowRight className="size-3.5" aria-hidden />
+			</InlineLink>
+		),
+		progress: <Progress />,
 	},
 });
 
@@ -192,11 +218,6 @@ export const ThreeWorkspaces = meta.story({
 		await expect(strip.querySelectorAll("button")).toHaveLength(5);
 		await userEvent.click(canvas.getByRole("button", { name: /#226.*20 Oct.*Met/u }));
 		await expect(openResult).toHaveBeenCalledWith(orbitPersonalFeedback[0]?.cleanWork[0]?.resultId);
-		await userEvent.click(canvas.getByRole("button", { name: "Feedback timeline" }));
-		await expect(canvas.getByRole("button", { name: "Feedback timeline" })).toHaveAttribute(
-			"aria-expanded",
-			"true",
-		);
 		await userEvent.click(canvas.getByRole("button", { name: /^New behavior arrives/u }));
 		await expect(canvas.getByRole("button", { name: /^New behavior arrives/u })).toHaveAttribute(
 			"aria-expanded",
@@ -210,7 +231,6 @@ export const ThreeWorkspaces = meta.story({
 export const OneWorkspace = meta.story({
 	args: {
 		feedback: <Cards many={false} />,
-		nearest: undefined,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "About feedback cards" })).toBeVisible();
@@ -219,12 +239,9 @@ export const OneWorkspace = meta.story({
 
 export const FirstDay = meta.story({
 	args: {
-		nearest: undefined,
-		feedback: (
-			<p className="text-sm text-muted-foreground">
-				Nothing for you yet. Hephaestus writes here when a review of your work has something to say.
-			</p>
-		),
+		progress: undefined,
+		feedback: undefined,
+		ask: undefined,
 		firstSteps: (
 			<section className="space-y-3">
 				<h2 className="text-lg font-semibold">First steps</h2>
@@ -238,49 +255,50 @@ export const FirstDay = meta.story({
 				</ul>
 			</section>
 		),
-		steps: (
-			<p className="text-sm text-muted-foreground">
-				Your next steps appear when a plan is published for you.
-			</p>
-		),
+		steps: undefined,
 		goal: <GoalSummary onEdit={fn()} />,
 	},
 });
 
 export const NothingNew = meta.story({
 	args: {
-		goalFirst: true,
-		nearest: undefined,
-		feedback: (
-			<p className="text-sm">
-				Nothing new.{" "}
-				{orbitPersonalLatestReview?.completedAt != null && (
-					<>
-						Last review:{" "}
-						<InlineLink href="#review">
-							{orbitPersonalLatestReview.item.label},{" "}
-							{dateText(orbitPersonalLatestReview.completedAt)}
-						</InlineLink>
-					</>
-				)}
-			</p>
+		feedback: undefined,
+		steps: undefined,
+		progress: <Progress quiet />,
+		ask: (
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="text-sm text-muted-foreground">
+					What should I keep doing in my next change?
+				</span>
+				<Button variant="outline" size="sm">
+					Ask Hephaestus
+				</Button>
+			</div>
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Your goal");
-		await expect(canvas.getByText("Used in private answers in Orbit Labs.")).toBeVisible();
+		await expect(canvas.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+			"Your recent work",
+		);
+		await expect(canvas.getByText("No open feedback.")).toBeVisible();
+	},
+});
+
+export const DueSoon = meta.story({
+	args: { plansFirst: true, feedback: <Cards many collapsed /> },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Mark done" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+		await expect(canvas.getByRole("button", { name: "Mark done" })).toBeVisible();
 	},
 });
 
 export const Teacher = meta.story({
 	args: {
-		nearest: undefined,
+		feedback: undefined,
+		progress: undefined,
+		plansFirst: true,
 		goal: <GoalSummary onEdit={fn()} />,
-		feedback: (
-			<p className="text-sm text-muted-foreground">
-				Nothing for you yet. Hephaestus writes here when a review of your work has something to say.
-			</p>
-		),
 		steps: (
 			<div className="space-y-2 text-sm">
 				<div className="rounded-lg border p-3">
@@ -289,9 +307,7 @@ export const Teacher = meta.story({
 						person to ask <ArrowRight className="size-3.5" aria-hidden />
 					</InlineLink>
 				</div>
-				<InlineLink href="#plans" tone="action">
-					All plans <ArrowRight className="size-3.5" aria-hidden />
-				</InlineLink>
+				<InlineLink href="#connection">Check connections in {nightwatch.name}</InlineLink>
 			</div>
 		),
 	},
@@ -299,10 +315,13 @@ export const Teacher = meta.story({
 
 export const WithoutWorkspace = meta.story({
 	args: {
+		progress: undefined,
+		plansLink: undefined,
+		feedbackLink: undefined,
+		ask: undefined,
 		feedback: undefined,
 		steps: undefined,
 		goal: <GoalSummary onEdit={fn()} />,
-		nearest: undefined,
 		empty: (
 			<NoWorkspace
 				headingLevel={2}
@@ -343,7 +362,9 @@ export const WorkspaceUnavailable = meta.story({
 
 export const Loading = meta.story({
 	args: {
-		nearest: undefined,
+		progress: undefined,
+		goal: undefined,
+		ask: undefined,
 		feedback: <Skeleton className="h-28 w-full" />,
 		steps: <Skeleton className="h-16 w-full" />,
 	},

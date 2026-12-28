@@ -286,9 +286,41 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     }
 
     @Test
-    void shouldCloseFeedbackOnFinishedWorkButKeepItsUnreadRecordUntilSeen() {
+    void shouldFilterTheVisibleCardsBeforePagingAndCountOnlyMatches() {
+        var page = unreadWithAPostedCopy();
+        withEvidence(feedbackId);
+        client.put()
+                .uri(path(feedbackId) + "/answer")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("resolution", "ADDRESSED", "note", "Added the example"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        String query = "/user/home/feedback?view=CLOSED&size=1&work=" + itemId
+                + "&destination=ON_WORK&response=ADDRESSED&workspace=" + workspace.getWorkspaceSlug();
+        var result = homeRead(client, query + "&respondedSince=2000-01-01T00:00:00Z", developerId);
+        assertThat(result.path("page").path("content")).hasSize(1);
+        assertThat(result.at("/page/content/0/feedback/id").asString()).isEqualTo(feedbackId.toString());
+        assertThat(result.at("/page/content/0/feedback/isNew").asBoolean()).isFalse();
+        assertThat(result.at("/scopes/0/summary/closed").asInt()).isEqualTo(1);
+        assertThat(result.at("/scopes/0/summary/total").asInt()).isEqualTo(1);
+        assertThat(homeRead(client, query + "&respondedSince=2999-01-01T00:00:00Z", developerId)
+                        .at("/page/content"))
+                .isEmpty();
+        var open = homeRead(
+                client,
+                "/user/home/feedback?view=OPEN&destination=PRACTICE_PAGE&response=UNANSWERED&work=" + itemId,
+                developerId);
+        assertThat(open.at("/page/content/0/feedback/id").asString()).isEqualTo(page.toString());
+    }
+
+    @Test
+    void shouldKeepUnansweredFeedbackOpenForThirtyDaysFromDeliveryOnFinishedWork() {
         unreadWithAPostedCopy();
         withEvidence(feedbackId);
+        var delivered = feedback.findById(feedbackId).orElseThrow().getDeliveredAt();
+        var expires = delivered.plus(Duration.ofDays(30));
+        doReturn(expires.minusSeconds(1)).when(clock).instant();
         var initial = homeFeedback(feedbackId);
         assertThat(initial.path("open").asBoolean()).isTrue();
         assertThat(initial.path("isNew").asBoolean()).isTrue();
@@ -297,12 +329,17 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                         Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of(itemId, AT.plusSeconds(60))))
                 .when(recipientWork)
                 .read(anyLong(), anyLong(), anyCollection());
+        var recent = homeFeedback(feedbackId);
+        assertThat(recent.path("open").asBoolean()).isTrue();
+        assertThat(recent.path("isNew").asBoolean()).isTrue();
+
+        doReturn(expires).when(clock).instant();
         var finished = homeFeedback(feedbackId);
         assertThat(finished.path("open").asBoolean()).isFalse();
-        assertThat(finished.path("isNew").asBoolean()).isTrue();
+        assertThat(finished.path("isNew").asBoolean()).isFalse();
         assertThat(finished.path("closedState").asString()).isEqualTo("WORK_FINISHED");
         markSeen(List.of(feedbackId)).isNoContent();
-        assertThat(homeFeedback(feedbackId).path("isNew").asBoolean()).isFalse();
+        assertThat(feedback.findById(feedbackId).orElseThrow().getSeenAt()).isNull();
     }
 
     @Test

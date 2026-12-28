@@ -64,7 +64,7 @@ export function SavedFeedbackResponse({
 										disabled={pending}
 										onClick={() => onEditAnswer(resolution)}
 									>
-										{comment === undefined ? "Add private answer note" : "Edit private answer note"}
+										{comment === undefined ? "Add answer note" : "Edit answer note"}
 									</Button>
 								</dd>
 							)}
@@ -100,9 +100,9 @@ export function SavedFeedbackResponse({
 			)}
 			{answerDraft !== undefined && (
 				<FeedbackResponseForm
-					name="Private answer note"
-					label={ANSWER_NOTE_LABEL[answerDraft] ?? "Private answer note"}
-					placeholder="Optional private note"
+					name="Answer note"
+					label={ANSWER_NOTE_LABEL[answerDraft] ?? "Answer note"}
+					placeholder="Optional note"
 					submitLabel={answerDraft === resolution ? "Save answer note" : "Save answer"}
 					initialComment={answerDraft === resolution ? comment : undefined}
 					pending={pending}

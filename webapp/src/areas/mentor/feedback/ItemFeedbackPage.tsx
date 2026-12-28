@@ -96,7 +96,6 @@ export function ItemFeedbackPage({
 				/>
 				{answerable && (
 					<div className="max-w-prose space-y-1 text-sm">
-						<p>Only you see your answers and notes.</p>
 						<DisagreementGuide />
 					</div>
 				)}

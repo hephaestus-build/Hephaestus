@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { LockKeyhole } from "lucide-react";
+import { listMyHomeFeedbackInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+
 import { useState } from "react";
 import { z } from "zod";
 
 import type { HomeFeedback } from "@/api/types.gen";
 import { FeedbackCardsInfo } from "@/areas/mentor/feedback/FeedbackCardsInfo";
-import { isResolvedOrClosedPreview } from "@/areas/mentor/feedback/practice-feedback-cards";
-import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
+
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -18,7 +18,21 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatDate } from "@/lib/dates";
+import { itemName } from "@/lib/item-kinds";
+import { hasText } from "@/lib/text";
 import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
+
+const responseFilter = z.enum([
+	"UNANSWERED",
+	"ADDRESSED",
+	"DISAGREE",
+	"NOT_APPLICABLE",
+	"HELPFUL",
+	"UNHELPFUL",
+]);
+const destinationFilter = z.enum(["ON_WORK", "PRACTICE_PAGE"]);
+const days = z.enum(["30", "90", "365"]);
+const views = { open: "OPEN", closed: "CLOSED", all: "ALL" } as const;
 
 export const Route = createFileRoute("/_authenticated/home/feedback")({
 	validateSearch: z.object({
@@ -26,7 +40,15 @@ export const Route = createFileRoute("/_authenticated/home/feedback")({
 		feedback: z.uuid().optional().catch(undefined),
 		workspace: z.string().optional().catch(undefined),
 		practice: z.string().optional().catch(undefined),
-		period: z.enum(["30", "90", "365"]).optional().catch(undefined),
+		period: days.optional().catch(undefined),
+		work: z
+			.string()
+			.regex(/^[1-9][0-9]{0,18}$/u)
+			.optional()
+			.catch(undefined),
+		destination: destinationFilter.optional().catch(undefined),
+		response: responseFilter.optional().catch(undefined),
+		responded: days.optional().catch(undefined),
 		groupBy: z.enum(["practice"]).optional().catch(undefined),
 	}),
 	head: () => ({ meta: [{ title: "All feedback · Hephaestus" }] }),
@@ -45,47 +67,17 @@ function AllFeedback() {
 	} = search;
 	const navigate = useNavigate({ from: Route.fullPath });
 	const href = useLocation({ select: (location) => location.href });
-	const result = useQuery(homeFeedbackOptions());
-	const [limit, setLimit] = useState(25);
-	const rows = result.isError ? [] : (result.data?.feedback ?? []);
-	const available = new Map(rows.map(({ workspace }) => [workspace.slug, workspace.name]));
-	const choices = new Map(
-		rows
-			.filter(
-				(row) =>
-					row.feedback.practiceSlug !== "" &&
-					(workspaceFilter === undefined || row.workspace.slug === workspaceFilter),
-			)
-			.map(({ feedback, workspace }) => [
-				practiceKey(workspace.slug, feedback.practiceSlug),
-				{
-					label:
-						workspaceFilter === undefined && available.size > 1
-							? `${feedback.practice} · ${workspace.name}`
-							: feedback.practice,
-					workspace: workspace.slug,
-					practice: feedback.practiceSlug,
-				},
-			]),
-	);
-	const now = useNow();
-	const after = period === undefined ? 0 : now - Number(period) * 86_400_000;
-	const scoped = rows.filter(
-		(row) =>
-			(workspaceFilter === undefined || row.workspace.slug === workspaceFilter) &&
-			(practice === undefined || row.feedback.practiceSlug === practice),
-	);
-	const filtered = scoped.filter(({ feedback }) => feedback.preparedAt.getTime() >= after);
-	const open = filtered.filter(({ feedback }) => feedback.open);
-	const closed = filtered.filter(({ feedback }) => isResolvedOrClosedPreview(feedback));
-	const visible = { all: filtered, closed, open }[view];
-	const shown = visible.slice(0, limit);
-	const direct = scoped.find(({ feedback }) => feedback.id === selected);
-	const selectedOutsideView =
-		direct !== undefined && !visible.includes(direct) ? direct : undefined;
-	if (direct !== undefined && selectedOutsideView === undefined && !shown.includes(direct)) {
-		shown.push(direct);
-	}
+	const {
+		result,
+		shown,
+		direct,
+		selectedOutsideView,
+		unavailable,
+		available,
+		choices,
+		work,
+		totals,
+	} = useArchive();
 	const groups = new Map<string, { heading: string; cards: HomeFeedback[] }>();
 	for (const row of shown) {
 		const { workspace, feedback } = row;
@@ -101,7 +93,6 @@ function AllFeedback() {
 		groups.set(key, group);
 	}
 	const update = (next: Partial<typeof search>) => {
-		setLimit(25);
 		const changesScope = "workspace" in next || "practice" in next;
 		void navigate({
 			search: (previous) => ({
@@ -137,12 +128,7 @@ function AllFeedback() {
 			<PageHeader
 				title="All feedback"
 				back={<PageBackLink render={<Link to="/home" />}>Home</PageBackLink>}
-				status={
-					<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-						<LockKeyhole className="size-3.5" aria-hidden /> Only you
-						<FeedbackCardsInfo />
-					</span>
-				}
+				status={<FeedbackCardsInfo />}
 			/>
 			<div className="flex flex-wrap items-center gap-2">
 				<SegmentedControl
@@ -151,13 +137,13 @@ function AllFeedback() {
 					onValueChange={(value) => update({ view: value ?? undefined })}
 				>
 					<SegmentedControlItem value="open">
-						Open {result.isSuccess ? open.length : undefined}
+						Open {result.isSuccess ? totals.open : undefined}
 					</SegmentedControlItem>
 					<SegmentedControlItem value="closed">
-						Resolved and closed {result.isSuccess ? closed.length : undefined}
+						Resolved and closed {result.isSuccess ? totals.closed : undefined}
 					</SegmentedControlItem>
 					<SegmentedControlItem value="all">
-						All {result.isSuccess ? filtered.length : undefined}
+						All {result.isSuccess ? totals.total : undefined}
 					</SegmentedControlItem>
 				</SegmentedControl>
 				{available.size > 1 && (
@@ -165,7 +151,7 @@ function AllFeedback() {
 						label="Workspace"
 						value={workspaceFilter}
 						choices={available}
-						onChange={(value) => update({ workspace: value, practice: undefined })}
+						onChange={(value) => update({ workspace: value, practice: undefined, work: undefined })}
 					/>
 				)}
 				<Filter
@@ -178,26 +164,79 @@ function AllFeedback() {
 					choices={new Map([...choices].map(([key, { label }]) => [key, label]))}
 					onChange={(value) => {
 						const choice = value === undefined ? undefined : choices.get(value);
-						update({ practice: choice?.practice, workspace: choice?.workspace ?? workspaceFilter });
+						update({
+							practice: choice?.practice,
+							workspace: choice?.workspace ?? workspaceFilter,
+							work: undefined,
+						});
 					}}
 				/>
 				<Filter
-					label="All time"
-					name="Period"
-					value={period}
+					label="All work"
+					name="Work"
+					value={search.work}
+					choices={work}
+					onChange={(value) => update({ work: value })}
+				/>
+				<Filter
+					label="All destinations"
+					name="Destination"
+					value={search.destination}
 					choices={
 						new Map([
-							["30", "Last 30 days"],
-							["90", "Last 90 days"],
-							["365", "Last year"],
+							["ON_WORK", "On the work"],
+							["PRACTICE_PAGE", "Practice page"],
 						])
 					}
-					onChange={(value) =>
-						update({
-							period: value === "30" || value === "90" || value === "365" ? value : undefined,
-						})
-					}
+					onChange={(value) => update({ destination: destinationFilter.safeParse(value).data })}
 				/>
+				<Filter
+					label="All responses"
+					name="Response"
+					value={search.response}
+					choices={
+						new Map([
+							["UNANSWERED", "No answer"],
+							["ADDRESSED", "I fixed this"],
+							["NOT_APPLICABLE", "Does not fit my work"],
+							["DISAGREE", "Disagree"],
+							["HELPFUL", "Helpful"],
+							["UNHELPFUL", "Not helpful"],
+						])
+					}
+					onChange={(value) => update({ response: responseFilter.safeParse(value).data })}
+				/>
+				<Period label="Prepared" value={period} onChange={(value) => update({ period: value })} />
+				<Period
+					label="Responded"
+					value={search.responded}
+					onChange={(value) => update({ responded: value })}
+				/>
+				{(search.work ??
+					search.response ??
+					search.destination ??
+					period ??
+					search.responded ??
+					workspaceFilter ??
+					practice) !== undefined && (
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() =>
+							update({
+								work: undefined,
+								response: undefined,
+								destination: undefined,
+								workspace: undefined,
+								practice: undefined,
+								period: undefined,
+								responded: undefined,
+							})
+						}
+					>
+						Reset filters
+					</Button>
+				)}
 			</div>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<p className="text-sm text-muted-foreground">Newest feedback first by date prepared</p>
@@ -224,13 +263,12 @@ function AllFeedback() {
 				/>
 			)}
 			{result.isSuccess &&
-				result.data.unavailable.map(({ slug, name }) => (
+				unavailable.map(({ slug, name }) => (
 					<p key={slug} className="text-sm">
 						We could not read {name}.{" "}
 						<Button
 							variant="link"
 							onClick={() => {
-								setLimit(25);
 								void result.refetch();
 							}}
 						>
@@ -245,7 +283,7 @@ function AllFeedback() {
 				<Section
 					size="label"
 					title="Selected feedback"
-					description="This card is outside the current view."
+					description="This card is outside the loaded results."
 				>
 					{renderCards([selectedOutsideView])}
 				</Section>
@@ -260,8 +298,14 @@ function AllFeedback() {
 						{renderCards(cards)}
 					</section>
 				))}
-			{limit < visible.length && (
-				<Button variant="outline" onClick={() => setLimit((size) => size + 25)}>
+			{result.hasNextPage && (
+				<Button
+					variant="outline"
+					pending={result.isFetchingNextPage}
+					onClick={() => {
+						void result.fetchNextPage();
+					}}
+				>
 					Show more
 				</Button>
 			)}
@@ -301,4 +345,115 @@ function Filter({
 			))}
 		</select>
 	);
+}
+
+function Period({
+	label,
+	value,
+	onChange,
+}: {
+	label: string;
+	value?: string;
+	onChange: (value: z.infer<typeof days> | undefined) => void;
+}) {
+	return (
+		<Filter
+			name={label}
+			label={`${label} any time`}
+			value={value}
+			choices={
+				new Map([
+					["30", `${label} in the last 30 days`],
+					["90", `${label} in the last 90 days`],
+					["365", `${label} in the last year`],
+				])
+			}
+			onChange={(choice) => onChange(days.safeParse(choice).data)}
+		/>
+	);
+}
+
+function useArchive() {
+	const {
+		view = "open",
+		feedback: selected,
+		workspace,
+		practice,
+		work: workId,
+		response,
+		destination,
+		period,
+		responded,
+	} = Route.useSearch();
+	const [openedAt] = useState(useNow());
+	const since = (value: string | undefined) =>
+		value === undefined ? undefined : new Date(openedAt - Number(value) * 86_400_000);
+	const query = {
+		size: 25,
+		view: views[view],
+		workspace,
+		practice,
+		work: workId,
+		response,
+		destination,
+		preparedSince: since(period),
+		respondedSince: since(responded),
+	};
+	const [linkedCard] = useState(selected);
+	const result = useInfiniteQuery({
+		...listMyHomeFeedbackInfiniteOptions({ query: { ...query, selected: linkedCard } }),
+		initialPageParam: {},
+		getNextPageParam: (page) => page.page.nextCursor,
+	});
+	const pages = result.isError ? [] : (result.data?.pages ?? []);
+	const failed = new Map(
+		pages.flatMap((page) => page.unavailable.map((entry) => [entry.slug, entry] as const)),
+	);
+	const scopes = (pages[0]?.scopes ?? []).filter((entry) => !failed.has(entry.workspace.slug));
+	const available = new Map(scopes.map((entry) => [entry.workspace.slug, entry.workspace.name]));
+	const work = new Map<string, string>();
+	const choices = new Map<string, { label: string; workspace: string; practice: string }>();
+	const totals = { total: 0, open: 0, closed: 0 };
+	const shown = pages
+		.flatMap((page) => page.page.content)
+		.filter((row) => !failed.has(row.workspace.slug));
+	let direct = shown.find((row) => row.feedback.id === selected);
+	for (const { workspace: scope, summary } of scopes) {
+		if (workspace !== undefined && workspace !== scope.slug) {
+			continue;
+		}
+		totals.total += summary.total;
+		totals.open += summary.open;
+		totals.closed += summary.closed;
+		if (summary.selected && summary.selected.id === selected) {
+			direct = { workspace: scope, feedback: summary.selected };
+		}
+		const name = workspace === undefined && available.size > 1 ? scope.name : undefined;
+		for (const item of summary.work) {
+			work.set(
+				item.id,
+				[itemName(item), item.title, item.container, name].filter(hasText).join(" · "),
+			);
+		}
+		for (const entry of summary.practices) {
+			choices.set(practiceKey(scope.slug, entry.slug), {
+				workspace: scope.slug,
+				practice: entry.slug,
+				label: name === undefined ? entry.name : `${entry.name} · ${name}`,
+			});
+		}
+	}
+	const selectedOutsideView =
+		direct && !shown.some((row) => row.feedback.id === direct?.feedback.id) ? direct : undefined;
+	return {
+		result,
+		shown,
+		direct,
+		selectedOutsideView,
+		unavailable: [...failed.values()],
+		available,
+		choices,
+		work,
+		totals,
+	};
 }

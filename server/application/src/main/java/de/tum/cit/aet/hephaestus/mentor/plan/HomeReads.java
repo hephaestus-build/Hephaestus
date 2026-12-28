@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.HomeFeedbackSearch;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.HomeFeedbackSearch.HomeFeedbackSummaryDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService.HomeFeedbackPreviewDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -66,23 +68,37 @@ class HomeReads {
         PAST
     }
 
+    record HomeFeedbackScopeDTO(
+            @NonNull HomeWorkspaceDTO workspace, @NonNull HomeFeedbackSummaryDTO summary) {}
+
+    private record WorkspacePage(HomeWorkspaceDTO workspace, PracticePageFeedbackService.HomePage page) {}
+
     record HomeFeedbackListDTO(
+            @NonNull List<HomeFeedbackScopeDTO> scopes,
             @NonNull CursorPageDTO<HomeFeedbackDTO> page,
             @NonNull List<HomeWorkspaceDTO> unavailable) {}
 
     record HomePlansDTO(
             @NonNull List<HomePlanDTO> plans, @NonNull List<HomeWorkspaceDTO> unavailable) {}
 
-    HomeFeedbackListDTO feedback(long accountId, @Nullable String cursor, int requestedSize) {
+    HomeFeedbackListDTO feedback(
+            long accountId, @Nullable String cursor, int requestedSize, HomeFeedbackSearch search) {
         int size = Math.clamp(requestedSize, 1, 100);
         var before = TimeUuidCursor.decode(cursor);
         var unavailable = new ArrayList<HomeWorkspaceDTO>();
-        var rows = collect(
+        var pages = collect(
                 accountId,
                 unavailable,
-                (workspace, failed) -> feedback.homePage(workspace.id(), accountId, before, size + 1).stream()
-                        .map(card -> new HomeFeedbackDTO(ref(workspace), card))
-                        .toList());
+                (workspace, failed) -> List.of(new WorkspacePage(
+                        ref(workspace),
+                        feedback.homePage(workspace.id(), workspace.slug(), accountId, before, size + 1, search))));
+        var scopes = new ArrayList<HomeFeedbackScopeDTO>();
+        var rows = new ArrayList<HomeFeedbackDTO>();
+        for (var entry : pages) {
+            var summary = entry.page().summary();
+            if (summary != null) scopes.add(new HomeFeedbackScopeDTO(entry.workspace(), summary));
+            entry.page().cards().forEach(card -> rows.add(new HomeFeedbackDTO(entry.workspace(), card)));
+        }
         rows.sort(Comparator.comparing((HomeFeedbackDTO row) -> row.feedback().preparedAt())
                 .thenComparing(row -> row.feedback().id().toString())
                 .reversed());
@@ -92,7 +108,7 @@ class HomeReads {
             var last = content.getLast().feedback();
             next = new TimeUuidCursor(last.preparedAt(), last.id()).encode();
         }
-        return new HomeFeedbackListDTO(new CursorPageDTO<>(content, next), unavailable);
+        return new HomeFeedbackListDTO(scopes, new CursorPageDTO<>(content, next), unavailable);
     }
 
     HomePlansDTO plans(long accountId) {

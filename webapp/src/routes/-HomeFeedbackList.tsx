@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
 import {
 	answerOwnFeedbackMutation,
@@ -9,7 +9,7 @@ import {
 	getMyHomeActivityQueryKey,
 	getOwnGroupStandingsOptions,
 	listMyHomeFeedbackQueryKey,
-	listOwnResultsOptions,
+	listMyHomeFeedbackInfiniteQueryKey,
 	markOwnFeedbackSeenMutation,
 	rateOwnFeedbackMutation,
 	removeOwnFeedbackCommentMutation,
@@ -30,16 +30,13 @@ import { SavedFeedbackResponse } from "@/areas/mentor/feedback/SavedFeedbackResp
 import type { HomeFeedbackRead } from "@/areas/mentor/hooks/home-feedback-options";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { disagreeAndRemoveCopy } from "@/areas/mentor/lib/remove-copy-on-work";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { groupsOfStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { detailSearch, detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import type { FeedbackState } from "@/components/practice-vocabulary/feedback-state-defs";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import {
-	FeedbackPoint,
-	type FeedbackPointData,
-} from "@/components/practice-vocabulary/FeedbackPoint";
 import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
 import {
 	practiceGroupLevel,
@@ -54,7 +51,6 @@ import type {
 	WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
-import { PracticeWorkStrip } from "@/components/practice-vocabulary/PracticeWorkStrip";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { conversationNotice } from "@/lib/conversation-availability";
@@ -83,13 +79,15 @@ export function HomeFeedbackList({
 }: HomeFeedbackListProps) {
 	const queryClient = useQueryClient();
 	const mark = useMutation(markOwnFeedbackSeenMutation()).mutateAsync;
+	const displayed = useRef(new Set<string>());
 
 	useEffect(() => {
 		const batches = new Map<string, string[]>();
 		for (const { workspace, feedback } of rows) {
-			if (!feedback.isNew) {
+			if (!feedback.open || !feedback.isNew || displayed.current.has(feedback.id)) {
 				continue;
 			}
+			displayed.current.add(feedback.id);
 			const ids = batches.get(workspace.slug) ?? [];
 			ids.push(feedback.id);
 			batches.set(workspace.slug, ids);
@@ -110,6 +108,11 @@ export function HomeFeedbackList({
 			const confirmed = new Set(
 				results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
 			);
+			for (const id of [...batches.values()].flat()) {
+				if (!confirmed.has(id)) {
+					displayed.current.delete(id);
+				}
+			}
 			if (confirmed.size > 0) {
 				void queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() });
 				queryClient.setQueryData<HomeFeedbackRead>(
@@ -190,31 +193,13 @@ function FeedbackCardWithActions({
 	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 	const writing = useFeedbackResponse(path, card);
 	const links = useFeedbackReviewLinks({ row, card, open, onDiscuss });
-	const { openResult, practiceStack, ...details } = useFeedbackDetailLinks(workspaceSlug, card);
-	const history = useQuery({
-		...listOwnResultsOptions({
-			path: { workspaceSlug },
-			query: { practiceSlug: card?.practiceSlug, size: 5, sort: "NEWEST" },
-		}),
-		enabled: open && card !== undefined && !card.withdrawn && hasText(card.practiceSlug),
-	});
-	const recentResults = history.isSuccess ? history.data.content : [];
-	const selectResult = (id: string) => {
-		if (onOpenObservation !== undefined) {
-			onOpenObservation(id);
-			return;
-		}
-		const result = recentResults.find((entry) => entry.id === id);
-		if (result !== undefined) {
-			openResult({ reviewId: result.reviewId, resultId: id });
-		}
-	};
+	const details = useFeedbackDetailLinks(workspaceSlug, card);
 
 	return (
 		<PracticeFeedbackDisclosure
 			disclosure={{
 				id: feedbackId,
-				headline: row.feedback.headline,
+				headline: card?.headline ?? row.feedback.headline,
 				practice: row.feedback.practice,
 				workspace: showWorkspace ? row.workspace.name : undefined,
 				preparedAt: row.feedback.preparedAt,
@@ -225,47 +210,12 @@ function FeedbackCardWithActions({
 				onOpenChange: onOpen,
 				detail: panelState(detail, (data) => ({
 					status: "ready" as const,
-					card: mapCard(data, groupStandings.data),
+					card: mapCard(data, row.feedback.workItemId !== undefined, groupStandings.data),
 				})),
 			}}
 			{...links}
 			{...writing.controls}
 			responseDetails={writing.responseDetails}
-			point={
-				card === undefined || card.body === null ? undefined : (
-					<FeedbackPoint point={feedbackPoint(card)} showHeadline={false} />
-				)
-			}
-			showNextStepWithPoint
-			workStrip={
-				recentResults.length === 0 || card?.withdrawn === true ? undefined : (
-					<PracticeWorkStrip
-						marks={recentResults
-							.map((result) => ({
-								id: result.id,
-								work: itemName(result.item),
-								at: result.recordedAt,
-								outcome: result.outcome,
-							}))
-							.reverse()}
-						onOpenResult={selectResult}
-						openHistory={
-							<InlineLink
-								size="sm"
-								render={
-									<Link
-										to="/w/$workspaceSlug/practices"
-										params={{ workspaceSlug }}
-										search={{ view: "yours", detail: practiceStack, practiceTab: "results" }}
-									/>
-								}
-							>
-								Practice history
-							</InlineLink>
-						}
-					/>
-				)
-			}
 			copy={
 				words?.copy && (
 					<FeedbackCopy
@@ -333,6 +283,7 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 			);
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackQueryKey() }),
+				queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackInfiniteQueryKey() }),
 				queryClient.invalidateQueries({ queryKey: cardKey }),
 			]);
 			return true;
@@ -504,8 +455,6 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 		}
 	};
 	return {
-		openResult,
-		practiceStack: card === undefined ? undefined : practiceDetail(card.practiceSlug),
 		onLearnMore: card === undefined ? undefined : () => openPractice(card.practiceSlug),
 		onOpenPractice: openPractice,
 		onOpenGroup: (slug: string) => {
@@ -551,19 +500,19 @@ function previewState(
 			return "closed";
 		}
 		case "WORK_FINISHED": {
-			return feedback.isNew ? "new" : "closed";
+			return "closed";
 		}
 		case undefined: {
 			break;
 		}
 	}
-	if (feedback.isNew || (newOnArrival && feedback.open)) {
+	if (feedback.open && (feedback.isNew || newOnArrival)) {
 		return "new";
 	}
 	return feedback.open ? "open" : "closed";
 }
 
-function observationSearch(
+export function observationSearch(
 	practiceSlug: string,
 	observed: Pick<PracticePageFeedback["evidence"][number], "reviewId" | "resultId">,
 ) {
@@ -580,11 +529,12 @@ function observationSearch(
 
 function mapCard(
 	data: PracticePageCard,
+	onWork: boolean,
 	groups: Parameters<typeof groupsOfStandings>[0] = [],
 ): PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry {
 	return data.kind === "COPY_ONLY"
 		? toCopyOnlyCard(data)
-		: toFeedbackCard(data, groupsOfStandings(groups));
+		: { ...toFeedbackCard(data, groupsOfStandings(groups)), onWork };
 }
 
 function useFeedbackReviewLinks({
@@ -604,9 +554,18 @@ function useFeedbackReviewLinks({
 		enabled: open && onDiscuss !== undefined,
 	});
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => open });
-	const latest = [...(card?.evidence ?? [])].sort(
+	const evidence = [...(card?.evidence ?? [])].sort(
 		(a, b) => b.recordedAt.getTime() - a.recordedAt.getTime(),
-	)[0];
+	);
+	const latest = evidence[0];
+	const choices = new Map(
+		evidence
+			.filter(({ item }) => item.removedAt === undefined && REVIEWABLE_ON_DEMAND.has(item.kind))
+			.map(({ item }) => [item.id, item]),
+	);
+	const [chosen, setChosen] = useState<string>();
+	const target =
+		(chosen === undefined ? undefined : choices.get(chosen)) ?? choices.values().next().value;
 	const why = card && latest && (
 		<Button
 			variant="ghost"
@@ -634,41 +593,54 @@ function useFeedbackReviewLinks({
 			Discuss
 		</Button>
 	);
-	let reviewAgain;
-	if (latest && review.accepted) {
-		reviewAgain = (
-			<InlineLink
-				render={
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{ view: "yours", ...detailSearch(reviewLevel(review.accepted.reviewId)) }}
-					/>
-				}
-			>
-				Review requested
-			</InlineLink>
-		);
-	} else if (review.refusal) {
-		const { reason } = review.refusal.outcome;
-		reviewAgain = (
-			<p role="status" className="text-muted-foreground">
-				{reason === undefined
-					? "The review request was declined."
-					: itemEventReasonSentence(reason)}
-			</p>
-		);
-	} else if (latest) {
-		reviewAgain = (
-			<Button
-				size="sm"
-				pending={review.asking !== undefined}
-				onClick={() => review.ask(latest.item.id)}
-			>
-				Review {latest.item.label} again
-			</Button>
-		);
-	}
+	const reason = review.refusal?.outcome.reason;
+	const reviewAgain = target && (
+		<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+			{choices.size > 1 && (
+				<select
+					aria-label="Work to review again"
+					className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+					value={target.id}
+					disabled={review.asking !== undefined}
+					onChange={(event) => setChosen(event.target.value)}
+				>
+					{[...choices.values()].map((item) => (
+						<option key={item.id} value={item.id}>
+							{[itemName(item), item.title, item.container].filter(hasText).join(" · ")}
+						</option>
+					))}
+				</select>
+			)}
+			{review.accepted?.itemId === target.id ? (
+				<InlineLink
+					render={
+						<Link
+							to="/w/$workspaceSlug/practices"
+							params={{ workspaceSlug }}
+							search={{ view: "yours", ...detailSearch(reviewLevel(review.accepted.reviewId)) }}
+						/>
+					}
+				>
+					Review requested
+				</InlineLink>
+			) : (
+				<Button
+					size="sm"
+					pending={review.asking !== undefined}
+					onClick={() => review.ask(target.id)}
+				>
+					{choices.size > 1 ? "Review again" : `Review ${target.label} again`}
+				</Button>
+			)}
+			{review.refusal?.itemId === target.id && (
+				<p role="status" className="text-muted-foreground">
+					{reason === undefined
+						? "The review request was declined."
+						: itemEventReasonSentence(reason)}
+				</p>
+			)}
+		</div>
+	);
 	return {
 		why,
 		discuss,
@@ -730,15 +702,4 @@ function FeedbackCopy({
 function HomeCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
 	const state = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
 	return state && <CopyOnTheWork state={state} />;
-}
-
-function feedbackPoint(card: PracticePageFeedback): FeedbackPointData {
-	return {
-		seen: card.headline,
-		why: card.body,
-		next: null,
-		example: null,
-		practiceNames: [card.practiceName],
-		places: [],
-	};
 }

@@ -160,7 +160,7 @@ describe("the page a comment on the work links to", () => {
 		await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		screen.getByRole("heading", { name: "Your feedback on pull request #902" });
 		// The page takes its reviews and the feedback under them from the route, with the controls.
-		screen.getByText(/Only you see your answers and notes/u);
+		screen.getByRole("button", { name: "What happens if I disagree?" });
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
 	});
 
@@ -185,7 +185,6 @@ describe("the page a comment on the work links to", () => {
 		);
 		renderRouteAt("/w/acme/feedback/1902");
 		await screen.findByText(heading, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText(/Only you see your answers and notes/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 	});
 
@@ -244,7 +243,7 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 		await screen.findByText("The server is restarting.");
 		expect(
-			screen.getByRole<HTMLInputElement>("textbox", { name: "Why do you disagree?" }).value,
+			screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Why do you disagree?" }).value,
 		).toBe(note);
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 		await screen.findByRole("button", { name: "Undo disagreement" });
@@ -342,9 +341,34 @@ describe("the page a comment on the work links to", () => {
 		}));
 		serveCard(() => null, [], other);
 		server.use(
-			http.get("*/user/home/feedback", () =>
-				HttpResponse.json({ page: { content: [...newer, other] }, unavailable: [] }),
-			),
+			http.get("*/user/home/feedback", ({ request }) => {
+				const query = new URL(request.url).searchParams;
+				const filtered = query.get("workspace") === other.workspace.slug;
+				const summary = {
+					practices: [{ name: row.feedback.practice, slug: row.feedback.practiceSlug }],
+					work: [],
+					closed: 0,
+				};
+				return HttpResponse.json({
+					page:
+						filtered || query.has("cursor")
+							? { content: [other] }
+							: { content: newer, nextCursor: "more" },
+					unavailable: [],
+					scopes: [
+						{ workspace: row.workspace, summary: { ...summary, open: 25, total: 25 } },
+						{
+							workspace: other.workspace,
+							summary: {
+								...summary,
+								open: 1,
+								total: 1,
+								selected: query.has("selected") ? other.feedback : undefined,
+							},
+						},
+					],
+				});
+			}),
 		);
 		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
 		const direct = await screen.findByRole(
@@ -354,7 +378,9 @@ describe("the page a comment on the work links to", () => {
 		);
 		expect(direct.getAttribute("aria-expanded")).toBe("true");
 		await screen.findByRole("button", { name: "I fixed this" });
-		expect(screen.getByRole("button", { name: "Show more" }).textContent).toBe("Show more");
+		await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+		await waitFor(() => expect(screen.queryByRole("button", { name: "Show more" })).toBeNull());
+		expect(screen.getAllByRole("button", { name: /^A Harbour boundary case/u })).toHaveLength(1);
 		const practice = screen.getByRole("combobox", { name: "Practice" });
 		const acme = screen.getByRole<HTMLOptionElement>("option", { name: "Test boundaries · Acme" });
 		const harbour = screen.getByRole<HTMLOptionElement>("option", {
@@ -388,10 +414,19 @@ describe("the page a comment on the work links to", () => {
 			closedState: "COPY_ONLY",
 		} as const;
 		server.use(
-			http.get("*/user/home/feedback", () =>
+			http.get("*/user/home/feedback", ({ request }) =>
 				HttpResponse.json({
+					scopes: [
+						{
+							workspace: row.workspace,
+							summary: { practices: [], work: [], closed: 1, total: 3, open: 0 },
+						},
+					],
 					page: {
-						content: [resolved, withdrawn, copy].map((feedback) => ({
+						content: (new URL(request.url).searchParams.get("view") === "CLOSED"
+							? [resolved]
+							: [resolved, withdrawn, copy]
+						).map((feedback) => ({
 							workspace: row.workspace,
 							feedback,
 						})),

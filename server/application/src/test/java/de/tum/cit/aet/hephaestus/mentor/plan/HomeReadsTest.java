@@ -5,6 +5,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.HomeFeedbackSearch;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService.HomeFeedbackPreviewDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -53,15 +54,19 @@ class HomeReadsTest extends BaseUnitTest {
         when(memberships.activeTeamWorkspaces(ACCOUNT))
                 .thenReturn(List.of(current, broken, departing))
                 .thenReturn(List.of(current, broken, refused));
-        when(feedback.homePage(current.id(), ACCOUNT, null, 51)).thenAnswer(invocation -> {
-            assertThat(WorkspaceContextHolder.getContext()).isEqualTo(current);
-            return List.of(card);
-        });
-        when(feedback.homePage(broken.id(), ACCOUNT, null, 51)).thenThrow(new IllegalStateException());
-        when(feedback.homePage(departing.id(), ACCOUNT, null, 51)).thenThrow(new IllegalStateException());
+        var search = new HomeFeedbackSearch(null, null, null, null, null, null, null, null, null);
+        when(feedback.homePage(current.id(), current.slug(), ACCOUNT, null, 51, search))
+                .thenAnswer(invocation -> {
+                    assertThat(WorkspaceContextHolder.getContext()).isEqualTo(current);
+                    return new PracticePageFeedbackService.HomePage(List.of(card), null);
+                });
+        when(feedback.homePage(broken.id(), broken.slug(), ACCOUNT, null, 51, search))
+                .thenThrow(new IllegalStateException());
+        when(feedback.homePage(departing.id(), departing.slug(), ACCOUNT, null, 51, search))
+                .thenThrow(new IllegalStateException());
         var home = new HomeReads(memberships, feedback, plans, new SimpleMeterRegistry(), Clock.systemUTC());
 
-        var page = home.feedback(ACCOUNT, null, 50);
+        var page = home.feedback(ACCOUNT, null, 50, search);
 
         assertThat(page.page().content()).singleElement().satisfies(row -> {
             assertThat(row.workspace().slug()).isEqualTo(current.slug());

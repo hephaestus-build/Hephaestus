@@ -8,42 +8,16 @@ import {
 	undoOwnMilestoneCompletionMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { HomePlan } from "@/api/types.gen";
-import { UpcomingStep } from "@/areas/mentor/home/HomePage";
-import { dateText, milestonesOf, nearDateText } from "@/areas/mentor/plans/own-plan";
+import { milestonesOf, nearDateText } from "@/areas/mentor/plans/own-plan";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import { PlanStepLink, useSeenPlans } from "./-HomePlans";
-
-export function NearestPlanStep({ rows }: { rows: readonly HomePlan[] }) {
-	const first = rows.find(
-		({ state, plan, nextMilestone }) =>
-			state === "RUNNING" && plan.inAudience && nextMilestone !== undefined,
-	);
-	if (first === undefined) {
-		return null;
-	}
-	const step = milestonesOf(first.plan).find(({ milestone }) => milestone === first.nextMilestone);
-	if (step === undefined) {
-		return null;
-	}
-	return (
-		<UpcomingStep>
-			<PlanStepLink
-				row={first}
-				label={[dateText(step.date), step.name, first.plan.plan.name, first.workspace.name]
-					.filter(hasText)
-					.join(" · ")}
-			/>
-		</UpcomingStep>
-	);
-}
 
 function ContactPlan({ row, showWorkspace }: { row: HomePlan; showWorkspace: boolean }) {
 	const membership = useQuery(workspaceMembershipQueryOptions(row.workspace.slug));
@@ -163,7 +137,7 @@ export function HomePlanSteps({
 					};
 					return (
 						<li key={row.plan.id} className="flex items-start justify-between gap-3 p-3">
-							<div className="min-w-0 space-y-0.5 text-sm">
+							<div className="min-w-0 space-y-1 text-sm">
 								{step && <p className="font-medium">{step.name}</p>}
 								<p className="text-muted-foreground">
 									{step && <>{nearDateText(step.date, today)} · </>}
@@ -180,10 +154,10 @@ export function HomePlanSteps({
 									variant="outline"
 									size="sm"
 									pending={complete.isPending && complete.variables.path.planId === row.plan.id}
-									aria-label={`Done: ${step.name}`}
+									aria-label={`Mark done: ${step.name}`}
 									onClick={() => complete.mutate({ path })}
 								>
-									Done
+									Mark done
 								</Button>
 							)}
 						</li>

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.HomeFeedbackSearch.HomeFeedbackSummaryDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCopyOnlyDTO;
@@ -184,27 +185,46 @@ public class PracticePageFeedbackService {
 
             @Nullable HomeFeedbackClosedState closedState) {}
 
+    public record HomePage(
+            List<HomeFeedbackPreviewDTO> cards, @Nullable HomeFeedbackSummaryDTO summary) {}
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<HomeFeedbackPreviewDTO> homePage(
-            long workspaceId, long accountId, @Nullable TimeUuidCursor before, int limit) {
+    public HomePage homePage(
+            long workspaceId,
+            String slug,
+            long accountId,
+            @Nullable TimeUuidCursor before,
+            int limit,
+            HomeFeedbackSearch search) {
+        var matches = search.new Matches(before == null, slug);
         var found = new ArrayList<HomeFeedbackPreviewDTO>();
-        while (found.size() < limit) {
-            var batch = positions(workspaceId, accountId, before, false, limit);
+        int batchSize = matches.summarize() ? 100 : limit;
+        while (matches.summarize() || found.size() < limit) {
+            var batch = positions(workspaceId, accountId, before, false, batchSize);
             if (batch.isEmpty()) break;
-            var rows = previews(
-                            workspaceId,
-                            accountId,
-                            batch.stream().map(TimeUuidCursor::id).toList())
-                    .stream()
-                    .collect(Collectors.toMap(HomeFeedbackPreviewDTO::id, Function.identity()));
+            var rows =
+                    previews(
+                                    workspaceId,
+                                    accountId,
+                                    batch.stream().map(TimeUuidCursor::id).toList(),
+                                    matches)
+                            .stream()
+                            .collect(Collectors.toMap(HomeFeedbackPreviewDTO::id, Function.identity()));
             batch.stream()
                     .map(row -> rows.get(row.id()))
                     .filter(Objects::nonNull)
+                    .limit(limit - found.size())
                     .forEach(found::add);
-            if (batch.size() < limit) break;
+            if (batch.size() < batchSize) break;
             before = batch.getLast();
         }
-        return found.stream().limit(limit).toList();
+        if (!matches.summarize()) return new HomePage(found, null);
+        var references = items.items(workspaceId, matches.itemIds);
+        var work = matches.itemIds.stream()
+                .map(references::get)
+                .filter(Objects::nonNull)
+                .toList();
+        return new HomePage(found, matches.summary(work));
     }
 
     private List<TimeUuidCursor> positions(
@@ -222,7 +242,8 @@ public class PracticePageFeedbackService {
                 .toList();
     }
 
-    private List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId, List<UUID> ids) {
+    private List<HomeFeedbackPreviewDTO> previews(
+            long workspaceId, long accountId, List<UUID> ids, @Nullable HomeFeedbackSearch.Matches matches) {
         if (ids.isEmpty()) return List.of();
         return resultVisibility.asOneRead(workspaceId, () -> {
             var rows = feedbackRepository.findShownByIds(ids, workspaceId).stream()
@@ -259,7 +280,30 @@ public class PracticePageFeedbackService {
                                         HomeFeedbackClosedState.COPY_ONLY))
                                 : Stream.empty();
                     });
-            return Stream.concat(shown.stream().map(PracticePageFeedbackService::preview), onlyCopies)
+            var visible = shown.stream().flatMap(card -> {
+                var preview = preview(card);
+                if (matches == null) return Stream.of(preview);
+                var source = card.feedback().getDestination() == FeedbackDestination.ON_WORK
+                        ? HomeFeedbackSearch.Destination.ON_WORK
+                        : HomeFeedbackSearch.Destination.PRACTICE_PAGE;
+                var evidence = card.hideWords()
+                        ? List.<Long>of()
+                        : card.evidence().stream()
+                                .map(ResultFacts::itemId)
+                                .distinct()
+                                .toList();
+                return matches.include(preview, source, evidence, card.response())
+                        ? Stream.of(preview)
+                        : Stream.<HomeFeedbackPreviewDTO>empty();
+            });
+            return Stream.concat(
+                            visible,
+                            onlyCopies.filter(copy -> matches == null
+                                    || matches.include(
+                                            copy,
+                                            HomeFeedbackSearch.Destination.ON_WORK,
+                                            List.of(Long.parseLong(Objects.requireNonNull(copy.workItemId()))),
+                                            null)))
                     .toList();
         });
     }
@@ -274,7 +318,8 @@ public class PracticePageFeedbackService {
             if (previews(
                             workspaceId,
                             accountId,
-                            batch.stream().map(TimeUuidCursor::id).toList())
+                            batch.stream().map(TimeUuidCursor::id).toList(),
+                            null)
                     .stream()
                     .anyMatch(HomeFeedbackPreviewDTO::isNew)) return true;
             if (batch.size() < size) return false;
@@ -288,7 +333,7 @@ public class PracticePageFeedbackService {
         var headline = card.hideWords() || feedback.getDestination() == FeedbackDestination.ON_WORK
                 ? null
                 : PracticePageFeedbackBody.headlineOf(feedback.getBody());
-        boolean open = !card.hideWords() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED;
+        boolean open = isOpen(card);
         boolean onWork = feedback.getDestination() == FeedbackDestination.ON_WORK;
         return new HomeFeedbackPreviewDTO(
                 feedback.getId(),
@@ -306,10 +351,12 @@ public class PracticePageFeedbackService {
                 open ? null : closedState(card));
     }
 
+    private static boolean isOpen(Card card) {
+        return !card.hideWords() && card.closedAt() == null && card.feedback().getState() != FeedbackState.REPLACED;
+    }
+
     private static boolean isNew(Card card) {
-        return !card.hideWords()
-                && card.feedback().getState() != FeedbackState.REPLACED
-                && card.feedback().getSeenAt() == null;
+        return isOpen(card) && card.feedback().getSeenAt() == null;
     }
 
     private static boolean stillOnPage(Card card, Instant now) {
@@ -340,7 +387,7 @@ public class PracticePageFeedbackService {
         };
     }
 
-    private List<Card> onWork(long workspaceId, List<Feedback> rows) {
+    private List<Card> onWork(long workspaceId, List<Feedback> rows, Instant now) {
         if (rows.isEmpty()) return List.of();
         var evidence = basis.cardEvidence(workspaceId, rows);
         var practices = basis.practices(
@@ -374,8 +421,13 @@ public class PracticePageFeedbackService {
                             null,
                             PracticePageFeedbackBasis.disagreedAt(answer));
                     var endedAt = finished.get(row.getReviewedItemId());
-                    if (endedAt != null && (closure == null || endedAt.isBefore(closure.at()))) {
-                        closure = new FeedbackClosure(endedAt, FeedbackClosedBy.WORK_FINISHED);
+                    if (endedAt != null && closure == null) {
+                        var visibleAt = Objects.requireNonNullElse(row.getDeliveredAt(), row.getCreatedAt());
+                        var expiresAt = visibleAt.plus(CLOSED_CARD_STAYS);
+                        var closedAt = endedAt.isAfter(expiresAt) ? endedAt : expiresAt;
+                        if (!now.isBefore(closedAt)) {
+                            closure = new FeedbackClosure(closedAt, FeedbackClosedBy.WORK_FINISHED);
+                        }
                     }
                     var copy = copies.get(row.getId());
                     boolean removed = copy != null && copy.state() == FeedbackCardCopyState.REMOVED;
@@ -427,7 +479,7 @@ public class PracticePageFeedbackService {
                 .toList();
         return Stream.concat(
                         page(workspaceId, words.worded(workspaceId, patterns, recordRead), now).stream(),
-                        onWork(workspaceId, work).stream())
+                        onWork(workspaceId, work, now).stream())
                 .toList();
     }
 
