@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefus
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -1989,7 +1988,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .toSeconds(),
                 fence.workspaceId(),
                 job.getId());
-        SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        SandboxReviewClaims.providerUnavailable(beans, job.getId(), fence);
         var waiting = jobRepository.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isOne();
@@ -2183,7 +2182,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 assertThat(call.unreported()).isZero();
             });
 
-            SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+            SandboxReviewClaims.providerUnavailable(beans, job.getId(), fence);
 
             var waiting = jobRepository.findById(job.getId()).orElseThrow();
             assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);

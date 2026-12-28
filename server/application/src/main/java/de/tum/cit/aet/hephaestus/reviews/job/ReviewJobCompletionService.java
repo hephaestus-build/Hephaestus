@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -201,9 +200,6 @@ public class ReviewJobCompletionService {
                                         : outcome == RefusalOutcome.PRACTICES_DISABLED
                                                 ? ReviewStopReason.PRACTICES_DISABLED
                                                 : !executionStarted
-                                                                || Objects.equals(
-                                                                        job.getExitCode(),
-                                                                        SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                         ? ReviewStopReason.PREPARATION_FAILED
                                                         : ReviewStopReason.EXECUTION_FAILED;
         var prepared = job.getCapture();

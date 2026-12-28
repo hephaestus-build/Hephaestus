@@ -22,12 +22,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -93,7 +91,6 @@ final class LiveRunnerWorkspace {
     static PracticePiAdapter adapter() {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(MAPPER),
-                new PiResultParser(MAPPER, new SimpleMeterRegistry()),
                 new ReviewSandboxDefaults(image(), 1),
                 // The shipped defaults: a live run must get the budget that a review gets.
                 new Binder(List.of()).bindOrCreate("hephaestus.practice-review", PracticeReviewProperties.class));

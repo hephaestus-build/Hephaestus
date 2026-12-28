@@ -65,7 +65,6 @@ de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog -> de.
 de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x3
 de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x4
 de.tum.cit.aet.hephaestus.reviews.context.AttemptFolderSweep -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x12
-de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x4
 de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x6
 de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x5
 

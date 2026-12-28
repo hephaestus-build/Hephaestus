@@ -22,13 +22,11 @@ de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunKind -> de.tum.cit.aet
 de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.context.EvidenceReconciler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.handler.ReviewProducerSignals -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTelemetry -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 
 # de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics still holds these meter names in platform.metrics.CoreMetrics. Move each name to the module that records it.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics

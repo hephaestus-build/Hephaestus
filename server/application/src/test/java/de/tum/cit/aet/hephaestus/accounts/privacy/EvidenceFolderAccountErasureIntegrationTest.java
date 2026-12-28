@@ -1562,34 +1562,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var otherFolder = root.resolve("jobs")
                 .resolve(Long.toString(unrelated.getWorkspaceId()))
                 .resolve(unrelated.getId().toString());
-        var files = new JobEvidenceFiles(
-                new FabricLayout(root.toString()),
-                jobs,
-                Clock.systemUTC(),
-                evidence.catalog(),
-                evidence.receipts(),
-                evidence.captures(),
-                mock(AttemptInputs.class));
-        files.bind(first.getId(), 0, "synthetic-indexed-image")
-                .accept(Map.of(
-                        "traces/manifest.json",
-                        "{\"sessions\":[],\"sessionScanTruncated\":false}".getBytes(StandardCharsets.UTF_8),
-                        "traces/0001.jsonl",
-                        "{\"type\":\"session\",\"cwd\":\"SYNTHETIC-TRACE-CANARY\"}\n"
-                                .getBytes(StandardCharsets.UTF_8)));
-        Path trace;
-        try (var retained = Files.list(firstFolder)) {
-            var traces = retained.filter(
-                            folder -> folder.getFileName().toString().endsWith(".trace"))
-                    .toList();
-            assertThat(traces).hasSize(1);
-            trace = traces.getFirst();
-        }
-        assertThat(trace.resolve("0001.jsonl")).exists();
-        assertThat(mapper.readTree(Files.readString(trace.resolve("record.json")))
-                        .path("retention")
-                        .asString())
-                .isEqualTo("NATIVE_TRANSCRIPT");
+        var trace = Files.createDirectories(firstFolder.resolve("0-" + "0".repeat(64) + ".trace"));
+        Files.writeString(trace.resolve("record.json"), "{\"retention\":\"NATIVE_TRANSCRIPT\"}");
+        Files.writeString(trace.resolve("0001.jsonl"), "SYNTHETIC-TRACE-CANARY");
         Files.createDirectories(firstFolder.resolve(".failed.preparing-orphan"));
         Files.writeString(firstFolder.resolve(".failed.preparing-orphan/copied.txt"), "ORPHAN-PROFILE-CANARY");
         var person = new PersonScope(

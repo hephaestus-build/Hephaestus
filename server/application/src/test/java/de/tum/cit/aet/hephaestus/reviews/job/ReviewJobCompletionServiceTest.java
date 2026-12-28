@@ -18,7 +18,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
@@ -384,7 +383,9 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setExitCode(SandboxLayout.EXIT_WORKSPACE_UNPREPARED);
+        var capture = new tools.jackson.databind.ObjectMapper().createObjectNode();
+        capture.putObject("preparationFailure").put("stage", "WORKSPACE");
+        job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
 

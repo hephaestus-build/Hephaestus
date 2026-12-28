@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
@@ -113,9 +112,8 @@ class LlmProxySecurityConfig {
         RequestMatcher runtimeReads = new OrRequestMatcher(
                 paths.matcher(HttpMethod.GET, "/internal/llm/runtime/{id}"),
                 paths.matcher(HttpMethod.GET, "/internal/llm/runtime/{id}/workspace"));
-        RequestMatcher resultUpload = paths.matcher(HttpMethod.POST, "/internal/llm/runtime/{id}/result");
         RequestMatcher bodies = modelCalls;
-        RequestMatcher capabilities = new OrRequestMatcher(modelCalls, runtimeReads, resultUpload);
+        RequestMatcher capabilities = new OrRequestMatcher(modelCalls, runtimeReads);
         var limit = new AuthRateLimitProperties.Limit(gatewayLimits.requestsPerMinute(), Duration.ofMinutes(1));
         var sourceLimit =
                 new AuthRateLimitProperties.Limit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
@@ -155,14 +153,6 @@ class LlmProxySecurityConfig {
                         JobTokenAuthenticationFilter.class)
                 .addFilterBefore(
                         bounded(gatewayLimits.maxRequestBytes(), bodies, bodyBudget, objectMapper, accounting),
-                        JobTokenAuthenticationFilter.class)
-                .addFilterBefore(
-                        bounded(
-                                SandboxOutputArchive.MAX_OUTPUT_BYTES,
-                                resultUpload,
-                                bodyBudget,
-                                objectMapper,
-                                accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterAfter(
                         new SandboxGatewayRateLimitFilter(

@@ -3,13 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.practice;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiPlanSpec;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +19,6 @@ public class PracticePiAdapter {
     private static final PracticeRunnerProfile PROFILE = new PracticeRunnerProfile();
 
     private final PiRuntimeFactory runtimeFactory;
-    private final PiResultParser resultParser;
     private final ReviewSandboxDefaults sandboxDefaults;
     private final PracticeReviewProperties reviewProperties;
 
@@ -66,9 +62,5 @@ public class PracticePiAdapter {
                 plan.inputFiles(),
                 plan.jobToken(),
                 plan.promptDigest());
-    }
-
-    public AgentResult parseResult(SandboxResult sandboxResult) {
-        return resultParser.parse(sandboxResult);
     }
 }

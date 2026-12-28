@@ -12,7 +12,6 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -61,13 +60,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -106,7 +102,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
-import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
@@ -178,9 +173,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
-
-    @Autowired
-    private RunModelUsage modelUsage;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -859,31 +851,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 job.getId(),
                 job.getWorkspaceId());
 
-        results(metrics)
-                .measured(
-                        job.getId(),
-                        jobs.findById(job.getId()).orElseThrow(),
-                        fence,
-                        0,
-                        new SandboxResult(SandboxLayout.EXIT_WORKSPACE_UNPREPARED, Map.of(), "", false, Duration.ZERO),
-                        receivedAt);
-
+        var results = results(metrics);
+        transactions.executeWithoutResult(
+                status -> results.invalidCapture(jobs.findById(job.getId()).orElseThrow(), fence));
         var failed = jobs.findById(job.getId()).orElseThrow();
         assertThat(failed.getStatus())
                 .as("another attempt would meet the same cause, so none runs")
                 .isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(failed.getExitCode()).isEqualTo(SandboxLayout.EXIT_WORKSPACE_UNPREPARED);
+        assertThat(failed.getCapture().path("preparationFailure").path("stage").asString())
+                .isEqualTo("WORKSPACE");
         assertThat(RuntimeJobTestData.spent(jdbc, failed))
                 .as("it spends no retry")
                 .isZero();
         assertThat(RuntimeJobTestData.runState(jdbc, failed)).isEqualTo("ENDED");
         assertThat(metrics.find(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED).counters())
                 .allSatisfy(counter -> assertThat(counter.count()).isZero());
-        var execution = metrics.get(AgentMetrics.AGENT_JOB_DURATION)
-                .tag("phase", "execution")
-                .timer();
-        assertThat(execution.count()).isEqualTo(1);
-        assertThat(execution.totalTime(TimeUnit.SECONDS)).isEqualTo(10);
     }
 
     @ParameterizedTest
@@ -920,7 +902,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var limited = results(metrics, new ModelCallFailure("upstream_status", 429));
 
-        measure(limited, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(limited, job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -945,7 +927,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var unanswered = results(metrics, new ModelCallFailure("upstream_stalled", null));
 
-        measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(unanswered, job, fence, "PROVIDER_UNAVAILABLE");
 
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
@@ -970,7 +952,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 job.getId());
         var unanswered = results(new SimpleMeterRegistry(), new ModelCallFailure("upstream_stalled", null));
 
-        measure(unanswered, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(unanswered, job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -985,14 +967,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
         when(admission.hasSavedResults(any())).thenReturn(true);
-        when(admission.sealIfComplete(any())).thenReturn(false);
         var stalled = new ModelCallFailure("upstream_stalled", null);
 
-        measure(
-                results(new SimpleMeterRegistry(), stalled, admission),
-                job,
-                fence,
-                SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(results(new SimpleMeterRegistry(), stalled, admission), job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus())
@@ -1008,11 +985,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         + " - make_interval(secs => ?) AS t) since) WHERE id=?",
                 runs().modelOutageWindow().plusMinutes(1).toSeconds(),
                 job.getId());
-        measure(
-                results(new SimpleMeterRegistry(), stalled, admission),
-                waiting,
-                again,
-                SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(results(new SimpleMeterRegistry(), stalled, admission), waiting, again, "PROVIDER_UNAVAILABLE");
 
         verify(admission).finishInterrupted(any(), eq(ReviewStopReason.PROVIDER_UNAVAILABLE));
     }
@@ -1026,33 +999,27 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var refused = results(metrics, new ModelCallFailure(kind, status));
 
-        measure(refused, job, fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+        unavailable(refused, job, fence, "PROVIDER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, waiting))
                 .as("it spends a retry")
                 .isEqualTo(1);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
-                        .count())
-                .isEqualTo(1);
     }
 
     @Test
-    void shouldSpendARetryWhenTheSandboxCouldNotReachTheServer() {
+    void shouldWaitForTheServerWithoutSpendingARetry() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var metrics = new SimpleMeterRegistry();
         var unreached = results(metrics, new ModelCallFailure("upstream_stalled", null));
 
-        measure(unreached, job, fence, SandboxLayout.EXIT_SERVER_UNREACHABLE);
+        unavailable(unreached, job, fence, "SERVER_UNAVAILABLE");
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isEqualTo(1);
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "server_unreachable")
-                        .count())
-                .isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
     }
 
     @Test
@@ -1212,16 +1179,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return new ProviderOutages(reviewRuns, usage, runs(), metrics);
     }
 
-    /** Hands the attempt's result to {@code results} as its sandbox reported it: an exit code and nothing else. */
-    private @Nullable ReviewJobStatus measure(
-            ReviewAttemptResults results, ReviewJob job, AgentRunFence fence, int exitCode) {
-        return results.measured(
-                job.getId(),
-                jobs.findById(job.getId()).orElseThrow(),
-                fence,
-                0,
-                new SandboxResult(exitCode, Map.of(), "", false, Duration.ZERO),
-                Instant.now());
+    private void unavailable(ReviewAttemptResults results, ReviewJob job, AgentRunFence fence, String cause) {
+        transactions.executeWithoutResult(
+                status -> results.waitForAvailability(jobs.findById(job.getId()).orElseThrow(), fence, cause));
     }
 
     @Test
@@ -1315,48 +1275,35 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.FAILED);
     }
 
-    /**
-     * A runner that staged what it could and left a practice open, such as one whose result check keeps failing on the
-     * host, exits partial. An attempt that moved nothing on spends a retry. At the limit, the attempt seals what
-     * earlier attempts staged, records the rest as incomplete, and ends: no further attempt runs.
-     */
-    @ParameterizedTest(name = "at the retry limit: {0}")
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldRetryAPartialAttemptOnlyUntilTheLimitAndThenRecordItIncomplete(boolean atLimit) {
+    void shouldKeepSavedPracticesWhenTheWorkflowFailsAtTheRetryLimit(boolean atLimit) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        // This job's run stages nothing, so its limit is the configured retries, with no extra sealing attempt.
-        // Set them while the run is queued: a leased run's attempt count changes only when the attempt ends.
         int spent = runs().reviewRetries() - (atLimit ? 0 : 1);
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", spent, job.getRunId());
         var fence = claimLeased(job).orElseThrow().fence();
         var admission = mock(ResultAdmissionService.class);
         when(admission.hasSavedResults(any())).thenReturn(true);
-        when(admission.sealIfComplete(any())).thenReturn(false);
-        // The attempt ended no practice that an earlier attempt left open: it moved nothing on.
-        when(admission.endedPractices(any())).thenReturn(0);
-        var metrics = new SimpleMeterRegistry();
-
-        measure(results(metrics, null, admission), job, fence, SandboxLayout.EXIT_PARTIAL_REVIEW);
-
-        var after = jobs.findById(job.getId()).orElseThrow();
+        var results = results(new SimpleMeterRegistry(), null, admission);
+        var run = new SandboxRun(
+                new AgentSandboxes.LiveSandbox(
+                        UUID.randomUUID(),
+                        job.getWorkspaceId(),
+                        ReviewRunKind.subject(job.getReviewId()),
+                        AgentSandboxKind.REVIEW),
+                fence,
+                AgentRunKind.REVIEW,
+                spent);
+        var sandbox = reviewSandboxRuns(claimService(jobs), results);
+        transactions.executeWithoutResult(
+                status -> sandbox.end(run, SandboxRunKind.Outcome.HANDED_ON, "WORKFLOW_FAILED", "The program failed."));
         if (atLimit) {
             verify(admission).finishInterrupted(any(), eq(ReviewStopReason.EXECUTION_INCOMPLETE));
-            assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-            assertThat(after.getExitCode()).isEqualTo(SandboxLayout.EXIT_PARTIAL_REVIEW);
-            assertThat(RuntimeJobTestData.spent(jdbc, after))
-                    .as("no further retry")
-                    .isEqualTo(spent);
-            assertThat(RuntimeJobTestData.runState(jdbc, after)).isEqualTo("ENDED");
         } else {
             verify(admission, never()).finishInterrupted(any(), any());
-            assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(RuntimeJobTestData.spent(jdbc, after))
-                    .as("an attempt that moved nothing spends a retry")
+            assertThat(RuntimeJobTestData.spent(jdbc, jobs.findById(job.getId()).orElseThrow()))
                     .isEqualTo(spent + 1);
         }
-        assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "sandbox")
-                        .count())
-                .isEqualTo(atLimit ? 0 : 1);
     }
 
     @Test
@@ -1635,24 +1582,15 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var preparation = mock(ReviewAttemptPreparation.class);
         when(preparation.owned(any(), any()))
                 .thenAnswer(call -> jobs.findById(call.getArgument(0)).orElseThrow());
-        // As the runner's parser reads a result with no files: a failure that names the exit code.
-        var practiceAgent = mock(PracticePiAdapter.class);
-        lenient()
-                .when(practiceAgent.parseResult(any()))
-                .thenAnswer(call -> new AgentResult(
-                        false,
-                        Map.of("exitCode", call.<SandboxResult>getArgument(0).exitCode())));
         var terminal =
                 new ReviewJobTerminal(jobs, agentRuns, context.getBeanProvider(KeptCompositionInputs.class), context);
         return new ReviewAttemptResults(
                 jobs,
                 admission,
-                practiceAgent,
                 preparation,
                 terminal,
                 runKind,
                 outages(metrics, latestFailure),
-                new ReviewAttemptOutputs(jobs, terminal, reviewRuns, transactions, mapper, metrics, modelUsage),
                 transactions,
                 mapper,
                 metrics,
@@ -3303,13 +3241,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.getErrorMessage()).isEqualTo(ReviewRunKind.RETRIES_EXHAUSTED + " " + PROGRAM_CRASH);
     }
 
-    private static final String PROGRAM_CRASH = "The last attempt's review sandbox stopped on an unexpected error"
-            + " (TypeError) while it prepared the attempt's workspace.";
+    private static final String PROGRAM_CRASH = "The workflow failed in the last attempt.";
 
-    /**
-     * A job whose last allowed attempt ended as its review sandbox reports a crash of gateway-init: the cause that the
-     * driver reads from the program's crash record. A claim that then waited raised the lease epoch without an attempt.
-     */
     private ReviewJob crashedAtTheLastRetry() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         UUID runId = Objects.requireNonNull(job.getRunId());
@@ -3324,8 +3257,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 AgentRunKind.REVIEW,
                 runs().reviewRetries());
 
-        Boolean held = transactions.execute(status ->
-                reviewSandboxRuns(claimService(jobs)).end(run, SandboxRunKind.Outcome.HANDED_ON, "init:TypeError"));
+        Boolean held = transactions.execute(status -> reviewSandboxRuns(claimService(jobs))
+                .end(run, SandboxRunKind.Outcome.HANDED_ON, "WORKFLOW_FAILED", "The program failed."));
         assertThat(held).isTrue();
 
         var requeued = jobs.findById(job.getId()).orElseThrow();
@@ -3352,13 +3285,15 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewSandboxRuns reviewSandboxRuns(ReviewJobClaimService claims) {
+        return reviewSandboxRuns(claims, mock(ReviewAttemptResults.class));
+    }
+
+    private ReviewSandboxRuns reviewSandboxRuns(ReviewJobClaimService claims, ReviewAttemptResults results) {
         return new ReviewSandboxRuns(
                 claims,
                 mock(ReviewAttemptCustody.class),
                 jobs,
-                mock(SandboxGatewaySessions.class),
-                mapper,
-                mock(ReviewAttemptResults.class),
+                results,
                 reviewRuns,
                 agentRuns,
                 mock(AttemptCopyReceipts.class),

@@ -195,7 +195,7 @@ public class ReviewAttemptPreparation {
             Instant started = owned(jobId, fence).getExecutionStartedAt();
             if (started == null) started = jobRepository.databaseClock();
             Instant workDeadline = workDeadline(started, model);
-            Instant tokenExpiry = workDeadline.plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+            Instant tokenExpiry = workDeadline.plus(SandboxLayout.GATEWAY_GRACE);
             String jobToken = attemptTokenIssuer.issueForReview(
                     jobId, job.getWorkspaceId(), fence.epoch(), fence.runId(), workDeadline, tokenExpiry);
             stage.set(PreparationFailure.Stage.SPEC);

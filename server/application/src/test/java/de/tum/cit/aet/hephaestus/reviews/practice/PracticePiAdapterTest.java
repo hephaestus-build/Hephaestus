@@ -9,9 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +32,6 @@ class PracticePiAdapterTest extends BaseUnitTest {
         ObjectMapper mapper = new ObjectMapper();
         return new PracticePiAdapter(
                 new PiRuntimeFactory(mapper),
-                new PiResultParser(mapper, new SimpleMeterRegistry()),
                 new ReviewSandboxDefaults(IMAGE, 1),
                 new PracticeReviewProperties(5, samplingTemperature, 12, 16000, 342_000, Duration.ofMinutes(10)));
     }

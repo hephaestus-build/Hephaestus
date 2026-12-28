@@ -64,8 +64,6 @@ public final class AgentMetrics {
     /** Sandboxes whose claim the server deleted, by {@code kind} and by how the sandbox ended ({@code reason}). */
     public static final String AGENT_SANDBOX_ENDED = "agent.sandbox.ended";
 
-    public static final String AGENT_PI_ENVELOPE_MISMATCH = "agent.pi.envelope.mismatch";
-    public static final String AGENT_PI_RESULT_PARSE_FAILURE = "agent.pi.result.parse.failure";
     public static final String AGENT_REVIEW_PRACTICE_COVERAGE_ELIGIBLE = "agent.review.practice.coverage.eligible";
     public static final String AGENT_REVIEW_PRACTICE_COVERAGE_EVALUATED = "agent.review.practice.coverage.evaluated";
     /** Ended review jobs that a settlement pass could not settle. A job that keeps failing counts in each pass. */

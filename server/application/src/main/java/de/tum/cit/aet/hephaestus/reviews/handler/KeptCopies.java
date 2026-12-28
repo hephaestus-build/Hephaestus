@@ -100,7 +100,7 @@ class KeptCopies {
         return clock.instant()
                 .plusSeconds(ReviewAttemptPreparation.timeoutSeconds(
                         ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models)))
-                .plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+                .plus(SandboxLayout.GATEWAY_GRACE);
     }
 
     private boolean current(ReviewJob job, String practiceSlug) {

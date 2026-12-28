@@ -51,7 +51,9 @@ public interface SandboxRunKind {
      * claim holds the run, outside any transaction: a kind that reads lazily opens its own read transaction. It reads
      * and writes nothing of the lease.
      */
-    JsonNode context(SandboxRun run);
+    default JsonNode context(SandboxRun run) {
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+    }
 
     /**
      * Ends the run and its domain row in the caller's transaction, or puts both back in the queue. True when the

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -50,15 +49,14 @@ public class ReviewSandboxController {
 
     /**
      * @param workspaceByteBudget the maximum size of the download and of the decoded tar
-     * @param resultByteBudget the most that the result may hold, as {@link SandboxOutputArchive} reads it
      */
-    public record Capabilities(int protocolVersion, long workspaceByteBudget, long resultByteBudget) {}
+    public record Capabilities(int protocolVersion, long workspaceByteBudget) {}
 
     @GetMapping
     @ReadsContext
     public Capabilities capabilities(SandboxRun run) {
         current(run);
-        return new Capabilities(4, reviews.session(run).byteBudget(), SandboxOutputArchive.MAX_OUTPUT_BYTES);
+        return new Capabilities(4, reviews.session(run).byteBudget());
     }
 
     @GetMapping("/workspace")

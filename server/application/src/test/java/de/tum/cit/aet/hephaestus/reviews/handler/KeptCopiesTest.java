@@ -52,7 +52,7 @@ class KeptCopiesTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
     private static final int WORK_SECONDS = 600;
     private static final UUID COPY_ID = UUID.randomUUID();
-    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.RESULT_UPLOAD_GRACE);
+    private static final Instant LAST_USE = NOW.plusSeconds(WORK_SECONDS).plus(SandboxLayout.GATEWAY_GRACE);
     private static final PersonCopyIdentity WRITER =
             new PersonCopyIdentity("GITLAB", "https://gitlab.example", "42", null);
 

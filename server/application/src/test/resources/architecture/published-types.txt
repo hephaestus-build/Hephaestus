@@ -339,9 +339,7 @@ de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript$Replay is a class
 de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide is a class
 de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest is a class
 de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout is a class
-de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive is a class
 de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxEnvBlocklist is a class
-de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxGitHardening is a class
 de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes is a class
 de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerStreamAnswer is a class

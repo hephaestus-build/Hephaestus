@@ -373,6 +373,11 @@ public class ReviewRunKind implements RunOwner {
         return true;
     }
 
+    /** Count the time to the sandbox's final request once, also when the server seals a partial review. */
+    public void recordExecution(ReviewJob job) {
+        lifecycle.recordExecution(job);
+    }
+
     /** Finishes the sealed answer set under the same attempt fence. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void completeAnswers(ReviewJob job, AgentRunFence fence) {
