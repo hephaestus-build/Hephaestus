@@ -34,9 +34,8 @@ export const Cancellation = meta.story({
 export const Recovering = meta.story({
 	args: { queue: loads.wave },
 	play: async ({ canvas, userEvent }) => {
-		const hours = canvas.getAllByRole("button", { name: /open reviews/u });
-		await expect(hours).toHaveLength(6);
-		hours[0]?.focus();
+		const hours = canvas.getByRole("button", { name: "Open reviews by hour" });
+		hours.focus();
 		await expect(await screen.findByText("Open at end")).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 	},
@@ -46,13 +45,15 @@ export const Stalled = meta.story({
 	args: { queue: loads.stalled },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No reviews finished in two hours")).toBeVisible();
+		await expect(canvas.getByText("157 longer than usual")).toBeVisible();
+		await expect(canvas.getByText("9 h 47 min longest wait")).toBeVisible();
 	},
 });
 export const RepeatedTimeouts = meta.story({ args: { queue: loads.pileup } });
 export const NoModel = meta.story({
 	args: { queue: loads.noModel },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("group", { name: "Held changes by hour" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Held changes by hour" })).toBeVisible();
 		await expect(canvas.getByText("132 from the last 6 hours")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Choose a model" })).toHaveAttribute(
 			"href",

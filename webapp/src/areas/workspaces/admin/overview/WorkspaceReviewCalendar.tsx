@@ -54,8 +54,11 @@ type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "sc
 	};
 
 function outcomeTone({ key, def }: Pick<OutcomeSlot, "key" | "def">) {
+	if (key === "QUEUED") {
+		return "outline";
+	}
 	if (key === "RUNNING" || key === "COULD_NOT_DETERMINE") {
-		return "default";
+		return "secondary";
 	}
 	return def.badgeVariant;
 }

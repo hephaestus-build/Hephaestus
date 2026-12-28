@@ -37,6 +37,7 @@ function scene(
 		failed: options.timeouts === true ? Math.min(arrived, 4) : 0,
 		other: 0,
 		timeouts: options.timeouts === true ? Math.min(arrived, 3) : 0,
+		failedTimeouts: options.timeouts === true ? Math.min(arrived, 3) : 0,
 		open: 0,
 	}));
 	for (const point of [...pace].reverse()) {
@@ -60,6 +61,7 @@ function scene(
 			amount: waiting,
 			median: 65,
 			p90: 180,
+			aboveUsual: oldest > 180 ? Math.max(1, Math.floor(waiting * 0.94)) : 0,
 			oldest: waiting ? ago(oldest) : undefined,
 		},
 		{
@@ -75,6 +77,7 @@ function scene(
 			oldest: running ? ago(options.timeouts === true ? 2250 : 336) : undefined,
 			median: 420,
 			p90: 1860,
+			aboveUsual: options.timeouts === true ? 1 : 0,
 		},
 		{
 			name: "FEEDBACK",

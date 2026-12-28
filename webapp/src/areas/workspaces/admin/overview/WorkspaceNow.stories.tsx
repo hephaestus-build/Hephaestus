@@ -17,7 +17,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "orbit",
-		queue: { status: "ready", queue: idleReviewQueue },
+		queue: { status: "ready", queue: loads.idle },
 		mentoring: {
 			status: "ready",
 			activity: {
@@ -33,7 +33,13 @@ const meta = preview.meta({
 	},
 });
 /** All three reads must succeed before the workspace can appear idle. */
-export const Idle = meta.story({});
+export const Idle = meta.story({
+	play: async ({ canvas }) => {
+		const steps = within(canvas.getByRole("list", { name: "Review stages" }));
+		await expect(steps.getAllByRole("listitem")).toHaveLength(6);
+		await expect(steps.getAllByText("0")).toHaveLength(6);
+	},
+});
 /** A live review, mentoring support and a test of a saved case. */
 export const InProgress = meta.story({
 	args: {
@@ -146,11 +152,13 @@ export const BusyMentoring = meta.story({
 		await userEvent.keyboard("{Escape}");
 	},
 });
-/** The running count links to the list. Only unusual runs occupy a row. */
+/** Up to five active runs show elapsed time and the usual duration for their stage. */
 export const KeepingUp = meta.story({
 	args: { queue: { status: "ready", queue: loads.healthy } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("list", { name: "running operations" })).toBeNull();
+		await expect(
+			within(canvas.getByRole("list", { name: "running operations" })).getAllByRole("listitem"),
+		).toHaveLength(4);
 		await expect(canvas.getByRole("link", { name: "4 running" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("queueState=RUNNING"),
@@ -172,6 +180,9 @@ export const ManyRunning = meta.story({
 	args: { queue: { status: "ready", queue: loads.parallel } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("60 running")).toBeVisible();
+		await expect(canvas.getByText("58")).toBeVisible();
+		await expect(canvas.getByText("Preparing work")).toBeVisible();
+		await expect(canvas.getByText("Preparing feedback")).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "running operations" })).toBeNull();
 	},
 });
@@ -179,9 +190,13 @@ export const RepeatedTimeouts = meta.story({
 	args: { queue: { status: "ready", queue: loads.pileup } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Try 4")).toBeVisible();
-		await expect(canvas.getByText("90% within 31 min")).toBeVisible();
-		await expect(canvas.getByText("18 timed out")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "All failed reviews" })).toHaveAttribute(
+		await expect(
+			within(canvas.getByRole("list", { name: "running operations" })).getByText(
+				"90% within 31 min",
+			),
+		).toBeVisible();
+		await expect(canvas.getByText("18 of 24 reached the time limit")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /All failed reviews/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("FAILED"),
 		);

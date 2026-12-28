@@ -50,7 +50,7 @@ function Running({ queue }: { queue: ReviewQueue }) {
 				since: item.since,
 			}));
 	const rows = runs.filter((run) => {
-		if (!profile || (queue.running <= 2 && profile.flow.verdict === "ACTIVE")) {
+		if (queue.running <= 5) {
 			return true;
 		}
 		const high = stages.find((s) => s.name === run.stage)?.p90;
@@ -217,7 +217,7 @@ export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: W
 		<Section title="Now">
 			<div className="@container flex min-h-14 flex-col justify-center gap-4 text-sm tabular-nums">
 				{idle === true && <p className="text-muted-foreground">No work running or waiting.</p>}
-				{reviews && idle !== true && (
+				{reviews && (
 					<>
 						<ReviewFlow queue={reviews} workspaceSlug={workspaceSlug} />
 						<Running queue={reviews} />

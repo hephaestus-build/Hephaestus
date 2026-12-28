@@ -129,7 +129,8 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("4 versions tested")).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 		await expect(canvas.getByText("Longer wait than usual")).toBeVisible();
-		await expect(canvas.queryByRole("group", { name: "Reviews by hour" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Requested by hour" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Finished by hour" })).toBeVisible();
 	},
 });
 /** Start without Git or a model. Each incomplete step links to the place to finish it. */
