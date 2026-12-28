@@ -192,7 +192,7 @@ export async function openCapture(folder: string) {
 			: { place };
 	}
 
-	function scope(practice: ReviewPractice, kind: string, frozenItem: Json) {
+	function scope(practice: ReviewPractice, kind: string, frozenItem: Json, partBytes: number) {
 		const sources = practice.sources.map((source) => source.kind);
 		const declared = new Set(sources);
 		const assigned =
@@ -467,6 +467,9 @@ export async function openCapture(folder: string) {
 
 		return {
 			sources,
+			/** What `work.parts()` gives without a choice. The repository is what the change lives in, not the reviewed work. */
+			reviewed:
+				assigned === undefined ? sources.filter((source) => source !== TREE_SOURCE) : sources,
 			record,
 			async initial() {
 				const witnessText = witness === undefined ? undefined : await read(witness);
@@ -522,7 +525,7 @@ export async function openCapture(folder: string) {
 						assembled.push(...(await getSections(item)));
 					}
 				}
-				const planned = packParts(assembled);
+				const planned = packParts(assembled, partBytes);
 				for (const part of planned) {
 					parts.set(part.id, part);
 					for (const piece of part.pieces) {

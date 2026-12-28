@@ -43,5 +43,6 @@ export const reviewInputSchema: z.ZodType<ReviewInput> = z.object({
 		calls: z.int().positive(),
 		modelCallsOfAgent: z.int().positive(),
 		answerBytes: z.int().positive(),
+		contextTokens: z.int().positive(),
 	}),
 });

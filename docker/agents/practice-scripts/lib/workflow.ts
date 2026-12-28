@@ -111,7 +111,7 @@ export interface Work {
 	as: <K extends keyof WorkViews>(kind: K) => WorkViews[K];
 	/**
 	 * The work in parts that fit one agent: a change by file, a board by section, a document by heading, a conversation by
-	 * messages. `atMost` leaves the rest out, and says so in the log: the practice can then not be met.
+	 * messages. Without `sources`, it is all that the practice reads, but not the repository: search that. `atMost` leaves the rest out, and says so in the log: the practice can then not be met.
 	 */
 	parts: (options?: { sources?: readonly string[]; atMost?: number }) => Promise<Part[]>;
 }

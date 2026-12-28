@@ -97,6 +97,7 @@ export function fixture(slug: string) {
 				assignees: [],
 				...metadata,
 			}),
+			item: null,
 			diff: { path: "diff.patch", text: diff ?? "" },
 			mark: () => {
 				/* empty */

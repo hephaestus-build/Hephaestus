@@ -6,6 +6,7 @@ import {
 	MAX_LOG_CHARS,
 	messageValue,
 	workflowMessageSchema,
+	type AnswerCheck,
 	type Request,
 	type WorkflowJob,
 } from "../lib/core/ipc.ts";
@@ -31,7 +32,7 @@ export interface ProgramRequest {
 	request: Request;
 	at?: string;
 	meta: Meta;
-	check: (answer: Json) => Promise<string | undefined>;
+	check: (answer: Json) => Promise<AnswerCheck>;
 	signal: AbortSignal;
 }
 
@@ -51,7 +52,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	const done = Promise.withResolvers<Json>();
 	const local = new AbortController();
 	const signal = AbortSignal.any([actions.signal, local.signal]);
-	const checks = new Map<number, (value: string | undefined) => void>();
+	const checks = new Map<number, (value: AnswerCheck) => void>();
 	const active = new Set<number>();
 	const pending = new Set<Promise<void>>();
 	let checkId = 0;
@@ -91,7 +92,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					signal.throwIfAborted();
 					checkId += 1;
 					const check = checkId;
-					const reply = Promise.withResolvers<string | undefined>();
+					const reply = Promise.withResolvers<AnswerCheck>();
 					checks.set(check, reply.resolve);
 					process.send({ kind: "check", id: check, request: id, value: answer });
 					return reply.promise;
@@ -106,7 +107,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 			}
 			process.send({ kind: "reply", id, value, spent: actions.spent() });
 		} catch (error) {
-			if (endsAttempt(error)) {
+			if (endsAttempt(error) || (job.root && request.op === "save")) {
 				fail(error);
 			} else if (!signal.aborted) {
 				process.send({ kind: "rejected", id, failure: workflowFailure(error, place) });
@@ -167,7 +168,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					break;
 				}
 				case "check": {
-					checks.get(message.id)?.(message.reason);
+					checks.get(message.id)?.(message.check);
 					checks.delete(message.id);
 					break;
 				}
@@ -208,7 +209,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	abort[Symbol.dispose]();
 	local.abort();
 	for (const resolve of checks.values()) {
-		resolve("The workflow ended.");
+		resolve({ refused: "The workflow ended." });
 	}
 	const [status] = await Promise.all([
 		stopProgram(process, closed.promise),
@@ -216,7 +217,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	]);
 	actions.signal.throwIfAborted();
 	if (status === null) {
-		throw new AwayError("SERVER_UNAVAILABLE", CLOSE_FAILURE);
+		throw new Error(CLOSE_FAILURE);
 	}
 	if (outcome.status === "rejected") {
 		throw outcome.reason;
