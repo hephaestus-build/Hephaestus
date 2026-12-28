@@ -11804,7 +11804,6 @@ export const PracticeFileProblemSchema = {
 				"VISUAL_ALT_MISSING",
 				"FILE_INVALID",
 				"FIGURE_UNUSED",
-				"WORKFLOW_MISSING",
 				"DEFINITION_INVALID",
 				"UNKNOWN_GROUP",
 			],
