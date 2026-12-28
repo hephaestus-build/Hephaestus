@@ -436,7 +436,9 @@ function RunActivity({
 					? `${countRuns(rows)} ${countRuns(rows) === 1 ? "run" : "runs"}`
 					: String(countRuns(rows))
 			}
-			previous={before > 0 ? `${before} in ${previousName}` : undefined}
+			comparison={
+				before > 0 ? { current: countRuns(rows), prior: before, period: previousName } : undefined
+			}
 			rows={timeline && byDate(timeline, rows, countRuns)}
 			timeline={timeline}
 		>
@@ -526,9 +528,9 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 						<ReviewListLink workspaceSlug={workspaceSlug} destination={{ list: key, search }} />
 					);
 				}}
-				previous={
+				comparison={
 					before !== undefined && before > 0 && total?.missing === 0
-						? `${before} in ${previousName}`
+						? { current: total.count, prior: before, period: previousName }
 						: undefined
 				}
 				link={

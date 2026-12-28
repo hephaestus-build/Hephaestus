@@ -1,10 +1,13 @@
+import { cn } from "cn";
 import { millisecondsInDay } from "date-fns/constants";
-import { ChevronRightIcon, type LucideIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
 import type { ReviewOverview, MentoringActivity, PeriodUsage } from "@/api/types.gen";
 import { BucketBars, type BucketBarsProps } from "@/components/patterns/metrics/BucketBars";
 import { utcBucketWindow } from "@/components/patterns/metrics/time-buckets";
+import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type Timeline = Pick<ReviewOverview, "bucket" | "from" | "to"> & {
 	buckets: { start: Date }[];
@@ -72,7 +75,9 @@ interface ActivityRowProps {
 	label: string;
 	value: string;
 	link?: ReactElement;
-	previous?: string;
+	comparison?: { current: number; prior: number; period: string };
+	accessory?: ReactNode;
+	layout?: "column" | "row";
 	timeline?: Timeline;
 	rows?: BucketBarsProps["rows"];
 	linkFor?: BucketBarsProps["linkFor"];
@@ -86,7 +91,9 @@ export function ActivityRow({
 	label,
 	value,
 	link,
-	previous,
+	comparison,
+	accessory,
+	layout = "row",
 	timeline,
 	rows,
 	linkFor,
@@ -99,21 +106,50 @@ export function ActivityRow({
 			{label}
 		</>
 	);
+	const change = comparison && comparison.current - comparison.prior;
+	const Direction = change !== undefined && change > 0 ? ArrowUpIcon : ArrowDownIcon;
+	const format = formatValue ?? String;
+	const column = layout === "column";
 	return (
-		<div className="grid min-w-0 items-center gap-x-6 gap-y-2 py-4 text-sm tabular-nums @3xl:grid-cols-[13rem_minmax(0,1fr)_minmax(0,1.45fr)]">
-			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 @3xl:block">
-				<h3 className="flex items-center gap-2 font-medium">
+		<div
+			className={cn(
+				"min-w-0 text-sm tabular-nums",
+				column
+					? "@container space-y-3"
+					: "grid items-center gap-x-6 gap-y-2 py-4 @3xl:grid-cols-[13rem_minmax(0,1fr)_minmax(0,1.45fr)]",
+			)}
+		>
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<h3 className="flex items-center gap-2 font-semibold">
 					{link ? (
 						<InlineLink tone="action" render={link}>
 							{title}
-							<ChevronRightIcon aria-hidden className="size-3.5 text-muted-foreground" />
 						</InlineLink>
 					) : (
 						title
 					)}
 				</h3>
-				<div className="text-xl font-semibold tracking-tight">{value}</div>
-				{previous !== undefined && <div className="text-xs text-muted-foreground">{previous}</div>}
+				<div className="flex items-center gap-1">
+					<span className="text-xl font-semibold tracking-tight">{value}</span>
+					{comparison &&
+						change !== undefined &&
+						change !== 0 &&
+						format(comparison.current) !== format(comparison.prior) && (
+							<Tooltip toggleable type="description">
+								<TooltipTrigger
+									aria-label={`${label}, ${change > 0 ? "up" : "down"} ${format(Math.abs(change))}`}
+									render={<Button variant="ghost" size="xs" />}
+								>
+									<Direction aria-hidden className="size-3.5" />
+									{format(Math.abs(change))}
+								</TooltipTrigger>
+								<TooltipContent>
+									{format(comparison.prior)} in {comparison.period}
+								</TooltipContent>
+							</Tooltip>
+						)}
+				</div>
+				{accessory != null && <div className="ms-auto">{accessory}</div>}
 			</div>
 			<div className="min-w-0 empty:hidden @3xl:empty:block">
 				{timeline && rows && rows.length > 1 && (

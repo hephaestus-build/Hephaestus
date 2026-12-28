@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { screen, expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { idleReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
@@ -218,7 +218,10 @@ export const Recovered = meta.story({
 		await expect(canvas.queryByText(/in the previous/u)).toBeNull();
 		await userEvent.click(canvas.getByText("30 days"));
 		await userEvent.click(canvas.getByText("7 days"));
-		await expect(canvas.getAllByText(/in the previous 7 days/u)[0]).toBeVisible();
+		const delta = canvas.getByRole("button", { name: "Reviews, up 3" });
+		await userEvent.hover(delta);
+		await expect(await screen.findByText("7 in the previous 7 days")).toBeVisible();
+		await userEvent.unhover(delta);
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });

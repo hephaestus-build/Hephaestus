@@ -57,7 +57,7 @@ function seconds(rows: WorkspaceRunDay[], key: "waiting" | "elapsed") {
 function tokens(models: PeriodModelUsage[]) {
 	return sum(models, (row) => row.inputTokens + row.outputTokens);
 }
-function cost(models: PeriodModelUsage[]) {
+function cost(models: Pick<PeriodModelUsage, "confirmedUsd" | "unmeasured">[]) {
 	const amount = sum(models, (row) => row.confirmedUsd);
 	const unknown = sum(models, (row) => row.unmeasured);
 	if (models.length === 0) {
@@ -66,7 +66,7 @@ function cost(models: PeriodModelUsage[]) {
 	if (!unknown) {
 		return formatCostUsd(amount);
 	}
-	return amount === 0 ? "Unavailable" : `${formatCostUsd(amount)} + unpriced`;
+	return amount === 0 ? "Unavailable" : `${formatCostUsd(amount)} measured`;
 }
 interface ResourceProps {
 	timeline?: Timeline;
@@ -93,11 +93,11 @@ export function WorkspaceResources({
 	const days = activity?.days ?? [];
 	const models = usage.status === "ready" ? usage.usage.models : [];
 	const runs = sum(days, (row) => row.amount);
-	const priorTime = previousActivity ? seconds(previousActivity.days, "elapsed") : "—";
+	const elapsed = (rows: WorkspaceRunDay[]) => sum(rows, (row) => row.elapsed ?? 0);
+	const priorTime = previousActivity && elapsed(previousActivity.days);
 	const measuredTime = seconds(days, "elapsed");
 	const period = usage.status === "ready" ? usage.usage : undefined;
 	const measured = timing.status === "ready" && !timing.stale ? timing.timing : undefined;
-	const priorSpend = previousCost(period, previousUsage);
 	return (
 		<section aria-label="Resources" className="@container">
 			<div className="flex items-center justify-between">
@@ -124,12 +124,8 @@ export function WorkspaceResources({
 					<ActivityRow
 						label="AI spend"
 						icon={CoinsIcon}
-						value={cost(models)}
-						previous={
-							priorSpend !== undefined && previousName !== undefined
-								? `${priorSpend} in ${previousName}`
-								: undefined
-						}
+						value={cost(period.totals)}
+						comparison={spendChange(period, previousUsage, previousName)}
 						timeline={timeline}
 						rows={
 							timeline &&
@@ -150,7 +146,7 @@ export function WorkspaceResources({
 										{row.unmeasured > 0 && row.confirmedUsd === 0
 											? "Unavailable"
 											: formatCostUsd(row.confirmedUsd)}
-										{row.unmeasured > 0 && row.confirmedUsd > 0 ? " + unpriced" : ""}
+										{row.unmeasured > 0 && row.confirmedUsd > 0 ? " measured" : ""}
 									</strong>
 								</span>
 							))}
@@ -163,9 +159,12 @@ export function WorkspaceResources({
 						label="Run time"
 						icon={ClockIcon}
 						value={measuredTime}
-						previous={
-							previousName !== undefined && priorTime !== "—" && measuredTime !== "—"
-								? `${priorTime} in ${previousName}`
+						comparison={
+							previousName !== undefined &&
+							priorTime !== undefined &&
+							priorTime > 0 &&
+							measuredTime !== "—"
+								? { current: elapsed(days), prior: priorTime, period: previousName }
 								: undefined
 						}
 						timeline={timeline}
@@ -196,7 +195,7 @@ export function WorkspaceResources({
 									{measured.model.medianSeconds == null
 										? "—"
 										: durationText(measured.model.medianSeconds)}{" "}
-									on the model
+									running the model
 								</p>
 							)}
 						</section>
@@ -320,7 +319,7 @@ export function WorkspaceResources({
 								{models.length > 0 ? tokens(models).toLocaleString() : "—"}
 							</TableCell>
 							<TableCell numeric className="pe-0 whitespace-normal">
-								{cost(models)}
+								{period ? cost(period.totals) : "—"}
 							</TableCell>
 						</TableRow>
 					</TableFooter>
@@ -336,14 +335,21 @@ export function WorkspaceResources({
 	);
 }
 
-function previousCost(period?: PeriodUsage, previousUsage?: PeriodUsage) {
-	return period &&
-		!period.partialHistory &&
+const spend = (data: PeriodUsage) => sum(data.totals, (row) => row.confirmedUsd);
+
+function spendChange(period?: PeriodUsage, previousUsage?: PeriodUsage, previousName?: string) {
+	const currentSpend = period && spend(period);
+	const priorSpend =
+		period &&
 		previousUsage &&
+		!period.partialHistory &&
 		!previousUsage.partialHistory &&
 		previousUsage.to.getTime() === period.from.getTime() &&
 		previousUsage.models.length > 0 &&
-		![...previousUsage.models, ...period.models].some((row) => row.unmeasured > 0)
-		? cost(previousUsage.models)
+		![...previousUsage.totals, ...period.totals].some((row) => row.unmeasured > 0)
+			? spend(previousUsage)
+			: undefined;
+	return currentSpend !== undefined && priorSpend !== undefined && previousName !== undefined
+		? { current: currentSpend, prior: priorSpend, period: previousName }
 		: undefined;
 }
