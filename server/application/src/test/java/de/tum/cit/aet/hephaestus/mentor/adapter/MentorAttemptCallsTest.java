@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class MentorAttemptCallsTest extends BaseUnitTest {
             mock(MentorCallSources.class),
             fence,
             mock(MentorReviewRoutes.class),
-            mock(SharedWorkAiCheck.class),
+            mock(BoardReviewUse.class),
             mock(ReviewSnapshotQuery.class),
             mock(RunModelUsage.class),
             mock(SealedAdmissions.class));

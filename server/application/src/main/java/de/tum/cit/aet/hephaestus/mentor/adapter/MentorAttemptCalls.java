@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,7 +41,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     private final MentorCallSources sources;
     private final MentorDispatchFence fence;
     private final MentorReviewRoutes boardRoutes;
-    private final SharedWorkAiCheck sharedWorkAi;
+    private final BoardReviewUse reviewUse;
     private final ReviewSnapshotQuery reviews;
     private final RunModelUsage usage;
     private final SealedAdmissions admissions;
@@ -67,7 +67,9 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
         Source source = sourceOf(attempt);
         long workspace = attempt.workspaceId();
         if (source == null || workspace != source.workspaceId()) return Refusal.AI_CHOICE;
-        if (!sharedWorkAi.permits(workspace, source.reviewId())) return Refusal.BOARD_REVIEWS_OFF;
+        var use = reviewUse.boardUse(workspace, source.reviewId(), false);
+        if (use == BoardReviewUse.BoardUse.BOARD_REVIEWS_OFF) return Refusal.BOARD_REVIEWS_OFF;
+        if (use != BoardReviewUse.BoardUse.ALLOWED) return Refusal.AI_CHOICE;
         var board = new ReviewScope.Board(workspace, source.boardId());
         if (MentorReviewRoutes.frozen(workspace, model)
                 .filter(route -> boardRoutes.routesBoard(board, route))

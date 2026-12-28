@@ -11,9 +11,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -51,12 +55,29 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
     private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final BoardReviewAvailability availability = mock(BoardReviewAvailability.class);
     private final SealedReviewReadsService reads = new SealedReviewReadsService(
-            results, proof, items, versions, removals, sources, mock(ProblemRepository.class), practices);
+            results,
+            proof,
+            items,
+            versions,
+            removals,
+            sources,
+            mock(ProblemRepository.class),
+            practices,
+            reviews,
+            availability);
 
     @BeforeEach
     void everyOtherCheckPasses() {
         var result = mock(Result.class);
+        var origin = mock(Review.class);
+        lenient().when(origin.getVersionKind()).thenReturn(ReviewVersionKind.SUBMITTED_VERSION);
+        lenient().when(result.getReviewId()).thenReturn(review);
+        lenient()
+                .when(reviews.findByWorkspaceIdAndIdIn(WORKSPACE, Set.of(review)))
+                .thenReturn(List.of(origin));
         lenient().when(result.getId()).thenReturn(row);
         lenient().when(result.getItemId()).thenReturn(ITEM);
         lenient().when(result.getItemVersion()).thenReturn(version.toString());
@@ -104,16 +125,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of(
                         PRACTICE_VERSION,
                         new VersionFacts(
-                                PRACTICE_VERSION,
-                                5,
-                                "clear-labels",
-                                1,
-                                title,
-                                PRACTICE_VERSION,
-                                null,
-                                null,
-                                null,
-                                Map.of())));
+                                PRACTICE_VERSION, 5, "clear-labels", 1, title, PRACTICE_VERSION, null, null, null)));
 
         assertThat(reads.forBoard(WORKSPACE, BOARD, review))
                 .extracting(SealedBoardResult::practiceName)

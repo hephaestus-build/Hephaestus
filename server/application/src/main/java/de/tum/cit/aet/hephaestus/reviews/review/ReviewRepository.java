@@ -341,6 +341,20 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     Optional<ReviewAudienceRow> findAudienceRow(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    interface BoardRequester {
+        @Nullable
+        Long getRequestedById();
+
+        Instant getCreatedAt();
+    }
+
+    @Query("""
+        SELECT r.requestedById as requestedById, r.createdAt as createdAt FROM Review r
+        WHERE r.id = :reviewId AND r.workspaceId = :workspaceId
+        AND r.audience = de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience.BOARD
+        """)
+    Optional<BoardRequester> boardRequester(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /**
      * The version that the newest earlier closed review read for the practice, of the same item as
      * {@code reviewId}, a trial aside. Review rows stay when the results of an ended version are deleted, so this names

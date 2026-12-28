@@ -5,7 +5,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -39,6 +42,8 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final SourceSuppressions sourceSuppressions;
     private final ProblemRepository problems;
     private final PracticeVersions practices;
+    private final ReviewRepository reviews;
+    private final BoardReviewAvailability availability;
 
     @Override
     @Transactional(readOnly = true)
@@ -59,6 +64,12 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .filter(Result::isAdmissibleProof)
                 .toList();
         if (rows.isEmpty() || erased(workspaceId, rows)) return List.of();
+        var origins = rows.stream().map(Result::getReviewId).collect(Collectors.toSet());
+        var reviewsOfResults = reviews.findByWorkspaceIdAndIdIn(workspaceId, origins);
+        if (reviewsOfResults.size() != origins.size()
+                || reviewsOfResults.stream()
+                        .anyMatch(row -> row.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION)
+                || !availability.unavailable(workspaceId, reviewsOfResults).isEmpty()) return List.of();
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
         for (var result : rows) {
             var ref = SubmittedVersions.Ref.of(boardId, result.getItemVersion());
@@ -169,19 +180,5 @@ public class SealedReviewReadsService implements SealedReviewReads {
     public Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId) {
         return Optional.ofNullable(item(workspaceId, boardId))
                 .flatMap(item -> results.findBoardReviewSeal(workspaceId, item, reviewId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<UUID> endedVersions(long workspaceId, long boardId, Collection<UUID> versionIds) {
-        var refs = versionIds.stream()
-                .distinct()
-                .map(id -> new SubmittedVersions.Ref(boardId, id))
-                .toList();
-        var states = versions.states(workspaceId, refs);
-        return refs.stream()
-                .filter(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE)
-                .map(SubmittedVersions.Ref::versionId)
-                .collect(Collectors.toUnmodifiableSet());
     }
 }

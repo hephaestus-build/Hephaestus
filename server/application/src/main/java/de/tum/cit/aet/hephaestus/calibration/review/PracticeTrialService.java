@@ -5,12 +5,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -22,9 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
@@ -38,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -159,7 +154,7 @@ public class PracticeTrialService {
                 : report.candidates().getFirst();
         boolean outcomeRemoved =
                 removed && review.status().isTerminal() && (member == null || member.state() == ReviewItemState.TRIED);
-        var trial = new TrialDTO(
+        return new TrialDTO(
                 review.id(),
                 review.status(),
                 review.stopReason(),
@@ -174,15 +169,7 @@ public class PracticeTrialService {
                 review.completedAt(),
                 reason,
                 candidate == null ? null : outcome(candidate, assignment.captureDecision()),
-                outcomeRemoved,
-                report == null
-                        ? List.of()
-                        : answers(report.answersOf(assignment.practiceId(), review.itemId()), version.questions()));
-        // The answers go out only with an outcome that admission accepted. A run that stopped, or a result that
-        // admission refused, shows its reason and no answer: a refused answer, or one that a refused result rests on,
-        // must never read as a claim about the work.
-        boolean answered = trial.outcome() != null && !CandidateRefusal.isWireValue(trial.withheldReason());
-        return answered ? trial : withoutAnswers(trial);
+                outcomeRemoved);
     }
 
     /** A loaded trial as an MCP client may read it, and whether the client also gets its problems and citations. */
@@ -191,26 +178,6 @@ public class PracticeTrialService {
     /** Checks a loaded trial again as the response is built, because an erasure can start after the load. */
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
         return new ClientTrial(loaded, mayReadDetail(workspaceId, loaded.id(), accountId));
-    }
-
-    private static TrialDTO withoutAnswers(TrialDTO trial) {
-        return new TrialDTO(
-                trial.id(),
-                trial.status(),
-                trial.stopReason(),
-                trial.practiceSlug(),
-                trial.practiceVersionId(),
-                trial.practiceVersionNumber(),
-                trial.practiceState(),
-                trial.currentVersion(),
-                trial.itemId(),
-                trial.itemVersion(),
-                trial.createdAt(),
-                trial.completedAt(),
-                trial.withheldReason(),
-                trial.outcome(),
-                trial.outcomeRemoved(),
-                List.of());
     }
 
     /**
@@ -257,23 +224,6 @@ public class PracticeTrialService {
                         .toList(),
                 citations(candidate.evidence().citations()),
                 ReviewCaptureDecision.notRead(captured, candidate.sourceKinds()));
-    }
-
-    private static List<TrialQuestionAnswerDTO> answers(List<QuestionAnswer> answers, Map<String, String> questions) {
-        return answers.stream()
-                .map(answer -> new TrialQuestionAnswerDTO(
-                        answer.key(),
-                        questions.get(answer.key()),
-                        answer.answer(),
-                        answer.summary(),
-                        answer.nextStep(),
-                        answer.citations().stream()
-                                .map(line -> new TrialAnswerCitationDTO(
-                                        line.path(), line.side(), line.startLine(), line.endLine()))
-                                .toList(),
-                        answer.corrected(),
-                        answer.refused()))
-                .toList();
     }
 
     private static List<TrialCitationDTO> citations(List<EvidenceCitation> citations) {

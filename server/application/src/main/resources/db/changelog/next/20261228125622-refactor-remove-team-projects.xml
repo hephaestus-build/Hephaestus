@@ -833,30 +833,6 @@ SET CONSTRAINTS ALL IMMEDIATE;
 ALTER TABLE public.practice ENABLE TRIGGER practice_identity_immutable;
 ALTER TABLE public.practice_version ENABLE TRIGGER practice_version_immutable;
 DROP FUNCTION public.for_a_board(jsonb);
-
--- Every captured version deletion removes the saved cases made from that version.
-CREATE FUNCTION public.erase_cases_of_captured_version() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-AS $$
-DECLARE
-    cases uuid[];
-BEGIN
-    SELECT array_agg(c.id) INTO cases
-    FROM public.calibration_capture c
-    JOIN public.item i ON i.id = c.item_id AND i.workspace_id = c.workspace_id
-    WHERE c.workspace_id = OLD.workspace_id AND i.kind = 'design.board'
-      AND i.source_id = OLD.work_id AND c.item_version = OLD.id::text;
-    IF cases IS NULL THEN RETURN NULL; END IF;
-    -- The case foreign key clears the reference on each of its trials.
-    PERFORM FROM public.review r WHERE r.workspace_id = OLD.workspace_id AND r.saved_case_id = ANY(cases)
-        ORDER BY r.id FOR UPDATE;
-    PERFORM public.erase_calibration_captures(OLD.workspace_id, cases);
-    RETURN NULL;
-END $$;
-REVOKE ALL ON FUNCTION public.erase_cases_of_captured_version() FROM PUBLIC;
-CREATE TRIGGER captured_version_case_erasure AFTER DELETE ON public.captured_version
-    FOR EACH ROW EXECUTE FUNCTION public.erase_cases_of_captured_version();
         ]]></sql>
         <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
     </changeSet>

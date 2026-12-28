@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Optional;
 
@@ -37,7 +37,7 @@ public final class MentorCallFixtures {
             MentorDispatchFence fence,
             RunModelRoutes routes,
             RunModelAdmission models,
-            SharedWorkAiCheck sharedWorkAi,
+            BoardReviewUse sharedWorkAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage) {
         return calls(sources, fence, routes, models, sharedWorkAi, reviews, usage, mock(SealedAdmissions.class));
@@ -48,7 +48,7 @@ public final class MentorCallFixtures {
             MentorDispatchFence fence,
             RunModelRoutes routes,
             RunModelAdmission models,
-            SharedWorkAiCheck sharedWorkAi,
+            BoardReviewUse sharedWorkAi,
             ReviewSnapshotQuery reviews,
             RunModelUsage usage,
             SealedAdmissions admissions) {

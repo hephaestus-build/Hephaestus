@@ -156,8 +156,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of(), null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     private PreparedResults prepare(ReviewJob owned, AdmissionRequestDTO request) {
@@ -305,8 +304,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts, null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     private ObjectNode absenceOutcome(ObjectNode candidate, ResultOutcome outcome) {
@@ -454,8 +452,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                                                 : new SourceKind("scm.pull-request.comments"),
                                         ReadNeed.REQUIRED)))),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         var assignment = new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),
@@ -668,8 +665,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of(), null);
         var prepared = prepare(
                 job,
-                new AdmissionRequestDTO(
-                        3, job.getReviewId(), job.getId(), 0, List.of(valid, malformed), List.of(), null));
+                new AdmissionRequestDTO(3, job.getReviewId(), job.getId(), 0, List.of(valid, malformed), List.of()));
         prepared.record(job);
         verifyNoInteractions(results);
         assertThat(staged)
@@ -698,8 +694,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", reason)),
-                null);
+                List.of(new RuntimeNonResultDTO("clear-names", reason)));
         var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
         capture.putArray("unreadIssues")
                 .addObject()
@@ -750,8 +745,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", reason)),
-                null);
+                List.of(new RuntimeNonResultDTO("other-practice", reason)));
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
         prepared.record(job);
@@ -791,8 +785,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.DEADLINE)),
-                null);
+                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.DEADLINE)));
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
         prepared.record(job);
@@ -815,8 +808,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)),
-                null);
+                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)));
         prepare(job, request).record(job);
         assertThat(staged).isEmpty();
         verify(membership)
@@ -838,8 +830,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                     job.getId(),
                     0,
                     submission("clear-names", "docs:one").results(),
-                    List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.BUDGET)),
-                    null);
+                    List.of(new RuntimeNonResultDTO(slug, ReviewStopReason.BUDGET)));
             assertThatThrownBy(() -> prepare(job, request)).isInstanceOf(ResultsRefusedException.class);
         }
         verifyNoInteractions(results, membership);
@@ -970,8 +961,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance(),
-                        null));
+                        definition.guidance()));
     }
 
     private void itemPractice(ItemKind kind, PracticeDefinition definition) {
@@ -1002,8 +992,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of(), null)),
-                List.of(),
-                null);
+                List.of());
     }
 
     /** A Not met on the Environmental Impact row with this basis and evidence; the summary is also the explanation. */

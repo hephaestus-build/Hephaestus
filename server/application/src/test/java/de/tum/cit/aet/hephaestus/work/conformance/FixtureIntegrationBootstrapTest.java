@@ -173,8 +173,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
         return ReviewTestData.practice(
                 WORKSPACE_ID, 1L, "assemble-widgets-carefully", definition, FixtureIntegration.WIDGET);
     }

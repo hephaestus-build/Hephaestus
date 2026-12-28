@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDetailDTO;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -62,6 +65,8 @@ public class ReviewResultQueryService {
     private final ResultMarkService marks;
     private final ReviewResultListRepository listRows;
     private final ReviewFeedbackCounts feedbackCounts;
+    private final ReviewRepository reviews;
+    private final BoardReviewAvailability availability;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
@@ -87,8 +92,21 @@ public class ReviewResultQueryService {
     public Set<UUID> readableOnBoard(long workspaceId, Set<UUID> resultIds) {
         if (resultIds.isEmpty()) return Set.of();
         var found = results.findByWorkspaceIdAndIdIn(workspaceId, resultIds);
+        var origins = reviews.findByWorkspaceIdAndIdIn(
+                workspaceId, found.stream().map(Result::getReviewId).collect(Collectors.toSet()));
+        var unavailable = availability.unavailable(workspaceId, origins);
+        var available = origins.stream()
+                .filter(review -> review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
+                        && !unavailable.contains(review.getId()))
+                .map(review -> review.getId())
+                .collect(Collectors.toSet());
         return authorization.permitsAll(
-                workspaceId, found.stream().map(Result::facts).toList(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                workspaceId,
+                found.stream()
+                        .filter(result -> available.contains(result.getReviewId()))
+                        .map(Result::facts)
+                        .toList(),
+                SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
     }
 
     private List<ReviewResultDTO> rows(long workspaceId, List<Result> content, SourceUsePurpose purpose) {

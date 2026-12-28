@@ -140,11 +140,10 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                         boardReview,
                         "audience = 'OPERATIONAL', version_kind = 'ITEM_REVISION'",
                         "a review keeps its audience"),
-                // The foreign key of the review's progress refuses this before the guard does.
                 new Change(
                         boardReview,
                         "workspace_id = " + id(otherCourse) + ", item_id = " + boardItem(otherCourse),
-                        "sfk_review_progress_review"),
+                        "a review keeps its audience"),
                 new Change(boardReview, "audience = NULL, version_kind = NULL", "ck_review_audience_required"),
                 // No review is without an audience, so none gets one later: a person's review never becomes a board's.
                 new Change(

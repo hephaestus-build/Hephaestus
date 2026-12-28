@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.board;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -17,16 +18,20 @@ interface BoardFeedbackRepository extends Repository<BoardFeedback, UUID> {
             @Param("boardId") long boardId,
             @Param("reviewIds") Collection<UUID> reviewIds);
 
-    /** The results that each piece rests on, in its order. */
+    /** The sources that each piece rests on, in its order. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackRepository$Rested(
-            s.feedbackId, s.resultId, s.cited)
+            s.feedbackId, s.resultId, s.versionId, s.cited)
         FROM BoardFeedbackSource s
-        WHERE s.workspaceId = :workspaceId AND s.feedbackId IN (:feedbackIds) AND s.resultId IS NOT NULL
+        WHERE s.workspaceId = :workspaceId AND s.feedbackId IN (:feedbackIds)
         ORDER BY s.feedbackId, s.ordinal
         """)
-    List<Rested> findResults(
+    List<Rested> findSources(
             @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
 
-    record Rested(UUID feedbackId, UUID resultId, boolean cited) {}
+    record Rested(
+            UUID feedbackId,
+            @Nullable UUID resultId,
+            @Nullable UUID versionId,
+            boolean cited) {}
 }

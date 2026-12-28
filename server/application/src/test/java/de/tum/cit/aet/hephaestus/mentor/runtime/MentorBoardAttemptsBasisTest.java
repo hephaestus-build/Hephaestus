@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +33,7 @@ class MentorBoardAttemptsBasisTest {
             mock(OwnerScope.class),
             mock(BoardReviewEndings.class),
             mock(ReviewKeyLock.class),
-            mock(SharedWorkAiCheck.class),
+            mock(BoardReviewUse.class),
             List.of(),
             basis);
 

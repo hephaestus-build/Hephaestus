@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
-import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,7 +59,7 @@ public class MentorBoardAttempts {
     private final OwnerScope owners;
     private final BoardReviewEndings endings;
     private final ReviewKeyLock reviews;
-    private final SharedWorkAiCheck sharedWorkAi;
+    private final BoardReviewUse reviewUse;
     private final List<MentorRequestKindRules> kinds;
     private final MentorAttemptBasisRecorder basis;
 
@@ -79,10 +80,9 @@ public class MentorBoardAttempts {
      * leases, of which background work holds at most one. A claim never waits. It also ends the board's attempts that a
      * newer version replaced, unless a lease still holds them.
      *
-     * <p>Before it leases a review's attempt, it asks the board AI rule ({@link SharedWorkAiCheck}, as the review job's
-     * claim does). While the rule refuses, it leases nothing for that review: the
-     * request fails as {@code BOARD_REVIEWS_OFF}, and no model call is prepared for it. That ending takes the board
-     * and its feedback, the last locks, so the claim returns after it. The check takes no lock.
+     * <p>Before it leases a review's attempt, it asks the board AI rule ({@link BoardReviewUse}, as the review job's
+     * claim does). When that rule ends the request, the claim takes the board and its feedback last, then returns.
+     * The check takes no lock.
      */
     @Transactional
     public List<BoardAttemptLease> claim(ReviewScope.Board board, WorkClass workClass, int limit, Duration lease) {
@@ -116,9 +116,11 @@ public class MentorBoardAttempts {
                 }
                 continue;
             }
-            if (!sharedWorkAi.permits(workspace, due.getReview())) {
+            var use = reviewUse.boardUse(workspace, due.getReview(), false);
+            if (use == BoardReviewUse.BoardUse.WAIT) continue;
+            if (use != BoardReviewUse.BoardUse.ALLOWED) {
                 // The ending took the last locks, so the claim returns after it.
-                if (refuseBeforeLease(board, due.getReview(), due.getRequest())) return leases;
+                if (refuseBeforeLease(board, due.getReview(), due.getRequest(), endReason(use))) return leases;
                 continue;
             }
             if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
@@ -243,6 +245,10 @@ public class MentorBoardAttempts {
         long workspace = board.workspaceId();
         long id = board.boardId();
         if (!enter(board)) return new BoardReadHold.Lost();
+        var answers = answers(lease);
+        if (answers == null) return new BoardReadHold.Lost();
+        var use = heldUse(workspace, answers.getReview());
+        if (use != BoardReviewUse.BoardUse.ALLOWED) return new BoardReadHold.Refused(endReason(use));
         if (!holdReviews(workspace, reviewIds)
                 || attempts.shareRequest(workspace, id, lease.requestId()).isEmpty()
                 || attempts.shareAttempt(workspace, id, lease.attemptId()).isEmpty()
@@ -335,6 +341,9 @@ public class MentorBoardAttempts {
         long id = board.boardId();
         if (!enter(board)) return new PrepareResult.Lost();
         MentorBoardAttemptRepository.@Nullable Answers answers = answers(lease);
+        var use = answers == null
+                ? BoardReviewUse.BoardUse.AUTHORIZATION_CHANGED
+                : heldUse(workspace, answers.getReview());
         // A refusal settles the request, so it is locked for update: an upgraded share lock deadlocks with a renew's.
         if (answers == null
                 || !holdReviews(workspace, List.of(answers.getReview()))
@@ -345,9 +354,11 @@ public class MentorBoardAttempts {
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
         @Nullable MentorRequestKindRules rules = rules(request.getKind());
-        MentorAttempts.@Nullable End refused = rules == null
-                ? MentorAttempts.End.failed(MentorRequest.EndReason.NOT_ADMITTED)
-                : MentorAttempts.authority(rules, request, attempt);
+        MentorAttempts.@Nullable End refused = use != BoardReviewUse.BoardUse.ALLOWED
+                ? MentorAttempts.End.failed(endReason(use))
+                : rules == null
+                        ? MentorAttempts.End.failed(MentorRequest.EndReason.NOT_ADMITTED)
+                        : MentorAttempts.authority(rules, request, attempt);
         if (refused != null) return refuse(lease, request, refused, rules);
         @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);
         if (route == null) {
@@ -382,9 +393,11 @@ public class MentorBoardAttempts {
         var board = lease.board();
         long workspace = board.workspaceId();
         long id = board.boardId();
-        if (!enter(board) || attempts.lockOwner(workspace, id).isEmpty()) return new CommitResult.Lost();
+        if (!enter(board)) return new CommitResult.Lost();
         MentorBoardAttemptRepository.@Nullable Answers answers = answers(lease);
         if (answers == null) return new CommitResult.Lost();
+        var use = heldUse(workspace, answers.getReview());
+        if (attempts.lockOwner(workspace, id).isEmpty()) return new CommitResult.Lost();
         @Nullable MentorRequestKindRules rules = rules(MentorRequest.Kind.valueOf(answers.getKind()));
         var rested = rules == null ? List.of(answers.getReview()) : rules.boardReviews(answers.getReview(), outcome);
         if (!holdReviews(workspace, rested)
@@ -393,9 +406,11 @@ public class MentorBoardAttempts {
         // Loaded only now, under the locks, so the kind's hook sees the request's state as this commit found it.
         var request = attempts.requestOf(workspace, id, lease.requestId()).orElseThrow();
         var attempt = attempts.attemptOf(workspace, id, lease.attemptId()).orElseThrow();
-        MentorAttempts.@Nullable End guarded = rules == null
-                ? MentorAttempts.End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
-                : MentorAttempts.guards(rules, request, attempt, outcome);
+        MentorAttempts.@Nullable End guarded = use != BoardReviewUse.BoardUse.ALLOWED
+                ? MentorAttempts.End.failed(endReason(use))
+                : rules == null
+                        ? MentorAttempts.End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
+                        : MentorAttempts.guards(rules, request, attempt, outcome);
         var held = attempts.held(workspace, id, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
         boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
         if (!held.getHeld() || stale) return new CommitResult.Lost();
@@ -559,8 +574,8 @@ public class MentorBoardAttempts {
     /**
      * Records the refusal before a lease. A held row leaves the request for the next pass.
      */
-    private boolean refuseBeforeLease(ReviewScope.Board board, UUID review, UUID request) {
-        var reason = MentorRequest.EndReason.BOARD_REVIEWS_OFF;
+    private boolean refuseBeforeLease(
+            ReviewScope.Board board, UUID review, UUID request, MentorRequest.EndReason reason) {
         long workspace = board.workspaceId();
         long id = board.boardId();
         if (!reviews.tryHoldKey(workspace, review)
@@ -571,6 +586,22 @@ public class MentorBoardAttempts {
         var _ = attempts.settle(workspace, id, request, MentorRequest.State.FAILED.name(), reason.name());
         endings.withheldWithoutWaiting(board, review, reason);
         return true;
+    }
+
+    private BoardReviewUse.BoardUse heldUse(long workspace, UUID review) {
+        var use = reviewUse.boardUse(workspace, review, true);
+        if (use == BoardReviewUse.BoardUse.WAIT)
+            throw new CannotAcquireLockException("Board review authority is temporarily unavailable");
+        return use;
+    }
+
+    private static MentorRequest.EndReason endReason(BoardReviewUse.BoardUse use) {
+        return switch (use) {
+            case BOARD_REVIEWS_OFF -> MentorRequest.EndReason.BOARD_REVIEWS_OFF;
+            case CONSENT_CHANGED -> MentorRequest.EndReason.CONSENT_CHANGED;
+            case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
+            default -> throw new IllegalArgumentException("Board review authority did not end");
+        };
     }
 
     /** The copy fence and the workspace, shared and without waiting, then the board's binding. */

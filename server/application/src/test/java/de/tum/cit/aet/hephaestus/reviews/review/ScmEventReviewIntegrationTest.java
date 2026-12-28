@@ -692,8 +692,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         original.script(),
                         original.scan(),
                         original.lineNotes(),
-                        original.guidance(),
-                        null),
+                        original.guidance()),
                 null,
                 0,
                 memberAccount(workspace)));
@@ -2848,8 +2847,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 prepared.item().workspaceId(), "core-only", ScmItemEvents.PULL_REQUEST, definition, null, 1, null));
     }
@@ -3566,8 +3564,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspaces.findById(workspace).orElseThrow().getId(),
                 "only-when-opened",
@@ -3598,8 +3595,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace, slug, ScmItemEvents.PULL_REQUEST, definition, null, 0, memberAccount(workspace)));
         var practice = practices.findByWorkspaceIdAndSlug(workspace, slug).orElseThrow();
@@ -5875,8 +5871,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "event-test", kind, definition, null, 0, account));
         var pull = new PullRequest();
@@ -5977,8 +5972,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "event-test", ScmItemEvents.PULL_REQUEST, definition, null, 0, authorAccount));
         // Whole seconds, so the stored and the captured times compare exactly.

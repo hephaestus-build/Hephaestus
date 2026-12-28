@@ -130,16 +130,6 @@ class TeamProjectsRemovalMigrationTest {
                 .as("the key on the board opens neither review of the time when only its sender could read it")
                 .hasSize(2)
                 .doesNotContain("00000000-0000-4000-8000-000097980700");
-
-        PracticeMigrationFixture.execute(owner, """
-                DELETE FROM captured_version WHERE workspace_id = 979800 AND work_id = 979804
-                """);
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT note FROM calibration_capture WHERE workspace_id = 979800 ORDER BY id
-                """)).containsExactly("Pull request note", "Issue note");
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT capture_id FROM calibration_file WHERE workspace_id = 979800 ORDER BY capture_id
-                """)).hasSize(2);
     }
 
     @Test

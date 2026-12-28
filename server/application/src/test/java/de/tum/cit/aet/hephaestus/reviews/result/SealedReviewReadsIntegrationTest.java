@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedBoards;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -50,6 +51,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SealedReviewReads reads;
+
+    @Autowired
+    private ReviewedBoards reviewedBoards;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -121,7 +125,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         delete(deleted);
         UUID unknown = UUID.randomUUID();
 
-        assertThat(reads.endedVersions(id(course), board, List.of(version, deleted, unknown)))
+        assertThat(reviewedBoards.endedVersions(id(course), board, List.of(version, deleted, unknown)))
                 .containsExactlyInAnyOrder(deleted, unknown);
     }
 

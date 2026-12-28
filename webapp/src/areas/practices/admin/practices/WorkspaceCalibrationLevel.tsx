@@ -1,17 +1,6 @@
-import {
-	CircleCheck,
-	CircleHelp,
-	CircleDashed,
-	CircleX,
-	Ban,
-	CheckCircle,
-	Clock,
-	Hourglass,
-	OctagonPause,
-	TriangleAlert,
-} from "lucide-react";
+import { Ban, CheckCircle, Clock, Hourglass, OctagonPause, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import type { PracticeQuestionAnswer, SavedCase, TrialCitation } from "@/api/types.gen";
+import type { SavedCase, TrialCitation } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
@@ -303,21 +292,6 @@ function VersionResult({ test }: { test: VersionTest }) {
 					))}
 				</>
 			)}
-			{test.questions.map((question) => (
-				<div key={question.key} className="space-y-1">
-					<p>{question.question ?? question.key}</p>
-					{question.answer ? (
-						<StatusBadge def={definitionFor(answerStatus, question.answer)} />
-					) : (
-						<p>No answer was accepted.</p>
-					)}
-					<p>{question.summary}</p>
-					<p>{question.nextStep}</p>
-					{question.citations.map((citation) => (
-						<p key={codeCitationLocator(citation)}>{codeCitationLocator(citation)}</p>
-					))}
-				</div>
-			))}
 			{test.steps}
 		</Section>
 	);
@@ -333,25 +307,3 @@ function Citations({ citations }: { citations: TrialCitation[] }) {
 		</blockquote>
 	));
 }
-
-const answerStatus = {
-	YES: {
-		label: "Yes",
-		description: "The answer was yes.",
-		icon: CircleCheck,
-		badgeVariant: "outline",
-	},
-	NO: { label: "No", description: "The answer was no.", icon: CircleX, badgeVariant: "outline" },
-	OPEN: {
-		label: "Open",
-		description: "The evidence did not settle the question.",
-		icon: CircleHelp,
-		badgeVariant: "secondary",
-	},
-	INAPPLICABLE: {
-		label: "Does not apply",
-		description: "This question does not apply to the work.",
-		icon: CircleDashed,
-		badgeVariant: "secondary",
-	},
-} satisfies StatusDefs<PracticeQuestionAnswer>;

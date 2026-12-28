@@ -154,8 +154,7 @@ class WorkflowInvocationsTest extends BaseUnitTest {
                         given.script(),
                         given.scan(),
                         given.lineNotes(),
-                        given.guidance(),
-                        given.questions()));
+                        given.guidance()));
         if (workflowId != null)
             packages.put(
                     facts.current().id(),

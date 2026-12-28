@@ -34,7 +34,6 @@ const shipped = shippedPractice({
 		anyOf: [{ changedPath: ["**/*.swift"] }, { merged: true }],
 		otherwise: "The change has no Swift code.",
 	},
-	questions: [{ key: "reason", text: "Does the change explain why?" }],
 	criteria: "The updated default criteria.",
 	script: "export default function practiceScript() { return {}; }",
 	lineNotes: false,
@@ -78,7 +77,6 @@ export const UpdateChangesReviewRules = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Review Hephaestus update" }));
 		await expect(await canvas.findByText("The updated default criteria.")).toBeVisible();
 		await expect(canvas.getByText(/The work has merged/u)).toBeVisible();
-		await expect(canvas.getByText(/Does the change explain why.*key: reason/u)).toBeVisible();
 		await expect(canvas.getByText("Merged")).toBeVisible();
 		await expect(canvas.queryByText(/scm\.pull_request\.merged/u)).not.toBeInTheDocument();
 		await expect(

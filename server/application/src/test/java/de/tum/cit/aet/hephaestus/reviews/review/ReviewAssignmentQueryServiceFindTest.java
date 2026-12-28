@@ -57,14 +57,15 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
             mock(AccountMembershipQuery.class),
             mock(ResultSourceAuthorization.class));
 
-    @ParameterizedTest(name = "{0} review, {1} pair")
+    @ParameterizedTest(name = "{0} review, {1} pair, readable: {7}")
     @CsvSource({
         // A file of a scan is versioned within the scanned commit.
-        "SCAN, MEMBER, scm.file, file-version, , file-version, scanned-commit",
+        "SCAN, MEMBER, scm.file, file-version, , file-version, scanned-commit, true",
         // The repository's own pair of a scan is the repository at the commit, on no other version.
-        "SCAN, ITEM, scm.repository, scanned-commit, , scanned-commit, ",
+        "SCAN, ITEM, scm.repository, scanned-commit, , scanned-commit, , true",
         // An item review's pair keeps the review's base.
-        "ITEM, ITEM, scm.pull_request, head-version, base-version, head-version, base-version",
+        "ITEM, ITEM, scm.pull_request, head-version, base-version, head-version, base-version, true",
+        "ITEM, ITEM, scm.pull_request, head-version, base-version, , , false",
     })
     void shouldPinThePairWithinTheScannedCommitOnlyWhenItIsAFileOfTheScan(
             ReviewKind kind,
@@ -72,8 +73,9 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
             String itemKind,
             String pairVersion,
             @Nullable String reviewBase,
-            String expectedValue,
-            @Nullable String expectedBase) {
+            @Nullable String expectedValue,
+            @Nullable String expectedBase,
+            boolean readable) {
         when(reviews.findByIdAndWorkspaceId(REVIEW, WORKSPACE))
                 .thenReturn(Optional.of(Review.builder()
                         .id(REVIEW)
@@ -106,6 +108,7 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
         var definition = (ObjectNode) json.valueToTree(
                 RuntimeReviewTestData.assignment(null, null).practice().definition());
         definition.putNull("about");
+        if (!readable) definition.put("retiredField", true);
         var version = new PracticeVersionFacts(
                 WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), VERSION, definition);
         when(practices.versions(WORKSPACE, Set.of(VERSION))).thenReturn(Map.of(VERSION, version));
@@ -114,6 +117,10 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
 
         var found = service.find(WORKSPACE, new ReviewAssignmentId(REVIEW, PRACTICE, ITEM));
 
+        if (expectedValue == null) {
+            assertThat(found).isEmpty();
+            return;
+        }
         assertThat(found).hasValueSatisfying(assignment -> {
             assertThat(assignment.version()).isEqualTo(new ItemVersion(expectedValue, expectedBase));
             assertThat(assignment.practice().level()).isEqualTo(level);

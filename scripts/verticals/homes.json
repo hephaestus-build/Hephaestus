@@ -1016,7 +1016,6 @@
 		"practices.PracticeGuide": "practices.version",
 		"practices.PracticeItemOptions": "practices.version",
 		"practices.PracticeProposalSnapshot": "practices.practice",
-		"practices.PracticeQuestion": "practices.version",
 		"practices.PracticeReadSource": "practices.version",
 		"practices.PracticeReads": "practices.version",
 		"practices.PracticeReleaseChoice": "practices.version",
