@@ -45,7 +45,7 @@ const facts = z.object({
 const recordedContext = z.object({
 	results: z.record(z.guid(), resultContext).optional(),
 	people: z.record(z.string(), z.string()).optional(),
-	facts: facts.optional(),
+	practiceFacts: z.record(z.string(), facts).optional(),
 });
 
 const recordedCalls = z.array(

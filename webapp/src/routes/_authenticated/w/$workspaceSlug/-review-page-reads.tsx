@@ -203,7 +203,7 @@ export function OwnResultRead({
 				)}
 				{resultContext?.subject !== undefined && <p>{resultContext.subject.name}</p>}
 				<ReviewCaseFacts
-					context={context}
+					facts={context?.practiceFacts?.[detail.practiceSlug]}
 					reads={detail.coverage?.reads}
 					failedReads={detail.coverage?.failedReads}
 				/>

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { REVIEW_CALL_REASONS } from "@/areas/reviews/vocabulary/review-call-defs";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -12,6 +11,7 @@ import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
+import { REVIEW_CALL_REASONS } from "./review-call-defs";
 import type { Call, Place, CallNames } from "./review-call-types";
 import { personName, practiceName } from "./review-calls";
 

@@ -1,18 +1,17 @@
+import type { Facts } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import { WorkflowFacts } from "@/areas/reviews/admin/practice-reviews/WorkflowFacts";
 
-import type { ReviewCaseContext } from "./review-case-model";
-
 export function ReviewCaseFacts({
-	context,
+	facts,
 	reads,
 	failedReads,
 }: {
-	context: ReviewCaseContext | undefined;
+	facts: Facts | undefined;
 	reads?: number;
 	failedReads?: number;
 }) {
-	if (context?.facts !== undefined) {
-		return <WorkflowFacts facts={context.facts} />;
+	if (facts !== undefined) {
+		return <WorkflowFacts facts={facts} />;
 	}
 	const failures = failedReads ?? 0;
 	if (reads === undefined && failures === 0) {

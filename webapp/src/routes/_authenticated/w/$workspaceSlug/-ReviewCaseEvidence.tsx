@@ -576,7 +576,7 @@ function ResultPanels({
 					Results at this place
 				</h2>
 				<ReviewCaseFacts
-					context={context}
+					facts={context?.practiceFacts?.[current.practiceSlug]}
 					reads={record?.coverage?.reads}
 					failedReads={record?.coverage?.failedReads}
 				/>

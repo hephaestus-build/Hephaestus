@@ -8,12 +8,10 @@ const meta = preview.meta({ component: ReviewCaseFacts });
 
 export const MissingSources = meta.story({
 	args: {
-		context: {
-			facts: {
-				read: [{ source: "scm.pull-request.diff", read: 38, of: 40 }],
-				agents: { asked: 25, failed: 1 },
-				notCaptured: ["2 diagrams"],
-			},
+		facts: {
+			read: [{ source: "scm.pull-request.diff", read: 38, of: 40 }],
+			agents: { asked: 25, failed: 1 },
+			notCaptured: ["2 diagrams"],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -22,4 +20,4 @@ export const MissingSources = meta.story({
 	},
 });
 
-export const NoRecordedFacts = meta.story({ args: { context: undefined } });
+export const NoRecordedFacts = meta.story({ args: { facts: undefined } });

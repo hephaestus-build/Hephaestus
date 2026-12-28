@@ -334,10 +334,12 @@ it("moves Evidence with Places and compares the previous review", async () => {
 			},
 		},
 		people: { alex: "Alex Rivera", priya: "Priya Nair" },
-		facts: {
-			read: [{ source: "scm.pull-request.diff", read: 1, of: 2 }],
-			agents: { asked: 2, failed: 1 },
-			notCaptured: ["1 diagram"],
+		practiceFacts: {
+			[practice.practiceSlug]: {
+				read: [{ source: "scm.pull-request.diff", read: 1, of: 2 }],
+				agents: { asked: 2, failed: 1 },
+				notCaptured: ["1 diagram"],
+			},
 		},
 	};
 	server.use(

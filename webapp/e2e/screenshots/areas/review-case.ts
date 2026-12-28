@@ -120,6 +120,7 @@ export function caseWorkflowCalls(review: CourseReview, records: CourseResult[])
 				people: [...new Set(results.flatMap(({ person }) => (person === null ? [] : [person])))],
 			},
 			answer: results,
+			facts: caseFacts,
 		},
 		...exampleCalls.map((call, index): Call => {
 			const { prompt, output, paths, tokens } = call;
@@ -226,6 +227,31 @@ const DESCRIBE = "describe-what-and-why";
 const TESTS = "ships-tests-with-the-change";
 const FAILURE_PATH = "exercise-the-failure-path";
 const REVIEWABLE = "keep-the-change-reviewable";
+
+const descriptionFacts: Facts = {
+	read: [{ source: "scm.pull-request.core", read: 1, of: 1 }],
+	agents: { asked: 1, failed: 0 },
+	notCaptured: [],
+};
+const factsByPractice: Partial<Record<string, Facts>> = {
+	[DESCRIBE]: descriptionFacts,
+	[VERIFY]: descriptionFacts,
+	[TESTS]: {
+		read: [{ source: "scm.pull-request.diff", read: 1, of: 1 }],
+		agents: { asked: 1, failed: 0 },
+		notCaptured: [],
+	},
+	[FAILURE_PATH]: {
+		read: [{ source: "scm.pull-request.diff", read: 3, of: 3 }],
+		agents: { asked: 1, failed: 0 },
+		notCaptured: [],
+	},
+	[COMMENTS]: {
+		read: [{ source: "scm.pull-request.comments", read: 3, of: 3 }],
+		agents: { asked: 1, failed: 0 },
+		notCaptured: [],
+	},
+};
 
 export function casePredecessor(entry: CourseReview | undefined) {
 	return entry === undefined
@@ -399,7 +425,12 @@ export function completeCaseContext(
 				];
 			}),
 		),
-		facts: caseFacts,
+		practiceFacts: Object.fromEntries(
+			records.flatMap(({ practiceSlug }) => {
+				const facts = factsByPractice[practiceSlug];
+				return facts === undefined ? [] : [[practiceSlug, facts] as const];
+			}),
+		),
 	};
 }
 

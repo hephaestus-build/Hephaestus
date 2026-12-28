@@ -6,8 +6,8 @@ import {
 	LoaderIcon,
 } from "lucide-react";
 
-import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
 import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
+import type { Call } from "./review-call-types";
 
 export const WAITING_CALL: StatusDef = {
 	label: "Waiting",

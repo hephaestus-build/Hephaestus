@@ -1,10 +1,4 @@
 import { type ReactNode, useState } from "react";
-import {
-	REVIEW_CALL_KIND_LABELS,
-	REVIEW_CALL_MODEL_LABELS,
-	REVIEW_CALL_STATE_DEFS,
-	WAITING_CALL,
-} from "@/areas/reviews/vocabulary/review-call-defs";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -12,6 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate, durationBetween } from "@/lib/dates";
 import { countOf } from "./lineage-chain";
+import {
+	REVIEW_CALL_KIND_LABELS,
+	REVIEW_CALL_MODEL_LABELS,
+	REVIEW_CALL_STATE_DEFS,
+	WAITING_CALL,
+} from "./review-call-defs";
 import type { Call, CallNames } from "./review-call-types";
 import { callTree, type CallNode, personName, practiceName } from "./review-calls";
 import { ReviewCallDetail } from "./ReviewCallDetail";
