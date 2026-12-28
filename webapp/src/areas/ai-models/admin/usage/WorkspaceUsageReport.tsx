@@ -10,6 +10,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
@@ -33,6 +34,7 @@ import { usageAlerts } from "./usage-alerts";
 import {
 	budgetUsedPercent,
 	dailySpendMatchesTotal,
+	spendOf,
 	formatMonthLabel,
 	hasBreakdown,
 	hasExpiredDetails,
@@ -49,6 +51,7 @@ const WorkspaceUsageTrend = lazy(async () => import("./WorkspaceUsageTrend"));
 
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;
+	monthPicker?: ReactNode;
 	month: string;
 	isCurrentMonth: boolean;
 	workspaceSlug: string;
@@ -59,6 +62,7 @@ export interface WorkspaceUsageReportProps {
 }
 
 export function WorkspaceUsageReport({
+	monthPicker,
 	report,
 	month,
 	isCurrentMonth,
@@ -82,7 +86,12 @@ export function WorkspaceUsageReport({
 	const hasTables = hasBreakdown(report);
 	const hasUsage = hasTables || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
-	const chartPurses = purses.filter((purse) => dailySpendMatchesTotal(report, purse));
+	const trend = (purse: Purse) =>
+		hasTables && dailySpendMatchesTotal(report, purse) && spendOf(report, purse) > 0 ? (
+			<Suspense fallback={<Skeleton className="h-36 w-full" />}>
+				<WorkspaceUsageTrend report={report} purse={purse} now={now} previous={previous} />
+			</Suspense>
+		) : null;
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
 	const providerUnchosen = unchosenState(provider.choice);
 	const providerCapAction =
@@ -161,16 +170,20 @@ export function WorkspaceUsageReport({
 			<Section
 				title={isCurrentMonth ? "Spend this month" : `Spend in ${formatMonthLabel(month)}`}
 				actions={
-					isCurrentMonth && usesOwnProvider ? (
-						<Button variant="outline" size="sm" onClick={onEditOwnProviderCap}>
-							{providerCapAction}
-						</Button>
-					) : undefined
+					<div className="flex flex-wrap items-center gap-2">
+						{monthPicker}
+						{isCurrentMonth && usesOwnProvider ? (
+							<Button variant="outline" size="sm" onClick={onEditOwnProviderCap}>
+								{providerCapAction}
+							</Button>
+						) : undefined}
+					</div>
 				}
 			>
 				<div className="grid gap-4 md:grid-cols-2">
 					<PurseTile
 						purse="SHARED"
+						trend={trend("SHARED")}
 						spendUsd={sharedSpend}
 						capUsd={sharedBudget}
 						titleFx={sharedTitleFx}
@@ -184,6 +197,7 @@ export function WorkspaceUsageReport({
 					{usesOwnProvider ? (
 						<PurseTile
 							purse="OWN_PROVIDER"
+							trend={trend("OWN_PROVIDER")}
 							spendUsd={providerSpend}
 							capUsd={providerCap}
 							titleFx={providerTitleFx}
@@ -224,38 +238,24 @@ export function WorkspaceUsageReport({
 			</Section>
 
 			{hasTables && (
-				<>
-					{chartPurses.length > 0 && (
-						<Section
-							title="Confirmed spend over time"
-							description="Daily totals accumulate from the start of the month."
-						>
-							<div className="space-y-5">
-								{chartPurses.map((purse) => (
-									<Suspense key={purse} fallback={<Skeleton className="h-52 w-full" />}>
-										<WorkspaceUsageTrend
-											report={report}
-											purse={purse}
-											now={now}
-											previous={previous}
-										/>
-									</Suspense>
-								))}
-							</div>
-						</Section>
-					)}
-					<Section title="By run type">
-						<LlmUsageByJobTypeTable report={report} purses={purses} />
-					</Section>
+				<Collapsible>
+					<CollapsibleSummary>All numbers</CollapsibleSummary>
+					<CollapsibleContent>
+						<div className="space-y-6 pt-3">
+							<Section title="By run type">
+								<LlmUsageByJobTypeTable report={report} purses={purses} />
+							</Section>
 
-					<Section title="By day" id="daily-spend">
-						{report.byDay.length === 0 ? (
-							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
-						) : (
-							<LlmUsageByDayTable report={report} purses={purses} />
-						)}
-					</Section>
-				</>
+							<Section title="By day" id="daily-spend">
+								{report.byDay.length === 0 ? (
+									<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
+								) : (
+									<LlmUsageByDayTable report={report} purses={purses} />
+								)}
+							</Section>
+						</div>
+					</CollapsibleContent>
+				</Collapsible>
 			)}
 			{!hasUsage && (
 				<EmptyState
@@ -301,6 +301,7 @@ function TileLine({ children }: { children: ReactNode }) {
 }
 
 interface PurseTileProps {
+	trend: ReactNode;
 	purse: Purse;
 	spendUsd: number;
 	capUsd: number | undefined;
@@ -316,6 +317,7 @@ interface PurseTileProps {
 }
 
 function PurseTile({
+	trend,
 	purse,
 	spendUsd,
 	capUsd,
@@ -378,6 +380,7 @@ function PurseTile({
 					</div>
 				</div>
 			)}
+			{trend}
 		</StatTile>
 	);
 }

@@ -128,10 +128,11 @@ export const UnmeasuredCalls = meta.story({
 
 export const NoProviderConnected = meta.story({
 	args: { report: baseReport },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText(/^Work on a provider you connect in/u);
 		await expect(canvas.queryByRole("button", { name: /cap/u })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
 		await expect(runTypes.queryByRole("columnheader", { name: "Own provider" })).toBeNull();
 	},
@@ -161,7 +162,7 @@ export const ConnectedBeforeFirstSpend = meta.story({
 	args: {
 		report: { ...baseReport, ownProviderInUse: true, ownProviderBudgetChoice: "NOT_CHOSEN" },
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
 		await expect(own.getByText("$0.00")).toBeVisible();
 		await expect(own.getByText("Not chosen")).toBeVisible();
@@ -174,6 +175,7 @@ export const ConnectedBeforeFirstSpend = meta.story({
 			"Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
 		);
 		await expect(canvas.getByRole("button", { name: "Choose provider cap" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
 		await expect(runTypes.getByRole("columnheader", { name: "Own provider" })).toBeVisible();
 	},
@@ -305,19 +307,16 @@ export const SpendAndBudgetOverTime = meta.story({
 		report: { ...capped, instanceMonthlyBudgetUsd: 16 },
 		previous: withMonthTotals(usageReport(LAST_MONTH), { instanceTotalCostUsd: 10.36 }),
 	},
-	play: async ({ canvas }) => {
-		const trend = within(canvas.getByRole("region", { name: "Confirmed spend over time" }));
-		await expect(await trend.findByText(/\$13\.48 confirmed of \$16/u)).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
+		const trend = within(await tileOf(canvas, "Shared models"));
+		await expect(await trend.findByText(/per day/u)).toBeVisible();
 		await expect(
 			trend.getByText(
 				new RegExp(`could be reached by ${formatDayLabel(dayOfMonth(STORY_MONTH, 24))}`, "u"),
 			),
 		).toBeVisible();
 		await expect(trend.getByText(/compared with \$10\.36 through the same day/u)).toBeVisible();
-		await expect(trend.getAllByRole("link", { name: "Daily spend table" })[0]).toHaveAttribute(
-			"href",
-			"#daily-spend",
-		);
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		const daily = within(canvas.getByRole("table", { name: "AI spend by day" }));
 		await expect(daily.getByRole("columnheader", { name: "Shared models to date" })).toBeVisible();
 	},
@@ -336,8 +335,8 @@ export const OneMeasuredDayHasNoForecast = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const trend = within(canvas.getByRole("region", { name: "Confirmed spend over time" }));
-		await expect(await trend.findByText(/\$13\.48 confirmed/u)).toBeVisible();
+		const trend = within(await tileOf(canvas, "Shared models"));
+		await expect(await trend.findByText(/Cumulative spend/u)).toBeVisible();
 		await expect(trend.queryByText(/could be reached by/u)).toBeNull();
 		await expect(canvas.getByRole("status").textContent).not.toMatch(/At this pace/u);
 	},

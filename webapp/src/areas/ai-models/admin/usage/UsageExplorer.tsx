@@ -7,6 +7,7 @@ import {
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Meter } from "@/components/ui/meter";
 import {
 	Select,
@@ -42,6 +43,7 @@ import {
 import { formatMonthLabel } from "./usage-utils";
 
 export interface UsageExplorerProps {
+	children?: ReactNode;
 	month: string;
 	range?: ReviewRange;
 	onRangeChange: (range: ReviewRange | undefined) => void;
@@ -80,6 +82,7 @@ function Choice<T extends string>({
 }
 
 export function UsageExplorer({
+	children,
 	state,
 	previous,
 	range,
@@ -138,6 +141,7 @@ export function UsageExplorer({
 			{state.status === "loading" && <Skeleton className="h-64 w-full" />}
 			{state.status === "ready" && (
 				<ResourceDetails
+					budget={children}
 					period={state}
 					previous={previous}
 					dimension={group}
@@ -147,6 +151,7 @@ export function UsageExplorer({
 					reviewList={reviewList}
 				/>
 			)}
+			{state.status !== "ready" && children}
 		</section>
 	);
 }
@@ -162,6 +167,7 @@ function signedChange(delta: number, format: (value: number) => string) {
 }
 
 function ResourceDetails({
+	budget,
 	period,
 	previous,
 	dimension,
@@ -170,6 +176,7 @@ function ResourceDetails({
 	onSelect,
 	reviewList,
 }: {
+	budget?: ReactNode;
 	period: UsagePeriod;
 	previous?: UsagePeriod;
 	dimension: Dimension;
@@ -368,6 +375,7 @@ function ResourceDetails({
 					</div>
 				</dl>
 			)}
+			{budget}
 			{unit !== "Run time" && charges.length > 0 && (
 				<div className="space-y-2 pt-3">
 					<div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -389,20 +397,22 @@ function ResourceDetails({
 			)}
 			{share !== null && timeline && (
 				<div className="space-y-3 border-t pt-4">
-					<h3 className="flex flex-wrap items-baseline gap-2 font-semibold">
-						<span className="tabular-nums">{percent(share)}</span> of input came from cache
-					</h3>
-					<BucketBars
-						inspectable
-						name="Cache read share"
-						formatValue={percent}
-						rows={cache}
-						bucket={timeline.bucket}
-						span={timeline}
-						scaleMax={100}
-						fill="var(--color-muted-foreground)"
-						withheldLabel="No input recorded"
-					/>
+					<Collapsible>
+						<CollapsibleSummary>{percent(share)} of input came from cache</CollapsibleSummary>
+						<CollapsibleContent>
+							<BucketBars
+								inspectable
+								name="Cache read share"
+								formatValue={percent}
+								rows={cache}
+								bucket={timeline.bucket}
+								span={timeline}
+								scaleMax={100}
+								fill="var(--color-muted-foreground)"
+								withheldLabel="No input recorded"
+							/>
+						</CollapsibleContent>
+					</Collapsible>
 				</div>
 			)}
 		</>

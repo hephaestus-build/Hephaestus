@@ -8,7 +8,7 @@ import {
 	ChartTooltip,
 	ChartTooltipContent,
 } from "@/components/ui/chart";
-import { InlineLink } from "@/components/ui/inline-link";
+
 import { asDate } from "@/lib/dates";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
@@ -102,20 +102,15 @@ export default function WorkspaceUsageTrend({
 	const heading = PURSE_DEFS[purse].label;
 	return (
 		<div className="min-w-0 space-y-2">
-			<h3 className="font-medium">{heading}</h3>
-			<p className="text-sm text-muted-foreground">
-				{formatCostUsd(spendUsd)} confirmed{cap === undefined ? "" : ` of ${formatCapUsd(cap)}`}.
-				{projection !== null && (
-					<>
-						{" "}
-						{formatCostUsd(spendUsd / through)} per day. About{" "}
-						{formatCostUsd(projection.projectedMonthEndUsd)} at month end.
-						{projection.reachedOn !== null && (
-							<> The limit could be reached by {formatDayLabel(projection.reachedOn)}.</>
-						)}
-					</>
-				)}
-			</p>
+			{projection !== null && (
+				<p className="text-sm text-muted-foreground">
+					{formatCostUsd(spendUsd / through)} per day. About{" "}
+					{formatCostUsd(projection.projectedMonthEndUsd)} at month end.
+					{projection.reachedOn !== null && (
+						<> The limit could be reached by {formatDayLabel(projection.reachedOn)}.</>
+					)}{" "}
+				</p>
+			)}
 			{comparable && (
 				<p className="text-sm text-muted-foreground">
 					{current
@@ -123,7 +118,7 @@ export default function WorkspaceUsageTrend({
 						: `${formatCostUsd(spendOf(previous, purse))} confirmed in ${formatMonthLabel(previous.month)}.`}
 				</p>
 			)}
-			<ChartContainer config={series} className="aspect-auto h-52 w-full overflow-hidden">
+			<ChartContainer config={series} className="aspect-auto h-36 w-full overflow-hidden">
 				<LineChart
 					data={points}
 					title={`${heading} confirmed spend in ${formatMonthLabel(month)}, USD`}
@@ -177,15 +172,7 @@ export default function WorkspaceUsageTrend({
 					)}
 				</LineChart>
 			</ChartContainer>
-			<p className="text-xs text-muted-foreground">
-				Day of month (UTC) · USD · <InlineLink href="#daily-spend">Daily spend table</InlineLink>
-			</p>
-			{projection !== null && (
-				<p className="text-xs text-muted-foreground">
-					The estimate divides confirmed spend by the days elapsed in UTC, including today. The date
-					is the first day when that daily average would reach the limit.
-				</p>
-			)}
+			<p className="text-xs text-muted-foreground">Cumulative spend in USD by day (UTC)</p>
 		</div>
 	);
 }

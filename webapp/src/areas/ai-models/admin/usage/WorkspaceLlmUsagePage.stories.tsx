@@ -33,19 +33,14 @@ const meta = preview.meta({
 });
 
 export const Ready = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		await expect(
 			canvas.getByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] }),
 		).toBeVisible();
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toStrictEqual([
-			"Monthly budget",
-			"Spend this month",
-			"Confirmed spend over time",
-			"By run type",
-			"By day",
-		]);
+		).toStrictEqual(["Spend this month", "By run type", "By day"]);
 		canvas.getByRole("region", { name: "Spend this month" });
 	},
 });
@@ -111,7 +106,8 @@ export const MobileReflow = meta.story({
 		chromatic: { viewports: [320, 375, 768, 1024] },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvasElement }) => {
+	play: async ({ canvasElement, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "All numbers" }));
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace(canvasElement);
 	},
@@ -122,8 +118,9 @@ export const Resources = meta.story({
 	args: { resources, view: { status: "ready", report: resourceReport } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "AI spend by purpose" })).toBeVisible();
-		await expect(
-			canvas.getByRole("columnheader", { name: "Reasoning within output" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "All numbers" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
 	},
 });

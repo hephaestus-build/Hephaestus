@@ -40,6 +40,8 @@ async function renderPage(
 		"/w/acme/models/usage",
 	);
 	await screen.findByRole("heading", { name: PAGE_LABELS["workspace-ai-usage"] });
+	const numbers = screen.queryByRole("button", { name: "All numbers" });
+	if (numbers) {fireEvent.click(numbers);}
 }
 
 /** The banner's fix link, or null where the reader is not the one who can apply it. */

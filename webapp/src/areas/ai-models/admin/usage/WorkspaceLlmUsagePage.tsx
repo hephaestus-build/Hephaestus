@@ -40,28 +40,29 @@ export function WorkspaceLlmUsagePage({
 	onEditOwnProviderCap,
 	now,
 }: WorkspaceLlmUsagePageProps) {
-	return (
-		<PageLayout>
-			<PageHeader title={PAGE_LABELS["workspace-ai-usage"]} />
-			{resources && (
-				<UsageExplorer key={month + (resources.range ?? "")} month={month} {...resources} />
-			)}
-			<div className="flex items-center justify-between gap-2">
-				<h2 className="text-lg font-semibold">Monthly budget</h2>
-				<MonthNavigator
-					month={month}
-					canGoNext={canGoNext}
-					renderMonthLink={(nextMonth, props) => (
-						<Link
-							{...props}
-							to="/w/$workspaceSlug/models/usage"
-							params={{ workspaceSlug }}
-							search={(search) => ({ ...search, month: nextMonth })}
-							resetScroll={false}
-						/>
-					)}
+	const picker = (
+		<MonthNavigator
+			month={month}
+			canGoNext={canGoNext}
+			renderMonthLink={(nextMonth, props) => (
+				<Link
+					{...props}
+					to="/w/$workspaceSlug/models/usage"
+					params={{ workspaceSlug }}
+					search={(search) => ({ ...search, month: nextMonth })}
+					resetScroll={false}
 				/>
-			</div>
+			)}
+		/>
+	);
+	const budget = (
+		<div className="space-y-4">
+			{view.status !== "ready" && (
+				<div className="flex items-center justify-between gap-2">
+					<h2 className="text-lg font-semibold">Monthly budget</h2>
+					{picker}
+				</div>
+			)}
 			{view.status === "error" && (
 				<QueryErrorAlert
 					error={view.error}
@@ -73,6 +74,7 @@ export function WorkspaceLlmUsagePage({
 			{view.status === "loading" && <UsageSkeleton />}
 			{view.status === "ready" && (
 				<WorkspaceUsageReport
+					monthPicker={picker}
 					report={view.report}
 					previous={previous}
 					month={month}
@@ -81,6 +83,18 @@ export function WorkspaceLlmUsagePage({
 					onEditOwnProviderCap={onEditOwnProviderCap}
 					now={now}
 				/>
+			)}
+		</div>
+	);
+	return (
+		<PageLayout>
+			<PageHeader title={PAGE_LABELS["workspace-ai-usage"]} />
+			{resources ? (
+				<UsageExplorer key={month + (resources.range ?? "")} month={month} {...resources}>
+					{budget}
+				</UsageExplorer>
+			) : (
+				budget
 			)}
 		</PageLayout>
 	);

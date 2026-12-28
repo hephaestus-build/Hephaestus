@@ -253,6 +253,8 @@ describe("workspace AI usage route, the report", () => {
 		await expect(
 			screen.findByText("$10.36 confirmed in June 2026.", undefined, ROUTE_RENDER_WAIT),
 		).resolves.not.toBeNull();
+		expect(screen.queryByRole("table", { name: "AI spend by day" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "All numbers" }));
 		expect(screen.getByRole("table", { name: "AI spend by day" })).not.toBeNull();
 	});
 
@@ -281,6 +283,7 @@ describe("workspace AI usage route, the report", () => {
 		);
 		renderRouteAt("/w/acme/models/usage?month=2026-07");
 
+		fireEvent.click(await screen.findByRole("button", { name: "All numbers" }, ROUTE_RENDER_WAIT));
 		const row = await screen.findByRole("row", { name: /^Reviews/u }, ROUTE_RENDER_WAIT);
 		expect(requestedMonths).toContain("2026-07");
 		expect(row.closest("table")?.querySelector("caption")?.textContent).toBe(
