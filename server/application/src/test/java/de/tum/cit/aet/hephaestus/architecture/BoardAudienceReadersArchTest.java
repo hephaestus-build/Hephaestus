@@ -114,14 +114,14 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     // other, so each query gets these names for them before its literals are blanked.
     private static final String OPEN_FEEDBACK = "feedback_audience_open";
     private static final String READABLE_FEEDBACK = "feedback_audience_readable";
+    private static final String PUBLIC_FEEDBACK_DESTINATIONS = "feedback_public_destinations";
     // Normalized as the annotation SQL is: its string literals are blanked, so 'BOARD' reads as ''. That is why
     // BoardAudience.REVIEW_Q and its siblings are not here: blanked, they would accept a filter on any audience. The
     // others carry the alias board_review, which nothing else uses, and name the alias of the row they guard: r or f.
     private static final List<String> RESULT_FRAGMENTS =
             normalized(BoardAudience.RESULT, BoardAudience.STAFF_RESULT, BoardAudience.JPQL_RESULT);
-    private static final List<String> FEEDBACK_FRAGMENTS = Stream.concat(
-                    normalized(BoardAudience.FEEDBACK_READABLE).stream(), Stream.of(OPEN_FEEDBACK, READABLE_FEEDBACK))
-            .toList();
+    private static final List<String> FEEDBACK_FRAGMENTS =
+            List.of(OPEN_FEEDBACK, READABLE_FEEDBACK, PUBLIC_FEEDBACK_DESTINATIONS);
 
     @Test
     void shouldGuardOrListEveryReadOfBoardContent() {
@@ -159,6 +159,7 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
                         "Results#onAnotherAlias",
                         "Results#joined",
                         "Pieces#ofABoard",
+                        "Pieces#withConversation",
                         "BoardAudienceReaderFixtures$Store#count",
                         "BoardAudienceReaderFixtures$Store#criteria",
                         "Lookup#findById");
@@ -418,8 +419,9 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     }
 
     private static String sqlOf(String query) {
-        return SourceSql.normalized(query.replace(FeedbackAudience.SHOWN, OPEN_FEEDBACK)
-                .replace(FeedbackAudience.READABLE, READABLE_FEEDBACK));
+        return SourceSql.normalized(query.replace(FeedbackAudience.READABLE, READABLE_FEEDBACK)
+                .replace(FeedbackAudience.SHOWN, OPEN_FEEDBACK)
+                .replace(BoardAudience.FEEDBACK_READABLE, PUBLIC_FEEDBACK_DESTINATIONS));
     }
 
     private static List<String> normalized(String... fragments) {

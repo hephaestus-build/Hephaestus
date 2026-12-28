@@ -48,6 +48,14 @@ final class BoardAudienceReaderFixtures {
 
         @Query(value = "SELECT f.* FROM feedback f WHERE " + FeedbackAudience.SHOWN, nativeQuery = true)
         List<Feedback> guarded();
+
+        @Query(value = "SELECT f.* FROM feedback f WHERE " + BoardAudience.FEEDBACK_READABLE, nativeQuery = true)
+        List<Feedback> publicDestinations();
+
+        @Query(
+                value = "SELECT f.* FROM feedback f WHERE f.destination IN ('ON_WORK','CONVERSATION')",
+                nativeQuery = true)
+        List<Feedback> withConversation();
     }
 
     /** A repository that a caller holds through an interface of its own. */
