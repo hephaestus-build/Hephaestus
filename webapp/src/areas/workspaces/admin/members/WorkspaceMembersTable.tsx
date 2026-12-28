@@ -725,16 +725,16 @@ export function WorkspaceMembersTable({
 		},
 	});
 
-	const noMatchesMessage =
-		hasText(view.q) || view.team !== "all"
-			? "Try a different search or team."
-			: showFormer === true && showHidden === true
-				? "No former members are hidden."
-				: showFormer === true
-					? "No members have left this workspace."
-					: showHidden === true
-						? "No members are hidden."
-						: "This workspace has no members yet.";
+	let noMatchesMessage = "This workspace has no members yet.";
+	if (hasText(view.q) || view.team !== "all") {
+		noMatchesMessage = "Try a different search or team.";
+	} else if (showFormer === true && showHidden === true) {
+		noMatchesMessage = "No former members are hidden.";
+	} else if (showFormer === true) {
+		noMatchesMessage = "No members have left this workspace.";
+	} else if (showHidden === true) {
+		noMatchesMessage = "No members are hidden.";
+	}
 	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;
 
 	let body: ReactElement | ReactElement[];

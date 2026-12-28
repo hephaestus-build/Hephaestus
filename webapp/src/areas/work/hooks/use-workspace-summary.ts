@@ -18,9 +18,8 @@ export function useWorkspaceSummary(scope: ActivityScope, enabled: boolean): Act
 	});
 	const read = useQuery({ ...options, enabled });
 	useQueryReadRefusal(options.queryKey, read.isError, read.error);
-	const before = read.data?.comparisonAvailable
-		? previousPeriod(scope.period, read.data)
-		: undefined;
+	const before =
+		read.data?.comparisonAvailable === true ? previousPeriod(scope.period, read.data) : undefined;
 	const earlier = useQuery({
 		...getActivitySummaryOptions({ path, query: { ...before?.query, ...filter } }),
 		enabled: enabled && before !== undefined,
@@ -31,7 +30,7 @@ export function useWorkspaceSummary(scope: ActivityScope, enabled: boolean): Act
 		span: { from: summary.from, to: summary.to },
 		overview: workspaceOverview(summary),
 		previous:
-			before && earlier.data?.comparisonAvailable && !earlier.isError
+			before && earlier.data?.comparisonAvailable === true && !earlier.isError
 				? { name: before.name, tally: workspaceTally(earlier.data.total) }
 				: undefined,
 	}));

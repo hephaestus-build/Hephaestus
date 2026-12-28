@@ -307,29 +307,32 @@ function courseDirectoryHandlers() {
 	});
 }
 
+const rowOf = (person: (typeof orbitPeople)[number]): Wire<WorkspaceMembership> => ({
+	account: {
+		id: person.id,
+		displayName: person.name,
+		status: "ACTIVE",
+		identities: [{ provider: "GITHUB", login: person.login }],
+	},
+	role: person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER",
+	roleSource: person.id === String(story.people.theo.id) ? "PERSON" : "PROVIDER",
+	joinedAt: daysAgo(18),
+	leftAt: null,
+	hidden: hiddenPeople.has(person.id),
+	publicActivityAnswered: null,
+	eligibleForPracticeReview: true,
+	inReviewScope: true,
+});
+
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	const mayManage = hasMinimumWorkspaceRole(role, "ADMIN") || instanceAdmin;
 	const teamForReader = (team: TeamInfo): TeamInfo => {
-		if (mayManage) return team;
+		if (mayManage) {
+			return team;
+		}
 		const members = team.members.filter(({ id }) => !hiddenPeople.has(String(id)));
 		return { ...team, members, membershipCount: members.length };
 	};
-	const rowOf = (person: (typeof orbitPeople)[number]): Wire<WorkspaceMembership> => ({
-		account: {
-			id: person.id,
-			displayName: person.name,
-			status: "ACTIVE",
-			identities: [{ provider: "GITHUB", login: person.login }],
-		},
-		role: person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER",
-		roleSource: person.id === String(story.people.theo.id) ? "PERSON" : "PROVIDER",
-		joinedAt: daysAgo(18),
-		leftAt: null,
-		hidden: hiddenPeople.has(person.id),
-		publicActivityAnswered: null,
-		eligibleForPracticeReview: true,
-		inReviewScope: true,
-	});
 	return [
 		...courseDirectoryHandlers(),
 		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
@@ -355,7 +358,10 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 				.map((person) =>
 					mayManage
 						? person
-						: { ...person, teams: person.teams.filter(({ id }) => !findTeam(String(id))?.hidden) },
+						: {
+								...person,
+								teams: person.teams.filter(({ id }) => findTeam(String(id))?.hidden !== true),
+							},
 				)
 				.filter((person) => params.get("withoutTeam") !== "true" || person.teams.length === 0)
 				.filter(
@@ -381,7 +387,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 							? person
 							: {
 									...person,
-									teams: person.teams.filter(({ id }) => !findTeam(String(id))?.hidden),
+									teams: person.teams.filter(({ id }) => findTeam(String(id))?.hidden !== true),
 								},
 					)
 				: new HttpResponse(null, { status: 404 });
@@ -422,12 +428,19 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			},
 		),
 		http.patch(`${path}/members/:accountId/hidden`, async ({ params, request }) => {
-			if (!mayManage) return new HttpResponse(null, { status: 403 });
+			if (!mayManage) {
+				return new HttpResponse(null, { status: 403 });
+			}
 			const person = orbitPeople.find(({ id }) => id === params.accountId);
-			if (!person) return new HttpResponse(null, { status: 404 });
+			if (person === undefined) {
+				return new HttpResponse(null, { status: 404 });
+			}
 			const { hidden } = zVisibilityUpdate.parse(await request.json());
-			if (hidden) hiddenPeople.add(person.id);
-			else hiddenPeople.delete(person.id);
+			if (hidden) {
+				hiddenPeople.add(person.id);
+			} else {
+				hiddenPeople.delete(person.id);
+			}
 			return HttpResponse.json(rowOf(person));
 		}),
 		http.get(`${path}/members`, ({ request }) => {

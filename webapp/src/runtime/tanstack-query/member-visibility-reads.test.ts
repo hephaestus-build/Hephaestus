@@ -12,6 +12,9 @@ import {
 import { resetWorkspaceReads } from "./invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "./member-visibility-reads";
 
+const eventKey = (workspaceSlug: string) =>
+	getActivityWorkEventsInfiniteQueryKey({ path: { workspaceSlug, workId: 7 } });
+
 describe("member visibility reads", () => {
 	it("drops the team rosters, activity people and public activity of the submitted workspace and no other", async () => {
 		const queryClient = new QueryClient();
@@ -22,8 +25,6 @@ describe("member visibility reads", () => {
 		});
 		const acmePublic = getPublicActivityQueryKey({ path: { slug: "acme" } });
 		const acmeSummary = getActivitySummaryQueryKey({ path: { workspaceSlug: "acme" } });
-		const eventKey = (workspaceSlug: string) =>
-			getActivityWorkEventsInfiniteQueryKey({ path: { workspaceSlug, workId: 7 } });
 		const betaPublic = getPublicActivityQueryKey({ path: { slug: "beta" } });
 		const betaTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "beta" } });
 		for (const key of [

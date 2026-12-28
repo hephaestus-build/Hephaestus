@@ -205,7 +205,9 @@ export function useActivityPerson({
 	});
 	const current = query.isPlaceholderData ? undefined : query.data;
 	const before =
-		comparePrevious && current?.comparisonAvailable ? previousPeriod(period, current) : undefined;
+		comparePrevious && current?.comparisonAvailable === true
+			? previousPeriod(period, current)
+			: undefined;
 	const earlierOptions = optionsFor({ ...scopeQuery(scope), ...before?.query });
 	const earlier = useQuery({
 		...earlierOptions,
@@ -224,7 +226,7 @@ export function useActivityPerson({
 					stale: false as const,
 					span: { from: data.from, to: data.to },
 					previous:
-						before && earlier.data?.comparisonAvailable && !earlier.isError
+						before && earlier.data?.comparisonAvailable === true && !earlier.isError
 							? { tally: tallyOf(earlier.data.counts, earlier.data.breakdown), name: before.name }
 							: undefined,
 				},
