@@ -60,8 +60,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
             mock(GitHubIssueProcessor.class),
             comments,
             pullRequests,
-            new ReviewCommandPublisher(
-                    Optional.of(mock(StoredEvents.class)), mock(Removals.class), pullRequests, items, events),
+            new ReviewCommandPublisher(Optional.of(mock(StoredEvents.class)), mock(Removals.class), items, events),
             mock(GitHubWaitingEvents.class));
 
     @BeforeEach

@@ -385,6 +385,9 @@ public class GitLabPullRequestReviewCommentProcessor {
                     context.providerId(),
                     authorId,
                     nativeId,
+                    context.pr().requireRepository().getNameWithOwner(),
+                    context.pr().getNumber(),
+                    context.pr().getNativeId(),
                     context.thread().getNodeId(),
                     data.createdAt()));
         }

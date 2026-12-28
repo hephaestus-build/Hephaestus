@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
@@ -98,11 +97,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 userService,
                 reviewReconciler,
                 new ReviewCommandPublisher(
-                        Optional.of(mock(StoredEvents.class)),
-                        mock(Removals.class),
-                        mock(PullRequestRepository.class),
-                        pullRequestItems,
-                        eventPublisher));
+                        Optional.of(mock(StoredEvents.class)), mock(Removals.class), pullRequestItems, eventPublisher));
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
@@ -337,7 +332,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             var comment = new IssueComment();
             comment.setBody("/hephaestus review");
             when(issueCommentProcessor.processNote(any(), any(), any())).thenReturn(comment);
-            when(userService.erased(1L, 90001L)).thenReturn(true);
+            when(userService.isErasedOrReportedBot(1L, 90001L)).thenReturn(true);
 
             handle(handler, createMergeRequestNote("/hephaestus review"));
 
