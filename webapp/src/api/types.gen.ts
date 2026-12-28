@@ -5176,6 +5176,10 @@ export type MentoringActivity = {
 	active: Array<ActiveMentoring>;
 	asOf: Date;
 	days: Array<WorkspaceRunDay>;
+	/**
+	 * Distinct known participants in the period. Some historical runs have no recorded participant.
+	 */
+	knownParticipants: number;
 	turnLimit?: number;
 	turns: number;
 };
@@ -8756,10 +8760,29 @@ export type ReviewBoundResult = {
  * One UTC day, week or month of workspace activity.
  */
 export type ReviewBucket = {
+	breakdown: ReviewBucketBreakdown | null;
 	feedback: null | number;
 	results: null | number;
 	reviews: null | number;
 	start: Date;
+};
+
+/**
+ * Nonzero counts for the same workspace, dates and reader as the period totals.
+ */
+export type ReviewBucketBreakdown = {
+	feedback?: {
+		[key: string]: number;
+	};
+	results?: {
+		[key: string]: number;
+	};
+	reviews?: {
+		[key: string]: number;
+	};
+	workKinds?: {
+		[key: string]: number;
+	};
 };
 
 export type ReviewCadence = "DAILY" | "WEEKLY";

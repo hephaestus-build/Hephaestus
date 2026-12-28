@@ -5552,9 +5552,52 @@ export const zReviewBoundFeedback = z.object({
 });
 
 /**
+ * Nonzero counts for the same workspace, dates and reader as the period totals.
+ */
+export const zReviewBucketBreakdown = z.object({
+	feedback: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+	results: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+	reviews: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+	workKinds: z
+		.record(
+			z.string(),
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+});
+
+/**
  * One UTC day, week or month of workspace activity.
  */
 export const zReviewBucket = z.object({
+	breakdown: zReviewBucketBreakdown.nullable(),
 	feedback: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -9904,6 +9947,7 @@ export const zMentoringActivity = z.object({
 	active: z.array(zActiveMentoring),
 	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	days: z.array(zWorkspaceRunDay),
+	knownParticipants: z.int(),
 	turnLimit: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

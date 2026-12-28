@@ -62,7 +62,21 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		const queued = Number(active && (phase === "busy" || phase === "held" || phase === "fault"));
 		const error = Number(count > 0 && age % 13 === 4);
 		const cancelled = Number(count > 0 && age % 17 === 2);
-		overview.buckets.push({ start, reviews, results: produced, feedback: sent });
+		overview.buckets.push({
+			start,
+			reviews,
+			results: produced,
+			feedback: sent,
+			breakdown: {
+				reviews: {
+					RUNNING: running,
+					QUEUED: queued,
+					FAILED: broken,
+					COMPLETE: reviews - running - queued - broken,
+				},
+				feedback: { DELIVERED: sent - skipped, WITHHELD: skipped },
+			},
+		});
 		total += reviews;
 		results += produced;
 		feedback += sent;
@@ -124,7 +138,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		overview.reviews.queued -
 		overview.reviews.partial -
 		overview.reviews.cancelled;
-	groupDays(overview, length);
+
 	overview.reviews.failed = failed;
 	if (failed > 0) {
 		overview.failedReviews = { EXECUTION_FAILED: failed };
@@ -148,7 +162,9 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		couldNotDetermine,
 		doesNotApply,
 	};
-	const practices = practiceReviewOverview.practices.slice(0, 3);
+	fillBreakdowns(overview);
+	groupDays(overview, length);
+	const practices = practiceReviewOverview.practices.slice(0, 4);
 	overview.practices = practices.map((practice, index) => {
 		const split = (count: number) => Math.floor((count + index) / practices.length);
 		return {
@@ -172,7 +188,14 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		replaced: 0,
 		unconfirmed: 0,
 	};
-	const activity: MentoringActivity = { asOf, active: [], turns, days, turnLimit: 8 };
+	const activity: MentoringActivity = {
+		asOf,
+		active: [],
+		turns,
+		knownParticipants: Math.min(11, turns),
+		days,
+		turnLimit: 8,
+	};
 	const usage: PeriodUsage = {
 		from,
 		to,
@@ -217,6 +240,7 @@ function groupDays(overview: ReviewOverview, length: number) {
 		);
 		overview.buckets = Array.from(groups, ([time, rows]) => ({
 			start: new Date(time),
+			breakdown: mergeBreakdowns(rows),
 			reviews: rows.reduce((n, r) => n + (r.reviews ?? 0), 0),
 			results: rows.reduce((n, r) => n + (r.results ?? 0), 0),
 			feedback: rows.reduce((n, r) => n + (r.feedback ?? 0), 0),
@@ -247,3 +271,60 @@ function destinations(feedback: number, withheld: number) {
 		: undefined;
 	return { locations, withheldLocations };
 }
+
+function fillBreakdowns(overview: ReviewOverview) {
+	const result = overview.results;
+	if (!result) {
+		return;
+	}
+	const statuses = split({
+		COMPLETE: overview.reviews.complete,
+		PARTIAL: overview.reviews.partial,
+		CANCELLED: overview.reviews.cancelled,
+	});
+	const work = split(overview.workKinds);
+	const outcomes = split({
+		MET: result.met,
+		NOT_MET: result.notMet,
+		DOES_NOT_APPLY: result.doesNotApply,
+		COULD_NOT_DETERMINE: result.couldNotDetermine,
+	});
+	for (const row of overview.buckets) {
+		if (!row.breakdown?.reviews) {
+			continue;
+		}
+		const active = row.breakdown.reviews;
+		row.breakdown.reviews = { ...active, COMPLETE: 0, ...statuses(active.COMPLETE ?? 0) };
+		row.breakdown.workKinds = work(row.reviews ?? 0);
+		row.breakdown.results = outcomes(row.results ?? 0);
+	}
+}
+
+function mergeBreakdowns(rows: ReviewOverview["buckets"]) {
+	const combined: NonNullable<ReviewOverview["buckets"][number]["breakdown"]> = {};
+	for (const key of ["reviews", "results", "feedback", "workKinds"] as const) {
+		const sums: Record<string, number> = {};
+		for (const row of rows) {
+			for (const [name, count] of Object.entries(row.breakdown?.[key] ?? {})) {
+				sums[name] = (sums[name] ?? 0) + count;
+			}
+		}
+		combined[key] = sums;
+	}
+	return combined;
+}
+
+const split = (counts: Record<string, number | null>) => {
+	const entries = Object.entries(counts)
+		.flatMap(([key, count]) =>
+			Array.from({ length: count ?? 0 }, (_, i) => ({ key, position: (i + 0.5) / (count ?? 1) })),
+		)
+		.sort((a, b) => a.position - b.position);
+	return (n: number) => {
+		const chunk: Record<string, number> = {};
+		for (const { key } of entries.splice(0, n)) {
+			chunk[key] = (chunk[key] ?? 0) + 1;
+		}
+		return chunk;
+	};
+};

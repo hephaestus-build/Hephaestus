@@ -16,7 +16,10 @@ const meta = preview.meta({
 	args: {
 		workspaceSlug: "orbit",
 		queue: { status: "ready", queue: idleReviewQueue },
-		mentoring: { status: "ready", activity: { asOf, active: [], turns: 0, days: [] } },
+		mentoring: {
+			status: "ready",
+			activity: { asOf, active: [], turns: 0, knownParticipants: 0, days: [] },
+		},
 		comparisons: { status: "ready", comparisons: [] },
 	},
 });
@@ -79,6 +82,7 @@ export const InProgress = meta.story({
 			activity: {
 				asOf,
 				turns: 1,
+				knownParticipants: 1,
 				days: [
 					{
 						day: new Date(`${asOf.toISOString().slice(0, 10)}T00:00:00Z`),

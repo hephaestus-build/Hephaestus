@@ -451,7 +451,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	function reviewBuckets(
 		from: string,
 		to: string,
-		rows: readonly Pick<Wire<ReviewSummary>, "id" | "createdAt">[],
+		rows: readonly Pick<Wire<ReviewSummary>, "id" | "createdAt" | "status" | "item">[],
 		observed: readonly Wire<ReviewResult>[],
 		composed: readonly Wire<ReviewFeedback>[],
 	) {
@@ -467,6 +467,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			string,
 			{
 				start: string;
+				breakdown: Record<string, Record<string, number>>;
 				reviews: number;
 				results: number;
 				feedback: number;
@@ -483,6 +484,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			}
 			const start = day.toISOString();
 			const counts = byStart.get(start) ?? {
+				breakdown: { reviews: {}, results: {}, feedback: {}, workKinds: {} },
 				start,
 				reviews: 0,
 				results: 0,
@@ -491,6 +493,29 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			const dailyReviews = rows.filter(({ createdAt }) => createdAt.startsWith(date));
 			const dailyResults = observed.filter(({ recordedAt }) => recordedAt.startsWith(date));
 			const dailyFeedback = composed.filter(({ createdAt }) => createdAt.startsWith(date));
+			const add = (key: string, values: string[]) => {
+				const group: Record<string, number> = counts.breakdown[key] ?? {};
+				for (const value of values) {
+					group[value] = (group[value] ?? 0) + 1;
+				}
+				counts.breakdown[key] = group;
+			};
+			add(
+				"reviews",
+				dailyReviews.map((row) => row.status),
+			);
+			add(
+				"workKinds",
+				dailyReviews.map((row) => row.item.kind),
+			);
+			add(
+				"results",
+				dailyResults.map((row) => row.outcome),
+			);
+			add(
+				"feedback",
+				dailyFeedback.map((row) => row.state),
+			);
 			counts.reviews += dailyReviews.length;
 			counts.results += dailyResults.length;
 			counts.feedback += dailyFeedback.length;
@@ -649,7 +674,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 				}),
 			),
 			http.get(`${ws}/overview/mentoring`, () =>
-				HttpResponse.json({ asOf: NOW, turns: 0, active: [], days: [] }),
+				HttpResponse.json({ asOf: NOW, turns: 0, knownParticipants: 0, active: [], days: [] }),
 			),
 			http.get(`${ws}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
 			http.get(`${ws}/llm/usage/period`, () =>
@@ -773,11 +798,13 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			HttpResponse.json({
 				asOf: NOW,
 				turns: 12,
+				knownParticipants: 6,
 				active: [],
 				days: [
 					{
 						day: daysAgo(1),
 						operation: "TURN",
+						state: "ENDED",
 						amount: 12,
 						outcome: "COMPLETED",
 						response: 180,

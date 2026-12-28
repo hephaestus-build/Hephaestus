@@ -14,7 +14,13 @@ public record MentoringActivityDTO(
         @NonNull Long turns,
         @NonNull List<Active> active,
         @NonNull List<RunDay> days,
-        @Nullable Integer turnLimit) {
+        @Nullable Integer turnLimit,
+
+        @Schema(
+                description =
+                        "Distinct known participants in the period. Some historical runs have no recorded participant.")
+        @NonNull
+        Long knownParticipants) {
     @NamedInterface(name = "runs", propagate = false)
     @Schema(name = "ActiveMentoringDTO")
     public record Active(

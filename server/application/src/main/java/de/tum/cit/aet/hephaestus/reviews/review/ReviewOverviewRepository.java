@@ -143,20 +143,18 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     WITH dates AS (
                       SELECT 'REVIEW' AS kind,\s""" + TeamAudience.REVIEW_LISTED_AT + """
 
-                    AS at FROM review q WHERE q.workspace_id=:ws AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND "
+                    AS at, q.status AS state, q.item_kind AS work_kind FROM review q WHERE q.workspace_id=:ws AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " AND "
                     + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
 
-                    UNION ALL SELECT 'RESULT',r.recorded_at FROM result r WHERE r.workspace_id=:ws
+                    UNION ALL SELECT 'RESULT',r.recorded_at,r.outcome,NULL FROM result r WHERE r.workspace_id=:ws
                       AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + LIVE_RESULT + """
-                    UNION ALL SELECT 'FEEDBACK',f.created_at FROM feedback f WHERE f.workspace_id=:ws
+                    UNION ALL SELECT 'FEEDBACK',f.created_at,f.state,NULL FROM feedback f WHERE f.workspace_id=:ws
                       AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + TeamAudience.FEEDBACK_READABLE + """
                     )
                     SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
-                      count(*) FILTER(WHERE kind='REVIEW') AS reviews,
-                      count(*) FILTER(WHERE kind='RESULT') AS results,
-                      count(*) FILTER(WHERE kind='FEEDBACK') AS feedback
-                    FROM dates GROUP BY bucket
+                      kind,state,work_kind AS "workKind",count(*) AS amount
+                    FROM dates GROUP BY 1,2,3,4
                     """,
             nativeQuery = true)
     List<BucketCount> buckets(
@@ -211,10 +209,13 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     interface BucketCount {
         int getBucket();
 
-        int getReviews();
+        String getKind();
 
-        int getResults();
+        String getState();
 
-        int getFeedback();
+        @Nullable
+        String getWorkKind();
+
+        int getAmount();
     }
 }

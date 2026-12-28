@@ -9947,6 +9947,12 @@ export const MentoringActivitySchema = {
 				$ref: "#/components/schemas/WorkspaceRunDay",
 			},
 		},
+		knownParticipants: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Distinct known participants in the period. Some historical runs have no recorded participant.",
+		},
 		turnLimit: {
 			type: "integer",
 			format: "int32",
@@ -9956,7 +9962,7 @@ export const MentoringActivitySchema = {
 			format: "int64",
 		},
 	},
-	required: ["active", "asOf", "days", "turns"],
+	required: ["active", "asOf", "days", "knownParticipants", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -18242,6 +18248,16 @@ export const ReviewBucketSchema = {
 	type: "object",
 	description: "One UTC day, week or month of workspace activity.",
 	properties: {
+		breakdown: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewBucketBreakdown",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		feedback: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -18259,7 +18275,42 @@ export const ReviewBucketSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["feedback", "results", "reviews", "start"],
+	required: ["breakdown", "feedback", "results", "reviews", "start"],
+} as const;
+
+export const ReviewBucketBreakdownSchema = {
+	type: "object",
+	description: "Nonzero counts for the same workspace, dates and reader as the period totals.",
+	properties: {
+		feedback: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		results: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		reviews: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		workKinds: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+	},
 } as const;
 
 export const ReviewCadenceSchema = {

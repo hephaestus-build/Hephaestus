@@ -34,6 +34,14 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         """, nativeQuery = true)
     boolean hasOverviewRuns(long ws);
 
+    @Query(value = """
+        SELECT COUNT(DISTINCT t.account_id)
+          FROM agent_run a JOIN conversation_turn t ON t.workspace_id=a.workspace_id AND t.run_id=a.id
+         WHERE a.workspace_id=:ws AND a.kind IN ('TURN','ANSWER')
+           AND a.created_at>=:start AND a.created_at<:end
+        """, nativeQuery = true)
+    long knownParticipants(long ws, Instant start, Instant end);
+
     /** Only the participant and operational data. No message, conversation key or tool input. */
     @Query(value = """
         SELECT a.kind AS operation, a.state, a.hold_reason AS hold,

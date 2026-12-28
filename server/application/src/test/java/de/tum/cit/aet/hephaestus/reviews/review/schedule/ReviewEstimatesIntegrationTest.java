@@ -73,12 +73,29 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.statuses(workspace, otherReader, from, to, "{}"))
                 .extracting(ReviewOverviewRepository.StatusCount::getCount)
                 .containsExactly(1);
-        assertThat(overview.buckets(workspace, otherReader, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}"))
-                .extracting(ReviewOverviewRepository.BucketCount::getReviews)
-                .containsExactly(1);
-        assertThat(overview.buckets(workspace, requester, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}"))
-                .extracting(ReviewOverviewRepository.BucketCount::getReviews)
-                .containsExactly(3);
+        assertThat(
+                        overview
+                                .buckets(
+                                        workspace,
+                                        otherReader,
+                                        from,
+                                        to,
+                                        new Long[] {from.getEpochSecond()},
+                                        "{}",
+                                        "{}")
+                                .stream()
+                                .filter(row -> row.getKind().equals("REVIEW"))
+                                .mapToInt(ReviewOverviewRepository.BucketCount::getAmount)
+                                .sum())
+                .isEqualTo(1);
+        assertThat(
+                        overview
+                                .buckets(workspace, requester, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}")
+                                .stream()
+                                .filter(row -> row.getKind().equals("REVIEW"))
+                                .mapToInt(ReviewOverviewRepository.BucketCount::getAmount)
+                                .sum())
+                .isEqualTo(3);
         assertThat(timing.window(workspace, from, to, "{}", null, null))
                 .extracting(ReviewTimingRepository.CursorRow::getId)
                 .containsExactly(live);

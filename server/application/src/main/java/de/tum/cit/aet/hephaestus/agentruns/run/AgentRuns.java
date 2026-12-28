@@ -87,7 +87,13 @@ public class AgentRuns {
                 .filter(day -> day.operation().equals("TURN"))
                 .mapToLong(MentoringActivityDTO.RunDay::amount)
                 .sum();
-        return new MentoringActivityDTO(runs.databaseClock(), turns, active, days, capacity.turns());
+        return new MentoringActivityDTO(
+                runs.databaseClock(),
+                turns,
+                active,
+                days,
+                capacity.turns(),
+                turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end));
     }
 
     private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);

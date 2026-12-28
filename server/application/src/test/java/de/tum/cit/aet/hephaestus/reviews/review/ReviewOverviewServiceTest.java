@@ -49,7 +49,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldCountOneFailureInTheBucketAndRange() {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 5), feedback(null, FeedbackState.FAILED, 1));
-        buckets(bucket(1, 6, 0, 6));
+        buckets(bucket(1, 5), failedBucket());
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
@@ -58,12 +58,16 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         assertThat(feedback.delivered()).isEqualTo(5);
         assertThat(feedback.failed()).isOne();
         assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
+        assertThat(java.util.Objects.requireNonNull(
+                                overview.buckets().getFirst().breakdown())
+                        .feedback())
+                .containsEntry("FAILED", 1);
     }
 
     @Test
     void shouldIncludeTheSingleReviewInTheLastBucket() {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 6));
-        buckets(bucket(1, 5, 0, 5), bucket(2, 1, 0, 1));
+        buckets(bucket(1, 5), bucket(2, 1));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
@@ -79,7 +83,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 feedback(null, FeedbackState.DELIVERED, 6),
                 feedback(PRACTICE, FeedbackState.DELIVERED, 1),
                 feedback(3L, FeedbackState.DELIVERED, 5));
-        buckets(bucket(1, 6, 0, 6));
+        buckets(bucket(1, 6));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
@@ -178,12 +182,18 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         return row;
     }
 
-    private static BucketCount bucket(int index, int listed, int results, int feedback) {
+    private static BucketCount failedBucket() {
+        var row = bucket(1, 1);
+        when(row.getState()).thenReturn("FAILED");
+        return row;
+    }
+
+    private static BucketCount bucket(int index, int feedback) {
         var row = projection(BucketCount.class);
         when(row.getBucket()).thenReturn(index);
-        when(row.getReviews()).thenReturn(listed);
-        when(row.getResults()).thenReturn(results);
-        when(row.getFeedback()).thenReturn(feedback);
+        when(row.getKind()).thenReturn("FEEDBACK");
+        when(row.getState()).thenReturn("DELIVERED");
+        when(row.getAmount()).thenReturn(feedback);
         return row;
     }
 

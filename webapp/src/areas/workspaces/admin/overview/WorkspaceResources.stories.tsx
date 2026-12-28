@@ -36,6 +36,7 @@ export const Measured = meta.story({
 		activity: {
 			asOf: practiceReviewTiming.to,
 			turns: 0,
+			knownParticipants: 0,
 			active: [],
 			days: [
 				{

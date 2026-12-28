@@ -3040,6 +3040,7 @@ const PER_DAY = {
 function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>) {
 	return Array.from({ length: OVERVIEW_DAYS }, (_, day): ReviewBucket => ({
 		start: addDays(OVERVIEW_FROM, day),
+		breakdown: null,
 		reviews: perDay.reviews[day] ?? 0,
 		results: perDay.results[day] ?? 0,
 		feedback: perDay.feedback[day] ?? 0,

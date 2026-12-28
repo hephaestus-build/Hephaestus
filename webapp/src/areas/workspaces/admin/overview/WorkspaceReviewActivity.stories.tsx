@@ -31,6 +31,7 @@ const meta = preview.meta({
 				asOf: practiceReviewOverview.to,
 				active: [],
 				turns: 21,
+				knownParticipants: 6,
 				days: [
 					{
 						day: practiceReviewOverview.from,
@@ -76,7 +77,13 @@ export const Empty = meta.story({
 		overview: { status: "ready", overview: quietPracticeReviewOverview, stale: false },
 		mentoring: {
 			status: "ready",
-			activity: { asOf: practiceReviewOverview.to, days: [], active: [], turns: 0 },
+			activity: {
+				asOf: practiceReviewOverview.to,
+				days: [],
+				active: [],
+				turns: 0,
+				knownParticipants: 0,
+			},
 		},
 		usage: EmptyUsage.composed.args.usage,
 	},

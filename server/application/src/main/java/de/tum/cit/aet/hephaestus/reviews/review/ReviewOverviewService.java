@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -85,9 +86,9 @@ public class ReviewOverviewService {
                         content.teamsParameter(),
                         content.endedReviewsParameter())
                 .stream()
-                .collect(Collectors.toMap(ReviewOverviewRepository.BucketCount::getBucket, b -> b));
+                .collect(Collectors.groupingBy(ReviewOverviewRepository.BucketCount::getBucket));
         var timeline = IntStream.range(0, buckets.starts().size())
-                .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.get(i + 1)))
+                .mapToObj(i -> bucket(buckets.starts().get(i), groupedBuckets.getOrDefault(i + 1, List.of())))
                 .toList();
         var reviewsByPractice = reviewsByPractice(cells, "PRACTICE");
         var feedbackByPractice = reviewsByPractice(cells, "PRACTICE_FEEDBACK");
@@ -155,11 +156,33 @@ public class ReviewOverviewService {
                 counted.getOrDefault(ReviewStatus.CANCELLED, 0));
     }
 
-    private static ReviewBucketDTO bucket(Instant start, ReviewOverviewRepository.@Nullable BucketCount bucket) {
-        if (bucket == null) {
-            return new ReviewBucketDTO(start, 0, 0, 0);
+    private static ReviewBucketDTO bucket(Instant start, List<ReviewOverviewRepository.BucketCount> rows) {
+        if (rows.isEmpty()) return new ReviewBucketDTO(start, 0, 0, 0, null);
+        var reviews = new HashMap<String, Integer>();
+        var kinds = new HashMap<String, Integer>();
+        var results = new HashMap<String, Integer>();
+        var feedback = new HashMap<String, Integer>();
+        for (var row : rows) {
+            switch (row.getKind()) {
+                case "REVIEW" -> {
+                    reviews.merge(row.getState(), row.getAmount(), Integer::sum);
+                    kinds.merge(Objects.requireNonNull(row.getWorkKind()), row.getAmount(), Integer::sum);
+                }
+                case "RESULT" -> results.put(row.getState(), row.getAmount());
+                case "FEEDBACK" -> feedback.put(row.getState(), row.getAmount());
+                default -> throw new IllegalStateException("Unknown activity kind");
+            }
         }
-        return new ReviewBucketDTO(start, bucket.getReviews(), bucket.getResults(), bucket.getFeedback());
+        return new ReviewBucketDTO(
+                start,
+                total(reviews),
+                total(results),
+                total(feedback),
+                new ReviewBucketDTO.Breakdown(reviews, kinds, results, feedback));
+    }
+
+    private static int total(Map<String, Integer> counts) {
+        return counts.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     private static ReviewOverviewResultCountsDTO outcomes(

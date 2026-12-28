@@ -102,6 +102,12 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(5)
                 .jsonPath("$.practices.length()")
                 .isEqualTo(1)
+                .jsonPath("$.buckets[0].breakdown.reviews.COMPLETE")
+                .isEqualTo(10)
+                .jsonPath("$.buckets[0].breakdown.workKinds['scm.pull_request']")
+                .isEqualTo(10)
+                .jsonPath("$.buckets[0].breakdown.results.NOT_MET")
+                .isEqualTo(5)
                 .jsonPath("$.buckets[0].reviews")
                 .isEqualTo(10);
     }
@@ -160,6 +166,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.feedback.failed")
                 .isEqualTo(5)
                 .jsonPath("$.practices[0].feedback.ready")
+                .isEqualTo(5)
+                .jsonPath("$.buckets[0].breakdown.feedback.WITHHELD")
                 .isEqualTo(5)
                 .jsonPath("$.buckets[0].feedback")
                 .isEqualTo(40);
