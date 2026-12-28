@@ -2,21 +2,33 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 1636,
+			"growthBytes": 1635,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Integrations shares connection health and repair details with Workspace Overview."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 5061,
+			"growthBytes": 5046,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The conversation bundle holds the AI refusal notice and its repair links so the app shell does not load them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 145636,
+			"growthBytes": 152388,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Workspace Overview loads on its own route when an admin opens it."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 237323,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "The existing lazy Your Practices tab remains separate from the app entry after review details move to an on-demand load."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
+			"growthBytes": 225348,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
+			"reason": "Workspace Overview and the Reviews lists load their shared details only when a reader opens them."
 		}
 	]
 }
