@@ -21,6 +21,7 @@ interface ActivityRowProps {
 	rows?: BucketBarsProps["rows"];
 	linkFor?: BucketBarsProps["linkFor"];
 	formatValue?: (n: number) => string;
+	align?: "start" | "center";
 	children: ReactNode;
 }
 
@@ -37,6 +38,7 @@ export function ActivityRow({
 	rows,
 	linkFor,
 	formatValue,
+	align = "center",
 	children,
 }: ActivityRowProps) {
 	const title = (
@@ -53,7 +55,8 @@ export function ActivityRow({
 	return (
 		<div
 			className={cn(
-				"grid min-w-0 items-center gap-x-6 gap-y-3 py-4 text-sm tabular-nums",
+				"grid min-w-0 gap-x-6 gap-y-3 py-4 text-sm tabular-nums",
+				align === "start" ? "items-start" : "items-center",
 				showTrend
 					? "@4xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.45fr)]"
 					: "@4xl:grid-cols-[11rem_minmax(0,1fr)]",

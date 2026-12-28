@@ -125,7 +125,7 @@ export const Trends = meta.story({
 		await expect(tokens).toHaveValue("6");
 		tokens.focus();
 		await expect(
-			await canvas.findByText(/Uncached input .*Cache reads .*Cache writes .*Output/u),
+			await canvas.findByText(/New input .*Cache reads .*Cache writes .*Output/u),
 		).toBeVisible();
 		tokens.blur();
 		await expect(canvas.getByRole("slider", { name: "Date for ai spend" })).toHaveValue("6");

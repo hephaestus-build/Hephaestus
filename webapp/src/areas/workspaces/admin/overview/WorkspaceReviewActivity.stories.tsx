@@ -123,7 +123,7 @@ export const DocumentsOnly = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("region", { name: "Review time" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "run time" })).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Results by outcome" })).toBeVisible();
 		await expect(canvas.queryByText(/No measured time to a comment/u)).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Feedback by delivery" })).toBeNull();

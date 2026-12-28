@@ -36,7 +36,7 @@ export const FirstReview = meta.story({});
 
 /** A fall in volume has no success or failure meaning. Focus the change to read its baseline. */
 export const FewerReviews = meta.story({
-	args: { comparison: { current: 1, prior: 3, period: "the previous 7 days" } },
+	args: { align: "start", comparison: { current: 1, prior: 3, period: "the previous 7 days" } },
 	play: async ({ canvas, userEvent }) => {
 		const change = canvas.getByRole("button", { name: "Reviews, down 2" });
 		await userEvent.tab();

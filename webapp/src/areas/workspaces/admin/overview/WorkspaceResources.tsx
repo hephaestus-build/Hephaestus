@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ClockIcon, CoinsIcon, BlocksIcon, WalletIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type {
 	PeriodUsage,
 	MentoringActivity,
@@ -93,7 +94,7 @@ function Shares({
 	rows,
 }: {
 	label: string;
-	rows: { name: string; amount: number | undefined; value: string; note?: string }[];
+	rows: { name: string; amount: number | undefined; value: string; note?: ReactNode }[];
 }) {
 	const total = sum(rows, (r) => r.amount ?? 0);
 	return (
@@ -206,7 +207,7 @@ function MonthlyBudget({ budget, workspaceSlug }: { budget: UsageView; workspace
 }
 function tokenShares(models: PeriodModelUsage[]) {
 	const kinds = [
-		["Uncached input", "inputTokens"],
+		["New input", "inputTokens"],
 		["Cache reads", "cacheReadTokens"],
 		["Cache writes", "cacheWriteTokens"],
 		["Output", "outputTokens"],
@@ -304,9 +305,13 @@ export function WorkspaceResources({
 		const measuredCharge = calls.some((r) => r.unmeasured === 0 || r.confirmedUsd > 0);
 		return [{ name, amount: measuredCharge ? charges(calls) : undefined, value: cost(calls) }];
 	});
+	const measured = timing.status === "ready" && !timing.stale ? timing.timing : undefined;
+	const hasReviewTiming =
+		measured?.queue.medianSeconds != null || measured?.model.medianSeconds != null;
 	const timeShares = groups.flatMap((name) => {
 		const rows = days.filter((r) => group(r.operation) === name);
-		if (rows.length === 0) {
+		const reviewTiming = name === "Reviews" && hasReviewTiming;
+		if (rows.length === 0 && !reviewTiming) {
 			return [];
 		}
 		const retried = sum(rows, (r) => r.retried);
@@ -324,7 +329,21 @@ export function WorkspaceResources({
 		return [
 			{
 				name,
-				note: facts.filter(Boolean).join(" · "),
+				note: (
+					<>
+						{rows.length > 0 && facts.filter(Boolean).join(" · ")}
+						{reviewTiming && (
+							<span className="flex flex-wrap gap-x-3">
+								{measured.queue.medianSeconds != null && (
+									<span>Median review wait {durationText(measured.queue.medianSeconds)}</span>
+								)}
+								{measured.model.medianSeconds != null && (
+									<span>Median model time {durationText(measured.model.medianSeconds)}</span>
+								)}
+							</span>
+						)}
+					</>
+				),
 				amount: rows.some((r) => r.elapsed !== undefined) ? elapsed(rows) : undefined,
 				value: seconds(rows, "elapsed"),
 			},
@@ -333,7 +352,7 @@ export function WorkspaceResources({
 
 	const hasRunTime = days.some((row) => row.elapsed !== undefined);
 	const period = usage.status === "ready" ? usage.usage : undefined;
-	const measured = timing.status === "ready" && !timing.stale ? timing.timing : undefined;
+
 	return (
 		<section aria-label="Resources" className="@container">
 			<h3 className="font-semibold">Resources</h3>
@@ -349,6 +368,7 @@ export function WorkspaceResources({
 				{period && models.length > 0 && (
 					<>
 						<ActivityRow
+							align="start"
 							label="AI spend"
 							icon={CoinsIcon}
 							value={cost(period.totals)}
@@ -366,6 +386,7 @@ export function WorkspaceResources({
 							</section>
 						</ActivityRow>
 						<ActivityRow
+							align="start"
 							label="Tokens"
 							icon={BlocksIcon}
 							timeline={timeline}
@@ -377,10 +398,9 @@ export function WorkspaceResources({
 						</ActivityRow>
 					</>
 				)}
-				{(days.length > 0 ||
-					measured?.queue.medianSeconds != null ||
-					measured?.model.medianSeconds != null) && (
+				{timeShares.length > 0 && (
 					<ActivityRow
+						align="start"
 						accessory={
 							days.some((row) => row.waiting !== undefined)
 								? `Total wait ${seconds(days, "waiting")}`
@@ -394,19 +414,7 @@ export function WorkspaceResources({
 						rows={timeline && activity && timeSeries(timeline, days)}
 						formatValue={durationText}
 					>
-						<section aria-label="Review time" className="space-y-2">
-							{timeShares.length > 0 && <Shares label="run time" rows={timeShares} />}
-							<div className="flex flex-wrap items-center justify-between gap-x-3">
-								<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-									{measured?.queue.medianSeconds != null && (
-										<span>Median review wait {durationText(measured.queue.medianSeconds)}</span>
-									)}
-									{measured?.model.medianSeconds != null && (
-										<span>Median model time {durationText(measured.model.medianSeconds)}</span>
-									)}
-								</div>
-							</div>
-						</section>
+						<Shares label="run time" rows={timeShares} />
 					</ActivityRow>
 				)}
 				{budget && <MonthlyBudget budget={budget} workspaceSlug={workspaceSlug} />}
