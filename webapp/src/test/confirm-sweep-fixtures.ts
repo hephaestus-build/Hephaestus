@@ -86,7 +86,6 @@ import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fix
 import type { Wire } from "@/lib/dates";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import {
 	ada,
 	OPEN_WORK,
@@ -329,7 +328,6 @@ export const accountHandlers = [
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
 	),
-	http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags({ PAGE_TOOLS: true }))),
 	http.get("*/user/ai-choice", () =>
 		HttpResponse.json({
 			choice: "IN_HOUSE_ONLY",

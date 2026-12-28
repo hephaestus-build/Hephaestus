@@ -23,7 +23,6 @@ feedback_copy
 feedback_decision
 feedback_response
 feedback_thread_resolution
-growth_point
 identity
 issued_jwt
 item

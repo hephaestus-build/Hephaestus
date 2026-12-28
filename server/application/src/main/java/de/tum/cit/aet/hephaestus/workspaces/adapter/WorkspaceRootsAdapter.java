@@ -82,20 +82,6 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public boolean anyExists() {
-        return workspaces.existsByKind(WorkspaceKind.TEAM);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Workspace> findDefault(String slug) {
-        return workspaces
-                .findByWorkspaceSlug(slug)
-                .or(() -> workspaces.findFirstByKindOrderByIdAsc(WorkspaceKind.TEAM));
-    }
-
-    @Override
     public Optional<SyncedWorkspace> lock(long workspaceId) {
         return workspaces.findByIdForUpdate(workspaceId).map(SyncedWorkspacesAdapter::synced);
     }

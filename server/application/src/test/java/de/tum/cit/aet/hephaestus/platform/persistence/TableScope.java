@@ -204,7 +204,6 @@ enum TableScope {
                         "conversation",
                         "conversation_entry",
                         "conversation_turn",
-                        "growth_point",
                         "identity",
                         "issued_jwt",
                         "mentor_check_in",

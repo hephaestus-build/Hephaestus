@@ -756,7 +756,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // An older replica had the same scope and admission hold, with no keys of these stores in its inventory.
         var oldSelection =
                 mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
-        oldSelection.remove(List.of("growth_point", "result_mark"));
+        oldSelection.remove("result_mark");
         jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
 
         personData.run(id);
@@ -1783,9 +1783,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private static long correction(long versionId, long accountId) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         long corrected = Objects.requireNonNull(owner.queryForObject("""
-                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried, identity_key,
-                    comparability_class)
-                SELECT workspace_id, practice_id, number + 1, definition, true, identity_key, comparability_class
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried)
+                SELECT workspace_id, practice_id, number + 1, definition, true
                 FROM practice_version WHERE id = ? RETURNING id
                 """, Long.class, versionId));
         owner.update("""

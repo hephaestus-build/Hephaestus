@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContro
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
-import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
@@ -298,7 +297,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // A person's own account and settings, the same in every workspace.
             AccountController.class,
             AccountAiChoiceController.class,
-            FeatureFlagController.class,
             // Who runs the server and its support resources: instance values that every signed-in person reads,
             // also before they join a workspace.
             OperatorStatementController.class,
@@ -680,7 +678,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // transaction listener only carries native controls to an equivalent instance.
                                         "PersonProviderInstanceRegistered",
                                         "ContextRefreshedEvent", // Spring lifecycle, no workspace needed
-                                        "WorkspacesInitializedEvent", // Startup lifecycle, signals all workspaces ready
                                         // accounts.auth (ADR 0017): authentication is USER/SYSTEM-scoped, never
                                         // workspace-scoped (same rationale as the @WorkspaceAgnostic auth controllers
                                         // exempted below). These Spring Security login events drive auth.login metrics

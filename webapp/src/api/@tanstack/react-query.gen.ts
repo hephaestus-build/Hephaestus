@@ -707,10 +707,6 @@ export {
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
 export {
-	getUserFeaturesOptions,
-	getUserFeaturesQueryKey,
-} from "./react-query/getUserFeatures.gen.js";
-export {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
 } from "./react-query/getUserSettings.gen.js";

@@ -11,6 +11,8 @@ package de.tum.cit.aet.hephaestus;
  * @param deploymentEnvironment The name of this deployment, such as {@code production}.
  * @param commit                The source commit of the release, or empty.
  * @param browserFaultReports   Whether the web app reports the faults that readers meet.
+ * @param pageExperienceMetrics Whether the web app reports page experience metrics.
+ * @param pageTools             Whether the web app offers browser assistant page tools.
  * @param publicUsage           Whether Hephaestus in numbers is on, so the footer links to it without a
  *                              read of the page's figures.
  */
@@ -22,6 +24,8 @@ record WebAppConfig(
         String deploymentEnvironment,
         String commit,
         boolean browserFaultReports,
+        boolean pageExperienceMetrics,
+        boolean pageTools,
         boolean publicUsage) {
 
     /** The same record, with Hephaestus in numbers on. */
@@ -34,6 +38,8 @@ record WebAppConfig(
                 deploymentEnvironment,
                 commit,
                 browserFaultReports,
+                pageExperienceMetrics,
+                pageTools,
                 true);
     }
 }
