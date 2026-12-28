@@ -20,26 +20,33 @@ interface MentorErasureLocks extends Repository<MentorSource, UUID> {
         lockMessages(account);
     }
 
-    @Query(
-            value = "SELECT id FROM mentor_source WHERE account_id = :account ORDER BY id FOR UPDATE",
-            nativeQuery = true)
+    @Query(value = """
+            SELECT id FROM mentor_source WHERE account_id = :account AND owner_kind = 'PERSONAL'
+            ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
     List<UUID> lockSources(@Param("account") long account);
 
-    @Query(
-            value = "SELECT id FROM mentor_request WHERE account_id = :account ORDER BY id FOR UPDATE",
-            nativeQuery = true)
+    @Query(value = """
+            SELECT id FROM mentor_request WHERE account_id = :account AND owner_kind = 'PERSONAL'
+            ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
     List<UUID> lockRequests(@Param("account") long account);
 
-    @Query(value = "SELECT id FROM mentor_event WHERE account_id = :account ORDER BY id FOR UPDATE", nativeQuery = true)
+    @Query(value = """
+            SELECT id FROM mentor_event WHERE account_id = :account AND owner_kind = 'PERSONAL'
+            ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
     List<UUID> lockEvents(@Param("account") long account);
 
-    @Query(
-            value = "SELECT id FROM mentor_effect WHERE account_id = :account ORDER BY id FOR UPDATE",
-            nativeQuery = true)
+    @Query(value = """
+            SELECT id FROM mentor_effect WHERE account_id = :account AND owner_kind = 'PERSONAL'
+            ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
     List<UUID> lockEffects(@Param("account") long account);
 
-    @Query(
-            value = "SELECT id FROM mentor_message WHERE account_id = :account ORDER BY id FOR UPDATE",
-            nativeQuery = true)
+    @Query(value = """
+            SELECT id FROM mentor_message WHERE account_id = :account
+            ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
     List<UUID> lockMessages(@Param("account") long account);
 }
