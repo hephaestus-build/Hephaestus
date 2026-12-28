@@ -5405,11 +5405,14 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export const zReviewFlowHold = z.object({
 	amount: z.int(),
+	hourly: z.array(z.int()),
 	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: z.string(),
-	recent: z.int(),
 });
 
 /**
@@ -5418,17 +5421,21 @@ export const zReviewFlowHold = z.object({
 export const zReviewFlowHour = z.object({
 	arrived: z.int(),
 	failed: z.int(),
+	failedTimeouts: z.int(),
 	finished: z.int(),
 	open: z.int(),
 	other: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	timeouts: z.int(),
 });
 
 /**
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export const zReviewFlowStage = z.object({
+	aboveUsual: z.int().optional(),
 	amount: z.int(),
+	delayed: z.boolean(),
 	median: z.number().optional(),
 	name: z.string(),
 	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -9377,7 +9384,6 @@ export const zReviewFlow = z.object({
 	holds: z.array(zReviewFlowHold),
 	pace: z.array(zReviewFlowHour),
 	stages: z.array(zReviewFlowStage),
-	timeouts: z.int(),
 	verdict: zReviewPaceVerdict,
 });
 

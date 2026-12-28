@@ -127,6 +127,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
                 Objects.requireNonNull(withProfile().profile()).flow().stages().getFirst();
         assertThat(stage.amount()).isEqualTo(3L);
         assertThat(stage.aboveUsual()).isEqualTo(2L);
+        assertThat(stage.delayed()).isFalse();
     }
 
     private ReviewQueueDTO withProfile() {

@@ -3,14 +3,16 @@ import { MessagesSquareIcon, FlaskConicalIcon } from "lucide-react";
 import type {
 	ActiveComparison,
 	MentoringActivity,
-	ReviewQueue,
 	ReviewFlowRun,
+	ReviewQueue,
 } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
 import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
 	Dialog,
 	DialogTrigger,
@@ -21,13 +23,22 @@ import {
 	DialogDescription,
 } from "@/components/ui/dialog";
 import { InlineLink } from "@/components/ui/inline-link";
+import {
+	Popover,
+	PopoverTrigger,
+	PopoverContent,
+	PopoverTitle,
+	PopoverDescription,
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
+import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import { elapsedTime } from "./review-flow";
+
+import { longerThanUsual, nextReview, oldestWaiting } from "./review-flow";
 import { ReviewFlow } from "./ReviewFlow";
-import { delayLabel, WorkspaceRunRow } from "./WorkspaceRunRow";
+import { delayLabel, WorkspaceRunRow, RunLine } from "./WorkspaceRunRow";
 
 export type MentoringState = PanelState<{ activity: MentoringActivity }>;
 interface WorkspaceNowProps {
@@ -37,52 +48,15 @@ interface WorkspaceNowProps {
 	comparisons: PanelState<{ comparisons: ActiveComparison[] }>;
 }
 
-function Running({ queue }: { queue: ReviewQueue }) {
-	const { profile } = queue;
-	const stages = profile?.flow.stages ?? [];
-	const runs: ReviewFlowRun[] =
-		profile?.flow.active ??
-		queue.head
-			.filter((item) => item.status === "RUNNING")
-			.map((item) => ({
-				item,
-				stage: item.operation === "MENTORING" ? "FEEDBACK" : "REVIEW",
-				since: item.since,
-			}));
-	const rows = runs.filter((run) => {
-		if (queue.running <= 5) {
-			return true;
-		}
-		const high = stages.find((s) => s.name === run.stage)?.p90;
-		return (
-			(run.item.attempt ?? 0) >= 3 ||
-			(high != null && queue.asOf.getTime() - run.since.getTime() > high * 1000)
-		);
-	});
-	if (rows.length === 0) {
-		return null;
-	}
-	return (
-		<ul className="@container divide-y" aria-label="running operations">
-			{rows.map((run) => (
-				<WorkspaceRunRow
-					key={run.item.jobId}
-					queue={queue}
-					item={run.item}
-					since={run.since}
-					stage={stages.find((s) => s.name === run.stage)}
-					openReview={(id) => <DetailStackLink entry={reviewLevel(id)} single />}
-				/>
-			))}
-		</ul>
-	);
+function isRunning({ state }: { state: string }) {
+	return state === "LEASED" || state === "RUNNING";
 }
 
 function stateLabel({ state, hold }: { state: string; hold?: string | null }) {
 	if (state === "QUEUED") {
 		return delayLabel(hold) ?? "Waiting";
 	}
-	if (state === "LEASED" || state === "RUNNING") {
+	if (isRunning({ state })) {
 		return "Running";
 	}
 	if (state === "COMPLETE") {
@@ -127,17 +101,19 @@ function RunDetails({
 
 function RunDialog({
 	label,
+	children,
 	mentors,
 	tests,
 }: {
 	label: "Mentoring" | "Calibration";
+	children: string;
 	mentors: MentoringActivity["active"];
 	tests: ActiveComparison[];
 }) {
 	return (
 		<Dialog>
-			<InlineLink tone="prose" render={<DialogTrigger />}>
-				{label}
+			<InlineLink tone="count" render={<DialogTrigger />}>
+				{children}
 			</InlineLink>
 			<DialogContent>
 				<DialogHeader>
@@ -178,94 +154,269 @@ function RunDialog({
 	);
 }
 
+function QueueFooter({
+	workspaceSlug,
+	reviews,
+	mentors,
+	groups,
+}: {
+	workspaceSlug: string;
+	reviews: number;
+	mentors: MentoringActivity["active"];
+	groups: ActiveComparison[];
+}) {
+	if (reviews + mentors.length + groups.length === 0) {
+		return null;
+	}
+	const runningMentors = mentors.filter(isRunning).length;
+	const runningGroups = groups.filter((group) => group.running).length;
+	const allRunning = runningMentors === mentors.length && runningGroups === groups.length;
+	const activeTests = groups.flatMap((group) => group.tests).filter(isRunning);
+	return (
+		<CardFooter>
+			<div className="text-xs text-pretty text-muted-foreground">
+				{reviews > 0 && (
+					<>
+						<InlineLink
+							tone="count"
+							render={
+								<ReviewListLink
+									workspaceSlug={workspaceSlug}
+									destination={{ list: "reviews", search: { queueState: "RUNNING" } }}
+								/>
+							}
+						>
+							{formatNumber(reviews)} {reviews === 1 ? "review" : "reviews"}
+							{!allRunning && " running"}
+						</InlineLink>
+						{(mentors.length > 0 || groups.length > 0) && ", "}
+					</>
+				)}
+				{mentors.length > 0 && (
+					<>
+						<RunDialog label="Mentoring" mentors={mentors} tests={groups}>
+							{`${mentors.length} mentoring ${mentors.length === 1 ? "run" : "runs"}`}
+						</RunDialog>
+						{!allRunning && ` (${runningMentors} running)`}
+						{groups.length > 0 && ", "}
+					</>
+				)}
+				{groups.length > 0 && (
+					<>
+						<RunDialog label="Calibration" mentors={mentors} tests={groups}>
+							{allRunning
+								? `${activeTests.length} Calibration ${activeTests.length === 1 ? "test" : "tests"}`
+								: `${groups.length} Calibration ${groups.length === 1 ? "comparison" : "comparisons"}`}
+						</RunDialog>
+						{!allRunning && ` (${runningGroups} running)`}
+					</>
+				)}
+				{allRunning && " running"}
+			</div>
+		</CardFooter>
+	);
+}
+
+function reviewRows(queue: ReviewQueue) {
+	const stages = queue.profile?.flow.stages ?? [];
+	const active: ReviewFlowRun[] =
+		queue.profile?.flow.active ??
+		queue.head
+			.filter((item) => item.status === "RUNNING" && item.operation !== "CALIBRATION")
+			.map((item) => ({
+				item,
+				stage: item.operation === "MENTORING" ? "FEEDBACK" : "REVIEW",
+				since: item.since,
+			}));
+	const waiting = new Map(
+		[...queue.head, ...(queue.profile?.next ?? [])]
+			.filter(
+				(item) =>
+					item.status === "QUEUED" && !item.heldForBudget && item.operation !== "CALIBRATION",
+			)
+			.map((item) => [item.jobId, item]),
+	);
+	const queued = Array.from(waiting.values(), (item) => ({
+		item,
+		stage: "WAITING",
+		since: item.since,
+	}));
+	return [...active, ...queued].map(({ item, since, stage }) => {
+		const timing = stages.find((s) => s.name === stage);
+		return {
+			since,
+			running: item.status === "RUNNING",
+			over: longerThanUsual(since, queue.asOf, timing?.p90),
+			row: (
+				<WorkspaceRunRow
+					key={item.jobId}
+					queue={queue}
+					item={item}
+					since={since}
+					stage={timing}
+					openReview={(id) => <DetailStackLink entry={reviewLevel(id)} single />}
+				/>
+			),
+		};
+	});
+}
+
 /** Live review traffic stays independent of the dates in Activity. A comparison counts once, even with multiple tests. */
 export function WorkspaceNow({ workspaceSlug, queue, mentoring, comparisons }: WorkspaceNowProps) {
 	const reviews = queue.status === "ready" ? queue.queue : undefined;
 	const activity = mentoring.status === "ready" ? mentoring.activity : undefined;
 	const tests = comparisons.status === "ready" ? comparisons.comparisons : undefined;
-	const idle =
-		reviews &&
-		activity &&
-		tests &&
-		tests.length === 0 &&
-		activity.active.length === 0 &&
-		reviews.running + reviews.waiting + reviews.heldForBudget === 0 &&
-		(reviews.profile?.flow.holds.length ?? 0) === 0 &&
-		reviews.profile?.flow.pace.some((h) => h.finished + h.arrived + h.failed + h.other > 0) !==
-			true;
 	const mentors = activity?.active ?? [];
-	const ops = [
-		{
-			label: "Mentoring" as const,
-			Icon: MessagesSquareIcon,
-			count: mentors.length,
-			running: mentors.filter((run) => run.state === "LEASED").length,
-			held: mentors.filter((run) => run.hold === "BUDGET").length,
-		},
-		{
-			label: "Calibration" as const,
-			Icon: FlaskConicalIcon,
-			count: tests?.length ?? 0,
-			running: tests?.filter((group) => group.running).length ?? 0,
-			held:
-				tests?.filter(
-					(group) => !group.running && group.tests.some((test) => test.hold === "BUDGET"),
-				).length ?? 0,
-		},
-	].filter((group) => group.count > 0);
+	const groups = tests ?? [];
+	const rows = reviews ? reviewRows(reviews) : [];
+	const mentorRows = mentors.map((run, i) => ({
+		since: run.since,
+		running: isRunning(run),
+		over: false,
+		row: (
+			<RunLine
+				key={run.since.toISOString() + i}
+				step={run.state === "QUEUED" ? `Mentoring · ${stateLabel(run)}` : "Mentoring"}
+				since={run.since}
+				asOf={activity?.asOf}
+				attempt={run.attempt}
+			>
+				<MessagesSquareIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+				<span>{mentorName(run)}</span>
+			</RunLine>
+		),
+	}));
+	const testRows = groups.map((group) => {
+		const completed = group.tests.filter((test) => test.state === "COMPLETE").length;
+		const models = [
+			...new Set(group.tests.map((test) => test.models).filter((name) => name != null)),
+		];
+		const label = group.tests.length > 1 ? "Version comparison" : "Saved case";
+		return {
+			since: group.startedAt,
+			running: group.running,
+			over: false,
+			row: (
+				<RunLine
+					key={group.comparisonId}
+					step={`Calibration, ${completed} of ${group.tests.length}${group.running ? "" : " · Waiting"}`}
+					since={group.startedAt}
+					asOf={reviews?.asOf ?? activity?.asOf}
+				>
+					<FlaskConicalIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+					<span className="line-clamp-2">{models.length > 1 ? models.join(" vs. ") : label}</span>
+				</RunLine>
+			),
+		};
+	});
+	const ranked = [...rows, ...mentorRows, ...testRows].sort(
+		(a, b) =>
+			Number(b.over) - Number(a.over) ||
+			Number(b.running) - Number(a.running) ||
+			a.since.getTime() - b.since.getTime(),
+	);
+	const visible = ranked.slice(0, 5);
+	const running = ranked.find((entry) => entry.running);
+	if (running && !visible.includes(running)) {
+		visible[visible.length - 1] = running;
+	}
+	const total = (reviews?.running ?? 0) + (reviews?.waiting ?? 0) + mentors.length + groups.length;
+	const oldest = reviews && oldestWaiting(reviews);
+	const next = reviews && nextReview(reviews);
+	const held =
+		mentors.filter((run) => run.hold === "BUDGET").length +
+		groups.filter((group) => !group.running && group.tests.some((test) => test.hold === "BUDGET"))
+			.length;
+	const otherWorkIdle =
+		activity != null && tests != null && groups.length === 0 && mentors.length === 0;
+	let selection = running ? "longest runs first" : "oldest waits first";
+	if (visible[0]?.over === true) {
+		selection = "delays first";
+	}
+	const runs =
+		visible.length > 0 || (reviews?.running ?? 0) > 0 ? (
+			<Card size="sm">
+				<CardHeader>
+					<div className="flex flex-wrap items-baseline justify-between gap-2">
+						<CardTitle render={<h3>Work queue</h3>} />
+						{visible.length > 0 && total > visible.length && (
+							<Popover>
+								<InlineLink size="xs" tone="prose" render={<PopoverTrigger />}>
+									{visible.length} of {formatNumber(total)}, {selection}
+								</InlineLink>
+								<PopoverContent align="start">
+									<PopoverTitle>How we choose these rows</PopoverTitle>
+									<PopoverDescription>
+										Reviews over their usual time come first, then running work and the oldest
+										waits. We keep one row for running work when available.
+									</PopoverDescription>
+									{oldest && (
+										<InlineLink
+											tone="prose"
+											render={<DetailStackLink entry={reviewLevel(oldest.reviewId)} single />}
+										>
+											Longest wait · {oldest.item.label}
+										</InlineLink>
+									)}
+									{next && (
+										<InlineLink
+											tone="prose"
+											render={<DetailStackLink entry={reviewLevel(next.reviewId)} single />}
+										>
+											Next up · {next.item.label}
+										</InlineLink>
+									)}
+								</PopoverContent>
+							</Popover>
+						)}
+					</div>
+					{held > 0 && (
+						<InlineLink
+							tone="prose"
+							render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+						>
+							{held} on hold for budget
+						</InlineLink>
+					)}
+				</CardHeader>
+				<CardContent className="@container flex flex-1 flex-col">
+					{visible.length > 0 ? (
+						<>
+							<div className="mb-1 grid grid-cols-[minmax(0,1fr)_10rem_6rem_6rem] gap-3 text-xs text-muted-foreground @max-2xl:hidden">
+								<span>Work</span>
+								<span>Stage</span>
+								<span className="text-right">Elapsed</span>
+								<span className="text-right">Usually under</span>
+							</div>
+							<ul aria-label="Work queue" className="grid flex-1 auto-rows-fr divide-y">
+								{visible.map((entry) => entry.row)}
+							</ul>
+						</>
+					) : (
+						<p className="text-muted-foreground">Review details unavailable.</p>
+					)}
+				</CardContent>
+				<QueueFooter
+					workspaceSlug={workspaceSlug}
+					reviews={reviews?.running ?? 0}
+					mentors={mentors}
+					groups={groups}
+				/>
+			</Card>
+		) : null;
 	return (
 		<Section title="Now">
-			<div className="@container flex min-h-14 flex-col justify-center gap-4 text-sm tabular-nums">
-				{idle === true && <p className="text-muted-foreground">No work running or waiting.</p>}
-				{reviews && (
-					<>
-						<ReviewFlow queue={reviews} workspaceSlug={workspaceSlug} />
-						<Running queue={reviews} />
-					</>
-				)}
-				{ops.length > 0 && (
-					<div className="space-y-2 not-first:border-t not-first:pt-3">
-						{ops.map(({ label, Icon, count, running, held }) => (
-							<div key={label} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-								<span className="inline-flex w-28 items-center gap-2 font-medium">
-									<Icon className="size-4 text-muted-foreground" aria-hidden />
-									<RunDialog label={label} mentors={mentors} tests={tests ?? []} />
-								</span>
-								{running > 0 && <span>{running} running</span>}
-								{count > running + held && <span>{count - running - held} waiting</span>}
-								{held > 0 && (
-									<InlineLink
-										tone="prose"
-										render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
-									>
-										{held} on hold for budget
-									</InlineLink>
-								)}
-								{label === "Mentoring" &&
-									activity &&
-									mentors.slice(0, 2).map((run, i) => (
-										<span
-											key={run.since.toISOString() + i}
-											className="inline-flex min-w-0 items-baseline gap-2 wrap-anywhere"
-										>
-											<span>{mentorName(run)}</span>
-											<span className="text-xs text-muted-foreground">
-												{elapsedTime(run.since, activity.asOf)}
-											</span>
-										</span>
-									))}
-								{label === "Mentoring" && count > 2 && (
-									<span className="text-xs text-muted-foreground">+{count - 2} more</span>
-								)}
-								{label === "Calibration" && tests?.length === 1 && (
-									<span className="text-xs text-muted-foreground">
-										{tests[0]?.tests.filter((test) => test.state === "COMPLETE").length} of{" "}
-										{tests[0]?.tests.length} tests completed
-									</span>
-								)}
-							</div>
-						))}
-					</div>
+			<div className="@container grid min-h-14 gap-4 text-sm tabular-nums">
+				{reviews ? (
+					<ReviewFlow
+						workspaceSlug={workspaceSlug}
+						queue={reviews}
+						runs={runs}
+						otherWorkIdle={otherWorkIdle}
+						compact={visible.length < 3}
+					/>
+				) : (
+					runs
 				)}
 				{queue.status !== "ready" && <ReadStatus state={queue} name="the queue" />}
 				{mentoring.status !== "ready" && <ReadStatus state={mentoring} name="mentoring" />}

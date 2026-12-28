@@ -110,23 +110,26 @@ Queued and running reviews and long waits show their exact counts.
 Open **Overview** in the workspace to see what Hephaestus is doing.
 If setup is incomplete, follow the link for each remaining step.
 
-- **Now** shows which reviews need attention. Select a waiting, running or held count to open that list.
-  **Requested** and **Finished** cover the last six hours and use the same scale. Finished includes reviews with partial results.
-  The four stages between them show current work. A long wait or slow stage shows how many took longer than usual.
+- **Now** shows which reviews need attention. Select a waiting or held count to open that list.
+  The four stages show how many reviews are waiting, preparing work, reviewing or preparing feedback.
+  A review that is preparing feedback still counts as a running review.
+  **Usually under** shows the time that 90% of successful first attempts took.
+  Hephaestus needs at least ten such attempts in the last 30 days to show that time.
+  A stage shows a delay when its longest time meets both conditions.
+  It must be at least twice the usual time and at least ten minutes longer.
+  An individual review can pass the usual time before the stage shows a delay.
+  If reviews cannot start, use the link beside the reason to check the model, budget or review settings.
+- **Work queue** shows up to five rows. Reviews over their usual time come first, then running work and the oldest waits.
+  If some rows are hidden, select the count above the list to see how Hephaestus chose the rows.
+  Open the work to inspect a review. Select the review count below the list to see all running reviews.
+  Select the mentoring run count to see the participants, status and measured usage for active runs.
+  Select the Calibration count to inspect the tests in each active comparison.
+  Calibration tests send no feedback and leave live results and standing unchanged.
+- **Last 6 hours** compares requested and finished reviews on the same scale. Finished includes reviews with partial results.
   The failure count opens all failed reviews. The time limit count shows how many of the failures reached that limit.
   The open review chart shows the number still open at the end of each hour.
   Point to a chart or focus it to see each hour.
-  If reviews cannot start, the chart groups changes still on hold by their hour of arrival.
-  The oldest change can predate the hold. Use the link beside the reason to check the model, budget or review settings.
-  Compare a long wait or slow stage with the time that 90% of successful first attempts took.
-  Hephaestus needs at least ten such attempts in the last 30 days to show that time.
-  When up to five reviews run, compare the elapsed time for each with its usual duration.
-  With more reviews, the list shows slow runs and repeated attempts. Select the running count to see all of them.
-  Open the work to inspect a review. **Next up** names the next job that can start.
-  An older review can still be waiting for a provider.
-  Select **Mentoring** to see the participants, status and measured usage for active runs.
-  Select **Calibration** to inspect the tests in each active comparison.
-  Calibration tests send no feedback and leave live results and standing unchanged.
+  The chart groups changes still on hold by their hour of arrival. The oldest change can predate the hold.
 - **Activity** shows reviews and their results, Mentor runs and feedback delivery.
   Reviews count on the day Hephaestus creates them. Results count on the day Hephaestus records them.
   A result today can come from an earlier review.

@@ -69,39 +69,45 @@ record ReviewFlow(
                 .filter(group -> "WAITING".equals(group.getState()) && !"CALIBRATION".equals(group.getOperation()))
                 .toList();
         var stages = new ArrayList<ReviewFlowDTO.Stage>();
+        var oldestWait = waiting.stream()
+                .map(ReviewRepository.QueueGroup::getOldest)
+                .min(Instant::compareTo)
+                .orElse(null);
+        var usualWait = waitRange == null ? null : waitRange.getSlow();
         stages.add(new ReviewFlowDTO.Stage(
                 "WAITING",
                 waiting.stream()
                         .mapToLong(ReviewRepository.QueueGroup::getAmount)
                         .sum(),
-                waiting.stream()
-                        .map(ReviewRepository.QueueGroup::getOldest)
-                        .min(Instant::compareTo)
-                        .orElse(null),
+                oldestWait,
                 waitRange == null ? null : waitRange.getTypical(),
-                waitRange == null ? null : waitRange.getSlow(),
+                usualWait,
                 waitRange == null
                         ? null
                         : waiting.stream()
                                 .mapToLong(ReviewRepository.QueueGroup::getLonger)
-                                .sum()));
+                                .sum(),
+                delayed(now, oldestWait, usualWait)));
         stages.addAll(List.of("PREPARING", "REVIEW", "FEEDBACK").stream()
                 .map(name -> {
                     var active = running.stream()
                             .filter(r -> name.equals(r.getStage()))
                             .toList();
                     var range = ranges.get(name);
+                    var oldest = active.isEmpty() ? null : active.getFirst().getSince();
+                    var usual = range == null ? null : range.getSlow();
                     return new ReviewFlowDTO.Stage(
                             name,
                             (long) active.size(),
-                            active.isEmpty() ? null : active.getFirst().getSince(),
+                            oldest,
                             range == null ? null : range.getTypical(),
-                            range == null ? null : range.getSlow(),
+                            usual,
                             range == null
                                     ? null
                                     : active.stream()
                                             .filter(r -> r.getSince().isBefore(threshold(now, range.getSlow())))
-                                            .count());
+                                            .count(),
+                            delayed(now, oldest, usual));
                 })
                 .toList());
         var preview = running.stream()
@@ -113,6 +119,11 @@ record ReviewFlow(
                 .limit(5)
                 .toList();
         return new ReviewFlow(hours, stages, holds, preview, distribution);
+    }
+
+    /** Crossing the 90th percentile alone is routine. A stage alert needs both a relative and an absolute delay. */
+    static boolean delayed(Instant now, @Nullable Instant oldest, @Nullable Double usual) {
+        return oldest != null && usual != null && !oldest.isAfter(threshold(now, Math.max(2 * usual, usual + 600)));
     }
 
     private static Instant threshold(Instant now, double seconds) {

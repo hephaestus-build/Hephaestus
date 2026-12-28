@@ -53,7 +53,7 @@ function sections(phase: Phase) {
 export const FullOverview = meta.story({
 	args: { ...sections("busy") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "2 running" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "2 reviews" })).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		await expect(canvas.getByText("63")).toBeVisible();
@@ -79,9 +79,8 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("3 saved cases")).toBeVisible();
 		await expect(canvas.getByText("4 versions tested")).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
-		await expect(canvas.getByText("Longer wait than usual")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Requested by hour" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Finished by hour" })).toBeVisible();
+		await expect(canvas.getByText("Reviews are keeping up")).toBeVisible();
+		await expect(canvas.getByRole("group", { name: "Reviews by hour" })).toBeVisible();
 	},
 });
 /** Start without Git or a model. Each incomplete step links to the place to finish it. */
@@ -165,7 +164,7 @@ export const BudgetHold = meta.story({
 export const NeedsAttention = meta.story({
 	args: { ...sections("fault"), state: ThreeFaults.composed.args.state },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Provider paused")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Provider paused" })).toBeVisible();
 		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
 	},
 });

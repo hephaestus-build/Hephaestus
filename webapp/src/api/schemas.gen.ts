@@ -18250,23 +18250,28 @@ export const ReviewFlowSchema = {
 				$ref: "#/components/schemas/ReviewFlowStage",
 			},
 		},
-		timeouts: {
-			type: "integer",
-			format: "int64",
-		},
 		verdict: {
 			$ref: "#/components/schemas/ReviewPaceVerdict",
 		},
 	},
-	required: ["active", "holds", "pace", "stages", "timeouts", "verdict"],
+	required: ["active", "holds", "pace", "stages", "verdict"],
 } as const;
 
 export const ReviewFlowHoldSchema = {
 	type: "object",
+	description:
+		"Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.",
 	properties: {
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		hourly: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
 		},
 		oldest: {
 			type: "string",
@@ -18275,12 +18280,8 @@ export const ReviewFlowHoldSchema = {
 		reason: {
 			type: "string",
 		},
-		recent: {
-			type: "integer",
-			format: "int64",
-		},
 	},
-	required: ["amount", "oldest", "reason", "recent"],
+	required: ["amount", "hourly", "oldest", "reason"],
 } as const;
 
 export const ReviewFlowHourSchema = {
@@ -18295,6 +18296,11 @@ export const ReviewFlowHourSchema = {
 		failed: {
 			type: "integer",
 			format: "int64",
+		},
+		failedTimeouts: {
+			type: "integer",
+			format: "int64",
+			description: "Failures in this hour caused by a time limit.",
 		},
 		finished: {
 			type: "integer",
@@ -18312,8 +18318,21 @@ export const ReviewFlowHourSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		timeouts: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["arrived", "failed", "finished", "open", "other", "start"],
+	required: [
+		"arrived",
+		"failed",
+		"failedTimeouts",
+		"finished",
+		"open",
+		"other",
+		"start",
+		"timeouts",
+	],
 } as const;
 
 export const ReviewFlowRunSchema = {
@@ -18338,9 +18357,20 @@ export const ReviewFlowStageSchema = {
 	description:
 		"Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.",
 	properties: {
+		aboveUsual: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Current count above the stage's usual 90th percentile. Absent without a baseline.",
+		},
 		amount: {
 			type: "integer",
 			format: "int64",
+		},
+		delayed: {
+			type: "boolean",
+			description:
+				"The longest duration is at least twice the 90th percentile and at least ten minutes above it.",
 		},
 		median: {
 			type: "number",
@@ -18358,7 +18388,7 @@ export const ReviewFlowStageSchema = {
 			format: "double",
 		},
 	},
-	required: ["amount", "name"],
+	required: ["amount", "delayed", "name"],
 } as const;
 
 export const ReviewHealthSchema = {

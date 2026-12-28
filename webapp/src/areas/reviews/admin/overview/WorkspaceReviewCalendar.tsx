@@ -601,7 +601,7 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 	const delivery = stage("feedback");
 	const totalRuns = countRuns(runs);
 	return (
-		<div className="@container">
+		<div className="@container divide-y">
 			{reviews}
 			{results}
 			{props.activity && totalRuns > 0 && (

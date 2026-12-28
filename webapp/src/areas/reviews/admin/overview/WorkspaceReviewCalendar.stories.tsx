@@ -78,7 +78,7 @@ export const ReviewOutcomes = meta.story({
 export const GitLab = meta.story({
 	args: { state: readyReviewOverview(period.overview), provider: "GITLAB" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "27 merge requests" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "28 merge requests" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("itemKind=scm.pull_request"),
 		);

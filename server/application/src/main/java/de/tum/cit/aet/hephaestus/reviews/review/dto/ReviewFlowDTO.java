@@ -55,7 +55,13 @@ public record ReviewFlowDTO(
 
             @Schema(description = "Current count above the stage's usual 90th percentile. Absent without a baseline.")
             @Nullable
-            Long aboveUsual) {}
+            Long aboveUsual,
+
+            @Schema(
+                    description =
+                            "The longest duration is at least twice the 90th percentile and at least ten minutes above it.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean delayed) {}
 
     @Schema(
             name = "ReviewFlowHoldDTO",

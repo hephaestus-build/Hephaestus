@@ -49,7 +49,7 @@ export function ActivityRow({
 	return (
 		<div
 			className={cn(
-				"grid min-w-0 gap-x-6 gap-y-3 py-4 text-sm tabular-nums",
+				"grid min-w-0 gap-x-6 gap-y-3 py-4 text-sm tabular-nums first:pt-0 last:pb-0",
 				align === "start" ? "items-start" : "items-center",
 				showTrend
 					? "@4xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.45fr)]"
@@ -57,10 +57,10 @@ export function ActivityRow({
 			)}
 		>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-col @4xl:items-start @4xl:gap-y-1">
-				<h3 className="flex items-center gap-2 font-semibold">
+				<h4 className="flex items-center gap-2 font-semibold">
 					<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
 					{link ? <InlineLink render={link}>{label}</InlineLink> : label}
-				</h3>
+				</h4>
 				<div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
 					<span className="text-xl font-semibold tracking-tight">{value}</span>
 					{comparison &&

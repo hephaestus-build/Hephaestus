@@ -1,10 +1,10 @@
 import { ClockAlertIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { ReviewQueue, ReviewQueueItem, ReviewFlowStage } from "@/api/types.gen";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
 import { InlineLink } from "@/components/ui/inline-link";
 import { itemName } from "@/lib/item-kinds";
-import { elapsedTime, labels, stageTime } from "./review-flow";
+import { elapsedTime, labels, longerThanUsual, nextReview, stageTime } from "./review-flow";
 
 export function delayLabel(hold?: string | null) {
 	switch (hold ?? "") {
@@ -31,7 +31,7 @@ export function delayLabel(hold?: string | null) {
 		}
 	}
 }
-/** The time shown is the age of this step. The track ends where nine in ten first attempts have finished. */
+
 export function WorkspaceRunRow({
 	queue,
 	item,
@@ -49,50 +49,60 @@ export function WorkspaceRunRow({
 	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
 	const name = itemName(item.item);
 	const title = item.item.title ?? item.item.label;
-	const seconds = Math.max(0, (queue.asOf.getTime() - since.getTime()) / 1000);
-	const high = stage?.p90;
-	const over = high != null && seconds > high;
 	const fallback = { REVIEW: "Reviewing", MENTORING: "Preparing feedback", CALIBRATION: "Testing" };
-	const step = stage
-		? labels[stage.name]
-		: (delayLabel(item.delayReason) ?? fallback[item.operation ?? "REVIEW"]);
+	let step = stage ? (labels[stage.name] ?? stage.name) : fallback[item.operation ?? "REVIEW"];
+	if (item.status === "QUEUED") {
+		step = delayLabel(item.delayReason) ?? "Waiting";
+		if (nextReview(queue)?.jobId === item.jobId) {
+			step = "Waiting · Next up";
+		}
+	}
 	return (
-		<li className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @2xl:grid-cols-[minmax(0,1fr)_10rem_8rem_6rem]">
+		<RunLine step={step} since={since} asOf={queue.asOf} attempt={item.attempt} high={stage?.p90}>
 			<InlineLink
 				className="inline-flex max-w-full min-w-0 items-center"
-				tone="prose"
 				title={title}
 				render={openReview(item.reviewId)}
 			>
 				<Icon aria-hidden className="me-1.5 size-4 shrink-0" />
-				<span className="truncate">
-					{name}
-					{name !== title && <> · {title}</>}
+				<span className="line-clamp-2 @2xl:block @2xl:truncate">
+					<span className="@max-4xl:sr-only">{name}</span>
+					<span className="@4xl:hidden" aria-hidden>
+						{item.item.label}
+					</span>
+					{name !== title && title !== item.item.label && <> · {title}</>}
 				</span>
 			</InlineLink>
-			<div className="row-start-2 flex items-center gap-2 text-xs text-muted-foreground @2xl:row-start-auto">
+		</RunLine>
+	);
+}
+
+export function RunLine({
+	children,
+	step,
+	since,
+	asOf,
+	attempt,
+	high,
+}: {
+	children: ReactNode;
+	step: string;
+	since: Date;
+	asOf?: Date;
+	attempt?: number | null;
+	high?: number;
+}) {
+	const over = longerThanUsual(since, asOf, high);
+	return (
+		<li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @2xl:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem]">
+			<div className="flex min-w-0 items-center gap-1.5 wrap-anywhere">{children}</div>
+			<div className="row-start-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground @2xl:row-start-auto">
 				{step}
-				{(item.attempt ?? 0) >= 3 && (
-					<span className="font-medium text-warning">Try {item.attempt}</span>
-				)}
-			</div>
-			<div className="col-start-2 row-start-2 w-32 @2xl:col-start-auto @2xl:row-start-auto @2xl:w-full">
-				{over && (
-					<span className="block text-right text-xs text-muted-foreground">
-						90% within {stageTime(high)}
-					</span>
-				)}
-				{!over && stage?.median != null && (
-					<span className="block text-right text-xs text-muted-foreground">
-						Median {stageTime(stage.median)}
-					</span>
-				)}
+				{(attempt ?? 0) >= 3 && <span className="font-medium text-warning">Try {attempt}</span>}
 			</div>
 			<time
 				dateTime={since.toISOString()}
-				className={`inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums ${
-					over ? "font-medium text-warning" : ""
-				}`}
+				className={`col-start-2 row-start-1 inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums @2xl:col-start-auto @2xl:row-start-auto ${over ? "font-medium text-warning" : ""}`}
 			>
 				{over && (
 					<>
@@ -100,8 +110,18 @@ export function WorkspaceRunRow({
 						<span className="sr-only">Above the usual range</span>
 					</>
 				)}
-				{elapsedTime(since, queue.asOf)}
+				{asOf ? elapsedTime(since, asOf) : "—"}
 			</time>
+			<span className="text-right text-xs text-muted-foreground">
+				{high == null ? (
+					<span className="@max-2xl:hidden">—</span>
+				) : (
+					<>
+						<span className="@2xl:sr-only">Usually under </span>
+						{stageTime(high)}
+					</>
+				)}
+			</span>
 		</li>
 	);
 }

@@ -8554,15 +8554,17 @@ export type ReviewFlow = {
 	holds: Array<ReviewFlowHold>;
 	pace: Array<ReviewFlowHour>;
 	stages: Array<ReviewFlowStage>;
-	timeouts: number;
 	verdict: ReviewPaceVerdict;
 };
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export type ReviewFlowHold = {
 	amount: number;
+	hourly: Array<number>;
 	oldest: string;
 	reason: string;
-	recent: number;
 };
 
 /**
@@ -8571,10 +8573,15 @@ export type ReviewFlowHold = {
 export type ReviewFlowHour = {
 	arrived: number;
 	failed: number;
+	/**
+	 * Failures in this hour caused by a time limit.
+	 */
+	failedTimeouts: number;
 	finished: number;
 	open: number;
 	other: number;
 	start: string;
+	timeouts: number;
 };
 
 export type ReviewFlowRun = {
@@ -8587,7 +8594,15 @@ export type ReviewFlowRun = {
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export type ReviewFlowStage = {
+	/**
+	 * Current count above the stage's usual 90th percentile. Absent without a baseline.
+	 */
+	aboveUsual?: number;
 	amount: number;
+	/**
+	 * The longest duration is at least twice the 90th percentile and at least ten minutes above it.
+	 */
+	delayed: boolean;
 	median?: number;
 	name: string;
 	oldest?: string;

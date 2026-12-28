@@ -117,11 +117,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		...reviewHandlers(),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d");
-	const running = await screen.findByRole(
-		"list",
-		{ name: "running operations" },
-		ROUTE_RENDER_WAIT,
-	);
+	const running = await screen.findByRole("list", { name: "Work queue" }, ROUTE_RENDER_WAIT);
 	expect(profile).toBe("true");
 	await userEvent.click(within(running).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
@@ -217,7 +213,7 @@ it("reads the same period for turns and spend and shows test counts without load
 	expect(turns).toContain(reads.get("usage-false"));
 	expect(turns).toContain(reads.get("usage-true"));
 	expect(reads.get("usage-true")).not.toBe(reads.get("usage-false"));
-	await screen.findByText("0 of 1 tests completed", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Calibration, 0 of 1", undefined, ROUTE_RENDER_WAIT);
 	expect(tests).not.toHaveBeenCalled();
 });
 
