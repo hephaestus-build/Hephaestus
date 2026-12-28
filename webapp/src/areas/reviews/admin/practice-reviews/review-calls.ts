@@ -1,5 +1,10 @@
+import type { ReviewCall, ReviewContentState } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import type { Call, CallNames } from "./review-call-types";
+
+export interface CallNames {
+	people: Readonly<Record<string, string>>;
+	practices: Readonly<Record<string, string>>;
+}
 
 export function personName(id: string, names?: CallNames) {
 	return definitionFor(names?.people ?? {}, id, "Somebody in this review");
@@ -9,19 +14,19 @@ export function practiceName(key: string, names?: CallNames) {
 }
 
 export interface CallNode {
-	call: Call;
-	phases: Map<string | undefined, CallNode[]>;
+	call: ReviewCall;
+	phases: Map<string | null, CallNode[]>;
 }
 
 /** A child can precede its workflow. Keep calls with a missing parent visible. */
-export function callTree(calls: readonly Call[]): CallNode[] {
+export function callTree(calls: readonly ReviewCall[]): CallNode[] {
 	const nodes = new Map(
 		calls.map((call): [string, CallNode] => [call.id, { call, phases: new Map() }]),
 	);
 	const roots: CallNode[] = [];
 	for (const node of nodes.values()) {
-		const { parent, phase } = node.call;
-		const workflow = parent === undefined ? undefined : nodes.get(parent);
+		const { parentId, phase } = node.call;
+		const workflow = parentId === null ? undefined : nodes.get(parentId);
 		if (workflow?.call.kind !== "WORKFLOW" || workflow === node) {
 			roots.push(node);
 			continue;
@@ -34,4 +39,20 @@ export function callTree(calls: readonly Call[]): CallNode[] {
 		}
 	}
 	return roots;
+}
+export function callsContentMessage(state: ReviewContentState): string | undefined {
+	switch (state) {
+		case "SHOWN": {
+			return undefined;
+		}
+		case "HIDDEN": {
+			return "The calls of this review are hidden.";
+		}
+		case "UNAVAILABLE": {
+			return "The evidence for these calls is no longer available.";
+		}
+		default: {
+			return "Unknown access state for these calls.";
+		}
+	}
 }

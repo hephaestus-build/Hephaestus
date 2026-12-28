@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
 	nestedCalls,
-	reviewCalls,
+	phasedCalls,
 	agentCall,
 	failedCall,
 	runningCall,
@@ -9,7 +9,7 @@ import {
 import { callTree } from "./review-calls";
 
 it("groups agents by workflow and phase even when the workflow arrives last", () => {
-	const roots = callTree([...reviewCalls].reverse());
+	const roots = callTree([...phasedCalls].reverse());
 	expect(
 		roots.map((root) => [...root.phases.values()].map((group) => group.map((node) => node.call))),
 	).toStrictEqual([[[runningCall], [failedCall, agentCall]]]);

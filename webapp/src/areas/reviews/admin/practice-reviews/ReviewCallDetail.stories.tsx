@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import {
 	callNames,
@@ -7,13 +7,13 @@ import {
 	failedCall,
 	runningCall,
 	workflowCall,
-	threadCalls,
+	threadCall,
 } from "./review-call-fixtures";
 import { ReviewCallDetail } from "./ReviewCallDetail";
 
 const meta = preview.meta({ component: ReviewCallDetail, tags: ["autodocs"] });
 export const Agent = meta.story({
-	args: { call: agentCall, names: callNames },
+	args: { state: { status: "ready", call: agentCall }, names: callNames },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("src/delay.ts:4 · Added · Written by Copper Fox")).toBeVisible();
 		await expect(
@@ -22,41 +22,57 @@ export const Agent = meta.story({
 		await expect(canvas.getByText("src/delay.ts:6 · Unchanged")).toBeVisible();
 	},
 });
-export const Running = meta.story({ args: { call: runningCall } });
+export const Running = meta.story({ args: { state: { status: "ready", call: runningCall } } });
 export const Failed = meta.story({
-	args: { call: failedCall },
+	args: { state: { status: "ready", call: failedCall } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Time limit reached/u)).toBeVisible();
+		await expect(canvas.getByText(/reached its time limit/u)).toBeVisible();
 	},
 });
-export const WorkflowWithoutModel = meta.story({ args: { call: workflowCall } });
-export const Thread = meta.story({ args: { call: threadCalls[0], names: callNames } });
-
-export const UnknownFailure = meta.story({
-	args: { call: { ...failedCall, failure: { reason: "NEW_CODE", message: "The session ended." } } },
+export const WorkflowWithoutModel = meta.story({
+	args: { state: { status: "ready", call: workflowCall } },
+});
+export const Thread = meta.story({
+	args: { state: { status: "ready", call: threadCall }, names: callNames },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The session ended.")).toBeVisible();
+		await expect(canvas.getByText("Snow Owl")).toBeVisible();
+		await expect(canvas.getByText("Blue Bee")).toBeVisible();
 	},
+});
+
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const ErrorState = meta.story({
+	name: "Error",
+	args: { state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() } },
+});
+export const Deleted = meta.story({
+	args: { state: { status: "ready", call: { ...agentCall, contentState: "DELETED" } } },
+});
+export const Hidden = meta.story({
+	args: { state: { status: "ready", call: { ...agentCall, contentState: "HIDDEN" } } },
 });
 export const MissingNames = meta.story({
-	args: { call: threadCalls[0] },
+	args: { state: { status: "ready", call: threadCall } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("thread · Written by Somebody in this review")).toBeVisible();
 		await expect(canvas.queryByText(/owl-2/u)).toBeNull();
-		await expect(canvas.getByText("state-decision")).toBeVisible();
+		await expect(canvas.getAllByText("state-decision")[0]).toBeVisible();
 	},
 });
 export const WithProblem = meta.story({
 	args: {
 		names: callNames,
-		call: {
-			...workflowCall,
-			answer: {
-				outcome: "NOT_MET",
-				reason: "The retry policy is unclear.",
-				problems: [
-					{ what: "The delay has no explanation.", severity: "MAJOR", evidence: quotedLines },
-				],
+		state: {
+			status: "ready",
+			call: {
+				...workflowCall,
+				answer: {
+					outcome: "NOT_MET",
+					reason: "The retry policy is unclear.",
+					problems: [
+						{ what: "The delay has no explanation.", severity: "MAJOR", evidence: quotedLines },
+					],
+				},
 			},
 		},
 	},

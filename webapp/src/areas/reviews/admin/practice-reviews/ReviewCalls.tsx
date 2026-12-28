@@ -1,16 +1,39 @@
+import type { ReviewCalls as Calls } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import type { PanelState } from "@/lib/panel-state";
+
+import { callsContentMessage } from "./review-calls";
 import { ReviewCallList, type ReviewCallListProps } from "./ReviewCallList";
 
+export const CALLS_DESCRIPTION = "What the review recorded about its calls.";
+
 export interface ReviewCallsProps extends Omit<ReviewCallListProps, "calls"> {
-	state: PanelState<Pick<ReviewCallListProps, "calls">>;
+	state: PanelState<{ journal: Calls }>;
+	foldKey?: string;
 }
 
-export function ReviewCalls({ state, ...options }: ReviewCallsProps) {
+/** A review’s journal section appears when the read gives it calls or an access state to show. */
+export function ReviewCalls({ state, foldKey, ...options }: ReviewCallsProps) {
+	if (
+		state.status === "loading" ||
+		(state.status === "ready" &&
+			state.journal.contentState === "SHOWN" &&
+			state.journal.calls.length === 0)
+	) {
+		return null;
+	}
+	const accessMessage =
+		state.status === "ready" ? callsContentMessage(state.journal.contentState) : undefined;
 	return (
-		<Section level={3} size="lg" title="Review calls" className="min-w-0">
-			{state.status === "loading" && <p role="status">Loading review calls…</p>}
+		<Section
+			level={3}
+			size="lg"
+			title="Review calls"
+			description={CALLS_DESCRIPTION}
+			foldKey={state.status === "error" ? undefined : foldKey}
+			className="min-w-0"
+		>
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
@@ -19,7 +42,12 @@ export function ReviewCalls({ state, ...options }: ReviewCallsProps) {
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" && <ReviewCallList calls={state.calls} {...options} />}
+			{state.status === "ready" &&
+				(accessMessage === undefined ? (
+					<ReviewCallList calls={state.journal.calls} {...options} />
+				) : (
+					<p className="text-muted-foreground">{accessMessage}</p>
+				))}
 		</Section>
 	);
 }

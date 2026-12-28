@@ -6,8 +6,19 @@ import {
 	LoaderIcon,
 } from "lucide-react";
 
-import type { Call } from "@/areas/reviews/admin/practice-reviews/review-call-types";
-import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
+import type {
+	ReviewCallContentState,
+	ReviewCallEffort,
+	ReviewCallFailureReason,
+	ReviewCallModel,
+	ReviewCallState,
+	ReviewCall,
+} from "@/api/types.gen";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 
 export const WAITING_CALL: StatusDef = {
 	label: "Waiting",
@@ -16,7 +27,7 @@ export const WAITING_CALL: StatusDef = {
 	description: "The call was requested and has yet to start.",
 };
 
-export const REVIEW_CALL_STATE_DEFS: StatusDefs<Call["status"]> = {
+export const REVIEW_CALL_STATE_DEFS: StatusDefs<ReviewCallState> = {
 	RUNNING: {
 		label: "Running",
 		icon: LoaderIcon,
@@ -43,24 +54,44 @@ export const REVIEW_CALL_STATE_DEFS: StatusDefs<Call["status"]> = {
 	},
 };
 
-export const REVIEW_CALL_KIND_LABELS: Record<Call["kind"], string> = {
+export const REVIEW_CALL_KIND_LABELS: Record<ReviewCall["kind"], string> = {
 	WORKFLOW: "Workflow",
-	AGENT: "Agent",
+	AGENT: "Asks an agent",
 };
 
-export const REVIEW_CALL_MODEL_LABELS: Record<NonNullable<Call["model"]>, string> = {
-	quick: "Quick",
-	strong: "Strong",
+export const REVIEW_CALL_MODEL_LABELS: Record<ReviewCallModel, string> = {
+	QUICK: "Quick",
+	STRONG: "Strong",
 };
 
-export const REVIEW_CALL_REASONS = {
-	NOT_CAPTURED: "Source not captured",
-	NO_ACCESS: "Access denied",
-	MODEL_FAILED: "Model failed",
-	TIME: "Time limit reached",
-	BUDGET: "Budget reached",
-	LIMIT: "Limit reached",
-	WORKFLOW_FAILED: "Workflow failed",
-	PROVIDER_AWAY: "Model provider unavailable",
-	INTERRUPTED: "Review interrupted",
+export const REVIEW_CALL_EFFORT_LABELS: Record<ReviewCallEffort, string> = {
+	LOW: "Low effort",
+	MEDIUM: "Medium effort",
+	HIGH: "High effort",
 };
+
+export const REVIEW_CALL_REASONS: Record<ReviewCallFailureReason, string> = {
+	NOT_CAPTURED: "The call needed a source the review had not captured.",
+	NO_ACCESS: "The call could not access a source it needed.",
+	MODEL_FAILED: "The model did not give an answer that the call could use.",
+	TIME: "The call reached its time limit.",
+	BUDGET: "The call reached a budget limit.",
+	LIMIT: "The call reached a limit.",
+	WORKFLOW_FAILED: "The workflow failed during this call.",
+	PROVIDER_AWAY: "The model provider was unavailable.",
+	INTERRUPTED: "The review attempt ended before the call finished.",
+};
+
+export function reviewCallReason(reason: string): string {
+	return definitionFor(REVIEW_CALL_REASONS, reason, "Unknown reason.");
+}
+
+const CALL_CONTENT: Record<ReviewCallContentState, string | undefined> = {
+	KEPT: undefined,
+	DELETED: "The details of this call are no longer available.",
+	HIDDEN: "You do not have access to the details of this call.",
+};
+
+export function callContentMessage(state: ReviewCallContentState): string | undefined {
+	return Object.hasOwn(CALL_CONTENT, state) ? CALL_CONTENT[state] : "Unknown call access state.";
+}

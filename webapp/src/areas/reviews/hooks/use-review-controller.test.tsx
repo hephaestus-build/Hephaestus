@@ -9,15 +9,18 @@ import {
 	getReviewTabCountsQueryKey,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewDetail, ReviewStep } from "@/api/types.gen";
+import type { ReviewCall, ReviewDetail } from "@/api/types.gen";
 import {
 	personalReview,
 	reviewDetailCompleted,
 	reviewFeedback,
 	withheldReview,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import {
+	callJournal,
+	reviewCall,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { reviewStep } from "@/areas/reviews/admin/practice-reviews/review-step-fixtures";
 import { server } from "@/mocks/server";
 
 import { type ReviewController, useReviewController } from "./use-review-controller";
@@ -117,8 +120,8 @@ describe("a review whose results are still processed", () => {
 	});
 });
 
-/** Serves the review with one step, both as they stand now. */
-function serveStep(status: ReviewDetail["status"], step: ReviewStep) {
+/** Serves the review and the current state of one call. */
+function serveCall(status: ReviewDetail["status"], call: ReviewCall) {
 	server.use(
 		http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
 			HttpResponse.json({ ...reviewDetailCompleted, status }),
@@ -126,28 +129,28 @@ function serveStep(status: ReviewDetail["status"], step: ReviewStep) {
 		http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/demo/practices/reviews/:reviewId/steps", () =>
-			HttpResponse.json({ reviewId, contentState: "SHOWN", steps: [step] }),
+		http.get("*/workspaces/demo/practices/reviews/:reviewId/calls", () =>
+			HttpResponse.json(callJournal(reviewId, [call])),
 		),
 	);
 }
 
-function stepStateOf(controller: ReviewController): string | undefined {
-	return controller.steps.status === "ready" ? controller.steps.steps[0]?.state : undefined;
+function callStateOf(controller: ReviewController): string | undefined {
+	return controller.calls.status === "ready" ? controller.calls.journal.calls[0]?.state : undefined;
 }
 
-describe("the steps of a review", () => {
-	it("are read again when the review ends, so no step stays running on the page", async () => {
+describe("the calls of a review", () => {
+	it("are read again when the review ends, so no call stays running on the page", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		serveStep("RUNNING", reviewStep("check-practice", { state: "RUNNING", endedAt: null }));
+		serveCall("RUNNING", reviewCall("check-practice", { state: "RUNNING", endedAt: null }));
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const { result, unmount } = render(client);
 		try {
-			await waitFor(() => expect(stepStateOf(result.current)).toBe("RUNNING"));
+			await waitFor(() => expect(callStateOf(result.current)).toBe("RUNNING"));
 			await waitFor(() => expect(result.current.review.status).toBe("ready"));
-			serveStep("COMPLETE", reviewStep("check-practice"));
+			serveCall("COMPLETE", reviewCall("check-practice"));
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			await waitFor(() => expect(stepStateOf(result.current)).toBe("SUCCEEDED"));
+			await waitFor(() => expect(callStateOf(result.current)).toBe("SUCCEEDED"));
 		} finally {
 			unmount();
 			client.clear();
@@ -363,7 +366,7 @@ describe("a loaded review whose next read fails", () => {
 	/** One poll, and the client's three retries of a failed read after 1, 2 and 4 seconds. */
 	const POLL_WITH_RETRIES_MS = ACTIVE_REVIEW_POLL_MS + 8000;
 
-	/** Loads a running review with a step and its checks, then lets every next read answer `next`. */
+	/** Loads a running review with a call and its checks, then lets every next read answer `next`. */
 	async function loadedThen(next: () => Response, verify: (read: Loaded) => Promise<void>) {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const review = answer(() => HttpResponse.json(RUNNING));
@@ -371,14 +374,8 @@ describe("a loaded review whose next read fails", () => {
 			["feedback-checks", answer(() => HttpResponse.json([]))],
 			["trace", answer(problem(404))],
 			[
-				"steps",
-				answer(() =>
-					HttpResponse.json({
-						reviewId,
-						contentState: "SHOWN",
-						steps: [reviewStep("check-practice")],
-					}),
-				),
+				"calls",
+				answer(() => HttpResponse.json(callJournal(reviewId, [reviewCall("check-practice")]))),
 			],
 		] as const;
 		server.use(
@@ -391,7 +388,7 @@ describe("a loaded review whose next read fails", () => {
 		const { result, unmount } = render(client);
 		try {
 			await waitFor(() => expect(result.current.review.status).toBe("ready"));
-			await waitFor(() => expect(stepStateOf(result.current)).toBe("SUCCEEDED"));
+			await waitFor(() => expect(callStateOf(result.current)).toBe("SUCCEEDED"));
 			const become = (later: () => Response) => {
 				review.become(later);
 				for (const [, part] of parts) {
@@ -422,7 +419,7 @@ describe("a loaded review whose next read fails", () => {
 			await loadedThen(next, async ({ current, become }) => {
 				await waitFor(() => expect(current().refreshFailure).toBeDefined());
 				expect(current().review).toMatchObject({ status: "ready", review: { id: reviewId } });
-				expect(stepStateOf(current())).toBe("SUCCEEDED");
+				expect(callStateOf(current())).toBe("SUCCEEDED");
 				become(() => HttpResponse.json(RUNNING));
 				await vi.advanceTimersByTimeAsync(POLL_WITH_RETRIES_MS);
 				await waitFor(() => expect(current().review).toMatchObject({ status: "ready" }));
@@ -447,7 +444,7 @@ describe("a loaded review whose next read fails", () => {
 				assert(now.status === "error");
 				expect(now.error).toBeInstanceOf(TypeError);
 			});
-			expect(stepStateOf(current())).toBeUndefined();
+			expect(callStateOf(current())).toBeUndefined();
 		});
 	});
 
@@ -459,7 +456,7 @@ describe("a loaded review whose next read fails", () => {
 			await waitFor(() =>
 				expect(current().review).toMatchObject({ review: { contentState: "UNAVAILABLE" } }),
 			);
-			expect(stepStateOf(current())).toBeUndefined();
+			expect(callStateOf(current())).toBeUndefined();
 			expect(current().trace).toBeUndefined();
 			expect(current().nothingPosted).toBeUndefined();
 		});

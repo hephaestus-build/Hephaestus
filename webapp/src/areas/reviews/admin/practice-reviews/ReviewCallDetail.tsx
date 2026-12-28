@@ -1,6 +1,11 @@
 import { z } from "zod";
-import { REVIEW_CALL_REASONS } from "@/areas/reviews/vocabulary/review-call-defs";
+import type { ReviewCallDetail as CallDetail, Place } from "@/api/types.gen";
+import {
+	callContentMessage,
+	REVIEW_CALL_REASONS,
+} from "@/areas/reviews/vocabulary/review-call-defs";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
@@ -12,8 +17,10 @@ import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import type { Call, Place, CallNames } from "./review-call-types";
-import { personName, practiceName } from "./review-calls";
+import type { PanelState } from "@/lib/panel-state";
+import { type CallNames, personName, practiceName } from "./review-calls";
+import { costText } from "./review-usage";
+import { WorkflowFacts } from "./WorkflowFacts";
 
 const placeSchema = z.object({
 	source: z.string(),
@@ -130,16 +137,16 @@ function Answer({ value, names }: AnswerProps) {
 
 function Quotes({ places, names }: { places?: Place[]; names?: CallNames }) {
 	return places?.map(({ path, line, endLine, quote, source, change, by, label }, index) => {
-		const def = evidenceSourceDef(source);
+		const def = evidenceSourceDef(source ?? "");
 		const locator =
-			def.locator === "code"
+			def.locator === "code" && path !== undefined && line !== undefined
 				? codeCitationLocator({ path, startLine: line, endLine })
-				: (label ?? path);
+				: (label ?? path ?? def.label);
 		return (
-			<figure className="mt-2 border-l pl-3" key={`${path}:${line}:${index}`}>
+			<figure className="mt-2 border-l pl-3" key={`${locator}:${line ?? ""}:${index}`}>
 				<figcaption className="text-muted-foreground">
 					{locator}
-					{change && (
+					{(change === "added" || change === "removed" || change === "unchanged") && (
 						<> · {{ added: "Added", removed: "Removed", unchanged: "Unchanged" }[change]}</>
 					)}
 					{by !== undefined && <> · Written by {personName(by, names)}</>}
@@ -150,7 +157,31 @@ function Quotes({ places, names }: { places?: Place[]; names?: CallNames }) {
 	});
 }
 
-export function ReviewCallDetail({ call, names }: { call: Call; names?: CallNames }) {
+export function ReviewCallDetail({
+	state,
+	names,
+}: {
+	state: PanelState<{ call: CallDetail }>;
+	names?: CallNames;
+}) {
+	if (state.status === "loading") {
+		return <p role="status">Loading call details…</p>;
+	}
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="We could not load the call details"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	const { call } = state;
+	const message = callContentMessage(call.contentState);
+	if (message !== undefined) {
+		return <p role="status">{message}</p>;
+	}
 	const failureLabel =
 		call.failure && definitionFor(REVIEW_CALL_REASONS, call.failure.reason, undefined);
 	const { asked, answer, refused, did, log, failure } = call;
@@ -161,61 +192,68 @@ export function ReviewCallDetail({ call, names }: { call: Call; names?: CallName
 				<dd>
 					Asked <ReviewDayTime at={asDate(call.askedAt)} />
 				</dd>
-				{call.startedAt !== undefined && (
+				{call.startedAt !== null && (
 					<dd>
 						Started <ReviewDayTime at={asDate(call.startedAt)} />
 					</dd>
 				)}
-				{call.endedAt !== undefined && (
+				{call.endedAt !== null && (
 					<dd>
 						Ended <ReviewDayTime at={asDate(call.endedAt)} />
 					</dd>
 				)}
 			</div>
-			{"prompt" in asked ? (
-				<>
-					<div>
-						<dt>Prompt</dt>
-						<dd className="whitespace-pre-wrap">{asked.prompt}</dd>
-					</div>
-					{asked.data !== undefined && (
+			{asked &&
+				(asked.workflow === null ? (
+					<>
 						<div>
-							<dt>Data</dt>
-							<dd>
-								<CallValue value={asked.data} />
-							</dd>
+							<dt>Prompt</dt>
+							<dd className="whitespace-pre-wrap">{asked.prompt}</dd>
 						</div>
-					)}
-					{asked.parts.length > 0 && (
-						<div>
-							<dt>Parts of the work</dt>
-							{asked.parts.map(({ title, paths }, index) => (
-								<dd key={`${title}:${index}`}>
-									{title}
-									<ul>
-										{paths.map((path) => (
-											<li key={path}>{path}</li>
-										))}
-									</ul>
+						{asked.data !== null && (
+							<div>
+								<dt>Data</dt>
+								<dd>
+									<CallValue value={asked.data} />
 								</dd>
-							))}
-						</div>
-					)}
-				</>
-			) : (
+							</div>
+						)}
+						{asked.parts.length > 0 && (
+							<div>
+								<dt>Parts of the work</dt>
+								{asked.parts.map(({ title, paths }, index) => (
+									<dd key={`${title ?? ""}:${index}`}>
+										{title}
+										<ul>
+											{paths?.map((path) => (
+												<li key={path}>{path}</li>
+											))}
+										</ul>
+									</dd>
+								))}
+							</div>
+						)}
+					</>
+				) : (
+					<div>
+						<dt>Workflow</dt>
+						<dd>{asked.workflow}</dd>
+						<dd>{asked.practices.map((key) => practiceName(key, names)).join(", ")}</dd>
+						<dd>{asked.people.map((id) => personName(id, names)).join(", ")}</dd>
+						{asked.args !== null && (
+							<dd>
+								<CallValue value={asked.args} />
+							</dd>
+						)}
+					</div>
+				))}
+			{asked?.truncated === true && (
 				<div>
-					<dt>Workflow</dt>
-					<dd>{asked.workflow}</dd>
-					<dd>{asked.practices.map((key) => practiceName(key, names)).join(", ")}</dd>
-					<dd>{asked.people.map((id) => personName(id, names)).join(", ")}</dd>
-					{asked.args !== undefined && (
-						<dd>
-							<CallValue value={asked.args} />
-						</dd>
-					)}
+					<dt>Question</dt>
+					<dd>Only part of the question was recorded.</dd>
 				</div>
 			)}
-			{answer !== undefined && (
+			{answer !== null && (
 				<div>
 					<dt>Answer</dt>
 					<dd>
@@ -223,18 +261,34 @@ export function ReviewCallDetail({ call, names }: { call: Call; names?: CallName
 					</dd>
 				</div>
 			)}
-			{did && did.length > 0 && (
+			{call.facts && (
+				<div>
+					<dt>Workflow facts</dt>
+					<dd>
+						<WorkflowFacts facts={call.facts} />
+					</dd>
+				</div>
+			)}
+			{call.places.length > 0 && (
+				<div>
+					<dt>Quoted work</dt>
+					<dd>
+						<Quotes places={call.places} names={names} />
+					</dd>
+				</div>
+			)}
+			{did.length > 0 && (
 				<div>
 					<dt>Tool calls</dt>
 					{did.map(({ at, tool, on, failed }, index) => (
-						<dd key={`${at}:${index}`}>
-							<ReviewDayTime at={new Date(at)} /> · {tool} {on}
-							{failed && " · Failed"}
+						<dd key={`${at ?? ""}:${index}`}>
+							<ReviewDayTime at={at === undefined ? undefined : new Date(at)} /> · {tool} {on}
+							{failed === true && " · Failed"}
 						</dd>
 					))}
 				</div>
 			)}
-			{refused && refused.length > 0 && (
+			{refused.length > 0 && (
 				<div>
 					<dt>Refused answers</dt>
 					{refused.map(({ at, answer: attempt, reason }, index) => (
@@ -251,24 +305,48 @@ export function ReviewCallDetail({ call, names }: { call: Call; names?: CallName
 					<dd>
 						{failureLabel !== undefined && <>{failureLabel} · </>}
 						{failure.message}
-						{failure.at !== undefined && <> · {failure.at}</>}
+						{failure.at !== null && <> · {failure.at}</>}
 					</dd>
 				</div>
 			)}
-			{log && log.length > 0 && (
+			{log.length > 0 && (
 				<div>
 					<dt>Log</dt>
 					{log.map(({ at, text }, index) => (
-						<dd className="whitespace-pre-wrap" key={`${at}:${index}`}>
-							<ReviewDayTime at={new Date(at)} /> · {text}
+						<dd className="whitespace-pre-wrap" key={`${at ?? ""}:${index}`}>
+							<ReviewDayTime at={at === undefined ? undefined : new Date(at)} /> · {text}
 						</dd>
 					))}
 				</div>
 			)}
-			{call.tokens !== undefined && (
+			{call.modelCalls !== null && (
 				<div>
-					<dt>Tokens</dt>
-					<dd>{formatNumber(call.tokens)}</dd>
+					<dt>Model calls</dt>
+					<dd>{formatNumber(call.modelCalls)}</dd>
+				</div>
+			)}
+			{call.inputTokens !== null && (
+				<div>
+					<dt>Input tokens</dt>
+					<dd>{formatNumber(call.inputTokens)}</dd>
+				</div>
+			)}
+			{call.cachedTokens !== null && (
+				<div>
+					<dt>Cached tokens</dt>
+					<dd>{formatNumber(call.cachedTokens)}</dd>
+				</div>
+			)}
+			{call.outputTokens !== null && (
+				<div>
+					<dt>Output tokens</dt>
+					<dd>{formatNumber(call.outputTokens)}</dd>
+				</div>
+			)}
+			{call.cost && (
+				<div>
+					<dt>Cost</dt>
+					<dd>{costText(call.cost, null)}</dd>
 				</div>
 			)}
 		</dl>

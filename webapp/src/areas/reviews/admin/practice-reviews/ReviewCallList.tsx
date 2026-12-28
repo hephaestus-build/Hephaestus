@@ -1,6 +1,10 @@
 import { useState } from "react";
+import type { ReviewCall, ReviewCallDetail as CallDetail } from "@/api/types.gen";
 import {
 	REVIEW_CALL_KIND_LABELS,
+	REVIEW_CALL_EFFORT_LABELS,
+	callContentMessage,
+	reviewCallReason,
 	REVIEW_CALL_MODEL_LABELS,
 	REVIEW_CALL_STATE_DEFS,
 	WAITING_CALL,
@@ -11,18 +15,21 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate, durationBetween } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { countOf } from "./lineage-chain";
-import type { Call, CallNames } from "./review-call-types";
-import { callTree, type CallNode, personName, practiceName } from "./review-calls";
+import { callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
 import { ReviewCallDetail } from "./ReviewCallDetail";
-import { WorkflowFacts } from "./WorkflowFacts";
 
 const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
-	calls: readonly Call[];
+	calls: readonly ReviewCall[];
 	names?: CallNames;
 	/** Omit to show only the summary of each call. */
-	detail?: { selected?: string; onSelect: (id: string | undefined) => void };
+	detail?: {
+		selected?: string;
+		state: PanelState<{ call: CallDetail }>;
+		onSelect: (id: string | undefined) => void;
+	};
 }
 type Options = Omit<ReviewCallListProps, "calls">;
 
@@ -30,24 +37,11 @@ export function ReviewCallList({ calls, ...options }: ReviewCallListProps) {
 	if (calls.length === 0) {
 		return <p className="text-muted-foreground">No calls were recorded.</p>;
 	}
-	return (
-		<ol aria-label="Review calls" className="min-w-0 space-y-3 text-sm">
-			{callTree(calls).map((node) => (
-				<Branch key={node.call.id} node={node} {...options} />
-			))}
-		</ol>
-	);
+	return <CallGroup label="Review calls" nodes={callTree(calls)} {...options} />;
 }
 
-function Branch({ node: { call, phases }, ...options }: Options & { node: CallNode }) {
-	return (
-		<li className="space-y-1">
-			<CallRow call={call} {...options} />
-			{[...phases].map(([phase, nodes]) => (
-				<CallGroup key={JSON.stringify([phase])} phase={phase} nodes={nodes} {...options} />
-			))}
-		</li>
-	);
+function callTitle(call: ReviewCall) {
+	return call.label ?? call.phase ?? REVIEW_CALL_KIND_LABELS[call.kind];
 }
 
 function containsCall(node: CallNode, id: string): boolean {
@@ -57,7 +51,7 @@ function containsCall(node: CallNode, id: string): boolean {
 	);
 }
 
-function CallGroup({ nodes, phase, ...options }: Options & { nodes: CallNode[]; phase?: string }) {
+function CallGroup({ nodes, label, ...options }: Options & { nodes: CallNode[]; label: string }) {
 	const [all, setAll] = useState(false);
 	const selected = options.detail?.selected;
 	const tail = nodes.slice(CALLS_OPEN);
@@ -68,14 +62,25 @@ function CallGroup({ nodes, phase, ...options }: Options & { nodes: CallNode[]; 
 	if (!all && current) {
 		visible.push(current);
 	}
-	const failed = rest.filter(({ call }) => call.status === "FAILED").length;
+	const failed = rest.filter(({ call }) => call.state === "FAILED").length;
 	const more = `Show ${countOf(rest.length, "more call", "more calls")}`;
 	return (
-		<div className="space-y-2 border-l pt-2 pl-4">
-			{phase !== undefined && <p className="font-medium">{phase}</p>}
-			<ol aria-label={phase ?? "Calls"} className="space-y-3">
-				{visible.map((node) => (
-					<Branch key={node.call.id} node={node} {...options} />
+		<div className="min-w-0 space-y-3 text-sm">
+			<ol aria-label={label} className="space-y-3">
+				{visible.map(({ call, phases }) => (
+					<li className="space-y-1" key={call.id}>
+						<CallRow call={call} {...options} />
+						{[...phases].map(([phase, children]) => (
+							<div key={JSON.stringify(phase)} className="space-y-2 border-l pt-2 pl-4">
+								{phase !== null && <p className="font-medium">{phase}</p>}
+								<CallGroup
+									label={phase ?? `Calls inside ${callTitle(call)}`}
+									nodes={children}
+									{...options}
+								/>
+							</div>
+						))}
+					</li>
 				))}
 			</ol>
 			{rest.length > 0 && (
@@ -87,14 +92,14 @@ function CallGroup({ nodes, phase, ...options }: Options & { nodes: CallNode[]; 
 	);
 }
 
-function CallRow({ call, detail, names }: Options & { call: Call }) {
-	const { asked, kind, status, startedAt, model } = call;
-	const workflow = "workflow" in asked ? asked : undefined;
-	const title = call.label ?? workflow?.workflow ?? REVIEW_CALL_KIND_LABELS[kind];
+function CallRow({ call, detail, names }: Options & { call: ReviewCall }) {
+	const { kind, state, startedAt, model } = call;
+	const title = callTitle(call);
+	const message = callContentMessage(call.contentState);
 	const badge =
-		status === "RUNNING" && startedAt === undefined
+		state === "RUNNING" && startedAt === null
 			? WAITING_CALL
-			: definitionFor(REVIEW_CALL_STATE_DEFS, status);
+			: definitionFor(REVIEW_CALL_STATE_DEFS, state);
 	return (
 		<>
 			<div className="flex flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
@@ -106,24 +111,21 @@ function CallRow({ call, detail, names }: Options & { call: Call }) {
 				{model && (
 					<span className="text-muted-foreground">
 						{REVIEW_CALL_MODEL_LABELS[model]}
-						{call.effort !== undefined && <> · {call.effort} effort</>}
+						{call.modelName !== null && <> · {call.modelName}</>}
+						{call.effort !== null && <> · {REVIEW_CALL_EFFORT_LABELS[call.effort]}</>}
 					</span>
 				)}
-				<CallTimes {...call} />
+				{call.attempt !== null && call.attempt > 0 && <span>Attempt {call.attempt + 1}</span>}
+				<CallTimes askedAt={call.askedAt} startedAt={call.startedAt} endedAt={call.endedAt} />
 			</div>
-			{workflow && (
+			{call.practiceSlugs.length > 0 && (
 				<p className="wrap-anywhere">
-					{[
-						workflow.practices.map((key) => practiceName(key, names)).join(", "),
-						workflow.people.map((id) => personName(id, names)).join(", "),
-					]
-						.filter(Boolean)
-						.join(" · ")}
+					{call.practiceSlugs.map((key) => practiceName(key, names)).join(", ")}
 				</p>
 			)}
-			{call.facts && <WorkflowFacts facts={call.facts} />}
-			{call.failure && <p className="wrap-anywhere">{call.failure.message}</p>}
-			{detail && (
+			{call.failureReason !== null && <p>{reviewCallReason(call.failureReason)}</p>}
+			{message !== undefined && <p className="text-muted-foreground">{message}</p>}
+			{detail && call.contentState === "KEPT" && (
 				<Collapsible
 					open={detail.selected === call.id}
 					onOpenChange={(open) => detail.onSelect(open ? call.id : undefined)}
@@ -132,7 +134,7 @@ function CallRow({ call, detail, names }: Options & { call: Call }) {
 						Call details
 					</CollapsibleSummary>
 					<CollapsibleContent>
-						{detail.selected === call.id && <ReviewCallDetail call={call} names={names} />}
+						{detail.selected === call.id && <ReviewCallDetail state={detail.state} names={names} />}
 					</CollapsibleContent>
 				</Collapsible>
 			)}
@@ -143,7 +145,7 @@ function CallTimes({
 	askedAt,
 	startedAt,
 	endedAt,
-}: Pick<Call, "askedAt" | "startedAt" | "endedAt">) {
+}: Pick<ReviewCall, "askedAt" | "startedAt" | "endedAt">) {
 	const asked = asDate(askedAt);
 	const started = asDate(startedAt);
 	const ended = asDate(endedAt);
