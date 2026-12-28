@@ -46,6 +46,12 @@ public class ReviewStepQuery {
     private final PracticeWorkflows workflows;
     private final JsonMapper json;
 
+    /** Used by capture while the caller owns the job and its current copy. */
+    public boolean hasKeptAnswer(long workspaceId, UUID jobId, UUID copyId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return steps.hasKeptAnswer(workspaceId, jobId, copyId);
+    }
+
     public List<ReviewStepView> ofReview(long workspaceId, UUID reviewId) {
         return read(workspaceId, reviewId, null, null);
     }

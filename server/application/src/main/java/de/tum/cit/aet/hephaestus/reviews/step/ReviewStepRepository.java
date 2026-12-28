@@ -139,6 +139,18 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @NativeQuery("SELECT count(*) FROM review_step WHERE " + CURRENT + " AND kind='AGENT' AND status='RUNNING'")
     long runningAgents(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim);
 
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT 1 FROM review_step s
+            JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id AND j.evidence_copy_id=s.evidence_copy_id
+            JOIN person_evidence_copy c ON c.workspace_id=s.workspace_id AND c.job_id=s.job_id AND c.id=s.evidence_copy_id
+            WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=:copyId
+              AND c.state='READY' AND s.kind='AGENT' AND s.status='SUCCEEDED' AND jsonb_exists(s.content,'answer')
+        )
+        """)
+    boolean hasKeptAnswer(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId,
+            @Param("copyId") UUID copyId);
+
     @Modifying
     @NativeQuery("""
         INSERT INTO review_step (id,workspace_id,job_id,call_key,parent_id,kind,practice_id,model,evidence_copy_id,
