@@ -225,7 +225,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = CandidateRefusal.class,
             names = {"ABSENCE_NOT_SEARCHED", "SOURCE_UNAVAILABLE", "MET_COVERAGE_INCOMPLETE"})
-    void shouldGiveTheToolOnlyThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
+    void shouldGiveTheToolThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
         joinTeam();
         for (boolean teamReview : List.of(true, false)) {
             var work = data.onOtherWork(scm);
@@ -248,42 +248,18 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
             var page = detail.path("live");
             asTheAdministrator();
             var answer = call("get_review", Map.of("reviewId", id.toString()));
-            assertThat(answer.propertyNames())
-                    .containsExactlyInAnyOrder(
-                            "id",
-                            "contentState",
-                            "kind",
-                            "origin",
-                            "status",
-                            "createdAt",
-                            "completedAt",
-                            "stopReason",
-                            "item",
-                            "practices",
-                            "linkedIssueNotes",
-                            "jobCount",
-                            "activeJobCount");
-            assertThat(answer.path("status")).isEqualTo(page.path("status"));
-            assertThat(answer.path("status").asString()).isEqualTo("PARTIAL");
-            assertThat(answer.path("practices")).hasSize(2);
+            assertThat(json.readTree(answer.toString())).isEqualTo(detail);
+            assertThat(page.path("status").asString()).isEqualTo("PARTIAL");
             var expected = teamReview ? refusal.wireValue() : "RESULT_WITHHELD";
-            var practice = refusedPractice(answer, "reasonCode", teamReview ? refusal.name() : "RESULT_WITHHELD");
             var shown = refusedPractice(page, "reason", expected);
             assertThat(refusedPractice(detail, "reason", expected).path("practiceSlug"))
                     .isEqualTo(shown.path("slug"));
             assertThat(refusedPractice(listed, "reason", expected).path("practiceSlug"))
                     .isEqualTo(shown.path("slug"));
-            assertThat(practice.path("slug")).isEqualTo(shown.path("slug"));
-            assertThat(practice.path("status")).isEqualTo(shown.path("status"));
-            assertThat(practice.path("status").asString()).isEqualTo("DONE");
-            assertThat(practice.propertyNames())
-                    .containsExactlyInAnyOrder("slug", "status", "reasonCode", "listed", "finished");
-            if (teamReview) {
-                assertThat(practice.path("listed")).isEqualTo(shown.path("listed"));
-                assertThat(practice.path("finished")).isEqualTo(shown.path("finished"));
-            } else {
-                assertThat(practice.path("listed").isNull()).isTrue();
-                assertThat(practice.path("finished").isNull()).isTrue();
+            assertThat(shown.path("status").asString()).isEqualTo("DONE");
+            if (!teamReview) {
+                assertThat(shown.has("listed")).isFalse();
+                assertThat(shown.has("finished")).isFalse();
                 assertThat(List.of(detail, listed, answer).toString())
                         .doesNotContain(refusal.wireValue(), refusal.name());
             }
