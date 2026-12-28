@@ -565,17 +565,17 @@ export async function openCapture(folder: string) {
 			mark: markPath,
 			observeTools(tools: NonNullable<CallEnd["did"]>) {
 				for (const { tool, on, failed } of tools) {
-					if (failed) continue;
+					if (failed || (tool !== "read" && tool !== "bash")) {
+						continue;
+					}
 					const paths =
 						tool === "read"
 							? [on.replace(/^@/u, "")]
-							: tool === "bash"
-								? (on.match(/"[^"]+"|'[^']+'|[^\s;|&<>()'"]+/gu) ?? [])
-								: [];
+							: (on.match(/"[^"]+"|'[^']+'|[^\s;|&<>()'"]+/gu) ?? []);
 					for (const token of paths) {
 						const path = nodePath.relative(
 							root,
-							nodePath.resolve(root, token.replace(/^['"]|['"]$/gu, "")),
+							nodePath.resolve(root, token.replaceAll(/^['"]|['"]$/gu, "")),
 						);
 						markPath(path);
 					}

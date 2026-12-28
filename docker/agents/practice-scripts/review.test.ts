@@ -664,10 +664,23 @@ void test("a nested workflow receives arguments, reports its reads and returns a
 			};
 		},
 	);
-	await s.run(async (task) => {
-		assert.match(task.prompt, /why$/u);
-		return accept(task, "because");
-	});
+	const { end } = s.local.server;
+	s.local.server.end = async (id, value) => {
+		const call = s.calls.get(id);
+		if (call?.kind === "WORKFLOW" && call.parent === undefined) {
+			throw new AttemptEndedError();
+		}
+		return end(id, value);
+	};
+	await assert.rejects(
+		s.run(async (task) => {
+			assert.match(task.prompt, /why$/u);
+			return accept(task, "because");
+		}),
+		AttemptEndedError,
+	);
+	s.local.server.end = end;
+	await s.run(never);
 	const saved = s.local.results.get("P");
 	assert.ok(saved && "results" in saved, JSON.stringify(saved));
 	assert.equal(saved.results[0]?.reason, "because");

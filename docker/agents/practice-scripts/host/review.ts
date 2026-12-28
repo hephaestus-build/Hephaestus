@@ -93,6 +93,7 @@ export const runReview: RunReview = async (input, outside) => {
 		scope: Scope;
 		row?: { call: Call; id: string };
 		agents: Facts["agents"];
+		replayed: Facts["read"][number][];
 		tokens: number;
 		failed?: Failure;
 		logs: ReturnType<typeof logRecord>;
@@ -306,6 +307,7 @@ export const runReview: RunReview = async (input, outside) => {
 			row,
 			scope: capture.scope(sources, input.kind, input.item, sizes.part, by),
 			agents: { asked: 0, failed: 0 },
+			replayed: [],
 			tokens: 0,
 			logs: logRecord(),
 		};
@@ -313,7 +315,7 @@ export const runReview: RunReview = async (input, outside) => {
 	async function facts(frame: Frame): Promise<Facts> {
 		return {
 			agents: frame.agents,
-			read: await frame.scope.reads(),
+			read: combinedReads(await frame.scope.reads(), frame.replayed),
 			notCaptured: await frame.scope.gaps(),
 		};
 	}
@@ -394,6 +396,9 @@ export const runReview: RunReview = async (input, outside) => {
 		if (row.answer) {
 			if (row.answer.facts) {
 				remember(row.answer.facts);
+				if (!root) {
+					parent.replayed.push(...row.answer.facts.read);
+				}
 			}
 			parent.tokens += row.answer.tokens;
 			return charge(row.answer);
@@ -608,4 +613,32 @@ async function abortable<T>(signal: AbortSignal, run: () => Promise<T>): Promise
 	} finally {
 		subscription[Symbol.dispose]();
 	}
+}
+
+function combinedReads(live: Facts["read"], replayed: Facts["read"]): Facts["read"] {
+	const totals = new Map(live.map((entry) => [entry.source, entry]));
+	for (const saved of replayed) {
+		const current = totals.get(saved.source);
+		if (!current) {
+			totals.set(saved.source, saved);
+			continue;
+		}
+		const left = current.missed ?? [];
+		const right = saved.missed ?? [];
+		// A truncated list cannot establish which reads overlap. Keep the larger proven count.
+		if (left.length !== current.of - current.read || right.length !== saved.of - saved.read) {
+			if (saved.read > current.read) {
+				totals.set(saved.source, saved);
+			}
+			continue;
+		}
+		const missed = left.filter((name) => right.includes(name));
+		totals.set(saved.source, {
+			source: saved.source,
+			of: saved.of,
+			read: saved.of - missed.length,
+			...(missed.length > 0 ? { missed } : {}),
+		});
+	}
+	return [...totals.values()];
 }

@@ -2,20 +2,16 @@ import type { z } from "zod";
 import type { Result } from "./result.ts";
 import type { AgentOptions, Budget, WorkflowInput, Check, Part, Work } from "./workflow.ts";
 
+type Task = AgentOptions & {
+	data?: z.output<ReturnType<typeof z.json>>;
+	schema?: z.ZodType;
+	check?: Check<never>;
+};
+type Call = Pick<AgentOptions, "label" | "phase"> & { schema?: z.ZodType };
+
 interface Runtime {
-	agent: (
-		prompt: string,
-		options?: AgentOptions & {
-			data?: z.output<ReturnType<typeof z.json>>;
-			schema?: z.ZodType;
-			check?: Check<never>;
-		},
-	) => Promise<unknown>;
-	workflow: (
-		name: string,
-		input?: WorkflowInput,
-		options?: Pick<AgentOptions, "label" | "phase"> & { schema?: z.ZodType },
-	) => Promise<unknown>;
+	agent: (prompt: string, options?: Task) => Promise<unknown>;
+	workflow: (name: string, input?: WorkflowInput, options?: Call) => Promise<unknown>;
 	failed: (label: string, error: unknown) => void;
 	save: (results: readonly Result[]) => Promise<void>;
 	dataBytes: number;
