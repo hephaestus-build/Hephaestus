@@ -2,54 +2,22 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/pro
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { z } from "zod";
-
-import type { KindRunner, RunContext } from "./driver.ts";
+import type { KindRunner, RunContext, RunOutcome } from "./driver.ts";
 import { GatewayInputRefusedError } from "./gateway-capabilities.ts";
 import { gatewayConnectionFailure, GATEWAY_RECONNECT_MS } from "./gateway-connection.ts";
 import { downloadWorkspace, extract, WorkspaceUnpreparedError } from "./gateway-init.ts";
 import { capturedFiles } from "./pi-declared-sources.ts";
+import { errorText } from "./pi-error-text.ts";
 import { reviewAgent } from "./review-agent.ts";
-import { AWAY_MS, reviewServer } from "./review-server.ts";
+import { AWAY_MS, reviewRedactor, reviewServer } from "./review-server.ts";
 import { AGENT_DIR, VOLUME } from "./sandbox-paths.ts";
 import {
 	AttemptEndedError,
 	AwayError,
 	type ReviewInput,
-	type RunReview,
 } from "./work/practice-scripts/host/contract.ts";
-
-const positive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const models = z.enum(["quick", "strong"]);
-const inputSchema = z.object({
-	kind: z.string(),
-	name: z.string(),
-	scope: z.enum(["ITEM", "SCAN"]),
-	practices: z.array(
-		z.object({
-			key: z.string(),
-			slug: z.string(),
-			name: z.string(),
-			criteria: z.string(),
-			about: z.object({ role: z.string(), name: z.string() }).nullable(),
-			workflow: z.string(),
-			sources: z.array(z.object({ kind: z.string(), required: z.boolean() })),
-			models: z.array(models),
-		}),
-	),
-	workflows: z.record(
-		z.string(),
-		z.object({ digest: z.string(), files: z.record(z.string(), z.string()) }),
-	),
-	deadline: positive,
-	budget: z.number().int().nonnegative().nullable(),
-	limits: z.object({
-		agentsAtOnce: positive,
-		calls: positive,
-		modelCallsOfAgent: positive,
-		answerBytes: positive,
-	}),
-});
+import { reviewInputSchema } from "./work/practice-scripts/host/input.ts";
+import { runReview } from "./work/practice-scripts/host/review.ts";
 
 /** A sandbox can serve another attempt. Remove the last capture, including its read-only checkout. */
 export async function emptyDirectory(directory: string): Promise<void> {
@@ -112,7 +80,6 @@ async function prepareCapture(run: RunContext) {
 }
 
 export function reviewKind(
-	runReview: RunReview,
 	prepare: (run: RunContext) => Promise<void> = prepareCapture,
 	folder = VOLUME,
 	agentDir = AGENT_DIR,
@@ -120,7 +87,7 @@ export function reviewKind(
 	return async (run) => {
 		try {
 			await prepare(run);
-			const input: ReviewInput = inputSchema.parse(
+			const input: ReviewInput = reviewInputSchema.parse(
 				JSON.parse(await readFile(path.join(folder, "review.json"), "utf8")),
 			);
 			const index = capturedFiles(
@@ -145,28 +112,27 @@ export function reviewKind(
 			});
 			return { leaseLost: false, outcome: "completed" };
 		} catch (error) {
-			if (error instanceof AttemptEndedError || run.signal.aborted) {
-				return { leaseLost: true };
-			}
-			if (error instanceof WorkspaceUnpreparedError) {
-				return { leaseLost: false, outcome: "handed_on", cause: "NOT_CAPTURED" };
-			}
-			if (error instanceof AwayError) {
-				const cause =
-					error.message === "BUDGET" || error.message === "PROVIDER_UNAVAILABLE"
-						? error.message
-						: "SERVER_UNAVAILABLE";
-				return { leaseLost: false, outcome: "handed_on", cause };
-			}
-			throw error;
+			return reviewOutcome(error, run);
 		}
 	};
 }
 
-export const runWorkflowReview: KindRunner = async (run) => {
-	// The package is built in the image. Loading it here keeps the other kinds independent of the review host.
-	const entry = new URL("work/practice-scripts/host/review.js", import.meta.url);
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- installed host module implements RunReview
-	const { runReview } = (await import(entry.href)) as { runReview: RunReview };
-	return reviewKind(runReview)(run);
-};
+function reviewOutcome(error: unknown, run: RunContext): RunOutcome {
+	if (error instanceof AttemptEndedError || run.signal.aborted) {
+		return { leaseLost: true };
+	}
+	if (error instanceof WorkspaceUnpreparedError) {
+		return { leaseLost: false, outcome: "handed_on", cause: "NOT_CAPTURED" };
+	}
+	if (error instanceof AwayError) {
+		return { leaseLost: false, outcome: "handed_on", cause: error.cause };
+	}
+	return {
+		leaseLost: false,
+		outcome: "handed_on",
+		cause: "WORKFLOW_FAILED",
+		answer: reviewRedactor(run.gateway.headers)(errorText(error)).slice(0, 2000).toWellFormed(),
+	};
+}
+
+export const runWorkflowReview = reviewKind();

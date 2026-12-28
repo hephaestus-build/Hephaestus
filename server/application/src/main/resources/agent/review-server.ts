@@ -95,7 +95,10 @@ export function reviewServer(
 			await sleep(wait, undefined, { signal: patience }).catch(() => undefined);
 			signal.throwIfAborted();
 			if (away.aborted) {
-				throw new AwayError("The review server did not answer for two minutes");
+				throw new AwayError(
+					"SERVER_UNAVAILABLE",
+					"The review server did not answer for two minutes",
+				);
 			}
 		}
 	}
@@ -112,7 +115,7 @@ export function reviewServer(
 			return begun.parse(response.data);
 		},
 		end: async (id, end) => write("PUT", `calls/${encodeURIComponent(id)}`, end),
-		log: async (id, lines) => write("PUT", `calls/${encodeURIComponent(id)}/log`, { lines }),
+		log: async (id, lines) => write("PUT", `calls/${encodeURIComponent(id)}/log`, lines),
 		evidence: async (practice, values) => {
 			const response = await request("POST", "evidence", { practice, values });
 			const places = evidence.parse(response.data);

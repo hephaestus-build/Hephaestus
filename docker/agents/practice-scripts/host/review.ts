@@ -505,10 +505,7 @@ export const runReview: RunReview = async (input, outside) => {
 		if (signal.aborted) {
 			throw signal.reason;
 		}
-		if (endsAttempt(error)) {
-			throw error;
-		}
-		throw new AwayError("SERVER_UNAVAILABLE", workflowFailure(error).message);
+		throw error;
 	} finally {
 		clearTimeout(deadline);
 		removeAbort[Symbol.dispose]();

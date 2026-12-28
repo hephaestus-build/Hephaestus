@@ -237,8 +237,12 @@ export async function applicationRuntime(image: string, directory: string): Prom
 		} finally {
 			await output("docker", ["rm", container]);
 		}
-		await output("unzip", ["-q", archive, "agent/*", "-d", extracted]);
+		await output("unzip", ["-q", archive, "agent/*", "workflows/review.ts", "-d", extracted]);
 		await cp(path.join(extracted, "agent"), directory, { recursive: true });
+		await cp(
+			path.join(extracted, "workflows/review.ts"),
+			path.join(directory, "review-workflow.ts"),
+		);
 	} finally {
 		await rm(extracted, { recursive: true, force: true });
 	}

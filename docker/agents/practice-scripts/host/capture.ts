@@ -37,7 +37,10 @@ const manifestSchema = z.object({
 	files: z.array(
 		z.object({
 			kind: z.string(),
-			file: z.object({ path: stagedPath, sha256: digest.optional() }),
+			file: z.object({
+				path: z.union([stagedPath, z.literal("repos/reviewed/.git/HEAD")]),
+				sha256: digest.optional(),
+			}),
 			derivedForScripts: z.boolean().optional(),
 		}),
 	),
@@ -115,6 +118,7 @@ export async function openCapture(folder: string) {
 	for (const { kind, file, derivedForScripts } of manifest.files) {
 		const key = `${kind}\0NEW\0${file.path}`;
 		if (
+			file.path === "repos/reviewed/.git/HEAD" ||
 			file.path.startsWith("inputs/history/") ||
 			entries.has(key) ||
 			contextPaths.some((prefix) => file.path.startsWith(`${prefix}citable-records/`)) ||

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -32,7 +32,12 @@ function context(url: string): RunContext {
 	};
 }
 
-async function folder(t: TestContext) {
+const realReview = await readFile(
+	new URL("../../../main/resources/workflows/review.ts", import.meta.url),
+	"utf8",
+);
+
+async function folder(t: TestContext, workflow = realReview) {
 	const root = await mkdtemp(path.join(tmpdir(), "review-kind-"));
 	t.after(async () => rm(root, { force: true, recursive: true }));
 	await writeFile(
@@ -40,19 +45,28 @@ async function folder(t: TestContext) {
 		JSON.stringify({
 			kind: "scm.issue",
 			name: "Test issue",
+			item: {},
 			scope: "ITEM",
 			practices: [],
 			workflows: {},
+			review: { digest: "a".repeat(64), files: { "workflow.ts": workflow } },
 			deadline: Date.now() + 30_000,
 			budget: null,
 			limits: { agentsAtOnce: 4, calls: 1000, modelCallsOfAgent: 40, answerBytes: 131_072 },
 		}),
 	);
-	await writeFile(path.join(root, "INDEX.json"), '{"files":[]}');
+	// Production Git captures record the checkout head alongside the immutable file inventory.
+	await writeFile(
+		path.join(root, "INDEX.json"),
+		JSON.stringify({
+			sources: [],
+			files: [{ kind: "scm.repository.tree", file: { path: "repos/reviewed/.git/HEAD" } }],
+		}),
+	);
 	return root;
 }
 
-void test("the review kind reads the captured input and leaves finalization to the host", async (t) => {
+void test("the host reads the capture and finalizes an empty review once", async (t) => {
 	const root = await folder(t);
 	const requests: (string | undefined)[] = [];
 	const server = createServer((request, response) => {
@@ -69,15 +83,7 @@ void test("the review kind reads the captured input and leaves finalization to t
 	});
 	const address = server.address();
 	assert.ok(address !== null && typeof address !== "string");
-	const kind = reviewKind(
-		async (input, outside) => {
-			assert.equal(input.kind, "scm.issue");
-			assert.equal(outside.folder, root);
-			await outside.server.finish();
-		},
-		async () => undefined,
-		root,
-	);
+	const kind = reviewKind(async () => undefined, root);
 	assert.deepEqual(await kind(context(`http://127.0.0.1:${address.port}`)), {
 		leaseLost: false,
 		outcome: "completed",
@@ -87,17 +93,31 @@ void test("the review kind reads the captured input and leaves finalization to t
 
 void test("an away provider hands off the run without finishing it", async (t) => {
 	const root = await folder(t);
-	const kind = reviewKind(
-		async () => {
-			throw new AwayError("PROVIDER_UNAVAILABLE");
-		},
-		async () => undefined,
-		root,
-	);
+	const kind = reviewKind(async () => {
+		throw new AwayError("PROVIDER_UNAVAILABLE");
+	}, root);
 	assert.deepEqual(await kind(context("http://gateway.invalid")), {
 		leaseLost: false,
 		outcome: "handed_on",
 		cause: "PROVIDER_UNAVAILABLE",
+	});
+});
+
+void test("a fault from the real host reports its masked message for a charged failure", async (t) => {
+	const root = await folder(
+		t,
+		`
+		export const meta = { name: "Review", phases: [] };
+		export default function review() { throw new Error("Cannot finish with token-fixture"); }
+	`,
+	);
+	const kind = reviewKind(async () => undefined, root);
+	const outcome = await kind(context("http://gateway.invalid"));
+	assert.deepEqual(outcome, {
+		leaseLost: false,
+		outcome: "handed_on",
+		cause: "WORKFLOW_FAILED",
+		answer: "Cannot finish with [credential]",
 	});
 });
 
@@ -121,7 +141,7 @@ void test("the server adapter replays transient failures and redacts persisted t
 		Array.from({ length: 2 }, () => ({
 			method: "PUT",
 			url: "http://gateway.invalid/internal/agent/runs/run/review/calls/id/log",
-			body: '{"lines":["A [credential] in the log"]}',
+			body: '["A [credential] in the log"]',
 		})),
 	);
 });

@@ -56,15 +56,28 @@ export function stageSecurityReview(
 		write(file, value);
 	}
 	const sources = [...new Set(files.map(([, kind]) => kind))];
+	const rootWorkflow = readFileSync(path.join(runtime, "review-workflow.ts"), "utf8");
+	const practiceWorkflow = `
+		import { agent, result } from "@hephaestus/workflow";
+		export const meta = { name: "Qualification", phases: [] };
+		export default ({ practice }) => agent(practice.criteria, { schema: result });
+	`;
 	write(
 		"INDEX.json",
-		JSON.stringify({ files: files.map(([file, kind]) => ({ kind, file: { path: file } })) }),
+		JSON.stringify({
+			sources: sources.map((kind) => ({
+				kind,
+				state: { availability: "AVAILABLE", completeness: "COMPLETE" },
+			})),
+			files: files.map(([file, kind]) => ({ kind, file: { path: file } })),
+		}),
 	);
 	write(
 		"review.json",
 		JSON.stringify({
 			kind: "scm.pull_request",
 			name: "Add login",
+			item: { title: "Add login" },
 			scope: "ITEM",
 			practices: [
 				{
@@ -72,13 +85,17 @@ export function stageSecurityReview(
 					slug: "test-practice",
 					name: "Authentication review",
 					criteria: "Check added authentication calls.",
+					limits: [],
 					about: null,
 					workflow: "default",
 					models: ["strong"],
-					sources: sources.map((kind) => ({ kind, required: true })),
+					sources: sources.map((kind) => ({ kind, required: false })),
 				},
 			],
-			workflows: {},
+			review: { digest: "a".repeat(64), files: { "workflow.ts": rootWorkflow } },
+			workflows: {
+				default: { digest: "b".repeat(64), files: { "workflow.ts": practiceWorkflow } },
+			},
 			deadline: Date.now() + 10 * 60_000,
 			budget: null,
 			limits: { agentsAtOnce: 1, calls: 10, modelCallsOfAgent: 40, answerBytes: 131_072 },
