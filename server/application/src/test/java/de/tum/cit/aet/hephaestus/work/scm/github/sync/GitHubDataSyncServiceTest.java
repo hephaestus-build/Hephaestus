@@ -594,7 +594,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .beginReadersProof(eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID));
         order.verify(repositorySyncService).syncRepository(SCOPE_ID, REPO_NAME, PROVIDER_ID, NATIVE_ID, read);
         verify(commitAuthorEnrichmentService)
-                .enrichCommitAuthors(eq(REPOSITORY_ID), eq(REPO_NAME), eq(SCOPE_ID), eq(PROVIDER_ID), any());
+                .enrichCommitAuthors(eq(REPOSITORY_ID), eq(REPO_NAME), eq(SCOPE_ID), eq(PROVIDER_ID));
     }
 
     private Repository readOf(Repository.Visibility visibility, boolean isPrivate) {
@@ -730,7 +730,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         order.verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
         order.verify(pullRequestCommitSyncService)
                 .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
-        order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any(), any());
+        order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any());
         order.verify(commitMetadataEnrichmentService).enrichCommitMetadata(any(), any(), any());
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
     }
