@@ -26,7 +26,8 @@ import {
 } from "react";
 
 import {
-	getIntegrationCatalogOptions,
+	getWorkOptionsOptions,
+ getIntegrationCatalogOptions,
 	getMemberOnboardingOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
@@ -75,7 +76,7 @@ import {
 } from "@/lib/keyboard-shortcuts";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
-import { WorkProviderContext } from "@/lib/work-provider-context";
+import { WorkOptionsContext, WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
@@ -753,7 +754,17 @@ function WorkProviderScope({ children }: { children: ReactNode }) {
 	const [workProvider] = scmKindOf(
 		access.administrationWorkspace?.providerType ?? access.chromeWorkspace?.providerType,
 	);
-	return <WorkProviderContext value={workProvider}>{children}</WorkProviderContext>;
+	const reader = useAuth().getUserId();
+    const workspaceSlug = access.chromeWorkspace?.workspaceSlug;
+    const query = getWorkOptionsOptions({path: {workspaceSlug: workspaceSlug ?? ""}});
+    const enabled = workspaceSlug !== undefined && reader !== undefined && access.role !== undefined && access.error === undefined;
+    const options = useQuery({
+        ...query,
+        queryKey: [...query.queryKey, reader, access.role],
+        enabled,
+        gcTime: 0,
+    });
+    return <WorkProviderContext value={workProvider}><WorkOptionsContext value={enabled && options.isSuccess ? options.data.kinds : []}>{children}</WorkOptionsContext></WorkProviderContext>;
 }
 
 /** The workspace's own source-control provider, as the integration kind the sidebar lists it under. */

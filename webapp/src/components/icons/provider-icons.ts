@@ -1,3 +1,4 @@
+import { CircleCheckIcon, CircleDotIcon, CircleDashedIcon, CircleXIcon, GitMergeIcon as MergeIcon } from "lucide-react";
 import {
 	GitMergeIcon,
 	GitPullRequestClosedIcon,
@@ -41,6 +42,12 @@ type IconState = "open" | "draft" | "merged" | "closed";
 type IconMap = Record<IconState, PullRequestStateIconResult>;
 
 const PROVIDER_ICONS: Record<ProviderType, IconMap> = {
+    UNKNOWN: {
+        open: {icon: CircleDotIcon, colorClass: "text-provider-open-foreground"},
+        draft: {icon: CircleDashedIcon, colorClass: "text-provider-muted-foreground"},
+        merged: {icon: MergeIcon, colorClass: "text-provider-done-foreground"},
+        closed: {icon: CircleXIcon, colorClass: "text-provider-closed-foreground"},
+    },
 	GITHUB: {
 		open: { icon: GitPullRequestIcon, colorClass: "text-provider-open-foreground" },
 		draft: { icon: GitPullRequestDraftIcon, colorClass: "text-provider-muted-foreground" },
@@ -79,7 +86,8 @@ export function getPullRequestStateIcon(
 }
 
 const ISSUE_ICONS: Record<ProviderType, { open: IconComponent; closed: IconComponent }> = {
-	GITHUB: { open: IssueOpenedIcon, closed: IssueClosedIcon },
+	UNKNOWN: { open: CircleDotIcon, closed: CircleCheckIcon },
+ GITHUB: { open: IssueOpenedIcon, closed: IssueClosedIcon },
 	GITLAB: { open: GitLabIssueOpenIcon, closed: GitLabIssueClosedIcon },
 };
 

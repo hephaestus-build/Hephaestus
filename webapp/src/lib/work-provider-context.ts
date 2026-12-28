@@ -1,3 +1,4 @@
+import type { WorkOption } from "@/api/types.gen";
 import { createContext, use } from "react";
 
 import type { ItemProvider } from "@/lib/item-kinds";
@@ -11,4 +12,10 @@ export const WorkProviderContext = createContext<ItemProvider | undefined>(undef
 
 export function useWorkProvider(): ItemProvider | undefined {
 	return use(WorkProviderContext);
+}
+
+export const WorkOptionsContext = createContext<readonly WorkOption[]>([]);
+
+export function useWorkOptions() {
+    return use(WorkOptionsContext);
 }

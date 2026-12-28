@@ -56,8 +56,6 @@ export function useActiveWorkspaceSlug() {
 		chromeWorkspaceSlug,
 		chromeWorkspace,
 		workspaces,
-		// A workspace is SCM-backed; SLACK (an identity provider) never reaches SCM-only UI, but the
-		// generated type includes it, so narrow to the SCM ProviderType with a GITHUB fallback.
 		providerType: toScmProviderType(chromeWorkspace?.providerType),
 		isLoading: authLoading || query.isLoading,
 		error: query.error,
