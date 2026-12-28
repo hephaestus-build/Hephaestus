@@ -2396,7 +2396,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(boolean inline, @Autowired DiscussionEntries entries) {
+    void shouldEndACaseWhenItsInlineCommentOrDecisionGoes(
+            boolean inline, @Autowired @Qualifier("scmDiscussionEntries") DiscussionEntries entries) {
         var work = caseWork();
         var pull = work.pull();
         var reviewer = member(work, "reviewer", Membership.WorkspaceRole.MEMBER);
@@ -2484,7 +2485,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(@Autowired DiscussionEntries entries) {
+    void shouldIgnoreAnotherItemsCommentAndAnIssueOnlyAnotherWorkspaceMonitors(
+            @Autowired @Qualifier("scmDiscussionEntries") DiscussionEntries entries) {
         var work = caseWork();
         var other = caseWork();
         var ownIssue = new Entry(Kind.LINKED_ISSUE, linkedIssue(work));

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -613,6 +614,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         Repository repository = repositoryRows
                 .findById(Objects.requireNonNull(holder.sourceId()))
                 .orElseThrow(ScmItemService::gone);
+        CapturedReferences.repository(Objects.requireNonNull(repository.getId()));
         var key = repositories.remote(holder.workspaceId(), repository).key();
         String sha = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? Objects.requireNonNull(pinned.version().baseVersion())

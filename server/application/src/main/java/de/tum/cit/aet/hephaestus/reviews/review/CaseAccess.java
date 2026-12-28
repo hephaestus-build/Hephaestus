@@ -88,7 +88,7 @@ class CaseAccess {
         if (item == null || !deps.kind().equals(item.kind().value()) || item.sourceId() == null) return Access.ENDED;
         var state = source.check(item, item.sourceId(), deps);
         if (state != Access.AVAILABLE) return state;
-        if (!item.kind().isCapturedWork() && !repositories.confirms(ws, owner, deps.sourceRepositories())) {
+        if (item.kind().isRepositoryWork() && !repositories.confirms(ws, owner, deps.sourceRepositories())) {
             if (hold)
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CASE_REPOSITORY_UNCONFIRMED);

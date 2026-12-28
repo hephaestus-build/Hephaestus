@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,10 +31,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -67,7 +64,6 @@ class PracticeTrialServiceTest {
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ReviewService reviews = mock(ReviewService.class);
-    private final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     private final Practices practices = mock(Practices.class);
     private final TrialReviews trials = mock(TrialReviews.class);
     private final Removals removals = mock(Removals.class);
@@ -78,7 +74,6 @@ class PracticeTrialServiceTest {
             reviews,
             trials,
             mock(WorkspaceAdminAssurance.class),
-            descriptors,
             removals,
             sources,
             JsonMapper.builder().build(),
@@ -191,9 +186,6 @@ class PracticeTrialServiceTest {
 
     @Test
     void shouldPassOnTheCaptureFailureOfWorkThatCannotBeRead() {
-        var descriptor = mock(ItemDescriptor.class, RETURNS_DEEP_STUBS);
-        when(descriptor.reviewCapabilities().triable()).thenReturn(true);
-        when(descriptors.descriptorFor(new ItemKind("scm.pull_request"))).thenReturn(Optional.of(descriptor));
         var removed = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The pull request was deleted");
         when(reviews.request(any())).thenThrow(removed);
 

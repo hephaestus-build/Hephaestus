@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
@@ -58,7 +57,6 @@ public class PracticeTrialService {
     private final ReviewService reviews;
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
-    private final ItemDescriptorRegistry descriptors;
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
@@ -105,10 +103,7 @@ public class PracticeTrialService {
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
-        if (!descriptors
-                .descriptorFor(item.kind())
-                .map(descriptor -> descriptor.reviewCapabilities().triable())
-                .orElse(false))
+        if (item.kind().isCapturedWork())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         return ReviewRequest.builder()

@@ -102,7 +102,6 @@ public class IssueItemDescriptor implements ItemDescriptor {
                         Set.of("OPEN", "CLOSED"))),
                 Set.of(),
                 Set.of(),
-                Set.of(),
-                true);
+                Set.of());
     }
 }

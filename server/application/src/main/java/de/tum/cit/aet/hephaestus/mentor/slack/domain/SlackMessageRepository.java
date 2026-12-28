@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
@@ -185,6 +186,17 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("authorAccountId") @Nullable Long authorAccountId,
             @Param("text") @Nullable String text);
 
+    /** Which of the messages the thread still holds with words. */
+    @Query(value = """
+        SELECT m.id FROM slack_thread t JOIN slack_message m
+          ON m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id
+            AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
+        WHERE t.workspace_id=:workspaceId AND m.workspace_id=:workspaceId AND t.id=:threadId
+          AND m.id IN (:ids) AND m.deleted_at IS NULL AND m.text ~ '[^[:space:]]'
+        """, nativeQuery = true)
+    List<Long> findWithWords(
+            @Param("workspaceId") long workspaceId, @Param("threadId") long threadId, @Param("ids") Set<Long> ids);
+
     /** The stored row of a Slack message, for the log of an edit or a deletion that erasure recovery reapplies. */
     @Query(
             "SELECT m.id FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :slackChannelId AND m.slackTs = :slackTs")
@@ -301,8 +313,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Query(
             value = """
-        SELECT m.slack_ts AS slackTs, m.slack_team_id AS slackTeamId, m.author_slack_user_id AS authorSlackUserId,
-          m.author_account_id AS authorAccountId, CASE WHEN NOT
+        SELECT m.id AS id, m.slack_ts AS slackTs, m.slack_team_id AS slackTeamId,
+          m.author_slack_user_id AS authorSlackUserId, m.author_account_id AS authorAccountId, CASE WHEN NOT
         """ + AUTHOR_CHOSE_NO_AI + """
           THEN m.text END AS text, m.edited_at AS editedAt
         FROM slack_message m JOIN slack_monitored_channel c

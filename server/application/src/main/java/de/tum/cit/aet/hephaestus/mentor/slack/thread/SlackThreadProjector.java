@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -389,6 +391,8 @@ public class SlackThreadProjector implements ThreadProjection {
                 continue;
             }
             recordNative(row.authorSlackUserId(), row.slackTeamId());
+            // A message without words, such as a picture alone, has nothing to withdraw from a copy.
+            if (!row.text().isBlank()) CapturedReferences.include(Kind.MESSAGE, row.id());
             node.put("ts", row.slackTs());
             node.put("author", row.authorSlackUserId());
             node.put(

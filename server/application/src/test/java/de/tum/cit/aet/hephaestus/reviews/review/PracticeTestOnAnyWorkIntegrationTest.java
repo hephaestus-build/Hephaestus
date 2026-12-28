@@ -1,0 +1,375 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * An admin tests a practice on work that no pull request holds: first on the live work, then two versions on one saved
+ * copy of it. The sandbox and the providers are the doubles of {@link ScanEndToEndFixtures}.
+ */
+@Tag("integration")
+class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
+    private static final String WORDS = "We return cups to the shelf.";
+    private static final String THREAD_TS = "1700000000.000001";
+    private static final String REPLY_TS = "1700000001.000001";
+
+    private enum Kind {
+        THREAD("chat.thread"),
+        DOCUMENT("docs.document"),
+        FILE("scm.file"),
+        REPOSITORY("scm.repository");
+
+        private final ItemKind item;
+
+        Kind(String item) {
+            this.item = new ItemKind(item);
+        }
+    }
+
+    private record Tried(long workspace, String slug, long admin, ItemRef item, Practice practice) {}
+
+    @Autowired
+    private AgentRuntimeTestSupport runtime;
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private ItemIndexService items;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private TrialComparisons comparisons;
+
+    @Autowired
+    private SavedCases cases;
+
+    @Autowired
+    private CaseRetention retention;
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind) throws Exception {
+        var tried = tried(kind);
+
+        var trial = Objects.requireNonNull(client.post()
+                .uri("/workspaces/{slug}/practice-trials", tried.slug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .bodyValue(target(tried))
+                .exchange()
+                .expectStatus()
+                .isAccepted()
+                .expectBody(TrialDTO.class)
+                .returnResult()
+                .getResponseBody());
+        assertTried(trial.id());
+
+        var saved = save(tried);
+        var act = PersonActFixture.self(tried.admin());
+        assertThat(cases.list(act, tried.workspace(), null, 10).content())
+                .extracting(SavedCaseDTO::caseRef)
+                .containsExactly(saved.caseRef());
+        var second = versions.append(
+                tried.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        runtime.currentDefinition(tried.workspace(), tried.practice()), "Name each decision."),
+                tried.admin());
+        var started = comparisons.start(
+                act,
+                tried.workspace(),
+                UUID.randomUUID(),
+                new ComparisonRequestDTO(
+                        saved.caseRef(),
+                        List.of(
+                                Objects.requireNonNull(tried.practice()
+                                                .getCurrentVersion()
+                                                .getId())
+                                        .toString(),
+                                Objects.requireNonNull(second.getId()).toString())));
+        assertThat(started.reviewIds()).hasSize(2);
+        for (var compared : started.reviewIds()) assertTried(compared);
+        assertThat(comparisons
+                        .report(act, tried.workspace(), started.comparisonId())
+                        .models())
+                .containsOnlyKeys(started.reviewIds());
+
+        endAccess(kind, tried);
+        assertThat(cases.list(act, tried.workspace(), null, 10).content()).isEmpty();
+    }
+
+    /** An edit keeps the message, as for a comment on a pull request. */
+    @Test
+    void shouldEndTheSavedThreadWhenAMessageIsDeletedAndNotWhenItIsEdited() throws Exception {
+        var tried = tried(Kind.THREAD);
+        save(tried);
+        jdbc.update(
+                "UPDATE slack_message SET text='Other words', edited_at=now() WHERE workspace_id=? AND slack_ts=?",
+                tried.workspace(),
+                REPLY_TS);
+        purge();
+        assertThat(storedCases(tried)).isOne();
+
+        jdbc.update(
+                "UPDATE slack_message SET text=NULL, deleted_at=now() WHERE workspace_id=? AND slack_ts=?",
+                tried.workspace(),
+                REPLY_TS);
+        assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
+                        .content())
+                .isEmpty();
+        purge();
+        assertThat(storedCases(tried)).isZero();
+    }
+
+    /** A scan runs such a practice on each file that it lists, and never on the repository as one item. */
+    @Test
+    void shouldRefuseToTestAPracticeForFilesOnTheWholeRepository() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", WORDS + "\n"));
+        long admin = claimed(accountId(upstream.admin()));
+        var files = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        client.post()
+                .uri("/workspaces/{slug}/practice-trials", upstream.workspace().getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + admin))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .bodyValue(Map.of(
+                        "practiceSlug",
+                        files.getSlug(),
+                        "itemId",
+                        Long.toString(upstream.repository().itemId())))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(JsonNode.class)
+                .value(body -> assertThat(body.toString()).contains("trial.refused.other-kind"));
+    }
+
+    private void assertTried(UUID trial) {
+        runtime.settle(trial);
+        assertThat(jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id=?", trial))
+                .containsEntry("status", "COMPLETE")
+                .containsEntry("stop_reason", null);
+        assertThat(jdbc.queryForObject("SELECT state FROM review_item WHERE review_id=?", String.class, trial))
+                .isEqualTo("TRIED");
+    }
+
+    private static Map<String, String> target(Tried tried) {
+        return Map.of(
+                "practiceSlug",
+                tried.practice().getSlug(),
+                "itemId",
+                Long.toString(tried.item().itemId()));
+    }
+
+    private SavedCaseDTO save(Tried tried) {
+        return Objects.requireNonNull(client.post()
+                .uri("/workspaces/{slug}/practice-trials/cases", tried.slug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .bodyValue(Map.of("trial", target(tried)))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private void purge() {
+        ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
+        retention.purge();
+    }
+
+    private long storedCases(Tried tried) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT count(*) FROM calibration_capture WHERE workspace_id=?",
+                        Long.class,
+                        tried.workspace()));
+    }
+
+    private Tried tried(Kind kind) throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", WORDS + "\n"));
+        var workspace = upstream.workspace();
+        long admin = claimed(accountId(upstream.admin()));
+        var item = switch (kind) {
+            case THREAD -> thread(workspace);
+            case DOCUMENT -> document(workspace);
+            case FILE ->
+                items.upsert(new ItemRegistration(
+                        workspace.getId(),
+                        kind.item,
+                        null,
+                        upstream.repository().itemId(),
+                        "src/Main.java"));
+            case REPOSITORY -> upstream.repository();
+        };
+        var base = DefinitionTestFixtures.definition(kind.item, "Name the decision", "Name the decision.", null);
+        var definition = base.about() != null
+                ? base
+                : new PracticeDefinition(
+                        base.name(),
+                        new ReviewOn(List.of(), Map.of()),
+                        null,
+                        null,
+                        base.reads(),
+                        base.reviewedBy(),
+                        base.criteria(),
+                        null,
+                        null,
+                        false,
+                        base.guidance());
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(), "decision", kind.item, definition, null, 0, null));
+        sandbox.quote(WORDS);
+        return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
+    }
+
+    /** What ends the access to the work: the consent of the channel, the connection, or the access to the repository. */
+    private void endAccess(Kind kind, Tried tried) {
+        switch (kind) {
+            case THREAD ->
+                jdbc.update(
+                        "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=?",
+                        tried.workspace());
+            case DOCUMENT ->
+                jdbc.update(
+                        "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND kind='OUTLINE'",
+                        tried.workspace());
+            case FILE, REPOSITORY ->
+                jdbc.update(
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,"
+                                + " public_observation_at=NULL WHERE workspace_id=?",
+                        tried.workspace());
+        }
+    }
+
+    private long claimed(long id) {
+        var account = accounts.findById(id).orElseThrow();
+        account.claim();
+        accounts.saveAndFlush(account);
+        return id;
+    }
+
+    private ItemRef thread(Workspace workspace) {
+        long id = workspace.getId();
+        String team = team();
+        var connection = new Connection(id, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+        long author = author(workspace, IdentityProviderType.SLACK, "https://slack.com", team, "U1");
+        var slack = new SlackThreadTestSupport(jdbc);
+        slack.seedChannel(id, team, "C1", "ACTIVE");
+        slack.seedThread(id, "C1", THREAD_TS, REPLY_TS, 2, "{" + author + "}");
+        slack.seedMessage(id, team, "C1", THREAD_TS, THREAD_TS, WORDS);
+        slack.seedMessage(id, team, "C1", REPLY_TS, THREAD_TS, "Then we wash them.");
+        jdbc.update("UPDATE slack_message SET author_account_id=? WHERE workspace_id=?", author, id);
+        long thread = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, id));
+        return items.upsert(new ItemRegistration(id, Kind.THREAD.item, thread, null, null));
+    }
+
+    private ItemRef document(Workspace workspace) {
+        String team = team();
+        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(OUTLINE, team));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connection = connections.saveAndFlush(connection);
+        author(workspace, IdentityProviderType.OUTLINE, OUTLINE, team, "creator");
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspace.getId());
+        document.setConnectionId(connection.getId());
+        document.setDocumentId("document");
+        document.setSlug("document");
+        document.setTitle("Cups");
+        document.setCollectionId("collection");
+        document.setBodyMarkdown(WORDS);
+        document.setContentHash("cups");
+        document.setCreatedBySubject("creator");
+        document.setCreatedByName("Creator");
+        document = documents.saveAndFlush(document);
+        return items.upsert(new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item, document.getId(), null, null));
+    }
+
+    private static String team() {
+        return "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+    }
+
+    private long author(Workspace workspace, IdentityProviderType type, String server, String team, String subject) {
+        var provider = providers
+                .findByTypeAndServerUrl(type, server)
+                .orElseGet(() -> providers.save(new IdentityProvider(type, server)));
+        var account = accounts.save(new Account("Author " + UUID.randomUUID()));
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(subject);
+        identity.setProviderTeamId(team);
+        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(identity);
+        long id = Objects.requireNonNull(account.getId());
+        memberships.createMembership(workspace, id, Membership.WorkspaceRole.MEMBER);
+        return id;
+    }
+}

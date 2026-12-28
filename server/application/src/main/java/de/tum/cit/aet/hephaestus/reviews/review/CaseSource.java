@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class CaseSource {
-    private final DiscussionEntries entries;
+    private final List<DiscussionEntries> discussions;
     private final ProductItemQuery items;
     private final List<ItemSourceAccess> permissions;
     private final SourceSuppressions suppressions;
@@ -27,7 +28,11 @@ class CaseSource {
         var suppression = suppressions.cause(item.workspaceId(), deps.kind(), sourceId);
         if (suppression == SourceSuppression.PERSON_RESTRICTED) return Access.ENDED;
         // A paused connection can still lose a comment in the provider mirror.
-        if (!entries.present(item, deps.discussion()).equals(deps.discussion())) return Access.DISCUSSION_CHANGED;
+        var present = discussions.stream()
+                .filter(stored -> stored.kinds().contains(item.kind()))
+                .flatMap(stored -> stored.present(item, deps.discussion()).stream())
+                .collect(Collectors.toSet());
+        if (!present.equals(deps.discussion())) return Access.DISCUSSION_CHANGED;
         if (suppression == SourceSuppression.ATTRIBUTION_UNKNOWN || items.toolPaused(item) || items.refusedForNow(item))
             return Access.PAUSED;
         var source = permissions.stream()
