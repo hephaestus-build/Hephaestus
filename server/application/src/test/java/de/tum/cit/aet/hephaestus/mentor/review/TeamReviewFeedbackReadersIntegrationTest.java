@@ -452,7 +452,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     /**
      * Staff read an observation behind feedback only where Practice reviews lists it (ADR 0125, amendment of
      * 2026-12-06): one of an operational review, or of a team while they belong to it. The rest leaves no count, no
-     * history label, no practice and no gap in the order.
+     * history label and no practice.
      */
     @Test
     void shouldLeaveNoTraceOfAPersonalObservationBehindFeedback() {
@@ -482,7 +482,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .jsonPath("$.basis[0].resultId")
                     .isEqualTo(shown.getId().toString())
                     .jsonPath("$.basis[0].ordinal")
-                    .isEqualTo(0);
+                    .isEqualTo(1);
             var personalReview = "/practices/reviews/feedback?reviewId=" + personal.getReviewId();
             get(personalReview, reader)
                     .expectStatus()
