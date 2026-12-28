@@ -343,7 +343,6 @@ function AdminTrace({
 					</Button>
 				}
 			>
-				<ReviewLineageRead workspaceSlug={path.workspaceSlug} review={review} />
 				{calls !== undefined && (
 					<ReviewCalls
 						state={{ status: "ready", calls }}
@@ -401,6 +400,12 @@ function AdminTrace({
 				{trace?.status === "error" && problemStatusOf(trace.error) !== 404 && (
 					<QueryErrorAlert {...trace} title="We could not load the results" />
 				)}
+				<Collapsible>
+					<CollapsibleSummary>Review history and delivery</CollapsibleSummary>
+					<CollapsibleContent>
+						<ReviewLineageRead workspaceSlug={path.workspaceSlug} review={review} />
+					</CollapsibleContent>
+				</Collapsible>
 			</Section>
 			<ReviewTechnicalDetails
 				workspaceSlug={path.workspaceSlug}
@@ -431,7 +436,7 @@ function CallEvidenceLinks({
 		(result) =>
 			(result.context?.places ?? []).flatMap(({ id, path, label, call: from }) =>
 				from === call && id !== undefined
-					? [{ resultId: result.id, id, label: label ?? path }]
+					? [{ resultId: result.id, id, label: `${label ?? path} · ${result.practiceName}` }]
 					: [],
 			),
 	);

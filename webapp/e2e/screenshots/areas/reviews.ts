@@ -605,9 +605,12 @@ function exampleSentFeedback() {
 
 function courseLineage(entry: (typeof courseReviews)[number]) {
 	const detail = reviewDetail(entry);
-	const pieces = orbitCourse.feedback.filter(
-		(piece) => piece.reviewId === entry.id && piece.destination === "ON_WORK",
-	);
+	const pieces =
+		entry.id === caseId
+			? exampleSentFeedback()
+			: orbitCourse.feedback
+					.filter(({ reviewId, destination }) => reviewId === entry.id && destination === "ON_WORK")
+					.map((piece) => ({ ...piece, resultIds: [piece.resultId] }));
 	return storyLineage({
 		root: { kind: "REVIEW", id: entry.id },
 		item: detail.item,
@@ -622,7 +625,7 @@ function courseLineage(entry: (typeof courseReviews)[number]) {
 				item: detail.item,
 			},
 		],
-		results: courseResults
+		results: allCourseResults
 			.filter((recorded) => recorded.reviewId === entry.id)
 			.map((stored) => ({
 				result: {
@@ -642,10 +645,10 @@ function courseLineage(entry: (typeof courseReviews)[number]) {
 				problems: stored.problems.map(({ id, severity, summary }) => ({ id, severity, summary })),
 			})),
 		feedback: pieces.map((piece) => ({
-			basis: [piece.resultId],
+			basis: piece.resultIds,
 			feedback: {
 				id: piece.id,
-				destination: piece.destination,
+				destination: "ON_WORK",
 				state: piece.state,
 				deliveredAt: piece.deliveredAt === null ? null : new Date(piece.deliveredAt),
 				withdrawn: false,

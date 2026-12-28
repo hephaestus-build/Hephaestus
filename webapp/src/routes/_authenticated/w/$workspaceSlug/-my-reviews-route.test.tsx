@@ -342,6 +342,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 			},
 		},
 	};
+	let historyReads = 0;
 	server.use(
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
@@ -351,6 +352,10 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		http.get(`${api}/practices/reviews/${review.id}/steps`, () =>
 			HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] }),
 		),
+		http.get(`${api}/practices/reviews/lineage`, () => {
+			historyReads += 1;
+			return HttpResponse.json({ status: 404 }, { status: 404 });
+		}),
 		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
 			HttpResponse.json({
 				...trace,
@@ -413,8 +418,14 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	expect(missing?.textContent).toContain("ran past the time");
 	await userEvent.click(screen.getByRole("link", { name: "Agent call" }));
 	await screen.findByText("A timeout stops the queue.", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("link", { name: "src/hidden.ts" })).toBeNull();
-	await userEvent.click(screen.getByRole("link", { name: "src/queue.ts" }));
+	expect(screen.queryByRole("link", { name: /src\/hidden.ts/u })).toBeNull();
+	expect(historyReads).toBe(0);
+	await userEvent.click(screen.getByRole("button", { name: "Review history and delivery" }));
+	await screen.findByText("Review history is unavailable.", undefined, ROUTE_RENDER_WAIT);
+	expect(historyReads).toBe(1);
+	await userEvent.click(
+		screen.getByRole("link", { name: `src/queue.ts · ${practice.practiceName}` }),
+	);
 	await screen.findByText("src/queue.ts · After", undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
 	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);

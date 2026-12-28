@@ -19,7 +19,7 @@ export function ReviewLineageRead({
 	const navigate = useNavigate();
 	const lineage = useReviewLineage(workspaceSlug, { kind: "REVIEW", reviewId: review.id }, true);
 	if (lineage === undefined) {
-		return null;
+		return <p className="text-muted-foreground">Review history is unavailable.</p>;
 	}
 	const open = (record: RecordRef) => {
 		if (record.kind === "item") {

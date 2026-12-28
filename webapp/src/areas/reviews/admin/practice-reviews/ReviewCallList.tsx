@@ -159,15 +159,17 @@ function CallTimes({
 	const waitEndedAt = started ?? ended;
 	return (
 		<>
-			<span className="text-muted-foreground tabular-nums">
-				Asked <ReviewDayTime at={asked} />
-			</span>
+			{waitEndedAt === undefined && (
+				<span className="text-muted-foreground tabular-nums">
+					Asked <ReviewDayTime at={asked} />
+				</span>
+			)}
 			{asked !== undefined && waitEndedAt !== undefined && (
 				<span className="text-muted-foreground tabular-nums">
 					Waited {durationBetween(asked, waitEndedAt)}
 				</span>
 			)}
-			{started !== undefined && (
+			{started !== undefined && ended === undefined && (
 				<span className="text-muted-foreground tabular-nums">
 					Started <ReviewDayTime at={started} />
 				</span>
