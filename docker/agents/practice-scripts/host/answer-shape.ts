@@ -145,17 +145,14 @@ export function shapeRefusal(error: z.ZodError, input: unknown, root = "answer")
 	return [...new Set(error.issues.flatMap((issue) => format(issue)))].join("\n").slice(0, 8000);
 }
 
-/** Repair JSON transport and follow the same branches when collecting nested values by their description. */
+/** Repair JSON transport before the workflow checks its schema. */
 export function answerShape(schema: Json, value: Json, mode: "host" | "transport" = "host") {
-	const matches: { value: Json; path: string }[] = [];
-	let wanted: string | undefined;
 	const problems: string[] = [];
 
 	function union(
 		alternatives: readonly Json[],
 		item: Json,
 		path: readonly PropertyKey[],
-		collect: boolean,
 		refs: ReadonlySet<string>,
 		report: boolean,
 	) {
@@ -179,7 +176,7 @@ export function answerShape(schema: Json, value: Json, mode: "host" | "transport
 					? fixed.values.indexOf(received)
 					: -1;
 			if (index !== -1) {
-				return visit(alternatives[index], facets, path, collect, report, refs);
+				return visit(alternatives[index], facets, path, report, refs);
 			}
 			if (report) {
 				const choices = fixed.values.map((choice) => JSON.stringify(choice)).join(", ");
@@ -203,12 +200,12 @@ export function answerShape(schema: Json, value: Json, mode: "host" | "transport
 							))),
 		);
 		if (matching !== -1) {
-			return visit(alternatives[matching], item, path, collect, report, refs);
+			return visit(alternatives[matching], item, path, report, refs);
 		}
 
 		const original = JSON.stringify(item);
 		const candidates = alternatives
-			.map((choice) => visit(choice, item, path, false, false, refs))
+			.map((choice) => visit(choice, item, path, false, refs))
 			.filter((candidate) => mode === "host" || JSON.stringify(candidate) !== original);
 		const first = candidates[0];
 		return first !== undefined &&
@@ -221,7 +218,6 @@ export function answerShape(schema: Json, value: Json, mode: "host" | "transport
 		shape: Json | undefined,
 		item: Json,
 		path: readonly PropertyKey[],
-		collect: boolean,
 		report: boolean,
 		refs: ReadonlySet<string> = new Set(),
 	): Json {
@@ -229,30 +225,18 @@ export function answerShape(schema: Json, value: Json, mode: "host" | "transport
 			return item;
 		}
 		if (typeof shape.$ref === "string" && shape.$ref.startsWith("#/") && !refs.has(shape.$ref)) {
-			return visit(
-				resolve(schema, shape.$ref),
-				item,
-				path,
-				collect,
-				report,
-				new Set([...refs, shape.$ref]),
-			);
+			return visit(resolve(schema, shape.$ref), item, path, report, new Set([...refs, shape.$ref]));
 		}
-		const isWanted = shape.description === wanted;
-		if (collect && isWanted) {
-			matches.push({ value: item, path: fieldPath(path) });
-		}
-		const readChildren = collect && !isWanted;
 		const alternatives = shape.anyOf ?? shape.oneOf;
 		if (isJsonArray(alternatives)) {
-			return union(alternatives, item, path, readChildren, refs, report);
+			return union(alternatives, item, path, refs, report);
 		}
 		const decoded =
 			shape.type === "array" || shape.type === "object" ? decodeJsonContainer(item) : item;
 		if (isJsonArray(decoded) && (shape.type === "array" || decoded === item)) {
 			const prefix = isJsonArray(shape.prefixItems) ? shape.prefixItems : [];
 			return decoded.map((element, index) =>
-				visit(prefix[index] ?? shape.items, element, [...path, index], readChildren, report),
+				visit(prefix[index] ?? shape.items, element, [...path, index], report),
 			);
 		}
 		if (!isJsonObject(decoded) || (shape.type !== "object" && decoded !== item)) {
@@ -266,26 +250,15 @@ export function answerShape(schema: Json, value: Json, mode: "host" | "transport
 				if (field === null && spec !== undefined && !required.includes(key) && !allowsNull(spec)) {
 					return [];
 				}
-				return [
-					[
-						key,
-						visit(spec ?? shape.additionalProperties, field, [...path, key], readChildren, report),
-					],
-				];
+				return [[key, visit(spec ?? shape.additionalProperties, field, [...path, key], report)]];
 			}),
 		);
 	}
 
-	const normalized = visit(schema, value, [], false, true);
+	const normalized = visit(schema, value, [], true);
 	return {
 		normalized,
 		refusal: problems.length === 0 ? undefined : problems.join("\n").slice(0, 8000),
-		described(description: string) {
-			matches.length = 0;
-			wanted = description;
-			visit(schema, normalized, [], true, false);
-			return [...matches];
-		},
 	};
 }
 

@@ -29,6 +29,8 @@ interface Piece {
 	path: string;
 	source: Source;
 	key: string;
+	start: number;
+	generated?: boolean;
 	file: string;
 	title: string;
 	text: string;
@@ -125,6 +127,8 @@ function* split(section: Section, limit: number): Generator<Piece> {
 		sequence += 1;
 		return {
 			path: section.path,
+			start: section.start,
+			generated: section.generated,
 			file: section.file ?? section.path,
 			source: section.source,
 			title: heading,

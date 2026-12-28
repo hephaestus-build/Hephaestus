@@ -17,7 +17,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { ModelClock } from "../../../main/resources/agent/pi-model-call.ts";
 import { reviewAgent } from "../../../main/resources/agent/review-agent.ts";
 import { AWAY_MS } from "../../../main/resources/agent/review-server.ts";
-import type { ReviewToolSet } from "../../../main/resources/agent/review-tools.ts";
+
 import { promptFor } from "../../../main/resources/agent/work/practice-scripts/host/answers.ts";
 import {
 	AttemptEndedError,
@@ -34,15 +34,14 @@ const answer = (value: string): Content => [
 	{ type: "toolCall", id: `answer-${value}`, name: "answer", arguments: { answer: { value } } },
 ];
 const text = (value: string): Content => [{ type: "text", text: value }];
-const repo = "scm.repository.tree";
+
 const fixture = {
 	call: "call-row",
-	practice: "practice",
 	system: "Exact system instruction.",
 	prompt: "Exact task prompt.",
 	model: "strong",
 	effort: "medium",
-	reads: { sources: ["public"] },
+	tools: true,
 	schema: {
 		type: "object",
 		properties: { value: { type: "string" }, optional: { type: "string" } },
@@ -51,9 +50,7 @@ const fixture = {
 	},
 	answer: async (value) => ({ accepted: value }),
 	refuse: () => undefined,
-	run: async () => ({ error: "No program fixture" }),
 	did: () => undefined,
-	searchedWhole: () => undefined,
 	maxModelCalls: 5,
 	signal: new AbortController().signal,
 } satisfies AgentTask;
@@ -98,7 +95,7 @@ type Action = (request: Request) => Content | { content: Content; stopReason: "l
 async function agent(
 	t: TestContext,
 	actions: Action[],
-	override: { clock?: ModelClock; stream?: Stream; toolSet?: ReviewToolSet } = {},
+	override: { clock?: ModelClock; stream?: Stream } = {},
 ) {
 	const folder = await mkdtemp(path.join(tmpdir(), "review-agent-"));
 	t.after(async () => rm(folder, { force: true, recursive: true }));
@@ -124,7 +121,7 @@ async function agent(
 		assert.equal(getCurrentSystemMessage(request.messages)?.content, fixture.system);
 		assert.ok(options?.headers);
 		assert.equal(options.headers["X-Agent-Step"], fixture.call);
-		assert.equal(options.headers["X-Agent-Practice"], fixture.practice);
+		assert.equal(options.headers["X-Agent-Practice"], undefined);
 		const action = actions.at(requests.length - 1);
 		assert.ok(action);
 		const result = action(request);
@@ -139,11 +136,6 @@ async function agent(
 			folder,
 			agentDir,
 			gateway: { url: "http://localhost", headers: { authorization: "Bearer test-token" } },
-			index: new Map([
-				["visible.txt", "public"],
-				["hidden.txt", "private"],
-				["repos/reviewed/search.txt", repo],
-			]),
 			answerBytes: 16_384,
 			stream,
 			clock: fakeClock(),
@@ -233,14 +225,14 @@ void test("the last three model calls expose only the answer tool", async (t) =>
 	await run({ ...fixture, maxModelCalls: 4 });
 });
 
-void test("read rejects an undeclared file and Bash starts in a scoped directory with a clean environment", async (t) => {
+void test("read rejects a path outside the workspace and bash sees the capture without credentials", async (t) => {
 	process.env.REVIEW_TEST_API_KEY = "credential-never-in-tool-output";
 	t.after(() => {
 		delete process.env.REVIEW_TEST_API_KEY;
 	});
 	const { run } = await agent(t, [
 		(): Content => [
-			{ type: "toolCall", id: "outside", name: "read", arguments: { path: "hidden.txt" } },
+			{ type: "toolCall", id: "outside", name: "read", arguments: { path: "../outside.txt" } },
 			{
 				type: "toolCall",
 				id: "env",
@@ -251,23 +243,30 @@ void test("read rejects an undeclared file and Bash starts in a scoped directory
 				type: "toolCall",
 				id: "cat",
 				name: "bash",
-				arguments: { command: "cat hidden.txt; cat visible.txt | wc -l; test ! -e hidden.txt" },
+				arguments: { command: "cat hidden.txt; cat visible.txt" },
 			},
 		],
 		(request) => {
 			const results = request.messages.filter((message) => message.role === "toolResult");
 			assert.equal(results.length, 3);
-			assert.equal(results.find(({ toolCallId }) => toolCallId === "outside")?.isError, true);
+			const outside = results.find(({ toolCallId }) => toolCallId === "outside");
+			assert.equal(outside?.isError, true);
+			assert.match(JSON.stringify(outside.content), /is outside/u);
 			assert.equal(results.find(({ toolCallId }) => toolCallId === "cat")?.isError, false);
-			assert.ok(JSON.stringify(results).includes("No such file"));
-			assert.doesNotMatch(
-				JSON.stringify(results),
-				/HIDDEN_SOURCE|credential-never-in-tool-output/u,
-			);
+			assert.match(JSON.stringify(results), /HIDDEN_SOURCE/u);
+			assert.doesNotMatch(JSON.stringify(results), /credential-never-in-tool-output/u);
 			return answer("done");
 		},
 	]);
-	await run(fixture);
+	const calls: Parameters<AgentTask["did"]>[0][] = [];
+	await run({
+		...fixture,
+		did: (entry) => {
+			calls.push(entry);
+		},
+	});
+	assert.equal(calls.length, 3);
+	assert.ok(calls.some((entry) => entry.tool === "read" && entry.failed === true));
 });
 
 void test("attempt ended during an answer escapes the agent as AttemptEndedError", async (t) => {
@@ -377,13 +376,18 @@ void test("a busy gateway pool waits beyond the provider outage window", async (
 	assert.ok(busy > 1);
 });
 
-void test("a transport retry presents the same claim and stops if the gateway ended it", async (t) => {
+void test("a retry keeps its claim and distinguishes the agent limit from the end of the attempt", async (t) => {
+	let limited = false;
 	let fetched = 0;
 	const gateway = createServer((request, response) => {
 		fetched += 1;
 		assert.equal(request.headers["x-agent-step"], fixture.call);
 		assert.equal(request.headers.authorization, "Bearer test-token");
-		response.writeHead(409, { "Hephaestus-Proxy-Refusal": "ATTEMPT_ENDED" }).end();
+		response
+			.writeHead(limited ? 403 : 409, {
+				"Hephaestus-Proxy-Refusal": limited ? "AGENT_LIMIT" : "ATTEMPT_ENDED",
+			})
+			.end();
 	});
 	gateway.listen(0, "127.0.0.1");
 	await once(gateway, "listening");
@@ -409,6 +413,11 @@ void test("a transport retry presents the same claim and stops if the gateway en
 	await assert.rejects(run({ ...fixture, maxModelCalls: 1 }), AttemptEndedError);
 	assert.equal(calls, 2);
 	assert.equal(fetched, 1);
+	limited = true;
+	await assert.rejects(run({ ...fixture, maxModelCalls: 1 }), {
+		cause: { reason: "LIMIT", message: "The agent reached its model call limit without an answer" },
+	});
+	assert.equal(fetched, 2);
 });
 
 void test("names, card titles and tool text stay in captured material", async (t) => {
@@ -431,7 +440,7 @@ void test("names, card titles and tool text stay in captured material", async (t
 		fixture.prompt,
 		parts,
 		undefined,
-		{ name, role: "author" },
+		[{ id: "1", name, roles: ["AUTHOR"] }],
 		true,
 		[],
 		4096,
@@ -561,92 +570,47 @@ void test("several answers in the same message are refused before checking", asy
 });
 
 void test("an answer suppresses other tool calls beside it", async (t) => {
-	const { run, requests } = await agent(
-		t,
-		[
-			() => [
-				{ type: "toolCall", id: "run-1", name: "run", arguments: { program: "return 1;" } },
-				...answer("only"),
-			],
+	const { run, requests } = await agent(t, [
+		() => [
+			{ type: "toolCall", id: "read-1", name: "read", arguments: { path: "visible.txt" } },
+			...answer("only"),
 		],
-		{ toolSet: "four" },
-	);
+	]);
 	const did: Parameters<AgentTask["did"]>[0][] = [];
 	const result = await run({
 		...fixture,
-		run: async () => assert.fail("A sibling tool executed"),
 		did: (call) => {
 			did.push(call);
 		},
 	});
-	assert.deepEqual(did, [{ tool: "run", on: "return 1;", result: "ERROR" }]);
+	assert.deepEqual(did, [{ tool: "read", on: "visible.txt", failed: true }]);
 	assert.equal(requests.length, 1);
 	assert.deepEqual(result.answer, { value: "only" });
 });
 
-void test("the task selects four tools without changing the next task's six", async (t) => {
+void test("tools false disables only the current agent’s work tools", async (t) => {
 	const { run } = await agent(t, [
 		(request) => {
 			assert.deepEqual(
 				getCurrentTools(request.messages)
 					.map(({ name }) => name)
 					.toSorted(),
-				["answer", "find", "grep", "read", "run"],
+				["answer"],
 			);
-			return answer("four");
+			return answer("disabled");
 		},
 		(request) => {
 			assert.deepEqual(
 				getCurrentTools(request.messages)
 					.map(({ name }) => name)
 					.toSorted(),
-				["answer", "bash", "codemode", "find", "grep", "ls", "read"],
+				["answer", "bash", "find", "grep", "ls", "read"],
 			);
-			return answer("six");
+			return answer("enabled");
 		},
 	]);
-	const four = { ...fixture, toolSet: "four" as const };
-	await run(four);
+	await run({ ...fixture, tools: false });
 	await run(fixture);
-});
-
-void test("the four-tool model runs a program through the task", async (t) => {
-	const { run } = await agent(
-		t,
-		[
-			(request) => {
-				assert.deepEqual(
-					getCurrentTools(request.messages).map(({ name }) => name),
-					["read", "grep", "find", "run", "answer"],
-				);
-				return [
-					{ type: "toolCall", id: "program-1", name: "run", arguments: { program: "return 17;" } },
-				];
-			},
-			(request) => {
-				assert.ok(
-					request.messages.some(
-						(message) =>
-							message.role === "toolResult" && JSON.stringify(message.content).includes("17"),
-					),
-				);
-				return answer("done");
-			},
-		],
-		{ toolSet: "four" },
-	);
-	const did: Parameters<AgentTask["did"]>[0][] = [];
-	await run({
-		...fixture,
-		run: async (program) => {
-			assert.equal(program, "return 17;");
-			return { value: 17 };
-		},
-		did: (call) => {
-			did.push(call);
-		},
-	});
-	assert.deepEqual(did, [{ tool: "run", on: "return 17;", result: "PART" }]);
 });
 
 void test("null effort turns off reasoning fields for the call", async (t) => {
@@ -666,53 +630,8 @@ void test("a text task returns the last text and has no answer tool", async (t) 
 			return text("A plain answer.");
 		},
 	]);
-	const plain: AgentTask = { ...fixture, reads: false, schema: undefined };
+	const plain: AgentTask = { ...fixture, tools: false, schema: undefined };
 	assert.deepEqual(await run(plain), { answer: "A plain answer.", tokens: 2 });
-});
-
-void test("only a complete, uncut grep records that it searched a source", async (t) => {
-	const searched: string[] = [];
-	const { run, folder } = await agent(t, [
-		(): Content => [
-			{
-				type: "toolCall",
-				id: "uncut",
-				name: "grep",
-				arguments: { pattern: "single", path: "repos/reviewed" },
-			},
-			{
-				type: "toolCall",
-				id: "glob",
-				name: "grep",
-				arguments: { pattern: "single", glob: "*.txt" },
-			},
-			{
-				type: "toolCall",
-				id: "paged",
-				name: "grep",
-				arguments: { pattern: "many", path: "repos/reviewed" },
-			},
-		],
-		(request) => {
-			const paged = request.messages.find(
-				(message) => message.role === "toolResult" && message.toolCallId === "paged",
-			);
-			assert.match(JSON.stringify(paged), /Continue with grep page [0-9]+/u);
-			assert.deepEqual(searched, ["single"]);
-			return answer("done");
-		},
-	]);
-	await writeFile(
-		path.join(folder, "repos", "reviewed", "search.txt"),
-		`single\n${"many lines of captured work\n".repeat(1500)}`,
-	);
-	await run({
-		...fixture,
-		reads: { sources: ["public", repo] },
-		searchedWhole: (source) => {
-			searched.push(source);
-		},
-	});
 });
 
 void test("short throttles and broken streams retry without taking another tool turn", async (t) => {

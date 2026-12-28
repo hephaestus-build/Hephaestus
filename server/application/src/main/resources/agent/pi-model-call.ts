@@ -10,7 +10,21 @@ import {
 } from "./gateway-connection.ts";
 import { providerFailure } from "./pi-model-failure.ts";
 import { AWAY_MS } from "./review-server.ts";
-import { AttemptEndedError, AwayError } from "./work/practice-scripts/host/contract.ts";
+import {
+	AttemptEndedError,
+	AwayError,
+	type Failure,
+} from "./work/practice-scripts/host/contract.ts";
+
+export class AgentRunError extends Error {
+	static limit() {
+		return new AgentRunError("The agent reached its model call limit without an answer", "LIMIT");
+	}
+	override name = "AgentRunError";
+	constructor(message: string, reason: Failure["reason"] = "MODEL_FAILED") {
+		super(message, { cause: { reason, message } satisfies Failure });
+	}
+}
 
 export type ModelStream = AgentSession["agent"]["streamFunction"];
 
@@ -73,6 +87,9 @@ export function providerCalls(clock: ModelClock = liveClock) {
 					}
 					if (refusal === "BUDGET" || refusal === "BUDGET_HELD") {
 						throw new AwayError("BUDGET");
+					}
+					if (refusal === "AGENT_LIMIT") {
+						throw AgentRunError.limit();
 					}
 					if (hasAnswer(message)) {
 						progress();

@@ -21,7 +21,7 @@ COPY pi/tsconfig.build.json ./
 # The entrypoint of a sandbox from a SandboxTemplate: its driver, the run kinds that it drives, and the review kind's
 # programs.
 COPY --from=agent-runtime driver.ts driver-kinds.ts driver-isolation.ts sandbox-paths.ts review-kind.ts review-server.ts review-agent.ts \
-    review-tools.ts pi-declared-sources.ts pi-model-failure.ts pi-model-call.ts pi-tool-validation.ts \
+    review-tools.ts pi-model-failure.ts pi-model-call.ts pi-tool-validation.ts \
     gateway-capabilities.ts gateway-init.ts gateway-run.ts \
     review-composer.ts review-composer-gateway.ts review-composer-model.ts draft-report.ts ./
 COPY --from=agent-runtime turn.ts conversation-host-protocol.ts context-folder.ts pi-agent-sandbox.ts pi-session.ts pi-diagnostics.ts \

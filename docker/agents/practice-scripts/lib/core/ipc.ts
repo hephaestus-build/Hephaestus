@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Failure } from "../../host/contract.ts";
 import type { Evidence } from "../result.ts";
 import type { CapturedRecord, ChangePath } from "../work.ts";
-import { SOURCES, type Json, type Practice } from "../workflow.ts";
+import { SOURCES, type Json } from "../workflow.ts";
 
 export const MAX_LOG_CHARS = 2000;
 export const MAX_IPC_MESSAGE_BYTES = 524_288;
@@ -15,7 +15,6 @@ const title = text.max(200);
 const failure = z.strictObject({
 	reason: z.enum([
 		"NOT_CAPTURED",
-		"NOT_READ",
 		"NO_ACCESS",
 		"MODEL_FAILED",
 		"TIME",
@@ -30,7 +29,6 @@ const failure = z.strictObject({
 const request = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("agent"),
-		decides: z.literal(true).optional(),
 		prompt: text,
 		label: title.optional(),
 		phase: title.max(128).optional(),
@@ -47,18 +45,9 @@ const request = z.discriminatedUnion("op", [
 		phase: title.max(128).optional(),
 		label: title.optional(),
 		args: json.optional(),
-	}),
-	z.strictObject({
-		op: z.literal("review"),
-		practice: text,
-		phase: title.max(128).optional(),
-		label: title.optional(),
-	}),
-	z.strictObject({
-		op: z.literal("workflow-end"),
-		session: text,
-		result: json.optional(),
-		failure: failure.optional(),
+		practices: z.array(text).optional(),
+		people: z.array(text).optional(),
+		schema: json.optional(),
 	}),
 	z.strictObject({ op: z.literal("paths"), sources: z.array(z.enum(SOURCES)).optional() }),
 	z.strictObject({ op: z.literal("record"), name: text.max(4096) }),
@@ -75,9 +64,7 @@ const request = z.discriminatedUnion("op", [
 	}),
 	z.strictObject({
 		op: z.literal("save"),
-		practice: text,
-		result: json.optional(),
-		failure: failure.optional(),
+		results: json,
 	}),
 ]);
 export type Request = z.infer<typeof request>;
@@ -101,22 +88,14 @@ export const workflowMessageSchema = z.discriminatedUnion("kind", [
 		id,
 		request,
 		at: z.string().optional(),
-		session: text.optional(),
-		branch: z
-			.string()
-			.max(255)
-			.regex(/^\d+\.\d+(?:\/\d+\.\d+)*$/u)
-			.optional(),
-		meta: metaSchema.optional(),
 	}),
 	z.strictObject({ kind: z.literal("check"), id, check: answerCheck }),
 	z.strictObject({ kind: z.literal("mark"), path: text }),
 	z.strictObject({ kind: z.literal("change-read"), paths: z.array(text) }),
-	z.strictObject({ kind: z.literal("change-listed") }),
 	z.strictObject({
 		kind: z.literal("log"),
 		text: z.string().max(MAX_LOG_CHARS),
-		session: text.optional(),
+		failure: failure.optional(),
 	}),
 	z.strictObject({ kind: z.literal("result"), value: json }),
 	z.strictObject({ kind: z.literal("failed"), failure }),
@@ -130,10 +109,8 @@ export interface WorkflowJob {
 	root: boolean;
 	kind: string;
 	name: string;
-	person: Practice["person"];
-	identities: readonly string[];
-	practice?: Practice;
-	run?: boolean;
+	by: Readonly<Record<string, string>>;
+	spent: number;
 	budget: number | null;
 	dataBytes: number;
 	primary: CapturedRecord | null;
@@ -146,6 +123,7 @@ export interface WorkflowJob {
 export type HostMessage =
 	| { kind: "workflow"; job: WorkflowJob }
 	| { kind: "exit" }
+	| { kind: "spent"; tokens: number }
 	| { kind: "reply"; id: number; value: unknown }
 	| { kind: "rejected"; id: number; failure: Failure }
 	| { kind: "check"; id: number; request: number; value: Json; normalized: boolean };

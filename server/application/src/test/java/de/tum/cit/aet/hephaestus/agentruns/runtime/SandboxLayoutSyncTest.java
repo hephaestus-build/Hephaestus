@@ -19,10 +19,9 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
     @Test
     void reviewUsesTheCapturedManifestAndRepositoryPaths() throws IOException {
         var runner = resource("agent/review-kind.js");
-        var sources = resource("agent/pi-declared-sources.js");
 
         assertThat(runner).contains("\"" + SandboxLayout.MANIFEST_PATH + "\"");
-        assertThat(constant(sources, "repository"))
+        assertThat(constant(runner, "repository"))
                 .isEqualTo("\"" + SandboxLayout.REPO_MOUNT_RELATIVE.replaceFirst("/$", "") + "\"");
     }
 

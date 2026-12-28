@@ -1,8 +1,34 @@
 import { z } from "zod";
-import { agent } from "./index.ts";
+
 import type { Result } from "./result.ts";
-import { runtime } from "./runtime.ts";
-import type { AgentOptions, Person, Practice } from "./workflow.ts";
+import { runtime, labels } from "./runtime.ts";
+import type { AgentOptions, Check, Person, Practice } from "./workflow.ts";
+
+export function agent<S extends z.ZodType>(
+	prompt: string,
+	options: AgentOptions & { schema: S; check?: Check<z.output<S>> },
+): Promise<z.output<S>>;
+export function agent(prompt: string, options?: AgentOptions): Promise<string>;
+export async function agent(
+	prompt: string,
+	options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
+) {
+	try {
+		if (options === undefined) {
+			return await runtime().agent(prompt);
+		}
+		const { data, ...rest } = options;
+		return await runtime().agent(prompt, {
+			...rest,
+			data: data === undefined ? undefined : jsonData(data),
+		});
+	} catch (error) {
+		if (error instanceof Error && options?.label !== undefined) {
+			labels.set(error, options.label);
+		}
+		throw error;
+	}
+}
 
 const characters = new TextEncoder();
 function dataText(value: unknown): string {
@@ -23,7 +49,7 @@ function dataText(value: unknown): string {
 	}
 }
 
-export function jsonData(value: unknown) {
+function jsonData(value: unknown) {
 	return z.json().parse(JSON.parse(dataText(value)));
 }
 
