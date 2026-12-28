@@ -87,6 +87,50 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         BigDecimal getCost();
     }
 
+    /** Count the tests themselves, including tests without a job, not the attempts that run them. A trial selects one practice. */
+    @Query(value = """
+        SELECT p.slug AS "practiceSlug",v.name AS "practiceName",
+               count(DISTINCT q.saved_case_id) AS "savedCases",
+               count(DISTINCT q.checks->>'comparisonId') AS comparisons,
+               count(*) FILTER (WHERE q.status='QUEUED') AS queued,
+               count(*) FILTER (WHERE q.status='RUNNING') AS running,
+               count(*) FILTER (WHERE q.status='COMPLETE') AS complete,
+               count(*) FILTER (WHERE q.status='PARTIAL') AS partial,
+               count(*) FILTER (WHERE q.status='FAILED') AS failed,
+               count(*) FILTER (WHERE q.status='CANCELLED') AS cancelled
+          FROM review q
+          LEFT JOIN review_practice rp ON rp.workspace_id=q.workspace_id AND rp.review_id=q.id
+          LEFT JOIN practice p ON p.workspace_id=rp.workspace_id AND p.id=rp.practice_id
+          LEFT JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.practice_id=p.id AND v.id=p.current_version_id
+         WHERE q.workspace_id=:ws AND q.kind='TRIAL' AND q.created_at>=:start AND q.created_at<:end
+         GROUP BY p.slug,v.name ORDER BY count(*) DESC,p.slug
+        """, nativeQuery = true)
+    List<PracticeTests> practiceTests(long ws, Instant start, Instant end);
+
+    interface PracticeTests {
+        @Nullable
+        String getPracticeSlug();
+
+        @Nullable
+        String getPracticeName();
+
+        long getSavedCases();
+
+        long getComparisons();
+
+        long getQueued();
+
+        long getRunning();
+
+        long getComplete();
+
+        long getPartial();
+
+        long getFailed();
+
+        long getCancelled();
+    }
+
     /** One row per UTC day, operation and outcome. Time between claims is not measured separately. */
     @Query(value = """
         SELECT date_trunc('day',a.created_at,'UTC') AS day,

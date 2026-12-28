@@ -35,7 +35,7 @@ public class WorkspaceOverviewController {
     @RequireAtLeastWorkspaceAdmin
     @Operation(
             operationId = "getMentoringActivity",
-            summary = "Count turns in the UTC period and show current mentoring operations")
+            summary = "Read workspace runs, mentoring activity and practice tests for the period")
     public MentoringActivityDTO mentoring(
             WorkspaceContext workspace,
             @ParameterObject TimeRangeFilterParams range,

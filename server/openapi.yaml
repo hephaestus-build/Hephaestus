@@ -16613,7 +16613,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Count turns in the UTC period and show current mentoring operations
+      summary: "Read workspace runs, mentoring activity and practice tests for the\
+        \ period"
       tags:
       - Workspace overview
   /workspaces/{workspaceSlug}/passkey-policy:
@@ -33768,6 +33769,10 @@ components:
         asOf:
           type: string
           format: date-time
+        calibration:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspacePracticeTests"
         days:
           type: array
           items:
@@ -33786,6 +33791,7 @@ components:
       required:
       - active
       - asOf
+      - calibration
       - days
       - knownParticipants
       - turns
@@ -48242,6 +48248,48 @@ components:
       - split
       - yourBasis
       - yourStanding
+    WorkspacePracticeTests:
+      type: object
+      description: "Practice tests requested in the period, including those that have\
+        \ not started. A saved case counts once per practice."
+      properties:
+        cancelled:
+          type: integer
+          format: int64
+        comparisons:
+          type: integer
+          format: int64
+        complete:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        partial:
+          type: integer
+          format: int64
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        queued:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+        savedCases:
+          type: integer
+          format: int64
+      required:
+      - cancelled
+      - comparisons
+      - complete
+      - failed
+      - partial
+      - queued
+      - running
+      - savedCases
     WorkspacePropertiesCreationPolicy:
       type: string
       enum:

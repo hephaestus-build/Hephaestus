@@ -9941,6 +9941,12 @@ export const MentoringActivitySchema = {
 			type: "string",
 			format: "date-time",
 		},
+		calibration: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkspacePracticeTests",
+			},
+		},
 		days: {
 			type: "array",
 			items: {
@@ -9962,7 +9968,7 @@ export const MentoringActivitySchema = {
 			format: "int64",
 		},
 	},
-	required: ["active", "asOf", "days", "knownParticipants", "turns"],
+	required: ["active", "asOf", "calibration", "days", "knownParticipants", "turns"],
 } as const;
 
 export const MentoringPlanSchema = {
@@ -27462,6 +27468,62 @@ export const WorkspacePracticeSplitSchema = {
 		},
 	},
 	required: ["practiceName", "practiceSlug", "split", "yourBasis", "yourStanding"],
+} as const;
+
+export const WorkspacePracticeTestsSchema = {
+	type: "object",
+	description:
+		"Practice tests requested in the period, including those that have not started. A saved case counts once per practice.",
+	properties: {
+		cancelled: {
+			type: "integer",
+			format: "int64",
+		},
+		comparisons: {
+			type: "integer",
+			format: "int64",
+		},
+		complete: {
+			type: "integer",
+			format: "int64",
+		},
+		failed: {
+			type: "integer",
+			format: "int64",
+		},
+		partial: {
+			type: "integer",
+			format: "int64",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		queued: {
+			type: "integer",
+			format: "int64",
+		},
+		running: {
+			type: "integer",
+			format: "int64",
+		},
+		savedCases: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: [
+		"cancelled",
+		"comparisons",
+		"complete",
+		"failed",
+		"partial",
+		"queued",
+		"running",
+		"savedCases",
+	],
 } as const;
 
 export const WorkspacePropertiesCreationPolicySchema = {

@@ -15,7 +15,7 @@ export const getMentoringActivityQueryKey = (options: Options<GetMentoringActivi
 	createQueryKey("getMentoringActivity", options, false, ["Workspace overview"]);
 
 /**
- * Count turns in the UTC period and show current mentoring operations
+ * Read workspace runs, mentoring activity and practice tests for the period
  */
 export const getMentoringActivityOptions = (options: Options<GetMentoringActivityData>) =>
 	queryOptions<

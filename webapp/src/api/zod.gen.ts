@@ -9859,6 +9859,22 @@ export const zWorkspacePasskeyPolicy = z.object({
 	required: z.boolean(),
 });
 
+/**
+ * Practice tests requested in the period, including those that have not started. A saved case counts once per practice.
+ */
+export const zWorkspacePracticeTests = z.object({
+	cancelled: z.int(),
+	comparisons: z.int(),
+	complete: z.int(),
+	failed: z.int(),
+	partial: z.int(),
+	practiceName: z.string().optional(),
+	practiceSlug: z.string().optional(),
+	queued: z.int(),
+	running: z.int(),
+	savedCases: z.int(),
+});
+
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);
 
 /**
@@ -9946,6 +9962,7 @@ export const zWorkspaceRunDay = z.object({
 export const zMentoringActivity = z.object({
 	active: z.array(zActiveMentoring),
 	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	calibration: z.array(zWorkspacePracticeTests),
 	days: z.array(zWorkspaceRunDay),
 	knownParticipants: z.int(),
 	turnLimit: z

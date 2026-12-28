@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Count turns in the UTC period and show current mentoring operations
+ * Read workspace runs, mentoring activity and practice tests for the period
  */
 export const getMentoringActivity = <ThrowOnError extends boolean = false>(
 	options: Options<GetMentoringActivityData, ThrowOnError>,

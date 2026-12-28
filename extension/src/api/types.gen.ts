@@ -5175,6 +5175,7 @@ export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 export type MentoringActivity = {
 	active: Array<ActiveMentoring>;
 	asOf: string;
+	calibration: Array<WorkspacePracticeTests>;
 	days: Array<WorkspaceRunDay>;
 	/**
 	 * Distinct known participants in the period. Some historical runs have no recorded participant.
@@ -13063,6 +13064,22 @@ export type WorkspacePracticeSplit = {
 	 * The reader's current standing in the practice, the one their practice profile shows: the part they are marked in. Absent unless the split counts the reader
 	 */
 	yourStanding: Standing | null;
+};
+
+/**
+ * Practice tests requested in the period, including those that have not started. A saved case counts once per practice.
+ */
+export type WorkspacePracticeTests = {
+	cancelled: number;
+	comparisons: number;
+	complete: number;
+	failed: number;
+	partial: number;
+	practiceName?: string;
+	practiceSlug?: string;
+	queued: number;
+	running: number;
+	savedCases: number;
 };
 
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";

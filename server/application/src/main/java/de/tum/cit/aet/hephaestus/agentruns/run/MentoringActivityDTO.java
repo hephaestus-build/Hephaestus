@@ -20,7 +20,26 @@ public record MentoringActivityDTO(
                 description =
                         "Distinct known participants in the period. Some historical runs have no recorded participant.")
         @NonNull
-        Long knownParticipants) {
+        Long knownParticipants,
+
+        @NonNull List<Calibration> calibration) {
+    @NamedInterface(name = "runs", propagate = false)
+    @Schema(
+            name = "WorkspacePracticeTestsDTO",
+            description =
+                    "Practice tests requested in the period, including those that have not started. A saved case counts once per practice.")
+    public record Calibration(
+            @Nullable String practiceSlug,
+            @Nullable String practiceName,
+            @NonNull Long savedCases,
+            @NonNull Long comparisons,
+            @NonNull Long queued,
+            @NonNull Long running,
+            @NonNull Long complete,
+            @NonNull Long partial,
+            @NonNull Long failed,
+            @NonNull Long cancelled) {}
+
     @NamedInterface(name = "runs", propagate = false)
     @Schema(name = "ActiveMentoringDTO")
     public record Active(

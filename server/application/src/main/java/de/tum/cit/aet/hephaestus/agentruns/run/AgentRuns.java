@@ -93,7 +93,20 @@ public class AgentRuns {
                 active,
                 days,
                 capacity.turns(),
-                turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end));
+                turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end),
+                runs.practiceTests(workspaceId, start, end).stream()
+                        .map(row -> new MentoringActivityDTO.Calibration(
+                                row.getPracticeSlug(),
+                                row.getPracticeName(),
+                                row.getSavedCases(),
+                                row.getComparisons(),
+                                row.getQueued(),
+                                row.getRunning(),
+                                row.getComplete(),
+                                row.getPartial(),
+                                row.getFailed(),
+                                row.getCancelled()))
+                        .toList());
     }
 
     private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);

@@ -664,6 +664,25 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var key = UUID.randomUUID();
         var started = compared(body, key);
         assertThat(started.reviewIds()).hasSize(2).doesNotHaveDuplicates();
+        http.get()
+                .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/overview/mentoring?allTime=true")
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + requester()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.calibration.length()")
+                .isEqualTo(1)
+                .jsonPath("$.calibration[0].practiceSlug")
+                .isEqualTo(course.practice().getSlug())
+                .jsonPath("$.calibration[0].queued")
+                .isEqualTo(2)
+                .jsonPath("$.calibration[0].savedCases")
+                .isEqualTo(1)
+                .jsonPath("$.calibration[0].comparisons")
+                .isEqualTo(1)
+                .jsonPath("$.calibration[0].caseId")
+                .doesNotExist();
         activeComparisons(requester())
                 .expectStatus()
                 .isOk()

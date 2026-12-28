@@ -90,6 +90,8 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .expectStatus()
                 .isOk()
                 .expectBody()
+                .jsonPath("$.calibration.length()")
+                .isEqualTo(0)
                 .jsonPath("$.knownParticipants")
                 .isEqualTo(1)
                 .jsonPath("$.turns")
