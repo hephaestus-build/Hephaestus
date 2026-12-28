@@ -279,13 +279,18 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .update();
         jdbc.sql("""
             INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,reason,detail)
-            VALUES(:ws,:review,:practice,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',jsonb_build_object('developerId',:reader))
+            VALUES(:ws,:review,:practice,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',NULL)
             """)
                 .param("ws", ws)
                 .param("review", result.getReviewId())
                 .param("practice", scenario.practice().getId())
                 .param("item", work.getId())
                 .param("version", result.getItemVersion())
+                .update();
+        jdbc.sql(
+                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (:ws,:review,:reader,'AUTHOR') ON CONFLICT DO NOTHING")
+                .param("ws", ws)
+                .param("review", result.getReviewId())
                 .param("reader", reader)
                 .update();
         expectNoAttempt();

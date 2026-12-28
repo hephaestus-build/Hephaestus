@@ -241,7 +241,6 @@ public class ScanReportTestData {
                 .itemKind(scenario.file().getKind().value())
                 .itemPath(scenario.file().getPath())
                 .itemVersion(version())
-                .detail(json.createObjectNode().putNull("developerId"))
                 .build());
         return review;
     }
@@ -319,7 +318,6 @@ public class ScanReportTestData {
         member.judge();
         member.setJobId(job);
         member.setDetail(json.createObjectNode()
-                .putNull("developerId")
                 .set("custody", json.valueToTree(new HistoryCustody(true, false, List.of(), List.of(), List.of(job)))));
         members.saveAndFlush(member);
         reports.freeze(review.getWorkspaceId(), review.getId());
@@ -408,7 +406,6 @@ public class ScanReportTestData {
                 .itemKind(scenario.repository().getKind().value())
                 .itemPath(scenario.repository().getPath())
                 .itemVersion(review.getItemVersion())
-                .detail(json.createObjectNode().putNull("developerId"))
                 .build());
         if (!notMet) return practice;
         var quote = "unsafe();";

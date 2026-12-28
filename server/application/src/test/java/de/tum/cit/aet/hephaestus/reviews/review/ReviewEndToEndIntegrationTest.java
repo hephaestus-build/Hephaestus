@@ -1190,7 +1190,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .allSatisfy(row -> assertThat(row)
                         .containsEntry("state", "WITHHELD")
                         .containsEntry("reason", "ROLE_UNAVAILABLE")
-                        .containsEntry("detail", "{\"developerId\": null}"));
+                        .containsEntry("detail", null));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, reviewId))
                 .isZero();
         assertNoResultAndNoFeedback(work, reviewId);

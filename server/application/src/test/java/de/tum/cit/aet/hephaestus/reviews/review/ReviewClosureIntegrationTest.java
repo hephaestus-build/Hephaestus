@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -492,11 +493,11 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var review = pending.review();
         jdbc.update("UPDATE review SET feedback_producer='LEGACY' WHERE id=?", review.getId());
         data.withheldAtCreation(scenario, review);
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
-                        + " WHERE review_id=? AND state='WITHHELD'",
+        data.freeze(
+                review.getWorkspaceId(),
+                review.getId(),
                 known(data.member(review.getWorkspaceId())),
-                review.getId());
+                AboutRole.ASSIGNEE);
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",

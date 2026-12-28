@@ -576,7 +576,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldEndAReviewThatNamesNobody() {
         aboutTheDeveloper(FeedbackProducer.LEGACY);
-        jdbc.update("UPDATE review_item SET detail = '{\"developerId\":null}'::jsonb WHERE review_id = ?", reviewId);
+        owner.update("DELETE FROM review_person WHERE review_id = ?", reviewId);
 
         complete();
 

@@ -57,7 +57,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -144,13 +143,8 @@ class PracticeTrialServiceTest {
         givenPracticeVersion();
         long person = REQUESTER + 1;
         long colleague = person + 1;
-        when(trials.items(WORKSPACE, TRIAL))
-                .thenReturn(Stream.of(colleague, person)
-                        .map(developer -> new TrialItem(
-                                ReviewItemState.TRIED,
-                                null,
-                                JsonNodeFactory.instance.objectNode().put("developerId", developer)))
-                        .toList());
+        when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, null)));
+        when(trials.people(WORKSPACE, TRIAL)).thenReturn(List.of(colleague, person));
         when(items.findAlsoRemoved(WORKSPACE, ITEM))
                 .thenReturn(
                         Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));

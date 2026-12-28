@@ -1216,7 +1216,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
                   || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
+                    'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, review.toString(), item, base.getReviewId(), id(course));
         jdbc.update(

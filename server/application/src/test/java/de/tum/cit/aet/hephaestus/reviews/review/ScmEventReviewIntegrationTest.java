@@ -1504,7 +1504,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
         var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
+                "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
                         + " WHERE workspace_id=? AND review_id=?",
                 workspaceId,
                 admitted.getId());
@@ -1757,7 +1757,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted.getBaseVersion()).isEqualTo("a".repeat(40));
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getOccurredAt());
         var member = jdbc.queryForMap(
-                "SELECT state, detail->>'developerId' AS developer FROM review_item"
+                "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
                         + " WHERE workspace_id=? AND review_id=?",
                 workspaceId,
                 admitted.getId());

@@ -857,12 +857,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         withPrivateRecoverySibling(jobId);
         long one = reviewedPerson(jobId);
         long other = member();
-        jdbc.update(
-                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint)"
-                        + " WHERE review_id = ? AND practice_id <> ?",
-                other,
-                jobRepository.findById(jobId).orElseThrow().getReviewId(),
-                practice.getId());
+        freezeAuthor(jobRepository.findById(jobId).orElseThrow(), other);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
         assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
@@ -954,12 +949,16 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     /** Makes the job's review one of the work of a new member. */
     private long reviewedPerson(UUID jobId) {
         long account = member();
-        jdbc.update(
-                "UPDATE review_item SET detail = coalesce(detail, '{}') || jsonb_build_object('developerId', ?::bigint)"
-                        + " WHERE review_id = ?",
-                account,
-                jobRepository.findById(jobId).orElseThrow().getReviewId());
+        freezeAuthor(jobRepository.findById(jobId).orElseThrow(), account);
         return account;
+    }
+
+    private void freezeAuthor(ReviewJob job, long account) {
+        jdbc.update(
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?,?,?,'AUTHOR') ON CONFLICT DO NOTHING",
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                account);
     }
 
     private long member() {
@@ -1349,12 +1348,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                             .put("head", 0)
                             .put("explanation", "The captured change introduces the gap."))
                     .build());
+            freezeAuthor(job, accountId);
             jdbc.update(
                     "UPDATE review_item SET state='JUDGED',job_id=?,"
-                            + " detail=jsonb_build_object('developerId',?,'admissionAttempt',0)"
+                            + " detail=jsonb_build_object('admissionAttempt',0)"
                             + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
                     job.getId(),
-                    accountId,
                     job.getWorkspaceId(),
                     job.getReviewId(),
                     about.getId(),
@@ -2249,11 +2248,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)),
                     workspace.getId(),
                     job.getReviewId());
-            jdbc.update(
-                    "UPDATE review_item SET detail=jsonb_build_object('developerId',?) WHERE workspace_id=? AND review_id=?",
-                    developer.getId(),
-                    workspace.getId(),
-                    job.getReviewId());
+            freezeAuthor(job, developer.getId());
         });
     }
 
@@ -2472,7 +2467,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
         jdbc.update(
                 "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail) VALUES"
-                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'{\"developerId\":null}')",
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,NULL)",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),

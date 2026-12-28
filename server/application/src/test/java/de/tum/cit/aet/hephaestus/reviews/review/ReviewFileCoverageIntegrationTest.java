@@ -262,7 +262,6 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .itemKind(scenario.repository().getKind().value())
                 .itemPath(scenario.repository().getPath())
                 .itemVersion(scan.getItemVersion())
-                .detail(json.createObjectNode().putNull("developerId"))
                 .build());
 
         var read = read(scan, owner);
@@ -580,7 +579,6 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .itemKind(workItem.getKind().value())
                 .itemPath(workItem.getPath())
                 .itemVersion(ScanReportTestData.version())
-                .detail(json.createObjectNode().putNull("developerId"))
                 .build());
     }
 

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -81,19 +82,14 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         admin = Objects.requireNonNull(scenario.account().getId());
         first = Objects.requireNonNull(data.member(ws).getId());
         second = Objects.requireNonNull(data.member(ws).getId());
-        review = data.continuingReview(scenario, first, 0, 2);
+        review = data.continuingReview(scenario, first, 0, 2, AboutRole.ASSIGNEE);
         practiceOfFirst = scenario.practice().getId();
         practiceOfSecond = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT practice_id FROM review_practice WHERE review_id=? AND practice_id<>?",
                 Long.class,
                 review.getId(),
                 practiceOfFirst));
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
-                        + " WHERE review_id=? AND practice_id=?",
-                second,
-                review.getId(),
-                practiceOfSecond);
+        data.freeze(ws, review.getId(), second, AboutRole.ASSIGNEE);
     }
 
     @Test
@@ -132,10 +128,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveOnlyThePracticeThatWasTurnedOffAndTheReviewAfterTheLastOne() {
-        jdbc.update(
-                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint) WHERE review_id=?",
-                first,
-                review.getId());
+        data.freeze(ws, review.getId(), first, AboutRole.ASSIGNEE);
         jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfSecond);
         assertThat(slugs(readLive(ownPath(), first)))
                 .containsExactly(scenario.practice().getSlug());

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -379,8 +380,8 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 .itemPath(s.item().getPath())
                 .itemVersion(itemVersion)
                 .state(ReviewItemState.LISTED)
-                .detail(json.createObjectNode().put("developerId", developer))
                 .build());
+        data.freeze(ws, reviewId, developer, AboutRole.AUTHOR);
         return new Scenario(s.workspace(), s.account(), practice, s.item());
     }
 

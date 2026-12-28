@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -584,15 +585,21 @@ public class ReviewIntegrationData {
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
                 .build());
+        freeze(review, subject, s.practice());
         return review;
     }
 
     /**
      * A started review of {@code practices} practices, queued again while its job waits for its next attempt, after
-     * earlier attempts staged the first {@code ended} of them.
+     * earlier attempts ended the first {@code ended} of them.
      */
     @Transactional
     public Review continuingReview(Scenario s, long subject, int ended, int practices) {
+        return continuingReview(s, subject, ended, practices, AboutRole.AUTHOR);
+    }
+
+    @Transactional
+    public Review continuingReview(Scenario s, long subject, int ended, int practices, AboutRole additionalRole) {
         var review = activeReview(s, subject, ReviewStatus.QUEUED, Instant.now().minusSeconds(600), null);
         jdbc.sql("UPDATE review SET checks=checks||jsonb_build_object('startedAt',now()) WHERE id=:id")
                 .param("id", review.getId())
@@ -602,7 +609,7 @@ public class ReviewIntegrationData {
                     s.workspace().getId(),
                     "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
                     s.item().getKind(),
-                    DefinitionTestFixtures.definition(),
+                    DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), additionalRole),
                     null,
                     0,
                     s.account().getId()));
@@ -643,7 +650,7 @@ public class ReviewIntegrationData {
                         "input",
                         json.writeValueAsString(Map.of("itemId", s.item().getId(), "assignments", List.of())))
                 .update();
-        // The first attempt bound every practice to the job; the attempts since staged the first `ended` of them.
+        // The first attempt bound every practice to the job; the attempts since ended the first `ended` of them.
         jdbc.sql("UPDATE review_item SET job_id=:job WHERE workspace_id=:ws AND review_id=:review")
                 .param("job", job)
                 .param("ws", s.workspace().getId())
@@ -658,7 +665,6 @@ public class ReviewIntegrationData {
                 .param("review", review.getId())
                 .param("ended", ended)
                 .update();
-        freeze(review, subject, s.practice());
         return review;
     }
 
@@ -703,7 +709,7 @@ public class ReviewIntegrationData {
                 s.workspace().getId(),
                 "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
                 s.item().getKind(),
-                DefinitionTestFixtures.definition(),
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.ASSIGNEE),
                 null,
                 0,
                 s.account().getId()));
@@ -892,13 +898,17 @@ public class ReviewIntegrationData {
 
     public void freeze(Review review, @Nullable Long person, Practice practice) {
         if (person == null) return;
-        var role = practice.getCurrentVersion().getDefinition().path("about").asString("AUTHOR");
+        var role = practice.getCurrentVersion().getDefinition().path("about").asString(null);
+        if (role != null) freeze(review.getWorkspaceId(), review.getId(), person, AboutRole.valueOf(role));
+    }
+
+    public void freeze(long workspaceId, UUID reviewId, long person, AboutRole role) {
         jdbc.sql(
                         "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (:ws,:review,:account,:role) ON CONFLICT DO NOTHING")
-                .param("ws", review.getWorkspaceId())
-                .param("review", review.getId())
+                .param("ws", workspaceId)
+                .param("review", reviewId)
                 .param("account", person)
-                .param("role", role)
+                .param("role", role.name())
                 .update();
     }
 }

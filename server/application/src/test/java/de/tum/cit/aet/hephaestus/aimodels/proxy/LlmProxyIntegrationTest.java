@@ -2753,7 +2753,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         long person = accountId(member);
         jdbc.update(
-                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=? ON CONFLICT DO NOTHING",
                 person,
                 job.getReviewId());
         return person;

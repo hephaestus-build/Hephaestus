@@ -552,12 +552,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A stage holds the copy fence in its transaction, then its admission policy reads custody through a lease. If an
-     * erasure queued behind that transaction meanwhile, the read runs under the stage's own hold instead of waiting
-     * behind the erasure for good: the stage completes, and the erasure goes next.
+     * A save holds the copy fence in its transaction, then its admission policy reads custody through a lease. If an
+     * erasure queued behind that transaction meanwhile, the read runs under the save's own hold instead of waiting
+     * behind the erasure for good: the save completes, and the erasure goes next.
      */
     @Test
-    void shouldCompleteAStageThatAnErasureQueuedBehind() throws Exception {
+    void shouldCompleteASaveThatAnErasureQueuedBehind() throws Exception {
         String fence = "locktype='advisory' AND classid=2165 AND objid=1 AND objsubid=2"
                 + " AND database=(SELECT oid FROM pg_database WHERE datname=current_database())";
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
@@ -566,7 +566,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var releaseRow = new CountDownLatch(1);
             var executor = Executors.newVirtualThreadPerTaskExecutor();
             try {
-                // The stage takes the fence, then waits for this job row: an erasure then queues behind its hold.
+                // The save takes the fence, then waits for this job row: an erasure then queues behind its hold.
                 var rowLock = executor.submit(() -> transactions.executeWithoutResult(status -> {
                     jdbc.queryForList("SELECT id FROM review_job WHERE id=? FOR UPDATE", jobId);
                     rowHeld.complete(
@@ -579,8 +579,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     }
                 }));
                 int row = rowHeld.get(15, TimeUnit.SECONDS);
-                var staging = executor.submit(() -> saveAnswers(review.identity(), request(review)));
-                int stage = await().atMost(8, TimeUnit.SECONDS)
+                var saving = executor.submit(() -> saveAnswers(review.identity(), request(review)));
+                int save = await().atMost(8, TimeUnit.SECONDS)
                         .until(
                                 () -> jdbc
                                         .queryForList(
@@ -622,13 +622,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                                 + " AND ?=ANY(pg_blocking_pids(pid))",
                                         Integer.class,
                                         erasing,
-                                        stage))
+                                        save))
                                 > 0);
                 releaseRow.countDown();
                 rowLock.get(15, TimeUnit.SECONDS);
                 try {
-                    assertThat(staging.get(15, TimeUnit.SECONDS))
-                            .as("the stage completes; its custody read did not queue behind the erasure")
+                    assertThat(saving.get(15, TimeUnit.SECONDS))
+                            .as("the save completes; its custody read did not queue behind the erasure")
                             .isNotNull();
                     erasure.get(15, TimeUnit.SECONDS);
                 } finally {
@@ -652,18 +652,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A person who wrote words of the capture refuses AI while the review runs. The next attempt captures without their
-     * words and the review finishes. A practice that was staged before is not run again. Its citations came from the
+     * words and the review finishes. A practice that was saved before is not run again. Its citations came from the
      * earlier capture, so no composition reads them.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldFinishAReviewOnANewCaptureWhenAWriterRefusesAiWhileItRuns(boolean stagedBefore) {
+    void shouldFinishAReviewOnANewCaptureWhenAWriterRefusesAiWhileItRuns(boolean savedBefore) {
         // The refusal stays in the database, so each case has its own writer.
         var subject = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
         var writer = new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
             var sibling = sibling(review, "second-practice", DefinitionTestFixtures.definition());
-            if (stagedBefore) saveAnswers(review.identity(), request(review));
+            if (savedBefore) saveAnswers(review.identity(), request(review));
             UUID jobId = review.identity().jobId();
             var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, review.workspaceId());
             var calls = reviewCalls();
@@ -680,7 +680,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(assignments.open(job))
                     .extracting(ReviewAssignmentSnapshot::practiceSlug)
                     .containsExactlyInAnyOrderElementsOf(
-                            stagedBefore
+                            savedBefore
                                     ? List.of(sibling.getSlug())
                                     : List.of(review.practiceSlug(), sibling.getSlug()));
             assertThat(context.getBean(ScmCaptureConsent.class).admits(contributor(writer)))
@@ -690,7 +690,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             try (var again = capture(job, review.work(), List.of(), false)) {
                 jobs.saveAndFlush(job);
                 assertThat(calls.refusal(call(identity), model)).isNull();
-                if (!stagedBefore) saveAnswers(identity, requestForPractice(review, review.practiceSlug()));
+                if (!savedBefore) saveAnswers(identity, requestForPractice(review, review.practiceSlug()));
                 saveAnswers(identity, requestForPractice(review, sibling.getSlug()));
                 assertThat(again).isNotNull();
             }
@@ -701,7 +701,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(resultIds(review)).hasSize(2);
             assertThat(sealed.getAdmissionAttempt()).isEqualTo(identity.attempt());
             assertThat(RuntimeJobTestData.spent(jdbc, sealed)).isOne();
-            if (stagedBefore)
+            if (savedBefore)
                 assertThatThrownBy(() -> continuation.retainedInputs(sealed))
                         .isInstanceOfSatisfying(
                                 ReviewCompositionContinuation.InputsUnavailableException.class,
@@ -1882,7 +1882,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** An author who may have a mentor, and a staged review that no seal pinned yet, as a producer-aware server writes. */
+    /** An author who may have a mentor, and a review with saved results and no feedback producer yet, as a producer-aware server writes. */
     private void unpinnedAndStaged(ClaimedReview review) {
         mayHaveMentor(review);
         jdbc.update(
@@ -1982,7 +1982,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldBoundTheFinalStagedHandoffAndKeepItsMeasuredUsage() {
+    void shouldBoundTheFinalHandoffOfSavedResultsAndKeepItsMeasuredUsage() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             saveAnswers(review.identity(), request(review));
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
@@ -1990,7 +1990,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             jobs.saveAndFlush(job);
             measuredCall(job, 1, 0, 0, 0);
             int limit = agentRuns.capacity().reviewRetries();
-            // Every retry is lost: losing the attempt after them leaves only the handoff that seals what it staged.
+            // Every retry is lost: losing the attempt after them leaves only the handoff that seals what it saved.
             for (int lost = 0; lost < limit; lost++) {
                 reapLost(job);
                 claimAgain(job);
@@ -2045,7 +2045,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAStagedObservationWhenTheWorkMovesBeforeTheSeal() {
+    void shouldEndASavedObservationWhenTheWorkMovesBeforeTheSeal() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             saveAnswers(review.identity(), request(review));
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
@@ -2125,9 +2125,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A server process that holds an attempt with a staged practice, killed with no chance to clean up. While it renews
+     * A server process that holds an attempt with a saved practice, killed with no chance to clean up. While it renews
      * its lease, the server's lease check leaves the attempt alone; once it is dead, the lease runs out and the same
-     * check gives the review a new attempt, with the staged practice kept. The in-process test above calls the
+     * check gives the review a new attempt, with the saved practice kept. The in-process test above calls the
      * recovery itself; this one leaves it to the production sweep, on a lease that really expires.
      *
      * <p>The killed server leases for {@link #KILLED_SERVER_LEASE} instead of the production five minutes, so the lease ends
@@ -2135,7 +2135,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     @Timeout(value = 8, unit = TimeUnit.MINUTES)
-    void shouldKeepStagedPracticesAndReclaimTheLeaseWhenTheServerProcessIsKilled() throws Exception {
+    void shouldKeepSavedPracticesAndReclaimTheLeaseWhenTheServerProcessIsKilled() throws Exception {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             UUID jobId = review.identity().jobId();
             Path request = Files.createTempFile("lost-server-request", ".json");
@@ -2176,7 +2176,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         // The server was killed.
                     }
                 });
-                awaitLine(lines, LostServer.STAGED, Duration.ofMinutes(3));
+                awaitLine(lines, LostServer.SAVED, Duration.ofMinutes(3));
                 awaitLine(lines, LostServer.RENEWED, Duration.ofSeconds(30));
                 Instant renewedOnce = leasedUntil(jobId);
                 await("the server process renews its lease with the heartbeat's statement")
@@ -2269,13 +2269,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A server process with agent jobs on, on the test's database, without a cluster. It stages one practice for the
+     * A server process with agent jobs on, on the test's database, without a cluster. It saves one practice for the
      * claimed attempt through its admission service, then renews the attempt's lease with the heartbeat's statement until
      * it is killed. It does not run the review: no sandbox starts. The test profile keeps its schedules and startup sync
      * off, so the test's own server does all the recovery.
      */
     public static final class LostServer {
-        static final String STAGED = "LOST-SERVER STAGED";
+        static final String SAVED = "LOST-SERVER SAVED";
         static final String RENEWED = "LOST-SERVER RENEWED";
         static final String FAILED = "LOST-SERVER FAILED";
 
@@ -2292,7 +2292,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
-                        // The child stages one result and renews its lease. It never serves a request.
+                        // The child saves one result and renews its lease. It never serves a request.
                         application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
@@ -2331,7 +2331,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     Arrays.asList(application
                                             .getBean(JsonMapper.class)
                                             .readValue(request, PracticeAnswer[].class)));
-                            System.out.println(STAGED);
+                            System.out.println(SAVED);
                             var transactions =
                                     new TransactionTemplate(application.getBean(PlatformTransactionManager.class));
                             var runs = application.getBean(AgentRuns.class);

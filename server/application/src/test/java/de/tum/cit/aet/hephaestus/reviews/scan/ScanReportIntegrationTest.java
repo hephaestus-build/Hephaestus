@@ -1992,7 +1992,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .itemKind(workItem.getKind().value())
                         .itemPath(workItem.getPath())
                         .itemVersion(ScanReportTestData.version())
-                        .detail(json.createObjectNode().putNull("developerId"))
                         .build()));
     }
 

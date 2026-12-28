@@ -230,9 +230,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         var comparison = compared(comparing(saved), UUID.randomUUID());
         var trial = completed(read(firstReview(comparison)));
         owner.update("""
-            UPDATE review_item SET detail=jsonb_build_object('developerId', CAST(? AS bigint))
-            WHERE workspace_id=? AND review_id=?
-            """, student, workspace(), trial);
+            INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?, ?, ?, 'AUTHOR') ON CONFLICT DO NOTHING
+            """, workspace(), trial, student);
         var identity = new PersonIdentity(888999, "named-person", null);
         var captured = saved.caseRef();
         assertThatThrownBy(() -> owner.update(

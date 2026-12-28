@@ -2907,12 +2907,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         """, trial.toString(), source)).isPositive();
         assertThat(jdbc.update("""
                         INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                          || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'result_id', NULL, 'job_id', NULL,
-                                                'staged_payload', NULL, 'staged_attempt', NULL,
-                                                'detail', jsonb_build_object('developerId', ?::bigint)))).*
-                          FROM review_item m WHERE m.review_id = ?
-                        """, trial.toString(), targetAccount.getId(), source))
-                .isPositive();
+                          || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'job_id', NULL, 'detail', NULL))).*
+                    FROM review_item m WHERE m.review_id = ?
+                    """, trial.toString(), source)).isPositive();
+        assertThat(jdbc.update("""
+            INSERT INTO review_person(workspace_id,review_id,account_id,role)
+            SELECT workspace_id,id,?,'AUTHOR' FROM review WHERE id=?
+            """, targetAccount.getId(), trial)).isOne();
         correction(
                 Objects.requireNonNull(jdbc.queryForObject("""
                         SELECT v.id FROM practice_version v WHERE v.workspace_id = ? AND NOT EXISTS (

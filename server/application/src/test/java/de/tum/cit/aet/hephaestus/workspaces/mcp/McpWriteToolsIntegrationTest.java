@@ -516,7 +516,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,detail)
-                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',jsonb_build_object('developerId',CAST(? AS bigint)))
+                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',NULL)
                 """,
                 workspace.getId(),
                 trial,
@@ -525,7 +525,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 row.item(),
                 workspace.getId(),
                 row.item(),
+                workspace.getId());
+        jdbc.update(
+                "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (?,?,?,'AUTHOR') ON CONFLICT DO NOTHING",
                 workspace.getId(),
+                trial,
                 accountId);
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",
