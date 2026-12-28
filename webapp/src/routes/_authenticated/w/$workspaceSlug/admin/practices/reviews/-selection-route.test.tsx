@@ -107,8 +107,8 @@ describe("the selection across practice review tabs", () => {
 		expect(router.state.location.search).not.toHaveProperty("detail");
 		const bar = await selectionBar();
 		await within(bar).findByText(/^Review of #1423 · /u);
-		const navigation = screen.getByRole("navigation", { name: "Practice review sections" });
-		for (const tab of ["Overview", "Observations", "Feedback"]) {
+		const navigation = screen.getByRole("navigation", { name: "Reviews" });
+		for (const tab of ["Overview", "Observations", "Problems"]) {
 			expect(
 				carriedSearch(within(navigation).getByRole("link", { name: new RegExp(`^${tab}`, "u") })),
 			).toStrictEqual({ reviewId: REVIEW, selected: true });
@@ -145,7 +145,7 @@ describe("the selection across practice review tabs", () => {
 		});
 	});
 
-	it("narrows the reviews and the feedback to a selected result's review", async () => {
+	it("narrows the feedback to a selected result's review", async () => {
 		const urls = recordRequests();
 		const selected = `reviewId=${REVIEW}&resultId=${RESULT}&selected=true`;
 		renderRouteAtWithRouter(`${REVIEWS}/feedback?${selected}`);
@@ -162,9 +162,6 @@ describe("the selection across practice review tabs", () => {
 			selected: true,
 			detail: `trace:result:${RESULT}`,
 		});
-		const navigation = screen.getByRole("navigation", { name: "Practice review sections" });
-		await userEvent.click(within(navigation).getByRole("link", { name: /^Reviews/u }));
-		await waitFor(() => expect(urls.reviews.at(-1)?.searchParams.get("reviewId")).toBe(REVIEW));
 	});
 
 	it("clears the selection from the bar and from the address", async () => {

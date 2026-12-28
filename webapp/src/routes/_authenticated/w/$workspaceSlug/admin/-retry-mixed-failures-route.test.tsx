@@ -107,8 +107,8 @@ const primary = {
 		read: "membership",
 		key: workspaceMembershipQueryOptions("acme").queryKey,
 	},
-	members: { heading: "Members", read: "members", key: membersRead("acme", viewOf({})).queryKey },
-	teams: { heading: "Team setup", read: "teams", key: getAllTeamsQueryKey(slug) },
+	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
+	teams: { heading: "People", read: "teams", key: getAllTeamsQueryKey(slug) },
 } as const;
 
 const pages = ["settings", "members", "teams"] as const;

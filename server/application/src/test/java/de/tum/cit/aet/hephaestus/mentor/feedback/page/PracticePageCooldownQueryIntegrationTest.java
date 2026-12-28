@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -107,7 +108,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
 
     private List<Feedback> latest(long practiceId) {
         var practice = Objects.requireNonNull(
-                practices.facts(workspace.getId(), Set.of(practiceId)).get(practiceId));
+                practices.practices(workspace.getId(), Set.of(practiceId)).get(practiceId));
         return feedback.findLatestPracticePage(workspace.getId(), developerId, practice.id(), practice.stoppedAt());
     }
 
@@ -185,6 +186,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 mock(ResultFactsQuery.class),
                 pageResults,
                 mock(Practices.class),
+                mock(FeedbackPractices.class),
                 visibility,
                 feedbackViews);
         var support = List.of(first.facts());

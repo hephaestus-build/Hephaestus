@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import java.util.Collection;
 import java.util.List;
@@ -51,9 +50,8 @@ public class ResultFactsQuery implements StoredResults {
     }
 
     /** The results among {@code ids} that Practice reviews shows to staff; it never shows a personal one. */
-    public Set<UUID> readableByStaff(long workspaceId, Collection<UUID> ids, TeamContent content) {
+    public Set<UUID> readableByStaff(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return Set.of();
-        return Set.copyOf(results.findIdsForStaff(
-                workspaceId, ids.toArray(UUID[]::new), content.teamsParameter(), content.endedReviewsParameter()));
+        return Set.copyOf(results.findIdsForStaff(workspaceId, ids.toArray(UUID[]::new)));
     }
 }

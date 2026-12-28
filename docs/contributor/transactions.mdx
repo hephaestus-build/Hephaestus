@@ -183,7 +183,7 @@ Add it when a transaction takes it together with a lock that is.
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
 | 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
-| 11 | The review and the reviews that reuse its results, the item and its children, the submitted versions, the saved captures (`calibration_capture`), the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11 | The review and the reviews that reuse its results, the item and its children, the captured versions, the saved captures (`calibration_capture`), the results, the feedback, the feedback copies | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 11a | Trials of saved work, then the captures | Lock all linked reviews in UUID order in one query. Lock the captures in ID order before the results in step 11. | Deletion by the owner, retention, workspace purge and person or source erasure |
 | 11b | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A claim or the end of a check changes one row without the item lock, and then takes no other lock. `due_review_wakes` claims its rows with `SKIP LOCKED` and waits for nothing. | The event listener, the occasion pass and its worker, the request of an event review |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
@@ -207,7 +207,6 @@ Add it when a transaction takes it together with a lock that is.
 | 28 | Workspace notices (`notice`) | Lock existing rows by tool and cause after the workspace (5) and its connections in ID order (7). | After commit, a listener reads the current reports with the same locks as the hourly check. A purge holds the workspace exclusively. |
 
 A save holds the person data copy fence, the workspace, the account and the shared context lock.
-For team work it also holds the submitted version.
 Workspace purge and account merge lock saved captures after the reviews and before the results.
 Both erasure functions lock captures in ID order with `FOR UPDATE` before deletion.
 
@@ -307,7 +306,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.
-- **The workspace row, by the review intake pass.** The pass, for a person or a project team, tries each event's workspace row shared, and a team's attempts hold theirs.
+- **The workspace row, by the review intake pass.** The pass, for a person or a board, tries each event's workspace row shared, and a board's attempts hold theirs.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
   A writer that holds a mentor event or effect never waits on a source or a request.
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
@@ -335,7 +334,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
 - **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Feedback composition, repair, a feedback send (`FeedbackSendTransactions.admit`) and the end of a review take the fence after their review, item or feedback rows.
+  Feedback composition, a feedback send (`FeedbackSendTransactions.admit`) and the end of a review take the fence after their review, item or feedback rows.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
   An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
@@ -366,7 +365,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Each other writer of those rows holds the owner's row first, so it waits there.
 - **A workspace purge.** It holds the workspace row first, so each writer that shares that row waits there.
   Below it, the purge can hold its own context fence before the removal locks of the repositories.
-  It runs its mentor step after the Slack content eraser and before the practices purge, and it locks the submitted versions before the reviews, so that a job that ends a version waits for the purge.
+  It runs its mentor step after the Slack content eraser and before the practices purge, and it locks the captured versions before the reviews, so that a job that ends a version waits for the purge.
   It deletes the memberships last, and each deletion updates the account row of its member.
 - **The personal space of a person who is erased.** The step locks the space's row `FOR UPDATE` after the accounts (`lockPersonalSpace`).
   Before this step, the person erasure suspends the space and revokes its sandboxes, and the owner's write fence refuses a new claim.
@@ -384,10 +383,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
-- **The seal post of a team.** Its commit writes the team feedback row first.
-  Then it holds the source versions (`SubmittedVersions.holdAll`) and the source results together (`Results.holdForTeam`).
-  It locks the discussion thread last.
-  The commit holds the key of the review before that row, and the row goes only with its review. So a delete of the review waits at the review.
+- **The commit of board feedback.** It writes the feedback record of the review first, and then the board feedback.
+  The record holds the key of the review, and it goes only with its review. So a delete of the review waits at the review.
 
 #### People and workspaces
 
@@ -429,7 +426,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 
 - A purge holds the workspace row while it deletes the request of a mentor attempt and updates the member's account.
   So prepare, the dispatch of a review, a renewal and the commit share that row before the account.
-  A person's claim and control pass do not hold it first. Those of a team only try it.
+  A person's claim and control pass do not hold it first.
   If the workspace is no longer active, the commit returns `Lost` without locking the account.
 - The attempt row holds the asker observation of its lease epoch, so the commit's basis check reads it without another lock.
 - A personal attempt's lease check (`PersonalAttemptLeases.isCurrent`) runs inside the model proxy's grant, after the grant's fence and account.
@@ -466,13 +463,14 @@ Each of these takes a pair of locks against the table. Do not add one without it
   For a Stop, a reclaim or a lapsed lease, the cutoff is the lease check.
   One that commits after the lease check does not refuse that call, also while the grant still waits for the settings row.
   The next call checks the lease again and is refused.
-- The dispatch fence and a renew, personal or team, do the same as the lease check.
+- The dispatch fence and a renew do the same as the lease check.
   The fence takes the attempt row `FOR SHARE`, and a renew takes it `FOR NO KEY UPDATE`.
   Each lock names only the lease epoch and token, and the time is read after the last lock.
   A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
 - A member's erasure step locks the account's mentor rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
   The workspace's rows include those that no source holds, such as a sealed review's request.
-  The deletion of a review or a project team reaches no mentor row that a member's erasure locks: only the team's ordering row (`mentor_team_owner`) goes with the team.
+  The deletion of a review reaches no mentor row that a member's erasure locks.
+  The mentor rows that go with a board name the board and no account.
 
 #### Erasure and the context fence
 
@@ -488,18 +486,16 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It also stops the resumed composition of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- A team post and a private answer about team work hold the submitted versions before the results.
-  Each hold takes shared locks in ID order, before the thread or the conversation tree.
-  `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
+- The commit of board feedback holds the captured versions before the results (`Results.holdForBoard`).
+  Each hold takes shared locks in ID order.
+  `holdForBoard` also locks the results of the problems that the feedback names.
   A second statement checks the locked results for incorrect marks and loss of text.
-  An earlier result can still supply text after it ends.
 - The transaction that publishes feedback takes the shared copy fence before it locks the job and the review.
-  Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
+  Feedback composition holds every result that a text rests on before it locks any feedback (`Results.hold`).
   Composition also holds the results of the queued conversation feedback that a text replaces.
   With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.
   Composition then locks those texts in ID order.
   Without recorded sources, composition does not hold a result that only a replaced practice-page card rests on.
-  A repair does not hold a result that only the corrected text rests on.
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   Composition selects the support of a practice-page card before the hold, so one statement locks all the results.

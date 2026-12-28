@@ -340,6 +340,8 @@ export function figmaHost({
 		get children() {
 			return page.children;
 		},
+		getSharedPluginData: page.getSharedPluginData.bind(page),
+		setSharedPluginData: page.setSharedPluginData.bind(page),
 		get selection() {
 			return selection;
 		},
@@ -395,6 +397,7 @@ export function figmaHost({
 				{
 					id: "0:0",
 					type: "DOCUMENT",
+					name: "Riverside Loop",
 					children: [page],
 					/** `PluginDataMixin`: private to the plugin ID, "" for a key without data, and "" removes a key. */
 					getPluginData: (key: string) => ownRootData().get(key) ?? "",

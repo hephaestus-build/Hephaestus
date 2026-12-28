@@ -8,30 +8,17 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-/**
- * The feedback rows of one research export, by the ids of the feedback that the audience rule admits. Which feedback
- * that is stays with {@code FeedbackRepository#findShownIds}: a team review's feedback is never in the export (ADR 0167
- * decision 3).
- */
+/** The feedback rows of one research export. */
 interface ResearchFeedbackRepository extends Repository<Feedback, UUID> {
 
-    /** The first page of the feedback for the participants in the window, before the audience rule, in key order. */
+    /** At most {@code limit} pieces of feedback for the participants in the window. */
     @Query(value = """
         SELECT f.id FROM feedback f
          WHERE f.workspace_id = :workspaceId AND f.person_account_id = ANY(CAST(:accounts AS bigint[]))
            AND f.created_at >= :from AND f.created_at < :to
          ORDER BY f.id LIMIT :limit
         """, nativeQuery = true)
-    List<UUID> firstCandidates(long workspaceId, Long[] accounts, Instant from, Instant to, int limit);
-
-    /** The page of those candidates after the key {@code after}, the last one of the page before. */
-    @Query(value = """
-        SELECT f.id FROM feedback f
-         WHERE f.workspace_id = :workspaceId AND f.person_account_id = ANY(CAST(:accounts AS bigint[]))
-           AND f.created_at >= :from AND f.created_at < :to AND f.id > :after
-         ORDER BY f.id LIMIT :limit
-        """, nativeQuery = true)
-    List<UUID> candidatesAfter(long workspaceId, Long[] accounts, Instant from, Instant to, UUID after, int limit);
+    List<UUID> idsInWindow(long workspaceId, Long[] accounts, Instant from, Instant to, long limit);
 
     @Query(value = """
         SELECT f.id, f.review_id AS reviewId, f.item_id AS itemId, f.person_account_id AS developerId, f.destination, f.state, f.stop_reason AS stopReason,

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseTargetDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PreviewPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException;
@@ -439,7 +439,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void shouldRequireConfirmationOnlyForAMixedCheckAndMatchOnlyTheShippedFiles(
-            @Autowired Practices research, @Autowired WorkflowVersionService packages) {
+            @Autowired FeedbackPractices research, @Autowired WorkflowVersionService packages) {
         var owner = persistUser("admin");
         var workspace = createWorkspace("release-mixed", "Release", "mixed-org", AccountType.ORG, owner);
         signIn(owner);

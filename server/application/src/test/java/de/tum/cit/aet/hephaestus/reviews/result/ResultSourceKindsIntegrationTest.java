@@ -109,7 +109,7 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
 
     private ResultFacts history(long workspaceId, @Nullable Long developerId) {
         Objects.requireNonNull(developerId);
-        var rows = queries.forDevelopersSince(workspaceId, List.of(developerId), Instant.EPOCH, false, false);
+        var rows = queries.forDevelopersSince(workspaceId, List.of(developerId), Instant.EPOCH, false);
         assertThat(rows).hasSize(1);
         return rows.getFirst();
     }

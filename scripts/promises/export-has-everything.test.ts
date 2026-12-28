@@ -1,5 +1,5 @@
 /**
- * The export has everything: a question, a goal, a private board and a report of a person, the results of their reviews
+ * The export has everything: a question, a goal, a board and a report of a person, the results of their reviews
  * and the feedback are in the export that they make or in the records that an instance admin sends them. Neither has a word of anybody
  * else, and the admin sees none of it.
  */
@@ -9,9 +9,9 @@ import { test } from "node:test";
 
 import { exportOf, recordsOf } from "./own-data.ts";
 import {
+	boardReviews,
 	boardTexts,
 	found,
-	privateReviews,
 	reviewedBoard,
 	reviewedWorkspace,
 } from "./reviewed-workspace.ts";
@@ -25,7 +25,7 @@ void test("the export has everything", async () => {
 	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
 	const board = boardTexts();
 	const editor = await developer.inTheEditor(ids.accountId);
-	await reviewedBoard(place, editor, await privateReviews(base), board);
+	await reviewedBoard(place, editor, await boardReviews(base), board);
 	const theirs = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	await colleague.json("PUT", "/user/personal-goal", { words: theirs.goal, revision: 0 });

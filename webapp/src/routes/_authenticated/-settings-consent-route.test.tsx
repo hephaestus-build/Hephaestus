@@ -31,7 +31,7 @@ describe("account settings and a notice that falls due again", () => {
 		let current: typeof consent = consent;
 		server.use(http.get("*/user/consent", () => HttpResponse.json(current)));
 		const { router, queryClient } = renderRouteAtWithRouter("/settings");
-		await screen.findByRole("heading", { name: "User settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Your settings" }, ROUTE_RENDER_WAIT);
 
 		current = { ...consent, completed: false, researchOrganization: "Another lab" };
 		await queryClient.invalidateQueries({ queryKey: getConsentStatusQueryKey({}) });
@@ -47,7 +47,7 @@ describe("account settings and a notice that falls due again", () => {
 		const { router, queryClient } = renderRouteAtWithRouter(
 			"/settings?chromeWorkspace=beta#research",
 		);
-		await screen.findByRole("heading", { name: "User settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Your settings" }, ROUTE_RENDER_WAIT);
 
 		current = { ...consent, completed: false, researchOrganization: "Another lab" };
 		await queryClient.invalidateQueries({ queryKey: getConsentStatusQueryKey({}) });

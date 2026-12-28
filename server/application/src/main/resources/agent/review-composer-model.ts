@@ -208,10 +208,10 @@ export class ModelSession {
 				return failed("WORK_TIME");
 			}
 			// A lost lease, or workspace access that narrowed: either way the server ended the run before the call. A
-			// review that no team AI rule lets a model read may store nothing more either; the server records why.
+			// board review in a workspace that turned them off may store nothing more either; the server records why.
 			case "ATTEMPT_ENDED":
 			case "AUTHORITY_CHANGED":
-			case "TEAM_AI_NOT_PERMITTED": {
+			case "BOARD_REVIEWS_OFF": {
 				return failed("OWNERSHIP_LOST");
 			}
 			// Transient, as a provider's rate limit is.

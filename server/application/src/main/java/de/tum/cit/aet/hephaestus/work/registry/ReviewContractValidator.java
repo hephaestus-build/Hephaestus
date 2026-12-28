@@ -40,6 +40,9 @@ public class ReviewContractValidator {
     public List<String> validateDescriptors() {
         List<String> violations = new ArrayList<>();
         for (ItemDescriptor descriptor : descriptors.all()) {
+            var words = descriptor.words();
+            if (words == null || words.name() == null || words.part() == null)
+                violations.add(descriptor.kind() + " has no work vocabulary");
             if (descriptor.evidence().recordSchemaResource().isBlank())
                 violations.add(descriptor.kind() + " has no record schema");
             for (ItemEventDefinition event : descriptor.events())

@@ -46,7 +46,103 @@ export type CreateHostPairingRequest = {
 };
 
 /**
- * Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.
+ * An element of the board that the observation cites. A host names it by <code>label</code>.
+ */
+export type HostBoardCitation = {
+	elementId: string;
+	/**
+	 * The element as the reviewed board named it.
+	 */
+	label?: string;
+};
+
+/**
+ * One piece of feedback for everybody who opens the board.
+ */
+export type HostBoardFeedback = {
+	feedbackId: string;
+	/**
+	 * The observations of the review that the feedback rests on, in its order.
+	 */
+	observationIds: Array<string>;
+	text: string;
+	writtenAt: string;
+};
+
+/**
+ * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ */
+export type HostBoardObservation = {
+	citations: Array<HostBoardCitation>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 */
+	notReadText?: string;
+	observationId: string;
+	outcome: HostObservationOutcome;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostBoardProblem>;
+	recordedAt: string;
+	summary?: string;
+};
+
+export type HostBoardProblem = {
+	problemId: string;
+	severity: HostProblemSeverity;
+	severityText: string;
+	summary?: string;
+};
+
+/**
+ * A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
+ * severity codes to style the server's text. It shows the text even when it does not recognize a code.
+ */
+export type HostBoardReview = {
+	observations: Array<HostBoardObservation>;
+	/**
+	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
+	 */
+	observationsText?: string;
+	review: HostBoardReviewSummary;
+};
+
+/**
+ * An editor host asks for the review of a version that its member sent, with the practices that the member
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
+ */
+export type HostBoardReviewRequest = {
+	practiceIds: Array<number>;
+	versionId: string;
+};
+
+/**
+ * The review of the version: the one this request started, or the one the version already had.
+ */
+export type HostBoardReviewStarted = {
+	reviewId: string;
+};
+
+/**
+ * One review of a board, with the feedback that the Mentor wrote from it.
+ */
+export type HostBoardReviewSummary = {
+	/**
+	 * True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.
+	 */
+	closed: boolean;
+	createdAt: string;
+	/**
+	 * Absent while there is none. A closed review without it has only its observations.
+	 */
+	feedback?: HostBoardFeedback;
+	reviewId: string;
+	statusText: string;
+};
+
+/**
+ * Work that an editor host captured for a review. The path names the workspace.
  */
 export type HostCaptureDraft = {
 	document: string;
@@ -60,22 +156,31 @@ export type HostCaptureDraft = {
 	kind: string;
 	normalizer: string;
 	/**
-	 * A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.
+	 * A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.
 	 */
 	sourceKey: string;
 	title?: string;
+};
+
+export type HostCaptureElement = {
+	id: string;
+	kind: string;
+	label: string;
+	parentId?: string;
+	text: Array<string>;
+};
+
+export type HostCaptureLimitation = {
+	code: string;
+	count: number;
 };
 
 /**
  * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
  */
 export type HostCapturePreview = {
-	elements: Array<HostSubmissionElement>;
-	limitations: Array<HostSubmissionLimitation>;
-	/**
-	 * What a host shows before the member sends the board: it can contain other people's notes, and they also go to the AI model of the workspace. A capture names no author, so the text is the same for every board.
-	 */
-	otherPeopleText: string;
+	elements: Array<HostCaptureElement>;
+	limitations: Array<HostCaptureLimitation>;
 	title?: string;
 };
 
@@ -93,7 +198,7 @@ export type HostCaptureRequest = {
 	normalizer: string;
 	requestKey: string;
 	/**
-	 * A random key that the editor makes for the captured node and keeps on it. The next capture of the node with the same key is the next version of the same work. It names no person and no content. Another member's work with the same key is separate.
+	 * A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.
 	 */
 	sourceKey: string;
 	title?: string;
@@ -113,40 +218,9 @@ export type HostCapturedVersion = {
 };
 
 /**
- * The member's latest private review of the board that carries a source key.
+ * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type HostLatestPrivateReview = {
-	/**
-	 * Absent for a board without a review, an unknown key and another member's key: one answer.
-	 */
-	latest?: HostPrivateReviewSummary;
-};
-
-/**
- * The review, with the item of the team that a host opens it under.
- */
-export type HostLatestReview = {
-	itemId: number;
-	requestedAt: string;
-	reviewId: string;
-};
-
-/**
- * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
- * by the node that the editor holds now, which may have changed or gone.
- */
-export type HostObservationCitation = {
-	elementId: string;
-	/**
-	 * The element as the reviewed version's index named it; absent when the version has ended or its index holds no such element.
-	 */
-	label?: string;
-	/**
-	 * Absent once the version's snapshot is gone.
-	 */
-	snapshotId?: string;
-	versionId: string;
-};
+export type HostObservationOutcome = string;
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -168,7 +242,7 @@ export type HostPairingPending = {
 };
 
 /**
- * A practice that a member can choose for a private review of a board.
+ * A practice that a member can choose for a review of a board.
  */
 export type HostPracticeChoice = {
 	name: string;
@@ -176,187 +250,9 @@ export type HostPracticeChoice = {
 };
 
 /**
- * An element of the captured board that the observation cites. A host names it by <code>label</code>.
- */
-export type HostPrivateCitation = {
-	elementId: string;
-	/**
-	 * The element as the captured board named it.
-	 */
-	label?: string;
-};
-
-/**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
- */
-export type HostPrivateObservation = {
-	citations: Array<HostPrivateCitation>;
-	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
-	 */
-	notReadText?: string;
-	observationId: string;
-	outcome: HostReviewOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostReviewProblem>;
-	recordedAt: string;
-	summary?: string;
-};
-
-/**
- * A private review as an editor host shows it to the member who asked for it.
- */
-export type HostPrivateReview = {
-	audienceText: string;
-	/**
-	 * When the member sent the board. A host says that the review read the board as the member captured it then, and never names a version of the editor's file. Absent once the captured board is gone.
-	 */
-	capturedAt?: string;
-	/**
-	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
-	 */
-	closed: boolean;
-	/**
-	 * False once the captured board is gone: the review shows no observation.
-	 */
-	evidenceAvailable: boolean;
-	observations: Array<HostPrivateObservation>;
-	/**
-	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
-	 */
-	observationsText?: string;
-	reviewId: string;
-	statusText: string;
-};
-
-/**
- * An editor host asks for the private review of a version that its member captured, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
- * the same review.
- */
-export type HostPrivateReviewRequest = {
-	practiceIds: Array<number>;
-	versionId: string;
-};
-
-/**
- * The member's private review of the version: the one this request started, or the one the version already had.
- */
-export type HostPrivateReviewStarted = {
-	reviewId: string;
-};
-
-export type HostPrivateReviewSummary = {
-	requestedAt: string;
-	reviewId: string;
-};
-
-/**
- * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
- * server's text. It shows the text even when it does not recognize a code.
- */
-export type HostReview = {
-	audienceText: string;
-	/**
-	 * True once the review has closed. A closed review does not reopen, so a host stops reading it again.
-	 */
-	closed: boolean;
-	/**
-	 * False once the reviewed version has ended: the review shows no observation.
-	 */
-	evidenceAvailable: boolean;
-	/**
-	 * What a host shows in place of the observations once the reviewed version has ended; absent while the evidence is available.
-	 */
-	evidenceText?: string;
-	/**
-	 * The team item of the reviewed version
-	 */
-	itemId: number;
-	observations: Array<HostReviewObservation>;
-	/**
-	 * What a host shows in place of the observations when the review shows none while its evidence is available: why it has none, by its status. It never says that the work was checked and nothing was found. Absent when the review shows observations, or when evidenceText applies.
-	 */
-	observationsText?: string;
-	reviewId: string;
-	/**
-	 * The number of the reviewed version in its item
-	 */
-	sequence: number;
-	statusText: string;
-	versionId: string;
-};
-
-/**
- * One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
- * its citations.
- */
-export type HostReviewObservation = {
-	citations: Array<HostObservationCitation>;
-	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
-	 */
-	notReadText?: string;
-	observationId: string;
-	outcome: HostReviewOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostReviewProblem>;
-	recordedAt: string;
-	summary?: string;
-};
-
-/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type HostReviewOutcome = string;
-
-export type HostReviewProblem = {
-	problemId: string;
-	severity: HostReviewSeverity;
-	severityText: string;
-	summary?: string;
-};
-
-/**
- * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
- * offered the team now. It needs no request key: each version has one review for each setup and set of practice
- * versions, so a repeat returns the same review.
- */
-export type HostReviewRequest = {
-	versionId: string;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type HostReviewSeverity = string;
-
-/**
- * The team's review of the version: the one this request started, or the one the version already had.
- */
-export type HostReviewStarted = {
-	reviewId: string;
-};
-
-/**
- * A review as a host lists it. A host reads its observations with the review read.
- */
-export type HostReviewSummary = {
-	/**
-	 * False once the reviewed version has ended: the review read shows no observation.
-	 */
-	evidenceAvailable: boolean;
-	requestedAt: string;
-	reviewId: string;
-	/**
-	 * The number of the reviewed version in its item
-	 */
-	sequence: number;
-	statusText: string;
-	versionId: string;
-};
+export type HostProblemSeverity = string;
 
 /**
  * The session of a paired editor host. The tokens travel only in this body.
@@ -389,163 +285,18 @@ export type HostSessionRefresh = {
 };
 
 /**
- * The latest review that the session's account may read of the item that a source key went to
- */
-export type HostSourceReview = {
-	/**
-	 * Absent for an unknown key, a key of another team or workspace, and a review that the account may not read: the answers are the same.
-	 */
-	latest?: HostLatestReview;
-};
-
-/**
- * Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;
- * <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.
- *
- * <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit
- * that the port applies refuses less than this does.
- */
-export type HostSubmissionDraft = {
-	document: string;
-	/**
-	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
-	 */
-	extent?: CapturedExtent;
-	itemId?: number;
-	kind: string;
-	/**
-	 * Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.
-	 */
-	liveLink?: string;
-	normalizer: string;
-	note?: HostSubmissionNote;
-	/**
-	 * Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.
-	 */
-	sourceKey?: string;
-	title?: string;
-};
-
-export type HostSubmissionElement = {
-	id: string;
-	kind: string;
-	label: string;
-	parentId?: string;
-	text: Array<string>;
-};
-
-export type HostSubmissionLimitation = {
-	code: string;
-	count: number;
-};
-
-export type HostSubmissionNote = {
-	sharedWithReview: boolean;
-	text: string;
-};
-
-/**
- * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
- */
-export type HostSubmissionPreview = {
-	elements: Array<HostSubmissionElement>;
-	limitations: Array<HostSubmissionLimitation>;
-	liveLink?: string;
-	note?: HostSubmissionNote;
-	title?: string;
-};
-
-/**
- * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
- * version that the first attempt stored; the same key with another draft is refused.
- */
-export type HostSubmitRequest = {
-	document: string;
-	/**
-	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
-	 */
-	extent?: CapturedExtent;
-	itemId?: number;
-	kind: string;
-	/**
-	 * Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.
-	 */
-	liveLink?: string;
-	normalizer: string;
-	note?: HostSubmissionNote;
-	requestKey: string;
-	/**
-	 * Optional. A random key that the editor makes for this submission and keeps on the captured node, so that the node finds this item's reviews again. It names no person, team or content.
-	 */
-	sourceKey?: string;
-	title?: string;
-};
-
-/**
- * The version that holds a submission: the new one, or the one that already held the same draft.
- */
-export type HostSubmittedVersion = {
-	created: boolean;
-	expiresAt: string;
-	itemId: number;
-	sequence: number;
-	/**
-	 * The source key that the version's snapshot carries. Where an existing version already held the document, its own key, or none: the editor keeps this key on the node.
-	 */
-	sourceKey?: string;
-	submittedAt: string;
-	versionId: string;
-};
-
-/**
- * A team project that an editor host's session may act for, with the workspace that owns it
- */
-export type HostTeam = {
-	teamId: string;
-	teamName: string;
-	workspaceName: string;
-	workspaceSlug: string;
-};
-
-/**
- * A team project that an editor host's session acts for, with the team's items
- */
-export type HostTeamDetail = {
-	/**
-	 * The team's items that have a version to read, the item with the newest submission first
-	 */
-	items: Array<HostTeamItem>;
-	teamId: string;
-	teamName: string;
-	workspaceName: string;
-	workspaceSlug: string;
-};
-
-/**
- * A team item, with its newest version that can still be read.
- */
-export type HostTeamItem = {
-	itemId: number;
-	kind: string;
-	/**
-	 * The review asked for last on the highest version of the item that has a review that the member may read. A later review of a lower version does not replace it. Absent while the item has no such review, and on each item after the first 50.
-	 */
-	latestReview?: HostReviewSummary;
-	newestSequence: number;
-	newestSubmittedAt: string;
-	newestVersionId: string;
-	title?: string;
-};
-
-/**
- * A workspace whose member the session's account is, for a private review without a team project
+ * A workspace whose member the session's account is
  */
 export type HostWorkspace = {
-	name: string;
 	/**
-	 * Whether the workspace takes a board for a private review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.
+	 * Whether the workspace takes a board for a board review now: it lets AI read shared work, and members can ask for reviews. A host shows the workspace also when it does not.
 	 */
-	privateReviews: boolean;
+	boardReviews: boolean;
+	/**
+	 * Whether the member can change the workspace's practices
+	 */
+	managesPractices: boolean;
+	name: string;
 	slug: string;
 };
 
@@ -675,7 +426,6 @@ export type ProblemDetail = {
 		[key: string]: Array<string>;
 	};
 	instance?: string;
-	keepUntil?: string;
 	label?: Label;
 	/**
 	 * The largest files of a practice that is too large, the largest first
@@ -710,8 +460,6 @@ export type ProblemDetail = {
 	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
-	versionsEndedNow?: number;
-	versionsShortened?: number;
 	what?: string;
 	withheldReason?: string;
 };
@@ -946,35 +694,6 @@ export type RefreshHostSessionResponses = {
 export type RefreshHostSessionResponse =
 	RefreshHostSessionResponses[keyof RefreshHostSessionResponses];
 
-export type ListHostTeamsData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/host/teams";
-};
-
-export type ListHostTeamsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListHostTeamsError = ListHostTeamsErrors[keyof ListHostTeamsErrors];
-
-export type ListHostTeamsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<HostTeam>;
-};
-
-export type ListHostTeamsResponse = ListHostTeamsResponses[keyof ListHostTeamsResponses];
-
 export type ListHostWorkspacesData = {
 	body?: never;
 	path?: never;
@@ -1005,24 +724,23 @@ export type ListHostWorkspacesResponses = {
 export type ListHostWorkspacesResponse =
 	ListHostWorkspacesResponses[keyof ListHostWorkspacesResponses];
 
-export type GetHostLatestPrivateReviewData = {
+export type ListHostBoardReviewsData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-	};
-	query: {
 		/**
-		 * The key that the submission carried
+		 * The random key that the editor keeps on the board
 		 */
-		source: string;
+		boardKey: string;
 	};
-	url: "/workspaces/{workspaceSlug}/host/latest-review";
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews";
 };
 
-export type GetHostLatestPrivateReviewErrors = {
+export type ListHostBoardReviewsErrors = {
 	/**
 	 * The session is not valid (grant-invalid)
 	 */
@@ -1045,18 +763,70 @@ export type GetHostLatestPrivateReviewErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type GetHostLatestPrivateReviewError =
-	GetHostLatestPrivateReviewErrors[keyof GetHostLatestPrivateReviewErrors];
+export type ListHostBoardReviewsError =
+	ListHostBoardReviewsErrors[keyof ListHostBoardReviewsErrors];
 
-export type GetHostLatestPrivateReviewResponses = {
+export type ListHostBoardReviewsResponses = {
 	/**
-	 * The latest review, if any
+	 * The reviews
 	 */
-	200: HostLatestPrivateReview;
+	200: Array<HostBoardReviewSummary>;
 };
 
-export type GetHostLatestPrivateReviewResponse =
-	GetHostLatestPrivateReviewResponses[keyof GetHostLatestPrivateReviewResponses];
+export type ListHostBoardReviewsResponse =
+	ListHostBoardReviewsResponses[keyof ListHostBoardReviewsResponses];
+
+export type GetHostBoardReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		/**
+		 * The random key that the editor keeps on the board
+		 */
+		boardKey: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}";
+};
+
+export type GetHostBoardReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace), or no such review of the board
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostBoardReviewError = GetHostBoardReviewErrors[keyof GetHostBoardReviewErrors];
+
+export type GetHostBoardReviewResponses = {
+	/**
+	 * The review
+	 */
+	200: HostBoardReview;
+};
+
+export type GetHostBoardReviewResponse =
+	GetHostBoardReviewResponses[keyof GetHostBoardReviewResponses];
 
 export type ListHostPracticesData = {
 	body?: never;
@@ -1131,7 +901,7 @@ export type PreviewHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing would be stored: the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
 	 */
 	409: ProblemDetail;
 	/**
@@ -1164,8 +934,8 @@ export type PreviewHostCaptureResponses = {
 export type PreviewHostCaptureResponse =
 	PreviewHostCaptureResponses[keyof PreviewHostCaptureResponses];
 
-export type RequestHostPrivateReviewData = {
-	body: HostPrivateReviewRequest;
+export type RequestHostBoardReviewData = {
+	body: HostBoardReviewRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -1176,7 +946,7 @@ export type RequestHostPrivateReviewData = {
 	url: "/workspaces/{workspaceSlug}/host/reviews";
 };
 
-export type RequestHostPrivateReviewErrors = {
+export type RequestHostBoardReviewErrors = {
 	/**
 	 * The session is not valid (grant-invalid)
 	 */
@@ -1190,7 +960,7 @@ export type RequestHostPrivateReviewErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai when their choice allows none of the review models that are ready, review.refused.own-ai-choice when they chose no AI, review.refused.team-ai-not-permitted when the workspace lets no AI read shared work, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
+	 * Nothing was started. The problem type (review-refused or work-unreadable) and the label code name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may work with them, review.refused.no-allowed-ai when their choice allows none of the review models that are ready, review.refused.own-ai-choice when they chose no AI, review.refused.board-reviews-off when the workspace takes no board reviews, review.refused.version-not-available, review.refused.practices-not-eligible, or another. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -1211,67 +981,18 @@ export type RequestHostPrivateReviewErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type RequestHostPrivateReviewError =
-	RequestHostPrivateReviewErrors[keyof RequestHostPrivateReviewErrors];
+export type RequestHostBoardReviewError =
+	RequestHostBoardReviewErrors[keyof RequestHostBoardReviewErrors];
 
-export type RequestHostPrivateReviewResponses = {
+export type RequestHostBoardReviewResponses = {
 	/**
 	 * The review of the version
 	 */
-	200: HostPrivateReviewStarted;
+	200: HostBoardReviewStarted;
 };
 
-export type RequestHostPrivateReviewResponse =
-	RequestHostPrivateReviewResponses[keyof RequestHostPrivateReviewResponses];
-
-export type GetHostPrivateReviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/reviews/{reviewId}";
-};
-
-export type GetHostPrivateReviewErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace), or no private review of this account
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetHostPrivateReviewError =
-	GetHostPrivateReviewErrors[keyof GetHostPrivateReviewErrors];
-
-export type GetHostPrivateReviewResponses = {
-	/**
-	 * The review and its observations
-	 */
-	200: HostPrivateReview;
-};
-
-export type GetHostPrivateReviewResponse =
-	GetHostPrivateReviewResponses[keyof GetHostPrivateReviewResponses];
+export type RequestHostBoardReviewResponse =
+	RequestHostBoardReviewResponses[keyof RequestHostBoardReviewResponses];
 
 export type SubmitHostCaptureData = {
 	body: HostCaptureRequest;
@@ -1299,7 +1020,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace lets no AI read shared work (shared-work-ai-off), the workspace takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
 	 */
 	409: ProblemDetail;
 	/**
@@ -1335,332 +1056,3 @@ export type SubmitHostCaptureResponses = {
 
 export type SubmitHostCaptureResponse =
 	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
-
-export type GetHostTeamData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}";
-};
-
-export type GetHostTeamErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such team for this account (unknown-team)
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its teams and reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetHostTeamError = GetHostTeamErrors[keyof GetHostTeamErrors];
-
-export type GetHostTeamResponses = {
-	/**
-	 * The team project and its items
-	 */
-	200: HostTeamDetail;
-};
-
-export type GetHostTeamResponse = GetHostTeamResponses[keyof GetHostTeamResponses];
-
-export type GetHostSourceReviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamId: string;
-	};
-	query: {
-		/**
-		 * The key that the submission carried
-		 */
-		source: string;
-	};
-	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review";
-};
-
-export type GetHostSourceReviewErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such team for this account (unknown-team)
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its teams and reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetHostSourceReviewError = GetHostSourceReviewErrors[keyof GetHostSourceReviewErrors];
-
-export type GetHostSourceReviewResponses = {
-	/**
-	 * The latest review, if any
-	 */
-	200: HostSourceReview;
-};
-
-export type GetHostSourceReviewResponse =
-	GetHostSourceReviewResponses[keyof GetHostSourceReviewResponses];
-
-export type PreviewHostSubmissionData = {
-	body: HostSubmissionDraft;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamProjectId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews";
-};
-
-export type PreviewHostSubmissionErrors = {
-	/**
-	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
-	 */
-	400: ProblemDetail;
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such team project for this session (unknown-team), or no such item in the team project (unknown-item)
-	 */
-	404: ProblemDetail;
-	/**
-	 * The session's editor does not capture this item kind, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
-	 */
-	422: ProblemDetail;
-	/**
-	 * This account sent too many previews and submissions. Retry-After says when to send again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewHostSubmissionError =
-	PreviewHostSubmissionErrors[keyof PreviewHostSubmissionErrors];
-
-export type PreviewHostSubmissionResponses = {
-	/**
-	 * What a submission of the draft would store
-	 */
-	200: HostSubmissionPreview;
-};
-
-export type PreviewHostSubmissionResponse =
-	PreviewHostSubmissionResponses[keyof PreviewHostSubmissionResponses];
-
-export type RequestHostReviewData = {
-	body: HostReviewRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamProjectId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews";
-};
-
-export type RequestHostReviewErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such team project for this session (unknown-team), or no version of it that the member can ask a review for, or no review setup for the team
-	 */
-	404: ProblemDetail;
-	/**
-	 * The team or the version changed while the request ran, so no review was started
-	 */
-	409: ProblemDetail;
-	/**
-	 * The version was withdrawn or has expired, or the workspace reviews no such work now. The problem type (review-refused or work-unreadable) and the label code name the cause, such as review.refused.version-ended or review.refused.team-ai-not-permitted. Accept codes that the client does not know
-	 */
-	422: ProblemDetail;
-	/**
-	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * Hephaestus could not read the version (work-unreadable). Another attempt can pass, and no time is known
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RequestHostReviewError = RequestHostReviewErrors[keyof RequestHostReviewErrors];
-
-export type RequestHostReviewResponses = {
-	/**
-	 * The review of the version
-	 */
-	200: HostReviewStarted;
-};
-
-export type RequestHostReviewResponse =
-	RequestHostReviewResponses[keyof RequestHostReviewResponses];
-
-export type GetHostReviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamProjectId: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}";
-};
-
-export type GetHostReviewErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such team project for this session (unknown-team), or no review of it that the member can read
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its teams and reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetHostReviewError = GetHostReviewErrors[keyof GetHostReviewErrors];
-
-export type GetHostReviewResponses = {
-	/**
-	 * The review and its newest observations
-	 */
-	200: HostReview;
-};
-
-export type GetHostReviewResponse = GetHostReviewResponses[keyof GetHostReviewResponses];
-
-export type SubmitHostVersionData = {
-	body: HostSubmitRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		teamProjectId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions";
-};
-
-export type SubmitHostVersionErrors = {
-	/**
-	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
-	 */
-	400: ProblemDetail;
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such team project for this session (unknown-team), or no such item in the team project (unknown-item)
-	 */
-	404: ProblemDetail;
-	/**
-	 * The requestKey stored other work (request-key-reused), the workspace keeps no new team work (retention-ended), or another change holds the team (submission-busy)
-	 */
-	409: ProblemDetail;
-	/**
-	 * The session's editor does not capture this item kind, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
-	 */
-	422: ProblemDetail;
-	/**
-	 * This account sent too many previews and submissions. Retry-After says when to send again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SubmitHostVersionError = SubmitHostVersionErrors[keyof SubmitHostVersionErrors];
-
-export type SubmitHostVersionResponses = {
-	/**
-	 * The existing version that holds this submission
-	 */
-	200: HostSubmittedVersion;
-	/**
-	 * The new version
-	 */
-	201: HostSubmittedVersion;
-};
-
-export type SubmitHostVersionResponse =
-	SubmitHostVersionResponses[keyof SubmitHostVersionResponses];

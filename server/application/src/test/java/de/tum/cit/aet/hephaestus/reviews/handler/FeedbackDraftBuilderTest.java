@@ -71,7 +71,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         List.of(piece),
                         piece.destination() == FeedbackDestination.ON_WORK,
                         null,
-                        null,
                         null),
                 List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
                 Set.of(),
@@ -105,7 +104,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
                                 null,
-                                null,
                                 null),
                         List.of(),
                         Set.of(),
@@ -134,7 +132,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.copyOf(Set.of(id)),
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
-                                null,
                                 null,
                                 null),
                         List.of(new AdmittedResultSnapshot(id, candidate, List.of())),
@@ -175,7 +172,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.copyOf(Set.of(resultId, quietId)),
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
-                                null,
                                 null,
                                 null),
                         List.of(
@@ -225,7 +221,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
                                 null,
-                                null,
                                 null),
                         List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
                         Set.of(),
@@ -249,7 +244,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(List.of(first, second, third), cards, false, null, null, null),
+                        new FeedbackPackage(List.of(first, second, third), cards, false, null, null),
                         List.of(
                                 new AdmittedResultSnapshot(first, row, List.of()),
                                 new AdmittedResultSnapshot(second, row, List.of()),
@@ -279,7 +274,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(List.of(first, second), cards, false, null, null, null),
+                        new FeedbackPackage(List.of(first, second), cards, false, null, null),
                         List.of(
                                 new AdmittedResultSnapshot(first, row, List.of()),
                                 new AdmittedResultSnapshot(second, row, List.of())),
@@ -340,7 +335,6 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 List.of(piece),
                 destination == FeedbackDestination.ON_WORK,
                 "captured-request-context",
-                null,
                 null);
         var draft = FeedbackDraftBuilder.build(
                         job,
@@ -416,7 +410,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                     new FeedbackCompositionTrace(List.of(copy), List.of(), null, resultId),
                     page);
             return new FeedbackPackage(
-                    List.of(resultId), List.of(piece), destination == FeedbackDestination.ON_WORK, null, null, null);
+                    List.of(resultId), List.of(piece), destination == FeedbackDestination.ON_WORK, null, null);
         };
         assertThat(FeedbackDraftBuilder.build(
                         job, request.apply("Keep the failure cause."), admitted, Set.of(resultId), List.of(), anchors))
@@ -484,7 +478,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 null);
         ThrowingCallable build = () -> FeedbackDraftBuilder.build(
                 job,
-                new FeedbackPackage(List.of(spoken), List.of(piece), onWork, null, null, null),
+                new FeedbackPackage(List.of(spoken), List.of(piece), onWork, null, null),
                 List.of(
                         new AdmittedResultSnapshot(spoken, silent, List.of()),
                         new AdmittedResultSnapshot(quoting, linking, List.of())),
@@ -527,7 +521,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(piece.resultIds(), List.of(piece), false, null, null, null),
+                        new FeedbackPackage(piece.resultIds(), List.of(piece), false, null, null),
                         List.of(
                                 new AdmittedResultSnapshot(SPOKEN, candidate(), List.of()),
                                 new AdmittedResultSnapshot(OF_ANOTHER, candidate(6L), List.of())),
@@ -571,7 +565,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 onPage ? new ComposedFeedback.Page("Close the reader", "The reader stays open.", "Close it.") : null);
         ThrowingCallable build = () -> FeedbackDraftBuilder.build(
                 RuntimeReviewTestData.job(),
-                new FeedbackPackage(piece.resultIds(), List.of(piece), false, null, null, null),
+                new FeedbackPackage(piece.resultIds(), List.of(piece), false, null, null),
                 List.of(new AdmittedResultSnapshot(SPOKEN, candidate(), List.of())),
                 Set.of(),
                 List.of(earlier),
@@ -602,7 +596,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(List.of(SPOKEN), List.of(piece), true, null, null, null),
+                        new FeedbackPackage(List.of(SPOKEN), List.of(piece), true, null, null),
                         List.of(new AdmittedResultSnapshot(
                                 SPOKEN,
                                 candidate(),
@@ -694,7 +688,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
     private static List<FeedbackDraft> onWork(ComposedFeedback... pieces) {
         return FeedbackDraftBuilder.build(
                 RuntimeReviewTestData.job(),
-                new FeedbackPackage(List.of(SPOKEN, QUIET), List.of(pieces), true, null, null, null),
+                new FeedbackPackage(List.of(SPOKEN, QUIET), List.of(pieces), true, null, null),
                 List.of(
                         new AdmittedResultSnapshot(SPOKEN, candidate(), List.of()),
                         new AdmittedResultSnapshot(QUIET, candidate(), List.of())),

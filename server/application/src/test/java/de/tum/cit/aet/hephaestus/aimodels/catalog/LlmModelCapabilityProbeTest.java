@@ -145,6 +145,5 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         var result = disabled.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(result.forcedToolChoice()).isNull();
         assertThat(result.error()).isEqualTo(ToolChoiceTestError.PROBE_UNAVAILABLE);
-        assertThat(disabled.refusal(MODEL)).isEqualTo("AGENT_RUNTIME_OFF");
     }
 }

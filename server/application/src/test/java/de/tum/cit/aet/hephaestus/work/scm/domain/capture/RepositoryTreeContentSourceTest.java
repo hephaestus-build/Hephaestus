@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,8 +35,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import tools.jackson.databind.ObjectMapper;
@@ -68,8 +65,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 gitRepositoryManager, gitTreeSnapshots, preparer, Mockito.mock(PersonDataCopyRecorder.class));
     }
 
-    /** The base that the capture fixtures give a pull request. */
-    private static final String BASE = "b".repeat(40);
+    private static final String BASE = "c".repeat(40);
 
     @TempDir
     Path root;
@@ -80,8 +76,9 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
     void shouldMaterializePinnedRepositoryWithGitMetadata() {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(true);
+        when(preparer.prepare(job))
+                .thenReturn(new ReviewRepositoryPreparer.PreparedReview(
+                        new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE));
         when(gitTreeSnapshots.readTreeSnapshot(
                         new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
                 .thenReturn(new GitTreeSnapshots.GitTreeSnapshot(
@@ -113,7 +110,8 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 .readTreeSnapshot(new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE);
         assertThat(contribution.immutableIdentities())
                 .as("the pull request's two commits, never the repository's other refs")
-                .containsEntry(RepositoryTreeContentSource.KIND, "0123456789012345678901234567890123456789:" + BASE);
+                .containsEntry(
+                        RepositoryTreeContentSource.KIND, "0123456789012345678901234567890123456789:" + "b".repeat(40));
     }
 
     @Test
@@ -121,8 +119,9 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
     void shouldReportPartialWhenTreeEntriesAreExcluded() {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(true);
+        when(preparer.prepare(job))
+                .thenReturn(new ReviewRepositoryPreparer.PreparedReview(
+                        new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE));
         when(gitTreeSnapshots.readTreeSnapshot(
                         new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
                 .thenReturn(new GitTreeSnapshots.GitTreeSnapshot(
@@ -149,21 +148,12 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRejectUnpinnedTree() {
-        when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(true);
-        assertThatThrownBy(() -> source.capture(job(17L, null), Set.of(RepositoryTreeContentSource.KIND)))
-                .isInstanceOf(ItemCaptureException.class)
-                .hasMessageContaining("commit_sha");
-    }
-
-    @Test
     void shouldReportOperationalGitFailureAsCollectionError() {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(true);
+        when(preparer.prepare(job))
+                .thenReturn(new ReviewRepositoryPreparer.PreparedReview(
+                        new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE));
         when(gitTreeSnapshots.readTreeSnapshot(
                         new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
                 .thenThrow(new GitRepositoryManager.GitOperationException("unreadable commit", new IOException()));
@@ -175,37 +165,13 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 .hasMessageContaining("Could not capture repository tree");
     }
 
-    /**
-     * A review job that Hephaestus stored without its head or base is invalid: no retry adds them. A job without its
-     * repository cannot exist, because {@code ScmCapturedWork} refuses it.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"commit_sha", "base_ref_oid"})
-    void shouldRefuseAJobWithoutItsHeadOrBaseAsAnInvalidStoredRecord(String missing) {
-        var metadata =
-                new ObjectMapper().createObjectNode().put("repository_id", 17L).put("commit_sha", "0".repeat(40));
-        switch (missing) {
-            case "commit_sha" -> metadata.putNull("commit_sha");
-            default -> metadata.put("base_ref_oid", "");
-        }
-        lenient().when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        lenient()
-                .when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(true);
-
-        assertThatThrownBy(() -> source.capture(
-                        ScmCaptureFixtures.context(metadata, 99L, false), Set.of(RepositoryTreeContentSource.KIND)))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
-    }
-
     @Test
     void shouldReportASnapshotOverItsLimitAsTooLargeRatherThanAsAFailedCapture() {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(true);
+        when(preparer.prepare(job))
+                .thenReturn(new ReviewRepositoryPreparer.PreparedReview(
+                        new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE));
         when(gitTreeSnapshots.readTreeSnapshot(
                         new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE))
                 .thenThrow(new GitRepositoryManager.SnapshotTooLargeException());
@@ -232,11 +198,12 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportAnUnclonedRepositoryAsUnavailableRatherThanFailing() {
+    void shouldReportAnUnavailableReviewRange() {
         ScmCaptureContext job = job(17L, "0123456789012345678901234567890123456789");
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(gitRepositoryManager.isRepositoryCloned(new RepositoryKey(99L, 17L)))
-                .thenReturn(false);
+        when(preparer.prepare(job))
+                .thenThrow(new ItemCaptureException(
+                        ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable"));
 
         var contribution = source.capture(job, Set.of(RepositoryTreeContentSource.KIND));
         if (contribution.cleanup() != null) cleanups.add(contribution.cleanup());
@@ -245,7 +212,7 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
         assertThat(contribution.stateOverrides())
                 .containsExactly(entry(
                         new SourceKind("scm.repository.tree"),
-                        new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_WORKING_COPY)));
+                        new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE)));
     }
 
     @Test

@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -56,8 +56,8 @@ public class ReviewJobClaimService {
     /** How long a review that its pool refused waits before a dispatch may start a sandbox for it again. */
     private static final Duration BUDGET_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
 
-    /** Delay before a claim checks an unreadable team AI rule again. Each wait spends a retry. */
-    private static final Duration TEAM_CHECK_RETRY_INTERVAL = Duration.ofMinutes(1);
+    /** Delay before a claim checks an unreadable board review switch again. Each wait spends a retry. */
+    private static final Duration BOARD_CHECK_RETRY_INTERVAL = Duration.ofMinutes(1);
 
     private final ReviewJobRepository jobRepository;
     private final ReviewMemberAiPolicy memberAiPolicy;
@@ -130,8 +130,8 @@ public class ReviewJobClaimService {
         SOURCE_PAUSED,
         /** Something keeps the review from its start only for now; the wait spends no retry. */
         WAITS,
-        /** The team AI rule could not be read; the run waits and spends a retry, so the wait has an end. */
-        TEAM_CHECK_FAILED
+        /** The board review switch could not be read; the run waits and spends a retry, so the wait has an end. */
+        BOARD_CHECK_FAILED
     }
 
     /**
@@ -215,8 +215,8 @@ public class ReviewJobClaimService {
                 case ClaimOutcome held -> {
                     switch (held) {
                         case WAITS -> runs.defer(fence, AgentRuns.Deferral.LOCKED);
-                        case TEAM_CHECK_FAILED ->
-                            runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
+                        case BOARD_CHECK_FAILED ->
+                            runs.requeue(fence, AgentRuns.Charge.SPEND, BOARD_CHECK_RETRY_INTERVAL, null);
                         case SOURCE_HELD -> {
                             jobRepository.deleteCapturedWork(job.getWorkspaceId(), job.getId());
                             jobRepository.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
@@ -289,24 +289,25 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
 
-        // Team work comes before every other refusal but erasure: no member's choice, budget or model may answer for a
+        // The board review switch comes before every other refusal but erasure: no member's choice, budget or model may
+        // answer for a
         // review that no model may read. A refused job is cancelled, also with staged results, because an attempt that
         // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
         // claimed to withhold.
         if (may == null) {
-            if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
+            if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.BOARD_CHECK_FAILED;
             job.fail(Instant.now());
             job.setErrorMessage(
                     RunnerEnd.retriesExhausted(job, runs.requireFacts(job.run()).spentAttempts()));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
-        if (why == Why.TEAM_AI) {
-            if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
+        if (why == Why.BOARD_REVIEWS_OFF) {
+            if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.BOARD_REVIEWS_OFF);
             job.cancel(
-                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, TeamAiPermission.NOT_PERMITTED, Instant.now());
+                    ReviewJobCancellationReason.BOARD_REVIEWS_OFF, SharedWorkAiPermission.NOT_PERMITTED, Instant.now());
             jobRepository.save(job);
-            jobTelemetry.claimRefused("team_ai_not_permitted");
+            jobTelemetry.claimRefused("board_reviews_off");
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
@@ -409,9 +410,7 @@ public class ReviewJobClaimService {
         // Two servers can dispatch trials of one workspace at once. Only here is their number exact.
         if (assignments.trialWaits(job)) return new TrialWait(AgentRunHold.MODEL_POOL);
 
-        if (!(ResultAdmissionService.isContinuation(job)
-                ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
-                : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
+        if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         if (pool != null) {
             admitToPool(job, pool.poolId());
             config = models.withSessionLimit(config, pool.sessionLimit());
@@ -428,13 +427,13 @@ public class ReviewJobClaimService {
         return new ClaimResult(job, fence, model, itemKind);
     }
 
-    /** Whether the review may start, without a lock; null when the team AI rule could not be read. */
+    /** Whether the review may start, without a lock; null when the board review switch could not be read. */
     private ReviewPermission.@Nullable Decision mayStart(ReviewJob job) {
         try {
             return permission.askBeforeClaim(job.run());
-        } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable failure) {
+        } catch (ReviewMemberAiPolicy.BoardSwitchUnreadable failure) {
             log.warn(
-                    "The team AI rule could not be read; the claim waits: jobId={}, failure={}",
+                    "The board review switch could not be read; the claim waits: jobId={}, failure={}",
                     job.getId(),
                     failure.getClass().getSimpleName());
             return null;
@@ -465,9 +464,7 @@ public class ReviewJobClaimService {
     private ClaimAttempt claimToWithhold(
             ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
         String itemKind = assigned.getFirst().item().kind().value();
-        if (!(ResultAdmissionService.isContinuation(job)
-                ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
-                : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
+        if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         job.start(Instant.now());
         // It holds no place in its pool. A review that still has an open practice prepares it, with a session for each.
         job.setCallPoolId(null);
@@ -576,12 +573,12 @@ public class ReviewJobClaimService {
     }
 
     /**
-     * Only the member who asked reads a private review, and only while they are a member: nobody would read this one.
+     * The AI choice of the member who asked decides the model of a board review, and a former member has none here.
      */
     private TerminalClaim cancelLeft(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.REVIEW_ENDED,
-                "The member who asked for this private review is no longer a member.",
+                "The member who asked for this board review is no longer a member.",
                 Instant.now());
         jobRepository.save(job);
         jobTelemetry.claimRefused("requester_left");

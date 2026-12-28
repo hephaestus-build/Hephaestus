@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
 public interface MentorFigures {
     /**
      * How much feedback was delivered in each half-year from the one that starts at {@code from} through the one that
-     * starts at {@code through}, over all workspaces, from event time in UTC. Feedback of a trial, a team review or a
-     * private review does not count. A half-year without delivered feedback has no entry. The counts are not fit to
+     * starts at {@code through}, over all workspaces, from event time in UTC. Feedback of a trial, a board review or a
+     * board review does not count. A half-year without delivered feedback has no entry. The counts are not fit to
      * publish: the caller hides small numbers.
      */
     List<Delivered> delivered(LocalDate from, LocalDate through);
@@ -29,8 +29,8 @@ public interface MentorFigures {
 
     /**
      * The feedback for these accounts in one workspace, created in {@code [from, to)}, with its basis, decisions and
-     * responses. The caller names only people whose research consent it has checked. No feedback of a team review or a
-     * private review is in it. The caller still leaves out feedback whose basis it does not export. Empty
+     * responses. The caller names only people whose research consent it has checked. No feedback of a board review or a
+     * board review is in it. The caller still leaves out feedback whose basis it does not export. Empty
      * when more than {@code limit} feedback matches. It runs in the caller's transaction, so it reads the same state as
      * the caller.
      */

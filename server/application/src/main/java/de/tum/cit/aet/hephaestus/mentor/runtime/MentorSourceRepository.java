@@ -13,9 +13,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * The SQL of the mentor's rows, which are account-owned under row-level security: each statement names the account or
  * runs as the owner. Only {@link MentorIntake} writes them; the locks are {@code NOWAIT}, so a held row fails the
- * caller's transaction instead of waiting. The owner row waits, bounded by the caller's {@code lock_timeout}. A member's
- * question in a team review's discussion is the team's: its statements name the team's workspace and run with the
- * team bound, under the team's owner row.
+ * caller's transaction instead of waiting. The owner row waits, bounded by the caller's {@code lock_timeout}.
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
@@ -23,7 +21,7 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
     @Query(value = "SELECT public.mentor_erase_workspace(:workspaceId)", nativeQuery = true)
     int eraseWorkspace(@Param("workspaceId") long workspaceId);
 
-    /** Every account's Slack questions and Slack effects of the workspace, as {@link #eraseWorkspace} erases them. A team's app rows stay. */
+    /** Every account's Slack questions and Slack effects of the workspace, as {@link #eraseWorkspace} erases them. */
     @Query(value = "SELECT public.mentor_erase_slack(:workspaceId)", nativeQuery = true)
     int eraseSlack(@Param("workspaceId") long workspaceId);
 

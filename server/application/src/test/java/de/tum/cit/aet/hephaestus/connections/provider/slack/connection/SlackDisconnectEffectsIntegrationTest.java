@@ -172,9 +172,8 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         UUID source = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind)
-                VALUES (?, ?, 7, ?, 'DEFFECTS', '1700000000.000200', 'MENTOR', '1700000000.000100', 'LIVE', 'SLACK',
-                    'PERSONAL')
+                    producer, revision, state, owner_kind)
+                VALUES (?, ?, 7, ?, 'DEFFECTS', '1700000000.000200', 'MENTOR', '1700000000.000100', 'LIVE', 'PERSONAL')
                 """, source, person, workspaceId);
         UUID request = UUID.randomUUID();
         owner.update("""

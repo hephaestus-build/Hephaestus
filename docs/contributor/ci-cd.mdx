@@ -291,13 +291,15 @@ From `v1.0.0`, the gate fails on these changes, unless the change [heads for a m
 | Catalog | A practice or group slug that is gone |
 | Problem types | A slug of `ProblemType` that is gone |
 | Workflow API entry points | An export that is gone, or a changed contract version, outcome list or severity list |
-| Links in posted text | A route in `DEEP_LINKS` that the web app no longer has |
 
 The gate cannot prove that one regular expression accepts more than another, so a changed pattern counts as lost.
 To widen a pattern, keep the old pattern in an `anyOf` branch beside the new one.
 
 A change that moves one of these files updates the list in `scripts/check-public-contract.ts`.
 Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
+
+The gate does not check [posted links](/admin/compatibility-policy#posted-links).
+`webapp/src/routes/-posted-links-route.test.tsx` opens each of them, in each pull request and also below `v1.0.0`.
 
 ### Generated file drift
 

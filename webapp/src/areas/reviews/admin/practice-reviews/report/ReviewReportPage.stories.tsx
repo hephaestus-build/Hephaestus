@@ -535,11 +535,11 @@ export const RefreshFailed = meta.story({
 	},
 });
 
-/** A team's review shows where it stands, and nothing of its content. */
-export const TeamReview = meta.story({
+/** A board review shows where it stands, and nothing of its content. */
+export const BoardReview = meta.story({
 	args: { state: { status: "withheld", review: withheldReview(COMPLETE_REVIEW, "HIDDEN") } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Team work" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Captured board" })).toBeVisible();
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText("Started by Requested")).toBeVisible();
 		// Its time is its UTC day (ADR 0125 decision 14).

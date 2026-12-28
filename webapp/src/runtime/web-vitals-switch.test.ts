@@ -15,11 +15,7 @@ vi.mock("web-vitals/attribution", () => {
 	return { onLCP: noop, onINP: noop, onCLS: noop, onTTFB: noop };
 });
 
-const PROFILE = [
-	"__root__",
-	"/_authenticated",
-	"/_authenticated/w/$workspaceSlug/practice-profile",
-];
+const PROFILE = ["__root__", "/_authenticated", "/_authenticated/w/$workspaceSlug/practices"];
 
 /** Starts the reporter, as `main.tsx` does, and waits until it has decided whether to measure. */
 async function land(...routeIds: string[]) {

@@ -96,28 +96,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
-            // A project team's staff-given name and its times, no account. Its members are in project_team_member.
-            "project_team",
-            // A team's join link: a team, a token and a time, no creator and no account.
-            "project_team_join_link",
-            // A team, a kind and times, no account and no title: the title and the submitter are on each version.
-            "team_item",
-            // A workspace's default project end and when it was set, no account.
-            "team_work_retention",
-            // A team project's work end and when it was set, no account. It goes with its team.
-            "team_project_work_end",
-            // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
-            "project_team_repository",
-            // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes
-            // with its result.
-            "team_result",
-            // Names a project team and a review, no account.
-            "team_thread",
-            // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
-            "team_message_source",
-            // Hephaestus's feedback on the work of a team, written from its reviews: no account. A row goes with its
-            // review.
-            "team_message",
+            // A board that was sent for a review: a workspace, a kind, a random key and a time, no account. The sender
+            // is
+            // on each version.
+            "captured_work",
+            // The feedback written from a board's reviews and the rows that it rests on: no account.
+            "board_feedback",
+            "board_feedback_source",
             // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
             // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
             // with the job. Only the time of acceptance stays with the review.
@@ -127,9 +112,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The people beside a plan are in the mentoring_plan_person store.
             "mentoring_plan",
             "mentoring_plan_version",
-            // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
-            // it.
-            "mentor_team_owner",
+            // A board's mentor ordering lock: workspace and board IDs. Its board's or workspace's deletion removes it.
+            "mentor_board_owner",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
@@ -196,10 +180,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "feedback_settings",
             // Scope modes and version only. The selections stay on memberships and repository targets.
             "review_settings",
-            // Configuration of reviews: practices, item kind, audience and budget, with no person.
-            "review_setup",
-            "review_setup_practice",
-            "review_setup_team",
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",
@@ -514,8 +494,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
-            "team_snapshot.normalized_by",
-            "Whether the server or the client normalized the content: SERVER or CLIENT, never a person",
             "conversation.slack_user_id",
             "The owner's own Slack user id. The row goes when its owner is erased",
             "commit_contributor.email",

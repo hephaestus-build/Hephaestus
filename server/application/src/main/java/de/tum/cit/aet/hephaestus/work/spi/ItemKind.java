@@ -20,27 +20,14 @@ public record ItemKind(String value) {
         return value;
     }
 
-    /** The prefix of every kind of work that a team project owns and submits (ADR 0165). */
-    public static final String TEAM_WORK_PREFIX = "team.";
-
-    /** Whether the kind is work that a team project owns and submits (ADR 0165). */
-    public boolean isTeamWork() {
-        return value.startsWith(TEAM_WORK_PREFIX);
-    }
-
-    /** A board that one member captured for a private review. It belongs to that person, and no team has it. */
+    /** A board that a member sent for a review. */
     public static final String CAPTURED_BOARD = "design.board";
 
-    /** Whether the kind is work that one member captured for a private review: only that member reads it. */
+    /**
+     * Whether a review reads the kind only as a version that a person sent to Hephaestus and that never changes. No
+     * person and no team owns such work: everybody who opened it reads its reviews.
+     */
     public boolean isCapturedWork() {
         return value.equals(CAPTURED_BOARD);
-    }
-
-    /**
-     * Whether a review reads the kind only as a version that a person sent to Hephaestus and that never changes: the
-     * work of a team project, and the work that one member captured. Ask {@link #isTeamWork} where a team is meant.
-     */
-    public boolean isSubmittedWork() {
-        return isTeamWork() || isCapturedWork();
     }
 }

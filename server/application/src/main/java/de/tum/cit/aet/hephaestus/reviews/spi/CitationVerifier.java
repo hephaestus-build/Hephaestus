@@ -9,7 +9,7 @@ public interface CitationVerifier {
     Set<ItemKind> kinds();
 
     /**
-     * Checks captured side, commit and change-basis references, and names the element that each citation of a team
+     * Checks captured side, commit and change-basis references, and names the element that each citation of a board
      * version cites. No refusal means verified.
      */
     CitationVerdict verify(CitationCheck check);

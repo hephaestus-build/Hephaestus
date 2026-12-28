@@ -75,7 +75,6 @@ export const reviewCoverageHandler = http.get(
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			status: "COMPLETED",
-			contentState: "SHOWN",
 			practices: [],
 			files: [],
 			fileCount: 0,
@@ -144,6 +143,7 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
+	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
 	http.get("*/workspaces/:workspaceSlug/setup", () =>
 		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),

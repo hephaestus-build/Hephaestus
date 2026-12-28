@@ -344,7 +344,7 @@ class RunModelCallsAdapterTest {
         "429, BUDGET_HELD, BUDGET_HELD, false",
         "403, AI_CHOICE, AI_CHOICE, true",
         "403, WORK_TIME, WORK_TIME, true",
-        "409, TEAM_AI_NOT_PERMITTED, TEAM_AI_NOT_PERMITTED, true",
+        "409, BOARD_REVIEWS_OFF, BOARD_REVIEWS_OFF, true",
         "410, INPUTS_GONE, INPUTS_GONE, true",
         "503, CAPACITY, CAPACITY, false",
         "429, CALLS_IN_FLIGHT, CALLS_IN_FLIGHT, false",

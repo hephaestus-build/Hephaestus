@@ -56,7 +56,7 @@ function ConnectionsTableHeader() {
 	return (
 		<TableHeader>
 			<TableRow>
-				<TableHead scope="col">Connection</TableHead>
+				<TableHead scope="col">Provider</TableHead>
 				<TableHead scope="col">API</TableHead>
 				<TableHead scope="col" numeric>
 					Models
@@ -95,7 +95,7 @@ export function AdminLlmConnectionsTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load connections"
+				title="We could not load the AI providers"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -105,7 +105,7 @@ export function AdminLlmConnectionsTable({
 	if (state.status === "loading") {
 		return (
 			<Table aria-busy bordered>
-				<TableCaption className="sr-only">Provider connections on this instance</TableCaption>
+				<TableCaption className="sr-only">AI providers on this instance</TableCaption>
 				<ConnectionsTableHeader />
 				<TableSkeleton columns={SKELETON_COLUMNS} rows={3} />
 			</Table>
@@ -117,13 +117,13 @@ export function AdminLlmConnectionsTable({
 		return (
 			<EmptyState
 				icon={<Plug aria-hidden />}
-				title="No connections yet"
+				title="No AI providers yet"
 				description="Connect an AI provider to share models with workspaces."
 				action={
 					onAdd && (
 						<Button disabled={addDisabled} onClick={onAdd}>
 							<Plus className="size-4" aria-hidden />
-							Add connection
+							Add provider
 						</Button>
 					)
 				}
@@ -137,7 +137,7 @@ export function AdminLlmConnectionsTable({
 				<LlmKeyRefusedAlert key={connection.id} connection={connection} />
 			))}
 			<Table bordered>
-				<TableCaption className="sr-only">Provider connections on this instance</TableCaption>
+				<TableCaption className="sr-only">AI providers on this instance</TableCaption>
 				<ConnectionsTableHeader />
 				<CurrentList currentId={selectedId?.toString()} render={<TableBody />}>
 					{connections.map((connection) => {
@@ -224,7 +224,7 @@ export function AdminLlmConnectionsTable({
 			</Table>
 			{connections.some(keepsModels) && (
 				<p id={keepsModelsId} className="text-xs text-muted-foreground">
-					Delete the models on this connection first.
+					Delete the models of this provider first.
 				</p>
 			)}
 
@@ -233,7 +233,7 @@ export function AdminLlmConnectionsTable({
 				onClose={() => setDeleting(null)}
 				title={(connection) => `Delete “${connection.displayName}”?`}
 				description="Hephaestus will delete the saved credential. You cannot undo this."
-				confirmLabel="Delete connection"
+				confirmLabel="Delete provider"
 				onConfirm={onDelete}
 			/>
 
@@ -244,12 +244,12 @@ export function AdminLlmConnectionsTable({
 				description={(connection) => (
 					<>
 						This immediately stops requests through{" "}
-						{modelsOn(connection) === 1 ? "the model" : `all ${modelsOn(connection)} models`} on
-						this connection. Practice reviews and conversations cannot run on them until you turn
-						the connection back on, or until each workspace picks another model.
+						{modelsOn(connection) === 1 ? "the model" : `all ${modelsOn(connection)} models`} of
+						this provider. Practice reviews and conversations cannot run on them until you turn the
+						provider back on, or until each workspace picks another model.
 					</>
 				)}
-				confirmLabel="Turn off connection"
+				confirmLabel="Turn off provider"
 				cancelLabel="Keep active"
 				onConfirm={(connection) => onToggleEnabled(connection, false)}
 			/>

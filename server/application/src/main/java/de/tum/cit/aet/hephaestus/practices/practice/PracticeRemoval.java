@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeDeletion;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +26,6 @@ public class PracticeRemoval {
     private final PracticeDeletionTags tags;
     private final PracticeRepository practices;
     private final DraftErasure erasure;
-    private final PracticeDeletion deletion;
     private final WorkspaceQueries workspaces;
     private final AuditLog audit;
     private final JsonMapper mapper;
@@ -57,7 +55,6 @@ public class PracticeRemoval {
                 .findByWorkspaceIdAndSlug(ctx.id(), slug)
                 .orElseThrow(() -> new EntityNotFoundException("Practice", slug));
         tags.checkPractice(ctx.id(), practice, expected);
-        deletion.beforePracticeDeletion(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),

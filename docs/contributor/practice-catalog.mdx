@@ -226,22 +226,24 @@ Thus these reads use a database function that takes the workspace.
 
 ## Reading a practice from another module
 
-The Mentor and the research export use `Practices` in `practices.contract`.
-Reviews still uses `PracticeVersions`.
+The Mentor, Reviews and Calibration use `Practices` in `practices.contract`.
 
 `versions` gives the version that the review used.
-`facts` gives the practice as it is now, with its current version.
+`practices` gives the practice as it is now, with its current version.
 Choose the call by the text that the reader must show.
 The feedback on the practice page shows the present name and guidance.
 Whether a result is about the author of the work comes from the checked version.
 
-`facts` includes drafts. A reader that must not show a draft checks `inUse`.
+`practices` includes drafts. A reader that must exclude drafts checks `PresentPractice.inUse`.
+`inUse` lists the practices in use, including stopped practices.
 An ID that is unknown, or that belongs to another workspace, is missing from the answer.
 
 Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
 `bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
 
+The server role also provides `FeedbackPractices` for the Mentor and the research export.
+`workspaceFeedbackMode` gives the default mode for the workspace.
 `feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
 `list` gives the practices that a conversation can use, in catalog order.
 `bundleMatches` lets the research export compare each recorded version with the catalog that this release ships.
@@ -249,10 +251,11 @@ A list that shows practices keeps this order and does not sort again.
 The usage report counts reviewed work across workspaces in one query.
 It reads only `workspace_id`, `id` and `kind` from `practice`.
 
-`PracticeMeanings` compares versions by their [meaning key](#meaning-key).
-`withCurrentMeaning` keeps the versions that expect the same as the current version of their practice.
-`keys` gives the key of each version of a practice. A query can compare these keys without a read of `practice_version`.
-`ReviewDigests` gives the versions with the same review digest and workflow package. Only the reuse of a result asks it.
+`meanings` gives the [meaning key](#meaning-key) of each version of a practice.
+`meaningKeysAt` gives the key in use for each practice at the specified time.
+`versions` also gives the current meaning key of the practice for comparison.
+`ReviewDigests.withSameDigest` gives the versions with the same review digest and workflow package for result reuse.
+`ReviewDigests.sameQuestion` compares the questions of versions for trials and review output.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 

@@ -24,7 +24,7 @@ describe("the confirm sweep over a member's workspace pages", () => {
 
 	it("leaves the conversation link with an unread answer to the person", async () => {
 		server.use(...accountHandlers, ...workspaceHandlers());
-		renderRouteAt(MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/activity"].url);
+		renderRouteAt(MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/work"].url);
 		const link = await screen.findByRole(
 			"link",
 			{ name: "Ask Hephaestus, new answer" },

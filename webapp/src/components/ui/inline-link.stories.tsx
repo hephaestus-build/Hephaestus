@@ -36,7 +36,7 @@ export const OpensALevel = meta.story({
 
 /** An address on this site: a plain link, nothing added. */
 export const Internal = meta.story({
-	args: { href: "/w/hephaestus/practice-profile", children: "your practice profile" },
+	args: { href: "/w/hephaestus/practices", children: "your practice profile" },
 	play: async ({ canvas }) => {
 		const link = canvas.getByRole("link", { name: "your practice profile" });
 		await expect(link).not.toHaveAttribute("target");
