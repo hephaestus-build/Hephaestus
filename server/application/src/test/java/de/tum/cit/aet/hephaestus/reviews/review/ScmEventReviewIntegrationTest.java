@@ -174,9 +174,14 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor.SyncNoteData;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
@@ -267,6 +272,12 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+    @Autowired
+    GitHubIssueCommentProcessor gitHubCommandComments;
+
+    @Autowired
+    GitLabIssueCommentProcessor gitLabCommandComments;
+
     @Autowired
     SharedEventRecorder applicationEvents;
 
@@ -5555,6 +5566,94 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT);
             assertThat(review.getItemVersion()).isEqualTo(prepared.version().value());
         });
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldStartOneRequestedReviewWhenSyncFindsACommand(IdentityProviderType type) {
+        var prepared = prepare(type, false);
+        var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                .orElseThrow();
+        var author =
+                users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
+        long noteId = nativeId();
+        Instant createdAt = Instant.now();
+
+        syncCommand(prepared, pull, author, type, noteId, createdAt, createdAt);
+        assertThat(itemReviews(prepared)).singleElement().satisfies(review -> {
+            assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.REQUEST);
+            assertThat(review.getRequestedById()).isEqualTo(account(author));
+            assertThat(review.command().orElseThrow().commentId()).isEqualTo(noteId);
+        });
+
+        syncCommand(prepared, pull, author, type, noteId, createdAt, createdAt);
+        assertThat(itemReviews(prepared)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldIgnoreAnOldOrEditedCommandFoundBySync(IdentityProviderType type) {
+        var prepared = prepare(type, false);
+        var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                .orElseThrow();
+        var author =
+                users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
+        Instant now = Instant.now();
+        Instant old = now.minus(Duration.ofHours(6)).minusSeconds(1);
+
+        syncCommand(prepared, pull, author, type, nativeId(), old, old);
+        syncCommand(prepared, pull, author, type, nativeId(), null, now);
+        syncCommand(prepared, pull, author, type, nativeId(), now.minusSeconds(1), now);
+
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(commandReplies(prepared)).isZero();
+    }
+
+    private void syncCommand(
+            Prepared prepared,
+            PullRequest pull,
+            User author,
+            IdentityProviderType type,
+            long noteId,
+            @Nullable Instant createdAt,
+            Instant updatedAt) {
+        long workspaceId = prepared.item().workspaceId();
+        if (type == IdentityProviderType.GITHUB) {
+            var repository = repositories
+                    .findById(Objects.requireNonNull(pull.getRepository()).getId())
+                    .orElseThrow();
+            var actor = new GitHubUserDTO(author.getNativeId(), null, author.getLogin(), null, null, null, null);
+            var dto = new GitHubCommentDTO(noteId, null, null, "/hephaestus review", actor, null, createdAt, updatedAt);
+            assertThat(gitHubCommandComments.process(
+                            dto, pull.getNumber(), ProcessingContext.forSync(workspaceId, repository, type)))
+                    .isNotNull();
+        } else {
+            var dto = new SyncNoteData(
+                    noteId,
+                    "/hephaestus review",
+                    null,
+                    "gid://gitlab/User/" + author.getNativeId(),
+                    author.getLogin(),
+                    null,
+                    null,
+                    null,
+                    false,
+                    createdAt == null ? null : createdAt.toString(),
+                    updatedAt.toString());
+            assertThat(gitLabCommandComments.processFromSync(dto, pull, pull.getProviderId(), workspaceId))
+                    .isNotNull();
+        }
+    }
+
+    private int commandReplies(Prepared prepared) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                Integer.class,
+                prepared.item().workspaceId()));
     }
 
     @Test
