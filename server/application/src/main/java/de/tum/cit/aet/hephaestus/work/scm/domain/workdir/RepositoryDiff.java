@@ -34,10 +34,12 @@ public final class RepositoryDiff {
 
     /**
      * The merge base of the reviewed head and the target. For a merge that integrated this head,
-     * use the target at the merge's first parent. Null when the histories are disjoint, or when the
-     * target contains the head and no merge names it: the change is then unknown, not empty.
+     * use the target at the merge's first parent. A head that is the target itself changes nothing.
+     * Null when the histories are disjoint, or when the target went past the head and no merge has the
+     * head as its second parent: the change is then unknown, not empty.
      */
     public static @Nullable ObjectId reviewBase(Repository repo, ObjectId target, ObjectId head) throws IOException {
+        if (target.equals(head)) return head;
         try (RevWalk walk = new RevWalk(repo)) {
             walk.setRetainBody(false);
             walk.markStart(walk.parseCommit(target));

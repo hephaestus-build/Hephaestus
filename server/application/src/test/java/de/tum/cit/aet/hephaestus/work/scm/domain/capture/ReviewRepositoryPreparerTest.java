@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -267,6 +268,19 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                     .containsEntry(
                             diff, new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
             assertThat(captured.files()).doesNotContainKey(PullRequestContentSource.CHANGE_FILE);
+        }
+    }
+
+    @Test
+    void shouldCaptureAnEmptyChangeWhenTheHeadIsTheTarget() throws Exception {
+        try (Git mirror = mirror()) {
+            var head = commit(mirror, "reviewed.txt", "before");
+            var diff = PullRequestContentSource.DIFF;
+
+            var captured = contentSource(new ObjectMapper()).capture(context(head, head), Set.of(diff));
+
+            assertThat(captured.contentStates()).containsEntry(diff, SourceContentState.EMPTY);
+            assertThat(captured.files()).containsKey(PullRequestContentSource.CHANGE_FILE);
         }
     }
 
