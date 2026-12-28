@@ -347,7 +347,6 @@ Do not group a version 7 digest with a version 6 digest, even for a bundled prac
 The first new version without a package after the upgrade starts a new class, even if only `lineNotes` changed.
 For a version with a package, the table above gives the class.
 
-
 The database refuses a change to either column after it is set.
 The upgrade runs with every role stopped, so no server of the previous release writes a version without them.
 The upgrade to this schema fills both columns from a copy of the catalog in its changelog. Thus, a later catalog cannot change what an upgrade writes.

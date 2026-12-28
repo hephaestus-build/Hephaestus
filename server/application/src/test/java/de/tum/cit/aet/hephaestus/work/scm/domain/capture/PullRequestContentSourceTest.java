@@ -982,6 +982,20 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldKeepDiscussionThatRepliesToAnInlineReviewCommand() throws Exception {
+            var command = comment(1L, 81L, "/hephaestus review", "reviewer");
+            var reply = comment(2L, 82L, "/hephaestus review please", "author");
+            reply.setInReplyTo(command);
+            mirroredComments = List.of(command, reply);
+
+            var comments = capturedComments();
+
+            assertThat(comments).hasSize(1);
+            assertThat(comments.get(0).path("body").asString()).isEqualTo(reply.getBody());
+            assertThat(comments.get(0).has("in_reply_to")).isFalse();
+        }
+
+        @Test
         void shouldLeaveOutARefusingCommentersWordsAndNameAndKeepTheReply() throws Exception {
             PullRequestReviewComment refused = comment(1L, 81L, "This loses the cause.", "refusing");
             Objects.requireNonNull(refused.getAuthor()).setId(22L);

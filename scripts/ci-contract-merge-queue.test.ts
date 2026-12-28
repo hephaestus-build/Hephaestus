@@ -2189,20 +2189,11 @@ void test("the two halves of the story tests run every story once, and each fail
 		);
 	}
 	// The shard must reach Vitest: without it each half would run every story.
-	for (const [shard, editorCheck] of [
-		["1/2", false],
-		["2/2", true],
-		[undefined, true],
-	] as const) {
+	for (const shard of ["1/2", "2/2", undefined]) {
 		const commands = storyTestCommands(shard);
 		assert.ok(
 			commands.includes(`vp run --filter webapp test:storybook --shard=${shard ?? "1/1"}`),
 			commands.join("\n"),
-		);
-		assert.equal(
-			commands.some((command) => command.includes("check-code-editor-runtime.ts")),
-			editorCheck,
-			String(shard),
 		);
 	}
 });

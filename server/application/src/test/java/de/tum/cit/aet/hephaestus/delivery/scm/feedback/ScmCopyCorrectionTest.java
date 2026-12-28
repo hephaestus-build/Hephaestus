@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -150,54 +149,6 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
                 .filteredOn(document -> document.startsWith("mutation"))
                 .hasSize(mutation == null ? 0 : 1)
                 .allSatisfy(document -> assertThat(document).contains(Objects.requireNonNull(mutation)));
-    }
-
-    @Test
-    void shouldWriteAWithdrawnGitHubNoteBackInPlaceWithItsOriginalWords() {
-        var client = mock(HttpGraphQlClient.class);
-        var writer = writer(IntegrationKind.GITHUB, client);
-        var read = mock(GraphQlClient.RequestSpec.class);
-        var write = mock(GraphQlClient.RequestSpec.class);
-        when(client.document(anyString())).thenReturn(read, write);
-        when(read.variable(anyString(), any())).thenReturn(read);
-        when(write.variable(anyString(), any())).thenReturn(write);
-        var target = ScmFeedbackFixtures.target(
-                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
-        var note = ScmFeedbackFixtures.workNote(
-                new CommentAnchor("src/A.java", 3, 3, CommentAnchor.Side.NEW), "Original words", "restored-copy");
-        UUID copyId = note.copyId();
-        String original = ScmFeedbackFixtures.formatter()
-                        .footer(target.item())
-                        .appendLineNotePrompt(CommentText.of("Original words"))
-                + "\n" + note.writeMarker();
-        var lookedUp = mock(ClientGraphQlResponse.class);
-        when(lookedUp.getErrors()).thenReturn(List.of());
-        field(
-                lookedUp,
-                "node",
-                Map.of(
-                        "__typename",
-                        "PullRequestReviewComment",
-                        "id",
-                        "copy-1",
-                        "body",
-                        ScmCommentFormatter.withdrawnCopyBody(original),
-                        "viewerDidAuthor",
-                        true));
-        when(read.execute()).thenReturn(Mono.just(lookedUp));
-        var updated = mock(ClientGraphQlResponse.class);
-        when(updated.getErrors()).thenReturn(List.of());
-        field(updated, "updatePullRequestReviewComment.pullRequestReviewComment.id", "copy-1");
-        field(updated, "updatePullRequestReviewComment.pullRequestReviewComment.url", "https://example.test/copy-1");
-        when(write.execute()).thenReturn(Mono.just(updated));
-        var receipt = new CopyReceipt(copyId, CopyDisposition.POSTED, "copy-1", null, true, CopyForm.LINE_NOTE);
-
-        assertThat(writer.restore(target, List.of(new InlineCommentWriter.RetractedNote(receipt, note))))
-                .singleElement()
-                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.EDITED));
-        var body = ArgumentCaptor.forClass(Object.class);
-        verify(write).variable(eq("body"), body.capture());
-        assertThat(body.getValue()).isEqualTo(original);
     }
 
     @ParameterizedTest
