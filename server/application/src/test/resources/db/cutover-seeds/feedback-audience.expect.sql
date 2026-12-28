@@ -1,9 +1,10 @@
--- The upgrade ends with no feedback of a team. The other feedback keeps its readers and its item.
+-- The upgrade ends with no feedback of a team or of a member's private board. The other feedback keeps its readers and
+-- its item, also where the result that it rests on is gone.
 DO $$
 BEGIN
     IF EXISTS (
         WITH expected (n, audience, item) AS (
-            VALUES (1, 'OPEN', 985301), (3, 'PRIVATE', 985303), (4, 'PRIVATE', 985301), (5, 'PRIVATE', 985301)),
+            VALUES (1, 'OPEN', 985301), (4, 'PRIVATE', 985301), (5, 'PRIVATE', 985301)),
         actual AS (SELECT right(id::text, 1)::integer, audience, reviewed_item_id
                    FROM feedback WHERE workspace_id = 985300)
         (SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
