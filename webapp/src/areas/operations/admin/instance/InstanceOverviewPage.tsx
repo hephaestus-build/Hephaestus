@@ -73,7 +73,11 @@ function serverFaults(overview: InstanceOverview) {
 				</>
 			),
 			action: (
-				<Button size="sm" variant="outline" render={<Link to="/admin/models" />}>
+				<Button
+					size="sm"
+					variant="outline"
+					render={<Link to="/admin/models" hash={`model-${model.id}`} />}
+				>
 					Open AI models
 				</Button>
 			),

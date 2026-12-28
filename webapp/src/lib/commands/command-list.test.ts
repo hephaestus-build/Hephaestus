@@ -196,13 +196,19 @@ describe("commandList", () => {
 		["person-data", "Person data"],
 		["research-datasets", "Research datasets"],
 		["login-providers", "Sign-in providers"],
-		["provider-resource-cleanup", "Provider resource cleanup"],
+		["workspace-service-access", "Provider resource cleanup"],
 		["instance-settings", "Instance settings"],
 		["instance-ai-usage", "AI usage"],
 	];
 
 	it.each(EARLIER_NAMES)("finds %s by its earlier name %s", (id, name) => {
-		const commands = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true });
+		const commands = commandList({
+			...member,
+			isAdmin: true,
+			isOwner: true,
+			isAppAdmin: true,
+			showResearch: true,
+		});
 		const found = commands
 			.filter(({ label, keywords }) =>
 				[label, ...keywords].some((word) => word.toLowerCase() === name.toLowerCase()),
