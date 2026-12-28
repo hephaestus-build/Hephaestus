@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -20,7 +20,7 @@ class ReviewStepCallsTest extends BaseUnitTest {
             mock(OwnerScope.class),
             mock(ReviewStepRepository.class),
             mock(ReviewSnapshotQuery.class),
-            mock(PracticeVersions.class));
+            mock(Practices.class));
 
     @Test
     void shouldEndBillingForTheAttemptWhenTheReviewIsGone() {

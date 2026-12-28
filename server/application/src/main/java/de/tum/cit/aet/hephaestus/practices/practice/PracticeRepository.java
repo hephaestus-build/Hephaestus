@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -47,6 +48,14 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
         """)
     List<Practice> findByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
+
+    @EntityGraph(attributePaths = {"group", "currentVersion"})
+    @Query("""
+        SELECT p FROM Practice p WHERE p.workspaceId = :workspaceId
+        AND p.state <> de.tum.cit.aet.hephaestus.practices.practice.PracticeState.DRAFT
+        ORDER BY p.slug
+        """)
+    List<Practice> findInUseBySlug(long workspaceId);
 
     @EntityGraph(attributePaths = {"currentVersion"})
     List<Practice> findWithDraftsByWorkspaceIdOrderBySlugAsc(Long workspaceId);
@@ -112,6 +121,20 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
         FROM Practice p WHERE p.workspaceId = :workspaceId AND p.group.id IN :ids ORDER BY p.id
         """)
     List<Member> membersWithDrafts(long workspaceId, Collection<Long> ids);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$WithCurrentMeaning(v, p, cv.meaningKey)
+        FROM PracticeVersion v JOIN v.practice p
+        LEFT JOIN p.currentVersion cv ON cv.workspaceId = :workspaceId AND cv.practice.id = p.id
+        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
+        ORDER BY p.slug, v.name, v.id
+        """)
+    List<WithCurrentMeaning> versionsWithDraftsAndCurrentMeaning(long workspaceId, Collection<Long> ids);
+
+    record WithCurrentMeaning(
+            PracticeVersion version,
+            Practice practice,
+            @Nullable Long currentMeaningKey) {}
 
     record AssignmentLabel(long id, String slug) {}
 

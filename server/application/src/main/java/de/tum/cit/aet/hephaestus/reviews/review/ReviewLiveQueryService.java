@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -41,7 +41,7 @@ public class ReviewLiveQueryService {
     private final ReviewItemRepository items;
     private final ReviewContentStates contentStates;
     private final ContentAudienceGuard guard;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final FeedbackModeQuery feedbackModes;
 
     /** The read of a review. Each has its own rule on who sees what. */
@@ -199,7 +199,7 @@ public class ReviewLiveQueryService {
                         || grant.named().contains(row.getPracticeId()))
                 .toList();
         if (rows.isEmpty()) return List.of();
-        var slugs = practices.slugs(
+        var slugs = practices.practices(
                 workspaceId, rows.stream().map(ReviewPractice::getPracticeId).collect(Collectors.toSet()));
         var versions = practices.versions(
                 workspaceId,
@@ -226,7 +226,8 @@ public class ReviewLiveQueryService {
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
                     long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
-                            Objects.requireNonNull(slugs.get(row.getPracticeId())),
+                            Objects.requireNonNull(slugs.get(row.getPracticeId()))
+                                    .slug(),
                             name(row, versions),
                             stage,
                             progressOnly

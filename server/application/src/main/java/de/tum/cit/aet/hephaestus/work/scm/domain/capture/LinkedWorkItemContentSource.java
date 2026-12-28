@@ -175,7 +175,7 @@ public class LinkedWorkItemContentSource {
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
                 gitRepositoryManager.forEachCommitSignature(
-                        prepared.key(), prepared.target(), prepared.head(), commit -> {
+                        prepared.key(), prepared.base(), prepared.head(), commit -> {
                             collect(NUMBER_REF, commit.message(), numbers);
                             references.collect(commit.message(), numbers);
                         });

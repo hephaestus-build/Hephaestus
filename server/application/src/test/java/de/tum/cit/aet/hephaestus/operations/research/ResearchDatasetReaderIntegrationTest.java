@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -103,7 +103,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private MembershipPageQuery members;
 
     @Autowired
-    private Practices practices;
+    private FeedbackPractices practices;
 
     @Autowired
     private WorkItems workItems;

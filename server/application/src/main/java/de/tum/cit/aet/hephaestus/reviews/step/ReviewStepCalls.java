@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefus
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
@@ -28,7 +28,7 @@ public class ReviewStepCalls {
     private final OwnerScope owners;
     private final ReviewStepRepository steps;
     private final ReviewSnapshotQuery reviews;
-    private final PracticeVersions practices;
+    private final Practices practices;
 
     public Optional<Bill> bill(ReviewJobCall job, int attempt, @Nullable PracticeSession session) {
         if (job.admitted()) {

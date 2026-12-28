@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
@@ -60,7 +60,7 @@ class ReviewSteps {
     private final ReviewPermission permission;
     private final OwnerScope owners;
     private final AttemptCopyReceipts receipts;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final JsonMapper json;
     private final MeterRegistry meters;
     private final TransactionTemplate writes;
@@ -72,7 +72,7 @@ class ReviewSteps {
             ReviewPermission permission,
             OwnerScope owners,
             AttemptCopyReceipts receipts,
-            PracticeVersions practices,
+            Practices practices,
             JsonMapper json,
             MeterRegistry meters,
             PlatformTransactionManager manager) {

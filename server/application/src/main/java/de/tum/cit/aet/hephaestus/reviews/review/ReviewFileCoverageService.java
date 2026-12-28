@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -61,7 +62,7 @@ public class ReviewFileCoverageService {
 
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
-    private final PracticeVersions labels;
+    private final Practices labels;
     private final ReviewPracticeQueries practices;
     private final ReviewItemRepository members;
     private final ReviewContentStates contentStates;
@@ -107,12 +108,16 @@ public class ReviewFileCoverageService {
         var readable = review.getAudience() == ReviewAudience.TEAM
                 ? readableObservations(workspaceId, resultIds, readerAccountId)
                 : results.readableByStaff(workspaceId, resultIds, TeamContent.NONE);
-        var slugs = labels.slugs(
-                workspaceId,
-                Stream.concat(
-                                rows.stream().map(ReviewPractice::getPracticeId),
-                                pairs.stream().map(CoveragePair::getPracticeId))
-                        .collect(Collectors.toSet()));
+        var slugs = labels
+                .practices(
+                        workspaceId,
+                        Stream.concat(
+                                        rows.stream().map(ReviewPractice::getPracticeId),
+                                        pairs.stream().map(CoveragePair::getPracticeId))
+                                .collect(Collectors.toSet()))
+                .values()
+                .stream()
+                .collect(Collectors.toMap(PresentPractice::id, PresentPractice::slug));
         Map<Long, ReviewPairDTO> itemPairs = new HashMap<>();
         // Path order, the same on every read, so the cap always keeps the same files.
         Map<String, List<ReviewPairDTO>> files = new TreeMap<>();

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
@@ -45,7 +45,7 @@ public class ReviewStepQuery {
 
     private final ReviewStepRepository steps;
     private final OwnerScope owners;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final PracticeWorkflows workflows;
     private final JsonMapper json;
 
