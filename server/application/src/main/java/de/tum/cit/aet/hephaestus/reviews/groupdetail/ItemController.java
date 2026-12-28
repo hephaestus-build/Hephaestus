@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.OwnReviewFilter;
 import de.tum.cit.aet.hephaestus.reviews.profile.PracticeProfileReviewService;
+import de.tum.cit.aet.hephaestus.reviews.profile.dto.OwnWorkFeedbackLinkDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemFactDTO;
@@ -19,8 +20,11 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -83,6 +87,14 @@ public class ItemController {
                         .sorted(Map.Entry.comparingByKey())
                         .map(e -> new ItemFactDTO(e.getKey(), e.getValue(), null))
                         .toList());
+    }
+
+    @GetMapping("/own-feedback-links")
+    @PreAuthorize("@workspaceSecure.isMember()")
+    @Operation(operationId = "getOwnWorkFeedbackLinks", summary = "Find your feedback on the listed work")
+    public List<OwnWorkFeedbackLinkDTO> feedbackLinks(
+            WorkspaceContext workspace, @RequestParam @Size(max = 250) Set<@Positive Long> workId) {
+        return reviews.feedbackLinks(workspace, workId);
     }
 
     @GetMapping("/{itemId}/reviews")

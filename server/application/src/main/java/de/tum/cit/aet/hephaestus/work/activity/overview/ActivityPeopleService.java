@@ -225,19 +225,18 @@ public class ActivityPeopleService {
         return detail(scope, range, userId, own, contributor, repositories);
     }
 
+    public record VisibleContributor(UserInfoDTO person, ActivityContributorKind kind) {}
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public UserInfoDTO visibleContributor(long workspace, long userId) {
-        return queries.contributor(
-                        workspace,
-                        userId,
-                        CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
-                        repositories(
-                                        workspace,
-                                        workspaces.organizationId(workspace).orElse(null))
-                                .stream()
-                                .map(ActivityRepositoryDTO::id)
-                                .toList())
-                .person();
+    public VisibleContributor visibleContributor(long workspace, long userId) {
+        var contributor = queries.contributor(
+                workspace,
+                userId,
+                CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
+                repositories(workspace, workspaces.organizationId(workspace).orElse(null)).stream()
+                        .map(ActivityRepositoryDTO::id)
+                        .toList());
+        return new VisibleContributor(contributor.person(), contributor.kind());
     }
 
     private ActivityPersonDetailDTO detail(
@@ -381,7 +380,8 @@ public class ActivityPeopleService {
         Long teamId = team == null
                 ? null
                 : teams.stream()
-                        .filter(candidate -> candidate.key().equals(team))
+                        .filter(candidate -> Long.toString(candidate.id()).equals(team)
+                                || candidate.key().equals(team))
                         .map(candidate -> candidate.id())
                         .findFirst()
                         .orElseThrow(() -> new EntityNotFoundException("Team", team));
@@ -406,6 +406,7 @@ public class ActivityPeopleService {
                 }
             }
         }
-        return new ActivityScope(workspace, Set.of(), Set.copyOf(teamIds), selected);
+        return new ActivityScope(
+                workspace, Set.of(), Set.copyOf(teamIds), selected, teamId, false, ActivityScope.WithoutAccount.SHOWN);
     }
 }

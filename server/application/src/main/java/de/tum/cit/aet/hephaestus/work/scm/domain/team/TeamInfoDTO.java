@@ -79,8 +79,26 @@ public record TeamInfoDTO(
             Set<Long> hiddenRepoIds,
             Set<Long> monitoredRepoIds,
             Set<Long> hiddenMemberIds) {
+        return fromTeamWithScopeSettings(
+                team,
+                isHidden,
+                scopeLabels,
+                hiddenRepoIds,
+                monitoredRepoIds,
+                hiddenMemberIds,
+                team.getRepoPermissions().stream().toList());
+    }
+
+    public static TeamInfoDTO fromTeamWithScopeSettings(
+            Team team,
+            boolean isHidden,
+            Set<Label> scopeLabels,
+            Set<Long> hiddenRepoIds,
+            Set<Long> monitoredRepoIds,
+            Set<Long> hiddenMemberIds,
+            List<TeamRepositoryPermission> permissions) {
         // A team's permissions span its whole organization; the workspace shows only the repositories it monitors.
-        List<TeamRepositoryPermission> monitored = team.getRepoPermissions().stream()
+        List<TeamRepositoryPermission> monitored = permissions.stream()
                 .filter(permission ->
                         monitoredRepoIds.contains(permission.getRepository().getId()))
                 .toList();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Whose activity to read: the actors, and the teams whose repository and label settings narrow it. No team
@@ -11,6 +12,7 @@ public record ActivityScope(
         Set<Long> actorIds,
         Set<Long> teamIds,
         Set<Long> repositoryIds,
+        @Nullable Long selectedTeamId,
         boolean publicOnly,
         WithoutAccount withoutAccount) {
 
@@ -23,7 +25,7 @@ public record ActivityScope(
     }
 
     public ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Long> repositoryIds) {
-        this(workspaceId, actorIds, teamIds, repositoryIds, false, WithoutAccount.SHOWN);
+        this(workspaceId, actorIds, teamIds, repositoryIds, null, WithoutAccount.SHOWN);
     }
 
     public ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds) {
@@ -31,11 +33,12 @@ public record ActivityScope(
     }
 
     static ActivityScope published(long workspaceId, Set<Long> repositoryIds, WithoutAccount withoutAccount) {
-        return new ActivityScope(workspaceId, Set.of(), Set.of(), repositoryIds, true, withoutAccount);
+        return new ActivityScope(workspaceId, Set.of(), Set.of(), repositoryIds, null, withoutAccount);
     }
 
     ActivityScope of(Set<Long> actors) {
-        return new ActivityScope(workspaceId, actors, teamIds, repositoryIds, publicOnly, withoutAccount);
+        return new ActivityScope(
+                workspaceId, actors, teamIds, repositoryIds, selectedTeamId, publicOnly, withoutAccount);
     }
 
     /** The kinds that the reader of this scope sees, as {@code activity_event} stores them. */

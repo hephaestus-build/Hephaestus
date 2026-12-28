@@ -132,7 +132,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                       WHERE p.repository_id = e.repository_id AND p.team_id IN (:#{#scope.teamIds()}))
                   AND NOT EXISTS (SELECT 1 FROM workspace_team_repository_settings s
                       WHERE s.workspace_id = :#{#scope.workspaceId()} AND s.repository_id = e.repository_id
-                        AND s.team_id IN (:#{#scope.teamIds()}) AND s.hidden_from_contributions)
+                        AND s.team_id = :#{#scope.selectedTeamId()} AND s.hidden_from_contributions)
                   AND (e.target_type <> 'review' OR NOT EXISTS (
                       SELECT 1 FROM workspace_team_label_filter f WHERE f.workspace_id = :#{#scope.workspaceId()}
                       AND f.team_id IN (:#{#scope.teamIds()}) AND f.label_id IN (

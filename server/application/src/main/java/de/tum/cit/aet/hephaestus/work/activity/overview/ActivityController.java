@@ -282,7 +282,9 @@ public class ActivityController {
             description = "Your review requests, open pull requests and assigned issues, most recently updated first."
                     + " Pull requests carry their reviewers.")
     @ApiResponse(responseCode = "200", description = "Open work listed")
-    public ResponseEntity<OpenWorkDTO> getOpenWork(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), currentActor(), currentAccount()));
+    public ResponseEntity<OpenWorkDTO> getOpenWork(
+            WorkspaceContext workspaceContext, @RequestParam(required = false) @Nullable Set<String> repo) {
+        return ResponseEntity.ok(openWorkService.openWork(
+                workspaceContext.id(), currentActor(), currentAccount(), repo == null ? Set.of() : repo));
     }
 }

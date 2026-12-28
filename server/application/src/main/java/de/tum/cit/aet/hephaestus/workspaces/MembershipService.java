@@ -174,6 +174,18 @@ public class MembershipService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Membership> listMembers(
             long workspaceId, @Nullable String query, @Nullable Long teamId, boolean activeOnly, Pageable pageable) {
+        return listMembers(workspaceId, query, teamId, activeOnly, false, false, pageable);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Membership> listMembers(
+            long workspaceId,
+            @Nullable String query,
+            @Nullable Long teamId,
+            boolean activeOnly,
+            boolean hiddenOnly,
+            boolean formerOnly,
+            Pageable pageable) {
         var order = pageable.getSort().stream()
                 .map(key -> {
                     var field = switch (key.getProperty()) {
@@ -200,6 +212,8 @@ public class MembershipService {
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
                 activeOnly,
+                hiddenOnly,
+                formerOnly,
                 access.isAdmin());
         var ids = memberSearch.findMembers(filter, order, pageable);
         var rows = new HashMap<Long, Membership>();

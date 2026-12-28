@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
@@ -16,6 +17,9 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -123,27 +127,42 @@ public class TeamService {
     public Optional<TeamInfoDTO> teamInfo(long workspaceId, Long teamId) {
         var workspace = requireTeamWorkspace(workspaceId);
         Long organization = workspace.organizationId();
-        if (organization == null
-                || (!access.isAdmin()
-                        && workspaceTeamSettingsService
-                                .getExcludedTeamIds(workspaceId, organization, true)
-                                .contains(teamId))) {
-            return Optional.empty();
-        }
+        if (organization == null) return Optional.empty();
+        boolean admin = access.isAdmin();
+        Set<Long> excluded = workspaceTeamSettingsService.getExcludedTeamIds(workspaceId, organization, !admin);
+        if (!admin && excluded.contains(teamId)) return Optional.empty();
         var repositories = listedRepositoryIds(workspaceId);
         return mirror.team(workspaceId, teamId).map(team -> {
-            // Fill the team's permissions and memberships in this transaction, each in its own query.
-            teamRepository.findWithRepoPermissionsById(teamId);
+            var scope = teamRepository.findWithRepoPermissionsByOrganizationIdAndProviderId(
+                    organization, team.getProviderId());
             teamRepository.findWithMembershipsById(teamId);
-            return convertToDTO(
+            var permissions = new LinkedHashMap<Long, TeamRepositoryPermission>();
+            var pending = new ArrayDeque<Team>();
+            var visited = new HashSet<Long>();
+            pending.add(team);
+            while (!pending.isEmpty()) {
+                Team current = pending.remove();
+                if (!visited.add(current.getId())) continue;
+                current.getRepoPermissions()
+                        .forEach(permission -> permissions.putIfAbsent(
+                                permission.getRepository().getId(), permission));
+                scope.stream()
+                        .filter(child -> Objects.equals(current.getId(), child.getParentId()))
+                        .filter(child -> !excluded.contains(child.getId()))
+                        .forEach(pending::add);
+            }
+            return TeamInfoDTO.fromTeamWithScopeSettings(
                     team,
-                    workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
+                    workspaceTeamSettingsService.isTeamHidden(workspaceId, teamId),
+                    workspaceTeamSettingsService
+                            .getTeamLabelFiltersForTeams(workspaceId, Set.of(teamId), repositories)
+                            .getOrDefault(teamId, Set.of()),
                     workspaceTeamSettingsService
                             .getHiddenRepositoriesByTeam(workspaceId)
                             .getOrDefault(teamId, Set.of()),
                     repositories,
-                    workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, Set.of(teamId), repositories),
-                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId));
+                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId),
+                    List.copyOf(permissions.values()));
         });
     }
 

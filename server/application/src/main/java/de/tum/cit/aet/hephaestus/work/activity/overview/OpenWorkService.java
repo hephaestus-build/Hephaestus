@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -62,18 +63,31 @@ public class OpenWorkService {
     private final ActivityScopeResolver scopes;
     private final ActivityPeopleService people;
     private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
 
     /** The signed-in member's open work from repositories their account may read (ADR 0125 decision 11). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {
+        return openWork(workspaceId, userId, accountId, Set.of());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public OpenWorkDTO openWork(long workspaceId, long userId, long accountId, Set<String> repositoryKeys) {
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, userId).stream()
                 .map(Team::getId)
                 .collect(Collectors.toSet());
-        Set<Long> repositoryIds =
-                people.readableBy(workspaceId, monitors.workspaceSourceRepositoryIds(workspaceId), accountId);
+        var monitored = monitors.workspaceSourceRepositoryIds(workspaceId);
+        var candidates = repositoryKeys.isEmpty()
+                ? monitored
+                : repositories.findMonitoredRepositories(workspaceId).stream()
+                        .filter(row ->
+                                repositoryKeys.contains(row.getNameWithOwner()) && monitored.contains(row.getId()))
+                        .map(RepositoryRepository.MonitoredRepositoryRow::getId)
+                        .toList();
+        Set<Long> repositoryIds = people.readableBy(workspaceId, candidates, accountId);
         if (repositoryIds.isEmpty()) {
             WorkItemListDTO none = list(new SliceImpl<Issue>(List.of()), Map.of(), Map.of());
             return new OpenWorkDTO(none, none, none, none);

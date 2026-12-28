@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.profile.dto.OwnWorkFeedbackLinkDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -147,6 +150,54 @@ public class PracticeProfileReviewService {
                         .toList(),
                 page,
                 ordered.size());
+    }
+
+    /** A link is present only for work on which feedback reached this reader. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
+    public List<OwnWorkFeedbackLinkDTO> feedbackLinks(WorkspaceContext workspace, Set<Long> sourceIds) {
+        var account = developer.currentDeveloperId();
+        if (account.isEmpty() || sourceIds.isEmpty()) return List.of();
+        long workspaceId = workspace.id();
+        var rows = results.forDevelopersSince(workspaceId, List.of(account.get()), Instant.EPOCH, false, false);
+        var itemIds = rows.stream().map(result -> result.itemId()).collect(Collectors.toSet());
+        if (itemIds.isEmpty()) return List.of();
+        var stored = items.items(workspaceId, itemIds);
+        var parentIds = stored.stream()
+                .filter(item -> item.kind().equals("scm.pull_request_review"))
+                .map(WorkItems.Stored::parentId)
+                .filter(Objects::nonNull)
+                .filter(id -> !itemIds.contains(id))
+                .collect(Collectors.toSet());
+        var work = Stream.concat(stored.stream(), items.items(workspaceId, parentIds).stream())
+                .filter(item -> item.removedAt() == null
+                        && item.sourceId() != null
+                        && sourceIds.contains(item.sourceId())
+                        && (item.kind().equals("scm.pull_request")
+                                || item.kind().equals("scm.issue")))
+                .collect(Collectors.toMap(WorkItems.Stored::id, Function.identity()));
+        if (work.isEmpty()) return List.of();
+
+        var parents = stored.stream()
+                .filter(item -> item.kind().equals("scm.pull_request_review")
+                        && item.parentId() != null
+                        && work.containsKey(item.parentId()))
+                .collect(Collectors.toMap(WorkItems.Stored::id, item -> Objects.requireNonNull(item.parentId())));
+        var candidates = rows.stream()
+                .filter(result -> work.containsKey(result.itemId()) || parents.containsKey(result.itemId()))
+                .toList();
+        var feedback = presentation.ownFeedback(workspaceId, candidates);
+        return candidates.stream()
+                .filter(result -> feedback.getOrDefault(result.id(), List.of()).stream()
+                        .anyMatch(note -> note.state() == FeedbackState.DELIVERED
+                                || (note.deliveredAt() != null
+                                        && note.destination() == FeedbackDestination.ON_WORK
+                                        && (note.state() == FeedbackState.UNCONFIRMED
+                                                || note.state() == FeedbackState.FAILED))))
+                .map(result -> work.get(parents.getOrDefault(result.itemId(), result.itemId())))
+                .map(item ->
+                        new OwnWorkFeedbackLinkDTO(Objects.requireNonNull(item.sourceId()), Long.toString(item.id())))
+                .distinct()
+                .toList();
     }
 
     public ProfileReviewDetailDTO get(WorkspaceContext ws, UUID id) {

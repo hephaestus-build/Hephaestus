@@ -139,10 +139,7 @@ public class WorkspaceTeamSettingsService {
         }
 
         Optional<Repository> repoOpt = mirror.repository(workspaceId, repositoryId);
-        if (repoOpt.isEmpty()
-                || teamOpt.get().getRepoPermissions().stream()
-                        .noneMatch(permission ->
-                                repositoryId.equals(permission.getRepository().getId()))) {
+        if (repoOpt.isEmpty()) {
             log.warn(
                     "Skipped repository visibility update: reason=repositoryNotMonitored, repositoryId={}",
                     repositoryId);

@@ -24,6 +24,8 @@ class ScmMemberSearchRepository implements MembershipSearch {
         LEFT JOIN standing_link_view i ON i.account_id=m.account_id AND i.provider_team_id='' AND i.provider_id=:providerId
         LEFT JOIN "user" u ON u.provider_id=i.provider_id AND u.type='USER' AND CAST(u.native_id AS text)=i.provider_user_key
         WHERE m.workspace_id=:workspaceId AND m.has_joined
+          AND (NOT :hiddenOnly OR m.hidden)
+          AND (NOT :formerOnly OR NOT m.is_current)
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
@@ -55,6 +57,8 @@ class ScmMemberSearchRepository implements MembershipSearch {
                 .setParameter("teamId", filter.teamId(), Long.class)
                 .setParameter("organizationId", filter.organizationId(), Long.class)
                 .setParameter("activeOnly", filter.activeOnly())
+                .setParameter("hiddenOnly", filter.hiddenOnly())
+                .setParameter("formerOnly", filter.formerOnly())
                 .setParameter("includeHiddenTeamMembers", filter.includeHiddenTeamMembers());
     }
 

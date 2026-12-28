@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspacePersonDTO.TeamNameDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -66,7 +67,8 @@ class WorkspacePeopleService {
             if (member.isPresent()) {
                 return memberProfile(workspaceId, member.get(), organization, excluded);
             }
-            var actor = activity.visibleContributor(workspaceId, subjectId);
+            var contributorProfile = activity.visibleContributor(workspaceId, subjectId);
+            var actor = contributorProfile.person();
             return new WorkspacePersonDTO(
                     id,
                     actor.name() == null || actor.name().isBlank() ? actor.login() : actor.name(),
@@ -74,6 +76,7 @@ class WorkspacePeopleService {
                     actor.avatarUrl(),
                     actor.htmlUrl(),
                     subjectId,
+                    contributorProfile.kind(),
                     false,
                     visibleTeams(organization, excluded, List.of(subjectId)).getOrDefault(subjectId, List.of()));
         }
@@ -135,6 +138,9 @@ class WorkspacePeopleService {
                 actor == null ? account.avatarUrl() : actor.getAvatarUrl(),
                 actor == null ? null : actor.getProfileUrl(),
                 actor == null ? null : actor.getUserId(),
+                actor == null
+                        ? null
+                        : actor.getAutomation() ? ActivityContributorKind.AUTOMATION : ActivityContributorKind.PERSON,
                 member.getLeftAt() != null,
                 teams);
     }

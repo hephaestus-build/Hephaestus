@@ -45,7 +45,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
                 WHERE wtrs.repository.id = e.repositoryId
                 AND wtrs.id.workspaceId = :#{#scope.workspaceId()}
-                AND wtrs.team.id IN :#{#scope.teamIds()}
+                AND wtrs.team.id = :#{#scope.selectedTeamId()}
                 AND wtrs.hiddenFromContributions = true
             ))
             AND (e.targetType <> 'review' OR EXISTS (

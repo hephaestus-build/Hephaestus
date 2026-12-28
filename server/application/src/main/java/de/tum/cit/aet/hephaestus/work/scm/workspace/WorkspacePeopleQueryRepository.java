@@ -24,6 +24,8 @@ interface WorkspacePeopleQueryRepository extends Repository<User, Long> {
 
         long getUserId();
 
+        boolean getAutomation();
+
         String getLogin();
 
         @Nullable
@@ -38,7 +40,9 @@ interface WorkspacePeopleQueryRepository extends Repository<User, Long> {
 
     @Query(value = """
         SELECT m.account_id AS accountId, u.id AS userId, u.login, u.name, u.avatar_url AS avatarUrl,
-            u.html_url AS profileUrl
+            u.html_url AS profileUrl,
+            EXISTS (SELECT 1 FROM activity_automation a WHERE a.workspace_id = m.workspace_id AND a.user_id = u.id)
+                AS automation
         """ + MEMBERS + " AND m.account_id IN (:accountIds) ORDER BY u.id", nativeQuery = true)
     List<Actor> actors(
             @Param("workspaceId") long workspaceId,
