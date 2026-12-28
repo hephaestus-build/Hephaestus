@@ -50,7 +50,6 @@ const small = buildFeedbackModeFixture({ groups: smallGroups });
 /** The workspace chose Off, so choosing Automatic anywhere asks first. */
 const smallOff = buildFeedbackModeFixture({ workspaceDefault: "OFF", groups: smallGroups });
 
-
 const oneDescribedAndOneBare = buildFeedbackModeFixture({
 	groups: [
 		{

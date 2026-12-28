@@ -340,7 +340,11 @@ export function YourPractices() {
 									className="flex flex-wrap items-center justify-between gap-2 p-3"
 								>
 									<div className="space-y-1">
-										<InlineLink onClick={() => openPractice(practice.slug)}>
+										<InlineLink
+											onClick={() => {
+												void openPractice(practice.slug);
+											}}
+										>
 											{practice.name}
 										</InlineLink>
 										<PracticeStandingChips practice={practice} />

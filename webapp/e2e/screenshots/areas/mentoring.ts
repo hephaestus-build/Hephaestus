@@ -9,6 +9,7 @@ import type {
 	MentoringPlan,
 	MentoringPlanSummary,
 	ModelAssignment,
+	PracticeDefinitionOptions,
 	PracticeSettings,
 	UpdatePracticeSettingsRequest,
 	MentoringComment,
@@ -23,8 +24,19 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { toUtcDayParam } from "@/lib/date-range-search";
 import type { Wire } from "@/lib/dates";
+import { itemKindLabel } from "@/lib/item-kinds";
+import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import { daysAgo, NOW, orbitCourse, story, WORKSPACE } from "#screenshot-story";
+import {
+	daysAgo,
+	NOW,
+	orbitCourse,
+	seminarCourse,
+	story,
+	studioCourse,
+	WORKSPACE,
+} from "#screenshot-story";
 import { ownPlanFor, plan as ownPlan } from "./home";
 
 const planId = ownPlan.id;
@@ -59,12 +71,7 @@ const publicRecords = orbitCourse.feedback.flatMap((feedback) => {
 	const { createdAt } = feedback;
 	const review = courseReviews.get(feedback.reviewId);
 	const observation = courseObservations.get(feedback.resultId);
-	if (
-		feedback.destination !== "ON_WORK" ||
-		createdAt === null ||
-		review === undefined ||
-		observation === undefined
-	) {
+	if (feedback.destination !== "ON_WORK" || review === undefined || observation === undefined) {
 		return [];
 	}
 	const template = feedback.state === "DELIVERED" ? deliveredFeedbackDetail : failedFeedbackDetail;
@@ -143,12 +150,22 @@ const currentEnd = startOfDay - ((NOW.getUTCDay() + 6) % 7) * DAY_MS;
 const currentStart = currentEnd - 7 * DAY_MS;
 const previousStart = currentStart - 7 * DAY_MS;
 
-function privatePeriod(from: number, to: number): Wire<MentoringFeedbackPeriod> {
-	const pieces = orbitCourse.feedback.filter(
+type MentoringCourse = Pick<
+	typeof orbitCourse | typeof studioCourse,
+	"work" | "reviews" | "observations" | "feedback"
+>;
+
+function privatePeriod(
+	from: number,
+	to: number,
+	course: MentoringCourse = orbitCourse,
+): Wire<MentoringFeedbackPeriod> {
+	const recipients = new Map(course.reviews.map((review) => [review.id, review.person.id]));
+	const pieces = course.feedback.filter(
 		(item) => item.destination !== "ON_WORK" && inPeriod(item.createdAt, from, to),
 	);
 	const distinct = (rows: typeof pieces) =>
-		new Set(rows.map(({ reviewId }) => courseReviews.get(reviewId)?.person.id)).size;
+		new Set(rows.map(({ reviewId }) => recipients.get(reviewId))).size;
 	const stage = (
 		name: "SENT" | "WITHHELD",
 		reached: (item: (typeof pieces)[number]) => boolean,
@@ -245,6 +262,7 @@ function filterRecords(url: URL) {
 	const practice = params.get("practiceSlug");
 	const reviewId = params.get("reviewId");
 	const itemId = params.get("itemId");
+	const itemKind = params.get("itemKind");
 	const location = params.get("location");
 	return publicRecords.filter(
 		({ row, observation }) =>
@@ -258,6 +276,7 @@ function filterRecords(url: URL) {
 				observation.practice.slug === practice) &&
 			(reviewId === null || row.reviewId === reviewId) &&
 			(itemId === null || row.item?.id === itemId) &&
+			(itemKind === null || row.item?.kind === itemKind) &&
 			(location === null || row.location === location) &&
 			(params.get("withdrawn") !== "true" || row.withdrawn) &&
 			(params.get("partlyDelivered") !== "true" ||
@@ -306,6 +325,114 @@ const integrations: Wire<IntegrationCatalogEntry>[] = [
 	},
 ];
 
+function courseOverview(course: MentoringCourse, url: URL) {
+	const from = Date.parse(url.searchParams.get("from") ?? daysAgo(60));
+	const to = Date.parse(url.searchParams.get("to") ?? new Date(startOfDay + DAY_MS).toISOString());
+	const buckets = Array.from({ length: Math.ceil((to - from) / DAY_MS) }, (_, index) => {
+		const start = from + index * DAY_MS;
+		const end = start + DAY_MS;
+		return {
+			start: new Date(start).toISOString(),
+			reviews: course.reviews.filter((row) => inPeriod(row.createdAt, start, end)).length,
+			results: course.observations.filter((row) => inPeriod(row.recordedAt, start, end)).length,
+			feedback: course.feedback.filter(
+				(row) => row.destination === "ON_WORK" && inPeriod(row.createdAt, start, end),
+			).length,
+		};
+	});
+	return { ...practiceReviewOverview, buckets };
+}
+
+function definitionOptions(course: MentoringCourse): PracticeDefinitionOptions {
+	const workKinds = new Map(course.work.map(({ item }) => [item.kind, item.provider]));
+	return {
+		sourceContract: mockPracticeDefinitionOptions.sourceContract,
+		itemTypes: [...workKinds].map(([kind, provider]) => {
+			const registered = mockPracticeDefinitionOptions.itemTypes.find((type) => type.kind === kind);
+			return {
+				kind,
+				label: itemKindLabel(kind),
+				aboutRoles: [],
+				applicabilityClauses: [],
+				applicabilitySources: [],
+				readSources: [],
+				reviewOnStateDimensions: [],
+				scanItemKinds: [],
+				scanSupported: false,
+				feedbackOnWork: false,
+				...registered,
+				events: [
+					{
+						name: `${kind}.changed`,
+						label: "Changed",
+						recommended: true,
+						connected: true,
+						raisedBy: provider == null ? [] : [provider],
+					},
+				],
+			};
+		}),
+	};
+}
+
+function anotherCourse(course: typeof studioCourse, role: WorkspaceMembership["role"]) {
+	const base = `*/workspaces/${course.slug}`;
+	const sending: FeedbackSettings = { deliveryStatus: "ACTIVE", etag: '"1"' };
+	const settings: PracticeSettings = {
+		defaultFeedbackMode: "AUTOMATIC",
+		defaultFeedbackModeOverride: null,
+		workCopyEnabled: false,
+		etag: '"1"',
+	};
+	const workspace = workspaceListItem(course.slug, {
+		displayName: course.name,
+		practicesEnabled: true,
+	});
+	return [
+		http.get(base, () => HttpResponse.json(workspace)),
+		http.get(`${base}/members/me`, () =>
+			HttpResponse.json(
+				ownMembership(role, {
+					account: {
+						id: String(story.people.theo.id),
+						status: "ACTIVE",
+						displayName: story.people.theo.name,
+						identities: [],
+					},
+				}),
+			),
+		),
+		http.get(`${base}/practice-settings`, () => HttpResponse.json(settings)),
+		http.get(`${base}/feedback-settings`, () => HttpResponse.json(sending)),
+		http.get(`${base}/practices`, () => HttpResponse.json([])),
+		http.get(`${base}/practices/definition-options`, () =>
+			HttpResponse.json(definitionOptions(course)),
+		),
+		http.get(`${base}/overview`, () =>
+			HttpResponse.json({
+				checkedAt: NOW.toISOString(),
+				integrations: { connected: [], faults: [] },
+			}),
+		),
+		http.get(`${base}/overview/attention`, () => HttpResponse.json([])),
+		http.get(`${base}/practices/reviews/overview`, ({ request }) =>
+			HttpResponse.json(courseOverview(course, new URL(request.url))),
+		),
+		http.get(`${base}/practices/reviews/feedback/delivery-summary`, () =>
+			HttpResponse.json({
+				current: privatePeriod(currentStart, currentEnd, course),
+				previous: privatePeriod(previousStart, currentStart, course),
+				openFailures: [],
+				postedByDay: [],
+				publicOutcomes: [],
+			} satisfies Wire<MentoringDeliverySummary>),
+		),
+		http.get(`${base}/practices/reviews/feedback/comments`, ({ request }) =>
+			HttpResponse.json(pageOf([], new URL(request.url))),
+		),
+	];
+}
+
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
 	const canReadDelivery = role === "ADMIN" || role === "OWNER";
 	const base = `*/workspaces/${WORKSPACE}`;
@@ -318,6 +445,26 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		etag: '"1"',
 	};
 	return [
+		...(canReadDelivery
+			? [
+					http.get("*/api/workspaces", () =>
+						HttpResponse.json(
+							[story.workspaces.orbit, studioCourse, seminarCourse].map(({ slug, name }, index) =>
+								workspaceListItem(slug, {
+									id: index + 1,
+									displayName: name,
+									practicesEnabled: true,
+								}),
+							),
+						),
+					),
+					...anotherCourse(studioCourse, role),
+					...anotherCourse(seminarCourse, role),
+				]
+			: []),
+		http.get(`${base}/practices/definition-options`, () =>
+			HttpResponse.json(definitionOptions(orbitCourse)),
+		),
 		http.get(`${base}/practice-settings`, () => HttpResponse.json(settings)),
 		http.patch<never, UpdatePracticeSettingsRequest>(
 			`${base}/practice-settings`,
@@ -399,27 +546,9 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				[...counts].map(([reason, count]) => ({ reason, description: reason, count })),
 			);
 		}),
-		http.get(`${base}/practices/reviews/overview`, ({ request }) => {
-			const params = new URL(request.url).searchParams;
-			const from = Date.parse(params.get("from") ?? daysAgo(60));
-			const to = Date.parse(params.get("to") ?? new Date(startOfDay + DAY_MS).toISOString());
-			const buckets = Array.from({ length: Math.ceil((to - from) / DAY_MS) }, (_, index) => {
-				const start = from + index * DAY_MS;
-				return {
-					start: new Date(start).toISOString(),
-					reviews: orbitCourse.reviews.filter((row) =>
-						inPeriod(row.createdAt, start, start + DAY_MS),
-					).length,
-					results: orbitCourse.observations.filter(
-						(row) => row.recordedAt !== null && inPeriod(row.recordedAt, start, start + DAY_MS),
-					).length,
-					feedback: publicRecords.filter(({ row }) =>
-						inPeriod(row.createdAt, start, start + DAY_MS),
-					).length,
-				};
-			});
-			return HttpResponse.json({ ...practiceReviewOverview, buckets });
-		}),
+		http.get(`${base}/practices/reviews/overview`, ({ request }) =>
+			HttpResponse.json(courseOverview(orbitCourse, new URL(request.url))),
+		),
 		http.get(`${base}/practices/reviews/tab-counts`, ({ request }) => {
 			const url = new URL(request.url);
 			const from = Date.parse(url.searchParams.get("from") ?? daysAgo(70));

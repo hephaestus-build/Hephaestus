@@ -138,13 +138,19 @@ function DailyActivity({
 	workspaceSlug,
 	current,
 	previous,
+	publicDelivery,
 }: {
 	workspaceSlug: string;
 	current: DayActivity[];
 	previous: DayActivity[];
+	publicDelivery: boolean;
 }) {
 	return (
-		<Table aria-label="Daily reviews, results and posted comments">
+		<Table
+			aria-label={
+				publicDelivery ? "Daily reviews, results and posted comments" : "Daily reviews and results"
+			}
+		>
 			<TableHeader>
 				<TableRow>
 					<TableHead scope="col">Event</TableHead>
@@ -165,7 +171,7 @@ function DailyActivity({
 				</TableRow>
 			</TableHeader>
 			<TableBody>
-				{EVENT_KEYS.map((event) => {
+				{EVENT_KEYS.filter((event) => publicDelivery || event !== "posted").map((event) => {
 					const scale = Math.max(1, ...current.map((day) => day[event] ?? 0));
 					return (
 						<TableRow key={event}>
@@ -334,9 +340,11 @@ function DeliveryComparison({
 export function MentoringActivity({
 	workspaceSlug,
 	summary,
+	publicDelivery,
 }: {
 	workspaceSlug: string;
 	summary: MentoringDeliverySummary;
+	publicDelivery: boolean;
 }) {
 	const path = { workspaceSlug };
 	const reviews = useQuery(
@@ -358,7 +366,7 @@ export function MentoringActivity({
 	});
 	return (
 		<Section
-			title="From reviews to comments"
+			title={publicDelivery ? "From reviews to comments" : "Review activity"}
 			description={`${formatUtcDayRange(summary.current.from, new Date(summary.current.to.getTime() - 1))} · UTC`}
 		>
 			{overview.status === "loading" && <Skeleton className="h-52 w-full" />}
@@ -370,9 +378,10 @@ export function MentoringActivity({
 					workspaceSlug={workspaceSlug}
 					current={overview.current}
 					previous={overview.previous}
+					publicDelivery={publicDelivery}
 				/>
 			)}
-			<DeliveryComparison workspaceSlug={workspaceSlug} summary={summary} />
+			{publicDelivery && <DeliveryComparison workspaceSlug={workspaceSlug} summary={summary} />}
 			{faults.length > 0 && (
 				<AlertRegion>
 					<ul className="space-y-2 text-sm">

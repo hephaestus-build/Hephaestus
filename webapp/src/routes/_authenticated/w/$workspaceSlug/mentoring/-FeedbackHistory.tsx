@@ -13,7 +13,10 @@ import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-so
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { Section } from "@/components/patterns/page/Section";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { isKnownItemKind, itemKindLabel } from "@/lib/item-kinds";
 import { formatNumber } from "@/lib/numbers";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -23,9 +26,11 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 export function FeedbackHistory({
 	workspaceSlug,
 	search,
+	kinds,
 }: {
 	workspaceSlug: string;
 	search: FeedbackSearch;
+	kinds: string[];
 }) {
 	const setSearch = useSearchState();
 	const scope = readScope(search);
@@ -64,6 +69,29 @@ export function FeedbackHistory({
 				<p className="text-sm text-muted-foreground">
 					<InlineLink href="#private-delivery">See the counts for private feedback</InlineLink>
 				</p>
+			)}
+			{kinds.length > 1 && (
+				<Field orientation="horizontal" className="w-auto flex-wrap">
+					<FieldLabel>Work kind</FieldLabel>
+					<Select
+						items={[
+							{ value: "all", label: "All work" },
+							...kinds.map((kind) => ({ value: kind, label: itemKindLabel(kind, 2) })),
+						]}
+						value={search.itemKind ?? "all"}
+						onValueChange={(kind) => {
+							void setSearch(
+								(previous) => ({ ...previous, itemKind: isKnownItemKind(kind) ? kind : undefined }),
+								{ replace: true },
+							);
+						}}
+					>
+						<SelectTrigger>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent aria-label="Work kind" />
+					</Select>
+				</Field>
 			)}
 			<FeedbackListPage
 				record={record}

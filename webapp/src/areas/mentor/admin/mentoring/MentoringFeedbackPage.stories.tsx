@@ -164,3 +164,16 @@ export const LegacyWorkspaceDefault = meta.story({
 		}
 	},
 });
+
+export const NoFeedbackForDocuments = meta.story({
+	args: {
+		publicDelivery: false,
+		privateDelivery: false,
+		workLimits: <p>Documents get review results. Hephaestus sends no feedback for them.</p>,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Documents get review results/u)).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "Comments on the work" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Stop sending feedback" })).toBeNull();
+	},
+});

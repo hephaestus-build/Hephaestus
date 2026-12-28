@@ -54,6 +54,7 @@ function serveFeedback() {
 		http.get(`${api}/overview`, () => HttpResponse.json({ checkedAt: "2026-10-20T00:00:00Z" })),
 		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		...new ConversationFake("acme").handlers(),
+		http.get(`${api}/practices/definition-options`, () => HttpResponse.json({ itemTypes: [] })),
 		http.get(`${api}/practice-settings`, () => HttpResponse.json(practiceSettings())),
 		http.get(`${api}/feedback-settings`, () =>
 			HttpResponse.json({ etag: '"3"', deliveryStatus: "ACTIVE" }),
@@ -239,3 +240,28 @@ it("marks only Feedback as current among the tabs of Mentoring", async () => {
 		tabs.getByRole("link", { name: "Feedback" }),
 	]);
 });
+
+it.each([
+	["team.board", "Hephaestus sends feedback privately for team boards.", true],
+	["docs.document", "Documents get review results. Hephaestus sends no feedback for them.", false],
+])(
+	"shows the feedback options the connected work kind %s supports",
+	async (kind, notice, sendsPrivate) => {
+		serveFeedback();
+		server.use(
+			http.get(`${api}/practices/definition-options`, () =>
+				HttpResponse.json({
+					itemTypes: [{ kind, feedbackOnWork: false, events: [{ connected: true }] }],
+				}),
+			),
+		);
+		renderRouteAt(page);
+		await screen.findByText(notice, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByRole("table", { name: "Daily reviews and results" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("heading", { name: "Comments on the work" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Delivery breakdown" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Private feedback delivery" }) !== null).toBe(
+			sendsPrivate,
+		);
+	},
+);

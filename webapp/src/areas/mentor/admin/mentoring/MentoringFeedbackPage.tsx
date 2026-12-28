@@ -52,6 +52,9 @@ interface MentoringFeedbackPageProps {
 	sending: PanelState<{ deliveryStatus: FeedbackSettings["deliveryStatus"] }>;
 	defaults: PanelState<WorkspaceDefaultProps>;
 	exceptions?: ReactNode;
+	workLimits?: ReactNode;
+	publicDelivery?: boolean;
+	privateDelivery?: boolean;
 	deliveryBreakdown?: ReactNode;
 	history?: ReactNode;
 	activity?: ReactNode;
@@ -75,6 +78,9 @@ export function MentoringFeedbackPage({
 	sending,
 	defaults,
 	exceptions,
+	workLimits,
+	publicDelivery = true,
+	privateDelivery = true,
 	deliveryBreakdown,
 	history,
 	activity,
@@ -97,152 +103,194 @@ export function MentoringFeedbackPage({
 		summary.status === "ready"
 			? summary.summary.openFailures.reduce((count, cause) => count + cause.count, 0)
 			: undefined;
-	const stopped = sending.status === "ready" && sending.deliveryStatus === "PAUSED";
-	const stopLabel = pending ? "Stopping…" : "Stop sending feedback";
-	const startLabel = pending ? "Starting…" : "Start again";
 	return (
 		<PageLayout>
 			<PageHeader title="Mentoring" />
-			<Section
-				title="Feedback in this workspace"
-				actions={
-					sending.status === "ready" ? (
-						<Button
-							type="button"
-							variant={stopped ? "default" : "outline"}
-							pending={pending}
-							data-agent-confirm="Changes whether Hephaestus sends new feedback in this workspace."
-							onClick={() => onSetSending(stopped ? "ACTIVE" : "PAUSED")}
-						>
-							{stopped ? startLabel : stopLabel}
-						</Button>
-					) : undefined
-				}
-			>
-				{sending.status === "loading" && <Skeleton className="h-6 w-40" />}
-				{sending.status === "error" && (
-					<QueryErrorAlert title="We could not load sending settings" {...sending} />
-				)}
-				{sending.status === "ready" && (
-					<p className="text-sm">
-						{stopped
-							? "Stopped. Reviews continue, and feedback withheld during the pause stays unsent."
-							: "On. Each practice decides whether feedback goes out after a review."}
-					</p>
-				)}
-				{defaults.status === "loading" && <Skeleton className="h-6 w-3/4" />}
-				{defaults.status === "error" && (
-					<QueryErrorAlert title="We could not load the workspace default" {...defaults} />
-				)}
-				{defaults.status === "ready" && <WorkspaceDefault {...defaults} />}
-				{exceptions}
-			</Section>
-			{deliveryAvailable && <OpenDeliveryFailures summary={summary} repairFor={repairFor} />}
+			{publicDelivery || privateDelivery ? (
+				<WorkspaceSending
+					sending={sending}
+					defaults={defaults}
+					pending={pending}
+					onSetSending={onSetSending}
+					publicDelivery={publicDelivery}
+					exceptions={exceptions}
+					workLimits={workLimits}
+				/>
+			) : (
+				<Section title="Feedback in this workspace">{workLimits}</Section>
+			)}
+			{deliveryAvailable && publicDelivery && (
+				<OpenDeliveryFailures summary={summary} repairFor={repairFor} />
+			)}
 			{deliveryAvailable && activity}
 			{deliveryAvailable && deliveryBreakdown}
-			{deliveryAvailable && summary.status === "ready" && (
+			{deliveryAvailable && privateDelivery && summary.status === "ready" && (
 				<PrivateFeedbackActivity
 					current={summary.summary.current}
 					previous={summary.summary.previous}
 				/>
 			)}
-			<Section
-				title="Comments on the work"
-				id="comments-on-the-work"
-				description={
-					deliveryAvailable
-						? undefined
-						: "Workspace admins who belong to this workspace can see delivery."
-				}
-			>
-				{deliveryAvailable && (
-					<>
-						<SegmentedControl
-							aria-label="Comment delivery filter"
-							value={failedOnly ? "FAILED" : "ALL"}
-							onValueChange={(next) => {
-								if (next !== null) {
-									onChooseFailed(next === "FAILED");
-								}
-							}}
-						>
-							<SegmentedControlItem value="ALL">All comments</SegmentedControlItem>
-							<SegmentedControlItem value="FAILED">
-								Failed{failureCount === undefined ? "" : ` (${formatNumber(failureCount)})`}
-							</SegmentedControlItem>
-						</SegmentedControl>
-						{comments.status === "loading" && (
-							<div
-								role="region"
-								aria-busy="true"
-								aria-label="Loading comments"
-								className="space-y-2"
+			{publicDelivery && (
+				<Section
+					title="Comments on the work"
+					id="comments-on-the-work"
+					description={
+						deliveryAvailable
+							? undefined
+							: "Workspace admins who belong to this workspace can see delivery."
+					}
+				>
+					{deliveryAvailable && (
+						<>
+							<SegmentedControl
+								aria-label="Comment delivery filter"
+								value={failedOnly ? "FAILED" : "ALL"}
+								onValueChange={(next) => {
+									if (next !== null) {
+										onChooseFailed(next === "FAILED");
+									}
+								}}
 							>
-								<Skeleton className="h-14 w-full" />
-								<Skeleton className="h-14 w-full" />
-							</div>
-						)}
-						{comments.status === "error" && (
-							<QueryErrorAlert title="We could not load comments" {...comments} />
-						)}
-						{commentFrom !== undefined && (
-							<p className="flex flex-wrap items-center gap-2 text-sm">
-								Posted {commentFrom}
-								{commentTo === commentFrom ? "" : ` to ${commentTo ?? "today"}`} (UTC)
-								<Button type="button" variant="ghost" size="sm" onClick={onClearCommentDates}>
-									Clear date
-								</Button>
-							</p>
-						)}
-						{comments.status === "ready" && (
-							<>
-								{comments.refreshFailure && (
-									<QueryErrorAlert
-										title="We could not refresh comments"
-										{...comments.refreshFailure}
-									/>
-								)}
-								{comments.rows.length === 0 ? (
-									<EmptyState
-										headingLevel={3}
-										icon={<MessageSquareIcon />}
-										title={failedOnly ? "No failed comments" : "No comments yet"}
-									/>
-								) : (
-									<ItemGroup variant="outline" aria-label="Comments on the work">
-										{comments.rows.map((row) => (
-											<Item key={row.id} variant="row" role="listitem">
-												<ItemMedia variant="icon">
-													<MessageSquareIcon aria-hidden />
-												</ItemMedia>
-												<ItemContent>
-													<ItemTitle>{rowTitle(row)}</ItemTitle>
-													<ItemDescription>
-														Tried <RelativeTime value={row.attemptedAt} />
-														{row.postedAt != null && (
-															<>
-																{" "}
-																· Posted <RelativeTime value={row.postedAt} />
-															</>
-														)}
-													</ItemDescription>
-												</ItemContent>
-												<ItemActions>
-													{rowStatus(row)}
-													{rowActions(row)}
-												</ItemActions>
-											</Item>
-										))}
-									</ItemGroup>
-								)}
-								<LoadMore {...comments} items="earlier comments" loadOnPress />
-							</>
-						)}
-					</>
-				)}
-			</Section>
+								<SegmentedControlItem value="ALL">All comments</SegmentedControlItem>
+								<SegmentedControlItem value="FAILED">
+									Failed{failureCount === undefined ? "" : ` (${formatNumber(failureCount)})`}
+								</SegmentedControlItem>
+							</SegmentedControl>
+							{comments.status === "loading" && (
+								<div
+									role="region"
+									aria-busy="true"
+									aria-label="Loading comments"
+									className="space-y-2"
+								>
+									<Skeleton className="h-14 w-full" />
+									<Skeleton className="h-14 w-full" />
+								</div>
+							)}
+							{comments.status === "error" && (
+								<QueryErrorAlert title="We could not load comments" {...comments} />
+							)}
+							{commentFrom !== undefined && (
+								<p className="flex flex-wrap items-center gap-2 text-sm">
+									Posted {commentFrom}
+									{commentTo === commentFrom ? "" : ` to ${commentTo ?? "today"}`} (UTC)
+									<Button type="button" variant="ghost" size="sm" onClick={onClearCommentDates}>
+										Clear date
+									</Button>
+								</p>
+							)}
+							{comments.status === "ready" && (
+								<>
+									{comments.refreshFailure && (
+										<QueryErrorAlert
+											title="We could not refresh comments"
+											{...comments.refreshFailure}
+										/>
+									)}
+									{comments.rows.length === 0 ? (
+										<EmptyState
+											headingLevel={3}
+											icon={<MessageSquareIcon />}
+											title={failedOnly ? "No failed comments" : "No comments yet"}
+										/>
+									) : (
+										<ItemGroup variant="outline" aria-label="Comments on the work">
+											{comments.rows.map((row) => (
+												<Item key={row.id} variant="row" role="listitem">
+													<ItemMedia variant="icon">
+														<MessageSquareIcon aria-hidden />
+													</ItemMedia>
+													<ItemContent>
+														<ItemTitle>{rowTitle(row)}</ItemTitle>
+														<ItemDescription>
+															Tried <RelativeTime value={row.attemptedAt} />
+															{row.postedAt != null && (
+																<>
+																	{" "}
+																	· Posted <RelativeTime value={row.postedAt} />
+																</>
+															)}
+														</ItemDescription>
+													</ItemContent>
+													<ItemActions>
+														{rowStatus(row)}
+														{rowActions(row)}
+													</ItemActions>
+												</Item>
+											))}
+										</ItemGroup>
+									)}
+									<LoadMore {...comments} items="earlier comments" loadOnPress />
+								</>
+							)}
+						</>
+					)}
+				</Section>
+			)}
 			{deliveryAvailable && history}
 		</PageLayout>
+	);
+}
+
+function WorkspaceSending({
+	sending,
+	defaults,
+	pending,
+	onSetSending,
+	publicDelivery = true,
+	exceptions,
+	workLimits,
+}: Pick<
+	MentoringFeedbackPageProps,
+	| "sending"
+	| "defaults"
+	| "pending"
+	| "onSetSending"
+	| "publicDelivery"
+	| "exceptions"
+	| "workLimits"
+>) {
+	const stopped = sending.status === "ready" && sending.deliveryStatus === "PAUSED";
+	const stopLabel = pending ? "Stopping…" : "Stop sending feedback";
+	const startLabel = pending ? "Starting…" : "Start again";
+	return (
+		<Section
+			title="Feedback in this workspace"
+			actions={
+				sending.status === "ready" ? (
+					<Button
+						type="button"
+						variant={stopped ? "default" : "outline"}
+						pending={pending}
+						data-agent-confirm="Changes whether Hephaestus sends new feedback in this workspace."
+						onClick={() => onSetSending(stopped ? "ACTIVE" : "PAUSED")}
+					>
+						{stopped ? startLabel : stopLabel}
+					</Button>
+				) : undefined
+			}
+		>
+			{sending.status === "loading" && <Skeleton className="h-6 w-40" />}
+			{sending.status === "error" && (
+				<QueryErrorAlert title="We could not load sending settings" {...sending} />
+			)}
+			{sending.status === "ready" && (
+				<p className="text-sm">
+					{stopped
+						? "Stopped. Reviews continue, and feedback withheld during the pause stays unsent."
+						: "On. Each practice decides whether feedback goes out after a review."}
+				</p>
+			)}
+			{defaults.status === "loading" && <Skeleton className="h-6 w-3/4" />}
+			{defaults.status === "error" && (
+				<QueryErrorAlert title="We could not load the workspace default" {...defaults} />
+			)}
+			{defaults.status === "ready" && (
+				<WorkspaceDefault {...defaults} showWorkCopy={publicDelivery} />
+			)}
+			{exceptions}
+			{workLimits}
+		</Section>
 	);
 }
 
@@ -281,7 +329,12 @@ function OpenDeliveryFailures({
 	);
 }
 
-function WorkspaceDefault({ settings, pending, onChange }: WorkspaceDefaultProps) {
+function WorkspaceDefault({
+	settings,
+	pending,
+	onChange,
+	showWorkCopy,
+}: WorkspaceDefaultProps & { showWorkCopy: boolean }) {
 	const [confirmAutomatic, setConfirmAutomatic] = useState(false);
 	const id = useId();
 	const currentMode = settings.defaultFeedbackMode;
@@ -292,7 +345,10 @@ function WorkspaceDefault({ settings, pending, onChange }: WorkspaceDefaultProps
 				{currentMode === "ON_REQUEST" ? (
 					"Practices that follow the workspace keep the saved Only when asked mode."
 				) : (
-					<FeedbackSendingStatus deliveryStatus="ACTIVE" settings={settings} />
+					<FeedbackSendingStatus
+						deliveryStatus="ACTIVE"
+						settings={{ ...settings, workCopyEnabled: showWorkCopy && settings.workCopyEnabled }}
+					/>
 				)}
 			</p>
 			<CollapsibleSummary>Change the workspace default</CollapsibleSummary>
@@ -327,22 +383,24 @@ function WorkspaceDefault({ settings, pending, onChange }: WorkspaceDefaultProps
 							<FieldLabel htmlFor={`${id}-off`}>Off</FieldLabel>
 						</Field>
 					</RadioGroup>
-					<Field orientation="horizontal">
-						<Switch
-							id={`${id}-work-copy`}
-							size="sm"
-							checked={settings.workCopyEnabled && !copyLocked}
-							disabled={copyLocked}
-							pending={pending}
-							aria-describedby={copyLocked ? `${id}-copy-note` : undefined}
-							data-agent-confirm="Changes whether practices that follow the workspace can post a copy of feedback on the work."
-							onCheckedChange={(workCopyEnabled, details) => {
-								details.cancel();
-								onChange({ workCopyEnabled });
-							}}
-						/>
-						<FieldLabel htmlFor={`${id}-work-copy`}>Post on the work</FieldLabel>
-					</Field>
+					{showWorkCopy && (
+						<Field orientation="horizontal">
+							<Switch
+								id={`${id}-work-copy`}
+								size="sm"
+								checked={settings.workCopyEnabled && !copyLocked}
+								disabled={copyLocked}
+								pending={pending}
+								aria-describedby={copyLocked ? `${id}-copy-note` : undefined}
+								data-agent-confirm="Changes whether practices that follow the workspace can post a copy of feedback on the work."
+								onCheckedChange={(workCopyEnabled, details) => {
+									details.cancel();
+									onChange({ workCopyEnabled });
+								}}
+							/>
+							<FieldLabel htmlFor={`${id}-work-copy`}>Post on the work</FieldLabel>
+						</Field>
+					)}
 					{copyLocked && (
 						<p id={`${id}-copy-note`} className="text-sm text-muted-foreground">
 							Feedback is off for practices that follow the workspace.

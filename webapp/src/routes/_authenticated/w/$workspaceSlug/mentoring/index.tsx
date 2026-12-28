@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
 	getFeedbackSettingsOptions,
 	getMentoringDeliverySummaryOptions,
+	getPracticeDefinitionOptionsOptions,
 	getPracticeSettingsOptions,
 	listPracticesOptions,
 	listMentoringCommentsInfiniteOptions,
@@ -29,6 +30,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { toUtcDayParam } from "@/lib/date-range-search";
+import { itemKindLabel, itemKindNoun, ITEM_KIND } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -70,6 +72,17 @@ function FeedbackRoute() {
 	const sending = useQuery(sendingOptions);
 	const defaults = useQuery(getPracticeSettingsOptions({ path }));
 	const practices = useQuery(listPracticesOptions({ path }));
+	const definitions = useQuery(getPracticeDefinitionOptionsOptions({ path }));
+	const kinds =
+		definitions.data?.itemTypes.filter((kind) => kind.events.some((event) => event.connected)) ??
+		[];
+	const commentKinds = kinds.filter((kind) => kind.feedbackOnWork);
+	const privatePlaces = kinds.filter(
+		(kind) => !kind.feedbackOnWork && kind.kind !== ITEM_KIND.document,
+	);
+	const canPost = kinds.length === 0 || commentKinds.length > 0;
+	const canSendPrivate =
+		kinds.length === 0 || kinds.some((kind) => kind.kind !== ITEM_KIND.document);
 	const summaryOptions = getMentoringDeliverySummaryOptions({ path });
 	const summary = useQuery({ ...summaryOptions, enabled: readDelivery });
 	const commentsOptions = listMentoringCommentsInfiniteOptions({
@@ -95,7 +108,7 @@ function FeedbackRoute() {
 	const comments = useInfiniteQuery({
 		...commentsOptions,
 		...offsetPageParams,
-		enabled: readDelivery,
+		enabled: readDelivery && canPost,
 	});
 	const paused = usePausedNextPage(commentsOptions.queryKey, comments.fetchStatus);
 	useQueryReadRefusal(commentsOptions.queryKey, comments.isError, comments.error);
@@ -126,7 +139,7 @@ function FeedbackRoute() {
 	const exceptions = (practices.data ?? []).filter(
 		(practice) =>
 			practice.state === "STOPPED" ||
-			("sendingDecided" in practice && practice.sendingDecided === false) ||
+			!practice.sendingDecided ||
 			(workspaceDefault !== undefined &&
 				(practice.feedbackMode.effective !== workspaceDefault.defaultFeedbackMode ||
 					(practice.feedbackMode.effective === "AUTOMATIC" &&
@@ -152,7 +165,12 @@ function FeedbackRoute() {
 				{exceptions.map((practice) => (
 					<li key={practice.id}>
 						<InlineLink
-							href={`/w/${encodeURIComponent(workspaceSlug)}/practices/${encodeURIComponent(practice.id)}`}
+							render={
+								<Link
+									to="/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}"
+									params={{ workspaceSlug, practiceId: practice.id, practiceTab: undefined }}
+								/>
+							}
 						>
 							{practice.currentVersion.name ?? practice.slug}
 						</InlineLink>
@@ -178,8 +196,26 @@ function FeedbackRoute() {
 					onChange: (body) => updateDefaults.mutate({ path, body }),
 				}))}
 				exceptions={practiceLinks}
+				workLimits={
+					<>
+						{privatePlaces.map(({ kind }) => (
+							<p key={kind} className="text-sm text-muted-foreground">
+								Hephaestus sends feedback privately for {itemKindNoun(kind, 2)}.
+							</p>
+						))}
+						{kinds.some((kind) => kind.kind === ITEM_KIND.document) && (
+							<p className="text-sm text-muted-foreground">
+								{itemKindLabel(ITEM_KIND.document, 2)} get review results. Hephaestus sends no
+								feedback for them.
+							</p>
+						)}
+					</>
+				}
+				publicDelivery={canPost}
+				privateDelivery={canSendPrivate}
 				deliveryBreakdown={
-					readDelivery && (
+					readDelivery &&
+					canPost && (
 						<DeliveryBreakdown
 							workspaceSlug={workspaceSlug}
 							range={search.range}
@@ -187,11 +223,24 @@ function FeedbackRoute() {
 						/>
 					)
 				}
-				history={readDelivery && <FeedbackHistory workspaceSlug={workspaceSlug} search={search} />}
+				history={
+					readDelivery &&
+					canPost && (
+						<FeedbackHistory
+							workspaceSlug={workspaceSlug}
+							search={search}
+							kinds={commentKinds.map(({ kind }) => kind)}
+						/>
+					)
+				}
 				activity={
 					readDelivery &&
 					summary.isSuccess && (
-						<MentoringActivity workspaceSlug={workspaceSlug} summary={summary.data} />
+						<MentoringActivity
+							workspaceSlug={workspaceSlug}
+							summary={summary.data}
+							publicDelivery={canPost}
+						/>
 					)
 				}
 				commentFrom={commentFrom}
@@ -279,7 +328,7 @@ function practiceSending(practice: Practice) {
 	if (practice.state === "STOPPED") {
 		return "Stopped";
 	}
-	if ("sendingDecided" in practice && practice.sendingDecided === false) {
+	if (!practice.sendingDecided) {
 		return "Does not send yet";
 	}
 	switch (practice.feedbackMode.effective) {
