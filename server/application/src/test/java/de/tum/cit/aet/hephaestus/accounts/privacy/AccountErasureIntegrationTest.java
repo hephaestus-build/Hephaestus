@@ -1272,14 +1272,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRedactAnAnswerThatReadAResultThatWasAlreadyDeleted() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("deleted-result"));
         long workspaceId = Objects.requireNonNull(workspace.getId());
-        var reader = accounts.saveAndFlush(new Account("Reader"));
-        long readerId = Objects.requireNonNull(reader.getId());
-        erasedAccount = Objects.requireNonNull(
-                accounts.saveAndFlush(new Account("Member")).getId());
-        jdbc.update("""
-                INSERT INTO membership (workspace_id, account_id, role, role_source)
-                VALUES (?, ?, 'MEMBER', 'PERSON'), (?, ?, 'MEMBER', 'PERSON')
-                """, workspaceId, readerId, workspaceId, erasedAccount);
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://answer-erasure.example.test"));
+        var reader = users.saveAndFlush(TestUserFactory.createUser(42L, "reader", provider));
+        var member = users.saveAndFlush(TestUserFactory.createUser(84L, "member", provider));
+        membership(workspace, reader);
+        membership(workspace, member);
+        long readerId = Objects.requireNonNull(accountFor(reader).getId());
+        erasedAccount = Objects.requireNonNull(accountFor(member).getId());
         var conversation = conversations.findOrCreateMain(workspaceId, readerId);
         var turn = conversationTurns.submit(
                 workspaceId,
