@@ -103,6 +103,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -1129,6 +1130,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldKeepObjectionsReversibleWorkspaceScopedAndUnattributedToTheContributor() {
             var outside = persistUser("objecting-outside");
+            outside.setEmail("outside@example.test");
+            userRepository.saveAndFlush(outside);
             record(outside, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             publicObjections.hide(workspace.getId(), outside.getId(), true);
             ensureAdminMembership(workspace);
@@ -1183,8 +1186,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody()
                     .jsonPath("$.length()")
                     .isEqualTo(1)
+                    .jsonPath("$[0].id")
+                    .isEqualTo(outside.getId().intValue())
                     .jsonPath("$[0].login")
-                    .isEqualTo(outside.getLogin());
+                    .isEqualTo(outside.getLogin())
+                    .jsonPath("$[0].name")
+                    .isEqualTo(outside.getName())
+                    .jsonPath("$[0].avatarUrl")
+                    .isEqualTo(outside.getAvatarUrl())
+                    .jsonPath("$[0].htmlUrl")
+                    .isEqualTo(outside.getHtmlUrl())
+                    .jsonPath("$[0].email")
+                    .doesNotHaveJsonPath();
             webTestClient
                     .get()
                     .uri("/workspaces/{slug}/activity/hidden-contributors", workspace.getWorkspaceSlug())
@@ -3861,6 +3874,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldListCommentsAndAnApprovalOnOnePullRequestAsOneEntry() {
+            String address = "zoe@example.test";
+            zoe.setEmail(address);
+            userRepository.saveAndFlush(zoe);
             PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
             PullRequestReview approval = review(zoesWork, ada, PullRequestReview.State.APPROVED);
             record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, zoesWork.getId(), DAY);
@@ -3899,6 +3915,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as("by name: Ada before Zoe, though a-zoe logs in before z-ada")
                     .extracting(person -> person.id())
                     .containsExactly(ada.getId(), zoe.getId());
+            assertPeopleResponse(
+                    get("/work", uri -> uri)
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.content[0].work.author.login")
+                            .isEqualTo(zoe.getLogin()),
+                    address);
         }
 
         @Test
@@ -4715,6 +4738,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldListReviewersByWhereTheyStandThenByNameWhenAPullRequestIsOpen() {
+            String address = "zoe@example.test";
+            zoe.setEmail(address);
+            userRepository.saveAndFlush(zoe);
             User bob = member("bob", "Bob");
             User cleo = member("cleo", "Cleo");
             User dan = member("dan", "Dan");
@@ -4731,6 +4757,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             tuple(bob.getId(), ReviewerState.APPROVED),
                             tuple(cleo.getId(), ReviewerState.COMMENTED),
                             tuple(dan.getId(), ReviewerState.REQUESTED));
+            assertPeopleResponse(
+                    openWorkResponse(ada, TestAuthUtils.withCurrentUser())
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.pullRequests.content[0].reviewers[0].user.login")
+                            .isEqualTo(zoe.getLogin()),
+                    address);
             assertThat(reviewersOf(openWork(dan).reviewRequests().content(), open))
                     .as("the review request lists the same reviewers")
                     .hasSize(4);
@@ -4887,7 +4920,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private OpenWorkDTO openWork(User member, Consumer<HttpHeaders> reader) {
-        return Objects.requireNonNull(webTestClient
+        return Objects.requireNonNull(openWorkResponse(member, reader)
+                .isOk()
+                .expectBody(OpenWorkDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private StatusAssertions openWorkResponse(User member, Consumer<HttpHeaders> reader) {
+        return webTestClient
                 .get()
                 .uri(
                         "/workspaces/{slug}/activity/members/{login}/open-work",
@@ -4895,11 +4936,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         member.getLogin())
                 .headers(reader)
                 .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(OpenWorkDTO.class)
-                .returnResult()
-                .getResponseBody());
+                .expectStatus();
+    }
+
+    private static void assertPeopleResponse(WebTestClient.BodyContentSpec response, String address) {
+        response.consumeWith(result -> assertThat(
+                        new String(Objects.requireNonNull(result.getResponseBody()), StandardCharsets.UTF_8))
+                .doesNotContain(address, "\"email\""));
     }
 
     private Function<PullRequest, PullRequest> requesting(User reviewer) {
