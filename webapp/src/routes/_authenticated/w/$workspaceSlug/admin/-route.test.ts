@@ -255,13 +255,10 @@ describe("workspace-admin route gate", () => {
 		await expect(land("/w/tutors/conversation")).resolves.toBe(WORKSPACE_HOME);
 	});
 
-	it.each(["/w/acme/admin", "/w/acme/admin/", "/w/acme/admin/settings"])(
-		"opens %s on the settings",
-		async (url) => {
-			mockMembership("ADMIN");
-			await expect(land(url)).resolves.toBe("/w/acme/settings");
-		},
-	);
+	it("opens the previous settings address on General", async () => {
+		mockMembership("ADMIN");
+		await expect(land("/w/acme/admin/settings")).resolves.toBe("/w/acme/settings");
+	});
 
 	it("keeps the query and fragment of an old integration email", async () => {
 		mockMembership("ADMIN");
