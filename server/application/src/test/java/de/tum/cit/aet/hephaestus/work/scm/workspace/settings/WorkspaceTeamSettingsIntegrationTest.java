@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -365,14 +366,42 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
-    void shouldCountTheRepositoryAgainWhenItIsUnhidden() {
+    void shouldShowRepositoryVisibilityForTheTeamAndWorkspaceThatSetIt() {
+        staff(team, repository);
+        var second = createTeam("data", Objects.requireNonNull(team.getOrganizationLogin()));
+        staff(second, repository);
+
+        var other = createWorkspace(
+                "other-visibility-" + System.nanoTime(),
+                "Other visibility",
+                "other-visibility-org",
+                AccountType.ORG,
+                persistUser("other-visibility-owner"));
+        // A setting stored when the other workspace was bound to this organization.
+        var otherSetting = new WorkspaceTeamRepositorySettings(other.getId(), second, repository);
+        otherSetting.setHiddenFromContributions(true);
+        repositorySettingsRepository.save(otherSetting);
+
         setRepositoryHidden(true);
+        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
+                .extracting(
+                        shown -> shown.id(),
+                        shown -> shown.repositories().getFirst().hiddenFromContributions())
+                .containsExactlyInAnyOrder(tuple(team.getId(), true), tuple(second.getId(), false));
+        assertThat(addLabel().repositories())
+                .singleElement()
+                .extracting(RepositoryInfoDTO::hiddenFromContributions)
+                .isEqualTo(true);
         assertThat(repositorySettingsRepository.findById(
                         new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
                 .hasValueSatisfying(settings ->
                         assertThat(settings.isHiddenFromContributions()).isTrue());
 
         setRepositoryHidden(false);
+        assertThat(listedTeam().repositories())
+                .singleElement()
+                .extracting(RepositoryInfoDTO::hiddenFromContributions)
+                .isEqualTo(false);
 
         assertThat(repositorySettingsRepository.findById(
                         new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))

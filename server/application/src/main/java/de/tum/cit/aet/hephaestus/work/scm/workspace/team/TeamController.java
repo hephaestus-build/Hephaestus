@@ -62,6 +62,7 @@ public class TeamController {
     }
 
     @PatchMapping("/{teamId}/repositories/{repositoryId}/visibility")
+    @Operation(summary = "Show or hide a repository in this team's activity")
     @RequireAtLeastWorkspaceAdmin
     @AuditExempt(reason = "repository visibility is a reporting view; grants no access")
     public ResponseEntity<Void> updateRepositoryVisibility(

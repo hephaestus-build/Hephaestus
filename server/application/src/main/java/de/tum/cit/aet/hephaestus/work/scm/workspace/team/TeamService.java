@@ -76,7 +76,6 @@ public class TeamService {
         Set<Long> hiddenTeamIds = admin ? workspaceTeamSettingsService.getHiddenTeamIds(workspaceId) : Set.of();
         Set<Long> excluded =
                 admin ? Set.of() : workspaceTeamSettingsService.getExcludedTeamIds(workspaceId, organizationId, true);
-        Set<Long> hiddenRepoIds = workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId);
         Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
         Set<Long> monitoredRepoIds = repositoryRepository.findMonitoredRepositoryIds(workspaceId);
 
@@ -88,12 +87,19 @@ public class TeamService {
         teamRepository.findWithMembershipsByOrganizationIdAndProviderId(organizationId, providerId);
 
         Set<Long> teamIds = teams.stream().map(Team::getId).collect(Collectors.toSet());
+        Map<Long, Set<Long>> hiddenRepositoryIdsByTeam =
+                workspaceTeamSettingsService.getHiddenRepositoryIdsByTeam(workspaceId, teamIds);
         Map<Long, Set<Label>> labelFiltersByTeam =
                 workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, teamIds);
 
         return teams.stream()
                 .map(team -> convertToDTO(
-                        team, hiddenTeamIds, hiddenRepoIds, monitoredRepoIds, labelFiltersByTeam, hiddenMemberIds))
+                        team,
+                        hiddenTeamIds,
+                        hiddenRepositoryIdsByTeam.getOrDefault(team.getId(), Set.of()),
+                        monitoredRepoIds,
+                        labelFiltersByTeam,
+                        hiddenMemberIds))
                 .toList();
     }
 
@@ -107,7 +113,9 @@ public class TeamService {
             return convertToDTO(
                     team,
                     workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
-                    workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId),
+                    workspaceTeamSettingsService
+                            .getHiddenRepositoryIdsByTeam(workspaceId, Set.of(teamId))
+                            .getOrDefault(teamId, Set.of()),
                     repositoryRepository.findMonitoredRepositoryIds(workspaceId),
                     Map.of(teamId, workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
                     workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId));
