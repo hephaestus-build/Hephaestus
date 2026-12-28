@@ -15,6 +15,12 @@ public record WorkspaceMembershipDTO(
         @NonNull WorkspaceRole role,
 
         @Schema(
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                description =
+                        "True when the instance admin role gives the reader admin access beyond their workspace membership.")
+        boolean elevatedViaInstanceAdmin,
+
+        @Schema(
                 description = "Who decided the role: PROVIDER while the organization or group roster sets it at each"
                         + " sync, PERSON after a person set it. An owner role is always PERSON.")
         @NonNull

@@ -12183,6 +12183,10 @@ export type WorkspaceLlmUsageReport = {
 export type WorkspaceMembership = {
 	account: AccountRef;
 	/**
+	 * True when the instance admin role gives the reader admin access beyond their workspace membership.
+	 */
+	elevatedViaInstanceAdmin?: boolean;
+	/**
 	 * Whether the people part of the workspace review scope can include this member. It says nothing of the member's own settings, which can still stop a review of their work.
 	 */
 	eligibleForPracticeReview: boolean;

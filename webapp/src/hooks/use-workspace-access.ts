@@ -75,6 +75,10 @@ export function useWorkspaceAccess() {
 		adminWorkspaceSlug:
 			administrationTarget === undefined ? chromeWorkspaceSlug : administrationTarget.workspaceSlug,
 		role,
+		hasAdminMembership:
+			!membershipQuery.isError &&
+			!membership?.elevatedViaInstanceAdmin &&
+			hasMinimumWorkspaceRole(role, "ADMIN"),
 		isAdmin: administrationWorkspace !== undefined || hasMinimumWorkspaceRole(role, "ADMIN"),
 		// Sign-in usernames can name another linked identity; workspace activity needs this provider's login.
 		selfLogin:

@@ -9194,6 +9194,7 @@ export const zWorkspaceLlmUsageReport = z.object({
 
 export const zWorkspaceMembership = z.object({
 	account: zAccountRef,
+	elevatedViaInstanceAdmin: z.boolean().optional(),
 	eligibleForPracticeReview: z.boolean(),
 	hidden: z.boolean(),
 	inReviewScope: z.boolean(),

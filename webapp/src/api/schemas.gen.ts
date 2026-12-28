@@ -25940,6 +25940,11 @@ export const WorkspaceMembershipSchema = {
 		account: {
 			$ref: "#/components/schemas/AccountRef",
 		},
+		elevatedViaInstanceAdmin: {
+			type: "boolean",
+			description:
+				"True when the instance admin role gives the reader admin access beyond their workspace membership.",
+		},
 		eligibleForPracticeReview: {
 			type: "boolean",
 			description:

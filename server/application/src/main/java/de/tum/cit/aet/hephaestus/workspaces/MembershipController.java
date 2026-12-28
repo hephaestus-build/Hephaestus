@@ -259,6 +259,7 @@ public class MembershipController {
         return new WorkspaceMembershipDTO(
                 account,
                 role,
+                role != member.getRole(),
                 member.getRoleSource(),
                 member.getJoinedAt(),
                 member.getLeftAt(),
