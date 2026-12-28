@@ -74,7 +74,8 @@ export function PracticeOutcomeStrip({
 	previous?: PracticeReviewPeriod;
 	showTotal?: boolean;
 }) {
-	const { slots, total } = countsOf(period, scopeOf(period, practiceSlug));
+	const scope = scopeOf(period, practiceSlug);
+	const { slots, total } = countsOf(period, scope);
 	const count = exactCount(total);
 	const before = previous === undefined ? undefined : exactCount(countsOf(previous).total);
 	const delta = before === undefined || count === undefined ? undefined : count - before;
@@ -84,6 +85,10 @@ export function PracticeOutcomeStrip({
 	}));
 	const label = "Review results in this period";
 	const visible = legend.filter((slot) => slot.count > 0);
+	const search = { from: scope.from, to: scope.to, practiceSlug: [practiceSlug] };
+	const resultList = (
+		<ReviewListLink workspaceSlug={workspaceSlug} destination={{ list: "results", search }} />
+	);
 	return (
 		<div className="space-y-1 text-muted-foreground">
 			{count === 0 ? (
@@ -91,9 +96,15 @@ export function PracticeOutcomeStrip({
 			) : (
 				<>
 					{showTotal && total != null && total.count > 0 && (
-						<p className="font-medium text-foreground">
-							{sumText(total)} {total.count === 1 ? "result" : "results"}
-						</p>
+						<div className="font-medium text-foreground">
+							{count === undefined ? (
+								`${sumText(total)} results`
+							) : (
+								<InlineLink render={resultList} tone="count">
+									{count} {count === 1 ? "result" : "results"}
+								</InlineLink>
+							)}
+						</div>
 					)}
 					{count === undefined ? (
 						<>
@@ -205,27 +216,21 @@ function PeriodCard({
 					quiet
 				/>
 			)}
-			{period.reviews && (
-				<InlineLink
-					render={
-						<ReviewListLink
-							workspaceSlug={workspaceSlug}
-							destination={{
-								list: "results",
-								search: { from: scope.from, to: scope.to, practiceSlug: [practiceSlug] },
-							}}
-						/>
-					}
-				>
-					Open results
-				</InlineLink>
-			)}
 			{feedback && (
 				<OutcomeMix
 					total={slotsTotal(feedbackSlots(feedback))}
 					slots={feedbackSlots(feedback, scope)}
 					noun={() => "feedback"}
 					label={OUTCOME_LEGEND_LABELS.feedback}
+					totalLink={
+						<ReviewListLink
+							workspaceSlug={workspaceSlug}
+							destination={{
+								list: "feedback",
+								search: { from: scope.from, to: scope.to, practiceSlug: [practiceSlug] },
+							}}
+						/>
+					}
 					workspaceSlug={workspaceSlug}
 				/>
 			)}
