@@ -3,12 +3,10 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { lazy, Suspense, useState } from "react";
-import {
-	listMyHomeFeedbackOptions,
-	listOwnItemReviewsInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { ItemFeedbackPage, NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedbackPage";
 import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
+import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";
@@ -51,7 +49,7 @@ function ItemFeedbackRoute() {
 		...offsetPageParams,
 	});
 	useQueryReadRefusal(listOptions.queryKey, reviews.isError, reviews.error);
-	const home = useQuery(listMyHomeFeedbackOptions());
+	const home = useQuery(homeFeedbackOptions());
 	const rows = home.isSuccess
 		? home.data.feedback.filter(
 				(row) => row.workspace.slug === workspaceSlug && row.feedback.workItemId === itemId,

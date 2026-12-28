@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 
 import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
 
-/** The limit on FeedbackResponseRequest.comment. */
+/** The server accepts up to this many characters in a feedback note. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
 export interface FeedbackResponseFormProps {

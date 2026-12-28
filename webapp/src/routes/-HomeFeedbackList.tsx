@@ -20,7 +20,6 @@ import type {
 	FeedbackResponse,
 	FeedbackResolution,
 	HomeFeedback,
-	HomeFeedbackList as FeedbackRead,
 	PracticePageCard,
 	PracticePageFeedback,
 } from "@/api/types.gen";
@@ -28,6 +27,7 @@ import { CopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
 import { SavedFeedbackResponse } from "@/areas/mentor/feedback/SavedFeedbackResponse";
+import type { HomeFeedbackRead } from "@/areas/mentor/hooks/home-feedback-options";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { disagreeAndRemoveCopy } from "@/areas/mentor/lib/remove-copy-on-work";
 import { groupsOfStandings } from "@/areas/reviews/hooks/use-practice-standings";
@@ -112,7 +112,7 @@ export function HomeFeedbackList({
 			);
 			if (confirmed.size > 0) {
 				void queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() });
-				queryClient.setQueryData<FeedbackRead>(
+				queryClient.setQueryData<HomeFeedbackRead>(
 					listMyHomeFeedbackQueryKey(),
 					(current) =>
 						current && {
@@ -461,7 +461,11 @@ async function removeFromCopy(remove: () => Promise<unknown>) {
 }
 
 function responseAccess(card: PracticePageFeedback | undefined) {
-	const writable = card?.kind === "FEEDBACK" && !card.withdrawn && card.readAt !== null;
+	const writable =
+		card?.kind === "FEEDBACK" &&
+		!card.withdrawn &&
+		card.copy?.state !== "REMOVED" &&
+		card.readAt !== null;
 	const canDisagree = writable && (card.closedAt === null || card.closedBy === "DEVELOPER");
 	return { writable, canDisagree };
 }
@@ -538,6 +542,12 @@ function previewState(
 		}
 		case "CLOSED": {
 			return "closed";
+		}
+		case "REMOVED": {
+			return "closed";
+		}
+		case "WORK_FINISHED": {
+			return feedback.isNew ? "new" : "closed";
 		}
 		case undefined: {
 			break;

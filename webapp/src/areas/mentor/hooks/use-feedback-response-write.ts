@@ -8,28 +8,32 @@ import {
 import { toast } from "@/lib/toast";
 
 import {
-	clearOwnFeedbackResponseMutation,
-	replaceOwnFeedbackResponseMutation,
+	getMyHomeActivityQueryKey,
+	listMyHomeFeedbackQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen";
+import {
+	answerOwnFeedback,
+	clearOwnFeedbackRating,
+	rateOwnFeedback,
+	removeOwnFeedbackComment,
+	undoOwnFeedbackAnswer,
+} from "@/api/sdk.gen";
+import type { FeedbackResponse } from "@/api/types.gen";
 import {
 	type FeedbackResponseControls,
-	isEmptyFeedbackResponse,
+	type FeedbackResponseRequest,
 	responseRequestOf,
 } from "@/components/practice-vocabulary/feedback-response";
-import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 const FEEDBACK_RESPONSE_WRITE_KEY = ["feedback-response", "write"];
 
-/**
- * What either mutation is handed: a replace carries the response, a clear none. Only this hook
- * files mutations under the key, so these are the variables the cache holds for it.
- */
 interface FeedbackResponseWriteVariables {
-	path: { feedbackId: string };
-	body?: FeedbackResponseRequest;
+	path: { workspaceSlug: string; feedbackId: string };
+	answerId?: string;
+	previous: FeedbackResponseRequest;
+	next: FeedbackResponseRequest;
 }
 
 const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
@@ -45,27 +49,42 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"getFeedbackCard",
 ]);
 
-/**
- * The developer's response to a piece of feedback, written from any surface. The endpoint
- * replaces both dimensions at once, so every write carries the complete response that stands with
- * the change applied over it. A write stays pending until the reads that carry the response have
- * refetched, so its buttons show the response being written until the refetch carries it, rather
- * than flicker back to the one they showed before.
- */
+async function writeResponse({ path, answerId, previous, next }: FeedbackResponseWriteVariables) {
+	const options = { path, throwOnError: true } as const;
+	if (previous.resolution !== next.resolution || previous.comment !== next.comment) {
+		if (next.resolution !== undefined) {
+			await answerOwnFeedback({
+				...options,
+				body: { resolution: next.resolution, note: next.comment },
+			});
+		} else if (answerId !== undefined) {
+			await undoOwnFeedbackAnswer({ ...options, path: { ...path, answerId } });
+		}
+	}
+	if (previous.usefulness !== next.usefulness || previous.ratingNote !== next.ratingNote) {
+		if (next.usefulness === undefined) {
+			await clearOwnFeedbackRating(options);
+		} else {
+			await rateOwnFeedback({
+				...options,
+				body: { usefulness: next.usefulness, note: next.ratingNote },
+			});
+		}
+	}
+	if (next.removeComment === true) {
+		await removeOwnFeedbackComment(options);
+	}
+}
+
+/** Keeps the response pending until the reads that carry it have refetched. */
 export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackResponseControls {
 	const queryClient = useQueryClient();
-	const written = async () => refreshFeedbackResponses(queryClient, workspaceSlug);
-	const replaceMutation = useMutation({
-		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, replaceOwnFeedbackResponseMutation()),
-		onSuccess: written,
+	const { mutateAsync } = useMutation({
+		mutationKey: FEEDBACK_RESPONSE_WRITE_KEY,
+		mutationFn: writeResponse,
+		onSettled: async () => refreshFeedbackResponses(queryClient, workspaceSlug),
 		onError: (error) =>
 			toast.error(problemDetailOf(error, "We could not save your response. Try again.")),
-	});
-	const clearMutation = useMutation({
-		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, clearOwnFeedbackResponseMutation()),
-		onSuccess: written,
-		onError: (error) =>
-			toast.error(problemDetailOf(error, "We could not clear your response. Try again.")),
 	});
 	const pending = useMutationState<
 		[string, FeedbackResponseRequest] | undefined,
@@ -73,27 +92,36 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 	>({
 		filters: { mutationKey: FEEDBACK_RESPONSE_WRITE_KEY, status: "pending" },
 		select: ({ state: { variables } }) =>
-			variables && [variables.path.feedbackId, variables.body ?? {}],
+			variables?.path.workspaceSlug === workspaceSlug
+				? [variables.path.feedbackId, variables.next]
+				: undefined,
 	});
 	// Mutation cache order is oldest-first; the latest write to one feedback record wins.
 	const pendingResponses = new Map(pending.filter((entry) => entry !== undefined));
 	const responseOf = (feedbackId: string, recorded: FeedbackResponse | undefined) =>
 		pendingResponses.get(feedbackId) ?? responseRequestOf(recorded);
-	const clear = async (feedbackId: string) =>
-		saved(clearMutation.mutateAsync({ path: { workspaceSlug, feedbackId } }));
+	const write: FeedbackResponseControls["write"] = async (feedbackId, recorded, change) => {
+		const previous = responseOf(feedbackId, recorded);
+		const next = { ...previous, removeComment: undefined, ...change };
+		return saved(
+			mutateAsync({
+				path: { workspaceSlug, feedbackId },
+				answerId: recorded?.answerId,
+				previous,
+				next,
+			}),
+		);
+	};
 
 	return {
-		write: async (feedbackId, recorded, change) => {
-			const response = { ...responseOf(feedbackId, recorded), ...change };
-			if (isEmptyFeedbackResponse(response)) {
-				return clear(feedbackId);
-			}
-			return saved(
-				replaceMutation.mutateAsync({ path: { workspaceSlug, feedbackId }, body: response }),
-			);
-		},
-		clear: (feedbackId) => {
-			void clear(feedbackId);
+		write,
+		clear: (feedbackId, recorded) => {
+			void write(feedbackId, recorded, {
+				resolution: undefined,
+				comment: undefined,
+				usefulness: undefined,
+				ratingNote: undefined,
+			});
 		},
 		responseOf,
 		pendingResponses,
@@ -111,5 +139,9 @@ async function saved(write: Promise<unknown>): Promise<boolean> {
 }
 
 export async function refreshFeedbackResponses(queryClient: QueryClient, workspaceSlug: string) {
-	return invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FEEDBACK_RESPONSES);
+	await Promise.all([
+		invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FEEDBACK_RESPONSES),
+		queryClient.invalidateQueries({ queryKey: listMyHomeFeedbackQueryKey() }),
+		queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() }),
+	]);
 }

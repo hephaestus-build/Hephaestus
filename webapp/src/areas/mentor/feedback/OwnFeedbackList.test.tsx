@@ -137,7 +137,7 @@ describe("OwnFeedbackList", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Clear response" }));
 
-		expect(responses.clear).toHaveBeenCalledExactlyOnceWith(feedback.id);
+		expect(responses.clear).toHaveBeenCalledExactlyOnceWith(feedback.id, feedback.response);
 		expect(responses.write).not.toHaveBeenCalled();
 	});
 

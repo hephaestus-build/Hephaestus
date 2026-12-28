@@ -4,10 +4,10 @@ import { LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
-import { listMyHomeFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { HomeFeedback } from "@/api/types.gen";
 import { FeedbackCardsInfo } from "@/areas/mentor/feedback/FeedbackCardsInfo";
 import { isResolvedOrClosedPreview } from "@/areas/mentor/feedback/practice-feedback-cards";
+import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -45,7 +45,7 @@ function AllFeedback() {
 	} = search;
 	const navigate = useNavigate({ from: Route.fullPath });
 	const href = useLocation({ select: (location) => location.href });
-	const result = useQuery(listMyHomeFeedbackOptions());
+	const result = useQuery(homeFeedbackOptions());
 	const [limit, setLimit] = useState(25);
 	const rows = result.isError ? [] : (result.data?.feedback ?? []);
 	const available = new Map(rows.map(({ workspace }) => [workspace.slug, workspace.name]));

@@ -93,8 +93,10 @@ export function HomePlanSteps({
 	});
 	const [shownWithoutSteps, setShownWithoutSteps] = useState<ReadonlySet<string>>(() => new Set());
 	const withoutSteps = rows.filter(
-		({ plan, nextMilestone }) =>
-			plan.inAudience && nextMilestone === undefined && recent[plan.id] === undefined,
+		({ plan, state, nextMilestone }) =>
+			plan.inAudience &&
+			(state === "PAST" || nextMilestone === undefined) &&
+			recent[plan.id] === undefined,
 	);
 	const added = withoutSteps
 		.filter(({ plan }) => plan.homeNew)

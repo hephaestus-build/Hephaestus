@@ -85,7 +85,7 @@ function serveCard(
 	};
 	server.use(
 		http.get("*/user/home/feedback", () =>
-			HttpResponse.json({ feedback: [preview], unavailable: [] }),
+			HttpResponse.json({ page: { content: [preview] }, unavailable: [] }),
 		),
 		http.post(READ_PATH, () => HttpResponse.json({ ...card, response: response() })),
 	);
@@ -96,7 +96,9 @@ let reads: { workspaceSlug: string; itemId: string }[] = [];
 beforeEach(() => {
 	reads = [];
 	server.use(
-		http.get("*/user/home/feedback", () => HttpResponse.json({ feedback: [], unavailable: [] })),
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({ page: { content: [] }, unavailable: [] }),
+		),
 		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		http.get(REVIEWS_PATH, ({ params }) => {
 			reads.push({ workspaceSlug: String(params.workspaceSlug), itemId: String(params.itemId) });
@@ -341,7 +343,7 @@ describe("the page a comment on the work links to", () => {
 		serveCard(() => null, [], other);
 		server.use(
 			http.get("*/user/home/feedback", () =>
-				HttpResponse.json({ feedback: [...newer, other], unavailable: [] }),
+				HttpResponse.json({ page: { content: [...newer, other] }, unavailable: [] }),
 			),
 		);
 		renderRouteAt(`/home/feedback?feedback=${FEEDBACK_ID}`);
@@ -388,10 +390,12 @@ describe("the page a comment on the work links to", () => {
 		server.use(
 			http.get("*/user/home/feedback", () =>
 				HttpResponse.json({
-					feedback: [resolved, withdrawn, copy].map((feedback) => ({
-						workspace: row.workspace,
-						feedback,
-					})),
+					page: {
+						content: [resolved, withdrawn, copy].map((feedback) => ({
+							workspace: row.workspace,
+							feedback,
+						})),
+					},
 					unavailable: [],
 				}),
 			),
@@ -472,7 +476,9 @@ describe("the page a comment on the work links to", () => {
 		server.use(
 			http.get("*/user/home/feedback", () =>
 				HttpResponse.json({
-					feedback: [{ ...row, feedback: { ...row.feedback, id: copyId, headline, open: false } }],
+					page: {
+						content: [{ ...row, feedback: { ...row.feedback, id: copyId, headline, open: false } }],
+					},
 					unavailable: [],
 				}),
 			),

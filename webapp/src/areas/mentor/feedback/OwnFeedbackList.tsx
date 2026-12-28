@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
+import type { OwnFeedbackRef } from "@/api/types.gen";
 
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -13,6 +13,7 @@ import {
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
 	type FeedbackResponseControls,
+	type FeedbackResponseRequest,
 	isEmptyFeedbackResponse,
 } from "@/components/practice-vocabulary/feedback-response";
 import {
@@ -187,7 +188,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 						disabled={isPending}
 						onClick={() => {
 							setPendingResolution(undefined);
-							responses.clear(feedback.id);
+							responses.clear(feedback.id, feedback.response);
 						}}
 					>
 						Clear response
@@ -208,6 +209,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 						/>
 					)}
 					{hasText(current.comment) && <q>{current.comment}</q>}
+					{hasText(current.ratingNote) && <q>{current.ratingNote}</q>}
 				</p>
 			)}
 			{pendingResolution !== undefined && (

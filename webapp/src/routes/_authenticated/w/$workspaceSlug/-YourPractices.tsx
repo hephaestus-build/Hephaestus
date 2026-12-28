@@ -2,7 +2,7 @@ import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { getRouteApi, Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
-import { listMyHomeFeedbackOptions, getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
+import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, HomeFeedback, ResultDetail, ResultList } from "@/api/types.gen";
 import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
 import type { PracticeTab } from "@/areas/mentor/feedback/feedback-search";
@@ -14,6 +14,7 @@ import {
 	type PracticeLevelParts,
 } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
 import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
+import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
 import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 
 import {
@@ -200,7 +201,7 @@ export function YourPractices() {
 	]);
 
 	const feedbackRead = useQuery({
-		...listMyHomeFeedbackOptions(),
+		...homeFeedbackOptions(),
 		enabled: featureState.practicesEnabled === true,
 	});
 	const workspaceFeedback = feedbackRead.isSuccess

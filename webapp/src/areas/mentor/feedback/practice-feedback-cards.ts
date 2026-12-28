@@ -95,6 +95,9 @@ function closureOf(feedback: PracticePageFeedback):
 				condition: [text(`Closed on ${day} · the practice’s review rules changed`)],
 			};
 		}
+		case "WORK_FINISHED": {
+			return { at, state: "closed", condition: [text(`Work finished on ${day}`)] };
+		}
 		case "DISAGREED": {
 			return {
 				at,
@@ -116,7 +119,8 @@ export function toFeedbackCard(
 	const closure = withdrawn ? undefined : closureOf(feedback);
 	const replaced = feedback.kind === "REPLACED";
 	const readState = feedback.readAt ? "open" : "new";
-	const availableState = replaced ? "closed" : readState;
+	const removed = feedback.body === null && feedback.copy?.state === "REMOVED";
+	const availableState = replaced || removed ? "closed" : readState;
 	// Practice-page feedback rests only on Not met observations (the server's
 	// `PracticePageFeedbackRouter`), so every piece of its evidence needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
@@ -147,7 +151,7 @@ export function toFeedbackCard(
 		// The composer writes the step as a clause; the card shows it as a sentence.
 		nextStep: capitalise(feedback.nextStep ?? ""),
 		condition:
-			closure?.condition ??
+			(removed ? [text("Comment removed from the work.")] : closure?.condition) ??
 			(replaced
 				? [text("Newer feedback replaced this card.")]
 				: cleanCondition(feedback.cleanNeeded)),

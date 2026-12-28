@@ -33,7 +33,9 @@ beforeEach(() => {
 		http.get("*/workspaces/:slug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
-		http.get("*/user/home/feedback", () => HttpResponse.json({ feedback: [], unavailable: [] })),
+		http.get("*/user/home/feedback", () =>
+			HttpResponse.json({ page: { content: [] }, unavailable: [] }),
+		),
 		http.get("*/user/home/plans", () => HttpResponse.json({ plans: [], unavailable: [] })),
 		http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 	);
@@ -92,20 +94,22 @@ it("shows a newer workspace's first steps alongside feedback from another worksp
 		),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
-				feedback: [
-					{
-						workspace: { slug: "garden", name: "Garden planner" },
-						feedback: {
-							id: "00000000-0000-4000-8000-000000000240",
-							headline: "Explain the changed behavior",
-							practice: "Describe changes",
-							practiceSlug: "describe-changes",
-							preparedAt: "2026-10-19T13:00:00Z",
-							open: true,
-							isNew: false,
+				page: {
+					content: [
+						{
+							workspace: { slug: "garden", name: "Garden planner" },
+							feedback: {
+								id: "00000000-0000-4000-8000-000000000240",
+								headline: "Explain the changed behavior",
+								practice: "Describe changes",
+								practiceSlug: "describe-changes",
+								preparedAt: "2026-10-19T13:00:00Z",
+								open: true,
+								isNew: false,
+							},
 						},
-					},
-				],
+					],
+				},
 				unavailable: [],
 			}),
 		),
@@ -145,20 +149,22 @@ it("reads the five latest results in the card's workspace and links its practice
 		http.get("*/workspaces/garden/practice-groups/standings", () => HttpResponse.json([])),
 		http.get("*/user/home/feedback", () =>
 			HttpResponse.json({
-				feedback: [
-					{
-						workspace: { slug: "garden", name: "Garden planner" },
-						feedback: {
-							id,
-							headline,
-							practice: "Describe changes",
-							practiceSlug,
-							preparedAt,
-							open: true,
-							isNew: false,
+				page: {
+					content: [
+						{
+							workspace: { slug: "garden", name: "Garden planner" },
+							feedback: {
+								id,
+								headline,
+								practice: "Describe changes",
+								practiceSlug,
+								preparedAt,
+								open: true,
+								isNew: false,
+							},
 						},
-					},
-				],
+					],
+				},
 				unavailable: [],
 			}),
 		),

@@ -23,7 +23,8 @@ import { deferred } from "@/test/async";
 
 const workspaceSlug = "acme";
 const feedbackId = "00000000-0000-0000-0000-000000000103";
-const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
+const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId";
+const answerId = "00000000-0000-0000-0000-000000000104";
 
 const recorded = (response: Partial<FeedbackResponse>): FeedbackResponse => ({
 	createdAt: new Date("2026-09-09T14:10:00Z"),
@@ -33,16 +34,20 @@ const recorded = (response: Partial<FeedbackResponse>): FeedbackResponse => ({
 function renderWrite(held?: Promise<void>) {
 	const written: { method: string; feedbackId: string; body: unknown }[] = [];
 	server.use(
-		http.put(RESPONSE_PATH, async ({ request, params }) => {
-			const body = await request.json();
-			written.push({ method: "PUT", feedbackId: String(params.feedbackId), body });
-			await held;
-			return HttpResponse.json(body);
-		}),
-		http.delete(RESPONSE_PATH, ({ params }) => {
-			written.push({ method: "DELETE", feedbackId: String(params.feedbackId), body: undefined });
-			return HttpResponse.json({});
-		}),
+		...["answer", "rating"].map((kind) =>
+			http.put(RESPONSE_PATH + "/" + kind, async ({ request, params }) => {
+				const body = await request.json();
+				written.push({ method: "PUT", feedbackId: String(params.feedbackId), body });
+				await held;
+				return HttpResponse.json(body);
+			}),
+		),
+		...["answer/:answerId", "rating"].map((kind) =>
+			http.delete(RESPONSE_PATH + "/" + kind, ({ params }) => {
+				written.push({ method: "DELETE", feedbackId: String(params.feedbackId), body: undefined });
+				return HttpResponse.json({});
+			}),
+		),
 	);
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -71,11 +76,7 @@ describe("useFeedbackResponseWrite", () => {
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
 			feedbackId,
-			body: {
-				usefulness: "HELPFUL",
-				resolution: "ADDRESSED",
-				comment: "Split into two pull requests.",
-			},
+			body: { usefulness: "HELPFUL" },
 		});
 	});
 
@@ -91,9 +92,8 @@ describe("useFeedbackResponseWrite", () => {
 
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]?.body).toStrictEqual({
-			usefulness: "UNHELPFUL",
 			resolution: "DISAGREE",
-			comment: "The rename was its own pull request.",
+			note: "The rename was its own pull request.",
 		});
 	});
 
@@ -111,18 +111,21 @@ describe("useFeedbackResponseWrite", () => {
 
 		answer.resolve();
 		await waitFor(() => expect(written).toHaveLength(2));
-		expect(written[1]?.body).toStrictEqual({ usefulness: "HELPFUL", resolution: "NOT_APPLICABLE" });
+		expect(written[1]?.body).toStrictEqual({ resolution: "NOT_APPLICABLE" });
 	});
 
-	it("clears the response through the endpoint's delete", async () => {
+	it("clears the answer and rating through their own requests", async () => {
 		const { result, written } = renderWrite();
 
 		act(() => {
-			result.current.clear(feedbackId);
+			result.current.clear(
+				feedbackId,
+				recorded({ answerId, resolution: "DISAGREE", usefulness: "HELPFUL" }),
+			);
 		});
 
-		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]).toStrictEqual({ method: "DELETE", feedbackId, body: undefined });
+		await waitFor(() => expect(written).toHaveLength(2));
+		expect(written.map(({ method }) => method)).toStrictEqual(["DELETE", "DELETE"]);
 	});
 
 	it("clears rather than writes a response with nothing left in it", async () => {
@@ -149,7 +152,7 @@ describe("useFeedbackResponseWrite", () => {
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]?.body).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
+		expect(written[0]?.body).toStrictEqual({ resolution: "DISAGREE" });
 	});
 
 	it("marks every read that carries a response stale in this workspace only", async () => {

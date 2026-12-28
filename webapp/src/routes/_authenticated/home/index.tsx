@@ -7,11 +7,11 @@ import { z } from "zod";
 import {
 	getMemberOnboardingOptions,
 	getOwnPracticeProfileOverviewOptions,
-	listMyHomeFeedbackOptions,
 	listMyHomePlansOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { HomeFeedback, HomePlan, ProfileReviewRef, WorkspaceListItem } from "@/api/types.gen";
 import { HomePage } from "@/areas/mentor/home/HomePage";
+import { homeFeedbackOptions } from "@/areas/mentor/hooks/home-feedback-options";
 import { LatestReviewChip } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
@@ -85,7 +85,7 @@ function HomeRoute() {
 function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 	const { feedback: selected } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
-	const feedbackRead = useQuery(listMyHomeFeedbackOptions());
+	const feedbackRead = useQuery(homeFeedbackOptions());
 	const plans = useQuery(listMyHomePlansOptions());
 	const showWorkspace = active.length > 1;
 	const [closed, setClosed] = useState(false);

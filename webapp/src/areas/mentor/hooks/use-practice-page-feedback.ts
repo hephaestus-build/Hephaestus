@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
+import type { FeedbackResponse, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import {
 	refreshFeedbackResponses,
 	useFeedbackResponseWrite,
 } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { disagreeAndRemoveCopy } from "@/areas/mentor/lib/remove-copy-on-work";
+import type { FeedbackResponseRequest } from "@/components/practice-vocabulary/feedback-response";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
@@ -43,35 +44,25 @@ export interface PracticePageFeedbackCards {
 	state: LoadState;
 }
 
-/**
- * The response a press on a rating writes: the pressed rating, keeping the resolution and the
- * comment; pressed on the rating already chosen, the rating withdrawn with its note. A disagreement
- * is not the rating's to take back, so it keeps its reason, which the server requires.
- */
+/** A second press withdraws the rating and its note. */
 export function nextRating(
 	current: FeedbackResponseRequest | undefined,
 	pressed: FeedbackUsefulness,
 ): FeedbackResponseRequest {
 	const withdrawing = current?.usefulness === pressed;
-	const disagreed = current?.resolution === "DISAGREE";
 	return {
 		usefulness: withdrawing ? undefined : pressed,
 		resolution: current?.resolution,
-		comment: withdrawing && !disagreed ? undefined : current?.comment,
+		comment: current?.comment,
+		ratingNote: withdrawing ? undefined : current?.ratingNote,
 	};
 }
 
-// A disagreement owns the comment; opening a rating note would replace its reason.
 export function opensNoteForm(response: FeedbackResponseRequest): boolean {
-	return response.usefulness !== undefined && response.resolution !== "DISAGREE";
+	return response.usefulness !== undefined;
 }
 
-/**
- * The response a press on Addressed or Not applicable writes: the pressed answer in place of the one
- * before, a disagreement included, keeping the rating and the comment; pressed on the answer already
- * chosen, the answer taken back and the rest kept. The server closes the card on the first and
- * reopens it on the second.
- */
+/** A second press takes back the answer and its note. */
 export function nextResolution(
 	current: FeedbackResponseRequest | undefined,
 	pressed: ResolvingAnswer,
@@ -79,7 +70,7 @@ export function nextResolution(
 	return {
 		usefulness: current?.usefulness,
 		resolution: current?.resolution === pressed ? undefined : pressed,
-		comment: current?.comment,
+		comment: undefined,
 	};
 }
 
@@ -91,7 +82,7 @@ export function withComment(
 	return {
 		usefulness: current?.usefulness,
 		resolution: current?.resolution,
-		comment: comment.trim() || undefined,
+		ratingNote: comment.trim() || undefined,
 	};
 }
 

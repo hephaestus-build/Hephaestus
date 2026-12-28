@@ -182,7 +182,7 @@ beforeEach(() => {
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
 		http.get(FEEDBACK_CARDS, () => HttpResponse.json([])),
-		http.get(HOME_FEEDBACK, () => HttpResponse.json({ feedback: [], unavailable: [] })),
+		http.get(HOME_FEEDBACK, () => HttpResponse.json({ page: { content: [] }, unavailable: [] })),
 		http.get(GROUP_REVIEWS, () => HttpResponse.json(pageOf([groupReview]))),
 		http.get(GUIDANCE, () =>
 			HttpResponse.json({
@@ -282,20 +282,22 @@ function servePracticeCard(card: PracticePageFeedback) {
 	server.use(
 		http.get(HOME_FEEDBACK, () =>
 			HttpResponse.json({
-				feedback: [
-					{
-						workspace: { slug: "acme", name: "Acme" },
-						feedback: {
-							id: card.id,
-							headline: card.headline,
-							practice: card.practiceName,
-							practiceSlug: card.practiceSlug,
-							isNew: false,
-							open: true,
-							preparedAt: card.preparedAt,
+				page: {
+					content: [
+						{
+							workspace: { slug: "acme", name: "Acme" },
+							feedback: {
+								id: card.id,
+								headline: card.headline,
+								practice: card.practiceName,
+								practiceSlug: card.practiceSlug,
+								isNew: false,
+								open: true,
+								preparedAt: card.preparedAt,
+							},
 						},
-					},
-				],
+					],
+				},
 				unavailable: [],
 			}),
 		),

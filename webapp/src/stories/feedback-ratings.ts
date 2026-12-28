@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import type { FeedbackResponseRequest } from "@/api/types.gen";
 import {
 	nextRating,
 	nextResolution,
@@ -11,6 +10,7 @@ import {
 } from "@/areas/mentor/hooks/use-practice-page-feedback";
 import {
 	type FeedbackResponseControls,
+	type FeedbackResponseRequest,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
 } from "@/components/practice-vocabulary/feedback-response";
