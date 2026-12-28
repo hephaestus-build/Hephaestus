@@ -5,7 +5,8 @@
 	"type": "module",
 	"imports": {
 		"#.storybook/preview": "./.storybook/preview.tsx",
-		"#screenshot-story": "./e2e/screenshots/story.ts"
+		"#screenshot-story": "./e2e/screenshots/story.ts",
+		"#screenshot/*": "./e2e/screenshots/*.ts"
 	},
 	"scripts": {
 		"dev": "vp dev",

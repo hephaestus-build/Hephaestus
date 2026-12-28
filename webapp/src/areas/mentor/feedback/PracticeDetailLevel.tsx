@@ -133,7 +133,7 @@ export interface PracticeTimeframe {
  * The feedback written about one practice: the one open card it carries (a practice has one live
  * card, so the newest is the one), and the cards the work resolved, newest first.
  */
-function feedbackCardsOf(cards: PracticeFeedbackCardEntry[], practiceSlug: string) {
+export function feedbackCardsOf(cards: PracticeFeedbackCardEntry[], practiceSlug: string) {
 	const own = newestFirst(cards.filter((card) => card.practiceSlug === practiceSlug));
 	return {
 		open: own.find((card) => isOpenFeedback(card.state)),
@@ -289,7 +289,7 @@ export function PracticeDetailLevel({
  * The Feedback tab: the practice's one open card, then the cards the work resolved. Its tab says
  * what it holds, so the panel has no heading of its own.
  */
-function PracticeFeedbackSection({
+export function PracticeFeedbackSection({
 	feedback,
 	ratingProps,
 	renderCopy,
@@ -413,7 +413,7 @@ function useKeptCard(markedFeedbackId: string | undefined): string | undefined {
  * act on now; a resolved card by the time it shows (when it was created or last moved); and the
  * card a link arrived at whatever its time, so the arrival always lands.
  */
-function withinTimeframe(
+export function withinTimeframe(
 	feedback: ReturnType<typeof feedbackCardsOf>,
 	since: Date | undefined,
 	arrivedAt: string | undefined,

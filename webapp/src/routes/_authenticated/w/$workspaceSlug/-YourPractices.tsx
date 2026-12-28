@@ -1,5 +1,5 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import { getRouteApi, Link, Navigate, useLocation } from "@tanstack/react-router";
 
 import { listMyHomeFeedbackOptions, getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -83,6 +83,8 @@ import { hasText } from "@/lib/text";
 
 import { PRACTICE_PROFILE_LEVEL_PARAMS, type PracticesSearch } from "./-practices-search";
 
+import { useMemberPracticeList } from "./-workspace-practices-reads";
+
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/practices");
 
 /** The reader's own practices: feedback for them, their standing, and the reviews behind both. */
@@ -91,6 +93,9 @@ export function YourPractices() {
 
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
+	const navigate = Route.useNavigate();
+	const href = useLocation({ select: (location) => location.href });
+	const practicePages = useMemberPracticeList(workspaceSlug);
 
 	const detailStack = parseDetailStack(search.detail, PRACTICE_PROFILE_LEVEL_KINDS);
 	const stackControls = useDetailStack({
@@ -213,8 +218,22 @@ export function YourPractices() {
 			levelSearch,
 		);
 	};
-	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
-		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+	const openPractice = async (practiceSlug: string, practiceTab?: PracticeTab) => {
+		const practice = practicePages.data?.find(({ slug }) => slug === practiceSlug);
+		if (practice === undefined || practiceTab !== "guide") {
+			pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+			return;
+		}
+		await navigate({
+			to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
+			params: {
+				workspaceSlug,
+				practiceId: practice.id,
+				practiceTab: undefined,
+			},
+			search: { returnTo: href },
+		});
+	};
 	// The open review's row in the list under it, which knows its place among the work's reviews.
 	const openListed =
 		reviews.list.status === "ready"
@@ -358,7 +377,9 @@ export function YourPractices() {
 						onSortChange={(dir) => setView({ dir })}
 						onOpenGroup={openGroup}
 						openGroupSlug={openLevelId(detailStack, "practice-group")}
-						onOpenPractice={(slug) => openPractice(slug)}
+						onOpenPractice={(slug) => {
+							void openPractice(slug);
+						}}
 						state={page}
 						emptyGroups={emptyGroups}
 					/>
@@ -433,7 +454,9 @@ export function YourPractices() {
 							</InlineLink>
 						)}
 						groupOf={groupOf}
-						onOpenPractice={openPractice}
+						onOpenPractice={(slug) => {
+							void openPractice(slug);
+						}}
 						positionOnWork={openListed?.positionOnWork}
 						totalOnWork={openListed?.totalOnWork}
 						// The observation open over this review, from the address: after a reload the row

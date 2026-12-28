@@ -31,6 +31,7 @@ interface PracticeFormCreateProps {
 
 interface PracticeFormEditProps {
 	mode: "edit";
+	lockGroup?: boolean;
 	workspaceSlug: string;
 	initialData: Practice;
 	groups: PracticeGroup[];
@@ -94,12 +95,14 @@ function EditPracticeForm({
 	initialData: practice,
 	onSubmit,
 	notice,
+	lockGroup,
 }: PracticeFormEditProps & PracticeFormHostProps) {
 	// Pin saves to the version that seeded the draft so background refreshes cannot overwrite newer edits.
 	const [seeded] = useState(practice);
 	return (
 		<PracticeDefinitionForm
 			mode="edit"
+			lockGroup={lockGroup}
 			initialData={asDefinitionValue(seeded)}
 			groups={groups}
 			pending={pending}

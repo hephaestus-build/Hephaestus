@@ -1347,7 +1347,7 @@ export const zFeedbackModeRollup = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zFeedbackModeSource = z.enum(["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"]);
+export const zFeedbackModeSource = z.enum(["PRACTICE", "WORKSPACE", "INSTANCE"]);
 
 export const zFeedbackModeAssignment = z.object({
 	effective: zFeedbackMode,
@@ -3879,7 +3879,6 @@ export const zPracticeGroup = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	description: z.string().nullable(),
 	etag: z.string(),
-	feedbackMode: zFeedbackModeAssignment,
 	icon: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
 	name: z.string(),
@@ -6305,6 +6304,38 @@ export const zCursorPageDtoMyReview = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zPracticeTestSummary = z.object({
+	costUsd: z.string().optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	ownTrialId: z.uuid().optional(),
+	status: zReviewStatus.optional(),
+	version: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoPracticeTestSummary = z.object({
+	content: z.array(zPracticeTestSummary),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
 export const zProfileReviewRef = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedbackAfterReview: zFeedbackAfterReview.nullable(),
@@ -6636,6 +6667,26 @@ export const zReviewVersionKind = z.enum([
 ]);
 
 export const zReviewedByKind = z.enum(["HEPHAESTUS", "PEOPLE", "NOBODY"]);
+
+export const zMemberPractice = z.object({
+	description: z.string().nullable(),
+	group: zGroupRef.nullable(),
+	id: z.string().regex(/^[1-9][0-9]*$/),
+	kind: z.string(),
+	name: z.string(),
+	reviewedBy: zReviewedByKind,
+	sendsFeedback: z.boolean(),
+	slug: z.string(),
+	version: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zPage = z.object({
+	guidance: zPracticeGuidance,
+	practice: zMemberPractice,
+});
 
 export const zReviewedBy = z.object({
 	by: zReviewedByKind,
@@ -9630,6 +9681,7 @@ export const zPractice = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	sendingDecided: z.boolean(),
 	slug: z.string(),
 	state: zPracticeState,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),

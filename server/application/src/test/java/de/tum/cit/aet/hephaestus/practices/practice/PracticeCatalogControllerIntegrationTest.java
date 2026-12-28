@@ -448,6 +448,55 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     @Test
+    @WithMentorUser
+    void shouldKeepPracticePagesAndPrivateFilesInsideTheWorkspaceAndRole() {
+        var caller = persistUser("mentor");
+        var workspace =
+                createWorkspace("page-member", "Member", "page-member-org", AccountType.ORG, persistUser("page-owner"));
+        ensureMembership(workspace, caller, Membership.WorkspaceRole.MEMBER);
+        var practice = created(workspace, "visible");
+        var undecided = created(workspace, "undecided");
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = 'AUTOMATIC', sending_decided = true WHERE id = ?",
+                practice.getId());
+        var own = createWorkspace("page-own", "Own", "page-own-org", AccountType.ORG, caller);
+
+        String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-pages";
+        String id = practice.getId().toString();
+        readPracticePage(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0].slug")
+                .isEqualTo("visible");
+        readPracticePage(path + "/" + id)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practice.id")
+                .isEqualTo(id)
+                .jsonPath("$.currentVersion")
+                .doesNotExist();
+        readPracticePage(path + "/" + undecided.getId()).expectStatus().isNotFound();
+        readPracticePage(path + "/9223372036854775808").expectStatus().isBadRequest();
+        readPracticePage(path + "/not-an-id").expectStatus().isBadRequest();
+        for (String endpoint : List.of("/admin", "/" + id + "/admin", "/" + id + "/files")) {
+            readPracticePage(path + endpoint).expectStatus().isForbidden();
+        }
+
+        String ownPath = "/workspaces/" + own.getWorkspaceSlug() + "/practice-pages/" + id;
+        for (String endpoint : List.of("", "/admin", "/files")) {
+            readPracticePage(ownPath + endpoint).expectStatus().isNotFound();
+        }
+    }
+
+    private WebTestClient.ResponseSpec readPracticePage(String path) {
+        return client.get().uri(path).headers(TestAuthUtils.withCurrentUser()).exchange();
+    }
+
+    @Test
     @WithAdminUser
     void shouldDeleteOnlyThePracticeAndStateThatTheAdminRead() {
         var workspace = createWorkspace("wire-delete", "Delete", "delete-org", AccountType.ORG, persistUser("admin"));

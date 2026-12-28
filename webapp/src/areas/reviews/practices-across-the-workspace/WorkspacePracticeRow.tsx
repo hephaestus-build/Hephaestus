@@ -1,7 +1,7 @@
 import { ClipboardCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { WorkspaceSplit } from "@/api/types.gen";
+import type { Standing, WorkspaceSplit } from "@/api/types.gen";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Item,
@@ -21,6 +21,8 @@ interface WorkspacePracticeRowProps {
 	/** A link whose visible text is the practice name. */
 	link: ReactNode;
 	description?: string | null;
+	metadata?: ReactNode;
+	yourStanding?: Standing;
 	/** Workspace standing as admitted by the server's small-count policy. */
 	split?: WorkspaceSplit;
 	state?: ReactNode;
@@ -33,6 +35,8 @@ export function WorkspacePracticeRow({
 	name,
 	link,
 	description,
+	metadata,
+	yourStanding,
 	split,
 	state,
 	actions,
@@ -54,13 +58,14 @@ export function WorkspacePracticeRow({
 			<ItemContent>
 				<ItemTitle>{link}</ItemTitle>
 				{hasText(description) && <ItemDescription>{description}</ItemDescription>}
+				{metadata}
 			</ItemContent>
 			{!selection && split && (
 				<div className="order-last min-w-0 basis-full sm:order-none sm:basis-1/4">
 					{split.people === null || split.people < 5 ? (
 						<p className="text-xs text-muted-foreground">Fewer than 5 people</p>
 					) : (
-						<WorkspaceSplitBar split={split} />
+						<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
 					)}
 				</div>
 			)}

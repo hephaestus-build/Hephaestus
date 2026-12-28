@@ -26,12 +26,12 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         var versions = mock(PracticeVersionService.class);
         var defaults = mock(WorkspaceReviewDefaultsProvider.class);
         var group = new PracticeGroup();
-        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
+
         var hidden = new PracticeGroup();
         hidden.setShownToPeople(false);
-        hidden.setFeedbackMode(FeedbackMode.AUTOMATIC);
+
         var explicit = practice("explicit", FeedbackMode.AUTOMATIC, null);
-        var inherited = practice("inherited", null, group);
+        var inherited = practice("inherited", FeedbackMode.AUTOMATIC, group);
         when(defaults.rawDefaultFeedbackMode(7L)).thenReturn(FeedbackMode.OFF);
         when(practices.findAllForCatalog(7L))
                 .thenReturn(List.of(
@@ -77,6 +77,7 @@ class PracticeCatalogReadTest extends BaseUnitTest {
         var practice = new Practice();
         practice.setSlug(slug);
         practice.setFeedbackMode(mode);
+        practice.setSendingDecided(true);
         practice.setGroup(group);
         practice.setCurrentVersion(TestEntities.practiceVersion());
         return practice;

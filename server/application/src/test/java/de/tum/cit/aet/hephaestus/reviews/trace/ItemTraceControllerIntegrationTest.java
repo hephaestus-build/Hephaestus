@@ -90,11 +90,11 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
 
         long workspace = scenario.workspace().getId();
         var group = jdbc.queryForObject(
-                "INSERT INTO practice_group(workspace_id,slug,name,feedback_mode) VALUES (?, 'trace','Trace','OFF') RETURNING id",
+                "INSERT INTO practice_group(workspace_id,slug,name) VALUES (?, 'trace','Trace') RETURNING id",
                 Long.class,
                 workspace);
         jdbc.update(
-                "UPDATE practice SET group_id=? WHERE workspace_id=? AND id=?",
+                "UPDATE practice SET group_id=?, feedback_mode='OFF', sending_decided=true WHERE workspace_id=? AND id=?",
                 group,
                 workspace,
                 scenario.practice().getId());

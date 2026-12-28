@@ -4,19 +4,24 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.PracticeTestSummaryDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /** Trials of practices: workspace admins only (ADR 0118 decision 10). */
 @ConditionalOnServerRole
@@ -99,5 +105,18 @@ public class PracticeTrialController {
     public TrialDTO get(WorkspaceContext context, @PathVariable UUID trialId) {
         return trials.get(
                 context.id(), trialId, SecurityUtils.getCurrentAccountId().orElseThrow());
+    }
+
+    @GetMapping
+    @Operation(operationId = "listPracticeTests")
+    public OffsetPageDTO<PracticeTestSummaryDTO> history(
+            WorkspaceContext context,
+            @Parameter(schema = @Schema(type = "string", pattern = "^[1-9][0-9]*$", maxLength = 19))
+                    @RequestParam
+                    @Min(1)
+                    long practiceId,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(10000) int page) {
+        return trials.history(
+                context.id(), practiceId, SecurityUtils.getCurrentAccountId().orElseThrow(), page);
     }
 }

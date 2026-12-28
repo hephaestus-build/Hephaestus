@@ -952,6 +952,26 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/admin",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/{practiceId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/{practiceId}/admin",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-pages/{practiceId}/files",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-profile/overview",
 		"access": "internal"
 	},
@@ -965,6 +985,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-settings",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials",
 		"access": "internal"
 	},
 	{
@@ -1442,10 +1466,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
 		"access": "internal"
 	},
 	{

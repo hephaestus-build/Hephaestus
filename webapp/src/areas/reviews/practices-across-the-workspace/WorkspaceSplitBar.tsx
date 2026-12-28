@@ -113,7 +113,7 @@ export function WorkspaceSplitBar({ split, yourStanding }: WorkspaceSplitBarProp
 				<div role="img" aria-label={description} className={cn("mt-5.5 w-full", HIDDEN_SPREAD)} />
 				<p aria-hidden className="flex justify-between gap-2 text-xs text-muted-foreground">
 					<span>{SPREAD_HIDDEN}.</span>
-					<span className="tabular-nums">{splitTotalText(split)}</span>
+					<span className="shrink-0 whitespace-nowrap tabular-nums">{splitTotalText(split)}</span>
 				</p>
 			</div>
 		);

@@ -23,6 +23,7 @@ import { toast } from "@/lib/toast";
 
 export interface PracticePageFeedbackRequest {
 	workspaceSlug: string;
+	practiceId?: string;
 	groups: GroupRef[];
 	/**
 	 * Whether to read the cards at all. Reading them delivers them, so a page that may yet send the
@@ -127,6 +128,7 @@ const SETTLED_EMPTY: LoadState = { status: "ready" };
 // Reading practice-page cards delivers them; hold the request until navigation is settled.
 export function usePracticePageFeedback({
 	workspaceSlug,
+	practiceId,
 	groups,
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
@@ -139,7 +141,10 @@ export function usePracticePageFeedback({
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
 	const feedbackQuery = useQuery({
-		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }),
+		...getOwnPracticePageFeedbackOptions({
+			path: { workspaceSlug },
+			query: practiceId === undefined ? undefined : { practiceId },
+		}),
 		enabled,
 	});
 	const pageCards = feedbackQuery.data ?? [];

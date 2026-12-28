@@ -19,23 +19,16 @@ function sharedAdminPages(workspaceSlug: string) {
 		practiceSetup: [
 			{
 				id: "practice-setup",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
-				keywords: ["practices", "edit practices"],
-			},
-			{
-				id: "practice-updates",
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/releases", params }),
-			},
-			{
-				// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts),
-				// so Search and a browser assistant's open_page reach it too. Nothing is created until the
-				// person presses Create practice.
-				id: "create-practice",
 				link: linkOptions({
-					to: "/w/$workspaceSlug/admin/practices",
+					to: "/w/$workspaceSlug/practices",
 					params,
-					search: { detail: ["practice-new:draft"] },
+					search: { view: "workspace" },
 				}),
+				keywords: ["manage practices", "edit practices"],
+			},
+			{
+				id: "create-practice",
+				link: linkOptions({ to: "/w/$workspaceSlug/practices/new", params }),
 				keywords: ["new practice", "add practice", "define a practice"],
 			},
 		],
@@ -151,7 +144,11 @@ export function memberEntries({
 function practiceSetupEntry(workspaceSlug: string): NavigationEntry {
 	return {
 		id: "practice-profile",
-		link: linkOptions({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } }),
+		link: linkOptions({
+			to: "/w/$workspaceSlug/practices",
+			params: { workspaceSlug },
+			search: { view: "workspace" },
+		}),
 		pages: sharedAdminPages(workspaceSlug).practiceSetup,
 	};
 }

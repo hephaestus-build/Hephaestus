@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.PracticeTestSummaryDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -49,6 +52,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -72,6 +76,35 @@ public class PracticeTrialService {
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
     private final SavedCases cases;
+    private final ReviewRuntimeQuery runtime;
+
+    @Transactional(readOnly = true)
+    public OffsetPageDTO<PracticeTestSummaryDTO> history(long workspaceId, long practiceId, long accountId, int page) {
+        if (!practices.practices(workspaceId, Set.of(practiceId)).containsKey(practiceId))
+            throw new EntityNotFoundException("Practice", Long.toString(practiceId));
+        var rows = trials.history(workspaceId, practiceId, PageRequest.of(page, 25));
+        var versionFacts = practices.versions(
+                workspaceId, rows.stream().map(TrialReviews.TrialRun::versionId).collect(Collectors.toSet()));
+        var usage = runtime.usageByReview(
+                workspaceId, rows.stream().map(TrialReviews.TrialRun::reviewId).collect(Collectors.toSet()));
+        var summaries = rows.stream()
+                .filter(row -> versionFacts.containsKey(row.versionId()))
+                .map(row -> {
+                    var cost = usage.get(row.reviewId());
+                    return new PracticeTestSummaryDTO(
+                            Objects.requireNonNull(versionFacts.get(row.versionId()))
+                                    .number(),
+                            row.status(),
+                            row.createdAt(),
+                            cost == null || cost.costUsd() == null
+                                    ? null
+                                    : cost.costUsd().toPlainString(),
+                            Objects.equals(row.requestedById(), accountId) ? row.reviewId() : null);
+                })
+                .toList();
+        return new OffsetPageDTO<>(
+                summaries, rows.getNumber(), rows.getSize(), rows.getTotalElements(), rows.getTotalPages());
+    }
 
     /** Capture the requested work under the same authority as a trial, without running a check. */
     public SavedCaseDTO saveCase(long workspaceId, SaveCaseRequestDTO body) {

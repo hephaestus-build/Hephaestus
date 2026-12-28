@@ -19,7 +19,7 @@ import {
 	practicesSearchSchema,
 } from "./-practices-search";
 import { practicesTabs } from "./-practices-tabs";
-import { overviewRead, tilesRead } from "./-workspace-practices-reads";
+import { overviewRead } from "./-workspace-practices-reads";
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
 async function loadTab(view: PageView) {
@@ -29,7 +29,7 @@ async function loadTab(view: PageView) {
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices")({
 	component: Practices,
-	staticData: { loadTab },
+	staticData: { loadTab, workspaceAccess: { role: "MEMBER", instanceAdmin: true } },
 	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	// A workspace switch starts the page afresh, so no step seen in the last workspace reads as done here.
 	remountDeps: ({ params }) => params.workspaceSlug,
@@ -44,21 +44,31 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 		],
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
-		// With practice reviews off, the page leads to Work, so there is no tab to choose.
-		if (search.view === undefined && context.workspace?.practicesEnabled !== false) {
-			const view = await resolvePageView({
-				workspaceSlug: params.workspaceSlug,
-				entry: "practice-profile",
-				detail: search.detail,
-				// Not the feedback read: that one records that the reader has seen it.
-				hasOwn: async () => {
-					const { latestReview, activeReview } = await context.queryClient.query({
-						...getOwnPracticeProfileOverviewOptions({ path: params }),
-						retry: false,
-					});
-					return latestReview !== null || activeReview !== null;
-				},
+		if (context.administrationWorkspace !== undefined && search.view !== "workspace") {
+			throw redirect({
+				to: "/w/$workspaceSlug/practices",
+				params,
+				search: { ...search, view: "workspace" },
+				replace: true,
 			});
+		}
+		if (search.view === undefined) {
+			const view =
+				context.workspace?.practicesEnabled === false
+					? "workspace"
+					: await resolvePageView({
+							workspaceSlug: params.workspaceSlug,
+							entry: "practice-profile",
+							detail: search.detail,
+							// Not the feedback read: that one records that the reader has seen it.
+							hasOwn: async () => {
+								const { latestReview, activeReview } = await context.queryClient.query({
+									...getOwnPracticeProfileOverviewOptions({ path: params }),
+									retry: false,
+								});
+								return latestReview !== null || activeReview !== null;
+							},
+						});
 			throw redirect({
 				to: "/w/$workspaceSlug/practices",
 				params,
@@ -71,19 +81,19 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 		// pull the search schema and the page's copy out of the entry chunk into chunks of their own.
 		return {
 			tab: search.view ?? "yours",
-			workspaceFigures: search.view === "workspace" ? search.window : undefined,
+			workspaceFigures: search.view === "workspace",
 		};
 	},
 	// No loader deps for the window: its change is a search change on this page, which reads the other
 	// window itself and shows the current figures marked stale meanwhile.
 	loaderDeps: ({ search }) => ({ view: search.view }),
 	loader: async ({ context, params }) => {
-		if (context.workspace?.practicesEnabled === true && context.workspaceFigures !== undefined) {
+		if (
+			context.workspace?.practicesEnabled === true &&
+			context.workspaceFigures &&
+			context.administrationWorkspace === undefined
+		) {
 			prefetchPageRead(context.queryClient, overviewRead(params.workspaceSlug));
-			prefetchPageRead(
-				context.queryClient,
-				tilesRead(params.workspaceSlug, context.workspaceFigures),
-			);
 		}
 		// The page before it stays until the code of the tab is there.
 		await loadTab(context.tab);

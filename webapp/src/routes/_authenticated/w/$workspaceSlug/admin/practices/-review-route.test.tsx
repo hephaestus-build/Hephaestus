@@ -5,7 +5,6 @@ import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vit
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
-	PracticeGroup,
 	ReviewSettings,
 	ReviewSchedule,
 	SetFeedbackModeRequest,
@@ -447,62 +446,6 @@ describe("review route", () => {
 			within(overridden).getByRole("button", {
 				name: "Use the default feedback mode for Links the issue",
 			}),
-		);
-		await waitFor(() =>
-			expect(bodies[1]).toStrictEqual({ feedbackMode: null, workCopyEnabled: true }),
-		);
-	});
-
-	it("overrides a group's feedback mode and makes it inherit again", async () => {
-		const bodies: SetFeedbackModeRequest[] = [];
-		const [hygiene] = fixture.groups;
-		assert(hygiene);
-		const answers: PracticeGroup[] = [
-			{
-				...hygiene,
-				feedbackMode: {
-					effective: "OFF",
-					override: "OFF",
-					source: "GROUP",
-					workCopyEnabled: true,
-					workCopyInEffect: true,
-				},
-			},
-			hygiene,
-		];
-		let group = hygiene;
-		stubWorkspace([
-			http.patch<PathParams, SetFeedbackModeRequest>(
-				"*/workspaces/:workspaceSlug/practice-groups/:groupSlug/feedback-mode",
-				async ({ request }) => {
-					bodies.push(await request.json());
-					const answer = answers[bodies.length - 1];
-					assert(answer, "No answer for this write");
-					group = answer;
-					return HttpResponse.json(group);
-				},
-			),
-			http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([group])),
-		]);
-
-		renderRouteAt("/w/acme/admin/practices/review");
-
-		const ladder = await screen.findByRole(
-			"radiogroup",
-			{ name: "Feedback mode for Hygiene" },
-			ROUTE_RENDER_WAIT,
-		);
-		await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
-		await waitFor(() =>
-			expect(bodies).toStrictEqual([{ feedbackMode: "OFF", workCopyEnabled: null }]),
-		);
-
-		await userEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Use the default feedback mode for Hygiene" },
-				ROUTE_RENDER_WAIT,
-			),
 		);
 		await waitFor(() =>
 			expect(bodies[1]).toStrictEqual({ feedbackMode: null, workCopyEnabled: true }),

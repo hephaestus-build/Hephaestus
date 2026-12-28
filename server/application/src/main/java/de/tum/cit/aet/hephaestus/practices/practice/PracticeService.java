@@ -182,7 +182,6 @@ public class PracticeService {
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         var current = versions.definitionOf(practice.getCurrentVersion());
-        // Who reviews decides if Hephaestus checks the work at all, so a client puts that in use with its own scope.
         if (fromClient
                 && (definition.changesCriteriaOf(current)
                         || !definition.reviewedBy().equals(current.reviewedBy()))) {
@@ -205,8 +204,12 @@ public class PracticeService {
             WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());
+        var before = new PracticeUsageSnapshot(
+                practice.getFeedbackMode(), practice.isWorkCopyEnabled(), practice.isSendingDecided());
+        if (mode == FeedbackMode.ON_REQUEST && practice.getFeedbackMode() != mode)
+            throw new InvalidInputException("Choose Automatic, Off or the workspace default.");
         practice.setFeedbackMode(mode);
+        practice.setSendingDecided(true);
         // An override that sets no mode has no switch of its own, so a reset also turns its switch back on.
         if (mode == null) practice.setWorkCopyEnabled(true);
         else if (workCopyEnabled != null) practice.setWorkCopyEnabled(workCopyEnabled);
@@ -216,8 +219,38 @@ public class PracticeService {
                 practice.getId(),
                 ctx.id(),
                 before,
-                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled())));
+                new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled(), true)));
         return practice;
+    }
+
+    public List<Practice> listMemberPractices(WorkspaceContext ctx) {
+        var mode = defaults.rawDefaultFeedbackMode(ctx.id());
+        return practices.findAllForCatalog(ctx.id()).stream()
+                .filter(PracticeService::isShownToMembers)
+                .filter(practice -> !practice.isStopped())
+                .filter(practice -> FeedbackModeResolver.effectiveModeOf(practice, mode) != FeedbackMode.OFF)
+                .toList();
+    }
+
+    public Practice getMemberPractice(WorkspaceContext ctx, long id) {
+        return practices
+                .findByIdAndWorkspaceId(id, ctx.id())
+                .filter(PracticeService::isShownToMembers)
+                .orElseThrow(() -> new EntityNotFoundException("Practice", Long.toString(id)));
+    }
+
+    public Practice getPracticeForAdmin(WorkspaceContext ctx, long id) {
+        return practices
+                .findWithDraftsByIdAndWorkspaceId(id, ctx.id())
+                .orElseThrow(() -> new EntityNotFoundException("Practice", Long.toString(id)));
+    }
+
+    public List<Practice> listPracticePagesForAdmin(WorkspaceContext ctx) {
+        return practices.findAllForCatalogWithDrafts(ctx.id());
+    }
+
+    static boolean isShownToMembers(Practice practice) {
+        return practice.getGroup() == null || practice.getGroup().isShownToPeople();
     }
 
     @Transactional

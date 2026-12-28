@@ -6,12 +6,16 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 @WorkspaceScopedController
@@ -33,8 +38,14 @@ public class PracticePageFeedbackController {
 
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")
-    public List<PracticePageCardDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {
-        return feedback.getOwnPracticePageFeedback(workspace.id());
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(
+            WorkspaceContext workspace,
+            @Parameter(schema = @Schema(type = "string", pattern = "^[1-9][0-9]*$", maxLength = 19))
+                    @RequestParam(required = false)
+                    @Min(1)
+                    @Nullable
+                    Long practiceId) {
+        return feedback.getOwnPracticePageFeedback(workspace.id(), practiceId);
     }
 
     public record SeenFeedbackRequestDTO(

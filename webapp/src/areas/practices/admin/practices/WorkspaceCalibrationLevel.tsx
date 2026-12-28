@@ -30,7 +30,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { caseLimitation, type Comparison, type TestPlan, type VersionTest } from "./calibration";
 import { useCalibrationClock } from "./use-calibration-clock";
 
-import { TrialResult } from "./WorkspacePracticeProposals";
+import { TrialResult } from "./TrialResult";
 import { WorkspaceSavedCases, type WorkspaceSavedCasesProps } from "./WorkspaceSavedCases";
 
 type View =
@@ -47,7 +47,7 @@ type View =
 	| { kind: "unavailable"; onChoose: () => void };
 
 export interface WorkspaceCalibrationLevelProps {
-	path: LevelPath;
+	path?: LevelPath;
 	nested?: boolean;
 	action: "Test workflow" | "Compare versions";
 	state: PanelState<{
@@ -70,13 +70,16 @@ export function WorkspaceCalibrationLevel({
 	const selection = selectionFor(view);
 	return (
 		<>
-			<LevelHeader
-				current="Calibration"
-				title={action}
-				path={path}
-				nested={nested}
-				description="Tests send no feedback. They do not publish a version, put it in use or change live reviews."
-			/>
+			{path && (
+				<LevelHeader
+					current="Calibration"
+					title={action}
+					path={path}
+					nested={nested}
+					description="Tests send no feedback. They do not publish a version, put it in use or change live reviews."
+				/>
+			)}
+			{path === undefined && <h2 className="text-lg font-semibold">{action}</h2>}
 			<DrawerBody>
 				<div className="space-y-5 text-sm wrap-anywhere" data-agent-hidden="">
 					<AlertRegion>

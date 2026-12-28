@@ -18,6 +18,7 @@ const member: CommandListInputs = {
 
 const ADMIN = [
 	"workspace-overview",
+	"practice-reviews",
 	"all-reviews",
 	"review-observations",
 	"review-problems",
@@ -109,9 +110,8 @@ describe("commandList", () => {
 			params: { workspaceSlug: "acme" },
 		});
 		expect(linkOf(commands, "create-practice")).toStrictEqual({
-			to: "/w/$workspaceSlug/admin/practices",
+			to: "/w/$workspaceSlug/practices/new",
 			params: { workspaceSlug: "acme" },
-			search: { detail: ["practice-new:draft"] },
 		});
 	});
 
@@ -198,7 +198,7 @@ describe("commandList", () => {
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
-		["all-reviews", "Practice reviews"],
+		["practice-reviews", "Practice reviews"],
 		["review-settings", "Review settings"],
 		["mentoring-plans", "Manage mentoring plans"],
 		["workspace-settings", "Workspace settings"],

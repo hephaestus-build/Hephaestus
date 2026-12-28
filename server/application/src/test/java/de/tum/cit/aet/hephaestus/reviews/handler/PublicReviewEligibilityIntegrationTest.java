@@ -200,16 +200,16 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     }
 
     @Test
-    void shouldResolveThePracticeThenGroupThenWorkspaceMode() {
+    void shouldResolveThePracticeThenWorkspaceMode() {
         var overridden = negativeResult();
         var groupOff = negativeResult();
         var groupOn = negativeResult();
         var inheriting = negativeResult();
-        long off = group("testing-your-changes", "OFF");
-        long on = group("reviewing", "AUTOMATIC");
+        long off = group("testing-your-changes");
+        long on = group("reviewing");
         inGroup(overridden, off, "AUTOMATIC");
-        inGroup(groupOff, off, null);
-        inGroup(groupOn, on, null);
+        inGroup(groupOff, off, "OFF");
+        inGroup(groupOn, on, "AUTOMATIC");
         practiceMode(inheriting, null);
 
         workspaceMode("OFF");
@@ -240,21 +240,25 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     }
 
     private void practiceMode(Result result, @Nullable String mode) {
-        jdbc.update("UPDATE practice SET feedback_mode=? WHERE id=?", mode, result.getPracticeId());
+        jdbc.update(
+                "UPDATE practice SET feedback_mode=?,sending_decided=true WHERE id=?", mode, result.getPracticeId());
     }
 
     private void inGroup(Result result, long groupId, @Nullable String mode) {
-        jdbc.update("UPDATE practice SET group_id=?,feedback_mode=? WHERE id=?", groupId, mode, result.getPracticeId());
+        jdbc.update(
+                "UPDATE practice SET group_id=?,feedback_mode=?,sending_decided=true WHERE id=?",
+                groupId,
+                mode,
+                result.getPracticeId());
     }
 
-    private long group(String slug, String mode) {
+    private long group(String slug) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO practice_group(workspace_id,slug,name,feedback_mode) VALUES (?,?,?,?) RETURNING id",
+                "INSERT INTO practice_group(workspace_id,slug,name) VALUES (?,?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 slug,
-                slug,
-                mode));
+                slug));
     }
 
     private void workspaceMode(@Nullable String mode) {

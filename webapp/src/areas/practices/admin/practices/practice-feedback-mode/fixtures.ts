@@ -97,6 +97,7 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 		slug,
 		kind: spec.kind ?? "scm.pull_request",
 		state: "ACTIVE" as const,
+		sendingDecided: true,
 		groupSlug,
 		position,
 		catalogOrigin: CATALOG_ORIGIN,
@@ -155,23 +156,14 @@ export function buildFeedbackModeFixture({
 				position: practiceGroups.length,
 				shownToPeople: true,
 				catalogOrigin: CATALOG_ORIGIN,
-				feedbackMode: assignment(
-					group.override,
-					groupEffective,
-					group.override ? "GROUP" : "WORKSPACE",
-					group.workCopy ?? true,
-					groupCopyInEffect,
-				),
 				createdAt: new Date("2026-01-01T00:00:00Z"),
 				updatedAt: null,
 			});
 		}
 		for (const spec of group.practices) {
 			const effective = spec.override ?? groupEffective;
-			let source: FeedbackModeAssignment["source"] = group.override ? "GROUP" : "WORKSPACE";
-			if (spec.override) {
-				source = "PRACTICE";
-			}
+			const override = spec.override ?? group.override;
+			const source = override === undefined ? "WORKSPACE" : "PRACTICE";
 			counts[effective] += 1;
 			practices.push({
 				...practiceOf(
@@ -181,7 +173,7 @@ export function buildFeedbackModeFixture({
 					practices.length,
 				),
 				feedbackMode: assignment(
-					spec.override,
+					override,
 					effective,
 					source,
 					spec.workCopy ?? true,

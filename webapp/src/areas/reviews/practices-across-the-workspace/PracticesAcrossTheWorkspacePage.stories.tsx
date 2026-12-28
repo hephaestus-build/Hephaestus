@@ -79,7 +79,7 @@ export const Default = meta.story({
 		// A standing is an AI reading of the work, never a grade: the page says so before any count,
 		// and its (i) says why.
 		await expect(canvas.getByText(/Not a grade\.$/u)).toBeVisible();
-		const about = within(await openTip(canvas, "About this page"));
+		const about = within(await openTip(canvas, "About this comparison"));
 		await expect(about.getByText(/can be wrong/u)).toBeVisible();
 		await closeTip();
 		// The legend's (i) says each developer counts once, and what a dotted bar means.

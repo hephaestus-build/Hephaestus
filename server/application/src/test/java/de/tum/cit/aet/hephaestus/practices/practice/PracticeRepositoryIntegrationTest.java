@@ -277,7 +277,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         group.setSlug("contract-group");
         group.setName("Contract group");
         group.setPosition(3);
-        group.setFeedbackMode(FeedbackMode.ON_REQUEST);
+        own.setFeedbackMode(FeedbackMode.ON_REQUEST);
+        own.setSendingDecided(true);
         own.setGroup(groups.saveAndFlush(group));
         own = practices.saveAndFlush(own);
         long id = own.getId();
@@ -324,7 +325,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(draftNow.state()).isEqualTo("DRAFT");
         assertThat(practice.state()).isEqualTo("ACTIVE");
         assertThat(draftNow.group()).isNull();
-        assertThat(draftNow.feedbackMode()).isNull();
+        assertThat(draftNow.feedbackMode()).isEqualTo(FeedbackMode.OFF);
         assertThat(checked).containsOnlyKeys(firstId, proposedId, latestId, draftVersionId);
         var before = Objects.requireNonNull(checked.get(firstId));
         assertThat(before.practiceId()).isEqualTo(id);

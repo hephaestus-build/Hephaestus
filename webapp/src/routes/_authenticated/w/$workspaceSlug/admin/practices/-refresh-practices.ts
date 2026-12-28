@@ -7,6 +7,12 @@ import {
 /** Publishing, dismissing and deleting can change the tags of practices and groups. */
 const PRACTICE_READS = new Set([
 	"listPractices",
+	"listAdminPracticePages",
+	"listMemberPractices",
+	"getAdminPracticePage",
+	"getMemberPracticePage",
+	"getPracticePageFiles",
+	"listPracticeTests",
 	"listPracticeGroups",
 	"getPractice",
 	"getPracticeWorkflow",

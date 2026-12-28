@@ -33,6 +33,7 @@ public record PracticeDTO(
         PracticeState state,
 
         FeedbackModeAssignmentDTO feedbackMode,
+        boolean sendingDecided,
         CatalogOriginDTO catalogOrigin,
 
         @Schema(

@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeGroupDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.ReorderRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.practice.dto.SetFeedbackModeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -92,15 +91,6 @@ public class PracticeGroupController {
                         groupSlug,
                         new GroupAttributes(input.name(), input.description(), null, input.icon(), input.color()),
                         input.shownToPeople()));
-    }
-
-    @PatchMapping("/{groupSlug}/feedback-mode")
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_GROUP")
-    @Operation(operationId = "setGroupFeedbackMode")
-    public PracticeGroupDTO mode(
-            WorkspaceContext ctx, @PathVariable String groupSlug, @RequestBody @Valid SetFeedbackModeRequestDTO input) {
-        return presenter.present(
-                ctx.id(), groups.setFeedbackMode(ctx, groupSlug, input.feedbackMode(), input.workCopyEnabled()));
     }
 
     @PutMapping("/order")

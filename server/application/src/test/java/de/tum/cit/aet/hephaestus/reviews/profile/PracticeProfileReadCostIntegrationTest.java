@@ -436,6 +436,25 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(fingerprintReads()).isLessThanOrEqualTo(cards.size());
     }
 
+    @Test
+    void shouldOnlyDeliverCardsForThePracticeThatTheReaderOpened() {
+        var result =
+                data.result(onNewWork(), ResultOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
+        practicePageFeedback(result, false);
+        withCustody(result);
+        var workspaceId = scenario.workspace().getId();
+        assertThat(practicePageFeedback.getOwnPracticePageFeedback(workspaceId, Long.MAX_VALUE))
+                .isEmpty();
+        assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
+                .isFalse();
+        assertThat(practicePageFeedback.getOwnPracticePageFeedback(
+                        workspaceId, scenario.practice().getId()))
+                .singleElement()
+                .isInstanceOf(PracticePageFeedbackDTO.class);
+        assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
+                .isTrue();
+    }
+
     /** The page reads the practices of its cards at once, so 50 results cost it no more statements than one. */
     @Test
     void shouldReadFiftyPracticePageCardsAtTheStatementCountOfOne() {
