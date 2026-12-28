@@ -26340,6 +26340,34 @@ components:
       required:
       - accountId
       - role
+    AuthActivity:
+      type: object
+      properties:
+        account:
+          $ref: "#/components/schemas/AuthAuditAccount"
+        accountId:
+          type: integer
+          format: int64
+        actingAccountId:
+          type: integer
+          format: int64
+        actor:
+          $ref: "#/components/schemas/AuthAuditAccount"
+        eventType:
+          type: string
+        id:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        result:
+          type: string
+      required:
+      - eventType
+      - id
+      - occurredAt
+      - result
     AuthAuditAccount:
       type: object
       description: |-
@@ -32478,13 +32506,22 @@ components:
         installationsAwaitingApproval:
           type: integer
           format: int64
+        membershipsWithheld:
+          type: boolean
         models:
           $ref: "#/components/schemas/SharedModelOverview"
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuthActivity"
         refusedWorkspaces:
           type: integer
           format: int64
         release:
           $ref: "#/components/schemas/ReleaseStatus"
+        visibleMemberships:
+          type: integer
+          format: int64
         workspaceCount:
           type: integer
           format: int64

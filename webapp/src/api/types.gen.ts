@@ -499,6 +499,17 @@ export type AssignRoleRequest = {
 	role: MembershipWorkspaceRole;
 };
 
+export type AuthActivity = {
+	account?: AuthAuditAccount;
+	accountId?: number;
+	actingAccountId?: number;
+	actor?: AuthAuditAccount;
+	eventType: string;
+	id: number;
+	occurredAt: Date;
+	result: string;
+};
+
 /**
  * A human-readable account identity. <code>displayName</code>/<code>email</code> are null for deleted
  * accounts.
@@ -4256,9 +4267,12 @@ export type InstanceOverview = {
 	feedbackToCleanUp?: number;
 	feedbackToRetry?: number;
 	installationsAwaitingApproval?: number;
+	membershipsWithheld?: boolean;
 	models?: SharedModelOverview;
+	recentActivity?: Array<AuthActivity>;
 	refusedWorkspaces?: number;
 	release?: ReleaseStatus;
+	visibleMemberships?: number;
 	workspaceCount?: number;
 	workspacesWithoutBudget?: number;
 };

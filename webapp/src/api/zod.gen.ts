@@ -251,6 +251,17 @@ export const zAuthAuditAccount = z.object({
 	id: z.int(),
 });
 
+export const zAuthActivity = z.object({
+	account: zAuthAuditAccount.optional(),
+	accountId: z.int().optional(),
+	actingAccountId: z.int().optional(),
+	actor: zAuthAuditAccount.optional(),
+	eventType: z.string(),
+	id: z.int(),
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	result: z.string(),
+});
+
 export const zAuthEventEventType = z.enum([
 	"USER_VIEW",
 	"LOGIN",
@@ -7010,9 +7021,12 @@ export const zInstanceOverview = z.object({
 	feedbackToCleanUp: z.int().optional(),
 	feedbackToRetry: z.int().optional(),
 	installationsAwaitingApproval: z.int().optional(),
+	membershipsWithheld: z.boolean().optional(),
 	models: zSharedModelOverview.optional(),
+	recentActivity: z.array(zAuthActivity).optional(),
 	refusedWorkspaces: z.int().optional(),
 	release: zReleaseStatus.optional(),
+	visibleMemberships: z.int().optional(),
 	workspaceCount: z.int().optional(),
 	workspacesWithoutBudget: z.int().optional(),
 });

@@ -587,6 +587,11 @@ const sharedModelOverviewSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const authActivitySchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
 const releaseStartSchemaResponseTransformer = (data: any) => {
 	data.startedAt = new Date(data.startedAt);
 	return data;
@@ -627,6 +632,11 @@ const instanceOverviewSchemaResponseTransformer = (data: any) => {
 	}
 	if (data.models) {
 		data.models = sharedModelOverviewSchemaResponseTransformer(data.models);
+	}
+	if (data.recentActivity) {
+		data.recentActivity = data.recentActivity.map((item: any) =>
+			authActivitySchemaResponseTransformer(item),
+		);
 	}
 	if (data.release) {
 		data.release = releaseStatusSchemaResponseTransformer(data.release);

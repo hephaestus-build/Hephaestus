@@ -1112,6 +1112,41 @@ export const AssignRoleRequestSchema = {
 	required: ["accountId", "role"],
 } as const;
 
+export const AuthActivitySchema = {
+	type: "object",
+	properties: {
+		account: {
+			$ref: "#/components/schemas/AuthAuditAccount",
+		},
+		accountId: {
+			type: "integer",
+			format: "int64",
+		},
+		actingAccountId: {
+			type: "integer",
+			format: "int64",
+		},
+		actor: {
+			$ref: "#/components/schemas/AuthAuditAccount",
+		},
+		eventType: {
+			type: "string",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		occurredAt: {
+			type: "string",
+			format: "date-time",
+		},
+		result: {
+			type: "string",
+		},
+	},
+	required: ["eventType", "id", "occurredAt", "result"],
+} as const;
+
 export const AuthAuditAccountSchema = {
 	type: "object",
 	description:
@@ -8338,8 +8373,17 @@ export const InstanceOverviewSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		membershipsWithheld: {
+			type: "boolean",
+		},
 		models: {
 			$ref: "#/components/schemas/SharedModelOverview",
+		},
+		recentActivity: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AuthActivity",
+			},
 		},
 		refusedWorkspaces: {
 			type: "integer",
@@ -8347,6 +8391,10 @@ export const InstanceOverviewSchema = {
 		},
 		release: {
 			$ref: "#/components/schemas/ReleaseStatus",
+		},
+		visibleMemberships: {
+			type: "integer",
+			format: "int64",
 		},
 		workspaceCount: {
 			type: "integer",
