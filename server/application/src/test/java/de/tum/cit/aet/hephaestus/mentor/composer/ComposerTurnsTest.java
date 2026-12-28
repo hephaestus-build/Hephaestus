@@ -48,7 +48,7 @@ class ComposerTurnsTest {
     private static final List<String> SCENARIOS = List.of("pull-request", "issue", "resumed", "oversized");
     private static final List<String> PROMPTS =
             List.of("feedback-style.md", "review-composer.md", "feedback-composer.md");
-    private static final Set<String> TOOLS = Set.of("check_package", "publish_package", "edit_own");
+    private static final Set<String> TOOLS = Set.of("check_package", "publish_package");
     private static final Pattern MENTIONED_NAME =
             Pattern.compile("`([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)`");
     private static final Pattern LINE_NUMBER = Pattern.compile("(?m)^\\[L\\d+\\] ?");
@@ -264,8 +264,8 @@ class ComposerTurnsTest {
     void shouldMentionOnlyNamesThatTheModelReceives() throws Exception {
         var known = new HashSet<>(TOOLS);
         known.add("null");
-        // The model receives this name outside a rendered turn: the server's check receipt and the publish_package and
-        // edit_own parameters carry it.
+        // The model receives this name outside a rendered turn: the server's check receipt and the publish_package
+        // parameters carry it.
         known.add("draftId");
         for (JsonNode block : blocks(markedDiscussion().privateTurn())) vocabulary(block, known);
         for (String name : SCENARIOS) {

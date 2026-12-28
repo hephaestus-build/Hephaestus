@@ -20,7 +20,6 @@ Mentor ReviewCompositionBasis
 Mentor ReviewCompositionBasisRepository
 Mentor ReviewFeedbackCounts
 Mentor ReviewFeedbackCountsDTO
-Mentor ReviewFeedbackRepairs
 Mentor ReviewFeedbackTabCount
 Mentor SealedFeedbackMode
 Mentor conversation_turn database-reads

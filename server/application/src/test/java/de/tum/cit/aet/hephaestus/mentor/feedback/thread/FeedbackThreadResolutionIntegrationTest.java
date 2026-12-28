@@ -1072,9 +1072,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var proof = sealed(
                 "k2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-        // A readback of the resolved thread does not read Hephaestus's own resolve as a person's.
-        assertThat(copies.findResolvedByHephaestus(scenario.workspace().getId(), List.of(copyOf(thread))))
-                .containsExactly(copyOf(thread));
 
         store.mark(scenario.workspace().getId(), proof, ResultMarkKind.INCORRECT, developer, "The fix is not there.");
 
@@ -1157,10 +1154,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(kept.getGeneration()).isEqualTo(generation);
         assertThat(run(kept)).isEmpty();
         assertThat(provider.changes).containsExactly(thread);
-        // The note stays closed as fixed: a readback does not read it as a person's, and the history that the next
-        // review on the work reads no longer offers it as advice, so the problem is raised again in a new note.
-        assertThat(copies.findResolvedByHephaestus(scenario.workspace().getId(), List.of(copyOf(thread))))
-                .containsExactly(copyOf(thread));
+        // The note stays closed as fixed: the history that the next review on the work reads no longer offers it as
+        // advice, so the problem is raised again in a new note.
         assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
                 .containsExactly(copyOf(thread));
     }
