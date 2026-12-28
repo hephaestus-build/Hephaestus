@@ -1246,9 +1246,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         }
     }
 
-    /** A preparation that comes late or twice, around a mark that is set, removed and set again. */
+    /** A preparation that comes late or twice, around a mark that is set and removed. */
     @Test
-    void shouldLeaveNoReadyTextOnAMarkedResultHoweverOftenItIsPrepared() {
+    void shouldKeepACommentThatAMarkHeldBackUnsentHoweverOftenItIsPrepared() {
         long ws = workspace.getId();
         // A comment on the work reaches the decision on the held results. A conversation is refused before it.
         var piece = draft(false);
@@ -1259,10 +1259,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(FeedbackStopReason.RESULT_MARKED_INCORRECT, Feedback::getStopReason);
 
         markWriter.remove(ws, supportingResult.getId(), mark, developerId, "The claim is verified");
-        assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-
-        markSupport();
         assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
         assertThat(current())
                 .returns(FeedbackState.WITHHELD, Feedback::getState)

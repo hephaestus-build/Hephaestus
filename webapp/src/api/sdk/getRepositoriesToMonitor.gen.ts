@@ -11,6 +11,8 @@ import type {
 
 /**
  * List repositories monitored by a workspace
+ *
+ * Workspace admins can list every monitored repository. Members can list a repository when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getRepositoriesToMonitor = <ThrowOnError extends boolean = false>(
 	options: Options<GetRepositoriesToMonitorData, ThrowOnError>,

@@ -32,9 +32,8 @@ Mentor review_composition_basis reads x1
 Practices AppliesWhen x2
 Practices AppliesWhenClause x2
 Practices GroupRefDTO x5
-Practices PracticeDefinition x24
+Practices PracticeDefinition x23
 Practices PracticeGuidance x2
-Practices PracticeQuestion x3
 Practices PracticeReadSource x6
 Practices PracticeReads x6
 Practices PracticeState x3

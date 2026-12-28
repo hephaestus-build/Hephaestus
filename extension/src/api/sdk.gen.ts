@@ -11749,6 +11749,8 @@ export const removeRepositoryToMonitor = <ThrowOnError extends boolean = false>(
 
 /**
  * List repositories monitored by a workspace
+ *
+ * Workspace admins can list every monitored repository. Members can list a repository when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getRepositoriesToMonitor = <ThrowOnError extends boolean = false>(
 	options: Options<GetRepositoriesToMonitorData, ThrowOnError>,
@@ -12290,7 +12292,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * List teams
  *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team.
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see a repository and its labels when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,

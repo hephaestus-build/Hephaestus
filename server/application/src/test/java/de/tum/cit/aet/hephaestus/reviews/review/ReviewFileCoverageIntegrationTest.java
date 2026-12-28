@@ -272,8 +272,7 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 fixture.script(),
                 null,
                 fixture.lineNotes(),
-                fixture.guidance(),
-                null);
+                fixture.guidance());
     }
 
     @Test

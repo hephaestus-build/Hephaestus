@@ -125,16 +125,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of(
                         PRACTICE_VERSION,
                         new VersionFacts(
-                                PRACTICE_VERSION,
-                                5,
-                                "clear-labels",
-                                1,
-                                title,
-                                PRACTICE_VERSION,
-                                null,
-                                null,
-                                null,
-                                Map.of())));
+                                PRACTICE_VERSION, 5, "clear-labels", 1, title, PRACTICE_VERSION, null, null, null)));
 
         assertThat(reads.forBoard(WORKSPACE, BOARD, review))
                 .extracting(SealedBoardResult::practiceName)

@@ -491,13 +491,12 @@ jobs:
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
               # the practice guidance stories render the bundled guidance, the SVG sanitizer test
               # compares its allowlist with the server's, the card copy test reads the internal
-              # feedback terms, the code editor check serves the editor under the server's policy, and
+              # feedback terms, and
               # the theme token check compares the email colors with the light theme.
               - 'server/application/src/main/resources/practices/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
-              - 'server/application/src/main/resources/security/content-security-policy.txt'
               - 'server/application/src/main/resources/templates/email/html/**'
               - 'package.json'
               - 'pnpm-lock.yaml'

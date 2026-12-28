@@ -940,8 +940,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
     }
 
     /** Answers every fingerprint read and records whether a transaction was active at it. */
