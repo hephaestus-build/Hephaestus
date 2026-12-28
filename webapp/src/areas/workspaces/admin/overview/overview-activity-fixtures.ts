@@ -41,6 +41,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 	};
 	let total = 0;
 	let results = 0;
+	let problems = 0;
 	let feedback = 0;
 	let turns = 0;
 	let failed = 0;
@@ -79,6 +80,9 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		});
 		total += reviews;
 		results += produced;
+		if (produced > 0) {
+			problems += age % 4;
+		}
 		feedback += sent;
 		turns += count;
 		failed += broken;
@@ -229,7 +233,7 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		utcDates: true as const,
 	};
 	const { locations, withheldLocations } = destinations(feedback, withheld);
-	return { overview, activity, usage, timing, scope, locations, withheldLocations };
+	return { overview, problems, activity, usage, timing, scope, locations, withheldLocations };
 }
 
 function groupDays(overview: ReviewOverview, length: number) {

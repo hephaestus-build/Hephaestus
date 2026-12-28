@@ -52,6 +52,7 @@ it("refuses a member before requesting any admin overview reads", async () => {
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 		http.get("*/workspaces/acme/overview", read),
 		http.get("*/workspaces/acme/practices/reviews/overview", read),
+		http.get("*/workspaces/acme/practices/reviews/tab-counts", read),
 		http.get("*/workspaces/acme/practices/reviews/queue", read),
 		http.get("*/workspaces/acme/llm/usage/period", read),
 		http.get("*/workspaces/acme/overview/mentoring", read),
@@ -218,7 +219,7 @@ it("reads the same period for turns and spend and opens test statistics without 
 	expect(tests).not.toHaveBeenCalled();
 });
 
-it("filters feedback by destination, state and the same UTC period without loading comments", async () => {
+it("keeps problems and feedback in the same period without loading comments", async () => {
 	const reads: URLSearchParams[] = [];
 	const comments = vi.fn(() => HttpResponse.json({ content: [] }));
 	server.use(
@@ -228,6 +229,10 @@ it("filters feedback by destination, state and the same UTC period without loadi
 			return HttpResponse.json([{ reason: "GITHUB", count: 1, description: "On GitHub" }]);
 		}),
 		http.get("*/workspaces/acme/practices/reviews/feedback", comments),
+		http.get("*/workspaces/acme/practices/reviews/tab-counts", ({ request }) => {
+			reads.push(new URL(request.url).searchParams);
+			return HttpResponse.json({ reviews: 8, results: 19, problems: 13, feedback: 1 });
+		}),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/overview?range=7d");
@@ -237,6 +242,16 @@ it("filters feedback by destination, state and the same UTC period without loadi
 		ROUTE_RENDER_WAIT,
 	);
 	const query = new URL(provider.href).searchParams;
+	const problems = await screen.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: "13 problems" },
+		ROUTE_RENDER_WAIT,
+	);
+	const list = new URL(problems.href);
+	expect(list.pathname).toBe("/w/acme/admin/practices/reviews/problems");
+	for (const key of ["from", "to", "utcDates"]) {
+		expect(list.searchParams.get(key)).toBe(query.get(key));
+	}
 	expect(query.get("location")).toBe("GITHUB");
 	expect(query.get("state")).toBe("DELIVERED");
 	expect(query.get("utcDates")).toBe("true");

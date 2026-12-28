@@ -1,5 +1,11 @@
 import { cn } from "cn";
-import { MessagesSquareIcon, FlaskConicalIcon, MessageCircleIcon, PenLineIcon } from "lucide-react";
+import {
+	ListChecksIcon,
+	MessagesSquareIcon,
+	FlaskConicalIcon,
+	MessageCircleIcon,
+	PenLineIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import type {
 	MentoringActivity,
@@ -46,7 +52,12 @@ import type { WorkspaceReviewActivityProps } from "./WorkspaceReviewActivity";
 type CalendarProps = Pick<ReviewPipelineProps, "previous" | "previousName" | "scope" | "stages"> &
 	Pick<
 		WorkspaceReviewActivityProps,
-		"workspaceSlug" | "provider" | "locations" | "withheldLocations" | "previousActivity"
+		| "problems"
+		| "workspaceSlug"
+		| "provider"
+		| "locations"
+		| "withheldLocations"
+		| "previousActivity"
 	> & {
 		activity?: MentoringActivity;
 		timeline?: Timeline;
@@ -560,12 +571,30 @@ export function WorkspaceReviewCalendar(props: CalendarProps) {
 			<ActivityRow
 				layout="column"
 				accessory={
-					key === "reviews" ? <WorkKinds {...props} counts={overview.workKinds} /> : undefined
+					{
+						reviews: <WorkKinds {...props} counts={overview.workKinds} />,
+						results: (
+							<InlineLink
+								size="sm"
+								tone="action"
+								render={
+									<ReviewListLink
+										workspaceSlug={workspaceSlug}
+										destination={{ list: "problems", search: scopeSearch(scope) }}
+									/>
+								}
+							>
+								<ListChecksIcon className="size-3.5" aria-hidden />
+								{props.problems === undefined
+									? "View problems"
+									: `${props.problems} ${props.problems === 1 ? "problem" : "problems"}`}
+							</InlineLink>
+						),
+						feedback: undefined,
+					}[key]
 				}
 				icon={def.icon}
-				label={
-					{ reviews: "Reviews", feedback: "Feedback delivery", results: "Practice results" }[key]
-				}
+				label={{ reviews: "Reviews", feedback: "Feedback delivery", results: "Results" }[key]}
 				value={sumText(total)}
 				timeline={overview}
 				rows={overview.buckets.map((b) => ({

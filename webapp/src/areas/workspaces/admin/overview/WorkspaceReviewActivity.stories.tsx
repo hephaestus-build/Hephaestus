@@ -13,6 +13,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "acme",
+		problems: period.problems,
 		range: "30d",
 		onRangeChange: fn(),
 		scope: period.scope,
@@ -31,11 +32,11 @@ const meta = preview.meta({
 /** Status and destination links carry the same period. Inspecting a day never changes them. */
 export const InspectActivity = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const results = canvas.getByRole("link", { name: "Practice results" });
+		const results = canvas.getByRole("link", { name: "Results" });
 		const href = results.getAttribute("href");
 		await expect(href).toMatch(/utcDates=true/u);
 		await expect(href).toMatch(/liveOnly=true/u);
-		const dates = canvas.getAllByRole<HTMLAnchorElement>("link", { name: /^Practice results ·/u });
+		const dates = canvas.getAllByRole<HTMLAnchorElement>("link", { name: /^Results ·/u });
 		dates[0]?.focus();
 		await userEvent.keyboard("{ArrowRight}");
 		await expect(dates[1]).toHaveFocus();

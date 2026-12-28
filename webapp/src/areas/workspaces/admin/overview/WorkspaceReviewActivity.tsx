@@ -25,6 +25,7 @@ import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
 	workspaceSlug: string;
+	problems?: number;
 	provider?: ProviderType;
 	range: ReviewRange;
 	onRangeChange: (range: ReviewRange) => void;
@@ -44,6 +45,7 @@ export interface WorkspaceReviewActivityProps {
 export function WorkspaceReviewActivity({
 	provider,
 	workspaceSlug,
+	problems,
 	range,
 	onRangeChange,
 	scope,
@@ -103,6 +105,7 @@ export function WorkspaceReviewActivity({
 						/>
 					)}
 					<WorkspaceReviewCalendar
+						problems={problems}
 						timeline={timeline}
 						locations={locations}
 						withheldLocations={withheldLocations}

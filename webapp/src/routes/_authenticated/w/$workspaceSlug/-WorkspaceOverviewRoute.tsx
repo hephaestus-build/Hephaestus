@@ -16,7 +16,7 @@ import { connectionNeedsAttention } from "@/areas/connections/admin/integrations
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
+import { rangeScope, scopeSearch } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
 	ALL_TIME,
 	REVIEW_RANGE_DEFS,
@@ -29,6 +29,7 @@ import {
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
+import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { workspaceSetupPreferenceKey } from "@/areas/workspaces/admin/overview/workspace-setup-preference";
 import { WorkspaceNow } from "@/areas/workspaces/admin/overview/WorkspaceNow";
 import {
@@ -117,6 +118,7 @@ function OverviewDetails(
 	const path = { workspaceSlug };
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(nowMs, range);
 	const scope = { ...(from === undefined ? {} : rangeScope(from, nowMs)), liveOnly: true as const };
+	const { problems } = useReviewTabCounts(workspaceSlug, scopeSearch(scope));
 	const overview = usePracticeReviewOverview(workspaceSlug, from, true);
 	const previous = usePreviousReviewPeriod(workspaceSlug, from, range, true);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
@@ -306,6 +308,7 @@ function OverviewDetails(
 							});
 						}}
 						scope={scope}
+						problems={problems}
 						overview={overview}
 						previous={previous}
 						usage={budgetStatus}

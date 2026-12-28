@@ -78,8 +78,16 @@ function sections(phase: Phase) {
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {
-					const { overview, activity, timing, usage, scope, locations, withheldLocations } =
-						activityPeriod(phase, range);
+					const {
+						overview,
+						problems,
+						activity,
+						timing,
+						usage,
+						scope,
+						locations,
+						withheldLocations,
+					} = activityPeriod(phase, range);
 					const before = range === "all" ? undefined : activityPeriod(phase, range, true);
 					return (
 						<WorkspaceReviewActivity
@@ -90,6 +98,7 @@ function sections(phase: Phase) {
 							onRangeChange={setRange}
 							locations={locations}
 							withheldLocations={withheldLocations}
+							problems={problems}
 							scope={range === "all" ? { liveOnly: true } : scope}
 							previous={
 								before
@@ -117,6 +126,7 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("4 running")).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "25 problems" })).toBeVisible();
 		await expect(canvas.getByText("63 runs")).toBeVisible();
 		await expect(canvas.getByText("20 for feedback")).toBeVisible();
 		await expect(canvas.getByText("43 in conversations")).toBeVisible();
