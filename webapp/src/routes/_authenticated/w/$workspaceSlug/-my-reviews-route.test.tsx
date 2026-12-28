@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
+import { assert, beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
 
 import type { EvidenceCitation, ReviewTraceResult } from "@/api/types.gen";
 import {
@@ -263,9 +263,7 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		feedbackAfterReview: { work: "PERSON_ONLY" },
 	};
 	const [practice, second] = operational.practices;
-	if (practice === undefined || second === undefined) {
-		throw new Error("The review needs two practices.");
-	}
+	assert(practice !== undefined && second !== undefined, "The review needs two practices.");
 	const earlier = {
 		...review,
 		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027cf",

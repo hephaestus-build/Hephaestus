@@ -306,29 +306,39 @@ const passages = [
 		path: "src/queue/retry.ts",
 		startLine: 14,
 		quote:
-			"export function retry(request: Request) {\n  if (request.cancelled) return;\n  return retryQueue.enqueue(request);\n}",
+			"export function retry(request: Request) {\n  const signal = AbortSignal.timeout(RETRY_TIMEOUT_MS);\n  return retryQueue.enqueue(request, { signal });\n}",
 	},
 	{
 		path: "src/queue/worker.ts",
 		startLine: 32,
-		quote: "const next = await queue.take();\nif (next) {\n  await run(next);\n}",
+		quote:
+			"const next = await queue.take();\nif (next) {\n  await run(next.request, { signal: next.signal });\n}",
 	},
 	{
 		path: "test/queue/retry.test.ts",
 		startLine: 21,
 		quote:
-			'it("retries a transient failure", async () => {\n  await expect(retry(failedRequest)).resolves.toBeDefined();\n});',
+			'it("rejects a retry after the client timeout", async () => {\n  await expect(retry(slowRequest)).rejects.toThrow("Timeout");\n});',
 	},
 ];
 
 type CourseResult = (typeof courseResults)[number];
+
+function courseProblemAdvice(stored: CourseResult) {
+	if (stored.reviewId !== completeCase?.id) {
+		return "Keep the queue behavior in this change and move unrelated settings to another change.";
+	}
+	return stored.practiceSlug === "describe-what-and-why"
+		? "Explain why a retry needs its own timeout, and what the caller sees when it expires."
+		: "Give reviewers the test command and say which error a timed-out retry should return.";
+}
 
 function courseCitations(stored: CourseResult): EvidenceCitation[] {
 	if (stored.reviewId !== completeCase?.id && stored.problemCount === 0) {
 		return [];
 	}
 	const index = courseResults
-		.filter(({ reviewId }) => reviewId === stored.reviewId)
+		.filter((recorded) => recorded.reviewId === stored.reviewId)
 		.indexOf(stored);
 	const first = passages[index % passages.length] ?? passages[0];
 	return first === undefined
@@ -396,11 +406,22 @@ function asReviewRef(
 	};
 }
 
+function plannedPractices(entry: (typeof courseReviews)[number]) {
+	return entry.id === completeCase?.id
+		? entry.practices.filter(({ practiceSlug }) =>
+				courseResults.some(
+					(result) => result.reviewId === entry.id && result.practiceSlug === practiceSlug,
+				),
+			)
+		: entry.practices;
+}
+
 function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 	const { item, completedAt, createdAt, orderedAt, sealedAt, startedBy, ...facts } = entry;
 	const source = reviewById.get(entry.id);
 	return {
 		...facts,
+		practices: plannedPractices(entry),
 		item: { ...item, removedAt: undefined },
 		completedAt: completedAt === null ? null : new Date(completedAt),
 		createdAt: new Date(createdAt),
@@ -432,7 +453,7 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 }
 
 function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
-	return entry.practices.map((practice, index) => ({
+	return plannedPractices(entry).map((practice, index) => ({
 		...scanStep,
 		id: `d7c78c21-f96e-4e48-96a8-${String(index + 1).padStart(12, "0")}`,
 		name: practice.practiceSlug,
@@ -442,8 +463,8 @@ function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
 		state:
 			entry.status === "PARTIAL" &&
 			!courseResults.some(
-				({ reviewId, practiceSlug }) =>
-					reviewId === entry.id && practiceSlug === practice.practiceSlug,
+				(recorded) =>
+					recorded.reviewId === entry.id && recorded.practiceSlug === practice.practiceSlug,
 			)
 				? "FAILED"
 				: "SUCCEEDED",
@@ -634,8 +655,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					position,
 					resultId: stored.id,
 					explanation: "This part of the change needs a separate review.",
-					nextStep:
-						"Keep the queue behavior in this change and move unrelated settings to another change.",
+					nextStep: courseProblemAdvice(stored),
 				})),
 				example: null,
 				marks: [],
@@ -734,7 +754,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 						contentState: "SHOWN",
 						fileCount: new Set(
 							courseResults
-								.filter(({ reviewId }) => reviewId === params.reviewId)
+								.filter((recorded) => recorded.reviewId === params.reviewId)
 								.flatMap((recorded) => courseCitations(recorded).map(({ path }) => path)),
 						).size,
 						files: [],
@@ -809,13 +829,16 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			const step =
 				entry === undefined ? undefined : courseSteps(entry).find(({ id }) => id === params.stepId);
 			const answer = courseResults.find(
-				(result) => result.reviewId === entry?.id && result.practiceSlug === step?.practice?.slug,
+				(recorded) =>
+					recorded.reviewId === entry?.id && recorded.practiceSlug === step?.practice?.slug,
 			);
 			return admin && step !== undefined
 				? HttpResponse.json({
 						step,
 						loopKey: answer === undefined ? null : (courseCitations(answer)[0]?.path ?? null),
-						output: answer?.summary ?? null,
+						output:
+							answer?.summary ??
+							(answer?.outcome === "MET" ? "The reviewed change follows this practice." : null),
 						error: step.state === "FAILED" ? "The check did not finish in time." : null,
 					} satisfies ReviewStepDetail)
 				: unknown();

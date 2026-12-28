@@ -265,7 +265,7 @@ function withoutResult(code: ReviewPracticeStatus) {
 
 function practiceReason(practice: ReviewPractice | undefined, stopReason: string | null) {
 	if (practice === undefined) {
-		return undefined;
+		return;
 	}
 	return reviewReasonSentence(practice.reason ?? stopReason);
 }
@@ -392,7 +392,7 @@ function ResultPanels({
 						))}
 					</div>
 				)}
-				{files.length > 1 && fileIndex >= 0 && (
+				{files.length > 1 && fileIndex !== -1 && (
 					<div className="flex items-center justify-between gap-2 rounded-md border p-1">
 						<Button
 							variant="ghost"

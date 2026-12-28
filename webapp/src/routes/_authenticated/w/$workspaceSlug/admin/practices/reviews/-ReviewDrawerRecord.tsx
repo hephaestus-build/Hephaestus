@@ -36,6 +36,7 @@ import { REQUEST_BLOCKED } from "@/areas/reviews/admin/practice-reviews/RequestR
 import { ResultLevel } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
+	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
 	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
@@ -92,18 +93,24 @@ export default function ReviewDrawerRecord({
 		return <TraceLevelRead {...shared} record={record} onOpen={onOpenOverTrace} />;
 	}
 	switch (record.kind) {
-		case "review":
+		case "review": {
 			return <ReviewLevelRead {...shared} reviewId={record.id} />;
-		case "result":
+		}
+		case "result": {
 			return <ResultLevelRead {...shared} resultId={record.id} />;
-		case "problem":
+		}
+		case "problem": {
 			return <ProblemLevelRead {...shared} problemId={record.id} />;
-		case "feedback":
+		}
+		case "feedback": {
 			return <FeedbackLevelRead {...shared} feedbackId={record.id} />;
-		case "item":
+		}
+		case "item": {
 			return <ItemLevelRead {...shared} itemId={record.id} />;
-		case "practice":
+		}
+		case "practice": {
 			return <PracticeLevelRead {...shared} practiceSlug={record.id} />;
+		}
 	}
 }
 

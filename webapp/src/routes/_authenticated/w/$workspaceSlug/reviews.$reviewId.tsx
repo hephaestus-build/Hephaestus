@@ -6,7 +6,6 @@ import type {
 	ItemRef,
 	ReviewDetail,
 	ReviewRef,
-	ReviewStep,
 	ReviewTraceContent,
 } from "@/api/types.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
@@ -182,11 +181,7 @@ function ReviewRoute() {
 					trace={trace ?? undefined}
 					author={reads.author?.name}
 					reviewId={path.reviewId}
-					steps={
-						reads.steps?.status === "ready" && reads.steps.data.contentState === "SHOWN"
-							? reads.steps.data.steps
-							: []
-					}
+					steps={reads.steps}
 				/>
 			)}
 			workflow={
@@ -374,7 +369,7 @@ interface CasePracticesProps {
 	outcome: OutcomeFilter | undefined;
 	author: string | undefined;
 	reviewId: string;
-	steps: ReviewStep[];
+	steps: ReturnType<typeof useReviewPageReads>["steps"];
 }
 
 function CasePractices({
@@ -420,14 +415,18 @@ function CasePractices({
 			selected={selected}
 			workspaceSlug={workspaceSlug}
 			renderWorkflow={(practiceSlug) => {
-				const step = steps.find(
-					(entry) => entry.practice?.slug === practiceSlug && entry.contents === "STORED",
-				);
+				const step =
+					steps?.status === "ready" && steps.data.contentState === "SHOWN"
+						? steps.data.steps.find(
+								(entry) => entry.practice?.slug === practiceSlug && entry.contents === "STORED",
+							)
+						: undefined;
 				return step === undefined ? null : (
 					<InlineLink
 						render={
 							<Link
 								to="."
+								resetScroll
 								search={(previous) => ({ ...previous, step: step.id, view: "workflow" })}
 							/>
 						}
@@ -443,6 +442,7 @@ function CasePractices({
 							<Link
 								to="/w/$workspaceSlug/reviews/$reviewId"
 								params={{ workspaceSlug, reviewId }}
+								resetScroll
 								search={{ view: "feedback" }}
 							/>
 						}

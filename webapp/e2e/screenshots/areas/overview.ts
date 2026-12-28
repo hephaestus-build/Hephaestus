@@ -112,6 +112,16 @@ function courseTables(course: typeof orbitCourse | typeof seminarCourse) {
 				? practice.slug === story.feedback.verify.practice.slug
 				: practice.active && practice.itemKind === review.item.kind,
 		);
+		let itemVersion: string | null = null;
+		if (review.item.kind === ITEM_KIND.pullRequest) {
+			itemVersion = revision;
+		} else if (review.item.kind === ITEM_KIND.document) {
+			itemVersion = String(
+				[...planFor.values()].filter(
+					(earlier) => earlier.item.id === review.item.id && earlier.createdAt <= review.createdAt,
+				).length,
+			);
+		}
 		return {
 			activeJobCount: active ? 1 : 0,
 			audience: { kind: personal ? "PERSONAL" : "OPERATIONAL", teamProjectId: null },
@@ -127,17 +137,7 @@ function courseTables(course: typeof orbitCourse | typeof seminarCourse) {
 			feedbackAfterReview: null,
 			id: review.id,
 			item: workItem(review.item),
-			itemVersion:
-				review.item.kind === ITEM_KIND.pullRequest
-					? revision
-					: review.item.kind === ITEM_KIND.document
-						? String(
-								[...planFor.values()].filter(
-									(earlier) =>
-										earlier.item.id === review.item.id && earlier.createdAt <= review.createdAt,
-								).length,
-							)
-						: null,
+			itemVersion,
 			jobCount: 1,
 			kind: "ITEM",
 			model: orbitCourse.models.review,
