@@ -698,21 +698,20 @@ function PersonalAiSettingsSection() {
 			});
 		},
 	});
+	if (data === undefined) {
+		return (
+			<PersonalAiSettingsCard state={state.status === "error" ? state : { status: "loading" }} />
+		);
+	}
 	return (
 		<PersonalAiSettingsCard
-			state={
-				data === undefined
-					? state.status === "error"
-						? state
-						: { status: "loading" }
-					: {
-							status: "ready",
-							settings: data,
-							pending: update.isPending,
-							refreshFailure: retainedReadFailure(state),
-							onSave: (body, etag) => update.mutate({ headers: { "If-Match": etag }, body }),
-						}
-			}
+			state={{
+				status: "ready",
+				settings: data,
+				pending: update.isPending,
+				refreshFailure: retainedReadFailure(state),
+				onSave: (body, etag) => update.mutate({ headers: { "If-Match": etag }, body }),
+			}}
 		/>
 	);
 }

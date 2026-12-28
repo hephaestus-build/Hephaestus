@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
@@ -31,7 +31,7 @@ interface AdminWorkspaceUsageDetailsProps {
 	month: string;
 	now: Date;
 	isCurrentMonth: boolean;
-	monthControl?: ReactNode;
+	monthControl?: ReactElement;
 }
 
 export function AdminWorkspaceUsageDetails({

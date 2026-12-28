@@ -57,7 +57,7 @@ function integrationStatus(integration: AdminWorkspaceDetails["integrations"][nu
 
 export function AdminWorkspacePage({
 	state,
-	canHandOver,
+	canHandOver = false,
 	onChangeBudget,
 	onAppointOwner,
 	budget,
@@ -197,7 +197,7 @@ export function AdminWorkspacePage({
 						)}
 					</Section>
 					{usageDetails}
-					{audit && <Section title="Audit log">{audit}</Section>}
+					{audit != null && audit !== false && <Section title="Audit log">{audit}</Section>}
 				</>
 			)}
 		</PageLayout>

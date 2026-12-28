@@ -215,7 +215,7 @@ export default function Header({
 								<div className="relative">
 									<DropdownMenuTrigger
 										// The initials show when there is no picture, so the name holds them too (WCAG 2.5.3).
-										aria-label={`Account, ${initials}${waitingFeedback ? `, ${waitingFeedback}` : ""}`}
+										aria-label={`Account, ${initials}${waitingFeedback === undefined ? "" : `, ${waitingFeedback}`}`}
 										render={<Button variant="ghost" size="icon" shape="pill" />}
 									>
 										<Avatar className="hover:brightness-90">
@@ -226,10 +226,11 @@ export default function Header({
 											<AvatarFallback>{initials}</AvatarFallback>
 										</Avatar>
 									</DropdownMenuTrigger>
-									{waitingFeedback && (
+									{waitingFeedback !== undefined && (
 										<Badge
 											variant="destructive"
-											className="pointer-events-none absolute -end-1 top-0 h-4 min-w-4 justify-center px-1 text-[10px]"
+											size="xs"
+											className="pointer-events-none absolute -end-1 top-0"
 											aria-hidden
 										>
 											{waitingNumber}
@@ -289,7 +290,7 @@ export default function Header({
 										>
 											<ShieldCheck aria-hidden />
 											<span>{PAGE_LABELS["instance-administration"]}</span>
-											{waitingFeedback && (
+											{waitingFeedback !== undefined && (
 												<Badge variant="secondary" className="ms-auto">
 													<span aria-hidden>{waitingNumber}</span>
 													<span className="sr-only">, {waitingFeedback}</span>

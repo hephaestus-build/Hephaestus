@@ -266,9 +266,10 @@ function OverviewFacts({
 		recentActivity,
 	} = overview;
 	const unchecked = "Could not check";
-	const configurationStatus = configuration?.some((fact) => fact.status === "ACTION_REQUIRED")
-		? "Needs attention"
-		: "Checks passed";
+	const configurationStatus =
+		configuration?.some((fact) => fact.status === "ACTION_REQUIRED") === true
+			? "Needs attention"
+			: "Checks passed";
 	let signInStatus = unchecked;
 	if (signIn?.status === "SATISFIED") {
 		signInStatus = "Available";

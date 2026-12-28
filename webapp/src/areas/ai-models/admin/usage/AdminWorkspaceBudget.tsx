@@ -19,7 +19,7 @@ export function AdminWorkspaceBudget({ details }: { details: AdminWorkspaceDetai
 			<DescriptionListRow label={`Confirmed spend · ${formatMonthLabel(details.month)}`}>
 				<div className="space-y-1">
 					<p className="tabular-nums">{formatCostUsd(shared.spendUsd)}</p>
-					{unmeasured && <p className="text-xs text-muted-foreground">{unmeasured}</p>}
+					{unmeasured != null && <p className="text-xs text-muted-foreground">{unmeasured}</p>}
 					{shared.verdict === "UNVERIFIABLE" && (
 						<StatusBadge def={CAP_STATE_DEFS.SHARED.UNPRICED} />
 					)}

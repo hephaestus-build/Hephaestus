@@ -2,6 +2,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { NOW } from "#screenshot-story";
+import type { AdminWorkspaceDetails } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -22,7 +23,7 @@ const withoutBudget = {
 		instanceMonthlyBudgetUsd: undefined,
 		instanceBudgetChoice: "NOT_CHOSEN",
 	},
-};
+} satisfies AdminWorkspaceDetails;
 
 const meta = preview.meta({
 	component: AdminWorkspacePage,
@@ -52,6 +53,7 @@ export const WithUsageAndAudit = meta.story({
 		usageDetails: (
 			<ServerStoryWorkspaceUsage
 				workspace={orbitDetails.usage}
+				fx={undefined}
 				detail={{
 					status: "ready",
 					report: withMonthTotals(usageReport(orbitDetails.month), {
