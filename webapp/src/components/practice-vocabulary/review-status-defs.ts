@@ -188,7 +188,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
 	NO_SANDBOX_ROOM: "Hephaestus had no room to run this review in time.",
-	TEAM_AI_NOT_PERMITTED: "AI review of team work is not allowed in this workspace.",
+	BOARD_REVIEWS_OFF: "Board reviews are off in this workspace.",
 	PERSON_ATTRIBUTION_UNKNOWN:
 		"Hephaestus could not confirm whose data this work holds, so it did not review it.",
 	WORKFLOW_FAILED:
@@ -249,8 +249,8 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	BUDGET: "A budget limit stopped the review of this practice.",
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
-	ROLE_UNAVAILABLE:
-		"Not reviewed. Hephaestus does not show the reason here. It says nothing about the work.",
+	WORK_NOT_PERMITTED: "Hephaestus may not use this work. The setup is correct.",
+	ROLE_UNAVAILABLE: "No eligible person holds the role this practice checks.",
 	ROLE_AMBIGUOUS:
 		"More than one eligible person holds the role that this practice is about, and Hephaestus does not guess which one.",
 	OUTSIDE_REVIEW_SCOPE: "This work or this person is outside the workspace’s review scope.",

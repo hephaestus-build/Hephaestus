@@ -37,12 +37,12 @@ import { chainReview, type TraceNode } from "./review-trace";
 export type TraceSpanKind = "asked" | "queue" | "preparation" | "execution" | "run" | "delivery";
 
 export const TRACE_SPAN_LABELS: Record<TraceSpanKind, string> = {
-	asked: "Until asked",
+	asked: "Before request",
 	queue: "Queue",
 	preparation: "Preparation",
-	execution: "Execution",
+	execution: "Reviewing",
 	run: "Run",
-	delivery: "To developer",
+	delivery: "Posting",
 };
 
 export type MeasuredSpanKind = Extract<TraceSpanKind, "asked" | "queue" | "run" | "delivery">;

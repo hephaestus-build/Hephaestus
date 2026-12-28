@@ -13,18 +13,18 @@ import { shownFigure } from "@/lib/small-counts";
 
 import {
 	CountCells,
+	CountInfo,
 	type CountLinks,
 	Marker,
 	PRACTICE_COUNT_COLUMNS,
 	type PracticeCountsTableProps,
 	rowCounts,
-	STACKED_FULL_WIDTH,
 } from "./PracticeCountsTable";
 import { needsALookFirst } from "./review-attention";
 import { practiceLevel } from "./review-levels";
 import { resultSlots } from "./review-outcomes";
 import type { ReviewRange } from "./review-range";
-import { ReviewListLink } from "./ReviewListLink";
+
 import { isTurnedOff } from "./ShowTurnedOffSwitch";
 
 export function WorkspacePracticeCounts({
@@ -37,10 +37,18 @@ export function WorkspacePracticeCounts({
 }: Omit<PracticeCountsTableProps, "filter"> & { range: ReviewRange; feedbackSupported: boolean }) {
 	const [practice, results, ...otherColumns] = PRACTICE_COUNT_COLUMNS;
 	const columns = [
-		{ ...practice, label: "Practice", className: "@2xl:min-w-56 @2xl:w-2/5" },
+		{ ...practice, label: "Practice", className: "@2xl:min-w-40 @2xl:w-3/10" },
 		{ ...results, label: "Results" },
 		...otherColumns.filter(({ label }) => feedbackSupported || label !== "Feedback delivered"),
-	];
+	].map((column, index) =>
+		index === 0
+			? column
+			: {
+					...column,
+					info: undefined,
+					className: "text-right text-balance whitespace-normal @2xl:w-1/10 @2xl:px-2",
+				},
+	);
 	const ariaLabel = "Practices by priority";
 	if (state.status !== "ready" || (state.stale && state.overview.practices.length === 0)) {
 		return <RecordTableSkeleton aria-label={ariaLabel} columns={columns} rows={4} />;
@@ -65,6 +73,7 @@ export function WorkspacePracticeCounts({
 		<RecordTable
 			aria-label={ariaLabel}
 			columns={columns}
+			footer={<CountInfo showFeedback={feedbackSupported} />}
 			rows={rows}
 			rowKey={({ practiceSlug }) => practiceSlug}
 			renderRow={(counts) => (
@@ -94,8 +103,11 @@ function PracticeSummaryRow({
 }) {
 	const scope = links && { ...links.scope, practiceSlug: counts.practiceSlug };
 	return (
-		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
-			<TableCell className="space-y-2 whitespace-normal @2xl:min-w-56">
+		<TableRow
+			variant="static"
+			className="@max-2xl:flex! @max-2xl:flex-wrap @2xl:[&>td:last-child]:text-right! @2xl:[&>td:last-child]:align-middle!"
+		>
+			<TableCell className="space-y-2 whitespace-normal @max-2xl:w-full @2xl:min-w-40">
 				{links ? (
 					<InlineLink
 						render={
@@ -118,23 +130,18 @@ function PracticeSummaryRow({
 				{counts.results !== null && (
 					<OutcomeStrip
 						label={`${counts.practiceName} results by outcome`}
-						legendClassName="@2xl:hidden"
-						slots={resultSlots(counts.results, scope).map((slot) => ({
-							...slot,
-							label: slot.def.label.toLowerCase(),
-							link: links && slot.target && (
-								<ReviewListLink workspaceSlug={links.workspaceSlug} destination={slot.target} />
-							),
-						}))}
+						legendClassName="sr-only"
+						slots={resultSlots(counts.results)}
 					/>
 				)}
 			</TableCell>
 			<CountCells
+				compact
 				{...rowCounts(counts)}
 				met={shownFigure(counts.results?.met ?? null)}
 				showFeedback={feedbackSupported}
 				compactOutcomes={counts.results !== null}
-				className="@2xl:align-middle!"
+				className="@max-2xl:text-xs @2xl:px-2 @2xl:text-right @2xl:align-middle! @2xl:whitespace-normal"
 				links={links && scope && { ...links, scope }}
 			/>
 		</TableRow>

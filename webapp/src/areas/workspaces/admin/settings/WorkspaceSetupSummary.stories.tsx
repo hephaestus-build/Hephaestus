@@ -26,7 +26,8 @@ const ready: WorkspaceSetupFacts = {
 };
 
 const fresh: WorkspaceSetupFacts = {
-	repositories: { status: "not-connected" },
+	sources: [],
+	repositories: { status: "unknown" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
 	reviewModel: { status: "known", serves: false },
@@ -92,10 +93,10 @@ export const Default = meta.story({
 export const FreshWorkspace = meta.story({
 	args: { workspaceSlug: "ase-new", state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
+		await expect(rowOf(canvas.getByRole("link", { name: "Work sources" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText(/^Not connected\./u)).toBeVisible();
+		await expect(canvas.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
 		await expect(
 			canvas.getByText("Only practices that need no model can run until a review model is ready."),
@@ -392,5 +393,69 @@ export const RetryPending = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+/** Only unfinished tasks appear here. The server confirms completion. */
+export const Onboarding = meta.story({
+	args: { overview: true, state: { status: "ready", facts: fresh } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: /Connect a source/u })).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations",
+		);
+		await expect(canvas.getByRole("link", { name: /Next step · Connect a source/u })).toBeVisible();
+		await expect(canvas.getByText(/GitHub, GitLab, Slack or Figma/u)).toBeVisible();
+		await expect(canvas.getByText("0 of 6 complete")).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "Set up this workspace" });
+		const { left } = toggle.getBoundingClientRect();
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle.getBoundingClientRect().left).toBe(left);
+		await userEvent.click(toggle);
+	},
+});
+
+/** Once setup is complete the page keeps a single status beside its title. */
+export const CompletedOverview = meta.story({
+	args: { workspaceSlug: "ase-complete", overview: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Setup complete")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByText("Done")).toBeNull();
+	},
+});
+
+export const DocumentsAndChannels = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				sources: [
+					{
+						provider: "OUTLINE",
+						active: true,
+						usable: true,
+						selected: true,
+						ready: true,
+						failed: false,
+					},
+					{
+						provider: "SLACK",
+						active: true,
+						usable: false,
+						selected: true,
+						ready: false,
+						failed: true,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline is ready for reviews.")).toBeVisible();
+		await expect(canvas.getByText(/^Reconnect Slack/u)).toBeVisible();
+		await expect(canvas.queryByText("Repositories")).not.toBeInTheDocument();
 	},
 });

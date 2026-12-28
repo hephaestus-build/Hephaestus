@@ -44,7 +44,6 @@ export const Default = meta.story({
 		await expect(figureOf(canvas, "Results")).toHaveTextContent("33");
 		await expect(figureOf(canvas, "Marked incorrect")).toHaveTextContent("1 of 33");
 		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 10");
-		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Edit guide and details" })).toBeVisible();
 	},
 });
@@ -67,7 +66,6 @@ export const NoResultsInRange = meta.story({
 		await expect(
 			canvas.getByText("No results to count for this practice in these days."),
 		).toBeVisible();
-		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
 	},
 });
 
@@ -98,20 +96,5 @@ export const LoadFailed = meta.story({
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
-	},
-});
-
-/** Fewer than five reviews judged the practice: the summary gives no figure. */
-export const Withheld = meta.story({
-	args: {
-		counts: {
-			status: "ready",
-			stale: false,
-			counts: { ...thinControllers, results: null, resultsMarkedIncorrect: null, feedback: null },
-		},
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText("Figures for this practice are not shown for this range.");
-		await expect(canvas.queryByText("Results", { selector: "dt" })).toBeNull();
 	},
 });

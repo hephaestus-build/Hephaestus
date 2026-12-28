@@ -82,7 +82,6 @@ function test(index: number, draft: boolean): VersionTest {
 		reviewId: `test-${index}-${draft}`,
 		cost: draft ? 0.09 : 0.11,
 		elapsedSeconds: draft ? 10 : 14,
-		questions: [],
 		repeatedOutcomes: draft && index === 2 ? ["MET", "MET", "NOT_MET", "MET"] : undefined,
 		outcome: {
 			outcome: met ? "MET" : "NOT_MET",

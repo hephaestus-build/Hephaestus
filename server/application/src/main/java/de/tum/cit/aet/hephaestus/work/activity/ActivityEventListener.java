@@ -9,11 +9,7 @@ import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -364,42 +360,5 @@ public class ActivityEventListener {
             case COMMENTED, DISMISSED -> ActivityEventType.REVIEW_COMMENTED;
             case PENDING, UNKNOWN -> null;
         };
-    }
-
-    /**
-     * Handle commit author reconciliation events emitted by the work.scm module
-     * after commit author identities have been resolved (via email lookup, provider
-     * user API, or server-side author harvest) for a repository.
-     *
-     * <p>Commit events are no longer recorded. The stored COMMIT_CREATED events that were
-     * ingested before author resolution have {@code actor_id=NULL}. This handler rewrites those ledger rows so the
-     * work is attributed to the resolved contributor. Scoped per-repository to keep the UPDATE bounded.
-     *
-     * <p>Uses {@link EventListener} (not {@code @TransactionalEventListener}) because
-     * the publishers ({@code CommitAuthorEnrichmentService}, {@code GitLabCommitAuthors})
-     * run bulk UPDATEs that auto-commit per statement outside a surrounding transaction.
-     * {@code AFTER_COMMIT} would silently drop the event when no transaction is active.
-     * The underlying {@code backfillCommitActors} UPDATE is idempotent (guarded by
-     * {@code actor_id IS NULL}), so replay safety is preserved.
-     */
-    @Async("activityExecutor")
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    @EventListener
-    public void onCommitAuthorsReconciled(ScmDomainEvent.CommitAuthorsReconciled event) {
-        Long repositoryId = event.repositoryId();
-        if (repositoryId == null) {
-            return;
-        }
-        String correlationId = event.context() != null ? event.context().correlationId() : null;
-        try {
-            int updated = activityEventService.backfillCommitActors(repositoryId);
-            log.info(
-                    "Backfilled {} COMMIT_CREATED activity events: repoId={}, correlationId={}",
-                    updated,
-                    repositoryId,
-                    correlationId);
-        } catch (Exception e) {
-            log.error("Failed to backfill commit actors: repoId={}, correlationId={}", repositoryId, correlationId, e);
-        }
     }
 }

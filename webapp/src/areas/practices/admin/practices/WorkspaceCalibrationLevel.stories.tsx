@@ -130,7 +130,6 @@ const second: VersionTest = {
 	name: "Describe the test",
 	reviewId: "review-3",
 	state: "queued",
-	questions: [],
 	onCancel: fn(),
 };
 export const Running = meta.story({

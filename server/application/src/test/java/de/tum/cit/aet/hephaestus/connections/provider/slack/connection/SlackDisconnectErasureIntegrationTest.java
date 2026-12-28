@@ -33,12 +33,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
@@ -414,7 +414,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
      * Tests run asynchronous listeners on the thread of the handler. After the removal commits, such a listener can write
      * while the disconnect deletes the event or after that, and the inbox refuses the write.
      */
-    private boolean handleRemoval(ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+    private boolean handleRemoval(ProviderEventStore.Claimed claimed, EventHandler handler) {
         try {
             return StoredEventHandling.dispatch(dispatch, claimed, handler);
         } catch (RuntimeException refused) {
@@ -942,7 +942,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
         new IntegrationDispatchScope(workspaceId).call(() -> {
-            botTokenRevocationService.onUninstall(team, eventType, eventId, EventAttempt.none());
+            botTokenRevocationService.onUninstall(team, eventType, eventId, EventSteps.untracked());
             return null;
         });
     }

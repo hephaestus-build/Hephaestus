@@ -32,6 +32,7 @@ A sync reads the current work in GitLab. It does not bring back every change tha
 - For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
 - Find the cause in the server log. The page shows the number of the event, which the log calls `integration.event.id`.
   Read `error.root_type` and the sanitized stack frames of its `integration.event.captured` record.
+  When a handler cannot read the event, the frames show the inbox. Read `error.root_type` for the parser failure class.
   An event with the error type `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
 
 ## Find the event

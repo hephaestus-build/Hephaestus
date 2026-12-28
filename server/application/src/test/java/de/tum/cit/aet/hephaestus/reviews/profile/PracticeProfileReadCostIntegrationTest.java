@@ -455,8 +455,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT checks->'EGRESS' IS NULL FROM feedback WHERE id=?", Boolean.class, feedbackId))
                 .isTrue();
-        assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
-                .isFalse();
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(
                         workspaceId, scenario.practice().getId()))
                 .isEmpty();
@@ -474,8 +472,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         workspaceId, scenario.practice().getId()))
                 .extracting(card -> card.id())
                 .containsExactly(delivered);
-        assertThat(practicePageFeedback.canRead(workspaceId, scenario.practice().getId()))
-                .isTrue();
     }
 
     /** The page reads the practices of its cards at once, so 50 results cost it no more statements than one. */
@@ -546,8 +542,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         original.script(),
                         original.scan(),
                         original.lineNotes(),
-                        new PracticeGuidance("Present reason.", "Present example.", null, null, null),
-                        null),
+                        new PracticeGuidance("Present reason.", "Present example.", null, null, null)),
                 null);
 
         assertThat(practicePageFeedback.getOwnPracticePageFeedback(
@@ -948,8 +943,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,

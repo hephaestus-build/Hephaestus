@@ -24,9 +24,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
@@ -181,7 +181,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                                     .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
-            preparations.prepareRepair(ws, reviewId, conversation(supportingResult.getId()));
+            store.prepareAll(ws, reviewId, List.of(conversation(supportingResult.getId())));
             assertThat(jdbc.update("""
                     UPDATE feedback SET state = ? WHERE workspace_id = ? AND review_id = ?
                     AND state = 'READY' AND destination = 'CONVERSATION' AND delivered_at IS NULL
@@ -235,9 +235,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private ReviewTermination reviews;
 
     @Autowired
-    private FeedbackPreparationStore preparations;
-
-    @Autowired
     private FeedbackLineages lineages;
 
     @Autowired
@@ -268,7 +265,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         "false, ,             CANCELLED, CANCELLED,            SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
         "false, ,             PARTIAL,   READINESS_REFUSED,    SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
         "false, LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK",
-        "false, ,             CANCELLED, TEAM_AI_NOT_PERMITTED, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
+        "false, ,             CANCELLED, BOARD_REVIEWS_OFF, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
         "false, ,             CANCELLED, STALE_ROLLOUT_REVISION, SILENT:NO_FEEDBACK,   SILENT:NO_FEEDBACK",
         "false, ,             CANCELLED, PRACTICES_DISABLED,   SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         "false, ,             CANCELLED, PERSON_DATA_ERASED,   SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK"
@@ -300,24 +297,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         assertThat(ofWork()).containsExactly("FEEDBACK");
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
-    }
-
-    @Test
-    void shouldReplaceTheReasonWhenARepairWritesTheFeedbackAfterTheEnd() {
-        aboutTheDeveloper(FeedbackProducer.LEGACY);
-        complete();
-        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
-
-        preparations.prepareRepair(workspace.getId(), reviewId, conversation(supportingResult.getId()));
-
-        assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
-        assertThat(ofWork()).as("nothing was written on the work").containsExactly("SILENT:NO_FEEDBACK");
-        // Neither the end told again nor a late reason takes the feedback back.
-        tell(end(FeedbackProducer.LEGACY, ReviewStatus.COMPLETE, null, Set.of(developerId), developerId));
-        inTransaction(
-                () -> silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.PERSON_NOT_ELIGIBLE));
-        assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
     }
 
     /** Each result can have a card of its own, and the review also a comment. */
@@ -710,14 +689,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         long other = anotherMember("Another author");
         record(reviewId, developerId, "FEEDBACK", null);
         record(reviewId, other, "SILENT", "NO_FEEDBACK");
-        UUID teamReview = anotherReview();
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-        rows.readBy(teamReview, rows.team(workspace.getId(), other));
-        pin(teamReview, FeedbackProducer.TEAM);
+        UUID boardReview = anotherReview();
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
+        rows.asBoardReview(boardReview);
+        pin(boardReview, FeedbackProducer.BOARD);
         owner.update("""
                 INSERT INTO review_feedback(id, workspace_id, review_id, audience, state)
-                VALUES (gen_random_uuid(), ?, ?, 'WORK', 'FEEDBACK'), (gen_random_uuid(), ?, ?, 'TEAM', 'OPEN')
-                """, workspace.getId(), reviewId, workspace.getId(), teamReview);
+                VALUES (gen_random_uuid(), ?, ?, 'WORK', 'FEEDBACK'), (gen_random_uuid(), ?, ?, 'BOARD', 'OPEN')
+                """, workspace.getId(), reviewId, workspace.getId(), boardReview);
         var before = owner.queryForList("""
                 SELECT id, state, changed_at FROM review_feedback WHERE workspace_id = ? AND account_id IS NULL ORDER BY id
                 """, workspace.getId());

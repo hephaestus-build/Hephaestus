@@ -8,13 +8,11 @@ import { definitionFieldText, definitionDifferences } from "./practice-definitio
 
 const { reads } = catalogPracticeDefinition();
 const scan = { include: ["**/*.ts"], exclude: [], context: [], itemKind: "scm.file", reads };
-const question = { key: "why", text: "Is the reason clear?" };
 const appliesWhen = { anyOf: [{ changedPath: ["**/*.ts"] }], otherwise: "No code changed" };
-const base = catalogPracticeDefinition({ questions: [question], scan, appliesWhen });
+const base = catalogPracticeDefinition({ scan, appliesWhen });
 const changedReads = { ...reads, contract: "other" };
 const changes = {
 	merged: { appliesWhen: { ...appliesWhen, anyOf: [...appliesWhen.anyOf, { merged: true }] } },
-	key: { questions: [{ ...question, key: "motivation" }] },
 	contract: { reads: changedReads },
 	scanContract: { scan: { ...scan, reads: changedReads } },
 	scanSources: { scan: { ...scan, reads: { ...reads, sources: [] } } },

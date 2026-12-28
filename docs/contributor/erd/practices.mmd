@@ -126,8 +126,8 @@ erDiagram
     PracticeVersion ||--|| PracticeVersionPublication : has
 
     %% One-to-Many relationships
-    Workspace ||--o{ Practice : has
     PracticeGroup ||--o{ Practice : has
+    Workspace ||--o{ Practice : has
     Workspace ||--o{ PracticeGroup : has
     Account ||--o{ PracticeVersion : has
     Practice ||--o{ PracticeVersion : has

@@ -64,7 +64,7 @@ const webappInputsOfTheExtension = [
 	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
 	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
-	/^webapp\/src\/lib\/(?:dates|item-kinds|sign-in-providers|text)\.ts$/u,
+	/^webapp\/src\/lib\/(?:dates|item-kinds|provider\/provider-terms|sign-in-providers|text)\.ts$/u,
 	/^webapp\/src\/styles\.css$/u,
 ];
 
@@ -94,7 +94,6 @@ export const serverDocs: ReadonlySet<string> = new Set([
 	"docs/admin/upgrade.mdx",
 	"docs/admin/webhook-ingestion-operations.mdx",
 	"docs/contributor/api-error-handling.mdx",
-	"docs/contributor/contracts.json",
 	"docs/contributor/system-design.mdx",
 	"docs/user/integrations.mdx",
 ]);

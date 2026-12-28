@@ -30,7 +30,6 @@ class SavePracticeCaseTool implements McpTool {
                 "practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$"},
                 "itemId":{"type":"string","pattern":"^[1-9][0-9]*$"},
                 "itemUrl":{"type":"string","maxLength":2048},
-                "submittedVersionId":{"type":"string","format":"uuid","description":"Submitted version of a team board"},
               "note":{"type":"string","maxLength":4000}}}
             """;
     private static final String OUTPUT_SCHEMA = """
@@ -53,7 +52,7 @@ class SavePracticeCaseTool implements McpTool {
                         "save_practice_case",
                         "Save work for practice tests",
                         "Save one private copy of the exact work to try different versions of a practice on it. "
-                                + "Give the practice and either the item ID or its address. Use submittedVersionId for a submitted team board. "
+                                + "Give the practice and either the item ID or its address. "
                                 + "practiceVersionId determines which sources to save. "
                                 + "Use a version whose sources include those of every version you want to compare. "
                                 + "If the answer is lost, use list_practice_cases before you save again. "
@@ -76,9 +75,6 @@ class SavePracticeCaseTool implements McpTool {
         var trial = new HashMap<>(arguments);
         var body = new HashMap<String, Object>();
         if (trial.containsKey("note")) body.put("note", trial.remove("note"));
-        if (trial.remove("submittedVersionId") != null) {
-            trial.put("versionId", McpComparison.id(arguments, "submittedVersionId"));
-        }
         body.put("trial", trial);
         var request = McpTools.input(json, validator, body, SaveCaseRequestDTO.class);
         var saved = trials.saveCase(WorkspaceContextHolder.getContext().id(), request);

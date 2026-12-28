@@ -5,13 +5,12 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -51,13 +50,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnServerRole
-public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHubRepositoryEventDTO> {
-    // Org tier, not repository tier — see the class javadoc. Must stay in lockstep with GitHubSubjectKeyDeriver's
-    // org-scoping of the `repository` event: registering this on `repository.` again makes every repository lifecycle
-    // event resolve no handler and be ACK-dropped silently (WebhookFixtureHandlerResolutionTest guards exactly that).
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.REPOSITORY.getValue());
-
+public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubRepositoryEventDTO> {
     private static final Logger log = LoggerFactory.getLogger(GitHubRepositoryEventHandler.class);
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
@@ -85,21 +78,27 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubRepositoryEventDTO> payloadType() {
+    public String eventName() {
+        // The subject deriver routes repository lifecycle events to the organization tier.
+        return "organization.repository";
+    }
+
+    @Override
+    protected Class<GitHubRepositoryEventDTO> payloadType() {
         return GitHubRepositoryEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubRepositoryEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubRepositoryEventDTO event, EventSteps attempt) {
         var repository = event.repository();
         if (event.actionType() == GitHubEventAction.Repository.DELETED && repository != null && repository.id() != null)
             waitingEvents.end(GitHubEventResources.repository(repository.id()), attempt);
-        attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
+        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
     }
 
     private void handleEvent(GitHubRepositoryEventDTO event, Instant arrivedAt) {

@@ -4,7 +4,7 @@
 - **Action:** Ask admins to remove any mark on a personal observation that they want to undo. Schedule a short [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades) outside peak hours. During the stop, upgrade the server and web app together. After the upgrade, ask admins to reload open Practice reviews tabs.
 
 The Observations and Problems tabs and their counts leave out personal reviews to keep a person's learning history private.
-Workspace admins and owners can still read operational findings and findings from teams they belong to.
+Workspace admins and owners can still read operational findings.
 People can read their own observations in their Practice profile.
 
 If you use the Practice reviews API, expect shorter lists.

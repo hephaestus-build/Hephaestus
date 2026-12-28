@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,22 +56,10 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(review -> review.getAudience() == ReviewAudience.TEAM)
-                .flatMap(review -> Optional.ofNullable(review.getAudienceTeamId()));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
         return reviews.findAudienceRow(workspaceId, reviewId)
                 .flatMap(row -> items.find(workspaceId, row.itemId())
-                        .map(item -> new AudienceFacts(
-                                row.kind(),
-                                row.origin(),
-                                item,
-                                row.audience() == ReviewAudience.TEAM ? row.audienceTeamId() : null)));
+                        .map(item -> new AudienceFacts(row.kind(), row.origin(), item)));
     }
 
     @Override
@@ -179,15 +166,12 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         for (var assignment : rows) {
             var v = PracticeVersionFacts.pinned(
                     versionById, assignment.getPracticeId(), assignment.getPracticeVersionId());
-            if (v != null && assignment.getMethod() != null) {
-                pinned.add(new PinnedPractice(
-                        assignment.getPracticeId(),
-                        v.id(),
-                        json.convertValue(v.definition(), PracticeDefinition.class),
-                        v.reviewDigest(),
-                        assignment.getMethod(),
-                        assignment.getLevel()));
-            }
+            var method = assignment.getMethod();
+            if (v == null || method == null) continue;
+            var definition = PracticeDefinition.readable(json, v.definition());
+            if (definition == null) continue;
+            pinned.add(new PinnedPractice(
+                    assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method, assignment.getLevel()));
         }
         return List.copyOf(pinned);
     }

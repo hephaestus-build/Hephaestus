@@ -9,7 +9,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** The results and problems of the research export, without those of a team review. */
+/** The results and problems of the research export, without those of a board review. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

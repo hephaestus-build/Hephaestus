@@ -17,10 +17,10 @@ public interface PracticeGroupRepository extends JpaRepository<PracticeGroup, Lo
 
     boolean existsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    @Query("SELECT COALESCE(MAX(g.position), -1) FROM PracticeGroup g WHERE g.workspace.id =" + " :workspaceId")
+    @Query("SELECT COALESCE(MAX(g.position), -1) FROM PracticeGroup g WHERE g.workspaceId = :workspaceId")
     int findMaxPosition(Long workspaceId);
 
     @Modifying
-    @Query("DELETE FROM PracticeGroup g WHERE g.workspace.id = :workspaceId")
+    @Query("DELETE FROM PracticeGroup g WHERE g.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(Long workspaceId);
 }

@@ -77,7 +77,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		updatedAt: listed.createdAt,
 	};
 	const gitHubTool = installationId == null ? "GITHUB_TOKEN" : "GITHUB_APP";

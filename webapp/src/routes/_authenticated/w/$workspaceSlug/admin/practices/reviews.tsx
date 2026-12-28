@@ -33,6 +33,7 @@ import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { useDrawerOpener } from "@/components/patterns/details/drawer/use-drawer-opener";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
@@ -60,6 +61,7 @@ function ReviewsLayoutRoute() {
 	const { detail } = Route.useSearch();
 	const stack = parsePracticeReviewLevels(detail);
 	const controls = useDetailStack();
+	const opener = useDrawerOpener(stack.length > 0);
 	// The selection is in every tab's own search, which this layout's schema does not declare.
 	const selectionScope = useSearch({ strict: false, select: parseSelectionSearch });
 	const selected = useReviewSelection(workspaceSlug, selectionScope);
@@ -127,6 +129,7 @@ function ReviewsLayoutRoute() {
 					<ReviewsDrawer
 						workspaceSlug={workspaceSlug}
 						stack={stack}
+						opener={opener}
 						onClose={controls.close}
 						onOpenOverTrace={openOverTrace}
 					/>
@@ -136,29 +139,33 @@ function ReviewsLayoutRoute() {
 	);
 }
 
-/** Holds its two lines while the settings load, so the list below stays in place. */
+/** Keeps two lines, loading or not, so the list below stays in place. */
 function SendingStatus({ workspaceSlug }: { workspaceSlug: string }) {
 	const path = { workspaceSlug };
 	const practices = useQuery(getPracticeSettingsOptions({ path }));
 	const feedback = useQuery(getFeedbackSettingsOptions({ path }));
-	if (practices.isPending || feedback.isPending) {
-		return <Skeleton className="h-10 w-full" />;
-	}
+	const loaded = practices.data !== undefined && feedback.data !== undefined;
 	// The list does not depend on this sentence, so a failed read only leaves it out.
-	if (practices.data === undefined || feedback.data === undefined) {
+	if (!loaded && !practices.isPending && !feedback.isPending) {
 		return null;
 	}
 	return (
-		<FeedbackSendingStatus
-			deliveryStatus={feedback.data.deliveryStatus}
-			settings={practices.data}
-			settingsLink={
-				<Link
-					to="/w/$workspaceSlug/admin/practices/review"
-					params={{ workspaceSlug }}
-					search={{}}
+		<div className="min-h-10">
+			{loaded ? (
+				<FeedbackSendingStatus
+					deliveryStatus={feedback.data.deliveryStatus}
+					settings={practices.data}
+					settingsLink={
+						<Link
+							to="/w/$workspaceSlug/admin/practices/review"
+							params={{ workspaceSlug }}
+							search={{}}
+						/>
+					}
 				/>
-			}
-		/>
+			) : (
+				<Skeleton className="h-10 w-full" />
+			)}
+		</div>
 	);
 }

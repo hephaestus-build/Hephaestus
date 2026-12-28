@@ -146,7 +146,7 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 		);
 	if (difference !== undefined) {
 		notes.push(
-			`${difference} A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.`,
+			`${difference} A piece about several practices counts in the row of each. A piece about no practice counts in none.`,
 		);
 	}
 	return notes;

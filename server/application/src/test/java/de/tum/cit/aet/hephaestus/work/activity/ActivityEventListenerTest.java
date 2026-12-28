@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -424,41 +422,6 @@ class ActivityEventListenerTest extends BaseUnitTest {
             listener.onReviewCommentCreated(event);
 
             verifyNoInteractions(activityEventService);
-        }
-    }
-
-    @Nested
-    class CommitAuthorsReconciledTests {
-
-        @Test
-        void backfillsCommitActorsOnReconciliation() {
-            when(activityEventService.backfillCommitActors(200L)).thenReturn(3);
-
-            var event = new ScmDomainEvent.CommitAuthorsReconciled(200L, createContext());
-
-            listener.onCommitAuthorsReconciled(event);
-
-            verify(activityEventService).backfillCommitActors(200L);
-        }
-
-        @Test
-        void noOpWhenRepositoryIdMissing() {
-            var event = new ScmDomainEvent.CommitAuthorsReconciled(null, createContext());
-
-            listener.onCommitAuthorsReconciled(event);
-
-            verify(activityEventService, never()).backfillCommitActors(anyLong());
-        }
-
-        @Test
-        void swallowsBackfillExceptions() {
-            when(activityEventService.backfillCommitActors(200L)).thenThrow(new RuntimeException("db outage"));
-
-            var event = new ScmDomainEvent.CommitAuthorsReconciled(200L, createContext());
-
-            listener.onCommitAuthorsReconciled(event);
-
-            verify(activityEventService).backfillCommitActors(200L);
         }
     }
 

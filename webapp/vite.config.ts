@@ -144,9 +144,7 @@ const viteConfig = defineConfig({
 				optimizeDeps: {
 					noDiscovery: true,
 					include: [
-						...runtimeDeps.filter(
-							(dependency) => dependency !== "monaco-editor" && dependency !== "@ui-sdk/react",
-						),
+						...runtimeDeps.filter((dependency) => dependency !== "@ui-sdk/react"),
 						...uiSdkParts,
 						// With `noDiscovery`, an entry is pre-bundled only when it is named here exactly. The stories
 						// import `motion/react`, not the `motion` root, and the preview and the mock handlers import `msw`.

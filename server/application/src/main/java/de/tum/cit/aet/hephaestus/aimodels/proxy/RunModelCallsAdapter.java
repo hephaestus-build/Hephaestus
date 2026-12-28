@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
@@ -141,9 +140,7 @@ class RunModelCallsAdapter implements RunModelCalls {
             boolean lean,
             Function<LlmApiProtocol, ProxyRouting> routingFor,
             Runnable names) {
-        var protocol = LlmApiProtocol.parse(routed.model().apiProtocol())
-                .filter(parsed -> parsed.serves(ModelKind.CHAT))
-                .orElse(null);
+        var protocol = LlmApiProtocol.parse(routed.model().apiProtocol()).orElse(null);
         if (protocol == null) return new Answer.Refused("PROTOCOL_UNSUPPORTED", true);
         @Nullable ReasoningEffort effort = routed.model().reasoningEffort();
         if (lean) {
@@ -217,7 +214,7 @@ class RunModelCallsAdapter implements RunModelCalls {
 
     /**
      * What a refused call answers. A refusal that a later claim would meet again ends the attempt now, with the rule
-     * that refused it: the budget's measured spend, the person's AI choice, the team AI rule, the attempt's work or its
+     * that refused it: the budget's measured spend, the person's AI choice, the board review switch, the attempt's work or its
      * lease, or a client error. A refusal that can pass leaves the attempt to a later claim: the gateway's capacity, the
      * budget that the workspace's open calls hold, a timeout, a rate limit, or a server error, the provider's
      * included.

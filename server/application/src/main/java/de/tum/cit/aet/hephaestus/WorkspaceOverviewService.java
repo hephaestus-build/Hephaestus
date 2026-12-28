@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
@@ -30,7 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceWorkSources;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -67,7 +68,8 @@ class WorkspaceOverviewService {
             null);
 
     private final WorkspaceQueries workspaces;
-    private final WorkspaceReviewRepositories sources;
+    private final AgentRuns runs;
+    private final WorkspaceWorkSources sources;
     private final ReviewHealthService reviewHealth;
     private final ReviewSummaryQueryService reviewSummaries;
     private final ReviewPracticeQueries practices;
@@ -98,6 +100,7 @@ class WorkspaceOverviewService {
                 check("comment_delivery", () -> commentDelivery(id, now)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
                 check("first_review", () -> reviewSummaries.count(id, FIRST_WORKSPACE_REVIEW, reader) > 0),
+                check("runs", () -> runs.hasOverviewRuns(id)),
                 check("practice_updates", () -> practiceUpdates(workspace)));
     }
 
@@ -148,7 +151,7 @@ class WorkspaceOverviewService {
         return new WorkspaceOverviewDTO.OverviewReviewState(
                 features.practicesEnabled() && features.eventReviewsEnabled(),
                 features.practicesEnabled() && features.requestReviewsEnabled(),
-                !sources.setupOpen(workspace.id()),
+                Boolean.FALSE.equals(sources.setup(workspace.id()).open()),
                 faults);
     }
 

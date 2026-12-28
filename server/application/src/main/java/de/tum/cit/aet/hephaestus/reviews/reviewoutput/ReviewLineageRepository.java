@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -31,14 +31,10 @@ interface ReviewLineageRepository extends Repository<Result, UUID> {
         """;
 
     @Query(value = FEEDBACK_COLUMNS + """
-        WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+        WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) AND\s""" + BoardAudience.FEEDBACK_READABLE + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
-    List<FeedbackRow> findFeedback(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    List<FeedbackRow> findFeedback(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     interface FeedbackRow {
         UUID getId();
@@ -65,27 +61,20 @@ interface ReviewLineageRepository extends Repository<Result, UUID> {
 
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.review_id = :reviewId
-          AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+          AND\s""" + BoardAudience.FEEDBACK_READABLE + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
-    List<UUID> findFeedbackIdsOfReview(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    List<UUID> findFeedbackIdsOfReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     @Query(value = """
         SELECT b.feedback_id AS "feedbackId", b.result_id AS "resultId", b.problem_id AS "problemId"
         FROM text_source b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
-        WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds) AND\s""" + TeamAudience.STAFF_RESULT + """
+        WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds) AND\s""" + BoardAudience.STAFF_RESULT + """
         GROUP BY b.feedback_id, b.result_id, b.problem_id
         ORDER BY b.feedback_id, min(b.ordinal), b.result_id, b.problem_id
         """, nativeQuery = true)
     List<BindingRow> findBindings(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackIds") Collection<UUID> feedbackIds,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+            @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
 
     interface BindingRow {
         UUID getFeedbackId();

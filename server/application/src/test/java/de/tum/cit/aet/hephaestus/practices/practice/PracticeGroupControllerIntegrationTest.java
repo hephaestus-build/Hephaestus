@@ -154,7 +154,7 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 0,
                 null));
         var group = new PracticeGroup();
-        group.setWorkspace(workspace);
+        group.setWorkspaceId(workspace.getId());
         group.setSlug("destination");
         group.setName("Destination");
         groups.saveAndFlush(group);

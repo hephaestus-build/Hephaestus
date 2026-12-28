@@ -1,4 +1,4 @@
-import type { HostTeam } from "./api/types.gen.ts";
+import type { HostWorkspace } from "./api/types.gen.ts";
 import { isHostFrame } from "./bridge.ts";
 import { createHostSession, PairingExpiredError, type SessionState } from "./host-session.ts";
 import { formatUserCode, pairingLink } from "./pairing.ts";
@@ -127,11 +127,11 @@ interface SessionControls {
 	action: Pick<HTMLButtonElement, "textContent" | "hidden" | "disabled" | "addEventListener">;
 	link: Pick<HTMLAnchorElement, "textContent" | "hidden" | "href" | "addEventListener">;
 	signOut: Pick<HTMLButtonElement, "hidden" | "addEventListener">;
-	/** The member's teams once connected, `undefined` whenever the connection is not usable. */
-	showTeams: (teams: readonly HostTeam[] | undefined) => void;
+	/** The member's workspaces once connected, `undefined` whenever the connection is not usable. */
+	showWorkspaces: (workspaces: readonly HostWorkspace[] | undefined) => void;
 }
 
-export function mountSession({ status, action, link, signOut, showTeams }: SessionControls) {
+export function mountSession({ status, action, link, signOut, showWorkspaces }: SessionControls) {
 	let state: SessionState = { kind: "disconnected" };
 	const session = createHostSession({
 		origin: HEPHAESTUS_ORIGIN,
@@ -145,13 +145,13 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 			state = next;
 			// A check in the middle of a session (a refresh after a 401) keeps what the panel shows.
 			if (next.kind !== "connected" && next.kind !== "checking") {
-				showTeams(undefined);
+				showWorkspaces(undefined);
 			}
 			if (!canRetryCheck()) {
 				// The next connection can be another account: the answer of this check is no longer about it.
 				check = undefined;
 				if (next.kind !== "signing-out") {
-					teams = undefined;
+					workspaces = undefined;
 				}
 			}
 			if (next.kind === "approval" && previous.kind === "connecting") {
@@ -163,8 +163,8 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 	let restoreFailed = false;
 	/** The check that runs for this connection. One that started before the connection ended is dropped. */
 	let check: object | undefined;
-	/** The last teams of this connection, for a sign-out that Hephaestus refuses. */
-	let teams: readonly HostTeam[] | undefined;
+	/** The last workspaces of this connection, for a sign-out that Hephaestus refuses. */
+	let workspaces: readonly HostWorkspace[] | undefined;
 	let checkFailure = false;
 
 	function render() {
@@ -256,10 +256,10 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		action.disabled = true;
 		checkFailure = false;
 		try {
-			const listed = await session.listTeams();
+			const listed = await session.listWorkspaces();
 			if (check === own && state.kind === "connected" && listed) {
-				teams = listed;
-				showTeams(listed);
+				workspaces = listed;
+				showWorkspaces(listed);
 			}
 		} catch (error) {
 			if (
@@ -296,8 +296,8 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		try {
 			await session.logout();
 		} catch {
-			if (state.kind === "connected" && teams) {
-				showTeams(teams);
+			if (state.kind === "connected" && workspaces) {
+				showWorkspaces(workspaces);
 			} else if (state.kind !== "notice") {
 				await checkConnection();
 			}
@@ -363,5 +363,5 @@ export function mountSession({ status, action, link, signOut, showTeams }: Sessi
 		}
 	});
 	void restore();
-	return { session, reloadTeams: checkConnection };
+	return { session, reloadWorkspaces: checkConnection };
 }

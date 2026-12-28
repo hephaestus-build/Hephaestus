@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -44,9 +45,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
@@ -337,46 +335,36 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     /**
-     * #5527 row 7: a seal of team work that no team AI rule permits withholds every candidate with the team reason and
-     * writes no result. By default no workspace is listed, so the server's own check refuses a team audience review.
+     * A seal of a board review while the workspace takes no board reviews withholds every candidate with that reason
+     * and writes no result. A workspace takes none until an admin turns them on.
      */
     @Test
-    void shouldWithholdEveryCandidateOfTeamWorkThatNoTeamAiRulePermitsAndWriteNoResult() {
+    void shouldWithholdEveryCandidateOfABoardReviewWhileBoardReviewsAreOffAndWriteNoResult() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        teamAudience(pending);
+        boardReview(pending);
 
         var receipt = admit(pending, ResultOutcome.NOT_MET);
 
         assertThat(receipt.resultIds()).isEmpty();
         assertThat(receipt.withheldItems())
                 .singleElement()
-                .satisfies(withheld ->
-                        assertThat(withheld.reason()).isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()));
-        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
+                .satisfies(
+                        withheld -> assertThat(withheld.reason()).isEqualTo(ReviewStopReason.BOARD_REVIEWS_OFF.name()));
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD BOARD_REVIEWS_OFF");
         assertThat(resultsOf(pending)).isZero();
     }
 
-    /** #5527 row 7: a practice of team work that no team AI rule permits is staged without its candidate. */
+    /** A practice of a board review that the workspace does not take is staged without its candidate. */
     @Test
-    void shouldStageAPracticeOfTeamWorkThatNoTeamAiRulePermitsWithoutItsCandidate() {
+    void shouldStageAPracticeOfABoardReviewWithoutItsCandidateWhileBoardReviewsAreOff() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        teamAudience(pending);
+        boardReview(pending);
         running(pending, 1);
         var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
 
-        staging.stage(
-                pending.review().getWorkspaceId(),
-                pending.jobId(),
-                new PracticeStagingStore.StagedPractice(
-                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
-                        1,
-                        "a".repeat(64),
-                        candidate,
-                        json.createObjectNode(),
-                        null,
-                        null));
+        stageCandidate(pending, candidate);
 
-        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD BOARD_REVIEWS_OFF");
         assertThat(staging.receipt(
                                 pending.review().getWorkspaceId(),
                                 pending.review().getId(),
@@ -389,23 +377,18 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(resultsOf(pending)).isZero();
     }
 
-    /** #5527 row 10: the same seal of a personal review admits its result: the team AI rule answers for team work only. */
+    /** The same seal of a personal review admits its result: the switch answers for board reviews only. */
     @Test
-    void shouldAdmitAPersonalReviewsCandidateWhateverTheTeamAiRuleSays() {
+    void shouldAdmitAPersonalReviewsCandidateWhileBoardReviewsAreOff() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
 
         assertThat(admit(pending, ResultOutcome.NOT_MET).resultIds()).hasSize(1);
         assertThat(resultsOf(pending)).isOne();
     }
 
-    /** Makes the pending review a team audience review: team work that the default team AI rule refuses. */
-    private void teamAudience(ReviewAdmissionData.Pending pending) {
-        var team = UUID.randomUUID();
-        jdbc.sql("INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (:id, :ws, 'Cups', now())")
-                .param("id", team)
-                .param("ws", pending.review().getWorkspaceId())
-                .update();
-        new TeamReviewRows(jdbc).readBy(pending.review().getId(), team);
+    /** Makes the pending review a board review, which a workspace takes none of until an admin turns them on. */
+    private void boardReview(ReviewAdmissionData.Pending pending) {
+        new BoardReviewRows(jdbc).asBoardReview(pending.review().getId());
     }
 
     private String memberStateAndReason(ReviewAdmissionData.Pending pending) {
@@ -511,8 +494,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 scenario.workspace().getId(),
                                 scenario.practice().getId(),
                                 scenario.item().getId(),
-                                scenarioAccountId,
-                                null)
+                                scenarioAccountId)
                         .orElseThrow()
                         .getId())
                 .isEqualTo(current);
@@ -525,24 +507,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             ResultOutcome outcome,
             UnaryOperator<ResultCandidate> shaped,
             CapturedTextProbe probe) {
-        return sealed(null, version, minutesAgo, outcome, shaped, probe);
-    }
-
-    /** A result of a review that {@code setup} started, or no setup when it is null. */
-    private UUID sealed(
-            @Nullable UUID setup,
-            String version,
-            int minutesAgo,
-            ResultOutcome outcome,
-            UnaryOperator<ResultCandidate> shaped,
-            CapturedTextProbe probe) {
         var pending = admissions.pending(
                 scenario,
                 Instant.now().minus(Duration.ofMinutes(minutesAgo)),
                 scenarioAccountId,
                 version,
-                ReviewOrigin.REQUEST,
-                setup);
+                ReviewOrigin.REQUEST);
         running(pending, 1);
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return store.admit(
@@ -679,26 +649,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     private static HostCoverage incomplete(HostCoverage host) {
         return new HostCoverage(
                 false, host.omitted(), host.reads(), host.truncatedReads(), host.failedReads(), host.receipts());
-    }
-
-    @Test
-    void shouldCompareNoProblemWithAResultOfATeamReview() {
-        var ofTeam = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var rows = new TeamReviewRows(jdbc);
-        rows.readBy(
-                results.findById(ofTeam).orElseThrow().getReviewId(),
-                rows.team(scenario.workspace().getId(), scenarioAccountId));
-
-        var later = sealed(
-                "v2",
-                20,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, p -> problem(p, p.explanation(), "commit-2")),
-                CapturedTextProbe.NONE);
-
-        assertThat(lineageOf(later))
-                .as("a review of no team compares with no team review's result (ADR 0167 decision 3)")
-                .isEmpty();
     }
 
     @Test
@@ -924,34 +874,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
         assertStanding(List.of(problemOf(before)), gone, "ABSENT", true);
-    }
-
-    /** A standing reads the results of every setup, so the row of one setup also speaks for a problem of another. */
-    @Test
-    void shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere() {
-        sealed("v1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        var cited = sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        UUID setup = data.setup(scenario);
-        sealed(
-                setup,
-                "v3",
-                30,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, p -> quoting(p, "other();")),
-                CapturedTextProbe.NONE);
-
-        var later = sealed(
-                setup,
-                "v4",
-                20,
-                ResultOutcome.MET,
-                UnaryOperator.identity(),
-                quoted -> quoted.quote().equals("other();")
-                        ? CapturedTextProbe.Presence.GONE
-                        : CapturedTextProbe.Presence.PRESENT);
-
-        assertThat(lineageOf(later)).isEmpty();
-        assertStanding(List.of(problemOf(cited)), cited, "UNCHANGED", false);
     }
 
     @Test
@@ -1297,79 +1219,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isZero();
     }
 
-    private static final List<QuestionAnswer> ANSWERS = List.of(
-            new QuestionAnswer(
-                    "names-goal",
-                    QuestionAnswer.Answer.YES,
-                    "The description names the goal.",
-                    null,
-                    List.of(new QuestionAnswer.Location("work/context/description.md", null, 1, 1)),
-                    false,
-                    null),
-            new QuestionAnswer(
-                    "names-risk",
-                    QuestionAnswer.Answer.NO,
-                    "The description names no risk.",
-                    "Name what can break.",
-                    List.of(new QuestionAnswer.Location("work/context/description.md", null, 2, 3)),
-                    true,
-                    null));
-
-    @Test
-    void shouldKeepTheAnswersOfAStagedTrialBesideTheCandidateThatItsSealAdmits() {
-        var pending = admissions.pending(
-                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        running(pending, 1);
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-
-        stageWithAnswers(pending, candidate);
-        store.admit(
-                pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 1, List.of(candidate));
-
-        var report = json.treeToValue(
-                Objects.requireNonNull(
-                        reviews.findById(pending.review().getId()).orElseThrow().getReport()),
-                TrialReport.class);
-        assertThat(report.candidates())
-                .singleElement()
-                .satisfies(kept -> assertThat(kept.outcome()).isEqualTo(ResultOutcome.NOT_MET));
-        assertThat(report.answersOf(candidate.practiceId(), candidate.itemId())).isEqualTo(ANSWERS);
-    }
-
-    /** The answers say what the run found about the person's work, so a candidate that staging withholds keeps none. */
-    @Test
-    void shouldKeepNoAnswerOfATrialWhoseCandidateTheTeamAiRuleWithholds() {
-        var pending = admissions.pending(
-                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        teamAudience(pending);
-        running(pending, 1);
-        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-
-        stageWithAnswers(pending, candidate);
-
-        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
-        var report = reviews.findById(pending.review().getId()).orElseThrow().getReport();
-        assertThat(
-                        report == null
-                                ? List.of()
-                                : json.treeToValue(report, TrialReport.class)
-                                        .answersOf(candidate.practiceId(), candidate.itemId()))
-                .isEmpty();
-        var stagedEvidence = json.readTree(jdbc.sql("SELECT staged_payload->>'evidence' FROM review_item"
-                        + " WHERE workspace_id=:ws AND review_id=:review")
-                .param("ws", pending.review().getWorkspaceId())
-                .param("review", pending.review().getId())
-                .query(String.class)
-                .single());
-        assertThat(stagedEvidence.isObject()).isTrue();
-        assertThat(stagedEvidence.has("questions")).isFalse();
-    }
-
-    private void stageWithAnswers(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
-        var evidence = json.createObjectNode();
-        evidence.set(
-                "questions",
-                json.valueToTree(new QuestionAnswersDTO(scenario.practice().getSlug(), ANSWERS)));
+    private void stageCandidate(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
         staging.stage(
                 pending.review().getWorkspaceId(),
                 pending.jobId(),
@@ -1378,7 +1228,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         1,
                         "a".repeat(64),
                         candidate,
-                        evidence,
+                        json.createObjectNode(),
                         null,
                         null));
     }
@@ -1387,9 +1237,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     enum TrialEnd {
         KEPT_AT_ADMISSION("DONE", null),
         REFUSED_AT_ADMISSION("DONE", null),
-        POLICY_AT_ADMISSION("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
+        POLICY_AT_ADMISSION("WITHHELD", "BOARD_REVIEWS_OFF"),
         REFUSED_AT_STAGING("DONE", null),
-        POLICY_AT_STAGING("WITHHELD", "TEAM_AI_NOT_PERMITTED"),
+        POLICY_AT_STAGING("WITHHELD", "BOARD_REVIEWS_OFF"),
         // The port that ReviewOutputService.prepareStage records a verification refusal through.
         REFUSED_AT_VERIFICATION("DONE", null),
         COPY_REFUSED("WITHHELD", "COPY_AUTHORITY_UNAVAILABLE"),
@@ -1419,8 +1269,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        boolean team = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
-        if (team) teamAudience(pending);
+        boolean board = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
+        if (board) boardReview(pending);
         running(pending, 1);
         long ws = pending.review().getWorkspaceId();
         var id = new ReviewAssignmentId(
@@ -1445,12 +1295,12 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             case KEPT_AT_ADMISSION, POLICY_AT_ADMISSION ->
                 store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(kept));
             case REFUSED_AT_ADMISSION -> store.admit(ws, id.reviewId(), pending.jobId(), 1, List.of(malformed));
-            case REFUSED_AT_STAGING -> stageWithAnswers(pending, malformed);
-            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageWithAnswers(pending, kept);
+            case REFUSED_AT_STAGING -> stageCandidate(pending, malformed);
+            case POLICY_AT_STAGING, STAGED_AT_CLOSURE -> stageCandidate(pending, kept);
             case REFUSED_AT_VERIFICATION ->
                 assignments.withhold(ws, id, CandidateRefusal.QUOTE_UNVERIFIED, "The quote could not be verified.");
             case COPY_REFUSED -> {
-                stageWithAnswers(pending, kept);
+                stageCandidate(pending, kept);
                 staging.refuseCopy(ws, pending.jobId(), 1, id);
             }
             case VERSION_ENDED ->
@@ -1516,15 +1366,15 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         if (refusal != null)
             assertThat(CandidateRefusal.isWireValue(refusal)).as(member).isTrue();
         if (end == TrialEnd.REFUSED_AT_VERIFICATION) assertThat(refusal).isEqualTo("quote_unverified");
-        // A team review may hide its list of practices, so only the other paths read it here.
-        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(refusal != null ? refusal : end.reason);
+        // A board review may hide its list of practices, so only the other paths read it here.
+        if (!board) assertThat(shownReason(ws, id.reviewId())).isEqualTo(refusal != null ? refusal : end.reason);
         // An erasure that removes the membership removes the shown refusal with it.
         assertThat(jdbc.sql("DELETE FROM review_item WHERE workspace_id = :ws AND review_id = :review")
                         .param("ws", ws)
                         .param("review", id.reviewId())
                         .update())
                 .isOne();
-        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(end.reason);
+        if (!board) assertThat(shownReason(ws, id.reviewId())).isEqualTo(end.reason);
     }
 
     /** The reason that the review's list of practices shows for its one practice. */
@@ -2100,8 +1950,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null));
+                definition.guidance()));
         when(models.models(eq(scenario.workspace().getId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -2148,8 +1997,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 null,
-                null,
-                null,
                 null));
     }
 
@@ -2167,8 +2014,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null));
+                original.guidance()));
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, ResultOutcome.MET).resultIds().getFirst();
         assertThat(results.findById(id).orElseThrow().getDeveloperId()).isNull();
@@ -2341,8 +2187,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null));
+                definition.guidance()));
         long workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());
         var version = new ItemVersion("event-version", null);

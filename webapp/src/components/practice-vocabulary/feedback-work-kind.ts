@@ -1,4 +1,4 @@
-import type { ItemRef } from "@/api/types.gen";
+import type { ItemRef, WorkOption } from "@/api/types.gen";
 import { type ItemKindIcon, itemKindIcon, itemKindNoun } from "@/lib/item-kinds";
 
 import { count } from "./feedback-text";
@@ -31,6 +31,7 @@ export interface WorkSeenIn<TRef extends WorkRef = WorkRef> {
  */
 export function workSeenIn<TRef extends WorkRef>(
 	refs: readonly TRef[],
+	options: readonly WorkOption[] = [],
 ): WorkSeenIn<TRef> | undefined {
 	const distinct = new Map(refs.map((ref) => [workKey(ref), ref]));
 	const pieces = [...distinct.values()];
@@ -41,7 +42,7 @@ export function workSeenIn<TRef extends WorkRef>(
 	const providers = new Set(pieces.map((piece) => piece.provider));
 	const [kind] = kinds.size === 1 ? kinds : [undefined];
 	const [provider] = providers.size === 1 ? providers : [undefined];
-	const noun = itemKindNoun(kind, pieces.length, provider);
+	const noun = itemKindNoun(kind, pieces.length, provider, providers.size === 1 ? options : []);
 	return {
 		label: `Recurring in ${count(pieces.length, noun, noun)}`,
 		icon: itemKindIcon(kind),

@@ -10,10 +10,32 @@ import {
 	resultsQuery,
 	resultsSearchSchema,
 	reviewsQuery,
+	reviewTabCountsQuery,
 	reviewsSearchSchema,
 } from "./review-search";
 
 describe("practice review search", () => {
+	it("keeps live review counts, rows and UTC boundaries together until the filter is cleared", () => {
+		const scope = carriedScope(
+			reviewsSearchSchema.parse({
+				liveOnly: true,
+				from: "2026-03-10",
+				to: "2026-03-10",
+				utcDates: true,
+			}),
+		);
+		const expected = {
+			from: new Date("2026-03-10T00:00:00Z"),
+			to: new Date("2026-03-11T00:00:00Z"),
+			liveOnly: true,
+		};
+		expect(reviewTabCountsQuery(scope)).toMatchObject(expected);
+		expect(reviewsQuery(scope, 20)).toMatchObject(expected);
+		expect(reviewTabCountsQuery({ ...scope, ...clearedScopeFilters() })).not.toHaveProperty(
+			"liveOnly",
+		);
+		expect(reviewsSearchSchema.parse({ liveOnly: "bad" }).liveOnly).toBeUndefined();
+	});
 	it("canonicalizes invalid URL filters", () => {
 		const feedback = feedbackSearchSchema.parse({
 			state: ["DELIVERED", "made-up"],

@@ -7,6 +7,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	getMemberOnboardingOptions,
+	getWorkspaceOptions,
 	listWorkspaceNoticesOptions,
 	updateStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
@@ -31,6 +32,7 @@ import { Button } from "@/components/ui/button";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -133,6 +135,12 @@ function SuspendedSettings({
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
 
+	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
+	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
+		success: "Board reviews setting saved.",
+		error: "We could not save the board reviews setting.",
+	});
+
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
@@ -203,6 +211,16 @@ function ActiveSettings() {
 				}
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
+				boardReviews={panelState(workspaceDetails, ({ boardReviewsEnabled }) => ({
+					status: "ready" as const,
+					enabled: boardReviewsEnabled,
+					pending: saveBoardReviews.isPending,
+					onChange: (enabled) =>
+						saveBoardReviews.mutate({
+							path: { workspaceSlug },
+							body: { boardReviewsEnabled: enabled },
+						}),
+				}))}
 				publicActivity={{
 					workspaceName: workspace.displayName,
 					providerType: toScmProviderType(workspace.providerType),

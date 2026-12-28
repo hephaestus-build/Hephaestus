@@ -113,8 +113,7 @@ class ReviewGateTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, unreadable)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
@@ -142,8 +141,7 @@ class ReviewGateTest {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                null);
+                original.guidance());
         var opened = practice(1, original);
         var pushed = practice(2, onPush);
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(opened, pushed));
@@ -205,8 +203,7 @@ class ReviewGateTest {
                     null,
                     null,
                     true,
-                    original.guidance(),
-                    null);
+                    original.guidance());
             when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
                     .thenReturn(List.of(practice(1, definition)));
             assertThat(gate.evaluate(
@@ -272,8 +269,7 @@ class ReviewGateTest {
                 null,
                 null,
                 true,
-                original.guidance(),
-                null);
+                original.guidance());
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, d)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),

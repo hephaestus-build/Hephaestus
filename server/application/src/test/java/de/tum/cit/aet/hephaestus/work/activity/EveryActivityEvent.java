@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -40,13 +39,10 @@ public record EveryActivityEvent(
     public static final Instant MERGED = Instant.parse("2026-01-10T04:00:00Z");
     public static final Instant SUBMITTED = Instant.parse("2026-01-10T05:00:00Z");
     public static final Instant RESOLVED = Instant.parse("2026-01-10T06:00:00Z");
-    public static final Instant AUTHORED = Instant.parse("2026-01-10T07:00:00Z");
     public static final Instant ARRIVED = Instant.parse("2026-01-10T08:00:00Z");
 
     public ScmDomainEvent.Event of(ActivityEventType type) {
         var context = context();
-        var label = new ScmEventPayload.LabelData(1L, "label", "ffffff", null);
-        var issueType = new ScmEventPayload.IssueTypeData("bug", "Bug", null);
         return switch (type) {
             case PULL_REQUEST_OPENED -> new ScmDomainEvent.PullRequestCreated(pullRequestData(), context);
             case PULL_REQUEST_MERGED -> new ScmDomainEvent.PullRequestMerged(pullRequestData(), context);
@@ -54,27 +50,14 @@ public record EveryActivityEvent(
             case PULL_REQUEST_REOPENED -> new ScmDomainEvent.PullRequestReopened(pullRequestData(), context);
             case PULL_REQUEST_READY -> new ScmDomainEvent.PullRequestReady(pullRequestData(), context);
             case PULL_REQUEST_DRAFTED -> new ScmDomainEvent.PullRequestDrafted(pullRequestData(), context);
-            case PULL_REQUEST_SYNCHRONIZED -> new ScmDomainEvent.PullRequestSynchronized(pullRequestData(), context);
-            case PULL_REQUEST_LABELED -> new ScmDomainEvent.PullRequestLabeled(pullRequestData(), label, context);
-            case PULL_REQUEST_UNLABELED -> new ScmDomainEvent.PullRequestUnlabeled(pullRequestData(), label, context);
             case REVIEW_APPROVED -> submitted(PullRequestReview.State.APPROVED);
             case REVIEW_CHANGES_REQUESTED -> submitted(PullRequestReview.State.CHANGES_REQUESTED);
             case REVIEW_COMMENTED -> submitted(PullRequestReview.State.COMMENTED);
-            case REVIEW_UNKNOWN -> submitted(PullRequestReview.State.UNKNOWN);
             case REVIEW_DISMISSED ->
                 new ScmDomainEvent.ReviewDismissed(reviewData(PullRequestReview.State.DISMISSED), context);
-            case REVIEW_EDITED ->
-                new ScmDomainEvent.ReviewEdited(reviewData(PullRequestReview.State.APPROVED), Set.of("body"), context);
             case COMMENT_CREATED -> new ScmDomainEvent.CommentCreated(commentData(), pullRequest, context);
-            case COMMENT_UPDATED ->
-                new ScmDomainEvent.CommentUpdated(commentData(), pullRequest, Set.of("body"), context);
-            case COMMENT_DELETED -> new ScmDomainEvent.CommentDeleted(comment, pullRequest, null, context);
             case REVIEW_COMMENT_CREATED ->
                 new ScmDomainEvent.ReviewCommentCreated(reviewCommentData(), pullRequest, context);
-            case REVIEW_COMMENT_EDITED ->
-                new ScmDomainEvent.ReviewCommentEdited(reviewCommentData(), pullRequest, Set.of("body"), context);
-            case REVIEW_COMMENT_DELETED ->
-                new ScmDomainEvent.ReviewCommentDeleted(reviewComment, pullRequest, null, context);
             case REVIEW_THREAD_RESOLVED ->
                 new ScmDomainEvent.ReviewThreadResolved(threadData(PullRequestReviewThread.State.RESOLVED), context);
             case REVIEW_THREAD_UNRESOLVED ->
@@ -83,26 +66,6 @@ public record EveryActivityEvent(
             case ISSUE_CREATED -> new ScmDomainEvent.IssueCreated(issueData(), context);
             case ISSUE_CLOSED -> new ScmDomainEvent.IssueClosed(issueData(), "completed", context);
             case ISSUE_REOPENED -> new ScmDomainEvent.IssueReopened(issueData(), context);
-            case ISSUE_DELETED -> new ScmDomainEvent.IssueDeleted(issue, context);
-            case ISSUE_LABELED -> new ScmDomainEvent.IssueLabeled(issueData(), label, context);
-            case ISSUE_UNLABELED -> new ScmDomainEvent.IssueUnlabeled(issueData(), label, context);
-            case ISSUE_TYPED -> new ScmDomainEvent.IssueTyped(issueData(), issueType, context);
-            case ISSUE_UNTYPED -> new ScmDomainEvent.IssueUntyped(issueData(), issueType, context);
-            case COMMIT_CREATED ->
-                new ScmDomainEvent.CommitCreated(
-                        new ScmEventPayload.CommitData(
-                                commit,
-                                "c".repeat(40),
-                                "Change",
-                                AUTHORED,
-                                1,
-                                0,
-                                1,
-                                null,
-                                author,
-                                author,
-                                repository.id()),
-                        context);
         };
     }
 

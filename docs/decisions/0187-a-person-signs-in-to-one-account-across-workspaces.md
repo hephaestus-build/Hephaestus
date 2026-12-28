@@ -6,7 +6,7 @@
 
 **Supersedes:** [ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
 
-**Builds on:** [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
+**Builds on:** [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md), [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
 
 ## Context
 
@@ -114,7 +114,6 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 15. **The last active instance admin stays.** Nobody can demote themselves or the last active admin. Demotion revokes that account's sessions.
     Enforced by: `AccountAdminRoleIntegrationTest#shouldKeepTheLastActiveAdminWhenTwoAdminsActOnEachOther`, `#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
 16. **Nobody acts as another account.** Admins cannot use a read-only view to open another person's private pages.
-    [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) removed that exception.
     Enforced by: rule 6, `StaffRoutesReturnNoPrivateContentTest` and `StepUpGateIntegrationTest#shouldRefuseARequestThatStillCarriesTheRemovedUserViewHeaders`.
 17. **Deleting an account starts full person erasure.** After a recent sign-in, deletion revokes all sessions and sets `DELETING`.
     Erasure starts when the deletion commits ([ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)).

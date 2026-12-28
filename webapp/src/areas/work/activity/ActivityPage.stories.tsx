@@ -233,3 +233,14 @@ export const NoConnectedAccount = meta.story({
 		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
 	},
 });
+
+export const WithoutSourceControl = meta.story({
+	args: {
+		providerType: "UNKNOWN",
+		account: { status: "none", settingsLink: <a href="/settings">Connect an account</a> },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No activity to show")).toBeVisible();
+		await expect(canvas.queryByText(/Connect/u)).not.toBeInTheDocument();
+	},
+});

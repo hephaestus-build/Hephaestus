@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository;
@@ -764,7 +764,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 IdentityProviderType.GITHUB,
                 sha -> "https://example.com/" + sha,
                 userIdByEmail);
-        return persister.persist(details, repositories.findById(repository).orElseThrow(), origin, EventAttempt.none());
+        return persister.persist(
+                details, repositories.findById(repository).orElseThrow(), origin, EventSteps.untracked());
     }
 
     private List<@Nullable String> filesOf(long commit) {

@@ -9,9 +9,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description = "Exact review and result counts for one window. Results leave out personal reviews."
-                + " The small-count floor applies to feedback.")
+@Schema(description = "Counts for one window, including all live results.")
 public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
@@ -32,7 +30,11 @@ public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeCountsDTO> practices,
 
         @Schema(description = "Review requests by kind of work, as listed in All reviews.")
-        Map<String, Integer> workKinds) {
+        Map<String, Integer> workKinds,
+
+        Map<String, Integer> failedReviews,
+        Map<String, Integer> withheldFeedback,
+        Map<String, Integer> failedFeedback) {
     public ReviewOverviewDTO {
         buckets = List.copyOf(buckets);
         practices = List.copyOf(practices);

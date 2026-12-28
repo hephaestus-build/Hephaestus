@@ -82,7 +82,6 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 		script: null,
 		scan: null,
 		lineNotes: true,
-		questions: null,
 		guidance: {
 			whyItMatters: spec.whyItMatters ?? null,
 			whatGoodLooksLike: null,

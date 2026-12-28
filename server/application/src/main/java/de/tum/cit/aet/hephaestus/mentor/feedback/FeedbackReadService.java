@@ -9,12 +9,11 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
@@ -47,15 +46,13 @@ public class FeedbackReadService {
     private final FeedbackReviews reviews;
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
-    /** The teams whose feedback the reader may read, as the readable fragments take them (ADR 0167 decision 3). */
-    private final TeamContentReader teamContent;
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
-        return listRead.list(workspaceId, filter, pageable, teamContent.read(workspaceId));
+        return listRead.list(workspaceId, filter, pageable);
     }
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
-        return listRead.count(workspaceId, filter, teamContent.read(workspaceId));
+        return listRead.count(workspaceId, filter);
     }
 
     public boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
@@ -88,7 +85,7 @@ public class FeedbackReadService {
     }
 
     private List<ReasonCountDTO> counts(long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
-        return listRead.counts(workspaceId, filter, byLocation, teamContent.read(workspaceId)).stream()
+        return listRead.counts(workspaceId, filter, byLocation).stream()
                 .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
                 .toList();
     }
@@ -99,22 +96,15 @@ public class FeedbackReadService {
     }
 
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {
-        var content = teamContent.read(workspaceId);
-        var row = readable(workspaceId, id, content);
+        var row = readable(workspaceId, id);
         var summary = listRead.summary(
-                row,
-                queries.locations(workspaceId, List.of(id), content.teamsParameter(), content.endedReviewsParameter())
-                        .getFirst()
-                        .getLocation(),
-                content);
-        var selected = basisRead.read(workspaceId, id, content);
+                row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation());
+        var selected = basisRead.read(workspaceId, id);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var comments = markedComments.read(row);
         var stored = comments.copies();
         var actualCopies = stored.stream()
-                .filter(copy ->
-                        !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .map(copy -> staffCopy(copy, readable, summary.withdrawn(), comments.marked()))
                 .toList();
         // A send that a removal queued would say that the developer answered, and when. Without a withdrawal, staff
@@ -127,20 +117,17 @@ public class FeedbackReadService {
                 .min(Comparator.naturalOrder());
         var withdrawnAt = Optional.ofNullable(
                 visibility.withdrawnAt(workspaceId, List.of(id)).get(id));
-        // A send that ended for a reason that staff do not read would say so in its attempts and its error.
-        var activeSend = StaffStopReasons.folded(row.getStopReason())
-                ? List.<FeedbackSendDTO>of()
-                : (withdrawnAt.isPresent()
-                                ? sends.current(workspaceId, id)
-                                : sends.currentWithoutRetraction(workspaceId, id, removalAsked.orElse(null)))
-                                .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
-                                .map(send -> removalAsked
-                                        .filter(asked -> !send.createdAt().isBefore(asked))
-                                        .flatMap(_ -> withdrawnAt)
-                                        .map(send::notBefore)
-                                        .orElse(send))
-                                .stream()
-                                .toList();
+        var activeSend = (withdrawnAt.isPresent()
+                        ? sends.current(workspaceId, id)
+                        : sends.currentWithoutRetraction(workspaceId, id, removalAsked.orElse(null)))
+                        .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                        .map(send -> removalAsked
+                                .filter(asked -> !send.createdAt().isBefore(asked))
+                                .flatMap(_ -> withdrawnAt)
+                                .map(send::notBefore)
+                                .orElse(send))
+                        .stream()
+                        .toList();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
@@ -161,7 +148,7 @@ public class FeedbackReadService {
                 summary.copyCounts(),
                 summary.withdrawn(),
                 summary.withdrawn() ? null : comments.state(),
-                readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
+                readable ? row.getBody() : null,
                 bound,
                 actualCopies,
                 activeSend,
@@ -170,7 +157,7 @@ public class FeedbackReadService {
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
-        readable(workspaceId, id, teamContent.read(workspaceId));
+        readable(workspaceId, id);
         return history(workspaceId, id);
     }
 
@@ -190,34 +177,23 @@ public class FeedbackReadService {
     }
 
     public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId, long readerAccountId) {
-        var content = teamContent.read(workspaceId);
-        var readable = reviews.requireReadable(workspaceId, reviewId, readerAccountId, content);
+        var readable = reviews.requireReadable(workspaceId, reviewId, readerAccountId);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, readable);
-        // Private feedback of this review is not shown. A team's feedback is shown only to the team, and only until the
-        // submitted version of its review, or of the review of a source, ends.
+        // Private feedback of this review is not shown.
         var shown = rows.isEmpty()
                 ? Set.<UUID>of()
                 : Set.copyOf(feedback.findReadableIds(
-                        workspaceId,
-                        rows.stream().map(Feedback::getId).toList(),
-                        content.teamsParameter(),
-                        content.endedReviewsParameter()));
+                        workspaceId, rows.stream().map(Feedback::getId).toList()));
         return rows.stream()
                 .filter(row -> shown.contains(row.getId()))
                 .flatMap(row -> checks(row).stream())
                 .toList();
     }
 
-    /**
-     * The checks as staff read them. Only some of the reasons that staff read as one come from a check, so a check that
-     * failed for one of them, or the checks of feedback that such a reason stopped, would tell those reasons apart.
-     */
     private static List<FeedbackCheckDTO> checks(Feedback row) {
-        if (StaffStopReasons.folded(row.getStopReason())) return List.of();
         return row.getChecks().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .flatMap(entry -> entry.getValue().checks().stream())
-                .filter(check -> !StaffStopReasons.folded(check.reason()))
                 .map(check -> new FeedbackCheckDTO(
                         check.stage(),
                         check.allowed(),
@@ -227,18 +203,14 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    /** Staff writes exclude team reviews as well as private conversations. */
+    /** Staff write only on feedback that a shared page shows. */
     public void requireShown(long workspaceId, UUID id) {
-        readable(workspaceId, id, TeamContent.NONE);
+        readable(workspaceId, id);
     }
 
-    /**
-     * Feedback that the reader may read; another team's feedback reads as unknown.
-     * Feedback that rests on an ended submitted version reads as gone (410).
-     */
-    private Feedback readable(long workspaceId, UUID id, TeamContent content) {
-        return content.require(
-                ended -> feedback.findReadable(id, workspaceId, content.teamsParameter(), ended), "Feedback", id);
+    private Feedback readable(long workspaceId, UUID id) {
+        return feedback.findReadable(id, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
@@ -248,7 +220,6 @@ public class FeedbackReadService {
         boolean removing = !withdrawn
                 && (marked.contains(copy.getId()) || copy.getRemovalAskedAt() != null)
                 && (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
-        boolean hidden = removing || StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(
                 copy.getId(),
                 copy.getKind(),
@@ -263,8 +234,8 @@ public class FeedbackReadService {
                 copy.getExternalUrl(),
                 copy.getExternalRef(),
                 copy.getPostedAt(),
-                removing ? null : StaffStopReasons.shown(copy.getStopReason()),
-                hidden ? null : copy.getLastError(),
-                hidden ? null : copy.getReadback());
+                removing ? null : copy.getStopReason(),
+                removing ? null : copy.getLastError(),
+                removing ? null : copy.getReadback());
     }
 }

@@ -36,7 +36,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -73,7 +72,7 @@ class CompositionControllerTest {
     @Test
     void shouldRunNoToolCallThatTheRunsModelDidNotWrite() {
         when(kind.prepare(run)).thenReturn(prepared);
-        var call = request(RUN_ENDS);
+        var call = request();
         when(transcript.useCall(fence, "ON_WORK", call.callId(), "publish_package", call.arguments()))
                 .thenReturn(false);
 
@@ -99,7 +98,7 @@ class CompositionControllerTest {
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
                 .thenThrow(new ResultAdmissionService.StaleAttemptException());
 
-        assertThatThrownBy(() -> controller.tool(run, "publish_package", request(RUN_ENDS)))
+        assertThatThrownBy(() -> controller.tool(run, "publish_package", request()))
                 .isInstanceOf(StaleRunException.class);
     }
 
@@ -120,7 +119,7 @@ class CompositionControllerTest {
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
                 .thenThrow(new ReviewCompositionContinuation.InputsUnavailableException("erased", true));
 
-        assertThatThrownBy(() -> controller.tool(run, "check_package", request(RUN_ENDS)))
+        assertThatThrownBy(() -> controller.tool(run, "check_package", request()))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.GONE);
                     assertThat(refused.getReason()).isEqualTo("INPUTS_ERASED");
@@ -142,7 +141,6 @@ class CompositionControllerTest {
                 "call-1",
                 JsonNodeFactory.instance.objectNode(),
                 null,
-                RUN_ENDS,
                 "unknown",
                 "session");
         assertThatThrownBy(() -> controller.tool(run, "check_package", call))
@@ -163,7 +161,7 @@ class CompositionControllerTest {
         when(transcript.issuedTo(fence, secondId, "CONVERSATION", second)).thenReturn(true);
         var arguments = JsonNodeFactory.instance.objectNode();
         var mixed = new CompositionController.ToolRequest(
-                FeedbackDestination.CONVERSATION, "call-1", arguments, null, RUN_ENDS, first, secondId);
+                FeedbackDestination.CONVERSATION, "call-1", arguments, null, first, secondId);
 
         assertThatThrownBy(() -> controller.tool(run, "check_package", mixed))
                 .isInstanceOfSatisfying(
@@ -178,13 +176,7 @@ class CompositionControllerTest {
                 .thenReturn(accepted);
         for (var pair : Map.of(first, firstId, second, secondId).entrySet()) {
             var valid = new CompositionController.ToolRequest(
-                    FeedbackDestination.CONVERSATION,
-                    "call-1",
-                    arguments,
-                    null,
-                    RUN_ENDS,
-                    pair.getKey(),
-                    pair.getValue());
+                    FeedbackDestination.CONVERSATION, "call-1", arguments, null, pair.getKey(), pair.getValue());
             assertThat(controller.tool(run, "check_package", valid)).isSameAs(accepted);
             verify(transcript).useCall(fence, pair.getValue(), "call-1", "check_package", arguments);
         }
@@ -207,36 +199,14 @@ class CompositionControllerTest {
     }
 
     @Test
-    void shouldNeverLetAToolWaitPastTheRunsDeadline() {
-        when(kind.prepare(run)).thenReturn(prepared);
-        var calls = ArgumentCaptor.forClass(CompositionSessions.ToolCall.class);
-        when(sessions.tool(eq(composing.job()), eq(composing.identity()), calls.capture()))
-                .thenReturn(new CompositionSessions.ToolResult("ok", false, null, null));
-
-        controller.tool(run, "publish_package", request(RUN_ENDS.plus(Duration.ofHours(1))));
-
-        assertThat(calls.getValue().deadline()).isEqualTo(WORK_ENDS);
-        assertThat(calls.getValue().name()).isEqualTo("publish_package");
-    }
-
-    @Test
     void shouldRefuseAStopThatOnlyTheServerObserves() {
-        assertThatThrownBy(() -> new CompositionController.StopRequest("RETRIES_EXHAUSTED"))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CompositionController.CloseRequest(
                         Map.of(FeedbackDestination.ON_WORK, CompositionStop.ROUTING_UNAVAILABLE)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new CompositionController.StopRequest("COMPLETE").reason()).isEqualTo("COMPLETE");
     }
 
-    private static CompositionController.ToolRequest request(Instant deadline) {
+    private static CompositionController.ToolRequest request() {
         return new CompositionController.ToolRequest(
-                FeedbackDestination.ON_WORK,
-                "call-1",
-                JsonNodeFactory.instance.objectNode(),
-                null,
-                deadline,
-                null,
-                null);
+                FeedbackDestination.ON_WORK, "call-1", JsonNodeFactory.instance.objectNode(), null, null, null);
     }
 }

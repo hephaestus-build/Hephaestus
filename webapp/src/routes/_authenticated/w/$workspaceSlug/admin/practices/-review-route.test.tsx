@@ -92,7 +92,6 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 				practicesEnabled: true,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
-				teamMentorEnabled: false,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
@@ -232,7 +231,6 @@ describe("review route", () => {
 			practicesEnabled: true,
 			practiceReviewEventEnabled: true,
 			practiceReviewRequestEnabled: true,
-			teamMentorEnabled: false,
 		};
 		stubWorkspace([
 			http.get("*/user", () => HttpResponse.json(currentUser)),

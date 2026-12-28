@@ -348,7 +348,6 @@ export function definitionOf(overrides: Partial<PracticeDefinition> = {}): Pract
 		script: null,
 		scan: null,
 		lineNotes: true,
-		questions: null,
 		guidance: {
 			whyItMatters: "Small changes are easier to review.",
 			whatGoodLooksLike: "One change with one clear purpose.",

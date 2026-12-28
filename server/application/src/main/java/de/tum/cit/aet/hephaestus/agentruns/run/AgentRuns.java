@@ -52,6 +52,78 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "runs", propagate = false)
 public class AgentRuns {
 
+    @Transactional(readOnly = true)
+    public boolean hasOverviewRuns(long workspaceId) {
+        return runs.hasOverviewRuns(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
+    public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end) {
+        var active = runs.activeMentoring(workspaceId).stream()
+                .map(row -> new MentoringActivityDTO.Active(
+                        row.getOperation(),
+                        row.getState(),
+                        row.getSince(),
+                        row.getHold(),
+                        row.getAttempt(),
+                        row.getModels(),
+                        row.getTokens(),
+                        row.getParticipant(),
+                        row.getCost()))
+                .toList();
+        var days = runs.runDays(workspaceId, start, end).stream()
+                .map(row -> new MentoringActivityDTO.RunDay(
+                        row.getDay(),
+                        row.getOperation(),
+                        row.getOutcome(),
+                        row.getState(),
+                        row.getAmount(),
+                        row.getRetried(),
+                        row.getWaiting(),
+                        row.getElapsed(),
+                        row.getCompletionSeconds()))
+                .toList();
+        long turns = days.stream()
+                .filter(day -> day.operation().equals("TURN"))
+                .mapToLong(MentoringActivityDTO.RunDay::amount)
+                .sum();
+        var tests = runs.practiceTests(workspaceId, start, end);
+        return new MentoringActivityDTO(
+                runs.databaseClock(),
+                turns,
+                active,
+                days,
+                capacity.turns(),
+                turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end),
+                tests.stream()
+                        .filter(row -> row.getDay() == null && row.getAmount() > 0)
+                        .map(row -> new MentoringActivityDTO.Calibration(
+                                row.getPractices(),
+                                row.getVersions(),
+                                row.getSavedCases(),
+                                row.getComparisons(),
+                                row.getQueued(),
+                                row.getRunning(),
+                                row.getComplete(),
+                                row.getPartial(),
+                                row.getFailed(),
+                                row.getCancelled()))
+                        .findFirst()
+                        .orElse(null),
+                tests.stream()
+                        .filter(row -> row.getDay() != null)
+                        .map(row -> new MentoringActivityDTO.TestDay(
+                                row.getDay(),
+                                row.getAmount(),
+                                row.getQueued(),
+                                row.getRunning(),
+                                row.getComplete(),
+                                row.getFailed(),
+                                row.getCancelled(),
+                                row.getPartial()))
+                        .toList());
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);
 
     /**
@@ -340,37 +412,6 @@ public class AgentRuns {
     }
 
     /**
-     * Queues completed work again because something asks for it now, such as the repair of a review's delivered
-     * feedback. It continues the ended run's epochs as a continuation does, and spends an attempt when it resumes a run of
-     * the same kind. Unlike a continuation it is new work: it carries the authorization stamp of now.
-     *
-     * @param startWithin how long the run may wait for its first claim; null keeps the bound of an ended run of the same
-     *     kind, and sets none for another kind
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AgentRunRef resume(
-            AgentRunRef ended,
-            int lastEpoch,
-            AgentRunKind kind,
-            @Nullable Duration executionWindow,
-            @Nullable Duration startWithin) {
-        AgentRun previous = ended(ended);
-        boolean again = previous.getKind() == kind;
-        return insert(
-                previous.getWorkspaceId(),
-                kind,
-                previous.getBand(),
-                previous.getConcurrencyKey(),
-                generations.stamp(previous.getWorkspaceId()),
-                Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt() + (again ? 1 : 0),
-                again ? startWithin(previous, startWithin) : startWithin,
-                Duration.ZERO,
-                executionWindow,
-                null);
-    }
-
-    /**
      * Replaces an expired lease and settles its open calls. The caller relinks the domain in this same transaction.
      * The conditional end is the fence winner; a renewal or another reaper rolls the whole continuation back.
      *
@@ -542,6 +583,18 @@ public class AgentRuns {
                         capacity.turnLeaseTtl().toSeconds(),
                         timing.read())
                 .map(this::leased);
+    }
+
+    /** The next eligible runs within one workspace and one reader's selection, without claiming them. */
+    @Transactional(readOnly = true)
+    public List<UUID> nextVisible(long workspaceId, Collection<UUID> ids, int limit) {
+        if (ids.isEmpty() || limit <= 0) return List.of();
+        return runs.nextVisible(
+                workspaceId,
+                ids.toArray(UUID[]::new),
+                limit,
+                capacity.bandAging().toSeconds(),
+                timing.read());
     }
 
     /** A queued run that its sandbox claims next. */

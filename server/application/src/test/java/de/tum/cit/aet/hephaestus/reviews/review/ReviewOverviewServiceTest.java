@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -24,8 +23,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -36,59 +35,54 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     private static final Instant END = Instant.parse("2026-03-12T00:00:00Z");
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
-    private final TeamContentReader teamContent = mock(TeamContentReader.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ReviewOverviewService service =
-            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC), teamContent);
-
-    @BeforeEach
-    void setUp() {
-        when(teamContent.read(WORKSPACE)).thenReturn(TeamContent.NONE);
-    }
+            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC));
 
     @Test
-    void shouldWithholdTheBucketFeedbackTotalWhenAStateIsWithheld() {
-        cells(cell("FEEDBACK", null, 6));
+    void shouldCountOneFailureInTheBucketAndRange() {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 5), feedback(null, FeedbackState.FAILED, 1));
-        buckets(bucket(1, 6, 6, 0, 6));
+        buckets(bucket(1, 5), failedBucket());
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
         var feedback = overview.feedback();
         assertThat(feedback).isNotNull();
         assertThat(feedback.delivered()).isEqualTo(5);
-        assertThat(feedback.failed()).isNull();
-        assertThat(overview.buckets().getFirst().feedback()).isNull();
+        assertThat(feedback.failed()).isOne();
+        assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
+        assertThat(Objects.requireNonNull(overview.buckets().getFirst().breakdown())
+                        .feedback())
+                .containsEntry("FAILED", 1);
     }
 
     @Test
-    void shouldWithholdTheRangeFeedbackBreakdownWhenABucketIsWithheld() {
-        cells(cell("FEEDBACK", null, 6));
+    void shouldIncludeTheSingleReviewInTheLastBucket() {
         feedbackRows(feedback(null, FeedbackState.DELIVERED, 6));
-        buckets(bucket(1, 5, 5, 0, 5), bucket(2, 1, 1, 0, 1));
+        buckets(bucket(1, 5), bucket(2, 1));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
-        assertThat(overview.feedback()).isNull();
+        assertThat(overview.feedback()).isNotNull();
         assertThat(overview.buckets().getFirst().feedback()).isEqualTo(5);
-        assertThat(overview.buckets().getLast().feedback()).isNull();
+        assertThat(overview.buckets().getLast().feedback()).isOne();
     }
 
     @Test
-    void shouldWithholdTheRangeFeedbackStateAndBucketTotalWhenAPracticeStateIsWithheld() {
-        cells(cell("FEEDBACK", null, 6), cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
+    void shouldCountEachPieceOnceAcrossPractices() {
+        cells(cell("PRACTICE", PRACTICE, 1), cell("PRACTICE", 3L, 5));
         feedbackRows(
                 feedback(null, FeedbackState.DELIVERED, 6),
                 feedback(PRACTICE, FeedbackState.DELIVERED, 1),
                 feedback(3L, FeedbackState.DELIVERED, 5));
-        buckets(bucket(1, 6, 6, 0, 6));
+        buckets(bucket(1, 6));
 
         var overview = service.overview(WORKSPACE, 7L, new TimeRange(START, END));
 
         var feedback = overview.feedback();
         assertThat(feedback).isNotNull();
-        assertThat(feedback.delivered()).isNull();
-        assertThat(overview.buckets().getFirst().feedback()).isNull();
+        assertThat(feedback.delivered()).isEqualTo(6);
+        assertThat(overview.buckets().getFirst().feedback()).isEqualTo(6);
     }
 
     @Test
@@ -138,23 +132,19 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void buckets(BucketCount... rows) {
-        when(repository.buckets(anyLong(), anyLong(), any(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.buckets(anyLong(), anyLong(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void cells(CellReviews... rows) {
-        when(repository.cellReviews(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.cellReviews(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void outcomes(OutcomeCount... rows) {
-        when(repository.outcomes(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.outcomes(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void feedbackRows(FeedbackCount... rows) {
-        when(repository.feedback(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.feedback(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private static CellReviews cell(String name, @Nullable Long practice, int reviews) {
@@ -178,18 +168,21 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         when(row.getPracticeId()).thenReturn(practice);
         when(row.getState()).thenReturn(state);
         when(row.getCount()).thenReturn(reviews);
-        when(row.getReviews()).thenReturn(reviews);
         return row;
     }
 
-    private static BucketCount bucket(int index, int reviews, int listed, int results, int feedback) {
+    private static BucketCount failedBucket() {
+        var row = bucket(1, 1);
+        when(row.getState()).thenReturn("FAILED");
+        return row;
+    }
+
+    private static BucketCount bucket(int index, int feedback) {
         var row = projection(BucketCount.class);
         when(row.getBucket()).thenReturn(index);
-        when(row.getCellReviews()).thenReturn(reviews);
-        when(row.getReviews()).thenReturn(listed);
-        when(row.getResults()).thenReturn(results);
-        when(row.getFeedback()).thenReturn(feedback);
-        when(row.getFeedbackReviews()).thenReturn(feedback);
+        when(row.getKind()).thenReturn("FEEDBACK");
+        when(row.getState()).thenReturn("DELIVERED");
+        when(row.getAmount()).thenReturn(feedback);
         return row;
     }
 

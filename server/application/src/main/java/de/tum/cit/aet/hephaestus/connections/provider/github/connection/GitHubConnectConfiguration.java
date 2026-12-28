@@ -13,7 +13,11 @@ class GitHubConnectConfiguration {
 
     @Bean
     ConnectableTool gitHubTool() {
-        return new ConnectableTool(IntegrationKind.GITHUB, true, Set.of("/webhooks/github"));
+        return new ConnectableTool(
+                IntegrationKind.GITHUB,
+                true,
+                Set.of("/webhooks/github"),
+                new ConnectableTool.ScopeWordsDTO("repository", "repositories"));
     }
 
     @Bean

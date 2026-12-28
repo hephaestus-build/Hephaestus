@@ -1,17 +1,13 @@
 import {
 	Ban,
 	CheckCircle,
-	CircleCheck,
-	CircleDashed,
-	CircleHelp,
-	CircleX,
 	Clock,
 	Hourglass,
 	OctagonPause,
 	TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
-import type { PracticeQuestionAnswer, ResultOutcome, TrialCitation } from "@/api/types.gen";
+import type { ResultOutcome, TrialCitation } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -136,28 +132,6 @@ function VersionResult({
 					))}
 				</>
 			)}
-			{test.questions.map((question) => (
-				<div key={question.key} className="space-y-1">
-					<p className="font-medium">{question.question ?? question.key}</p>
-					{other?.questions.some(
-						(prior) =>
-							prior.key === question.key &&
-							prior.answer &&
-							question.answer &&
-							prior.answer !== question.answer,
-					) && <p className="text-xs font-medium text-warning">Different answers</p>}
-					{question.answer ? (
-						<StatusBadge def={definitionFor(answerStatus, question.answer)} />
-					) : (
-						<p>No answer was accepted.</p>
-					)}
-					<p>{question.summary}</p>
-					<p>{question.nextStep}</p>
-					{question.citations.map((citation) => (
-						<p key={codeCitationLocator(citation)}>{codeCitationLocator(citation)}</p>
-					))}
-				</div>
-			))}
 			<RepeatResults outcomes={test.repeatedOutcomes} />
 			{test.steps}
 		</Section>
@@ -174,28 +148,6 @@ function Citations({ citations }: { citations: TrialCitation[] }) {
 		</blockquote>
 	));
 }
-
-const answerStatus = {
-	YES: {
-		label: "Yes",
-		description: "The answer was yes.",
-		icon: CircleCheck,
-		badgeVariant: "outline",
-	},
-	NO: { label: "No", description: "The answer was no.", icon: CircleX, badgeVariant: "outline" },
-	OPEN: {
-		label: "Open",
-		description: "The evidence did not settle the question.",
-		icon: CircleHelp,
-		badgeVariant: "secondary",
-	},
-	INAPPLICABLE: {
-		label: "Does not apply",
-		description: "This question does not apply to the work.",
-		icon: CircleDashed,
-		badgeVariant: "secondary",
-	},
-} satisfies StatusDefs<PracticeQuestionAnswer>;
 
 const outcomes = [
 	"MET",

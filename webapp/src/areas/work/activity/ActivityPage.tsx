@@ -75,9 +75,13 @@ export function ActivityPage({
 				<EmptyState
 					headingLevel={2}
 					icon={<UserRoundXIcon />}
-					title="No connected account"
-					description={`Connect your ${getProviderTerms(providerType).displayName} account to see your activity.`}
-					action={settingsLink}
+					title={providerType === "UNKNOWN" ? "No activity to show" : "No connected account"}
+					description={
+						providerType === "UNKNOWN"
+							? undefined
+							: `Connect your ${getProviderTerms(providerType).displayName} account to see your activity.`
+					}
+					action={providerType === "UNKNOWN" ? undefined : settingsLink}
 				/>
 			</PageLayout>
 		);

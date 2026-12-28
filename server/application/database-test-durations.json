@@ -34,7 +34,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionPendingRemovalMigrationTest": 9.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionProblemsMigrationTest": 4.8,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionSuspendRemovalMigrationTest": 13.2,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ConnectionWorkspaceIdMigrationTest": 0,
 		"de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigrationTest": 79.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.DatabaseReaderDatabaseTest": 4.5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.DatabaseRoleGuardTest": 0,
@@ -73,8 +72,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeCurrentResultDatabaseTest": 5,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeDefinitionCompleteDatabaseTest": 6.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeHistoryDatabaseTest": 11.4,
-		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeQuestionDigestMigrationTest": 6.5,
-		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeQuestionsDatabaseTest": 5.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeSettingsMigrationTest": 34.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeV1ConcurrentResultDatabaseTest": 4.9,
 		"de.tum.cit.aet.hephaestus.platform.persistence.PracticeV1ConstraintDatabaseTest": 8.2,
@@ -117,7 +114,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.SyncConnectionIdsMigrationTest": 0.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TeamItemVersionExtentMigrationTest": 3.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TeamOrganizationMigrationTest": 17.9,
-		"de.tum.cit.aet.hephaestus.platform.persistence.TeamRedactionLockDatabaseTest": 0.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TeamSnapshotSourceKeyMigrationTest": 3.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TextSourceMigrationTest": 15,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TrialKindMigrationTest": 7.9,
@@ -131,7 +127,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceInactiveStopReasonMigrationTest": 3.9,
 		"de.tum.cit.aet.hephaestus.platform.schema.ProductionSchemaContractIntegrationTest": 32.9,
 		"de.tum.cit.aet.hephaestus.work.scm.privacy.ItemTextErasureParityDatabaseTest": 2.9,
-		"de.tum.cit.aet.hephaestus.work.submission.SubmittedVersionTitlesDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.workspaces.validation.ConversationSlugDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSubdomainDatabaseTest": 5
 	}
