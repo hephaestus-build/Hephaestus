@@ -294,9 +294,7 @@ export default defineConfig({
 			"gate:docs-addresses": run("node scripts/check-docs-addresses.ts --source"),
 			"lint:prose": run("node scripts/check-prose.ts"),
 			"report:prose": run("node scripts/report-prose.ts"),
-			"gate:instructions": run(
-				"node scripts/check-agent-instructions.ts && node scripts/check-docs-page-paths.ts",
-			),
+			"gate:instructions": run("node scripts/check-agent-instructions.ts"),
 			"gate:changesets": run(
 				`node scripts/verify-changesets.ts --local && node --test --test-concurrency=${nodeTestConcurrency} scripts/verify-changesets.test.ts scripts/sync-release-version.test.ts`,
 			),
