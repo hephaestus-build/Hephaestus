@@ -152,7 +152,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     private static void addResultFilters(
             StringBuilder where, Map<String, Object> params, ReviewFilterParams filter) {
-        where.append(" AND ").append(BoardAudience.REVIEW_Q);
+        where.append(" AND q.audience='OPERATIONAL'");
         if (filter.outcome() == null
                 && filter.severity() == null
                 && filter.mark() == null
