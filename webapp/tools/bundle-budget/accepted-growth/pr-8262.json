@@ -26,9 +26,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 231984,
+			"growthBytes": 237623,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8262",
-			"reason": "Direct review and work addresses replace the old pages. They load evidence, review history and record drawers when the reader opens them."
+			"reason": "The direct review loads evidence, history, record drawers and the workflow call tree when the reader opens the page."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.index.tsx?tsr-split=component",

@@ -437,6 +437,7 @@ function ResultPanels({
 		places.find(
 			({ entry, key, location }) =>
 				entry.id === current.id &&
+				chosenPlace !== undefined &&
 				(key === chosenPlace || quoteFacts(entry.context?.places, location)?.id === chosenPlace),
 		) ?? places.find(({ entry }) => entry.id === current.id);
 	const linked =
