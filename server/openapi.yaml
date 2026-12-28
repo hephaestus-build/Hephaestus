@@ -8477,7 +8477,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/UserInfo"
+                  $ref: "#/components/schemas/HiddenContributor"
           description: Hidden contributors listed
         "400":
           content:
@@ -29732,6 +29732,35 @@ components:
       type: string
       enum:
       - RULE_BASED
+    HiddenContributor:
+      type: object
+      description: A contributor hidden from workspace activity
+      properties:
+        avatarUrl:
+          type: string
+          description: URL to the user's avatar image
+        email:
+          type: string
+          description: Always empty
+        htmlUrl:
+          type: string
+          description: URL to the user's profile on the git provider
+        id:
+          type: integer
+          format: int64
+          description: Unique identifier of the user
+        login:
+          type: string
+          description: Login/username of the user
+        name:
+          type: string
+          description: Display name of the user
+      required:
+      - avatarUrl
+      - htmlUrl
+      - id
+      - login
+      - name
     HoldRestoreSendsRequest:
       type: object
       properties:
@@ -44308,9 +44337,6 @@ components:
         avatarUrl:
           type: string
           description: URL to the user's avatar image
-        email:
-          type: string
-          description: "Email address of the user, if public"
         htmlUrl:
           type: string
           description: URL to the user's profile on the git provider

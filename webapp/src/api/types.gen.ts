@@ -3378,6 +3378,36 @@ export type GroupRef = {
 
 export type GuidanceSource = "RULE_BASED";
 
+/**
+ * A contributor hidden from workspace activity
+ */
+export type HiddenContributor = {
+	/**
+	 * URL to the user's avatar image
+	 */
+	avatarUrl: string;
+	/**
+	 * Always empty
+	 */
+	email?: string;
+	/**
+	 * URL to the user's profile on the git provider
+	 */
+	htmlUrl: string;
+	/**
+	 * Unique identifier of the user
+	 */
+	id: number;
+	/**
+	 * Login/username of the user
+	 */
+	login: string;
+	/**
+	 * Display name of the user
+	 */
+	name: string;
+};
+
 export type HoldRestoreSendsRequest = {
 	/**
 	 * The heldSince string as read
@@ -11300,10 +11330,6 @@ export type UserInfo = {
 	 * URL to the user's avatar image
 	 */
 	avatarUrl: string;
-	/**
-	 * Email address of the user, if public
-	 */
-	email?: string;
 	/**
 	 * URL to the user's profile on the git provider
 	 */
@@ -19864,7 +19890,7 @@ export type ListHiddenContributorsResponses = {
 	/**
 	 * Hidden contributors listed
 	 */
-	200: Array<UserInfo>;
+	200: Array<HiddenContributor>;
 };
 
 export type ListHiddenContributorsResponse =
