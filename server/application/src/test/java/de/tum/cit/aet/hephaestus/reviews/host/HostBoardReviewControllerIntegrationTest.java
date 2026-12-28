@@ -5,6 +5,8 @@ import static de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient.stable
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
@@ -120,6 +122,9 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     @Autowired
     private StoppedPractices stoppedPractices;
+
+    @Autowired
+    private IdentityProviderRepository identityProviders;
 
     @Autowired
     private MeetingTransactions meetings;
@@ -474,12 +479,14 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         var stored = submitted(sender, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(stored);
         String key = "sender-" + sender.account();
-        long provider = Objects.requireNonNull(jdbc.queryForObject(
+        long provider = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(identityProviders).getId());
+        jdbc.update(
                 "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via)"
-                        + " SELECT ?, id, ?, 'MANUAL' FROM identity_provider ORDER BY id LIMIT 1 RETURNING provider_id",
-                Long.class,
+                        + " VALUES (?, ?, ?, 'MANUAL')",
                 sender.account(),
-                key));
+                provider,
+                key);
 
         restrictions.erase(provider, key, "");
 
