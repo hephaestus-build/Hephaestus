@@ -138,6 +138,8 @@ export interface Answered {
 	value: Json;
 	/** Input and output tokens of the call, for `budget.spent()`. */
 	tokens: number;
+	/** Of a workflow: what it stored at its end, so a replayed one saves its results with the same facts. */
+	facts?: Facts;
 }
 export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
 	/** Answers that the agent had to correct. */
