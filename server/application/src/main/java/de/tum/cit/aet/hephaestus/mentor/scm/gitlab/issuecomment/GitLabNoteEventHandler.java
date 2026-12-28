@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -73,14 +74,14 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
         String gid = command.discussionId();
         String prefix = "gid://gitlab/Discussion/";
         String discussion = gid != null && gid.startsWith(prefix) ? gid.substring(prefix.length()) : null;
-        commands.publish(
+        commands.publish(new Command(
                 command.kind(),
                 command.workspaceId(),
                 command.providerId(),
                 command.pullRequestId(),
                 command.authorId(),
                 command.commentId(),
-                replyAddress(command.pullRequestNativeId(), discussion));
+                replyAddress(command.pullRequestNativeId(), discussion)));
     }
 
     private static @Nullable String replyAddress(@Nullable Long pullId, @Nullable String discussion) {
@@ -233,15 +234,15 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
             return;
         }
 
-        Long authorId = ReviewCommand.namedHuman(user.id(), user.username(), false);
-        if (authorId == null || userService.isErasedOrReportedBot(providerId, authorId)) return;
-        commands.publish(
+        Long authorId = user.id();
+        if (user.username() == null || userService.isErasedOrReportedBot(providerId, authorId)) return;
+        commands.publish(new Command(
                 IntegrationKind.GITLAB,
                 scopeId,
                 providerId,
                 pull.getId(),
                 authorId,
                 attrs.id(),
-                replyAddress(pull.getNativeId(), attrs.discussionId()));
+                replyAddress(pull.getNativeId(), attrs.discussionId())));
     }
 }

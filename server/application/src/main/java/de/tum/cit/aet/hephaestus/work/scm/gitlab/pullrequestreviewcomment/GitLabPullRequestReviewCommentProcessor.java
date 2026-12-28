@@ -372,9 +372,7 @@ public class GitLabPullRequestReviewCommentProcessor {
                 createSyncContext(context.pr(), Objects.requireNonNull(context.scopeId()))));
 
         var author = context.author();
-        Long authorId = author == null
-                ? null
-                : ReviewCommand.namedHuman(author.getNativeId(), author.getLogin(), author.getType() == User.Type.BOT);
+        Long authorId = author == null ? null : ReviewCommand.namedHuman(author.getNativeId(), author.botAccount());
         if (context.authoritative()
                 && authorId != null
                 && ReviewCommand.matchesNewlySynced(data.body(), data.createdAt(), data.updatedAt())) {

@@ -203,12 +203,17 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
     @Transactional
     @Nullable
     public IssueComment processFromSync(SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId) {
-        return processFromSync(data, suppliedParent, providerId, scopeId, null);
+        return storeFromSync(data, suppliedParent, providerId, scopeId, null);
     }
 
     @Transactional
     @Nullable
     public IssueComment processFromSync(
+            SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
+        return storeFromSync(data, suppliedParent, providerId, scopeId, discussionId);
+    }
+
+    private @Nullable IssueComment storeFromSync(
             SyncNoteData data, Issue suppliedParent, Long providerId, Long scopeId, @Nullable String discussionId) {
         if (suppliedParent == null) {
             log.warn("Skipped sync note: reason=nullParent, noteId={}", data.id());
@@ -299,10 +304,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             eventPublisher.publishEvent(
                     new ScmDomainEvent.CommentCreated(ScmEventPayload.CommentData.from(saved), issueId, eventCtx));
             var createdAt = parseGitLabTimestamp(data.createdAt());
-            Long authorId = author == null
-                    ? null
-                    : ReviewCommand.namedHuman(
-                            author.getNativeId(), author.getLogin(), author.getType() == User.Type.BOT);
+            Long authorId = author == null ? null : ReviewCommand.namedHuman(author.getNativeId(), author.botAccount());
             if (parent instanceof PullRequest
                     && authorId != null
                     && ReviewCommand.matchesNewlySynced(

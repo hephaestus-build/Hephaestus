@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -14,8 +15,8 @@ public record SyncedReviewCommand(
         long providerId,
         long authorId,
         long commentId,
-        String repositoryPath,
+        @ContentFree String repositoryPath,
         int pullRequestNumber,
         long pullRequestNativeId,
-        @Nullable String discussionId,
+        @ContentFree @Nullable String discussionId,
         @Nullable Instant createdAt) {}

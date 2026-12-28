@@ -80,6 +80,10 @@ public class User extends BaseGitServiceEntity {
     private Set<TeamMembership> teamMemberships = new HashSet<>();
 
     @JsonFormat(with = JsonFormat.Feature.ACCEPT_CASE_INSENSITIVE_VALUES)
+    public boolean botAccount() {
+        return type == Type.BOT;
+    }
+
     public enum Type {
         USER,
         ORGANIZATION,

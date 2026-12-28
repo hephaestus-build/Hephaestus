@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink;
 import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -76,14 +77,14 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onSyncedCommand(SyncedReviewCommand command) {
         if (command.kind() != KEY.kind() || commands.isTooLateToRespond(command.createdAt())) return;
-        commands.publish(
+        commands.publish(new Command(
                 command.kind(),
                 command.workspaceId(),
                 command.providerId(),
                 command.pullRequestId(),
                 command.authorId(),
                 command.commentId(),
-                replyAddress(command.repositoryPath(), command.pullRequestNumber()));
+                replyAddress(command.repositoryPath(), command.pullRequestNumber())));
     }
 
     private static String replyAddress(String repositoryPath, int number) {
@@ -188,9 +189,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
             return;
         }
         var author = comment.author();
-        Long authorId = author == null
-                ? null
-                : ReviewCommand.namedHuman(author.id(), author.login(), author.type() == User.Type.BOT);
+        Long authorId = author == null ? null : ReviewCommand.namedHuman(author.id(), author.type() == User.Type.BOT);
         var repository = context.repository();
         Long providerId = context.providerId();
         Long commentId = comment.id();
@@ -200,13 +199,13 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
         }
         pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), number)
-                .ifPresent(pull -> commands.publish(
+                .ifPresent(pull -> commands.publish(new Command(
                         IntegrationKind.GITHUB,
                         scopeId,
                         providerId,
                         pull.getId(),
                         authorId,
                         commentId,
-                        replyAddress(repository.getNameWithOwner(), number)));
+                        replyAddress(repository.getNameWithOwner(), number))));
     }
 }

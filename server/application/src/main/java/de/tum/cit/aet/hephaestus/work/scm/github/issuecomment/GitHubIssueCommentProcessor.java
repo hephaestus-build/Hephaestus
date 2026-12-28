@@ -324,10 +324,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                     && issue instanceof PullRequest
                     && ReviewCommand.matchesNewlySynced(dto.body(), dto.createdAt(), dto.updatedAt())) {
                 var author = dto.author();
-                Long authorId = author == null
-                        ? null
-                        : ReviewCommand.namedHuman(
-                                author.getDatabaseId(), author.login(), author.type() == User.Type.BOT);
+                Long authorId =
+                        author == null ? null : ReviewCommand.namedHuman(author.getDatabaseId(), author.botAccount());
                 if (authorId != null) {
                     eventPublisher.publishEvent(new SyncedReviewCommand(
                             IntegrationKind.GITHUB,

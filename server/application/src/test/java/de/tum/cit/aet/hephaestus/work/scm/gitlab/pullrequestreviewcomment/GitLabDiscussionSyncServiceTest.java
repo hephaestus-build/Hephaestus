@@ -208,7 +208,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isZero();
 
-        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any());
+        verify(issueCommentProcessor, never()).processFromSync(any(), any(), any(), any(), any());
         verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
@@ -218,7 +218,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a2", "602")), false));
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenThrow(conflict);
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+                .thenThrow(conflict);
 
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isSameAs(conflict);
@@ -306,7 +307,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         GitLabDiscussionSyncService pages = pageDrivenService();
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a2", "602")), false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any()))
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"));
 
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
@@ -318,7 +319,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheDiscussionAsReadWholeWhenEveryPageAndNoteArrived() {
         GitLabDiscussionSyncService pages = pageDrivenService();
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+                .thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), false));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
@@ -402,7 +404,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(issueCommentProcessor).processFromSync(any(), any(), eq(PROVIDER_ID), eq(SCOPE_ID));
+        verify(issueCommentProcessor)
+                .processFromSync(any(), any(), eq(PROVIDER_ID), eq(SCOPE_ID), eq("gid://gitlab/Discussion/a2"));
         verify(issueCommentProcessor).isErasedAuthor(any(), eq(PROVIDER_ID));
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
     }
@@ -567,7 +570,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheDiscussionAsNotReadWholeWhenAPageNeverArrives() {
         GitLabDiscussionSyncService pages = pageDrivenService();
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+                .thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
@@ -585,7 +589,8 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 false,
                 "notes",
                 Map.of("pageInfo", Map.of("hasNextPage", true), "nodes", List.of(note("601", null))));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any()))
+                .thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(cut), false));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);

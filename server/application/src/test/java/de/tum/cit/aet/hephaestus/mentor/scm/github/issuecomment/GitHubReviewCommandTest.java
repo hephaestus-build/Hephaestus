@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCom
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -53,7 +53,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final ProcessingContextFactory contexts = mock(ProcessingContextFactory.class);
     private final GitHubIssueCommentProcessor comments = mock(GitHubIssueCommentProcessor.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
-    private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
+    private final PullRequestItems items = mock(PullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
             contexts,
