@@ -146,6 +146,10 @@ const configAuditRows = (request: Request) => {
 	const workspaceId = new URL(request.url).searchParams.get("workspaceId");
 	return workspaceId === null || Number(workspaceId) === orbitAudit.workspaceId ? [orbitAudit] : [];
 };
+const authAuditRows = (pilotServer.recentActivity ?? []).map((activity) => ({
+	...activity,
+	elevatedViaInstanceAdmin: false,
+}));
 
 export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: boolean) {
 	if (!instanceAdmin) {
@@ -199,8 +203,8 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 		http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 		http.get("*/admin/provider-resource-cleanup", () => HttpResponse.json(emptyPage)),
-		http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/admin/audit/count", () => HttpResponse.json({ total: 0 })),
+		http.get("*/admin/audit", () => HttpResponse.json({ content: authAuditRows })),
+		http.get("*/admin/audit/count", () => HttpResponse.json({ total: authAuditRows.length })),
 		http.get("*/admin/config-audit", ({ request }) =>
 			HttpResponse.json({ content: configAuditRows(request) }),
 		),
@@ -216,6 +220,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 		http.get("*/admin/llm/settings", () =>
 			HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 		),
+		http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 		http.get("*/admin/llm/new-workspace-budget", () =>
 			HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 50 }),
 		),
