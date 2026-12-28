@@ -1,16 +1,17 @@
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 
-import { DateRangeFacet, dateRangeLabel } from "@/components/common/DateRangeFacet";
-import { FacetMultiSelect, type FacetSource } from "@/components/common/FacetMultiSelect";
-import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
+import { DateRangeFacet, dateRangeLabel } from "@/components/patterns/results/DateRangeFacet";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
+import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { fromDateRange, toDateRange } from "@/lib/date-range-search";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { nonEmpty } from "@/lib/search-params";
 
-import { AppliedFacetPills, facetPills } from "./AppliedFacetPills";
+import { AppliedFacetPills, facetPills } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { GlobalScopeRow } from "./GlobalScopeRow";
 import type { PracticeFacetOption } from "./ResultFilters";
 import {
@@ -152,8 +153,10 @@ function ScopeFacetControls({
 					options={groups.options}
 					selected={scope.groupSlug ?? []}
 					onChange={(values) => onChange({ groupSlug: nonEmpty(values) })}
-					disabled={groups.loading}
-					emptyLabel={groups.isError ? "We could not load groups" : "No groups available"}
+					disabled={groups.status === "pending"}
+					emptyLabel={
+						groups.status === "error" ? "We could not load groups" : "No groups available"
+					}
 				/>
 			)}
 			{applies.includes("practice") && (
@@ -162,8 +165,10 @@ function ScopeFacetControls({
 					options={practiceOptions}
 					selected={chosen}
 					onChange={(values) => onChange({ practiceSlug: nonEmpty(values) })}
-					disabled={practices.loading}
-					emptyLabel={practices.isError ? "We could not load practices" : "No practices available"}
+					disabled={practices.status === "pending"}
+					emptyLabel={
+						practices.status === "error" ? "We could not load practices" : "No practices available"
+					}
 				/>
 			)}
 			{applies.includes("dates") && (
@@ -261,46 +266,19 @@ function ScopePills({
 }
 
 /**
- * "Clear scope", while any part of the scope holds a value, applied here or not, or a list is ordered
- * oldest first.
- */
-function ClearScopeButton({
-	tab,
-	scope,
-	onClear,
-}: {
-	tab: ReviewTab;
-	scope: ReviewScope;
-	onClear: () => void;
-}) {
-	const reordered = ORDERED_TABS.includes(tab) && scope.order === "OLDEST";
-	if (setScopeFacets(scope).length === 0 && !reordered) {
-		return null;
-	}
-	return (
-		<Button variant="ghost" size="sm" className="h-8" onClick={onClear}>
-			Clear scope
-			<XIcon aria-hidden data-icon="inline-end" />
-		</Button>
-	);
-}
-
-/**
  * The narrowing that every tab keeps, above the tabs (`GlobalScopeRow`): the scope's facets that this
  * tab applies, "Clear scope", and the scope's pills. The overview applies none of the scope but keeps
  * it for the next tab, so every part shows there as a muted pill.
  */
 export function ReviewScopeFilters(props: ReviewScopeFiltersProps) {
 	const { tab, scope, onClear, notAppliedNote } = props;
+	const hasScope = setScopeFacets(scope).length > 0;
+	const reordered = ORDERED_TABS.includes(tab) && scope.order === "OLDEST";
 	return (
 		<GlobalScopeRow
-			empty={SCOPE_APPLIES[tab].length === 0 && setScopeFacets(scope).length === 0}
-			controls={
-				<>
-					<ScopeFacetControls {...props} />
-					<ClearScopeButton tab={tab} scope={scope} onClear={onClear} />
-				</>
-			}
+			empty={SCOPE_APPLIES[tab].length === 0 && !hasScope}
+			controls={<ScopeFacetControls {...props} />}
+			onClear={hasScope || reordered ? onClear : undefined}
 			pills={
 				<>
 					<AppliedFacetPills pills={scopeFacetPills(props)} />
@@ -400,17 +378,17 @@ function NotAppliedScopePill({
 }) {
 	const shown = `${title}: ${value}`;
 	return (
-		<ButtonGroup>
-			<ButtonGroupText className="h-8 max-w-[70vw] min-w-0 text-muted-foreground sm:max-w-sm">
-				<span className="truncate" title={shown}>
+		<ButtonGroup aria-label={shown}>
+			<ButtonGroupText className="min-w-0 flex-col items-start justify-center gap-0 text-muted-foreground sm:max-w-sm sm:flex-row sm:items-center sm:gap-2">
+				<span className="max-w-full truncate" title={shown}>
 					{shown}
 				</span>
 				<span className="shrink-0 text-xs">{note}</span>
 			</ButtonGroupText>
 			<Button
 				variant="outline"
-				size="sm"
-				className="h-8"
+				size="icon"
+				className="h-auto min-h-9 shrink-0!"
 				aria-label={`Clear ${title.toLowerCase()} from the scope (${value})`}
 				onClick={onClear}
 			>

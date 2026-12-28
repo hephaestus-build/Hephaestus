@@ -1,7 +1,7 @@
 import { FlaskConical, FlaskConicalOff, Hourglass, MessageCircleOff } from "lucide-react";
 
 import type { PracticeTrialState } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /**
  * Whether what a saved practice text checks was tried on real work, and whether a trial gave an

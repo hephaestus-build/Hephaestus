@@ -3,8 +3,8 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { getReviewLineageOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetReviewLineageData, ReviewLineage } from "@/api/types.gen";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { type PanelState, panelState } from "@/components/common/panel-state";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import { type PanelState, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 

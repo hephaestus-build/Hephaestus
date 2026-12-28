@@ -7,6 +7,7 @@ import { LoginPage } from "./LoginPage";
 
 const meta = preview.meta({
 	component: LoginPage,
+	tags: ["page"],
 	args: {
 		onSignIn: fn(),
 		onDevSignIn: fn(async () => undefined),

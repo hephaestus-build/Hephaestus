@@ -8,17 +8,17 @@ import {
 	AiChoiceStopsReviews,
 	firstRunApplies,
 	ProfileFirstRun,
-	type ProfileFirstRunProps,
 } from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import type { FirstReviewInput } from "@/components/practice-vocabulary/first-review";
 
 interface PracticeProfilePagePartsInput {
 	latestReview?: ProfileReviewRef;
 	practices: PracticeStanding[];
 	groups: GroupRef[];
 	loading?: boolean;
-	firstRun?: Omit<ProfileFirstRunProps, "reviewed">;
+	firstRun?: Omit<FirstReviewInput, "reviewed">;
 }
 
 /** The practice profile page's header and notes, as its route draws them. */

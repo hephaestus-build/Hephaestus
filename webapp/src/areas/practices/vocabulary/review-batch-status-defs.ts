@@ -9,7 +9,7 @@ import {
 
 import type { ReviewBatch, ReviewBatchSkipReason } from "@/api/types.gen";
 
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 import {
 	ITEM_EVENT_REASON_SENTENCES,

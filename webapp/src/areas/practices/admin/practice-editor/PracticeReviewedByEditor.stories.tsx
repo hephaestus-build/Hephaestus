@@ -11,7 +11,10 @@ const hephaestus: ReviewedByDraft = {
 	by: "HEPHAESTUS",
 	humanReason: { description: "" },
 	limits: [
-		{ description: "Repository evidence does not establish behavior in a deployed runtime." },
+		{
+			rowId: "a",
+			description: "Repository evidence does not establish behavior in a deployed runtime.",
+		},
 	],
 };
 
@@ -19,7 +22,6 @@ const meta = preview.meta({
 	component: PracticeReviewedByEditor,
 	args: { value: hephaestus, kept: [], onChange: fn() },
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: (args) => (
 		<Stateful initial={args.value}>
 			{(value, setValue) => (
@@ -110,6 +112,31 @@ export const EditingLimitsKeepsFocus = meta.story({
 		await waitFor(async () =>
 			expect(canvas.getByRole("textbox", { name: "Description for limit 1" })).toHaveFocus(),
 		);
+		await userEvent.click(canvas.getByRole("button", { name: "Remove limit 1" }));
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Add limit" })).toHaveFocus(),
+		);
+	},
+});
+
+export const RemoveMiddleLimit = meta.story({
+	args: {
+		value: {
+			...hephaestus,
+			limits: [
+				{ rowId: "0", description: "First" },
+				{ rowId: "1", description: "Middle" },
+				{ rowId: "2", description: "Last" },
+			],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		const last = canvas.getByDisplayValue("Last");
+		await userEvent.click(canvas.getByRole("button", { name: "Remove limit 2" }));
+		await expect(canvas.queryByDisplayValue("Middle")).toBeNull();
+		await expect(canvas.getByDisplayValue("Last")).toBe(last);
+		await expect(last).toHaveFocus();
+		await expect(last).toHaveAccessibleName("Description for limit 2");
 	},
 });
 
@@ -119,7 +146,8 @@ export const Invalid = meta.story({
 		error: "Say why people review this practice, in at most 500 characters.",
 		errorFocusId: "practice-human-reason",
 	},
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(String(args.error));
 		await expect(
 			canvas.getByRole("textbox", { name: /Why do people review it/u }),
 		).toHaveAccessibleDescription(/Say why people review this practice/u);

@@ -21,6 +21,7 @@ Cleanup Requests	Provider Resource Cleanup	Connection	cleanup.ProviderResourceCl
 # Only Connection knows who still needs a token, so Provider Resource Cleanup asks before it ends one.
 Token Holders	Connection	Provider Resource Cleanup	cleanup.PastedTokenHolders
 Resource Deletion	Provider Adapter	Provider Resource Cleanup	provider.ProviderResource, provider.ProviderResourceAdapter
+Event Erasure	Event Inbox	Connection	provider.OpenProviderEvents
 Event Intake	Event Inbox	Webhook Receiver	inbox.InboxMetricNames, inbox.ProviderEventReceiver, provider.VerifiedEvent
 Webhook Verification	Provider Adapter	Webhook Receiver	provider.VerifiedEvent, provider.WebhookSignatureVerifier
 # SecurityConfig, in the base package, reads only webhookPaths() of ConnectableTool. It opens these paths without a sign-in.

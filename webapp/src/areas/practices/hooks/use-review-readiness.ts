@@ -6,7 +6,7 @@ import {
 	availableReviewBinding,
 	type ReviewModelState,
 	type ReviewReadinessState,
-} from "@/areas/practices/admin/practices/review/review-readiness";
+} from "@/components/practice-vocabulary/review-readiness";
 
 /**
  * Whether practice reviews can run in the workspace: switched on, and a review model ready.

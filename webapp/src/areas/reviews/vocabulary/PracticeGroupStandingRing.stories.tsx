@@ -24,7 +24,6 @@ function arcs(canvasElement: HTMLElement) {
 const meta = preview.meta({
 	component: PracticeGroupStandingRing,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 /** One standing alone takes the whole circumference: no gap to leave for a neighbour it has not got. */
 export const SingleSegment = meta.story({

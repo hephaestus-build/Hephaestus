@@ -1,13 +1,15 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import { DRAFT_PLAN, PLAN_SUMMARIES } from "./fixtures";
 import { MentoringPlansPage } from "./MentoringPlansPage";
 
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: MentoringPlansPage,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	tags: ["page"],
 	args: {
 		workspaceSlug: "acme",
 		state: { status: "ready", plans: PLAN_SUMMARIES },
@@ -42,7 +44,7 @@ export const CreateAPlan = meta.story({
 export const Empty = meta.story({
 	args: { state: { status: "ready", plans: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "No Mentoring Plans yet" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "No mentoring plans yet" })).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "Plan name" })).toBeVisible();
 	},
 });

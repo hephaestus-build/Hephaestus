@@ -8,11 +8,10 @@ import { HidePersonAction } from "./HidePersonAction";
 const meta = preview.meta({
 	component: HidePersonAction,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { name: "Ada Lovelace", pending: false, onConfirm: fn() },
 });
 
-/** Hiding asks first, says where the person goes, and names the one place to show them again. */
+/** The confirmation shows how to undo the change now or restore the person later. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Hide from activity" }));
@@ -23,7 +22,7 @@ export const Default = meta.story({
 			step.getByRole("heading", { name: "Hide Ada Lovelace from activity?" }),
 		).toBeVisible();
 		await expect(dialog).toHaveAccessibleDescription(
-			/use Undo right after, or Hidden people in Workspace settings later\.$/u,
+			/Select Undo right away or restore them later under Hidden people in Workspace settings\.$/u,
 		);
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(step.getByRole("button", { name: "Hide" }));

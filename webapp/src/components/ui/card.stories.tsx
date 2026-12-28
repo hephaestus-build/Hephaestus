@@ -2,6 +2,7 @@ import { ArrowUpRightIcon, CalendarDaysIcon, MailIcon } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { primitiveDocs } from "@/stories/story-groups";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +21,12 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: Card,
 	subcomponents: { CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle },
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	args: { size: "default", variant: "default" },
+	argTypes: {
+		size: { control: "inline-radio", options: ["sm", "default"] },
+		variant: { control: "inline-radio", options: ["default", "muted"] },
+	},
+	parameters: { controls: { include: ["size", "variant"] }, layout: "padded" },
 	decorators: [
 		(Story) => (
 			<div className="mx-auto w-full max-w-md">
@@ -100,9 +105,10 @@ export const Summary = meta.story({
 
 /** One destination, one tab stop. The whole card links to the timeline examples. */
 export const Linked = meta.story({
+	parameters: { controls: { include: ["size"] } },
 	args: { variant: "interactive" },
 	render: (args) => (
-		<Card {...args} render={<a href="./?path=/docs/ui-timeline--docs" target="_top" />}>
+		<Card {...args} render={<a href={primitiveDocs("timeline")} target="_top" />}>
 			<CardHeader>
 				<CardTitle render={<h2>Timeline</h2>} />
 				<CardDescription>Explore dated events, milestones and activity feeds.</CardDescription>
@@ -116,7 +122,7 @@ export const Linked = meta.story({
 		const link = canvas.getByRole("link", { name: /Timeline/u });
 		await userEvent.tab();
 		await expectFocusRing(link);
-		await expect(link).toHaveAttribute("href", "./?path=/docs/ui-timeline--docs");
+		await expect(link).toHaveAttribute("href", primitiveDocs("timeline"));
 		await expect(within(link).queryByRole("button")).toBeNull();
 	},
 });
@@ -150,9 +156,10 @@ export const CompactWithAction = meta.story({
 
 /** A dashed outline marks a space to fill. The destructive outline accompanies an explicit warning. */
 export const Outlines = meta.story({
-	render: () => (
+	parameters: { controls: { include: ["size"] } },
+	render: ({ size }) => (
 		<div className="space-y-5">
-			<Card variant="dashed">
+			<Card size={size} variant="dashed">
 				<CardHeader>
 					<CardTitle render={<h2>Add a contact address</h2>} />
 					<CardDescription>Choose where to receive workspace invitations.</CardDescription>
@@ -161,7 +168,7 @@ export const Outlines = meta.story({
 					</CardAction>
 				</CardHeader>
 			</Card>
-			<Card variant="destructive">
+			<Card size={size} variant="destructive">
 				<CardHeader>
 					<CardTitle render={<h2>Delete workspace</h2>} />
 					<CardDescription>
@@ -200,6 +207,5 @@ export const Reflow = meta.story({
 
 export const DarkMode = meta.story({
 	...Summary.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

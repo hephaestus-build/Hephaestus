@@ -63,7 +63,7 @@ const webappInputsOfTheExtension = [
 	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
 	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,
-	/^webapp\/src\/components\/common\/(?:status-def\.ts|FacetMultiSelect\.tsx)$/u,
+	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
 	/^webapp\/src\/lib\/(?:dates|item-kinds|sign-in-providers|text)\.ts$/u,
 	/^webapp\/src\/styles\.css$/u,
 ];

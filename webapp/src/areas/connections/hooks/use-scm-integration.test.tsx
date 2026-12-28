@@ -3,6 +3,7 @@ import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	getGitLabRepositorySelectionQueryKey,
@@ -19,7 +20,6 @@ import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
 import { deferred } from "@/test/async";
 
@@ -301,18 +301,10 @@ describe("token replacement", () => {
 
 type Shown = (scm: ReturnType<typeof useScmIntegration>) => { kept: boolean; error: unknown };
 
-/** A read that keeps its answer reports a failure as a refresh failure, and any other read as its error. */
-const failureOf = ({
-	refreshFailure,
-	error,
-}: {
-	refreshFailure?: RefreshFailure;
-	error: unknown;
-}) => refreshFailure?.error ?? error ?? undefined;
-
 const connectionShown: Shown = ({ hasConnection, syncStatusHeaderProps }) => ({
 	kept: hasConnection,
-	error: syncStatusHeaderProps.error?.cause,
+	error:
+		syncStatusHeaderProps.state.status === "error" ? syncStatusHeaderProps.state.error : undefined,
 });
 
 it.each([403, 503])(
@@ -347,7 +339,7 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 		queryKey: getRepositoriesToMonitorQueryKey(acme),
 		shown: ({ repositoriesSettingsProps: props }) => ({
 			kept: props.repositories.length > 0,
-			error: failureOf(props),
+			error: retainedReadFailure(props.state)?.error,
 		}),
 	},
 	{
@@ -356,7 +348,7 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 		queryKey: getStoppedGitLabProjectsQueryKey(acme),
 		shown: ({ stoppedProjectsProps: props }) => ({
 			kept: props.projects.length > 0,
-			error: failureOf(props),
+			error: retainedReadFailure(props.state)?.error,
 		}),
 	},
 	{
@@ -365,7 +357,7 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 		queryKey: getGitLabRepositorySelectionQueryKey(acme),
 		shown: ({ projectSelectionProps: props }) => ({
 			kept: props.selection !== undefined,
-			error: failureOf(props),
+			error: retainedReadFailure(props.state)?.error,
 		}),
 	},
 ])(

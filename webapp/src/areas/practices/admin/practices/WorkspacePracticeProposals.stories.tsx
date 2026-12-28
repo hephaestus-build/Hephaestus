@@ -1,8 +1,8 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { Trial, PracticeProposal } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
+import type { PracticeProposal, Trial } from "@/api/types.gen";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
 import { WorkspacePracticeProposals } from "./WorkspacePracticeProposals";
@@ -37,7 +37,6 @@ const only = (row: PracticeProposal) => ({
 const failure = { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } as const;
 const meta = preview.meta({
 	component: WorkspacePracticeProposals,
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", proposals: [proposal] },
 		selected: proposal,
@@ -72,6 +71,12 @@ export const ProposedChange = meta.story({
 		await expect(canvas.getByText("Tried, with an answer")).toBeVisible();
 		await expect(canvas.getByText("Explain the risk.")).toBeVisible();
 		await expect(canvas.getByText(definitionOf().criteria)).toBeVisible();
+		const definition = canvas.getByRole("button", { name: "Complete definition" });
+		await userEvent.click(definition);
+		await expect(canvas.getByRole("button", { name: "Copy definition" })).toBeEnabled();
+		await expect(canvas.getByText(/"criteria": "Explain the risk./u)).toBeVisible();
+		await userEvent.click(definition);
+		await expect(definition).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(proposal);
 		await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
@@ -182,7 +187,7 @@ export const ChangeNoAnswer = meta.story({
 export const EarlierVersion = meta.story({
 	args: { versions: { "501": { definition: definitionOf(), number: 7 } } },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByText("Earlier versions"));
+		await userEvent.click(canvas.getByRole("button", { name: "Earlier versions" }));
 		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeVisible();
 	},
 });

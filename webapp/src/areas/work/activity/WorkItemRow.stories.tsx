@@ -1,6 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ItemGroup } from "@/components/ui/item";
 
 import { getProviderSlug } from "@/lib/provider/provider-terms";
 import {
@@ -21,17 +22,21 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { WorkItemRow, type WorkItemRowProps } from "./WorkItemRow";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: WorkItemRow,
 	decorators: [
 		// A row is a list item, so it renders inside the list it belongs to, in its provider's colours.
 		(Story, { args }: StoryContext<WorkItemRowProps>) => (
-			<ul data-provider={getProviderSlug(args.providerType)} className="rounded-xl border bg-card">
+			<ItemGroup
+				variant="outline"
+				render={<ul />}
+				data-provider={getProviderSlug(args.providerType)}
+			>
 				<Story />
-			</ul>
+			</ItemGroup>
 		),
 		withStandardPage,
 	],
-	tags: ["autodocs"],
 	args: { work: reviewRequest, providerType: "GITHUB", login: ada.login },
 });
 

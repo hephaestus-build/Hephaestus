@@ -14,15 +14,10 @@ const unavailable = Object.assign(new Error("request failed"), {
 const meta = preview.meta({
 	component: WorkspaceGitLabProjectSelection,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		retryPending: false,
+		state: { status: "ready" },
 		selection: "ALL",
-		loading: false,
-		error: null,
-		pending: false,
-		saveError: null,
-		onRetry: fn(),
+		saveState: { status: "idle" },
 		onSelectionChange: fn(async () => true),
 	},
 });
@@ -51,7 +46,7 @@ export const SelectedProjects = meta.story({
 
 /** The choice's shape before it reads: no option is offered, and none is shown as chosen. */
 export const Loading = meta.story({
-	args: { selection: undefined, loading: true },
+	args: { selection: undefined, state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading the project choice…");
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
@@ -60,7 +55,7 @@ export const Loading = meta.story({
 
 /** Saving keeps the stored choice shown and accepts no second change until the server answers. */
 export const Saving = meta.story({
-	args: { selection: "ALL", pending: true },
+	args: { selection: "ALL", saveState: { status: "pending" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Saving the project choice…");
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();
@@ -72,7 +67,10 @@ export const Saving = meta.story({
 });
 
 export const LoadError = meta.story({
-	args: { selection: undefined, error: unavailable },
+	args: {
+		selection: undefined,
+		state: { status: "error", error: unavailable, pending: false, onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the project choice");
 		canvas.getByText(/GitLab is unavailable/u);
@@ -85,10 +83,15 @@ export const LoadError = meta.story({
 export const LoadRefused = meta.story({
 	args: {
 		selection: undefined,
-		error: Object.assign(new Error("request failed"), {
-			status: 403,
-			detail: "You cannot manage this workspace’s source control.",
-		}),
+		state: {
+			status: "error",
+			pending: false,
+			onRetry: fn(),
+			error: Object.assign(new Error("request failed"), {
+				status: 403,
+				detail: "You cannot manage this workspace’s source control.",
+			}),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the project choice");
@@ -101,7 +104,10 @@ export const LoadRefused = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		selection: "SELECTED",
-		refreshFailure: { error: unavailable, pending: false, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: unavailable, pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The project choice may be out of date");
@@ -119,11 +125,14 @@ export const RefreshFailed = meta.story({
 export const SaveFailed = meta.story({
 	args: {
 		selection: "ALL",
-		saveError: Object.assign(new Error("request failed"), {
-			status: 409,
-			detail:
-				"The GitLab connection, project selection or monitored projects changed while we checked them. Try again.",
-		}),
+		saveState: {
+			status: "error",
+			error: Object.assign(new Error("request failed"), {
+				status: 409,
+				detail:
+					"The GitLab connection, project selection or monitored projects changed while we checked them. Try again.",
+			}),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not change the project choice");
@@ -180,11 +189,14 @@ export const WideningCancelled = meta.story({
 export const Phone320 = meta.story({
 	args: {
 		selection: "SELECTED",
-		saveError: Object.assign(new Error("request failed"), {
-			status: 409,
-			detail:
-				"The GitLab connection, project selection or monitored projects changed while we checked them. Try again.",
-		}),
+		saveState: {
+			status: "error",
+			error: Object.assign(new Error("request failed"), {
+				status: 409,
+				detail:
+					"The GitLab connection, project selection or monitored projects changed while we checked them. Try again.",
+			}),
+		},
 	},
 	globals: { viewport: { value: "reflow", isRotated: false } },
 	parameters: { chromatic: { viewports: [320] } },

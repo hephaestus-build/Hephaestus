@@ -1,8 +1,8 @@
 import { FEEDBACK_COPY_KIND_DEFS } from "@/components/practice-vocabulary/feedback-copy-defs";
 
 import { cn } from "cn";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { formatDateTime, formatRelative } from "~/components/common/format";
-import { statusDefOr } from "~/components/common/status";
 import { where } from "~/components/report/comment-location";
 import { PageLink } from "~/components/report/PageLink";
 import { INDENT, ListSkeleton, LoadError } from "~/components/report/report-parts";
@@ -42,7 +42,7 @@ function Comment({
 	pageOrigin: string;
 	now: string;
 }) {
-	const Icon = statusDefOr(FEEDBACK_COPY_KIND_DEFS, comment.kind).icon;
+	const Icon = definitionFor(FEEDBACK_COPY_KIND_DEFS, comment.kind).icon;
 	const label = where(comment);
 	const { postedAt } = comment;
 	return (

@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { DRAFT_PLAN, MEMBERS, PUBLISHED_PLAN } from "./fixtures";
 import { PlanContactDialog } from "./PlanContactDialog";
@@ -7,9 +8,15 @@ import { PlanContactDialog } from "./PlanContactDialog";
 const WITH_CONTACT = { ...PUBLISHED_PLAN, contact: { accountId: "3", name: "Grace Hopper" } };
 
 const meta = preview.meta({
-	parameters: { docs: modalDocs },
+	parameters: { docs: isolatedDocs },
 	component: PlanContactDialog,
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<PlanContactDialog {...args} plan={open ? args.plan : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
 	args: {
 		plan: DRAFT_PLAN,
 		members: { status: "ready", members: MEMBERS },

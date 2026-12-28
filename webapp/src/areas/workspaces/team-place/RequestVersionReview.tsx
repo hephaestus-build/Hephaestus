@@ -1,8 +1,8 @@
 import { PlayIcon } from "lucide-react";
 
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export interface RequestVersionReviewProps {
 	/** The version's name, such as "Journey map, version 2". */

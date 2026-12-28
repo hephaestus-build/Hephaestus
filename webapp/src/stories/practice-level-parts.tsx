@@ -1,5 +1,6 @@
-import type { PracticeStanding, ResultDetail, ReviewedPractice } from "@/api/types.gen";
+import type { Practice, PracticeStanding, ResultDetail, ReviewedPractice } from "@/api/types.gen";
 import type { PracticeLevelParts } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
+import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import {
 	offersGuide,
 	PracticeGuidance,
@@ -15,6 +16,9 @@ import {
 import type { PracticeObservationsProps } from "@/areas/reviews/practice-profile/PracticeObservations";
 import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
+import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
+import { currentDefinition } from "@/lib/practice-definition";
+import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 
 import { observationFeedbackRows } from "./feedback-rows";
 import { STORY_NOW } from "./story-clock";
@@ -98,3 +102,25 @@ export interface PracticeObservationsInput {
 export function observationDetail(result: ResultDetail) {
 	return <ReviewResultDetails result={result} renderFeedback={observationFeedbackRows()} />;
 }
+
+/** The definition under the review sheet's level-three heading. */
+export function reviewPracticeDefinition(practice: Practice) {
+	return (
+		<WorkspacePracticeDefinitionPreview
+			slug={practice.slug}
+			kind={practice.kind}
+			definition={currentDefinition(practice)}
+			version={practice.currentVersion.number}
+			options={mockPracticeDefinitionOptions}
+			headingLevel={4}
+		/>
+	);
+}
+
+/** A group with a mix of strengths, feedback and practices without a review. */
+export const groupStandingSummary = (
+	<StandingSummaryBox
+		label="5 practices in this group"
+		counts={{ STRENGTH: 3, DEVELOPING: 1, NOT_OBSERVED: 1 }}
+	/>
+);

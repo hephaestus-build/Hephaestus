@@ -1,9 +1,9 @@
-import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { settledPopup } from "@/stories/overlay";
 
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 import {
 	COMPLETED_WITHOUT_TEXT,
 	OWN_REVIEW_STATUS_DEFS,
@@ -20,7 +20,6 @@ import { ReviewStatusBadge } from "./ReviewStatusBadge";
 const meta = preview.meta({
 	component: ReviewStatusBadge,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { def: OWN_REVIEW_STATUS_DEFS.PARTIAL },
 });
 
@@ -42,11 +41,8 @@ export const OpenedByTap = meta.story({
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("button", { name: "Partial" });
 		await userEvent.pointer({ keys: "[TouchA]", target: badge });
-		const dialog = await screen.findByRole("dialog", { name: "Partial" });
-		await waitFor(async () =>
-			expect(
-				within(dialog).getByText(/The review’s observations cover only the work it reached\./u),
-			).toBeVisible(),
+		await expect(await settledPopup()).toHaveTextContent(
+			"The review’s observations cover only the work it reached.",
 		);
 	},
 });

@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
 
 import { REVISIT_CONCLUSION_DEFS } from "@/areas/workspaces/vocabulary/revisit-conclusion-defs";
-import { InlineLink } from "@/components/common/InlineLink";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import type { TeamAnchor, TeamRevisit as TeamRevisitData } from "./team-place-entries";
 import { TeamCitations } from "./TeamCitations";

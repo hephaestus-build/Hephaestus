@@ -101,9 +101,18 @@ const meta = preview.meta({
 		AutocompleteEmpty,
 		AutocompleteStatus,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["openOnFocus", "inlineComplete", "loop", "disabled", "readOnly"] },
+	},
+	args: {
+		openOnFocus: false,
+		inlineComplete: false,
+		loop: true,
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+	},
 	render: (args) => <BranchField {...args} />,
 });
 
@@ -138,7 +147,6 @@ export const Default = meta.story({
 
 /** The roles, the names and every key of the APG combobox pattern. */
 export const Pattern = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const input = branchInput(canvas);
 		await checkPattern(input, "combobox");
@@ -148,13 +156,11 @@ export const Pattern = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The typed part is regular and the rest is bold, so the difference between suggestions stands out. */
 export const EmphasizesTheRest = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(branchInput(canvas), "release");
 		const typed = await screen.findAllByText("release", { selector: "mark" });
@@ -214,7 +220,6 @@ export const NoMatches = meta.story({
 
 /** Escape closes the list and keeps the typed text. */
 export const EscapeKeepsText = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const input = branchInput(canvas);
 		await userEvent.type(input, "rel");
@@ -228,7 +233,6 @@ export const EscapeKeepsText = meta.story({
 
 /** Clear empties the field for a pointer, returns focus to it and goes away. Tab skips it, because the keyboard deletes text in place. */
 export const ClearWithThePointer = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "main" },
 	play: async ({ args, canvas, userEvent }) => {
 		const input = branchInput(canvas);
@@ -298,6 +302,7 @@ export const PartialResults = meta.story({
 
 /** With nothing to show yet, the popup only says that suggestions load. */
 export const Loading = meta.story({
+	parameters: { controls: { include: ["openOnFocus", "disabled", "readOnly"] } },
 	args: {
 		status: "loading",
 		filter: false,
@@ -317,6 +322,7 @@ export const Loading = meta.story({
 
 /** A failed request does not stop the person from typing and keeping a name. */
 export const ErrorState = meta.story({
+	parameters: { controls: { include: ["openOnFocus", "disabled", "readOnly"] } },
 	name: "Error",
 	args: {
 		status: "error",
@@ -341,7 +347,6 @@ export const ErrorState = meta.story({
 
 /** `details.cancel()` refuses a change, so a rule such as "no spaces" holds while the person types. */
 export const RefusesAChange = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: {
 		onValueChange: fn((value: string, details: { cancel: () => void }) => {
 			if (value.includes(" ")) {

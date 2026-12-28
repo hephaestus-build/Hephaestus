@@ -1,6 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import { Button } from "@/components/ui/button";
 
@@ -8,14 +9,13 @@ import { DeleteWorkspaceAlertDialog } from "./DeleteWorkspaceAlertDialog";
 
 const meta = preview.meta({
 	component: DeleteWorkspaceAlertDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(DeleteWorkspaceAlertDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		workspaceSlug: "acme-corp",
-		isDeleting: false,
+		deletion: { status: "ready", onConfirm: fn() },
 		onOpenChange: fn(),
-		onConfirm: fn(),
 	},
 });
 
@@ -44,7 +44,9 @@ export const EnterToConfirm = meta.story({
 
 		await userEvent.type(gate, "acme-corps");
 		await userEvent.click(submit);
-		await expect(args.onConfirm).not.toHaveBeenCalled();
+		await expect(
+			args.deletion.status === "ready" && args.deletion.onConfirm,
+		).not.toHaveBeenCalled();
 		await waitFor(async () => expect(gate).toHaveAttribute("aria-invalid", "true"));
 		await expect(gate).toHaveAccessibleDescription(/does not match/iu);
 		dialog.getByText(/that does not match/iu);
@@ -52,7 +54,9 @@ export const EnterToConfirm = meta.story({
 		await userEvent.clear(gate);
 		await userEvent.type(gate, "acme-corp");
 		await userEvent.click(submit);
-		await expect(args.onConfirm).toHaveBeenCalledTimes(1);
+		await expect(args.deletion.status === "ready" && args.deletion.onConfirm).toHaveBeenCalledTimes(
+			1,
+		);
 	},
 });
 
@@ -64,7 +68,9 @@ export const SpacesAroundTheSlugMatch = meta.story({
 		await userEvent.type(gate, " acme-corp ");
 		await userEvent.click(dialog.getByRole("button", { name: /delete workspace/iu }));
 		await expect(gate).not.toHaveAttribute("aria-invalid", "true");
-		await expect(args.onConfirm).toHaveBeenCalledTimes(1);
+		await expect(args.deletion.status === "ready" && args.deletion.onConfirm).toHaveBeenCalledTimes(
+			1,
+		);
 	},
 });
 
@@ -95,7 +101,7 @@ export const ComplexContentStartsFocused = meta.story({
 });
 
 export const Deleting = meta.story({
-	args: { isDeleting: true },
+	args: { deletion: { status: "pending" } },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByRole("button", { name: /deleting/iu })).toHaveAttribute(

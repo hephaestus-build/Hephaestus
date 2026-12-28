@@ -29,12 +29,9 @@ function renderTable(
 ) {
 	render(
 		<AdminLlmConnectionsTable
-			pending={false}
-			connections={[connection]}
+			state={{ status: "ready", connections: [connection] }}
 			modelCounts={modelCounts}
-			loading={false}
-			isError={false}
-			mutatingIds={new Set<number>()}
+			pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 			selectedId={null}
 			onSelect={vi.fn()}
 			onEdit={vi.fn()}
@@ -49,15 +46,15 @@ describe("AdminLlmConnectionsTable", () => {
 	it("names only the connection whose key the provider refuses", () => {
 		render(
 			<AdminLlmConnectionsTable
-				pending={false}
-				connections={[
-					{ ...connection, keyRefusedAt: new Date("2026-07-02T00:00:00Z") },
-					{ ...connection, id: 2, displayName: "Gateway" },
-				]}
+				state={{
+					status: "ready",
+					connections: [
+						{ ...connection, keyRefusedAt: new Date("2026-07-02T00:00:00Z") },
+						{ ...connection, id: 2, displayName: "Gateway" },
+					],
+				}}
 				modelCounts={{}}
-				loading={false}
-				isError={false}
-				mutatingIds={new Set<number>()}
+				pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 				selectedId={null}
 				onSelect={vi.fn()}
 				onEdit={vi.fn()}
@@ -74,12 +71,9 @@ describe("AdminLlmConnectionsTable", () => {
 		const onSelect = vi.fn<AdminLlmConnectionsTableProps["onSelect"]>();
 		render(
 			<AdminLlmConnectionsTable
-				pending={false}
-				connections={[connection]}
+				state={{ status: "ready", connections: [connection] }}
 				modelCounts={{ 1: 2 }}
-				loading={false}
-				isError={false}
-				mutatingIds={new Set<number>()}
+				pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 				selectedId={null}
 				onSelect={onSelect}
 				onEdit={vi.fn()}
@@ -134,13 +128,9 @@ describe("AdminLlmConnectionsTable", () => {
 	it("blocks turning off a connection until its affected models are known", async () => {
 		render(
 			<AdminLlmConnectionsTable
-				pending={false}
-				connections={[connection]}
-				modelCounts={{}}
-				modelCountsAvailable={false}
-				loading={false}
-				isError={false}
-				mutatingIds={new Set<number>()}
+				state={{ status: "ready", connections: [connection] }}
+				modelCounts={undefined}
+				pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 				selectedId={null}
 				onSelect={vi.fn()}
 				onEdit={vi.fn()}

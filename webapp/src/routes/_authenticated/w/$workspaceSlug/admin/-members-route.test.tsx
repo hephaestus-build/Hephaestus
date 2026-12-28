@@ -230,6 +230,8 @@ describe("workspace members route", () => {
 		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
 		screen.getByText("Showing 1 of 21 members");
 		expect(pages).toStrictEqual([0, 2]);
+		const current = screen.getAllByRole("link", { current: "page", name: /^Go to /u });
+		expect(current).toStrictEqual([pageLink]);
 	});
 
 	it("opens a later page directly without reading earlier pages", async () => {
@@ -246,6 +248,26 @@ describe("workspace members route", () => {
 		screen.getByText("Showing 1 of 21 members");
 		expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
 		expect(requests).toStrictEqual([{ page: "2", size: "10", sort: "name,asc" }]);
+	});
+
+	it("keeps focus on Next when the last page loads and only marks the page number current", async () => {
+		mockMembersRoute();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
+				const index = Number(new URL(request.url).searchParams.get("page"));
+				return HttpResponse.json(membershipPage([ADA, SAM].slice(index - 1, index), index, 21));
+			}),
+		);
+		renderRouteAt("/w/acme/admin/members?page=1");
+		const next = await screen.findByRole("link", { name: "Go to next page" }, ROUTE_RENDER_WAIT);
+		expect(screen.getAllByRole("link", { name: /^Go to /u, current: "page" })).toStrictEqual([
+			screen.getByRole("link", { name: "Go to page 2" }),
+		]);
+		await userEvent.click(next);
+		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
+		expect(document.activeElement).toBe(next);
+		expect(next.hasAttribute("href")).toBe(false);
+		expect(next.getAttribute("aria-disabled")).toBe("true");
 	});
 
 	it("keeps an empty page honest and lets the reader return to the first page", async () => {
@@ -394,7 +416,8 @@ describe("workspace members route", () => {
 				renderRouteAt(url);
 				await screen.findByText("Showing 2 of 2 members", undefined, ROUTE_RENDER_WAIT);
 
-				fireEvent.change(screen.getByPlaceholderText("Search by name or username…"), {
+				const search = screen.getByRole("searchbox", { name: "Search members" });
+				fireEvent.change(search, {
 					target: { value: "sam" },
 				});
 				await waitFor(() => expect(requests.some((request) => request.q === "sam")).toBe(true));
@@ -408,6 +431,9 @@ describe("workspace members route", () => {
 				await screen.findByText("Showing 1 of 1 member", undefined, ROUTE_RENDER_WAIT);
 				expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull();
 				expect(membersTable().getAttribute("aria-busy")).toBeNull();
+				fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+				await screen.findByText("Showing 2 of 2 members", undefined, ROUTE_RENDER_WAIT);
+				expect(document.activeElement).toBe(search);
 				expect(requests.every((request) => request.team === team)).toBe(true);
 			} finally {
 				searched.resolve();

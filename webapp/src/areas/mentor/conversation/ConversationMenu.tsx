@@ -1,7 +1,7 @@
 import { EllipsisIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,12 +29,13 @@ export function ConversationMenu({ status, onDelete }: ConversationMenuProps) {
 		<div className="flex flex-col items-end gap-2">
 			<DropdownMenu>
 				<DropdownMenuTrigger
+					disabled={pending}
 					render={
 						<Button
 							variant="ghost"
 							size="icon"
 							aria-label="Conversation options"
-							aria-busy={pending}
+							pending={pending}
 						/>
 					}
 				>
@@ -58,13 +59,13 @@ export function ConversationMenu({ status, onDelete }: ConversationMenuProps) {
 			)}
 			{status === "error" && (
 				<Alert variant="destructive">
-					<AlertDescription>The conversation was not deleted. Try again.</AlertDescription>
+					<AlertDescription>We could not delete this conversation. Try again.</AlertDescription>
 				</Alert>
 			)}
 			<ConfirmDialog
 				subject={confirming}
 				title={() => "Delete this conversation?"}
-				description="Hephaestus deletes every message in it and the answers that used them. Your messages stay in Slack. Hephaestus’s answers leave Slack if they are less than 24 hours old. You cannot undo this."
+				description="Hephaestus deletes this conversation and any answers that used its messages. Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You cannot undo this."
 				confirmLabel="Delete conversation"
 				onConfirm={onDelete}
 				onClose={() => setConfirming(null)}

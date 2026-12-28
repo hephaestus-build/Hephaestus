@@ -125,11 +125,14 @@ await test("finds the webapp files the extension imports", () => {
 	for (const file of [
 		"webapp/brand/hephaestus-mark.webp",
 		"webapp/src/components/ui/spinner.tsx",
-		"webapp/src/components/common/FacetMultiSelect.tsx",
+		"webapp/src/components/patterns/status/status-def.ts",
 	]) {
 		assert.ok(extensionInputs.includes(file), file);
 	}
 	assert.ok(!extensionInputs.includes("webapp/src/components/ui/button.tsx"));
+	assert.ok(
+		!extensionInputs.includes("webapp/src/components/patterns/results/FacetMultiSelect.tsx"),
+	);
 });
 
 await test("selects the Chrome extension, and the webapp inputs it imports", () => {

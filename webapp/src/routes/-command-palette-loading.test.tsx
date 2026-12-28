@@ -4,7 +4,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { deferred } from "@/test/async";
+import { nextFrame } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const arrival = vi.hoisted(async () => {
@@ -38,14 +38,12 @@ it("opens once its code arrives when a second press comes while it loads, and cl
 
 	pressCtrlK();
 	// A render passes between the presses, so the second press sees the palette as open.
-	const rendered = deferred();
-	requestAnimationFrame(() => rendered.resolve());
-	await rendered.promise;
+	await act(nextFrame);
 	pressCtrlK();
 	expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull();
 
 	const { resolve } = await arrival;
-	resolve();
+	await act(async () => resolve());
 	await expect(
 		screen.findByRole("dialog", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT),
 	).resolves.not.toBeNull();

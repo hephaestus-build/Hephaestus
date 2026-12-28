@@ -9,15 +9,17 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { themeColor } from "@/stories/theme-color";
 import { expectInvalidFieldBorder } from "@/test/controls";
 
-/**
- * A group of spin buttons (APG), one for each part of a day, in the order of the locale. The value is an ISO string such as `2026-11-02`,
- * or `null` until every part holds a number. Every story sits in a `Field`, which gives the group its accessible name, and uses `en-US` so the order is month, day, year.
- */
 const meta = preview.meta({
 	component: DateInput,
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { defaultValue: "2026-11-02", locale: "en-US", onValueChange: fn() },
+	parameters: { layout: "padded", controls: { include: ["locale", "disabled", "readOnly"] } },
+	argTypes: { locale: { control: "select", options: ["en-US", "en-GB", "de-DE", "ja-JP"] } },
+	args: {
+		defaultValue: "2026-11-02",
+		locale: "en-US",
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+	},
 	render: (args) => (
 		<Field className="max-w-60">
 			<FieldLabel>First day (UTC)</FieldLabel>
@@ -26,7 +28,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The role, the name, the parts, the border and the focus ring; a typed digit reaches the callback with the whole day. */
+/** The locale sets the order of the date parts. Press Up or Down to change one part at a time. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const group = canvas.getByRole("group", { name: "First day (UTC)" });
@@ -51,7 +53,6 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -74,7 +75,6 @@ export const InAField = meta.story({
 
 /** Arrows move between the parts and step them, digits fill a part and move on, and Backspace empties a part. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "2026-11-02" },
 	play: async ({ args, canvas, userEvent }) => {
 		const month = canvas.getByRole("spinbutton", { name: "month" });
@@ -108,7 +108,6 @@ export const Keyboard = meta.story({
 
 /** Typing a whole day into an empty field reports it once, whole. */
 export const TypeADay = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: null },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByText("First day (UTC)"));
@@ -155,6 +154,7 @@ function Controlled(args: React.ComponentProps<typeof DateInput>) {
 
 /** A caller that keeps `""` for an empty day maps it at the boundary, and a half-typed day reads as empty. */
 export const ControlledWithEmptyString = meta.story({
+	args: { defaultValue: undefined },
 	render: (args) => <Controlled {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		const day = canvas.getByRole("spinbutton", { name: "day" });
@@ -169,9 +169,10 @@ export const ControlledWithEmptyString = meta.story({
 
 /** The same day in German order: day, month, year. */
 export const Locale = meta.story({
-	args: { locale: "de-DE" },
+	args: { firstSegmentId: "first-date-part", locale: "de-DE" },
 	play: async ({ canvas }) => {
 		const parts = canvas.getAllByRole("spinbutton");
+		await expect(parts[0]).toHaveAttribute("id", "first-date-part");
 		await expect(parts.map((part) => part.getAttribute("aria-label") ?? "")).toHaveLength(3);
 		await expect(parts[0]).toHaveValue("02");
 		await expect(parts[1]).toHaveValue("11");

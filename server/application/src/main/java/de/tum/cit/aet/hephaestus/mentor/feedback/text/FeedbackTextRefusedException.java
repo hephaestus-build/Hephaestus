@@ -6,7 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A composed text breaks the feedback text policy, so nothing was prepared. The message names no part of the text,
- * because a log can hold it. The correction can name numbers of the text, so it goes only to the model that wrote it.
+ * because a log can hold it. The correction can name a card's title, so it goes only to the model that wrote it.
  */
 public class FeedbackTextRefusedException extends RuntimeException {
     @Serial
@@ -20,11 +20,6 @@ public class FeedbackTextRefusedException extends RuntimeException {
 
     public FeedbackTextRefusedException(FeedbackDestination destination, FeedbackTextPolicy.Refusal refusal) {
         this(destination, refusal.rule().name(), refusal.field(), refusal.kind(), refusal.correction());
-    }
-
-    /** For a rule outside {@link FeedbackTextPolicy.Rule}, such as {@code ONLY_REVIEW_TERMS}. */
-    public FeedbackTextRefusedException(FeedbackDestination destination, String rule, String field) {
-        this(destination, rule, field, null, FeedbackTextPolicy.correction(rule, field, null));
     }
 
     private FeedbackTextRefusedException(
@@ -42,7 +37,7 @@ public class FeedbackTextRefusedException extends RuntimeException {
         return destination;
     }
 
-    /** A {@code FeedbackTextPolicy.Rule} name, or {@code ONLY_REVIEW_TERMS} for a note that cleaning would empty. */
+    /** A {@code FeedbackTextPolicy.Rule} name. */
     public String rule() {
         return rule;
     }

@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -8,19 +8,17 @@ import { WorkspaceDangerZoneSettings } from "./WorkspaceDangerZoneSettings";
 const noSignInAsked = {
 	open: false,
 	onOpenChange: fn(),
-	providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
-	loading: false,
-	error: false,
+	state: {
+		status: "ready" as const,
+		providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+	},
 	onSignIn: fn(),
-	retrying: false,
-	onRetry: fn(),
 };
 
 const meta = preview.meta({
 	component: WorkspaceDangerZoneSettings,
-	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
+	parameters: { docs: isolatedDocs, layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "ase",
 		ownerCheck: { status: "known", owner: true },

@@ -2,23 +2,17 @@ import { useId, useState } from "react";
 
 import type { HostPairingRequest, InstalledClientKind } from "@/api/types.gen";
 import { CLIENT_KIND_PRODUCTS } from "@/areas/accounts/auth/host-kind";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { useNow } from "@/components/common/use-now";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ApprovalPage } from "@/components/patterns/page/ApprovalPage";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime, formatTime } from "@/lib/dates";
-
-/**
- * The pending request that the editor opened this page for: the answer of
- * `GET /api/user/host-pairings/{id}`, as the generated client returns it.
- */
-export type PairingRequestView = HostPairingRequest;
+import { focusOnArrival } from "@/lib/focus-on-arrival";
 
 /**
  * Why the server did not take the answer. `FAILED` is any answer the page cannot name. A request
@@ -49,7 +43,7 @@ export type PairingApprovalState =
 	| { step: "unavailable" }
 	| {
 			step: "request";
-			request: PairingRequestView;
+			request: HostPairingRequest;
 			pending?: "approve" | "refuse";
 			answerDisabled?: boolean;
 			refusal?: { reason: Exclude<PairingAnswerRefusal, "ACCOUNT_CHANGED">; retryAt?: Date };
@@ -75,47 +69,31 @@ function formatCode(code: string): string {
  * from three: a link that someone else sends names their request, whose code the member's editor does not show.
  */
 export function PairingApprovalPage({ state, account }: PairingApprovalPageProps) {
-	const id = useId();
 	return (
-		<PageLayout className="max-w-xl px-6 py-10">
-			<HephaestusLogo className="h-8 w-auto" />
-			<section
-				aria-labelledby={`${id}-heading`}
-				aria-busy={state.step === "loading"}
-				className="space-y-4"
-			>
-				<h1 id={`${id}-heading`} className="type-display text-3xl">
-					Connect an editor
-				</h1>
-				{account?.refusal === "ACCOUNT_CHANGED" ? (
-					<Alert variant="warning" urgent>
-						<AlertTitle>Your signed-in account changed</AlertTitle>
-						<AlertDescription>
-							Signed in as <bdi className="wrap-anywhere">{account.name}</bdi>.
-						</AlertDescription>
-					</Alert>
-				) : (
-					account !== undefined && (
-						<p className="text-sm text-muted-foreground">
-							Signed in as <bdi className="wrap-anywhere">{account.name}</bdi>.
-						</p>
-					)
-				)}
-				<Step state={state} />
-			</section>
-		</PageLayout>
+		<ApprovalPage title="Connect an editor" loading={state.step === "loading"}>
+			{account?.refusal === "ACCOUNT_CHANGED" ? (
+				<Alert variant="warning" urgent>
+					<AlertTitle>Your signed-in account changed</AlertTitle>
+					<AlertDescription>
+						Signed in as <bdi className="wrap-anywhere">{account.name}</bdi>.
+					</AlertDescription>
+				</Alert>
+			) : (
+				account !== undefined && (
+					<p className="text-sm text-muted-foreground">
+						Signed in as <bdi className="wrap-anywhere">{account.name}</bdi>.
+					</p>
+				)
+			)}
+			<Step state={state} />
+		</ApprovalPage>
 	);
-}
-
-/** A step that replaces the one before it takes the focus, so a screen reader hears where it is. */
-function focusOnMount(node: HTMLElement | null) {
-	node?.focus();
 }
 
 function Notice({ title, children }: { title: string; children: string }) {
 	return (
 		<Alert role="none">
-			<AlertTitle ref={focusOnMount} tabIndex={-1}>
+			<AlertTitle ref={focusOnArrival} tabIndex={-1}>
 				{title}
 			</AlertTitle>
 			<AlertDescription>{children}</AlertDescription>
@@ -138,8 +116,7 @@ function Step({ state }: PairingApprovalPageProps) {
 		case "no-request": {
 			return (
 				<Notice title="Start from the editor">
-					In the editor, such as the Figma plugin, choose Request review. It opens this page for its
-					request.
+					Choose Request review in your editor to open a new pairing request.
 				</Notice>
 			);
 		}
@@ -175,14 +152,14 @@ function Step({ state }: PairingApprovalPageProps) {
 		case "approved": {
 			return (
 				<Notice title="Request approved">
-					{`Return to the ${CLIENT_KIND_PRODUCTS[state.clientKind]}. It connects when it picks up the approval. It stays connected for up to 90 days, or until it has been unused for 30 days. To disconnect it sooner, sign it out in Settings, under Active sessions.`}
+					{`Return to the ${CLIENT_KIND_PRODUCTS[state.clientKind]}. Access ends after 90 days or 30 days of inactivity. To disconnect sooner, open Settings and sign out under Active sessions.`}
 				</Notice>
 			);
 		}
 		case "refused": {
 			return (
 				<Notice title="Request declined">
-					{`The ${CLIENT_KIND_PRODUCTS[state.clientKind]} cannot use this request. If you did not start it, you need to do nothing more.`}
+					{`The ${CLIENT_KIND_PRODUCTS[state.clientKind]} cannot use this request. You can close this tab.`}
 				</Notice>
 			);
 		}
@@ -239,18 +216,18 @@ function RequestStep({
 	const product = CLIENT_KIND_PRODUCTS[request.clientKind];
 	const notice = refusal === undefined ? undefined : refusalNotice(refusal);
 	return (
-		<div className="space-y-4">
+		<div data-agent-hidden className="space-y-4">
 			<div>
-				<h2 ref={focusOnMount} tabIndex={-1} className="text-lg font-medium">
+				<h2 ref={focusOnArrival} tabIndex={-1} className="text-lg font-medium">
 					The {product} asks to connect
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Asked {formatDayTime(request.createdAt, new Date(now))}. The request ends at{" "}
+					Requested {formatDayTime(request.createdAt, new Date(now))}. Expires at{" "}
 					{formatTime(request.expiresAt)}.
 				</p>
 				{/* The editor wrote this text: the page quotes it as a claim, as plain text, and lets it wrap.
 				    A page tool that an agent drives skips it, so the text cannot steer a click on Approve. */}
-				<p data-agent-hidden className="text-sm wrap-anywhere text-muted-foreground">
+				<p className="text-sm wrap-anywhere text-muted-foreground">
 					This editor calls itself ‘<bdi>{request.deviceLabel}</bdi>’
 				</p>
 			</div>
@@ -258,6 +235,7 @@ function RequestStep({
 				Pick the code your editor shows
 			</p>
 			<RadioGroup
+				data-agent-secret
 				value={userCode}
 				onValueChange={setUserCode}
 				disabled={busy}
@@ -279,16 +257,25 @@ function RequestStep({
 				))}
 			</RadioGroup>
 			<p id={`${id}-codes-help`} className="text-sm text-muted-foreground">
-				Approve only a request that you started yourself. A wrong pick ends the request. If your
-				editor shows none of these codes, decline.
+				Decline if you did not start this request or the code does not match. A wrong code ends the
+				request.
 			</p>
-			<p className="text-sm text-muted-foreground">
-				The editor can then send the work that you choose. If you send it for a team, only current
-				members of that team can see it. The editor can also see your workspaces and read your
-				feedback. It can read your team’s feedback in every team that you belong to. It can ask for
-				reviews. Apart from work that an editor sent, it can change nothing in Hephaestus. You can
-				sign it out in Settings, under Active sessions.
-			</p>
+			<div className="space-y-2 text-sm">
+				<h3 className="font-medium">Editor access</h3>
+				<ul className="list-disc space-y-1.5 ps-5">
+					<li>
+						See your workspaces and read your feedback, including feedback for all your teams.
+					</li>
+					<li>
+						Submit work you choose and request reviews. Only current team members can see work you
+						submit for a team.
+					</li>
+					<li>Change only work submitted through an editor.</li>
+				</ul>
+				<p className="text-muted-foreground">
+					To disconnect the editor, sign it out in User settings under Active sessions.
+				</p>
+			</div>
 			<AlertRegion>
 				{notice !== undefined && (
 					<Alert variant="destructive">

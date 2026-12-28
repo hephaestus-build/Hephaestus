@@ -3,18 +3,17 @@ import {
 	PracticeGuideVersion,
 	PracticeVisualVersion,
 } from "@/areas/practices/admin/practice-editor/practice-guidance-version";
-import {
-	definitionFieldText,
-	type PracticeDefinitionField,
-} from "@/areas/practices/admin/practices/practice-definition-fields";
+import { definitionFieldText } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
+import type { PracticeDefinitionField } from "@/lib/practice-definition";
 
 export interface PracticeDefinitionFieldValueProps {
 	definition: PracticeDefinition;
 	field: PracticeDefinitionField;
 }
 
+/** Render a definition as reviewers read it. Only a practice script needs line numbers and a copy action. */
 export function PracticeDefinitionFieldValue({
 	definition,
 	field,
@@ -25,9 +24,9 @@ export function PracticeDefinitionFieldValue({
 	return (
 		<div className="flex flex-col gap-2">
 			{script === null ? (
-				<pre className="max-h-48 overflow-auto font-sans text-xs break-words whitespace-pre-wrap">
+				<p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
 					{definitionFieldText(definition, field)}
-				</pre>
+				</p>
 			) : (
 				<CodeBlock size="sm">
 					<CodeBlockActions>

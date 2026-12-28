@@ -45,7 +45,6 @@ const meta = preview.meta({
 	},
 	argTypes: { cancelAction: { control: false } },
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	decorators: [fullHeight],
 });
 
@@ -136,6 +135,22 @@ export const ReviewedByNobody = meta.story({
 		await expect(definition?.reviewedBy).toEqual({ by: "NOBODY", humanReason: null, limits: [] });
 		await expect(definition?.script).toBe("export default 1;");
 		await expect(definition?.scan).toEqual(mockScan);
+	},
+});
+
+export const HiddenLimit = meta.story({
+	args: editing(),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Add limit" }));
+		const nobody = canvas.getByRole("radio", { name: /^Nobody/u });
+		await userEvent.click(nobody);
+		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+		await expect(nobody).toHaveFocus();
+		await userEvent.click(canvas.getByRole("link", { name: /^A kept review limit/u }));
+		await waitFor(async () => expect(nobody).toHaveFocus());
+		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+		await expect(nobody).toHaveFocus();
+		await expect(submit).not.toHaveBeenCalled();
 	},
 });
 
@@ -247,6 +262,7 @@ export const Refused = meta.story({
 	args: { mode: "create" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Create practice" }));
+		await expect(canvas.getByRole("textbox", { name: /^Name\b/u })).toHaveFocus();
 		const summary = canvas
 			.getByRole("heading", { name: /^There are \d+ problems$/u })
 			.closest<HTMLElement>("[role=alert]");
@@ -286,10 +302,7 @@ export const ReservedIdentifier = meta.story({
 		});
 		await userEvent.click(link);
 		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveValue("scans");
-		// The summary moves focus a frame after the click.
-		await waitFor(async () =>
-			expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveFocus(),
-		);
+		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveFocus();
 		await expect(submit).not.toHaveBeenCalled();
 	},
 });

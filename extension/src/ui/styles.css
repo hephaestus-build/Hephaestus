@@ -5,7 +5,7 @@
 
 /* Tailwind scans only this tree, so the web app modules the extension renders register their classes. */
 @source "../../../webapp/src/components/ui/{skeleton,spinner}.tsx";
-@source "../../../webapp/src/components/common/status-def.ts";
+@source "../../../webapp/src/components/patterns/status/status-def.ts";
 @source "../../../webapp/src/components/brand/Hephaestus{Logo,Mark}.tsx";
 
 /* A link is ember here. The inline frame below gives links and focus the colours of the provider's page.
@@ -29,7 +29,7 @@ body {
 	margin: 0;
 	background: var(--background);
 	color: var(--foreground);
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
 }

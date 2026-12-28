@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
 import type { GitHubInstallation } from "@/api/types.gen";
-import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -16,15 +17,11 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { asDate, formatDate } from "@/lib/dates";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 export interface AdminGitHubInstallationsTableProps {
 	installations: GitHubInstallation[];
-	loading: boolean;
-	/** The list could not be read: a refusal, or a first read that failed. No installation is listed. */
-	loadFailure?: ReadRetry & { error: unknown };
-	/** Reading the list again failed; the installations last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
+	state: RetainedReadState;
 	/** Installations with a decision on its way to the server. Their actions wait for it. */
 	deciding: ReadonlySet<number>;
 	onAdopt: (installation: GitHubInstallation) => void;
@@ -85,7 +82,7 @@ function InstallationsTableHeader() {
 				<TableHead scope="col">Status</TableHead>
 				<TableHead scope="col">Installed</TableHead>
 				<TableHead scope="col">Decided</TableHead>
-				<TableHead scope="col" className="text-right">
+				<TableHead scope="col" className="text-end">
 					<span className="sr-only">Actions</span>
 				</TableHead>
 			</TableRow>
@@ -160,24 +157,23 @@ function InstallationActions({
  */
 export function AdminGitHubInstallationsTable({
 	installations,
-	loading,
-	loadFailure,
-	refreshFailure,
+	state,
 	deciding,
 	onAdopt,
 	onDecline,
 }: AdminGitHubInstallationsTableProps) {
-	if (loadFailure !== undefined) {
-		return <QueryErrorAlert title="We could not load GitHub installations" {...loadFailure} />;
+	if (state.status === "error") {
+		return <QueryErrorAlert title="We could not load GitHub installations" {...state} />;
 	}
-	if (loading) {
+	if (state.status === "loading") {
 		return (
-			<Table bordered aria-label="GitHub installations">
+			<Table aria-busy bordered aria-label="GitHub installations">
 				<InstallationsTableHeader />
-				<TableRowsSkeleton columns={SKELETON_COLUMNS} />
+				<TableSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
 		);
 	}
+	const { refreshFailure } = state;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert title="These installations may be out of date" {...refreshFailure} />
 	);
@@ -185,10 +181,7 @@ export function AdminGitHubInstallationsTable({
 		return (
 			<>
 				{refreshAlert}
-				<div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
-					<GitHubIcon className="size-8" aria-hidden />
-					<p className="text-sm">No GitHub App installations yet</p>
-				</div>
+				<EmptyState icon={<GitHubIcon aria-hidden />} title="No GitHub App installations yet" />
 			</>
 		);
 	}
@@ -200,15 +193,18 @@ export function AdminGitHubInstallationsTable({
 				<InstallationsTableHeader />
 				<TableBody>
 					{installations.map((installation) => (
-						<TableRow key={installation.installationId}>
-							<TableCell className="font-medium">
+						<TableRow
+							key={installation.installationId}
+							aria-busy={deciding.has(installation.installationId) || undefined}
+						>
+							<TableHead scope="row" variant="body" className="min-w-36 align-middle wrap-anywhere">
 								{accountOf(installation)}
 								{installation.joinsWorkspace && (
 									<p className="text-sm font-normal text-muted-foreground">
 										Already has a workspace
 									</p>
 								)}
-							</TableCell>
+							</TableHead>
 							<TableCell className="text-muted-foreground">
 								{ACCOUNT_TYPE_LABELS[installation.accountType]}
 							</TableCell>
@@ -217,13 +213,13 @@ export function AdminGitHubInstallationsTable({
 									{statusLabel(installation)}
 								</Badge>
 							</TableCell>
-							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+							<TableCell className="text-muted-foreground">
 								{formatDay(installation.receivedAt)}
 							</TableCell>
-							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+							<TableCell className="text-muted-foreground">
 								{formatDay(installation.decidedAt)}
 							</TableCell>
-							<TableCell className="text-right">
+							<TableCell className="text-end">
 								<InstallationActions
 									installation={installation}
 									deciding={deciding.has(installation.installationId)}

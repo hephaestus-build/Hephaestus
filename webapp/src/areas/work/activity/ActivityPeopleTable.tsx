@@ -1,42 +1,42 @@
 import {
 	createColumnHelper,
-	FlexRender,
 	functionalUpdate,
 	type Row,
 	type SortingState,
 	useTable,
 } from "@tanstack/react-table";
-import { SearchIcon } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its column and row models on the identity of `columns`, `data` and controlled state, which the compiler memoises as an optimisation rather than a promise.
 import { type ReactElement, useMemo, useState } from "react";
 
 import { cn } from "cn";
 import type { ActivityPeople } from "@/api/types.gen";
-import { type DataTableFeatures, dataTableFeatures } from "@/components/common/data-table";
-import { DataTableHeader } from "@/components/common/DataTableHeader";
-import { InfiniteListEnd } from "@/components/common/InfiniteListEnd";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import {
+	type DataTableFeatures,
+	dataTableFeatures,
+} from "@/components/patterns/results/data-table";
+import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
+import { LoadMore } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { InlineLink } from "@/components/ui/inline-link";
+import { SearchInput } from "@/components/ui/input-group";
+import { Table, TableBody, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { nameOrder } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
+import { PersonAvatar } from "@/components/ui/avatar";
 import { NoneMark } from "./ActionChip";
 import type { PeopleRow, PeopleRows } from "./activity-people-rows";
 import { type PeopleSort, PEOPLE_SORTS } from "./activity-search";
-import { STALE } from "./activity-tones";
 import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./ActivityCountCell";
-import { ActivityEmpty, PEOPLE_EMPTY_ICON } from "./ActivityEmpty";
+import { ActivityEmpty } from "./ActivityEmpty";
 import { ActivitySparkline } from "./ActivitySparkline";
-import { MemberAvatar } from "./MemberAvatar";
 import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
 import { PersonLastWork } from "./PersonLastWork";
 
@@ -112,9 +112,6 @@ const CATEGORY_COUNTS = {
 	issues: (row) => row.counts.issuesOpened,
 } as const satisfies Record<CountedCategory, (row: PeopleRow) => number>;
 
-/** A number column fits its figures and leaves the rest of the row to the person. */
-const NUMBER_COLUMN = { numeric: true, className: "w-px" };
-
 /**
  * Everyone who contributed in the scope, one row per person, sorted in the browser by any column.
  * People with equal values stay in name order, and no row has a position number. The rows render a
@@ -162,7 +159,7 @@ export function ActivityPeopleTable({
 			columnHelper.accessor(CATEGORY_COUNTS[category], {
 				id: category,
 				header: () => <ActivityCountHeader category={category} providerType={providerType} />,
-				meta: NUMBER_COLUMN,
+				meta: { numeric: true },
 				cell: ({ row }) => (
 					<ActivityCountCell
 						category={category}
@@ -193,7 +190,7 @@ export function ActivityPeopleTable({
 					<span className="hidden sm:inline">Contributions</span>
 				</>
 			),
-			meta: NUMBER_COLUMN,
+			meta: { numeric: true },
 			cell: ({ getValue }) => <Figure count={getValue()} strong={audience === "public"} />,
 		});
 		const categories = [
@@ -233,7 +230,7 @@ export function ActivityPeopleTable({
 						<span className="sr-only">Active weeks</span>
 					</>
 				),
-				meta: NUMBER_COLUMN,
+				meta: { numeric: true },
 				cell: ({ getValue }) => <Figure count={getValue()} />,
 			}),
 			columnHelper.display({
@@ -286,24 +283,19 @@ export function ActivityPeopleTable({
 	});
 
 	const toolbar = (
-		<InputGroup className="w-full sm:w-64">
-			<InputGroupAddon>
-				<SearchIcon />
-			</InputGroupAddon>
-			<InputGroupInput
-				type="search"
-				placeholder="Search people"
-				aria-label="Search people"
-				value={search}
-				onChange={(event) => table.setGlobalFilter(event.target.value)}
-			/>
-		</InputGroup>
+		<SearchInput
+			className="w-full sm:w-64"
+			placeholder="Search people"
+			aria-label="Search people"
+			value={search}
+			onChange={(event) => table.setGlobalFilter(event.target.value)}
+		/>
 	);
 	const stale = state.status === "ready" && state.stale;
 	const found = table.getFilteredRowModel().rows.length;
 	const columnCount = table.getVisibleLeafColumns().length;
 	const empty = state.status === "ready" && data.length === 0;
-	const EmptyIcon = PEOPLE_EMPTY_ICON(providerType);
+
 	// The toolbar and the count stay mounted through every state, so the count's live region exists
 	// before its first words.
 	return (
@@ -332,10 +324,10 @@ export function ActivityPeopleTable({
 				/>
 			)}
 			{empty && (
-				<div aria-busy={stale || undefined} className={cn(stale && STALE)}>
+				<div aria-busy={stale || undefined} data-stale={stale}>
 					<ActivityEmpty
-						icon={<EmptyIcon />}
-						title={emptyTitle(repo.length > 0, unnamedNotCounted)}
+						providerType={providerType}
+						peopleTitle={emptyTitle(repo.length > 0, unnamedNotCounted)}
 						syncing={syncing}
 					/>
 				</div>
@@ -346,7 +338,8 @@ export function ActivityPeopleTable({
 						bordered
 						aria-label="People"
 						aria-busy={state.status === "loading" || stale || undefined}
-						className={cn("sm:min-w-200", stale && STALE)}
+						className="sm:min-w-200"
+						data-stale={stale}
 						// Reserve the pinned person column in the browser's logical scroll region.
 						containerClassName="scroll-ps-41 sm:scroll-ps-63"
 						// Native focus skips a button already inside the scrollport, even when a pinned cell covers it.
@@ -367,35 +360,23 @@ export function ActivityPeopleTable({
 							{state.status === "loading" && <PeopleSkeletonRows colSpan={columnCount} />}
 							{table.getRowModel().rows.map((row) => (
 								<TableRow key={row.id} className="relative">
-									{row.getVisibleCells().map((cell) => {
-										const { meta } = cell.column.columnDef;
-										return (
-											<TableCell
-												key={cell.id}
-												numeric={meta?.numeric}
-												className={cn(meta?.numeric === true && "text-right", meta?.className)}
-											>
-												<FlexRender cell={cell} />
-											</TableCell>
-										);
-									})}
+									<DataTableCells cells={row.getVisibleCells()} />
 								</TableRow>
 							))}
 						</TableBody>
 					</Table>
 					{/* Keep the empty state outside the table's horizontal scroll. */}
 					{state.status === "ready" && found === 0 && (
-						<Empty>
-							<EmptyHeader>
-								<EmptyTitle>No one matches your search</EmptyTitle>
-								<EmptyDescription>Try a different name.</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
+						<EmptyState
+							variant="plain"
+							title="No one matches your search"
+							description="Try a different name."
+						/>
 					)}
-					<InfiniteListEnd
+					<LoadMore
 						hasMore={table.getCanNextPage()}
 						onLoadMore={() => setShown((count) => count + ROWS_STEP)}
-						moreLabel="Show more people"
+						items="more people"
 					/>
 				</>
 			)}
@@ -419,16 +400,17 @@ function PersonCell({ row }: { row: Row<DataTableFeatures, TableRowData> }) {
 	const linkRef = useFocusOnLeave(removedFocusId);
 	return (
 		<div className="flex w-36 items-center gap-3 sm:w-56">
-			<MemberAvatar user={person} />
-			<div className="min-w-0 flex-1">
+			<PersonAvatar person={person} />
+			<div className="min-w-0 flex-1 font-medium">
 				<InlineLink
 					ref={linkRef}
 					render={link(person)}
-					className="line-clamp-2 font-medium break-words whitespace-normal after:absolute after:inset-0"
+					lines={2}
+					className="after:absolute after:inset-0"
 				>
 					{person.name}
 				</InlineLink>
-				<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+				<p className="flex min-w-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
 					<span className="truncate">{person.login}</span>
 					{first && <NewBadge />}
 				</p>

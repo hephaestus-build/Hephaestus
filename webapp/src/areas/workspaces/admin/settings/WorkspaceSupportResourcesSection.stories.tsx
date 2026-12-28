@@ -6,7 +6,6 @@ import { WorkspaceSupportResourcesSection } from "./WorkspaceSupportResourcesSec
 const meta = preview.meta({
 	component: WorkspaceSupportResourcesSection,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "saved",

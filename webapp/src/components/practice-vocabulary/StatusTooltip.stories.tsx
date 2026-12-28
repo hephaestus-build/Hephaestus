@@ -15,7 +15,6 @@ import { StatusIcon } from "./StatusTooltip";
 const meta = preview.meta({
 	component: StatusIcon,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { def: OUTCOME_DEFS.NOT_MET },
 });
 

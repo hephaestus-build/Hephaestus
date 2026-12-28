@@ -2,7 +2,7 @@ import { ArchiveIcon, BadgeCheckIcon, HistoryIcon } from "lucide-react";
 
 import type { PracticeStanding } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What a standing was read from, strongest first. */
 export type StandingBasis = NonNullable<PracticeStanding["basis"]>;
@@ -47,7 +47,7 @@ export function isEarlierBasis(basis: StandingBasis | null | undefined): basis i
 	return basis === "EARLIER_REVIEWS" || basis === "EARLIER_REVIEWS_CRITERIA_UNKNOWN";
 }
 
-/** Once above the bars of Practices across the workspace while a counted standing rests on earlier reviews. */
+/** Show once above the bars on Workspace practices if a count includes standings from earlier reviews. */
 export const EARLIER_REVIEWS_COUNTED = {
 	title: "Some standings here are based on earlier reviews",
 	description:

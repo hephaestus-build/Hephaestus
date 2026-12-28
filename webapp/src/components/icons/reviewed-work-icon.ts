@@ -1,5 +1,5 @@
-import { isKnownValue } from "@/components/common/status-def";
 import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
+import { isKnownValue } from "@/components/patterns/status/status-def";
 import { type ItemKindIcon, itemKindIcon, type ItemProvider } from "@/lib/item-kinds";
 
 /**

@@ -1,7 +1,7 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Building2, Gauge, Users } from "lucide-react";
-import { readRetry } from "@/components/common/panel-state";
+
+import { panelState, readRetry } from "@/lib/panel-state";
 
 import {
 	adminGetConfigurationReadinessOptions,
@@ -21,12 +21,12 @@ import {
 	InstanceReleaseCard,
 	type InstanceReleaseCardState,
 } from "@/areas/operations/admin/instance/InstanceReleaseCard";
-import { OverviewStatCard } from "@/areas/operations/admin/instance/OverviewStatCard";
 import { RecentAuthActivityCard } from "@/areas/operations/admin/instance/RecentAuthActivityCard";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { WorkspaceTotals } from "@/areas/operations/admin/instance/WorkspaceTotals";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { instanceAdminHead } from "@/lib/page-title";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -43,7 +43,7 @@ function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
 	data: TData | undefined;
 	refreshFailure?: RefreshFailure;
 } {
-	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
+	if (query.isRefetchError && problemIsRetryable(query.error)) {
 		return {
 			data: query.data,
 			refreshFailure: {
@@ -73,13 +73,6 @@ function AdminOverviewPage() {
 	const silentModeQuery = useQuery(adminGetSilentModeOptions());
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
 	const eventsQuery = useQuery(adminListAuthEventsOptions({ query: { size: 8 } }));
-
-	const workspaces = workspacesQuery.data ?? [];
-	const activeWorkspaces = workspaces.filter((ws) => ws.status === "ACTIVE").length;
-	// A withheld count (a workspace of 1 to 4 members) adds nothing, so no sum gives it back. The total
-	// then says that it leaves those workspaces out.
-	const memberships = workspaces.reduce((sum, ws) => sum + (ws.memberCount ?? 0), 0);
-	const leavesSomeOut = workspaces.some((ws) => ws.memberCount === undefined);
 
 	const retryRelease = readRetry(releaseQuery);
 	const release = lastRead(releaseQuery);
@@ -116,52 +109,30 @@ function AdminOverviewPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader
-				icon={<Gauge />}
-				title="Instance overview"
-				description="What is running, and what changed recently on this instance."
-			/>
+			<PageHeader title="Instance overview" />
 
 			<SilentModeStatusCard
-				silentMode={silentModeQuery.data}
-				loading={silentModeQuery.isLoading}
-				isError={silentModeQuery.isError}
+				state={panelState(silentModeQuery, (silentMode) => ({
+					status: "ready" as const,
+					silentMode,
+				}))}
 			/>
 
 			<InstanceConfigurationReadinessCard state={readinessState} />
 
 			<InstanceReleaseCard state={releaseState} />
 
-			<div className="grid gap-4 sm:grid-cols-2">
-				<OverviewStatCard
-					label="Workspaces"
-					value={workspaces.length}
-					hint={workspaces.length > 0 ? `${activeWorkspaces} active` : "None created yet"}
-					icon={Building2}
-					to="/admin/workspaces"
-					loading={workspacesQuery.isLoading}
-					isError={workspacesQuery.isError}
-				/>
-				<OverviewStatCard
-					label="Workspace memberships"
-					value={memberships}
-					hint={
-						leavesSomeOut
-							? "At least this many: workspaces of 1 to 4 members are not counted"
-							: "Counts a person once per workspace"
-					}
-					icon={Users}
-					to="/admin/workspaces"
-					loading={workspacesQuery.isLoading}
-					isError={workspacesQuery.isError}
-				/>
-			</div>
-
+			<WorkspaceTotals
+				state={panelState(workspacesQuery, (workspaces) => ({
+					status: "ready" as const,
+					workspaces,
+				}))}
+			/>
 			<RecentAuthActivityCard
-				events={eventsQuery.data?.content ?? []}
-				loading={eventsQuery.isLoading}
-				error={eventsQuery.isError ? eventsQuery.error : undefined}
-				{...readRetry(eventsQuery)}
+				state={panelState(eventsQuery, (page) => ({
+					status: "ready" as const,
+					events: page.content,
+				}))}
 			/>
 		</PageLayout>
 	);

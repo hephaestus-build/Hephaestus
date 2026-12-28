@@ -70,7 +70,6 @@ const selectedSettings = reviewSettings({
 const meta = preview.meta({
 	component: WorkspacePracticeReviewSettings,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", model, workspace, policy, scope },
 	decorators: [
 		(Story) => (
@@ -197,7 +196,7 @@ export const EnterWhileComposingDoesNotAddABranch = meta.story({
 		await fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
 		await expect(field).toHaveValue("release");
 		await expect(canvas.queryByTitle("release")).toBeNull();
-		await fireEvent.keyDown(field, { key: "Enter" });
+		await userEvent.keyboard("{Enter}");
 		await expect(canvas.getByTitle("release")).toBeVisible();
 		await expect(field).toHaveValue("");
 	},

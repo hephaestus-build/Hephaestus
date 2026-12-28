@@ -17,7 +17,7 @@ const meta = preview.meta({
 	component: WorkspaceLlmUsagePage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		month: STORY_MONTH,
 		isCurrentMonth: true,

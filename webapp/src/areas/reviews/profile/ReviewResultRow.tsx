@@ -12,12 +12,13 @@ import type {
 } from "@/api/types.gen";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/common/focus";
-import { SectionLabel } from "@/components/common/SectionLabel";
-import { definitionFor, statusToneClass } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
+import { SectionLabel } from "@/components/patterns/page/SectionLabel";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	claimCurrentnessNote,
 	currentnessCopy,
@@ -28,7 +29,9 @@ import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/out
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
+import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
@@ -95,13 +98,6 @@ export interface ReviewResultRowProps {
 	 * see `ReviewResultDetails`.
 	 */
 	renderFeedback?: ObservationFeedbackSlot;
-	/**
-	 * The observation a link asked for: the current one (aria-current). It has no arrival highlight;
-	 * a search match keeps its bar (`matched`).
-	 */
-	selected?: boolean;
-	/** A match of the search over the history: the row wears the same bar, without being the current one. */
-	matched?: boolean;
 }
 
 const NO_OPEN_QUESTIONS: OpenQuestion[] = [];
@@ -197,8 +193,6 @@ export function ReviewResultRow({
 	work,
 	details,
 	renderFeedback,
-	selected = false,
-	matched = false,
 }: ReviewResultRowProps) {
 	const outcome = definitionFor(OUTCOME_DEFS, result.outcome);
 	const OutcomeIcon = outcome.icon;
@@ -259,47 +253,35 @@ export function ReviewResultRow({
 		</>
 	);
 
-	const rail = matched && (
-		<span
-			aria-hidden
-			data-selected-rail
-			className="absolute inset-y-0 left-0 z-10 w-0.5 bg-brand"
-		/>
-	);
-
 	// A row with no expandable detail must not create an empty focusable control.
 	if (!hasBody) {
 		return (
-			<li className={cn(rail !== false && "relative")} aria-current={selected || undefined}>
-				{rail}
+			<>
 				<div className={headLineClassName}>{headLine}</div>
 				{hasWorkLine && <div className="px-4 pb-2.5">{work}</div>}
-			</li>
+			</>
 		);
 	}
 
 	return (
-		<li className={cn(rail !== false && "relative")} aria-current={selected || undefined}>
-			{rail}
-			<Collapsible className="group/result" defaultOpen={defaultOpen}>
-				{/* The tint is the wrapper's, not the trigger's: with a work line under it the head is
+		<Collapsible className="group/result" defaultOpen={defaultOpen}>
+			{/* The tint is the wrapper's, not the trigger's: with a work line under it the head is
 				    two lines of one block, and tinting only the first would draw back the seam this
 				    layout exists to remove. */}
-				<div className="transition-colors hover:bg-muted/50">
-					<CollapsibleTrigger
-						className={cn(headLineClassName, "cursor-pointer text-left", FOCUS_RING_INSET)}
-					>
-						{headLine}
-					</CollapsibleTrigger>
-					{hasWorkLine && <div className="px-4 pb-2.5">{work}</div>}
+			<div className="transition-colors hover:bg-muted/50">
+				<CollapsibleTrigger
+					className={cn(headLineClassName, "cursor-pointer text-left", FOCUS_RING_INSET)}
+				>
+					{headLine}
+				</CollapsibleTrigger>
+				{hasWorkLine && <div className="px-4 pb-2.5">{work}</div>}
+			</div>
+			<CollapsibleContent className="border-t bg-sidebar">
+				<div className="flex min-w-0 flex-col gap-4 px-4 pt-3.5 pb-4">
+					{details ?? <ReviewResultDetails result={result} renderFeedback={renderFeedback} />}
 				</div>
-				<CollapsibleContent className="border-t bg-sidebar">
-					<div className="flex min-w-0 flex-col gap-4 px-4 pt-3.5 pb-4">
-						{details ?? <ReviewResultDetails result={result} renderFeedback={renderFeedback} />}
-					</div>
-				</CollapsibleContent>
-			</Collapsible>
-		</li>
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }
 

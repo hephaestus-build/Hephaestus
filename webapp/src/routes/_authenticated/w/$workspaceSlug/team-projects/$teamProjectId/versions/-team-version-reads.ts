@@ -7,7 +7,7 @@ import type {
 	SubmittedVersionsState,
 	VersionReview,
 } from "@/areas/workspaces/team-place/SubmittedVersions";
-import { type PanelState, panelState, readRetry } from "@/components/common/panel-state";
+import { type PanelState, panelState, readRetry } from "@/lib/panel-state";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 

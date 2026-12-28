@@ -4,7 +4,7 @@ import {
 	TEAM_DECISION_STATE_DEFS,
 	type TeamDecisionState,
 } from "@/areas/workspaces/vocabulary/team-decision-state-defs";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {

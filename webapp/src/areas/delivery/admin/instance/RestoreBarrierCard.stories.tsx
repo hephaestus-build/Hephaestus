@@ -95,7 +95,6 @@ function ready(
 const meta = preview.meta({
 	component: RestoreBarrierCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: ready({ state: "NONE", counts: [], someNotListed: false, sends: [] }),
 		pending: false,
@@ -110,7 +109,7 @@ const HOLD = "Hold sends again…";
 /** Before any restore the card says so in one line, and offers no stop. */
 export const NoRestore = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("No restore has held sends on this server.")).toBeVisible();
+		await expect(canvas.getByText("No messages held after a restore.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: STOP })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: HOLD })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Refresh" }));

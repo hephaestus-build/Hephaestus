@@ -2,7 +2,7 @@ import { CircleCheckIcon, CircleSlashIcon, MessageCircleQuestionMarkIcon } from 
 
 import type { FeedbackResponse } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type FeedbackResolution = NonNullable<FeedbackResponse["resolution"]>;
 /** A resolution that this build names, and the ones that it sends. The API can send others. */
@@ -27,3 +27,11 @@ export const FEEDBACK_RESOLUTION_DEFS = {
 		description: "The feedback does not apply to this work.",
 	},
 } satisfies StatusDefs<string>;
+
+/** Keep the selected state neutral for a response that has no status color. */
+export const RESPONSE_TONE = {
+	success: "success",
+	warning: "destructive",
+	destructive: "destructive",
+	outline: "neutral",
+} as const;

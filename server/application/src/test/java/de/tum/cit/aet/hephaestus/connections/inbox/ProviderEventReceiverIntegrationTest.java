@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Unread;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
@@ -48,6 +51,18 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     private static final String LOGIN = "FanOutOrg";
     private static final String SUBJECT = "github." + LOGIN + ".app.issues";
     private static final byte[] BODY = "{\"action\":\"opened\"}".getBytes(StandardCharsets.UTF_8);
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionStrategies strategies;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
 
     @Autowired
     private ProviderEventReceiver receiver;
@@ -156,6 +171,54 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         String.class,
                         "github-d-1"))
                 .containsExactlyInAnyOrder("https://github.com", "https://github.com");
+    }
+
+    @Test
+    void shouldHandleTheOtherCopyAndOnlyNewDeliveriesWhenOneWorkspaceReconnects() {
+        var source = workspace("source", 20021L);
+        var target = patWorkspace("recipient", 20022L, "https://github.com");
+        long id = target.getId();
+        var github = IntegrationKind.GITHUB;
+        var event = issue("20021");
+        assertThat(receiver.receive(github, event, "shared", BODY)).isEqualTo(new Stored(2));
+        var connection = connections.findActive(id, github).orElseThrow();
+
+        ConnectionFixtures.disconnect(
+                lifecycle,
+                erasures,
+                connection,
+                new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", "test", "fanout", null),
+                strategies.require(github));
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE workspace_id = ? AND delivery_key = 'shared'",
+                        id))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload FROM provider_event WHERE workspace_id = ? AND delivery_key = 'shared'",
+                        byte[].class,
+                        source.getId()))
+                .isEqualTo(BODY);
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = 'shared'",
+                        String.class,
+                        source.getId()))
+                .isEqualTo("DONE");
+
+        ConnectionFixtures.connect(
+                lifecycle,
+                connections.findByIdAndWorkspaceId(connection.getId(), id).orElseThrow());
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, LOGIN + "/app", 20022L));
+        assertThat(receiver.receive(github, event, "shared", BODY)).isEqualTo(new Stored(0));
+        assertThat(receiver.receive(github, event, "fresh", BODY)).isEqualTo(new Stored(2));
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(jdbc.queryForList("""
+                SELECT delivery_key FROM provider_event
+                WHERE workspace_id = ? AND state = 'DONE' AND attempt > 0
+                """, String.class, id)).containsExactly("fresh");
     }
 
     @Test

@@ -2,8 +2,8 @@ import { ClipboardCheckIcon, ListChecksIcon } from "lucide-react";
 
 import { cn } from "cn";
 import type { ConfigurationFact } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	definitionFor,
 	isKnownValue,
@@ -11,8 +11,8 @@ import {
 	statusToneClass,
 	statusValues,
 	UNKNOWN_STATUS_DEF,
-} from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+} from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	Accordion,
 	AccordionContent,
@@ -20,13 +20,7 @@ import {
 	AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
@@ -117,7 +111,7 @@ export function InstanceConfigurationReadinessCard({
 					Configuration readiness
 				</CardTitle>
 				<CardDescription>
-					Which settings this server has, checked without revealing their values.
+					Check which settings the server has without exposing their values.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -153,17 +147,12 @@ function ReadinessBody({ state }: InstanceConfigurationReadinessCardProps) {
 			return (
 				<>
 					<RefreshNotice refreshFailure={state.refreshFailure} />
-					<Empty>
-						<EmptyHeader>
-							<EmptyMedia variant="icon">
-								<ClipboardCheckIcon aria-hidden />
-							</EmptyMedia>
-							<EmptyTitle>No configuration checks reported</EmptyTitle>
-							<EmptyDescription>
-								The server returned no checks, which is unexpected. Reload the page to ask again.
-							</EmptyDescription>
-						</EmptyHeader>
-					</Empty>
+					<EmptyState
+						variant="plain"
+						icon={<ClipboardCheckIcon aria-hidden />}
+						title="No configuration checks reported"
+						description="The server returned no checks. Reload the page to try again."
+					/>
 				</>
 			);
 		}
@@ -176,7 +165,7 @@ function ReadinessBody({ state }: InstanceConfigurationReadinessCardProps) {
 function RefreshNotice({ refreshFailure }: { refreshFailure: RefreshFailure | undefined }) {
 	return refreshFailure ? (
 		<QueryErrorAlert
-			title="We could not refresh. This card shows the last successful check."
+			title="We could not refresh the results. You’re seeing the last successful check."
 			{...refreshFailure}
 		/>
 	) : null;

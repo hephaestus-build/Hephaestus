@@ -2007,9 +2007,6 @@ A refusal for one package does not clear another package's accepted feedback.
 Preparation applies `FeedbackTextPolicy` in `mentor.practices.feedback.text` to each text that the composer writes, for every destination.
 A text contains no link that a cited quote of the work did not supply.
 In feedback on the work, only the quotes of results that may speak there supply links.
-It states a number only when a cited quote has it, or the summary or the explanation of an observation that this text rests on.
-The number of another observation of the same review does not count for it.
-On the work, a private observation supplies nothing.
 
 The text contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.
@@ -2018,16 +2015,7 @@ A text does not repeat the value of a key, token or password that has a known fo
 A secret without a known form is not found, for example a plain password in a sentence.
 The words and quotes of a result have a mask for the same forms ([A key in a result](#a-key-in-a-result)).
 
-A practice-page card can also state the number of pieces of work that it is about, which the server counts.
-A number that the composer worked out has no source, so it stays refused.
-The rule reads each number by itself. It proves neither that two numbers belong together nor that the observation is right.
-
-A zero that stands alone needs no source: "0 tests" says the same as "no tests", and "a zero amount" is a value.
-The zero in "0 of 5", "0 to 5", "0 %" or "0.5" needs one.
-
-Preparation also removes each sentence that uses an internal review term, such as a severity.
-If nothing of a line note in a new package would stay, the review composer gets a refusal and writes the note again.
-An edit of an accepted package does not have this check.
+Preparation removes only the white space at both ends of a text. A blank text counts as no text.
 
 If one text breaks the policy, preparation refuses the package and stores nothing.
 The log names the rule and the field, never the text.
@@ -2035,18 +2023,10 @@ The composer tells the model what to correct in the same session, such as the ki
 The model rewrites that text and sends the review or the piece again.
 A destination whose text the model does not correct within the session's calls is withheld as Not composed.
 
-The model also gets every number without a source, in all texts of the package at once.
-A text that repeats a key, token or password gives no number, because the number can be a part of the value.
-In a package of several pieces, it also gets the title of each refused card.
+In a package of several pieces, the model gets the correction of each refused piece at once, with the title of each refused card.
+A title that repeats a key, token or password is left out.
 These words can come from a person's private feedback, so no log, metric or stored refusal holds them.
 The private trace of the composition keeps them beside the refused draft, and both expire together.
-
-The check of a conversation piece also reads the wording of its notes.
-A note is written for Hephaestus, which decides how to raise the point in a later answer.
-Thus, a note speaks about the developer and never to them.
-It carries no outcome code, severity, score, threshold, practice slug, heading, field label or line coordinate.
-Quoted words of the work are not checked.
-The check names the field and the rule, and the model rewrites the note in the same session.
 
 ## Deliver copies
 

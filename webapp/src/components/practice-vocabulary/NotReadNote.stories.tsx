@@ -11,7 +11,6 @@ import { NotReadNote } from "./NotReadNote";
 const meta = preview.meta({
 	component: NotReadNote,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 export const PartLeftOut = meta.story({

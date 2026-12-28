@@ -24,7 +24,7 @@
  * Run it in the pinned browser image: `node scripts/ci-browser.ts node scripts/check-story-plays.ts …`.
  */
 import { once } from "node:events";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, globSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -39,7 +39,7 @@ import {
 	type Response,
 } from "playwright";
 
-import { asRecord, asString, isRecord, readJsonFileSync } from "./lib/json.ts";
+import { asArray, asRecord, asString, isRecord, readJsonFileSync } from "./lib/json.ts";
 
 export interface Size {
 	width: number;
@@ -140,12 +140,40 @@ export function failures(firstPass: readonly Result[], rerun: readonly Result[])
 		});
 }
 
-/** The story IDs of a built Storybook's `index.json`. */
-export function storyIds(index: unknown): string[] {
+/** Check the generated index so inherited tags and per-story exclusions both count. */
+export function storyIds(index: unknown, sourceFiles: string[]): string[] {
+	const missing = new Set(sourceFiles);
 	const entries = asRecord(asRecord(index, "index.json").entries, "index.json entries");
-	return Object.entries(entries)
-		.filter(([, entry]) => asRecord(entry, "index entry").type === "story")
-		.map(([id, entry]) => asString(asRecord(entry, "index entry").id, `index entry ${id} id`));
+	const docs = new Set<string>();
+	const visible = new Map<string, string>();
+	const stories: string[] = [];
+	for (const [key, value] of Object.entries(entries)) {
+		const entry = asRecord(value, key);
+		const id = asString(entry.id, `${key} id`);
+		const tags = asArray(entry.tags, `${key} tags`);
+		const title = asString(entry.title, `${key} title`);
+		if (entry.type === "story") {
+			stories.push(id);
+			missing.delete(asString(entry.importPath, `${key} importPath`).replace(/^\.\//u, ""));
+			for (const tag of ["dev", "autodocs", "test"]) {
+				if (!tags.includes(tag)) {
+					throw new Error(`Story ${id} is missing the "${tag}" tag.`);
+				}
+			}
+			visible.set(title, id);
+		} else if (entry.type === "docs" && tags.includes("dev") && tags.includes("autodocs")) {
+			docs.add(title);
+		}
+	}
+	if (missing.size > 0) {
+		throw new Error(`No story in the index for ${[...missing].join(", ")}.`);
+	}
+	for (const [title, id] of visible) {
+		if (!docs.has(title)) {
+			throw new Error(`No Autodocs page for ${title} (${id}).`);
+		}
+	}
+	return stories;
 }
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -1230,7 +1258,10 @@ async function main(args: readonly string[]): Promise<number> {
 	const concurrency = Number(option("--concurrency") ?? "6");
 	const only = option("--only") ?? "";
 	const root = path.resolve(staticDir);
-	const ids = storyIds(readJsonFileSync(path.join(root, "index.json"))).filter((id) =>
+	const files = globSync("src/**/*.stories.{ts,tsx}", {
+		cwd: path.resolve(import.meta.dirname, "../webapp"),
+	}).map((file) => file.replaceAll("\\", "/"));
+	const ids = storyIds(readJsonFileSync(path.join(root, "index.json")), files).filter((id) =>
 		id.includes(only),
 	);
 	if (ids.length === 0) {

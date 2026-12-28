@@ -6,6 +6,7 @@ import {
 	useQueryClient,
 	type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
+import type { MessageVote } from "@/areas/mentor/conversation/MessageActions";
 import { toast } from "@/lib/toast";
 
 import { useEffect } from "react";
@@ -25,7 +26,6 @@ import type {
 	EarlierMessages,
 	ConversationThreadState,
 	ConversationTimelineState,
-	MessageVote,
 	TimelineActions,
 } from "@/areas/mentor/conversation/ConversationTimeline";
 import {
@@ -36,7 +36,6 @@ import {
 	entriesOf,
 	forgetConversation,
 	forgetSends,
-	hasUnreadAnswer,
 	inOrder,
 	isHiddenSend,
 	conversationOptions,
@@ -51,11 +50,15 @@ import {
 	voteKey,
 	writtenInOrder,
 } from "@/areas/mentor/hooks/conversation-cache";
+import {
+	hasUnreadAnswer,
+	readKey,
+	usePendingRead,
+} from "@/areas/mentor/hooks/use-conversation-unread";
 import { usePageVisible } from "@/hooks/use-page-visible";
 
 import {
 	type PendingMessage,
-	readAtOf,
 	turnRequestOf,
 	type VoteCast,
 	voteCastOf,
@@ -409,37 +412,6 @@ export function useDeleteConversation(
 		status = "error";
 	}
 	return { status, onDelete: () => remove.mutate(undefined, { onSuccess: onDeleted }) };
-}
-
-const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlug] as const;
-
-/**
- * The read this device is still sending: the time it asked the server to mark. It shows as read
- * while the request and its retries run, and drops by itself when they fail. The server's own marker,
- * `lastReadAt`, comes only from the server (a snapshot, a `read` event or the request's answer), so
- * a failed request here never lowers what another device confirmed.
- */
-function usePendingRead(workspaceSlug: string): Date | undefined {
-	const pending = useMutationState({
-		filters: { mutationKey: readKey(workspaceSlug), status: "pending" },
-		select: ({ state }) => readAtOf(state.variables),
-	});
-	let latest: Date | undefined;
-	for (const at of pending) {
-		if (at !== undefined && (latest === undefined || at > latest)) {
-			latest = at;
-		}
-	}
-	return latest;
-}
-
-/**
- * Whether Hephaestus answered, in the conversation or a thread, since the developer last read it on any
- * device, or on this one while its read is still on the way.
- */
-export function useConversationUnread(workspaceSlug: string): boolean {
-	const conversation = useQuery(conversationOptions(workspaceSlug));
-	return hasUnreadAnswer(conversation.data, usePendingRead(workspaceSlug));
 }
 
 /**

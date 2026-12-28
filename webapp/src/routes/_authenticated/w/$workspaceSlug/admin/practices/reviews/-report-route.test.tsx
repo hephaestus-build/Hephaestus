@@ -10,7 +10,7 @@ import { withheldReview } from "@/areas/reviews/admin/practice-reviews/fixtures"
 import type { RepositoryReview } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";

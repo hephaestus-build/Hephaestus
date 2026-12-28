@@ -59,7 +59,7 @@ list, since a rule can be added without this file changing. Those that reach a s
   `await expect(getBy…)` is `vitest/valid-expect`, which catches it for every subject.
 - `hephaestus/no-within-canvas-element` — `within(canvasElement)` when the play function was handed
   `canvas`.
-- `hephaestus/prefer-auto-story-title` — any `title` on a meta. The sidebar mirrors the source tree.
+- `hephaestus/prefer-auto-story-title` — any `title` on a meta. The file and the task group supply the title.
 - `hephaestus/no-nondeterministic-render` — `new Date()`, `Date.now()` or `Math.random()` at module
   scope or in render. A story takes its clock from `@/stories/story-clock`.
 - `hephaestus/svg-needs-accessible-name` — an inline `<svg>` with neither `aria-hidden` nor a name.

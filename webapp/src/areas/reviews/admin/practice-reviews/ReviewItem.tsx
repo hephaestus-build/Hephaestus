@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { InlineLink } from "@/components/ui/inline-link";
 import { hasText } from "@/lib/text";
 
 function qualifiedLabel(item: ItemRef): string {
@@ -43,7 +43,8 @@ export function ReviewItemLink({ item, className }: ReviewItemProps) {
 		<InlineLink
 			href={item.url}
 			external
-			className={cn("relative inline-flex max-w-full min-w-0 items-center gap-1.5", className)}
+			tone="action"
+			className={cn("relative max-w-full", className)}
 		>
 			<Icon className="size-3.5 shrink-0" />
 			<span className="min-w-0 break-words">{qualifiedLabel(item)}</span>

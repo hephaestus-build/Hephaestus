@@ -11,7 +11,6 @@ const settings = feedbackSettings();
 const meta = preview.meta({
 	component: WorkspaceFeedbackSendingSettings,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
-	tags: ["autodocs"],
 	args: {
 		settings,
 		pending: false,

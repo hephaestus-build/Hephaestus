@@ -27,7 +27,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { itemTrace } from "@/areas/reviews/practice-trace/fixtures";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { itemName } from "@/lib/item-kinds";
 import { server } from "@/mocks/server";
@@ -381,9 +381,9 @@ describe("the overview", () => {
 		await waitFor(() => expect(router.state.location.search).toHaveProperty("showTurnedOff", true));
 
 		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Needs a look first" }));
+		await userEvent.click(await screen.findByRole("option", { name: "Needs attention first" }));
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("practicesSort"));
-		await screen.findByRole("table", { name: "Practices, the ones that need a look first" });
+		await screen.findByRole("table", { name: "Practices by priority" });
 		await userEvent.click(screen.getByRole("combobox", { name: "Sort" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Busiest first" }));
 		await waitFor(() =>

@@ -152,7 +152,7 @@ describe("workspace failed events route", () => {
 		served.afterReplay = [event];
 		renderRouteAt(WORKSPACE_PAGE);
 		await replayButton(4821);
-		await userEvent.setup().click(screen.getByRole("button", { name: "View more failed events" }));
+		await userEvent.setup().click(screen.getByRole("button", { name: "Show more failed events" }));
 		const replay = await replayButton(4907);
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		onTestFinished(() => {
@@ -163,7 +163,7 @@ describe("workspace failed events route", () => {
 		await screen.findByText("Replayed", { exact: true });
 		// The shorter list fits one page, so the button for the next page leaves.
 		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "View more failed events" })).toBeNull(),
+			expect(screen.queryByRole("button", { name: "Show more failed events" })).toBeNull(),
 		);
 		served.pages = {
 			first: { content: [event], nextCursor: "4821" },
@@ -207,7 +207,7 @@ describe("workspace failed events route", () => {
 		renderRouteAt(WORKSPACE_PAGE);
 		await replayButton(4821);
 
-		await userEvent.setup().click(screen.getByRole("button", { name: "View more failed events" }));
+		await userEvent.setup().click(screen.getByRole("button", { name: "Show more failed events" }));
 
 		await replayButton(4907);
 		await replayButton(4821);

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -35,6 +36,12 @@ public class MembershipRosterService implements MembershipRoster, MembershipPage
     @Transactional(readOnly = true)
     public boolean isCurrentMember(long workspaceId, long accountId) {
         return memberships.existsByWorkspace_IdAndId_AccountIdAndLeftAtIsNull(workspaceId, accountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public List<Long> accountIdsEverJoined(long workspaceId) {
+        return memberships.findAccountIdsEverJoined(workspaceId);
     }
 
     @Override

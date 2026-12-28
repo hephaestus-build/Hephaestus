@@ -1,5 +1,5 @@
-import type { StatusDef } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import type { StatusDef } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import { COMPLETED_WITHOUT_TEXT } from "./review-status-defs";
 import { StatusTooltip } from "./StatusTooltip";

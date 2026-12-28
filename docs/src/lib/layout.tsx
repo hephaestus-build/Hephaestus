@@ -20,9 +20,8 @@ const GUIDE_LINKS = [
 export function baseOptions({ guides = true }: { guides?: boolean } = {}): BaseLayoutProps {
 	return {
 		nav: {
-			// The web app's lockup: the mark and the one-colour wordmark, in the font and color of the page.
 			title: (
-				<span className="inline-flex items-center gap-2 font-semibold tracking-tight">
+				<span className="inline-flex items-center gap-2 font-wordmark font-semibold tracking-tight">
 					<img className="size-7" src={markUrl} alt="" width={28} height={28} />
 					Hephaestus
 				</span>

@@ -1,11 +1,10 @@
 import { CircleAlert, Copy, ShieldCheck } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { PracticeDefinitionOptions } from "@/api/types.gen";
 import type { PracticeAdoptionPreview } from "@/areas/practices/admin/practices/catalog-adoption";
 import { PRACTICE_SETUP_LEVEL_LABELS } from "@/areas/practices/admin/practices/practice-search";
-import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import {
 	UNKNOWN_CATALOG_AVAILABILITY_DEF,
@@ -13,14 +12,14 @@ import {
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
-import { Section } from "@/components/layout/Section";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import {
 	Accordion,
 	AccordionContent,
@@ -40,6 +39,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import type { PanelState } from "@/lib/panel-state";
 import {
 	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,
 	FEEDBACK_MODE_DESCRIPTIONS,

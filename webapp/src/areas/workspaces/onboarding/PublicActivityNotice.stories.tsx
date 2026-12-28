@@ -14,7 +14,6 @@ const meta = preview.meta({
 	component: PublicActivityNotice,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		open: true,
 		workspaceName: "Hephaestus",
@@ -165,7 +164,7 @@ export const Answered = meta.story({
 							setOpen(false);
 						}}
 					/>
-					<h1 className="type-display text-2xl">Practice profile</h1>
+					<h1 className="text-2xl type-display">Practice profile</h1>
 				</main>
 			)}
 		</Stateful>

@@ -29,7 +29,10 @@ import { ObserverStub } from "@/test/observers";
 import { unansweredRequestDebt } from "@/test/unanswered-request-debt";
 
 // DOM-only route tests exercise the form contract; the production runtime check uses real Monaco.
-vi.mock("@/components/common/CodeEditor", async () => import("./code-editor.mock"));
+vi.mock(
+	"@/areas/practices/admin/practice-editor/CodeEditor",
+	async () => import("./code-editor.mock"),
+);
 
 // The generated hey-api client resolves request paths against `baseUrl` (it does
 // `new URL(path, baseUrl)`); with no baseUrl a relative path like `/user` throws
@@ -168,7 +171,9 @@ beforeEach(() => {
 afterEach(({ task }) => {
 	server.resetHandlers();
 	// The toast queue and its live regions outlive the rendered test.
-	toast.dismiss();
+	act(() => {
+		toast.dismiss();
+	});
 	for (const region of document.querySelectorAll("[data-ui-sdk-announcer]")) {
 		region.remove();
 	}

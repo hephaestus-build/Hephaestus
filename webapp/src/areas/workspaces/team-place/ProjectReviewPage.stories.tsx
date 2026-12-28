@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { AskTeamQuestionForm } from "./AskTeamQuestionForm";
 import { ACTED_ON_RECORD } from "./decision-fixtures";
@@ -144,13 +147,14 @@ const WITHDRAW = (
 const meta = preview.meta({
 	component: ProjectReviewPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	decorators: [withStandardPage],
+	tags: ["page"],
 	args: {
 		state: READY,
 		reviews: { status: "ready", threads: [LATER_REVIEW_THREAD, REVIEW_THREAD] },
 		anchorLink: ({ elementId }) => <a href={`#${elementId}`} />,
 		reviewLink: (thread) => <a href={`#${thread.reviewId}`} />,
-		versionsLink: <a href="#versions" />,
+		teamLink: <a href="#team" />,
 	},
 });
 
@@ -350,10 +354,20 @@ export const Empty = meta.story({
 	},
 });
 
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: { withdraw: WITHDRAW },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 2, name: "Project reviews" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
 export const Loading = meta.story({
 	args: { state: { status: "loading" }, reviews: { status: "loading", rows: 3 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { level: 1 })).toBeNull();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Project review" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to the team" })).toBeVisible();
 	},
 });
 
@@ -551,7 +565,7 @@ function PageWithChoiceForm({
 	return (
 		<ProjectReviewPage
 			{...args}
-			choiceAction={() => () => setOpen(true)}
+			choiceAction={() => (open ? "resume" : () => setOpen(true))}
 			problemDecision={(problem) => (
 				<ProblemDecisionAction hasDecision={false} open={open} onOpenChange={setOpen}>
 					<RecordTeamDecisionForm
@@ -588,6 +602,11 @@ export const WithChoice = meta.story({
 		await userEvent.click(within(choice).getByRole("button", { name: "Record a decision" }));
 
 		const form = await canvas.findByRole("form", { name: "Record a team decision" });
+		await waitFor(async () =>
+			expect(
+				canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
+			).toHaveFocus(),
+		);
 		const note = within(form).getByRole("textbox", { name: "Note" });
 		await expect(note).toHaveValue("");
 		await expect(note).toHaveAttribute("placeholder", expect.stringContaining("What will you try"));

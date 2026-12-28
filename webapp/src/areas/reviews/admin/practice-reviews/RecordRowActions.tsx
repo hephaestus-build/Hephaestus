@@ -2,10 +2,10 @@ import { RouteIcon } from "lucide-react";
 
 import { cn } from "cn";
 import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
-import { ROW_CONTROL_FOCUS } from "@/components/common/focus";
-import { type InfoLine, InfoLines, InfoTip } from "@/components/common/InfoTip";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { buttonVariants } from "@/components/ui/button";
+import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
 
 import {
 	RequestReviewIcon,

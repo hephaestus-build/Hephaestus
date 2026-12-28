@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
@@ -451,9 +450,7 @@ public class FeedbackPreparationService {
     }
 
     private static @Nullable String clean(@Nullable String text) {
-        if (text == null) return null;
-        var sanitized = DeveloperTextSanitizer.sanitize(text);
-        return sanitized.isBlank() ? null : sanitized;
+        return text == null || text.isBlank() ? null : text.strip();
     }
 
     private static ResponseStatusException conflict(String message) {

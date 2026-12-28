@@ -22,7 +22,7 @@ import type {
 import type { TeamCitation, TeamEntryData } from "@/areas/workspaces/team-place/team-place-entries";
 import type { TeamThreadData } from "@/areas/workspaces/team-place/team-threads";
 import type { TeamThreadListState } from "@/areas/workspaces/team-place/TeamThreadList";
-import { type PanelState, panelState, readInFlight } from "@/components/common/panel-state";
+import { type PanelState, panelState, readInFlight } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";

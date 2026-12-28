@@ -1,6 +1,6 @@
 import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type {
@@ -17,26 +17,30 @@ import {
 	RESULT_MARK_DEFS,
 	type ResultMarkKind,
 } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { Section } from "@/components/layout/Section";
-import { SectionStack } from "@/components/layout/SectionStack";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { Section } from "@/components/patterns/page/Section";
+import { SectionStack } from "@/components/patterns/page/SectionStack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { currentnessCopy } from "@/components/practice-vocabulary/claim-currentness";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
 import { accountName } from "@/lib/account-name";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
@@ -52,7 +56,6 @@ import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, problemLevel, reviewLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
-import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
@@ -76,9 +79,11 @@ export interface ResultLevelProps {
 	 * Marks the result with the admin's reason. Settles when the server has answered; the form keeps
 	 * the reason until it succeeded.
 	 */
-	onMark: (kind: ResultMarkKind, reason: string) => Promise<unknown>;
-	onRemoveMark: (markId: string, reason: string) => Promise<unknown>;
-	isMarking: boolean;
+	marks: {
+		onMark: (kind: ResultMarkKind, reason: string) => Promise<unknown>;
+		onRemoveMark: (markId: string, reason: string) => Promise<unknown>;
+		pending: boolean;
+	};
 }
 
 function activeMark(result: ReviewResultDetail, kind: ResultMarkKind): ResultMark | undefined {
@@ -97,14 +102,7 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 }
 
 // A developer's answers to feedback, a disagreement included, stay theirs (ADR 0164).
-export function ResultLevel({
-	nested,
-	path,
-	result: state,
-	onMark,
-	onRemoveMark,
-	isMarking,
-}: ResultLevelProps) {
+export function ResultLevel({ nested, path, result: state, marks }: ResultLevelProps) {
 	const result = state.status === "ready" ? state.result : undefined;
 	const header = (
 		<ReviewLevelHeader
@@ -161,23 +159,23 @@ export function ResultLevel({
 			<DrawerBody className="pt-2">
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("result", "what")}>
-						<ReviewFactGrid>
-							<ReviewFact label="Practice">
+						<DescriptionList variant="grid">
+							<DescriptionListRow label="Practice">
 								<span className="break-words">{record.practiceName}</span>
-							</ReviewFact>
+							</DescriptionListRow>
 							{hasText(record.item.title) && (
-								<ReviewFact label="Reviewed work">
+								<DescriptionListRow label="Reviewed work">
 									<span className="break-words">{record.item.title}</span>
-								</ReviewFact>
+								</DescriptionListRow>
 							)}
-							<ReviewFact label="Review">
+							<DescriptionListRow label="Review">
 								<InlineLink
 									render={<DetailStackLink entry={reviewLevel(record.reviewId)} single />}
 								>
 									Open the review that recorded it
 								</InlineLink>
-							</ReviewFact>
-							<ReviewFact label="Started by">
+							</DescriptionListRow>
+							<DescriptionListRow label="Started by">
 								<span className="space-y-0.5">
 									<span className="block">
 										{definitionFor(REVIEW_ORIGIN_DEFS, record.origin).label}
@@ -186,8 +184,8 @@ export function ResultLevel({
 										{definitionFor(REVIEW_ORIGIN_DEFS, record.origin).description}
 									</span>
 								</span>
-							</ReviewFact>
-						</ReviewFactGrid>
+							</DescriptionListRow>
+						</DescriptionList>
 					</SheetSection>
 
 					<SheetSection part="state" foldKey={levelFoldKey("result", "state")}>
@@ -278,23 +276,9 @@ export function ResultLevel({
 			{/* Keyed, so marking or unmarking keeps its trigger, and with it the focus the popover gives back. */}
 			<DrawerFooter>
 				{incorrect === undefined && (
-					<MarkPopover
-						key="ACCEPTED"
-						kind="ACCEPTED"
-						active={accepted}
-						disabled={isMarking}
-						onMark={onMark}
-						onRemoveMark={onRemoveMark}
-					/>
+					<MarkPopover key="ACCEPTED" kind="ACCEPTED" active={accepted} marks={marks} />
 				)}
-				<MarkPopover
-					key="INCORRECT"
-					kind="INCORRECT"
-					active={incorrect}
-					disabled={isMarking}
-					onMark={onMark}
-					onRemoveMark={onRemoveMark}
-				/>
+				<MarkPopover key="INCORRECT" kind="INCORRECT" active={incorrect} marks={marks} />
 			</DrawerFooter>
 		</>
 	);
@@ -461,15 +445,11 @@ const REMOVE_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 function MarkPopover({
 	kind,
 	active,
-	disabled,
-	onMark,
-	onRemoveMark,
+	marks: { pending, onMark, onRemoveMark },
 }: {
 	kind: ResultMarkKind;
 	active: ResultMark | undefined;
-	disabled: boolean;
-	onMark: ResultLevelProps["onMark"];
-	onRemoveMark: ResultLevelProps["onRemoveMark"];
+	marks: ResultLevelProps["marks"];
 }) {
 	if (active !== undefined) {
 		return (
@@ -478,7 +458,7 @@ function MarkPopover({
 				icon={Undo2Icon}
 				destructive={false}
 				name={`result-${kind.toLowerCase()}-removal-reason`}
-				disabled={disabled}
+				disabled={pending}
 				onSubmit={async (reason) => onRemoveMark(active.id, reason)}
 			/>
 		);
@@ -489,7 +469,7 @@ function MarkPopover({
 			icon={kind === "INCORRECT" ? CircleSlashIcon : BadgeCheckIcon}
 			destructive={kind === "INCORRECT"}
 			name={`result-${kind.toLowerCase()}-reason`}
-			disabled={disabled}
+			disabled={pending}
 			onSubmit={async (reason) => onMark(kind, reason)}
 		/>
 	);

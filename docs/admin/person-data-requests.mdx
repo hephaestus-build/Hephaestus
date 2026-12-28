@@ -547,11 +547,13 @@ This happens even if you confirmed them before the upgrade.
    Resume finds the person's data again, and adds what matched since the confirmation.
    If Resume finds a copy outside Hephaestus that you did not confirm, it stops and the request lists that copy.
    This can also be a copy that the page showed only after your last confirmation.
+   The failure code is then `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
    Remove the copy, and then resume again.
    If you already removed it, resume again and confirm the removal.
    This does not apply to a new Slack reply that Hephaestus deletes itself: Resume continues and deletes it.
    Reload the page before you resume, so that it shows each copy.
    Once the erasure has found the data again, Resume can accept a copy that an older page does not show.
+   Resume can also stop for new answers that Slack never confirmed. The request then lists them.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.

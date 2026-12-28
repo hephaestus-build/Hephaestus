@@ -6,7 +6,7 @@ import {
 	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 // Feedback-mode words are owned by lib/practice-feedback-mode; this registry supplies presentation.
 export const FEEDBACK_MODE_DEFS: StatusDefs<FeedbackMode> = {

@@ -1,10 +1,11 @@
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 
 import { cn } from "cn";
 import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { TableCell, TableRow } from "@/components/ui/table";
 
 import { NO_STANDING_YET, NO_STANDING_YET_DEF } from "./practice-folds";
@@ -49,67 +50,57 @@ export function FoldedPractices({
 	defaultOpen = false,
 	children,
 }: FoldedPracticesProps) {
-	const [open, setOpen] = useState(defaultOpen);
-	const rowsId = useId();
 	const descriptionId = useId();
 	if (count === 0) {
 		return null;
 	}
 	const { label, description } = foldWords(noun);
-	const toggle = () => setOpen((current) => !current);
 	return (
-		<>
-			{/* A line between the rows above and the fold. Closed, the toggle is the table's last row and
-			    the frame draws the edge under it. */}
-			<tbody data-fold="no-standing-yet" className="border-t">
-				<TableRow variant="static" divider={open ? "after" : "none"}>
-					<TableCell colSpan={columns} className="p-0 whitespace-normal">
-						{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The button inside is the keyboard path and the name; the line only widens a pointer's target to the whole row. */}
-						<div
-							className="flex cursor-pointer items-center gap-2 pr-(--cell-inset) transition-colors hover:bg-muted/50 @max-[38rem]:pr-0"
-							onClick={(event) => {
-								if (!(event.target instanceof Element) || event.target.closest("button") === null) {
-									toggle();
-								}
-							}}
-						>
-							<button
-								type="button"
-								aria-expanded={open}
-								aria-controls={rowsId}
-								aria-describedby={open ? descriptionId : undefined}
-								onClick={toggle}
-								className={cn(
-									"flex min-h-10 flex-1 cursor-pointer items-center gap-2 rounded-sm px-(--cell-inset) text-left text-sm font-medium",
-									"focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:-outline-offset-2 focus-visible:ring-inset",
-									"@max-[38rem]:min-h-8 @max-[38rem]:px-0",
-								)}
-							>
-								<ChevronRightIcon
-									aria-hidden
+		<Collapsible
+			defaultOpen={defaultOpen}
+			render={(props, { open }) => (
+				<>
+					<tbody {...props} data-fold="no-standing-yet" className="border-t">
+						<TableRow variant="static" divider={open ? "after" : "none"}>
+							<TableCell colSpan={columns} className="p-0 whitespace-normal">
+								<CollapsibleTrigger
+									aria-describedby={open ? descriptionId : undefined}
 									className={cn(
-										"size-4 shrink-0 text-muted-foreground transition-transform",
-										open && "rotate-90",
+										"flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-sm px-(--cell-inset) text-start text-sm font-medium transition-colors hover:bg-muted/50",
+										"focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:-outline-offset-2 focus-visible:ring-inset",
+										"@max-[38rem]:min-h-8 @max-[38rem]:px-0",
 									)}
-								/>
-								{label}
-							</button>
-						</div>
-						{open && (
-							<p
-								id={descriptionId}
-								className="max-w-2xl px-(--cell-inset) pb-2.5 text-sm text-muted-foreground @max-[38rem]:px-0"
-							>
-								{description}
-							</p>
-						)}
-					</TableCell>
-				</TableRow>
-			</tbody>
-			<tbody id={rowsId} aria-label={label} hidden={!open} className="[&_tr:last-child]:border-0">
-				{open && children}
-			</tbody>
-		</>
+								>
+									<ChevronRightIcon
+										aria-hidden
+										className={cn(
+											"size-4 shrink-0 text-muted-foreground motion-safe:transition-transform",
+											open ? "rotate-90" : "rtl:-scale-x-100",
+										)}
+									/>
+									{label}
+								</CollapsibleTrigger>
+								{open && (
+									<p
+										id={descriptionId}
+										className="max-w-2xl px-(--cell-inset) pb-2.5 text-sm text-muted-foreground @max-[38rem]:px-0"
+									>
+										{description}
+									</p>
+								)}
+							</TableCell>
+						</TableRow>
+					</tbody>
+					<CollapsibleContent
+						render={<tbody />}
+						aria-label={label}
+						className="[&_tr:last-child]:border-0"
+					>
+						{children}
+					</CollapsibleContent>
+				</>
+			)}
+		/>
 	);
 }
 

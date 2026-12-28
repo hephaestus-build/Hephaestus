@@ -26,13 +26,13 @@ it("shows the page loading, not the previous page, while a slow navigation waits
 		}),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/activity");
-	await screen.findByRole("heading", { level: 1, name: "Activity" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level: 1, name: "Your activity" }, ROUTE_RENDER_WAIT);
 
 	void router.navigate({ to: "/w/$workspaceSlug/activity", params: { workspaceSlug: "beta" } });
 
 	await screen.findByText("Loading page…", {}, ROUTE_RENDER_WAIT);
 	// React keeps the previous page mounted under the skeleton, hidden, so no query finds it.
-	expect(screen.queryByRole("heading", { level: 1, name: "Activity" })).toBeNull();
+	expect(screen.queryByRole("heading", { level: 1, name: "Your activity" })).toBeNull();
 
 	onboarding.resolve();
 	await waitFor(() => {

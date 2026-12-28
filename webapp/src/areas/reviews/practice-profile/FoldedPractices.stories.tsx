@@ -124,7 +124,6 @@ function FoldStory({ practices, ...fold }: FoldStoryArgs) {
 const meta = preview.meta({
 	component: FoldStory,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		count: NO_STANDING_YET_ROWS.length,
 		noun: "practice",
@@ -144,7 +143,21 @@ export const Folded = meta.story({
 		// A plain disclosure: at least 32 px high, and no border of its own.
 		await expect(trigger.getBoundingClientRect().height).toBeGreaterThanOrEqual(32);
 		await expect(getComputedStyle(trigger).borderTopWidth).toBe("0px");
+		await expect(trigger.getBoundingClientRect().width).toBeCloseTo(
+			trigger.closest("td")?.getBoundingClientRect().width ?? 0,
+			0,
+		);
+		await expect(trigger).not.toHaveAttribute("aria-controls");
 		await userEvent.click(trigger);
+		await expect(trigger).toHaveAttribute(
+			"aria-controls",
+			canvas.getByRole("rowgroup", { name: FOLD }).id,
+		);
+		await userEvent.keyboard("{Enter}");
+		await expect(trigger).toHaveFocus();
+		await expect(canvas.queryByRole("rowgroup", { name: FOLD })).toBeNull();
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		await userEvent.keyboard(" ");
 		await expect(
 			canvas.getByText(
 				/These practices have no standing from your work in the last 90 days\. This is not a gap\./u,

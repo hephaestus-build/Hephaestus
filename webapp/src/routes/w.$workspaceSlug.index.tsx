@@ -26,10 +26,9 @@ import {
 	usePublicPersonActivity,
 	usePublicPersonWork,
 } from "@/areas/work/hooks/use-public-person-activity";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { pageTitle } from "@/lib/page-title";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -111,7 +110,7 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 			try {
 				return { status: "ready", page: await read(deps.repo) };
 			} catch (error) {
-				if (!queryErrorIsRetryable(error)) {
+				if (!problemIsRetryable(error)) {
 					// A later network failure cannot restore figures from before an access refusal.
 					await context.queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
 				}
@@ -175,7 +174,7 @@ function PublicActivityRoute() {
 	const query = useQuery({ ...publicActivityOptions(workspaceSlug, search), enabled: false });
 	const retained =
 		load.status === "error" &&
-		queryErrorIsRetryable(load.error) &&
+		problemIsRetryable(load.error) &&
 		(query.isRefetchError || query.isFetching) &&
 		query.isFetchedAfterMount
 			? query.data

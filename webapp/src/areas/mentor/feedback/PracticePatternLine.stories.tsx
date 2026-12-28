@@ -12,7 +12,6 @@ import { PracticePatternLine } from "./PracticePatternLine";
 const meta = preview.meta({
 	component: PracticePatternLine,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { pattern: SAMPLE_PATTERN },
 });
 

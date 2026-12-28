@@ -13,7 +13,7 @@ import {
 	type PracticeDefinitionSubmission,
 } from "./PracticeDefinitionForm";
 
-vi.mock("@/components/common/CodeEditor", () => ({
+vi.mock("@/areas/practices/admin/practice-editor/CodeEditor", () => ({
 	CodeEditor: () => <div />,
 }));
 
@@ -279,6 +279,19 @@ describe("the identifier a practice is created under", () => {
  * a guard released on it races that navigation and asks to discard a save that just succeeded.
  */
 describe("the unsaved-changes guard around a save", () => {
+	it("keeps the draft on a field link and guards a change of drawer on the same page", async () => {
+		const { router } = await renderCreateForm(vi.fn());
+		fireEvent.change(nameField(), { target: { value: "A draft" } });
+		const { pathname } = router.state.location;
+		await act(async () => router.history.push(`${pathname}#practice-name`));
+		await waitFor(() => expect(router.state.location.hash).toBe("practice-name"));
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(nameField().value).toBe("A draft");
+
+		await act(async () => router.history.push(`${pathname}?panel=another`));
+		await screen.findByRole("alertdialog", { name: "Discard unsaved changes?" });
+	});
+
 	it("stays out of the way of a caller navigating after a successful save", async () => {
 		const saved = deferred<undefined>();
 		const { router } = await renderCreateForm(async () => saved.promise);
@@ -505,6 +518,21 @@ describe("the practice script section", () => {
 		await renderEditForm(vi.fn(), practiceValueOf({ script: "export default 1;" }));
 		const section = screen.getByRole("button", { name: /^Script/u });
 		expect(section.getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("refuses a script that is too long, with the error where the summary links", async () => {
+		const onSubmit = vi.fn();
+		await renderEditForm(onSubmit, practiceValueOf({ script: "x".repeat(100_001) }));
+		const message = "Shorten the practice script to at most 100,000 characters.";
+		expect(screen.queryByText(message)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+		const link = screen.getByRole("link", { name: message });
+		const error = screen
+			.getAllByRole("alert")
+			.find((alert) => `#${alert.id}` === link.getAttribute("href"));
+		expect(error?.textContent).toBe(message);
+		expect(onSubmit).not.toHaveBeenCalled();
 	});
 
 	it("is not offered while people review the practice", async () => {

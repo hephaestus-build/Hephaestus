@@ -50,6 +50,9 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .isFalse();
         assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body + " Add another test."))
                 .isFalse();
+        assertThat(repeated.repeats(workspace.getId(), itemId, developerId, body.replace(" ", "  ") + " \n\n\n"))
+                .as("the earlier release stored and posted these words with single spaces")
+                .isTrue();
     }
 
     @Test

@@ -9,7 +9,6 @@ import {
 const meta = preview.meta({
 	component: LazyRecordTeamDecisionForm,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		problemSummary: "The caregiver from the brief has no lane.",
 		teamName: "Wayfinding",

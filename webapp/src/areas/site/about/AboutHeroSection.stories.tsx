@@ -6,7 +6,6 @@ import { AboutHeroSection } from "./AboutHeroSection";
 const meta = preview.meta({
 	component: AboutHeroSection,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({
@@ -21,7 +20,10 @@ export const Default = meta.story({
 	},
 });
 
-export const Dark = meta.story({ ...Default.input, globals: { theme: "dark" } });
+export const Dark = meta.story({
+	...Default.input,
+	globals: { theme: "dark" },
+});
 export const Narrow = meta.story({ ...Default.input, globals: { viewport: { value: "reflow" } } });
 
 /** When the browser can animate the flame, the same control pauses and resumes it. */

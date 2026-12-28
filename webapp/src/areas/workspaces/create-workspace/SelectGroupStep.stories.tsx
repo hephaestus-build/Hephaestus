@@ -58,7 +58,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 });
 
 /** One page with every group and none chosen. A press chooses a group and names it above the list. */
@@ -129,12 +128,18 @@ export const ChosenOnAnotherPage = meta.story({
 	},
 });
 
-/** The search goes to GitLab when it is sent, without the spaces around it. */
+/** The search goes to GitLab when it is sent, without the spaces around it. Clear only empties the draft. */
 export const Search = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.type(canvas.getByRole("searchbox", { name: "Search groups" }), " iris {Enter}");
+		const search = canvas.getByRole("searchbox", { name: "Search groups" });
+		await userEvent.type(search, " iris {Enter}");
 		await expect(args.onSearch).toHaveBeenCalledOnce();
 		await expect(args.onSearch).toHaveBeenCalledWith("iris");
+
+		await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
+		await expect(search).toHaveValue("");
+		await expect(search).toHaveFocus();
+		await expect(args.onSearch).toHaveBeenCalledOnce();
 	},
 });
 

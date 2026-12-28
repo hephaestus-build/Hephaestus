@@ -1,10 +1,8 @@
 import type { ReactElement } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { OwnFeedbackRef } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useNow } from "@/components/common/use-now";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
@@ -16,6 +14,8 @@ import {
 	isPartialDelivery,
 	partialDeliveryDescription,
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
+import { InlineLink } from "@/components/ui/inline-link";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -34,12 +34,6 @@ export interface ObservationFeedbackProps {
 	feedback: OwnFeedbackRef[];
 	links?: ObservationFeedbackLinks;
 }
-
-/**
- * The block's links in the accent and underlined at rest, so the way to the feedback reads as a
- * link before a hover, as the guide's outbound links do.
- */
-const LINK_AT_REST = "text-highlight underline";
 
 /**
  * The delivered feedback an observation gave, one box each: where it went (on the work, on the
@@ -112,7 +106,7 @@ function FeedbackWhere({
 		return (
 			<p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
 				{urls.map((url, index) => (
-					<InlineLink key={url} href={url} external className={LINK_AT_REST}>
+					<InlineLink key={url} href={url} external tone="prose">
 						{urls.length === 1 ? "Read the comment on the work" : `Read comment ${index + 1}`}
 					</InlineLink>
 				))}
@@ -125,7 +119,7 @@ function FeedbackWhere({
 	}
 	return (
 		<p className="text-sm">
-			<InlineLink render={place.target} className={LINK_AT_REST}>
+			<InlineLink render={place.target} tone="prose">
 				{place.text}
 			</InlineLink>
 		</p>

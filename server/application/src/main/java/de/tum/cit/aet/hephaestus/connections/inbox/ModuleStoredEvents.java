@@ -32,8 +32,11 @@ class ModuleStoredEvents implements StoredEvents {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteQueuedAndHandledByProducer(long workspaceId, IntegrationKind provider, String producer) {
-        return events.deleteQueuedAndHandledByProducer(workspaceId, provider.path(), producer);
+    public int deleteForDisconnect(long workspaceId, IntegrationKind provider, String producer) {
+        if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
+        var erased = events.deleteForDisconnect(workspaceId, provider.path(), producer);
+        ProviderEventDispatch.erasedByHandler(erased);
+        return erased.size();
     }
 
     @Override

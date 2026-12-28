@@ -10,7 +10,6 @@ import { PersonalUseControl } from "./PersonalUseControl";
 const meta = preview.meta({
 	component: PersonalUseControl,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { readiness: "CONFIRM_SCOPE", onConfirm: fn(), onWithdraw: fn() },
 });
 

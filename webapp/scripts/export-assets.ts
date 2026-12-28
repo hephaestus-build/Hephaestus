@@ -31,16 +31,11 @@ const readmeImageDirectory = path.resolve(webappDirectory, "../docs/images/readm
 const interFont = await readFile(
 	new URL(import.meta.resolve("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")),
 );
-const displayFont = await readFile(
-	path.resolve(webappDirectory, "src/styles/funnel-display.woff2"),
-);
+const displayFont = await readFile(new URL("artwork/funnel-display.woff2", import.meta.url));
 const tokens = await readFile(path.resolve(webappDirectory, "src/styles/theme-tokens.css"), "utf8");
-// A static image must use the embedded face even if it misses the browser's first paint.
-const artworkTokens = tokens
-	.replace("font-display: optional;", "font-display: block;")
-	.replace("./funnel-display.woff2", `data:font/woff2;base64,${displayFont.toString("base64")}`);
 const ARTWORK = `
-	${artworkTokens}
+	${tokens}
+	@font-face { font-family: "Funnel Display"; font-weight: 300 800; src: url(data:font/woff2;base64,${displayFont.toString("base64")}) format("woff2") }
 	@font-face { font-family: Inter; font-weight: 100 900; src: url(data:font/woff2;base64,${interFont.toString("base64")}) format("woff2") }
 	* { box-sizing: border-box }
 	html, body { margin: 0; height: 100%; color: var(--foreground); font-family: Inter, sans-serif }
@@ -55,7 +50,7 @@ const ICON_GROUND = "#ffffff";
 // On this synthetic HTTP origin, MSW uses its in-page fallback for service workers.
 const STORYBOOK_ORIGIN = "http://storybook.invalid";
 
-const storyId = "site-landing-landingherosection--readme-export";
+const storyId = "product-site-landing-landingherosection--readme-export";
 
 /**
  * Every output renders into a private staging directory first, and reaches the working tree only once

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
+import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
 
 import { PracticeGuideMarkdown } from "./PracticeGuideMarkdown";
 

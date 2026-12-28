@@ -13,21 +13,29 @@ const ready = {
 
 const meta = preview.meta({
 	component: PasskeyChallengePage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: { state: ready, onAdd: fn(), onConfirm: fn(), onLeave: fn() },
 });
 
 /** An enrolled administrator: one primary action and a way out. */
 export const Confirm = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Confirm with your passkey" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Confirm with passkey" })).toBeEnabled();
 		await expect(canvas.queryByRole("button", { name: "Add passkey" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Not now" })).toBeEnabled();
 		// One exit: the brand mark is not a second way out that behaves differently.
 		await expect(canvas.queryByRole("link", { name: /home/iu })).toBeNull();
-		await expect(canvas.getByText("Cannot use your passkey?")).toBeVisible();
+		const help = canvas.getByRole("button", { name: "Cannot use your passkey?" });
+		await expect(help).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(help);
+		await expect(canvas.getByRole("link", { name: "Open passkey settings" })).toHaveAttribute(
+			"href",
+			"/settings#passkeys",
+		);
+		await userEvent.keyboard("{Enter}");
+		await expect(help).toHaveAttribute("aria-expanded", "false");
 	},
 });
 
@@ -77,12 +85,7 @@ export const PromptCanceled = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		// One announcer: the persistent live region, with no second alert role nested inside it.
-		await expect(canvas.queryByRole("alert")).toBeNull();
-		await expect(canvas.getByText("Not confirmed yet").closest("[aria-live]")).toHaveAttribute(
-			"aria-live",
-			"assertive",
-		);
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Not confirmed yet");
 		await expect(canvas.getByRole("button", { name: "Confirm with passkey" })).toBeEnabled();
 	},
 });

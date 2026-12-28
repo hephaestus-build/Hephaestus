@@ -12,7 +12,6 @@ import {
 const meta = preview.meta({
 	component: InstancePublicUsageCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -49,9 +48,7 @@ function StatefulCard(args: InstancePublicUsageCardProps) {
 export const Off = meta.story({
 	render: (args) => <StatefulCard {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(
-			canvas.getByText("Off. Within 5 minutes, a new load of the page shows no figures."),
-		).toBeVisible();
+		await expect(canvas.getByText("The page hides all figures within 5 minutes.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await expect(await screen.findByRole("alertdialog")).toHaveTextContent("keep a copy");
 		await expect(args.onAllowedChange).not.toHaveBeenCalled();
@@ -202,5 +199,8 @@ export const WithdrawalsUnreadable = meta.story({
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
 		await expect(canvas.getByText(/may be incomplete/u)).toBeVisible();
+		await expect(
+			canvas.queryByText("Anyone can see published totals without signing in."),
+		).not.toBeInTheDocument();
 	},
 });

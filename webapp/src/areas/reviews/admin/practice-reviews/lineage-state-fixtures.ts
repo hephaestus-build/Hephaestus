@@ -16,12 +16,16 @@ import type {
 } from "@/api/types.gen";
 
 import {
+	gitlabMergeRequest,
+	outlineDocument,
+	reviewItem,
+	slackConversation,
+} from "@/areas/reviews/practice-trace/fixtures";
+import {
 	boundFeedbackOf,
 	boundResultOf,
 	feedbackDetail,
 	feedbackCounts,
-	gitlabMergeRequest,
-	outlineDocument,
 	practiceNameOf,
 	pullRequestReviewItem,
 	resultDetail,
@@ -30,10 +34,8 @@ import {
 	reviewDetail,
 	reviewRefOf,
 	reviewDetailScanManyJobs,
-	reviewItem,
 	scannedFiles,
 	scannedRepository,
-	slackConversation,
 } from "./fixtures";
 import {
 	at,

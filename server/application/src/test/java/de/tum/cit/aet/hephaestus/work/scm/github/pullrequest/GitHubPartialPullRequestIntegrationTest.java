@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -38,8 +39,11 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommitConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestState;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewEventHandler;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewSyncService;
@@ -198,6 +202,142 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setWorkspaceId(workspace.getId());
         monitors.save(monitor);
+    }
+
+    @Autowired
+    private GitHubIssueCommentProcessor comments;
+
+    @Autowired
+    private GitHubIssueProcessor issueProcessor;
+
+    private OpeningAssertions openings() {
+        return new OpeningAssertions(jdbc, workspace.getId(), repository.getId());
+    }
+
+    private ObjectNode openWork(Instant created) throws IOException {
+        return whole(created.toString(), 1)
+                .put("state", "open")
+                .put("merged", false)
+                .putNull("closed_at")
+                .putNull("merged_at")
+                .put("created_at", created.toString());
+    }
+
+    private void comment(ObjectNode work, boolean pull, String state) throws IOException {
+        ObjectNode parent = work.deepCopy()
+                .put("state", state)
+                .put("updated_at", Instant.now().toString());
+        if (pull)
+            parent.putObject("pull_request")
+                    .put("url", work.path("url").asString())
+                    .put("html_url", work.path("html_url").asString());
+        assertThat(comments.processWithParentCreation(
+                        objectMapper.treeToValue(
+                                ((ObjectNode) json("issue_comment.created").get("comment"))
+                                        .put("id", pull ? 1001L : 1002L),
+                                GitHubCommentDTO.class),
+                        objectMapper.treeToValue(parent, GitHubIssueDTO.class),
+                        ProcessingContext.forWebhook(
+                                workspace.getId(), repository, "created", IdentityProviderType.GITHUB)))
+                .isNotNull();
+    }
+
+    private void readWork(ObjectNode work, boolean pull, boolean sync) {
+        var context = sync
+                ? ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITHUB)
+                : ProcessingContext.forWebhook(workspace.getId(), repository, "opened", IdentityProviderType.GITHUB);
+        if (pull) processor.process(objectMapper.treeToValue(work, GitHubPullRequestDTO.class), context);
+        else issueProcessor.process(objectMapper.treeToValue(work, GitHubIssueDTO.class), context);
+    }
+
+    @Test
+    void shouldReviewTheOpeningAfterACommentAndThenThePush() throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(60));
+        comment(work, true, "open");
+        openings().assertOpenings(true, 0);
+        readWork(work, true, false);
+        assertThat(stored().getHeadRefOid())
+                .isEqualTo(work.path("head").path("sha").asString());
+        openings().assertReviewable("scm.pull_request.opened");
+        assertThat(opened().get("item_version")).isEqualTo(version());
+        ObjectNode pushed = work.deepCopy().put("updated_at", Instant.now().toString());
+        ((ObjectNode) pushed.get("head")).put("sha", "c".repeat(40));
+        processor.processSynchronize(
+                objectMapper.treeToValue(pushed, GitHubPullRequestDTO.class),
+                stored().getHeadRefOid(),
+                ProcessingContext.forWebhook(
+                        workspace.getId(), repository, "synchronize", IdentityProviderType.GITHUB));
+        openings().assertReviewable("scm.pull_request.synchronized");
+        readWork(work, true, false);
+        openings().assertOpenings(true, 1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Partial.class,
+            names = {"REVIEW", "REVIEW_COMMENT"})
+    void shouldOfferTheStoredHeadWhenTheReviewCameFirst(Partial event) throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(60));
+        ObjectNode newer = work.deepCopy().put("updated_at", Instant.now().toString());
+        ((ObjectNode) newer.get("head")).put("sha", "a".repeat(40));
+        receive(event, newer);
+        openings().assertOpenings(true, 0);
+        readWork(work, true, false);
+        openings().assertOpenings(true, 1);
+        assertThat(stored().getHeadRefOid()).isEqualTo("a".repeat(40));
+        openings().assertReviewable("scm.pull_request.opened");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIgnoreAnOpeningAfterAClosedComment(boolean pull) throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(60));
+        comment(work, pull, "closed");
+        readWork(work, pull, false);
+        openings().assertOpenings(pull, 0);
+    }
+
+    @Test
+    void shouldKeepTheHeadOfAReviewBetweenACommentAndTheOpening() throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(60));
+        comment(work, true, "open");
+        ObjectNode newer = work.deepCopy().put("updated_at", Instant.now().toString());
+        ((ObjectNode) newer.get("head")).put("sha", "a".repeat(40));
+        receive(Partial.REVIEW, newer);
+        readWork(work, true, false);
+        assertThat(stored().getHeadRefOid()).isEqualTo("a".repeat(40));
+        openings().assertOpenings(true, 1);
+    }
+
+    @Test
+    void shouldWithholdAnOldOpeningAfterAComment() throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(86400));
+        comment(work, true, "open");
+        readWork(work, true, false);
+        openings().assertLate();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COS", "CSO", "OCS", "OSC", "SCO", "SOC"})
+    void shouldRecordOneOpeningInEachOrder(String order) throws Exception {
+        for (boolean pull : new boolean[] {true, false}) {
+            ObjectNode work = openWork(Instant.now().minusSeconds(60));
+            if (!pull) work.put("number", 23).put("id", 23456789L);
+            boolean opened = !order.startsWith("C");
+            for (int i = 0; i < order.length(); i++) {
+                char delivery = order.charAt(i);
+                switch (delivery) {
+                    case 'C' -> comment(work, pull, "open");
+                    case 'O' -> readWork(work, pull, false);
+                    case 'S' -> readWork(work, pull, true);
+                    default -> throw new AssertionError(delivery);
+                }
+                opened |= delivery == 'O';
+                openings().assertOpenings(pull, opened ? 1 : 0);
+            }
+            readWork(work, pull, false);
+            openings().assertOpenings(pull, 1);
+        }
     }
 
     @ParameterizedTest

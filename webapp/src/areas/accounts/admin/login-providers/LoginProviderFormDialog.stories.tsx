@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -52,8 +53,8 @@ const editingOutline: LoginProviderView = {
 
 const meta = preview.meta({
 	component: LoginProviderFormDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(LoginProviderFormDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -66,7 +67,7 @@ const meta = preview.meta({
 
 export const Create = meta.story({
 	play: async () => {
-		await expectSettledVisible(await screen.findByText("Add login provider"));
+		await expectSettledVisible(await screen.findByText("Add sign-in provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeEnabled();
 		screen.getByLabelText("Instance base URL");
 	},
@@ -75,7 +76,7 @@ export const Create = meta.story({
 export const InvalidAt320Pixels = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args }) => {
-		const dialog = await screen.findByRole("dialog", { name: "Add login provider" });
+		const dialog = await screen.findByRole("dialog", { name: "Add sign-in provider" });
 		await expectSettledVisible(dialog);
 		await expect(window.innerWidth).toBe(320);
 		const registrationId = screen.getByRole("textbox", { name: "Registration ID" });
@@ -93,7 +94,7 @@ export const InvalidAt320Pixels = meta.story({
 		await expect(registrationId).toHaveFocus();
 		await expect(registrationId).toHaveAttribute("aria-invalid", "true");
 		await expect(registrationId).toHaveAccessibleDescription(
-			/The stable ID in the OAuth callback path.*Use lowercase letters, digits, and hyphens\. Start with a letter\./u,
+			/The registration ID forms part of the redirect URI.*Enter 2 to 63 lowercase letters, digits, or hyphens\. Start with a letter\./u,
 		);
 		await expect(baseUrl).toHaveAttribute("aria-invalid", "true");
 		await expect(baseUrl).toHaveAccessibleDescription(/Enter an HTTPS URL\./u);
@@ -118,7 +119,7 @@ export const CreateOutline = meta.story({
 		await userEvent.click(await screen.findByRole("option", { name: /Outline/iu }));
 
 		screen.getByLabelText("Instance base URL");
-		screen.getByText(/nobody signs in to Hephaestus with it/iu);
+		screen.getByText(/Slack and Outline cannot sign people in/iu);
 		screen.getByText(/Settings → Applications/u);
 	},
 });
@@ -145,16 +146,19 @@ export const EditFigma = meta.story({
 export const EditSlack = meta.story({
 	args: { editing: editingSlack },
 	play: async () => {
-		await expectSettledVisible(await screen.findByText("Edit login provider"));
+		await expectSettledVisible(await screen.findByText("Edit sign-in provider"));
 		await expect(screen.queryByLabelText("Instance base URL")).not.toBeInTheDocument();
 		screen.getByText(/Use the same Slack app client ID and secret/u);
+		await expect(screen.getByRole("combobox", { name: "Provider type" })).toHaveTextContent(
+			"Slack (connect only)",
+		);
 	},
 });
 
 export const EditOutline = meta.story({
 	args: { editing: editingOutline },
 	play: async () => {
-		await expectSettledVisible(await screen.findByText("Edit login provider"));
+		await expectSettledVisible(await screen.findByText("Edit sign-in provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeDisabled();
 		await expect(screen.getByLabelText("Instance base URL")).toHaveValue(
 			"https://outline.acme.test",
@@ -167,7 +171,7 @@ export const EditOutline = meta.story({
 export const Edit = meta.story({
 	args: { editing },
 	play: async ({ args }) => {
-		await expectSettledVisible(await screen.findByText("Edit login provider"));
+		await expectSettledVisible(await screen.findByText("Edit sign-in provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeDisabled();
 		await expect(screen.getByLabelText("Instance base URL")).toBeDisabled();
 		await userEvent.type(screen.getByLabelText("Display name"), " EU");
@@ -213,7 +217,7 @@ export const CreateOpenIdConnect = meta.story({
 export const EditOpenIdConnect = meta.story({
 	args: { editing: editingOidc },
 	play: async ({ args }) => {
-		await expectSettledVisible(await screen.findByText("Edit login provider"));
+		await expectSettledVisible(await screen.findByText("Edit sign-in provider"));
 		await expect(screen.getByLabelText("Issuer URL")).toBeDisabled();
 		await expect(screen.getByRole("textbox", { name: "Identifier claim" })).toHaveValue("uid");
 		await userEvent.click(screen.getByLabelText("Display name"));

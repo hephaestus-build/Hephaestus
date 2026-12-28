@@ -181,6 +181,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         issueRepository.lockByRepositoryIdAndNumber(repository.getId(), dto.number());
         Optional<Issue> existingOpt = issueRepository.findByRepositoryIdAndNumber(repository.getId(), dto.number());
         boolean isNew = existingOpt.isEmpty();
+        boolean opening = publishEvents && "opened".equals(context.webhookAction());
 
         // An older payload would restore older work and record it as new (sync-lifecycle.mdx).
         if (!isNew
@@ -195,7 +196,9 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                     existingOpt.get().getId(),
                     existingOpt.get().getUpdatedAt(),
                     dto.updatedAt());
-            return new Processed(existingOpt.get(), true);
+            Issue stored = existingOpt.get();
+            if (opening) offerOpening(stored, context);
+            return new Processed(stored, true);
         }
 
         // Resolve related entities BEFORE the upsert
@@ -234,6 +237,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                         + dto.number()));
 
         if (!write.applied()) {
+            if (opening) offerOpening(issue, context);
             return new Processed(issue, true);
         }
 
@@ -258,6 +262,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                             ScmEventPayload.IssueData.from(issue), stateReason, EventContext.from(context)));
                     log.debug("Emitted IssueClosed for already-closed issue: issueId={}", dbId);
                 }
+            } else if (opening) {
+                offerOpening(issue, context);
             } else if (emitDerivedEvents) {
                 Set<String> changedFields = computeChangedFields(existingOpt.get(), issue);
                 if (!changedFields.isEmpty() || relationshipsChanged) {
@@ -274,6 +280,13 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         return new Processed(issue, false);
+    }
+
+    private void offerOpening(Issue issue, ProcessingContext context) {
+        if (issue.getState() != Issue.State.OPEN || issue.getDeletedAt() != null) return;
+        eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
+                ScmEventPayload.IssueData.from(issue),
+                EventContext.from(context).withoutReport()));
     }
 
     /**
