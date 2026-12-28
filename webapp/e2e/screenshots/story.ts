@@ -14,6 +14,7 @@ export const daysAgo = (days: number) => minutesAgo(days * 24 * 60).toISOString(
 export const WORKSPACE = "orbit";
 
 const telemetryService = "orbit-labs/telemetry-service";
+const dashboard = "orbit-labs/dashboard";
 
 function pullRequest(number: number, title: string, repository = telemetryService): Wire<ItemRef> {
 	return {
@@ -33,7 +34,7 @@ export const story = {
 		harbour: { slug: "harbour", name: "Harbour Course" },
 		nightwatch: { slug: "nightwatch", name: "Night Watch" },
 	},
-	repositories: [telemetryService, "orbit-labs/dashboard"],
+	repositories: [telemetryService, dashboard],
 	people: {
 		/** The student whose own pages the screens show. */
 		alex: { id: 7, login: "alex-rivera", name: "Alex Rivera" },
@@ -54,7 +55,7 @@ export const story = {
 	/** Alex's pull requests. */
 	work: {
 		retries: pullRequest(214, "Retry the ingest client with backoff"),
-		paging: pullRequest(219, "Page the dashboard query"),
+		paging: pullRequest(219, "Page the dashboard query", dashboard),
 		metrics: pullRequest(223, "Export queue depth as a metric"),
 		cache: pullRequest(226, "Expire cached tenant lookups"),
 	},
@@ -79,6 +80,44 @@ export const story = {
 	/** The practice whose update from the catalog waits for a decision. */
 	waitingUpdate: { slug: "describe-what-and-why", name: "Describe what changed and why" },
 } as const;
+
+/** The rest of the course. They have no work of their own in the lists, but count wherever people count. */
+const classmates = [
+	{ id: 101, login: "amara-diallo", name: "Amara Diallo" },
+	{ id: 102, login: "ben-fischer", name: "Ben Fischer" },
+	{ id: 103, login: "carla-mendes", name: "Carla Mendes" },
+	{ id: 104, login: "daniel-osei", name: "Daniel Osei" },
+	{ id: 105, login: "emma-kowalski", name: "Emma Kowalski" },
+	{ id: 106, login: "farid-haddad", name: "Farid Haddad" },
+	{ id: 107, login: "grace-okoro", name: "Grace Okoro" },
+	{ id: 108, login: "hugo-laurent", name: "Hugo Laurent" },
+	{ id: 109, login: "ingrid-solberg", name: "Ingrid Solberg" },
+	{ id: 110, login: "kenji-mori", name: "Kenji Mori" },
+	{ id: 111, login: "leila-nasser", name: "Leila Nasser" },
+	{ id: 112, login: "marco-ricci", name: "Marco Ricci" },
+	{ id: 113, login: "nadia-petrova", name: "Nadia Petrova" },
+	{ id: 114, login: "omar-aziz", name: "Omar Aziz" },
+	{ id: 115, login: "paula-schmitt", name: "Paula Schmitt" },
+	{ id: 116, login: "quentin-moreau", name: "Quentin Moreau" },
+	{ id: 117, login: "rosa-alvarez", name: "Rosa Alvarez" },
+	{ id: 118, login: "tomas-novak", name: "Tomas Novak" },
+] as const;
+
+/** Everyone in Orbit Labs, the 24 students and their lecturer. Ines Okafor is not a member. */
+const { ines: _operator, ...members } = story.people;
+const coursePeople = [...Object.values(members), ...classmates];
+
+const courseTeams = [
+	...story.teams.map(({ id, name, people }) => ({
+		id,
+		name,
+		people: people.map((person) => story.people[person]),
+	})),
+	{ id: 23, name: "Alerts", people: classmates.slice(0, 4) },
+	{ id: 24, name: "Importers", people: classmates.slice(4, 8) },
+	{ id: 25, name: "Reports", people: classmates.slice(8, 13) },
+	{ id: 26, name: "Access", people: classmates.slice(13) },
+];
 
 const courseGroups = {
 	packaging: {
@@ -175,13 +214,22 @@ const courseWork = [
 		item: pullRequest(232, "Set a client timeout for the retry policy"),
 		person: story.people.jonas,
 	},
-	{ item: pullRequest(233, "Report failed dashboard requests"), person: story.people.priya },
-	{ item: pullRequest(236, "Load only the next page of alerts"), person: story.people.sam },
-	{ item: pullRequest(238, "Set a limit for the ingest queue"), person: story.people.lea },
-	{ item: pullRequest(241, "Record stalled imports in the dashboard"), person: story.people.priya },
+	{
+		item: pullRequest(233, "Report failed dashboard requests", dashboard),
+		person: story.people.priya,
+	},
+	{
+		item: pullRequest(236, "Load only the next page of alerts", dashboard),
+		person: story.people.sam,
+	},
+	{ item: pullRequest(238, "Set a limit for the ingest queue"), person: story.people.jonas },
+	{
+		item: pullRequest(241, "Record stalled imports in the dashboard", dashboard),
+		person: story.people.priya,
+	},
 	{ item: pullRequest(243, "Recover the cursor after a timeout"), person: story.people.mina },
 	{
-		item: pullRequest(244, "Report the age of the oldest queued sample"),
+		item: pullRequest(244, "Show the age of the oldest queued sample", dashboard),
 		person: story.people.lea,
 	},
 ] as const;
@@ -199,10 +247,18 @@ function courseId(kind: 1 | 2 | 3 | 4, number: number): string {
 }
 
 function courseStatus(index: number) {
-	if (index === 0) return "RUNNING";
-	if (index === 1) return "QUEUED";
-	if (index === 8 || index === 22) return "FAILED";
-	if (index === 6 || index === 19 || index === 45) return "CANCELLED";
+	if (index === 0) {
+		return "RUNNING";
+	}
+	if (index === 1) {
+		return "QUEUED";
+	}
+	if (index === 8 || index === 22) {
+		return "FAILED";
+	}
+	if (index === 6 || index === 19 || index === 45) {
+		return "CANCELLED";
+	}
 	return index % 8 === 4 ? "PARTIAL" : "COMPLETE";
 }
 
@@ -232,16 +288,26 @@ const courseReviews = [...recentReviewDays, ...previousReviewDays]
 
 function courseOutcome(index: number, practice: number): ResultOutcome {
 	const spot = (index * 3 + practice) % 10;
-	if ((practice === 6 && spot < 7) || spot === 8) return "DOES_NOT_APPLY";
-	if ((practice === 4 && spot < 5) || spot === 9) return "COULD_NOT_DETERMINE";
+	if ((practice === 6 && spot < 7) || spot === 8) {
+		return "DOES_NOT_APPLY";
+	}
+	if ((practice === 4 && spot < 5) || spot === 9) {
+		return "COULD_NOT_DETERMINE";
+	}
 	return spot < 3 ? "NOT_MET" : "MET";
 }
 
 const courseObservations = courseReviews.flatMap((review, index) => {
-	if (review.completedAt === null || (review.status !== "COMPLETE" && review.status !== "PARTIAL"))
+	if (
+		review.completedAt === null ||
+		(review.status !== "COMPLETE" && review.status !== "PARTIAL")
+	) {
 		return [];
+	}
 	return coursePractices.flatMap((practice, position) => {
-		if ((index + position) % 3 === 0 || (!practice.active && index < 19)) return [];
+		if ((index + position) % 3 === 0 || (!practice.active && index < 19)) {
+			return [];
+		}
 		const number = index * coursePractices.length + position;
 		const outcome = courseOutcome(index, position);
 		const markedIncorrect = outcome === "NOT_MET" && number % 13 === 1;
@@ -268,31 +334,50 @@ const withholdingReasons = [
 ] as const;
 
 function courseFeedbackState(index: number) {
-	if (index === 2 || index === 21) return "FAILED";
+	if (index === 2 || index === 21) {
+		return "FAILED";
+	}
 	const slot = index % 24;
-	if (slot === 4) return "UNCONFIRMED";
-	if (slot === 8) return "READY";
-	if (slot === 11) return "REJECTED";
-	if (slot === 14) return "REPLACED";
+	if (slot === 4) {
+		return "UNCONFIRMED";
+	}
+	if (slot === 8) {
+		return "READY";
+	}
+	if (slot === 11) {
+		return "REJECTED";
+	}
+	if (slot === 14) {
+		return "REPLACED";
+	}
 	return slot % 3 === 0 ? "WITHHELD" : "DELIVERED";
+}
+
+function courseStopReason(
+	state: ReturnType<typeof courseFeedbackState>,
+	index: number,
+): FeedbackStopReason | null {
+	if (state === "UNCONFIRMED") {
+		return "DELIVERY_UNCONFIRMED";
+	}
+	return state === "WITHHELD" || state === "REJECTED"
+		? (withholdingReasons[Math.floor(index / 3) % withholdingReasons.length] ?? null)
+		: null;
 }
 
 const courseFeedback = courseObservations
 	.filter(({ outcome }) => outcome === "MET" || outcome === "NOT_MET")
 	.flatMap((observation, index) => {
-		if (index % 5 === 4) return [];
+		if (index % 5 === 4) {
+			return [];
+		}
 		const state = courseFeedbackState(index);
 		const destination =
 			state === "FAILED" || state === "UNCONFIRMED"
 				? "ON_WORK"
 				: ((["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"] as const)[Math.floor(index / 3) % 3] ??
 					"PRACTICE_PAGE");
-		const stopReason: FeedbackStopReason | null =
-			state === "WITHHELD" || state === "REJECTED"
-				? (withholdingReasons[Math.floor(index / 3) % withholdingReasons.length] ?? null)
-				: state === "UNCONFIRMED"
-					? "DELIVERY_UNCONFIRMED"
-					: null;
+		const stopReason = courseStopReason(state, index);
 		return [
 			{
 				id: courseId(4, index),
@@ -316,6 +401,8 @@ const courseFeedback = courseObservations
 /** Use these records to derive counts and lists for the same course. */
 export const orbitCourse = {
 	...story.workspaces.orbit,
+	people: coursePeople,
+	teams: courseTeams,
 	groups: courseGroups,
 	practices: coursePractices,
 	work: courseWork,
