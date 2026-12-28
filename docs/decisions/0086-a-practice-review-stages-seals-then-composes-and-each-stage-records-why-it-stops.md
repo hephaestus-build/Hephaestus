@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-completed-review-can-stay-in-results) (accepted, Felix 12-05 call).
-**Amended by:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md), [ADR 0137](0137-on-request-is-a-feedback-mode.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)
+**Amended by:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md), [ADR 0137](0137-on-request-is-a-feedback-mode.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0202](0202-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md)
 
 **Supersedes:** [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0061-review-seals-then-feedback-composes.md), [ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0062-the-item-is-the-review-scope.md), [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0063-each-practice-is-staged-when-it-ends.md), [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md)
 
