@@ -108,6 +108,9 @@ Activation checks, credential replacement and provider cleanup stay inside Conne
 See [how the server retries](./ingest-durability.mdx).
 
 - **Event Handling.** The inbox hands a pull request to Work. The adapter names the resources of a delivery. Work and Mentor use `StoredEvents` to end events about a resource. Only Connections reads the webhook headers. The Outline adapter checks that the active subscription still uses the stored route before it gives the event to Work. [Stored events](./ingest-durability.mdx) lists the fields. The event that our GitHub App was installed, suspended or removed goes to the adapter.
+  An `EventHandler` receives an `Event` and `EventSteps`. The event carries the tool, name, workspace, receipt time and content.
+  An installation delivery has no workspace.
+  `EventSteps` keeps each step with its writes. The inbox skips a step that already committed.
 - **Data Erasure.** Connection decides when to erase the data of an ended connection.
   Each module implements `ConnectionDataErasure` and returns `ErasureProgress` after each batch.
   Return `MORE` if you erased some rows and more remain. Return `DONE` if no rows remain, also on a retry.

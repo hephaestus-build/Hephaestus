@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -27,9 +29,12 @@ public class ReviewContractValidator {
     private final ItemDescriptorRegistry descriptors;
     private final Set<EventTypeKey> handledEvents;
 
-    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<ProviderEventHandler<?>> handlers) {
+    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<EventHandler> handlers) {
         this.descriptors = descriptors;
-        this.handledEvents = handlers.stream().map(ProviderEventHandler::key).collect(Collectors.toUnmodifiableSet());
+        this.handledEvents = handlers.stream()
+                .map(handler -> new EventTypeKey(
+                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public List<String> validateDescriptors() {

@@ -17,6 +17,29 @@
 		},
 		{
 			"module": "Connections",
+			"contract": "EventHandler",
+			"kind": "port",
+			"calls": [
+				"eventName(): String",
+				"handle(event: Event, steps: EventSteps): EventHandler.Answer",
+				"tool(): String"
+			]
+		},
+		{
+			"module": "Connections",
+			"contract": "EventSteps",
+			"kind": "call",
+			"calls": [
+				"claim(step: String): boolean",
+				"claimEvent(): boolean",
+				"completed(step: String): boolean",
+				"eventReceipt(): Instant?",
+				"isLastCounted(): boolean",
+				"isTooLateToRespond(): boolean"
+			]
+		},
+		{
+			"module": "Connections",
 			"contract": "ProviderWriteGuard",
 			"kind": "port",
 			"calls": ["requireAllowed(operation: String): void"]
@@ -249,6 +272,32 @@
 				"STARTED_WRITE",
 				"CREDENTIAL_CHECK"
 			]
+		},
+		{
+			"module": "Connections",
+			"value": "Event",
+			"parts": [
+				"tool: String",
+				"name: String",
+				"workspaceId: Long?",
+				"receivedAt: Instant",
+				"content: String"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "EventHandler.Answer",
+			"parts": ["EventHandler.Answer.Done", "EventHandler.Answer.Unreadable"]
+		},
+		{
+			"module": "Connections",
+			"value": "EventHandler.Answer.Done",
+			"parts": []
+		},
+		{
+			"module": "Connections",
+			"value": "EventHandler.Answer.Unreadable",
+			"parts": ["failure: String"]
 		},
 		{
 			"module": "Connections",

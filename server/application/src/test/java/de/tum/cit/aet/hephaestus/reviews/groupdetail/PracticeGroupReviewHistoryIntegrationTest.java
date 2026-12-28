@@ -72,7 +72,7 @@ class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
     @Test
     void reviewsAreFilteredByTheirStoredPracticeGroup() {
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.workspace());
+        group.setWorkspaceId(scenario.workspace().getId());
         group.setSlug("testing");
         group.setName("Testing");
         groups.saveAndFlush(group);
@@ -93,7 +93,7 @@ class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
     void anotherWorkspaceGroupDoesNotExposeReviews() {
         var other = data.scenario();
         var group = new PracticeGroup();
-        group.setWorkspace(other.workspace());
+        group.setWorkspaceId(other.workspace().getId());
         group.setSlug("foreign");
         group.setName("Foreign");
         groups.saveAndFlush(group);

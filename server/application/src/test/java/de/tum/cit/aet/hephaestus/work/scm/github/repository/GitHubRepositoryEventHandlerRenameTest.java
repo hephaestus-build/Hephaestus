@@ -106,7 +106,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
 
-        handler.handle(renamedEvent(), TestEventAttempt.receivedAt(Instant.EPOCH));
+        TestEventAttempt.handle(handler, renamedEvent(), TestEventAttempt.receivedAt(Instant.EPOCH));
 
         verify(observations)
                 .observe(

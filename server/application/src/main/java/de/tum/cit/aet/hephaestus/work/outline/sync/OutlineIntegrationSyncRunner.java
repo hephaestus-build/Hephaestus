@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -63,7 +63,7 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
      */
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        read(ref, handle, grant -> syncService.syncWorkspace(grant, handle, type, EventAttempt.none()));
+        read(ref, handle, grant -> syncService.syncWorkspace(grant, handle, type, EventSteps.untracked()));
     }
 
     @Override

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
@@ -83,8 +83,8 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                 producers.addAll(event.producedBy());
             }
         }
-        List<ProviderEventHandler<?>> handlers = producers.stream()
-                .<ProviderEventHandler<?>>map(FixtureIntegration::handler)
+        List<EventHandler> handlers = producers.stream()
+                .<EventHandler>map(FixtureIntegration::handler)
                 .toList();
         return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors), handlers);
     }
