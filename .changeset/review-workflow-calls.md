@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-The workflow components are available in Storybook. The review page does not use them yet.
+Open an observation to see how much of the work the workflow read. If the review recorded the names of files it missed, expand the count to see them.

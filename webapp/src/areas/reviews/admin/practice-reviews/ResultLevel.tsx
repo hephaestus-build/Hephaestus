@@ -58,6 +58,7 @@ import { feedbackLevel, problemLevel, reviewLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
+import { WorkflowFacts } from "./WorkflowFacts";
 
 const HIDDEN_EVIDENCE = "The evidence of this observation is hidden.";
 const WITHHELD_EVIDENCE = "The evidence of this observation was withheld.";
@@ -186,6 +187,9 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 								</span>
 							</DescriptionListRow>
 						</DescriptionList>
+						{record.facts !== null && !record.evidenceHidden && (
+							<WorkflowFacts facts={record.facts} />
+						)}
 					</SheetSection>
 
 					<SheetSection part="state" foldKey={levelFoldKey("result", "state")}>

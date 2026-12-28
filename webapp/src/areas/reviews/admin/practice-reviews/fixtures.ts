@@ -492,7 +492,7 @@ interface ResultSpec {
 	problems?: ProblemSpec[];
 	openQuestions?: OpenQuestion[];
 	example?: ResultExample;
-	coverage?: ReviewResultDetail["coverage"];
+	facts?: ReviewResultDetail["facts"];
 	inapplicability?: { prerequisite: string; ruledOutBy: string; consulted: string[] };
 	marks?: MarkSpec[];
 }
@@ -2247,7 +2247,7 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		evidenceVersion: spec.unknownProof === true ? 0 : 1,
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
-		coverage: hidden ? null : (spec.coverage ?? null),
+		facts: hidden ? null : (spec.facts ?? null),
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),
