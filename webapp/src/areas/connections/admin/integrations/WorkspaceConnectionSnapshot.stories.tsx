@@ -93,9 +93,9 @@ export const OneSourceFails = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const [healthy, refused] = canvas.getAllByRole("listitem");
-		await expect(within(healthy).getByText(/Last synced/u)).toBeVisible();
-		await expect(within(refused).getByRole("link", { name: /replace/u })).toBeVisible();
-		await expect(within(refused).getByText("We could not check sync status")).toBeVisible();
+		const integrations = within(canvas.getByRole("region", { name: "Integrations" }));
+		await expect(integrations.getByText(/Last synced/u)).toBeVisible();
+		await expect(integrations.getByRole("link", { name: /replace/iu })).toBeVisible();
+		await expect(integrations.getByText("We could not check sync status")).toBeVisible();
 	},
 });

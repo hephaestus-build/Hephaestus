@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toUtcDayParam } from "@/lib/date-range-search";
-import { itemKindNoun } from "@/lib/item-kinds";
+import { isKnownItemKind, itemKindNoun } from "@/lib/item-kinds";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -29,7 +29,6 @@ import {
 	type ShownSum,
 	shownSum,
 } from "@/lib/small-counts";
-import { andList } from "@/lib/text";
 
 import { CardTitleLink } from "./CardTitleLink";
 import { OutcomeMix, type OutcomeMixProps } from "./OutcomeMix";
@@ -444,7 +443,9 @@ function StageTile({
 						onSelect={onSelect}
 					/>
 				</OutcomeMix>
-				{stage.key === "reviews" && !stale && <WorkKinds counts={overview.workKinds} />}
+				{stage.key === "reviews" && !stale && (
+					<WorkKinds counts={overview.workKinds} scope={scope} workspaceSlug={workspaceSlug} />
+				)}
 				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
 		</>
@@ -541,14 +542,48 @@ function StageSkeleton() {
 	);
 }
 
-function WorkKinds({ counts }: { counts?: Record<string, number> }) {
-	const kinds = Object.entries(counts ?? {}).sort(([, left], [, right]) => right - left);
+function WorkKinds({
+	counts,
+	scope,
+	workspaceSlug,
+}: {
+	counts: Record<string, number>;
+	scope: OutcomeScope;
+	workspaceSlug?: string;
+}) {
+	const kinds = Object.entries(counts).sort(([, left], [, right]) => right - left);
 	if (kinds.length === 0) {
 		return null;
 	}
 	return (
-		<p className={cn("mt-3", OVERVIEW_TYPE.note)}>
-			{andList.format(kinds.map(([kind, count]) => `${count} ${itemKindNoun(kind, count)}`))}
-		</p>
+		<ul
+			aria-label="Reviews by kind of work"
+			className={cn("mt-3 flex flex-wrap gap-x-4 gap-y-1", OVERVIEW_TYPE.note)}
+		>
+			{kinds.map(([kind, count]) => {
+				const label = `${count} ${count === 1 ? "review" : "reviews"} of ${itemKindNoun(kind, 2)}`;
+				return (
+					<li key={kind}>
+						{workspaceSlug !== undefined && isKnownItemKind(kind) ? (
+							<InlineLink
+								render={
+									<ReviewListLink
+										workspaceSlug={workspaceSlug}
+										destination={{
+											list: "reviews",
+											search: { ...scopeSearch(scope), itemKind: kind },
+										}}
+									/>
+								}
+							>
+								{label}
+							</InlineLink>
+						) : (
+							label
+						)}
+					</li>
+				);
+			})}
+		</ul>
 	);
 }

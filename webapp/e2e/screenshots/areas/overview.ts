@@ -272,12 +272,16 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	function reviewList(query: URLSearchParams) {
 		const sorted = query.get("sort") === "OLDEST" ? reviews.toReversed() : reviews;
 		const queueState = query.get("queueState");
+		const item = query.get("itemId");
+		const kind = query.get("itemKind");
+		const reviewId = query.get("reviewId");
+		const statuses = query.getAll("status");
 		return sorted.filter((review) => {
-			const reviewId = query.get("reviewId");
-			const statuses = query.getAll("status");
 			return (
 				inWindow(review.createdAt, query) &&
 				(reviewId == null || review.id === reviewId) &&
+				(item === null || item === review.item.id) &&
+				(kind === null || kind === review.item.kind) &&
 				(queueState === null ||
 					(queueState === "RUNNING" && review.status === "RUNNING") ||
 					(queueState === "WAITING" && review.status === "QUEUED")) &&
@@ -302,6 +306,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 	function reviewScope(query: URLSearchParams) {
 		const review = query.get("reviewId");
 		const item = query.get("itemId");
+		const kind = query.get("itemKind");
 		const practice = practiceFilter(query);
 		const includes = (row: {
 			reviewId: string;
@@ -311,6 +316,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		}) =>
 			(review === null || review === row.reviewId) &&
 			(item === null || item === row.item.id) &&
+			(kind === null || kind === row.item.kind) &&
 			inWindow(row.recordedAt, query) &&
 			practice(row.practiceSlug);
 		return { results: results.filter(includes), problems: problems.filter(includes) };
@@ -323,6 +329,8 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		);
 		const selectedResult = query.get("resultId");
 		const selectedReview = query.get("reviewId");
+		const item = query.get("itemId");
+		const kind = query.get("itemKind");
 		const states = query.getAll("state");
 		const destinations = query.getAll("destination");
 		const reasons = query.getAll("stopReason");
@@ -334,6 +342,8 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					inWindow(row.createdAt, query) &&
 					(selectedResult === null || selectedResult === resultId) &&
 					(selectedReview === null || selectedReview === row.reviewId) &&
+					(item === null || item === row.item.id) &&
+					(kind === null || kind === row.item.kind) &&
 					(states.length === 0 || states.includes(row.state)) &&
 					(destinations.length === 0 || destinations.includes(row.destination)) &&
 					(location === null || location === row.location) &&
