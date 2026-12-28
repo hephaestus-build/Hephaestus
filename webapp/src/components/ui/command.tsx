@@ -32,7 +32,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { highlightedItem } from "@/components/ui/part-class";
+import { listLabel, listRow } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which our parts do not. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -83,7 +83,10 @@ function CommandDialog({
 				showCloseButton={false}
 				motion="none"
 				finalFocus={finalFocus}
-				className={cn("top-[15svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl", className)}
+				className={cn(
+					"gap-0 overflow-hidden p-0 max-sm:inset-x-2 max-sm:top-2 max-sm:bottom-auto max-sm:rounded-xl max-sm:pb-0 sm:top-[15svh] sm:max-w-xl sm:translate-y-0",
+					className,
+				)}
 			>
 				<DialogHeader className="sr-only">
 					<DialogTitle>{title}</DialogTitle>
@@ -165,7 +168,7 @@ function CommandGroup({
 }: Styled<ComponentProps<typeof CommandGroupPrimitive>>) {
 	return (
 		<CommandGroupPrimitive
-			className={cn("overflow-hidden p-1 text-foreground", className)}
+			className={cn("overflow-hidden p-1.5 text-foreground", className)}
 			{...props}
 		/>
 	);
@@ -176,12 +179,7 @@ function CommandGroupLabel({
 	className,
 	...props
 }: Styled<ComponentProps<typeof CommandGroupLabelPrimitive>>) {
-	return (
-		<CommandGroupLabelPrimitive
-			className={cn("px-2 py-1.5 text-xs font-medium text-muted-foreground", className)}
-			{...props}
-		/>
-	);
+	return <CommandGroupLabelPrimitive className={cn(listLabel, className)} {...props} />;
 }
 
 /** Divides groups visually. */
@@ -189,18 +187,16 @@ function CommandSeparator({
 	className,
 	...props
 }: Styled<ComponentProps<typeof CommandSeparatorPrimitive>>) {
-	return <CommandSeparatorPrimitive className={cn("-mx-1 h-px bg-border", className)} {...props} />;
+	return (
+		<CommandSeparatorPrimitive className={cn("mx-3.5 h-px bg-border", className)} {...props} />
+	);
 }
 
 /** An action with a unique value and a searchable label. */
 function CommandItem({ className, ...props }: Styled<ComponentProps<typeof CommandItemPrimitive>>) {
 	return (
 		<CommandItemPrimitive
-			className={cn(
-				"relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
-				highlightedItem,
-				className,
-			)}
+			className={cn(listRow, "[&_svg:not([class*='text-'])]:text-muted-foreground", className)}
 			{...props}
 		/>
 	);

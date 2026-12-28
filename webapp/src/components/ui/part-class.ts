@@ -16,7 +16,35 @@ const partClass = <State>(base: string, className: PartClassName<State> | undefi
 const highlightedItem =
 	"in-data-[modality=keyboard]:data-highlighted:outline-2 in-data-[modality=keyboard]:data-highlighted:-outline-offset-2 in-data-[modality=keyboard]:data-highlighted:outline-solid in-data-[modality=keyboard]:data-highlighted:outline-ring";
 
+/**
+ * Every floating list looks the same: menu, submenu, select, listbox and command palette. The frame's
+ * 14 px corner is the row's 8 px corner plus the 6 px between them, so the two curves run parallel.
+ */
+const listFrame =
+	"z-50 max-h-(--available-height) max-w-(--available-width) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none";
+
+/** 32 px for a pointer, 44 px for a finger. */
+const listRow = cn(
+	"relative flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground pointer-coarse:min-h-11 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	highlightedItem,
+);
+
+/** Names a group of rows. */
+const listLabel = "px-2 py-1.5 text-xs font-medium text-muted-foreground";
+
+/** The check of a chosen row, at its end. The row keeps `pe-8` for it. */
+const listCheck = "pointer-events-none absolute end-2 flex size-4 items-center justify-center";
+
 const entryControl =
 	"w-full min-w-0 field-surface px-2.5 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive md:text-sm dark:disabled:bg-input/80";
 
-export { entryControl, highlightedItem, partClass, type PartClassName };
+export {
+	entryControl,
+	highlightedItem,
+	listCheck,
+	listFrame,
+	listLabel,
+	listRow,
+	partClass,
+	type PartClassName,
+};

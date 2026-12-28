@@ -130,7 +130,6 @@ export function AccountMenu({
 						)}
 					</DropdownMenuTrigger>
 					<DropdownMenuContent
-						size="lg"
 						side="top"
 						align="start"
 						sideOffset={4}
@@ -214,12 +213,7 @@ export function AccountMenu({
 												<CircleQuestionMarkIcon aria-hidden />
 												<span>Help</span>
 											</DropdownMenuSubTrigger>
-											<DropdownMenuSubContent
-												size="lg"
-												align="end"
-												sideOffset={10}
-												className="w-60"
-											>
+											<DropdownMenuSubContent align="end" sideOffset={10} className="w-60">
 												{helpEntries}
 											</DropdownMenuSubContent>
 										</DropdownMenuSub>

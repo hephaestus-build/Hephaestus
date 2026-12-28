@@ -39,7 +39,7 @@ function SelectInput({
 	...props
 }: Styled<React.ComponentProps<typeof SelectInputPrimitive>>) {
 	return (
-		<div className="relative mx-1 mt-1">
+		<div className="relative">
 			<SearchIcon
 				aria-hidden
 				className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -69,7 +69,7 @@ function SelectList({ className, children, ...props }: SelectListProps) {
 	return (
 		<SelectListPrimitive
 			className={cn(
-				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto p-1 outline-none",
+				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto pt-1.5 outline-none",
 				className,
 			)}
 			{...props}
