@@ -75,11 +75,11 @@ export function useReviewPageReads(
 		adminQuery.isSuccess &&
 		adminQuery.data.kind !== "SCAN" &&
 		adminQuery.data.contentState === "SHOWN" &&
-		adminQuery.data.audience.kind !== "PERSONAL";
+		adminQuery.data.audience !== "PERSONAL";
 	const polling = staffDetail && isActiveReview(adminQuery.data.status);
 	const personalItem =
 		staff &&
-		adminQuery.data?.audience.kind === "PERSONAL" &&
+		adminQuery.data?.audience === "PERSONAL" &&
 		adminQuery.data.contentState === "SHOWN"
 			? adminQuery.data.item.id
 			: undefined;
@@ -129,7 +129,7 @@ export function useReviewPageReads(
 		startedBy:
 			startedBy === null ? undefined : `Started by ${trigger?.label ?? "an event on the work"}`,
 		fileCount:
-			staffDetail && coverage.data?.contentState === "SHOWN" ? coverage.data.fileCount : null,
+			staffDetail && coverage.data !== undefined ? coverage.data.fileCount : null,
 		author: personalItem !== undefined && work.isSuccess ? work.data.author : undefined,
 		own: panelState(ownQuery, (data) => ({ status: "ready" as const, data })),
 		admin: panelState(adminQuery, (data) => ({ status: "ready" as const, data })),

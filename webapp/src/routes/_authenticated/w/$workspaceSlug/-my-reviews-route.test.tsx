@@ -151,7 +151,7 @@ it("shows an admin personal review status without opening the result or agent re
 				id: review.id,
 				item,
 				status: "COMPLETE",
-				audience: { kind: "PERSONAL", teamProjectId: null },
+				audience: "PERSONAL",
 				feedbackAfterReview: null,
 				results: null,
 				runtime: null,
@@ -189,7 +189,7 @@ it("keeps an instance admin outside the workspace off own and technical reads", 
 		http.get(`${api}/practices/reviews/${review.id}`, () =>
 			HttpResponse.json({
 				...reviewDetailCompleted,
-				audience: { kind: "PERSONAL", teamProjectId: null },
+				audience: "PERSONAL",
 			}),
 		),
 		http.get(`${api}/practices/reviews/${review.id}/:part`, () => {
@@ -285,7 +285,6 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	const answer = resultDetail();
 	const entry: ReviewTraceResult = {
 		id: answer.id,
-		anchors: [],
 		evidenceHidden: false,
 		item,
 		outcome: "NOT_MET",

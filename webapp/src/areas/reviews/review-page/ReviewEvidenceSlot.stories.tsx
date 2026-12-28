@@ -131,9 +131,6 @@ export const Board = meta.story({
 			{
 				elementId: "help",
 				label: "Getting help",
-				snapshotId: null,
-				versionId: "capture-1",
-				versionNumber: 1,
 			},
 		],
 		citations: [

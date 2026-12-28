@@ -5,10 +5,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
@@ -34,9 +33,7 @@ import org.springframework.stereotype.Component;
  * Handles GitHub membership webhook events (team member changes).
  */
 @Component
-public class GitHubMembershipEventHandler implements ProviderEventHandler<GitHubMembershipEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.MEMBERSHIP.getValue());
+public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMembershipEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubMembershipEventHandler.class);
 
@@ -74,12 +71,17 @@ public class GitHubMembershipEventHandler implements ProviderEventHandler<GitHub
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubMembershipEventDTO> payloadType() {
+    public String eventName() {
+        return "organization.membership";
+    }
+
+    @Override
+    protected Class<GitHubMembershipEventDTO> payloadType() {
         return GitHubMembershipEventDTO.class;
     }
 
@@ -89,10 +91,10 @@ public class GitHubMembershipEventHandler implements ProviderEventHandler<GitHub
      * the older membership.
      */
     @Override
-    public void handle(GitHubMembershipEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubMembershipEventDTO event, EventSteps attempt) {
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        attempt.once(() -> apply(event, current.get()));
+        writeOnce(attempt, () -> apply(event, current.get()));
     }
 
     /** The person's role in the team as GitHub reports it now and the connection that read it, or neither. */

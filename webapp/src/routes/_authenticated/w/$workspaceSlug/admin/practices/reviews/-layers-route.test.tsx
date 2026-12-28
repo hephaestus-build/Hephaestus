@@ -89,7 +89,7 @@ const itemReviewLevels = itemTraceOf(itemReview).reviews.map((review) => `review
 const [fixtureResult] = reviewResults;
 const [fixtureFeedback] = reviewFeedback;
 
-/** The answer of the item routes for a team's work, and for work that does not exist. */
+/** The answer of the item routes for a board, and for work that does not exist. */
 function unknownItem() {
 	return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
 }
@@ -297,7 +297,9 @@ describe("a row's own record, Track and Trace", () => {
 		expect(sheet.querySelector<HTMLElement>('[data-here="true"]')?.dataset.stepKey).toBe("review");
 
 		await userEvent.click(
-			within(within(over).getByRole("list", { name: "Path" })).getByText("Practice reviews"),
+			within(within(over).getByRole("list", { name: "Path" })).getByRole("button", {
+				name: "Reviews",
+			}),
 		);
 		await waitFor(
 			() => expect(router.state.location.search).not.toHaveProperty("detail"),
@@ -333,7 +335,7 @@ describe("a row's own record, Track and Trace", () => {
 			{ name: `Track observation ${resultSummary(fixtureResult)}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Observations");
+		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Results");
 		await userEvent.click(track);
 
 		await waitFor(() =>

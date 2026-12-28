@@ -219,12 +219,10 @@ function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif:
 }
 
 function ReportMetadata({ review, report }: { review: ReviewDetail; report?: ScanReport }) {
-	const version = review.reviewedVersion;
-	const fallback =
+	const commit =
 		review.itemVersion !== null && /^[a-f0-9]{7,64}$/iu.test(review.itemVersion)
 			? review.itemVersion
 			: null;
-	const commit = version !== null && "commit" in version ? version.commit : fallback;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
 			{report !== undefined && (

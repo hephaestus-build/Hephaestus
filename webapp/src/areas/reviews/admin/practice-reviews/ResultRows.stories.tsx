@@ -242,7 +242,7 @@ export const WithheldObservation = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			results: [{ ...withoutSummary, withheld: true, problems: [], anchors: [] }],
+			results: [{ ...withoutSummary, withheld: true, problems: [] }],
 		},
 	},
 	play: async ({ canvas }) => {

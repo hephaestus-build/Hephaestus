@@ -526,7 +526,6 @@ function ResultPanels({
 				{record !== undefined && (
 					<ReviewEvidenceSlot
 						work={current.item}
-						anchors={current.anchors}
 						citations={passages}
 						placeFacts={current.context?.places}
 						met={current.outcome === "MET"}

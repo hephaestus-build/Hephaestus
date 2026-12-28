@@ -36,14 +36,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     private @Nullable EntityManager entityManager;
 
     @Override
-    public Page<Review> search(
-            long ws,
-            ReviewFilterParams filter,
-            @Nullable UUID setupId,
-            long trialRequesterId,
-            TeamContent content,
-            Pageable page) {
-        var selection = selection(ws, filter, setupId, trialRequesterId, content);
+    public Page<Review> search(long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId, Pageable page) {
+        var selection = selection(ws, filter, trialRequesterId);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -56,7 +50,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
                                         ? "(SELECT count(*) FROM result r WHERE " + RESULT_OF_REVIEW
                                                 + " AND r.outcome='NOT_MET' AND " + RECORDED_PROBLEM + ") DESC,"
                                         : "")
-                                + TeamAudience.REVIEW_LISTED_AT
+                                + BoardAudience.REVIEW_LISTED_AT
                                 + (filter.sort() == ReviewListSort.OLDEST
                                         ? " ASC,q.id::text ASC"
                                         : " DESC,q.id::text DESC")
@@ -69,8 +63,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId, TeamContent content) {
-        return count(selection(ws, filter, null, trialRequesterId, content));
+    public long countMatching(long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId) {
+        return count(selection(ws, filter, trialRequesterId));
     }
 
     private long count(Selection selection) {
@@ -83,30 +77,30 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
+    private Selection selection(long ws, ReviewFilterParams filter, @Nullable Long trialRequesterId) {
+        var where = new StringBuilder(" WHERE q.workspace_id=:ws AND ");
+        where.append(
+                trialRequesterId == null ? "q." + ReviewRepository.REVIEWED_WORK : ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
-        params.put("reader", trialRequesterId);
+        if (trialRequesterId != null) params.put("reader", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
-        add(where, params, "q.setup_id=:setup", "setup", setupId);
         add(where, params, "q.origin=:origin", "origin", name(filter.origin()));
         add(where, params, "q.batch_id=:batchId", "batchId", filter.batchId());
         if (Boolean.TRUE.equals(filter.excludeTrials())) where.append(" AND q.origin<>'TRIAL'");
+        add(where, params, "q.item_kind=:itemKind", "itemKind", filter.itemKind());
         add(
                 where,
                 params,
                 "q.kind=:kind",
                 "kind",
                 filter.kind() == null ? null : filter.kind().name());
-        params.put("readableTeams", content.teamsParameter());
         // A window matches a hidden review by its UTC day only, as the list sorts it. The plain bounds on created_at
         // follow from the day bounds, so they drop no hidden review.
         var from = filter.from();
         var to = filter.to();
-        add(where, params, "q.created_at>=:from AND " + TeamAudience.REVIEW_LISTED_AT + ">=:from", "from", from);
+        add(where, params, "q.created_at>=:from AND " + BoardAudience.REVIEW_LISTED_AT + ">=:from", "from", from);
         if (to != null) {
             add(
                     where,
@@ -114,7 +108,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     "q.created_at<:toDayEnd",
                     "toDayEnd",
                     ReviewContentStates.day(to).plus(1, ChronoUnit.DAYS));
-            add(where, params, TeamAudience.REVIEW_LISTED_AT + "<:to", "to", to);
+            add(where, params, BoardAudience.REVIEW_LISTED_AT + "<:to", "to", to);
         }
         if (filter.status() != null && !filter.status().isEmpty()) {
             add(
@@ -134,13 +128,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var basis = new StringBuilder(
                     "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
-                            // An incorrect mark does not change the match: on a personal review the filter would
-                            // tell staff the practice whose observation is marked, which the observation's own
-                            // route does not show.
-                            // A practice filter must not reveal what a team review judged to a reader
-                            // who may not read that team.
-                            + " AND " + TeamAudience.RESULT_READABLE);
-            params.put("endedReviews", content.endedReviewsParameter());
+                            // A practice filter must not reveal what a board review found.
+                            + " AND " + BoardAudience.RESULT);
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }
@@ -149,24 +138,21 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     + " WHERE rp.workspace_id=q.workspace_id AND rp.review_id=q.id AND rp.status='FAILED'");
             var failed = new LinkedHashMap<String, Object>();
             practices.bySlug(ws, filter.failedPractice(), null, "rp.practice_id", failure, failed);
-            where.append(" AND NOT ").append(TeamAudience.REVIEW_HIDDEN);
+            where.append(" AND NOT ").append(BoardAudience.REVIEW_HIDDEN);
             where.append(" AND ")
                     .append(failure.toString().replace(":practiceIds", ":failedPracticeIds"))
                     .append(")");
             params.put("failedPracticeIds", failed.get("practiceIds"));
         }
         if (filter.searchesResults()) {
-            addResultFilters(where, params, filter, content);
+            addResultFilters(where, params, filter);
         }
         return new Selection(where.toString(), params, heldRuns);
     }
 
     private static void addResultFilters(
-            StringBuilder where, Map<String, Object> params, ReviewFilterParams filter, TeamContent content) {
-        where.append(" AND (q.audience='OPERATIONAL' OR (q.audience='TEAM' AND NOT ")
-                .append(TeamAudience.REVIEW_HIDDEN)
-                .append(" AND NOT (q.id=ANY(CAST(:endedReviews AS uuid[])))))");
-        params.put("endedReviews", content.endedReviewsParameter());
+            StringBuilder where, Map<String, Object> params, ReviewFilterParams filter) {
+        where.append(" AND ").append(BoardAudience.REVIEW_Q);
         if (filter.outcome() == null
                 && filter.severity() == null
                 && filter.mark() == null

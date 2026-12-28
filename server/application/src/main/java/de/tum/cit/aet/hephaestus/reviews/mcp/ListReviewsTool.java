@@ -70,7 +70,7 @@ class ListReviewsTool implements McpTool {
     static final String REVIEW_SCHEMA = """
             {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practiceCounts"],
              "additionalProperties": false,
-             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review whose team the caller may not read. UNAVAILABLE: the submitted version it read is no longer available. Both count no practices."},
+             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board review. It count no practices."},
                  "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
                  "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
                  "item": %s,
@@ -126,13 +126,13 @@ class ListReviewsTool implements McpTool {
                 input.from(),
                 input.to(),
                 input.sort(),
-                input.queueState());
+                input.queueState(),
+                null);
         Sort.Direction direction = input.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         // A trial is listed only for the admin who started it (ADR 0118).
         Page<ReviewSummaryDTO> found = reviews.list(
                 WorkspaceContextHolder.getContext().id(),
                 filter.validated(),
-                null,
                 SecurityUtils.getCurrentAccountId()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)),
                 PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));

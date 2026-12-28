@@ -1,64 +1,84 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import java.nio.charset.StandardCharsets;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderEventHandling;
+import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import java.time.Instant;
-import org.springframework.transaction.support.TransactionOperations;
-import tools.jackson.core.JacksonException;
+import java.util.Objects;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * The first attempt to handle an event that no inbox stored, so every step runs and none is recorded. A test of a retry
- * dispatches a stored event instead.
- */
-public record TestEventAttempt(ProviderEvent stored, TransactionOperations transactions, boolean isTooLateToRespond)
-        implements EventAttempt {
-    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
+/** Runs handler writes without recording their steps. Tests of retries dispatch a stored event. */
+public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transactions, boolean isTooLateToRespond)
+        implements EventSteps {
 
-    /** Handles {@code payload} without a transaction. */
-    public static <T> void handle(ProviderEventHandler<T> handler, T payload) {
-        handler.handle(payload, receivedAt(Instant.now()));
+    public static <T> void handle(EventHandler handler, T payload) {
+        handle(handler, payload, receivedAt(Instant.now()));
     }
 
-    /** Handles {@code payload} as that of an event that waited too long for a review or an answer. */
-    public static <T> void handleTooLate(ProviderEventHandler<T> handler, T payload) {
-        var attempt = receivedAt(Instant.now());
-        handler.handle(payload, new TestEventAttempt(attempt.stored(), attempt.transactions(), true));
+    public static <T> void handle(EventHandler handler, T payload, EventSteps steps) {
+        var transaction =
+                steps instanceof TestEventAttempt test ? test.transactions() : new PassThroughTransactionTemplate();
+        configure(handler, transaction);
+        ReflectionTestUtils.invokeMethod(
+                handler,
+                "handlePayload",
+                new Event(
+                        handler.tool(),
+                        handler.eventName(),
+                        null,
+                        Objects.requireNonNullElseGet(steps.eventReceipt(), Instant::now),
+                        ""),
+                payload,
+                steps);
     }
 
-    /** Handles {@code event} without a transaction, after it read the payload as the inbox does. */
-    public static void handle(ProviderEventHandler<?> handler, ProviderEvent event) {
-        handle(handler, event, TransactionOperations.withoutTransaction());
+    public static <T> void handleTooLate(EventHandler handler, T payload) {
+        handle(handler, payload, new TestEventAttempt(Instant.now(), new PassThroughTransactionTemplate(), true));
     }
 
-    static <T> void handle(ProviderEventHandler<T> handler, ProviderEvent event, TransactionOperations transactions) {
-        handler.handle(read(event, handler.payloadType()), new TestEventAttempt(event, transactions, false));
+    /** Dispatches a delivery for tests that exercise the stored sender. */
+    public static void handle(EventHandler handler, ProviderEvent event) {
+        handle(handler, event, new PassThroughTransactionTemplate(), JsonMapper.shared());
     }
 
-    public static TestEventAttempt receivedAt(Instant receivedAt) {
-        return receivedAt(receivedAt, TransactionOperations.withoutTransaction());
+    static void handle(
+            EventHandler handler, ProviderEvent event, TransactionTemplate transactions, ObjectMapper mapper) {
+        configure(handler, transactions, mapper);
+        StoredEventHandling.dispatchWithoutStore(handler, event, transactions);
     }
 
-    static TestEventAttempt receivedAt(Instant receivedAt, TransactionOperations transactions) {
-        var event = new ProviderEvent(
-                "test.event", ProviderEvents.details(), "{}".getBytes(StandardCharsets.UTF_8), receivedAt);
-        return new TestEventAttempt(event, transactions, false);
+    public static void configure(EventHandler handler, TransactionTemplate transactions) {
+        configure(handler, transactions, JsonMapper.shared());
     }
 
-    private static <T> T read(ProviderEvent event, Class<T> type) {
-        try {
-            return MAPPER.readValue(event.payload(), type);
-        } catch (JacksonException failure) {
-            throw new IllegalArgumentException("The payload of the test event cannot be read", failure);
+    public static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
+        if ((handler instanceof WorkEventHandling<?>
+                        || handler instanceof MentorEventHandling<?>
+                        || handler instanceof ProviderEventHandling<?>)
+                && ReflectionTestUtils.getField(handler, "eventMapper") == null) {
+            ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", mapper, transactions);
         }
     }
 
+    public static TestEventAttempt receivedAt(Instant receivedAt) {
+        return receivedAt(receivedAt, new PassThroughTransactionTemplate());
+    }
+
+    static TestEventAttempt receivedAt(Instant receivedAt, TransactionTemplate transactions) {
+        return new TestEventAttempt(receivedAt, transactions, false);
+    }
+
     @Override
-    public void once(Runnable writes) {
-        transactions.executeWithoutResult(status -> writes.run());
+    public boolean claimEvent() {
+        return true;
     }
 
     @Override
@@ -69,16 +89,6 @@ public record TestEventAttempt(ProviderEvent stored, TransactionOperations trans
     @Override
     public boolean completed(String step) {
         return false;
-    }
-
-    @Override
-    public boolean isEvent() {
-        return true;
-    }
-
-    @Override
-    public Instant receivedAtOr(Instant fallback) {
-        return stored.receivedAt();
     }
 
     @Override

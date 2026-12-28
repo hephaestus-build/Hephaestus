@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Objects;
@@ -101,113 +100,6 @@ public class FeedbackResponseService {
         return append(workspace.id(), feedbackId, null, null, null);
     }
 
-    public FeedbackResponseDTO answer(
-            WorkspaceContext workspace, UUID feedbackId, FeedbackResolution resolution, @Nullable String note) {
-        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
-        var current = lockResponse(workspace.id(), feedbackId, developerId);
-        if (current.getResolution() == resolution && Objects.equals(current.answerNote(), note)) {
-            return FeedbackResponses.dto(current);
-        }
-        if (current.getResolution() != resolution) {
-            TransactionCallbacks.afterCommit(() -> trust.responded(resolution));
-        }
-        var id = UUID.randomUUID();
-        responses.appendActs(
-                id,
-                workspace.id(),
-                feedbackId,
-                resolution.name(),
-                name(current.getUsefulness()),
-                note,
-                id,
-                null,
-                true,
-                current.getRatedAt(),
-                false,
-                current.ratingNote());
-        return stored(workspace.id(), id);
-    }
-
-    public FeedbackResponseDTO undo(WorkspaceContext workspace, UUID feedbackId, UUID answerId) {
-        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
-        var current = lockResponse(workspace.id(), feedbackId, developerId);
-        if (!answerId.equals(current.getAnswerId())) {
-            return FeedbackResponses.dto(current);
-        }
-        var id = UUID.randomUUID();
-        responses.appendActs(
-                id,
-                workspace.id(),
-                feedbackId,
-                null,
-                name(current.getUsefulness()),
-                null,
-                null,
-                null,
-                false,
-                current.getRatedAt(),
-                false,
-                current.ratingNote());
-        return stored(workspace.id(), id);
-    }
-
-    public FeedbackResponseDTO rate(
-            WorkspaceContext workspace, UUID feedbackId, FeedbackUsefulness usefulness, @Nullable String note) {
-        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
-        var current = lockResponse(workspace.id(), feedbackId, developerId);
-        if (current.getUsefulness() == usefulness && Objects.equals(current.ratingNote(), note)) {
-            return FeedbackResponses.dto(current);
-        }
-        var id = UUID.randomUUID();
-        responses.appendActs(
-                id,
-                workspace.id(),
-                feedbackId,
-                name(current.getResolution()),
-                usefulness.name(),
-                current.answerNote(),
-                current.getAnswerId(),
-                current.getAnsweredAt(),
-                false,
-                null,
-                true,
-                note);
-        return stored(workspace.id(), id);
-    }
-
-    public void removeComment(WorkspaceContext workspace, UUID feedbackId) {
-        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
-        requireWritable(developerId);
-        requireShown(workspace.id(), feedbackId, developerId, false);
-        removal.lock(workspace.id(), feedbackId, developerId);
-        var current = lockResponse(workspace.id(), feedbackId, developerId);
-        if (current.getResolution() != FeedbackResolution.DISAGREE) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
-        }
-        removal.ask(workspace.id(), feedbackId, developerId);
-    }
-
-    private FeedbackResponse lockResponse(long workspaceId, UUID feedbackId, long developerId) {
-        requireWritable(developerId);
-        var feedback = requireShown(workspaceId, feedbackId, developerId, true);
-        if (visibility.withdrawn(workspaceId, feedbackId) || feedback.getState() == FeedbackState.REPLACED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This feedback is closed.");
-        }
-        return responses
-                .findCurrent(workspaceId, feedbackId)
-                .orElseGet(() -> FeedbackResponse.builder().build());
-    }
-
-    private FeedbackResponseDTO stored(long workspaceId, UUID id) {
-        return FeedbackResponses.dto(
-                responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
-    }
-
-    private static @Nullable String name(@Nullable Enum<?> value) {
-        return value == null ? null : value.name();
-    }
-
     @Transactional(readOnly = true)
     public FeedbackResponseDTO getResponse(WorkspaceContext workspace, UUID feedbackId) {
         requireShown(workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), false);
@@ -235,7 +127,6 @@ public class FeedbackResponseService {
                 responses.findByIdAndWorkspaceId(id, workspaceId).orElseThrow());
     }
 
-    /** A team review's feedback reads as unknown, as in every reader that exists today (ADR 0167 decision 3). */
     private Feedback requireShown(long workspaceId, UUID feedbackId, long developerId, boolean lock) {
         if (feedbackRepository.findShown(feedbackId, workspaceId).isEmpty())
             throw new EntityNotFoundException("Feedback", feedbackId.toString());

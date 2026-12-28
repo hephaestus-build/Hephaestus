@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
@@ -24,6 +26,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -57,10 +60,8 @@ import tools.jackson.databind.ObjectMapper;
  * events keyed to a tier with no handler) or GitLab group events.
  *
  * <p><b>Ground truth without a Spring context.</b> The set of registered keys is read straight from the
- * production handler classes: every concrete {@link ProviderEventHandler} under the kind's package
- * is reflectively constructed with null collaborators (their constructors only assign fields; the
- * {@code EventTypeKey} is built from compile-time literals in the {@code super(...)} call) and its
- * {@link ProviderEventHandler#key()} recorded. No database, no beans — but zero drift from reality.
+ * production handler classes: every concrete {@link EventHandler} under the kind's package
+ * is reflectively constructed with null collaborators. The test reads its tool and event name.
  *
  * <p><b>"Claims to handle".</b> A fixture is only required to resolve when its event token is the suffix
  * of some registered key — i.e. the system genuinely handles that event type on <em>some</em> tier.
@@ -237,6 +238,79 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 OUTLINE_ACK_DROP_ALLOWLIST);
     }
 
+    @Test
+    void shouldRegisterOnlyNamesThatTheReceiversProduce() {
+        for (var key : registeredKeys(GITHUB_HANDLER_PACKAGE)) {
+            String name = lastSegment(key.eventType());
+            assertThat(GitHubEventType.fromString(name)).isNotNull();
+            String body = switch (name) {
+                case "installation", "installation_repositories", "installation_target" ->
+                    """
+                        {
+                          "action":"%s","target_type":"Organization","account":{"id":1,"login":"org"},
+                          "installation":{"id":1,"app_id":2,"account":{"id":1,"login":"org"}},
+                          "repositories_added":[],"repositories_removed":[]
+                        }
+                        """.formatted(
+                                    switch (name) {
+                                        case "installation" -> "created";
+                                        case "installation_repositories" -> "added";
+                                        default -> "renamed";
+                                    });
+                case "repository", "organization", "membership" -> """
+                        {"organization":{"login":"org"},"installation":{"id":1}}
+                        """;
+                case "team" -> key.eventType().startsWith("organization.") ? """
+                        {"organization":{"login":"org"},"installation":{"id":1}}
+                        """ : """
+                        {"repository":{"owner":{"login":"org"},"name":"repo"},"installation":{"id":1}}
+                        """;
+                default -> """
+                        {"repository":{"owner":{"login":"org"},"name":"repo"},"installation":{"id":1}}
+                        """;
+            };
+            assertThat(GITHUB_PARSER.parse(GITHUB_DERIVER
+                            .read(MAPPER.readTree(body), Map.of("X-GitHub-Event", name))
+                            .subject()))
+                    .isEqualTo(key);
+        }
+
+        var gitLabKeys = Arrays.stream(GitLabEventType.values())
+                .map(type -> GITLAB_PARSER.parse(GITLAB_DERIVER.deriveConnectionSubject(
+                        7L, MAPPER.createObjectNode().put("object_kind", type.getValue()))))
+                .toList();
+        assertThat(registeredKeys(GITLAB_HANDLER_PACKAGE)).isSubsetOf(gitLabKeys);
+
+        var slackKeys = List.of(
+                        "app_home_opened",
+                        "app_uninstalled",
+                        "tokens_revoked",
+                        "member_joined_channel",
+                        "channel_left",
+                        "group_left",
+                        "channel_archive",
+                        "group_archive",
+                        "channel_deleted",
+                        "group_deleted",
+                        "channel_rename",
+                        "group_rename",
+                        "message",
+                        "message_im")
+                .stream()
+                .map(name -> SLACK_PARSER.parse(SLACK_DERIVER.subjectFor(MAPPER.readTree("""
+                        {"team_id":"T1","event":{"type":"%s","channel_type":"%s","channel":"C1","user":"U1"}}
+                        """.formatted(
+                        name.equals("message_im") ? "message" : name, name.equals("message_im") ? "im" : "channel")))))
+                .toList();
+        assertThat(registeredKeys(SLACK_HANDLER_PACKAGE)).isSubsetOf(slackKeys);
+
+        var outline = MAPPER.readTree("""
+                {"webhookSubscriptionId":"subscription","event":"documents.update"}
+                """);
+        assertThat(registeredKeys(OUTLINE_HANDLER_PACKAGE))
+                .containsExactly(OUTLINE_PARSER.parse(OUTLINE_DERIVER.deriveSubject(outline)));
+    }
+
     /** Payload-driven kinds derive their event token from the body, so no header/filename is needed. */
     @FunctionalInterface
     private interface KeyForPayload {
@@ -389,7 +463,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
         // gated, and the default ClassPathScanningCandidateComponentProvider evaluates @Conditional and would
         // silently drop every gated handler (empty registry → the guard passes vacuously). Bypass condition
         // evaluation entirely by matching on assignability alone.
-        var typeFilter = new AssignableTypeFilter(ProviderEventHandler.class);
+        var typeFilter = new AssignableTypeFilter(EventHandler.class);
         var provider = new ClassPathScanningCandidateComponentProvider(false) {
             @Override
             protected boolean isCandidateComponent(MetadataReader mr) throws IOException {
@@ -411,13 +485,9 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 if (!clazz.isAnnotationPresent(Component.class)) {
                     continue;
                 }
-                ProviderEventHandler<?> handler = instantiateForKey(clazz);
-                EventTypeKey key = handler.key();
-                if (key == null) {
-                    introspectionFailures.add(className + " returned null key()");
-                } else {
-                    keys.add(key);
-                }
+                EventHandler handler = instantiateForKey(clazz);
+                keys.add(new EventTypeKey(
+                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
             } catch (Throwable t) {
                 introspectionFailures.add(className + " -> " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
@@ -426,8 +496,10 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
         for (var configuration : configurations(packageToScan)) {
             for (var method : configuration.getDeclaredMethods()) {
                 if (method.isAnnotationPresent(Bean.class)
-                        && ProviderEventHandler.class.isAssignableFrom(method.getReturnType())) {
-                    keys.add(handlerOf(configuration, method).key());
+                        && EventHandler.class.isAssignableFrom(method.getReturnType())) {
+                    var handler = handlerOf(configuration, method);
+                    keys.add(new EventTypeKey(
+                            IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
                 }
             }
         }
@@ -454,29 +526,26 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     }
 
     /** The method only hands its collaborators on, so null does here as it does in {@link #instantiateForKey}. */
-    private static ProviderEventHandler<?> handlerOf(Class<?> configuration, Method method) {
+    private static EventHandler handlerOf(Class<?> configuration, Method method) {
         try {
             var constructor = configuration.getDeclaredConstructor();
             constructor.setAccessible(true);
             method.setAccessible(true);
-            return (ProviderEventHandler<?>)
-                    method.invoke(constructor.newInstance(), new Object[method.getParameterCount()]);
+            return (EventHandler) method.invoke(constructor.newInstance(), new Object[method.getParameterCount()]);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("No handler from " + method, failure);
         }
     }
 
     /**
-     * Construct a handler purely to read {@link ProviderEventHandler#key()}. Handler constructors
-     * only assign their collaborators to fields, and {@code key()} returns a constant, so null collaborators
-     * are safe here.
+     * Construct a handler to read its tool and event name. Neither method calls a collaborator.
      */
-    private static ProviderEventHandler<?> instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
+    private static EventHandler instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
         Constructor<?> ctor = Arrays.stream(clazz.getDeclaredConstructors())
                 .max(Comparator.comparingInt(Constructor::getParameterCount))
                 .orElseThrow(() -> new NoSuchMethodException("no constructor on " + clazz.getName()));
         ctor.setAccessible(true);
-        return (ProviderEventHandler<?>) ctor.newInstance(new Object[ctor.getParameterCount()]);
+        return (EventHandler) ctor.newInstance(new Object[ctor.getParameterCount()]);
     }
 
     private static String lastSegment(String eventType) {

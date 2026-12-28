@@ -60,9 +60,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -186,7 +189,12 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 true,
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
-        return new SlackChannelMessageHandler(ingest);
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(transactionManager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var proxy = new ProxyFactory(ingest);
+        proxy.addAdvice(transactions);
+        return new SlackChannelMessageHandler((SlackIngestService) proxy.getProxy());
     }
 
     @ParameterizedTest
@@ -257,6 +265,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldStoreNothingWhenTheAuthorOptsOutWhileSlackAnswers() {
         when(slack.humanDisplayName(workspaceId, team, "U2")).thenAnswer(invocation -> {
+            transactionOpenAtLookup.add(TransactionSynchronizationManager.isActualTransactionActive());
             participantConsent.decide(workspaceId, "U2", true, Instant.now());
             return Optional.of("Grace");
         });
@@ -269,6 +278,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 ProviderEvents.event(
                         "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
 
+        assertThat(transactionOpenAtLookup).containsExactly(false);
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channel, "600.1"))
                 .isFalse();
     }
@@ -284,7 +294,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         var deletion = ProviderEvents.event(
                 "slack." + team + "." + channel + ".message",
                 envelope("\"subtype\":\"message_deleted\",\"ts\":\"800.9\",\"deleted_ts\":\"800.1\""));
-        new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> handle(handler(slack), deletion));
+        handle(handler(slack), deletion);
 
         assertThat(stateAndSize(message)).isEqualTo("DONE/0");
         assertThat(stateAndSize(edit)).isEqualTo("DONE/0");

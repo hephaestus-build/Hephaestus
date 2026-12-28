@@ -11,19 +11,19 @@ describe("the typical review", () => {
 		const typical = typicalReview(practiceReviewTiming);
 		expect(typical?.until).toBe("comment");
 		expect(typical?.timing.medianSeconds).toBe(878);
-		// Preparation and Execution split the run; every review recorded its execution start, so no
+		// Preparation and Reviewing split the run; every review recorded its execution start, so no
 		// unsplit run is shown. The stages add up to the median.
 		expect(parts(typical)).toStrictEqual([
-			["Until asked", 120],
+			["Before request", 120],
 			["Queue", 26],
 			["Preparation", 20],
-			["Execution", 700],
-			["To developer", 12],
+			["Reviewing", 700],
+			["Posting", 12],
 		]);
 		expect(parts(typical).reduce((total, [, part]) => total + Number(part), 0)).toBe(878);
 	});
 
-	it("measures to the end of the review where no review commented, without To developer", () => {
+	it("measures to the end of the review where no review commented, without Posting", () => {
 		const typical = typicalReview({
 			...practiceReviewTiming,
 			total: { count: 0, medianSeconds: null, p90Seconds: null },
@@ -41,10 +41,10 @@ describe("the typical review", () => {
 		expect(typical?.until).toBe("end");
 		expect(typical?.timing.medianSeconds).toBe(600);
 		expect(parts(typical)).toStrictEqual([
-			["Until asked", 0],
+			["Before request", 0],
 			["Queue", 60],
 			["Preparation", 60],
-			["Execution", 480],
+			["Reviewing", 480],
 		]);
 	});
 
@@ -64,10 +64,10 @@ describe("the typical review", () => {
 			},
 		});
 		expect(parts(typical)).toStrictEqual([
-			["Until asked", 0],
+			["Before request", 0],
 			["Queue", 60],
 			["Preparation", 60],
-			["Execution", 300],
+			["Reviewing", 300],
 			["Run (not split)", 180],
 		]);
 	});

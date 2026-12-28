@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.math.BigDecimal;
@@ -56,12 +55,14 @@ class ComparisonPlanner {
         var source = files.read(ws, capture.account(), capture.id(), capture.digest())
                 .source();
         var pinned = source.snapshot();
+        if (pinned.item().kind().isCapturedWork())
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         if (!pinned.version().value().equals(capture.version())
                 || pinned.item().workspaceId() != ws
                 || pinned.item().itemId() != capture.item()) throw CaseFiles.incomplete();
         var saved =
                 source.manifest().sources().stream().map(SourceCapture::kind).collect(Collectors.toSet());
-        var deps = capture.dependencies();
         var selections = new ArrayList<Selection>();
         for (long version : versions) {
             var request = ReviewRequest.builder()
@@ -71,10 +72,8 @@ class ComparisonPlanner {
                     .requestedById(capture.account())
                     .itemId(capture.item())
                     .version(pinned.version())
-                    .practiceIds(List.of(deps.practiceId()))
+                    .practiceIds(List.of(capture.dependencies().practiceId()))
                     .practiceVersionId(version)
-                    .audience(deps.team() == null ? null : ReviewAudience.TEAM)
-                    .audienceTeamId(deps.team())
                     .build();
             var plan = planner.savedTrial(request, workspace, pinned);
             var sources = reads.readKinds(pinned, plan.gatedDefinitions());

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import { Hatch } from "@/components/patterns/metrics/bar-chart";
 
 import { cn } from "cn";
 import type { PublicUsageFigures, PublicUsagePeriod } from "@/api/types.gen";
@@ -348,30 +349,6 @@ function UsageSeries({ label, series, figureKey, selected }: UsageSeriesProps) {
 				</CollapsibleContent>
 			</Collapsible>
 		</>
-	);
-}
-
-/**
- * Diagonal stripes in the border colour, filling a half-year that does not publish the figure, so the gap never reads
- * as a bar of zero.
- */
-function Hatch() {
-	const id = useId();
-	return (
-		<svg aria-hidden className="absolute inset-0 size-full" preserveAspectRatio="none">
-			<defs>
-				<pattern
-					id={id}
-					width="6"
-					height="6"
-					patternUnits="userSpaceOnUse"
-					patternTransform="rotate(45)"
-				>
-					<line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" strokeWidth="1" />
-				</pattern>
-			</defs>
-			<rect width="100%" height="100%" fill={`url(#${id})`} />
-		</svg>
 	);
 }
 

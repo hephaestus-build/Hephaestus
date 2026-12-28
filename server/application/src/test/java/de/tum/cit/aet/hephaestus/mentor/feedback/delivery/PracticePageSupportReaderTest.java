@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
@@ -75,8 +76,19 @@ class PracticePageSupportReaderTest {
         var row = result(now);
         var renamed = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
         var stoppedAt = now.minusSeconds(60);
-        var resumed = new PresentPractice(5, renamed.practiceSlug(), 0, null, true, "ACTIVE", null, stoppedAt, renamed);
-        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));
+        var resumed = new PresentPractice(
+                5,
+                renamed.practiceSlug(),
+                0,
+                null,
+                true,
+                "ACTIVE",
+                "scm.pull_request",
+                false,
+                PracticeFeedbackMode.FOLLOWS_WORKSPACE,
+                stoppedAt,
+                renamed);
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));
         when(previous.find(1, 7, 5L, stoppedAt, now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)), ResultMarkKind.INCORRECT))
                 .thenReturn(List.of(row));
@@ -91,7 +103,7 @@ class PracticePageSupportReaderTest {
         assertThatThrownBy(() -> reader.select(1, 7, 5, reviewId, now, null))
                 .isInstanceOf(NoSuchElementException.class);
         var draft = PracticeContractFixtures.version(9, 1, "Draft", "AUTHOR");
-        when(practices.facts(1, Set.of(5L)))
+        when(practices.practices(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(draft, false, null)));
         assertThatThrownBy(() -> reader.select(1, 7, 5, reviewId, now, null))
                 .isInstanceOf(NoSuchElementException.class);

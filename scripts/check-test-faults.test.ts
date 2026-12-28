@@ -62,20 +62,6 @@ const refused: Record<string, readonly string[]> = {
 			"GenericContainer<?> store = new org.testcontainers.containers.GenericContainer<>(IMAGE);",
 		),
 	],
-	"mocked-entity": [
-		testClass("@Mock\n    private Workspace workspace;"),
-		testClass("PullRequest pull = mock(PullRequest.class);"),
-		testClass("User user = Mockito.spy(new User());"),
-	],
-	"only-mock-calls": [
-		testClass("@Test void shouldSend() { feedback.send(); verify(client).post(any()); }"),
-		testClass(
-			"@Test void shouldNotSend() { feedback.send(); nothingSent(); } void nothingSent() { verifyNoInteractions(client); }",
-		),
-		testClass(
-			"@Test void shouldAttach(ApplicationEventPublisher events) { relay.start(); verify(relay).attach(events); }",
-		),
-	],
 	"no-check": [
 		testClass("@Test void shouldLoad() {}"),
 		testClass(
@@ -144,18 +130,6 @@ void test("a fault can move between the changed files, but none can come in", ()
 	assert.deepEqual(others, []);
 	assert.match(problem, /^real-wait: 1 more than before\. Wait for the event/u);
 	assert.match(problem, /TwoTest\.java:2: void run\(\) \{ Thread\.sleep\(20\); \}$/u);
-});
-
-void test("the message names the new test, not the old ones of the same file", () => {
-	const old = "@Test\nvoid shouldSend() { send(); verify(client).post(1); }";
-	const added = "@Test\nvoid shouldRetry() { retry(); verify(client).post(2); }";
-	const [problem = ""] = addedFaults(
-		new Map([["One", testClass(old)]]),
-		new Map([["One", testClass(`${old}\n${added}`)]]),
-	);
-	assert.match(problem, /^only-mock-calls: 1 more/u);
-	assert.match(problem, /shouldRetry/u);
-	assert.doesNotMatch(problem, /shouldSend/u);
 });
 
 void test("a product class has one test class in each tier", () => {

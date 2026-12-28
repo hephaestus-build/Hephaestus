@@ -1,4 +1,4 @@
-import type { EvidenceCitation, ItemRef, ReviewAnchor } from "@/api/types.gen";
+import type { EvidenceCitation, ItemRef } from "@/api/types.gen";
 import {
 	citationLocation,
 	citationSide,
@@ -25,7 +25,7 @@ interface ReviewEvidenceSlotProps {
 	summary: string | null;
 	reason?: string | null;
 	hidden?: boolean;
-	anchors?: ReviewAnchor[];
+	anchors?: {elementId:string; label:string|null}[];
 	placeFacts?: ReviewCasePlace[];
 	met?: boolean;
 }

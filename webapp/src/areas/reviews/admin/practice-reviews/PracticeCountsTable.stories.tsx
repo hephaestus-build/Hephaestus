@@ -11,7 +11,6 @@ import {
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	readyReviewOverview,
-	withheldReviewOverview,
 	workspacePractices,
 } from "./fixtures";
 import { PracticeCountsTable } from "./PracticeCountsTable";
@@ -58,17 +57,17 @@ export const Default = meta.story({
 				.map((header) => header.textContent.trim()),
 		).toEqual([
 			"Practice",
-			"Observations",
+			"Results",
+			"Met",
 			"Not met",
 			"Does not apply",
 			"Could not determine",
 			"Marked incorrect",
 			"Feedback delivered",
-			"Open",
 		]);
 		// Each head takes at most two lines, centred like its figures, and all heads share one
 		// height, so the row of heads stays level.
-		const heads = within(table).getAllByRole("columnheader").slice(1, 7);
+		const heads = within(table).getAllByRole("columnheader").slice(1, 8);
 		for (const header of heads) {
 			await expect(getComputedStyle(header).textAlign).toBe("center");
 		}
@@ -79,7 +78,7 @@ export const Default = meta.story({
 		const notMetHead = within(table).getByRole("columnheader", { name: "Not met" });
 		const notMetCell = within(canvas.getByRole("row", { name: /Thin controllers/u })).getAllByRole(
 			"cell",
-		)[2];
+		)[3];
 		await expect(
 			Math.abs(
 				middle(notMetHead.getBoundingClientRect()) - middle(notMetCell?.getBoundingClientRect()),
@@ -110,29 +109,30 @@ export const Default = meta.story({
 			within(busiest).queryByRole("button", { name: /^Track/u }),
 		).not.toBeInTheDocument();
 		await expect(within(busiest).queryByRole("link", { name: /^Trace/u })).not.toBeInTheDocument();
-		await expect(cellsOf(busiest).slice(0, 6)).toEqual([
+		await expect(cellsOf(busiest).slice(0, 7)).toEqual([
 			"33",
+			"18 of 33",
 			"9 of 33",
 			"4 of 33",
 			"2 of 33",
 			"1 of 33",
 			"7 of 10",
 		]);
-		await userEvent.click(canvas.getByRole("button", { name: "How Observations is counted" }));
+		await userEvent.click(canvas.getByRole("button", { name: "How Results is counted" }));
 		await expect(
-			await screen.findByRole("dialog", { name: "How Observations is counted" }),
+			await screen.findByRole("dialog", { name: "How Results is counted" }),
 		).not.toHaveTextContent("percentage");
 		await userEvent.keyboard("{Escape}");
 		// A practice that fired twice and led to no feedback still reads as a row, its feedback a
 		// plain 0, with nothing composed to be out of.
 		await expect(
-			cellsOf(canvas.getByRole("row", { name: /Product language/u })).slice(0, 6),
-		).toEqual(["2", "1 of 2", "1 of 2", "0 of 2", "0 of 2", "0"]);
+			cellsOf(canvas.getByRole("row", { name: /Product language/u })).slice(0, 7),
+		).toEqual(["2", "0 of 2", "1 of 2", "1 of 2", "0 of 2", "0 of 2", "0"]);
 		// The last row holds the figures of the tiles above. Feedback delivered counts each piece
 		// once, so where a piece about two practices counts in both rows, the line under the table
 		// says so.
-		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 6)).toEqual(
-			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
+		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 7)).toEqual(
+			["78", "35 of 78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
 		);
 		await expect(
 			canvas.getByText(/^Feedback delivered adds up to 16 across the practices, but 14 pieces/u),
@@ -149,7 +149,7 @@ export const Default = meta.story({
 			"Tests name the behaviour",
 			"Product language",
 		]);
-		await expect(canvas.queryByText("Often could not determine")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Frequent “Could not determine”")).not.toBeInTheDocument();
 		// A practice that recorded nothing is not a row, and no line under the table counts it.
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 		await expect(
@@ -212,14 +212,14 @@ export const NeedsALookFirst = meta.story({
 			within(wiki).getByText("Mostly does not apply").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
-			"Does not apply in 29 of 30 observations. Consider turning it off for this workspace.",
+			"Does not apply in 29 of 30 results. Consider turning it off for this workspace.",
 		);
 		const threads = canvas.getByRole("row", { name: /Open threads/u });
 		await expect(
-			within(threads).getByText("Often could not determine").closest("[data-marker]"),
+			within(threads).getByText("Frequent “Could not determine”").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
-			"Could not determine in 9 of 22 observations. The review may lack the evidence to decide.",
+			"Could not determine in 9 of 22 results. The review may lack the evidence to decide.",
 		);
 
 		const sort = canvas.getByRole("combobox", { name: "Sort" });
@@ -274,8 +274,15 @@ export const NeedsALookFirst = meta.story({
 	},
 });
 
-/** A long name wraps in its cell, and the marker remains beside it. */
+/** A long name wraps with enough room for the badge below it at the sidebar width. */
 export const LongNamesAndMarkers = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="w-full max-w-[920px]">
+				<Story />
+			</div>
+		),
+	],
 	args: {
 		state: readyReviewOverview({
 			...MARKED_PRACTICES,
@@ -292,14 +299,35 @@ export const LongNamesAndMarkers = meta.story({
 		practices: NeedsALookFirst.input.args.practices,
 	},
 	play: async ({ canvas }) => {
-		const name = canvas.getByText(/^Wiki pages and the architecture/u);
+		const name = canvas.getByRole("link", {
+			name: /^Open practice Wiki pages and the architecture/u,
+		});
 		await expect(name).toBeVisible();
 		await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
 		await expect(name.clientHeight).toBeGreaterThan(
 			Number.parseFloat(getComputedStyle(name).lineHeight),
 		);
 		const marker = canvas.getByText("Mostly does not apply").closest("[data-marker]");
-		await expect(marker?.parentElement).toBe(name.parentElement);
+		await expect(name.getBoundingClientRect().width).toBeGreaterThan(100);
+		await expect(marker?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			name.getBoundingClientRect().bottom,
+		);
+		await expect(canvas.getByRole("columnheader", { name: "Met" })).toBeVisible();
+		const row = name.closest("tr");
+		if (row === null) {
+			throw new Error("Missing practice row");
+		}
+		const open = within(row).getByRole("link", {
+			name: /^Open practice Wiki pages and the architecture/u,
+		});
+		const frame = canvas.getByRole("table", { name: "Practices by priority" }).parentElement;
+		if (frame === null) {
+			throw new Error("Missing practice table frame");
+		}
+		await expect(open.getBoundingClientRect().right).toBeLessThanOrEqual(
+			frame.getBoundingClientRect().right,
+		);
+		await expect(open.scrollWidth).toBeLessThanOrEqual(open.clientWidth);
 	},
 });
 
@@ -356,9 +384,7 @@ export const FilteredByGroup = meta.story({
 		]);
 		// The totals stay those of every practice, and the line under the table says what is hidden.
 		await expect(
-			canvas.getByText(
-				"The totals include 3 practices that the filters hide, with 24 observations.",
-			),
+			canvas.getByText("The totals include 3 practices that the filters hide, with 24 results."),
 		).toBeVisible();
 	},
 });
@@ -448,19 +474,5 @@ export const Loading = meta.story({
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		canvas.getByRole("columnheader", { name: /^Marked incorrect/u });
 		await expect(within(table).queryByRole("link")).not.toBeInTheDocument();
-	},
-});
-
-/**
- * A withheld row says so once, after the shown rows; a withheld count of a shown row says so in its
- * cell, and nothing is marked over it.
- */
-export const Withheld = meta.story({
-	args: { state: readyReviewOverview(withheldReviewOverview) },
-	play: async ({ canvas }) => {
-		const rows = canvas.getAllByRole("row");
-		const withheld = rows.at(-2);
-		await expect(withheld?.querySelector("td[colspan='6']")).toHaveTextContent("Not shown");
-		await expect(rows[1]).toHaveTextContent("Not shown");
 	},
 });

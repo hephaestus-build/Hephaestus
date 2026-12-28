@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -27,9 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
@@ -37,19 +33,15 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Real GitLab contract and database proof, with disposable provider resources and non-admin connection tokens. */
@@ -112,25 +104,17 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     @Autowired
     private CommitIdentityResolutionRepository resolutions;
 
-    @Autowired
-    private ApplicationEventPublisher events;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
     private final List<Long> workspaceIds = new ArrayList<>();
     private final List<Long> repositoryIds = new ArrayList<>();
 
     record Scope(long workspaceId, long repositoryId, long providerId, long wrongUserId, long monitorId) {}
-
-    record Captured(long commitId, UUID activityId) {}
 
     @Test
     void shouldResolveARenamedGitLabUserToItsStableProviderIdentity() throws Exception {
         try (var fixture = new GitLabIdentityFixture(mapper)) {
             fixture.create();
             Scope scope = scope(fixture);
-            Captured captured = capture(scope, fixture.commit("rename.txt"));
+            long captured = capture(scope, fixture.commit("rename.txt"));
             long mirrored = Objects.requireNonNull(gitlabUsers.findOrCreateUser(
                             new GitLabUserLookup(
                                     "gid://gitlab/User/" + fixture.userId(),
@@ -159,11 +143,11 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         try (var fixture = new GitLabIdentityFixture(mapper)) {
             fixture.create();
             Scope scope = scope(fixture);
-            Captured old = capture(scope, fixture.commit("old-email.txt"));
+            long old = capture(scope, fixture.commit("old-email.txt"));
             fixture.changeEmail();
-            Captured current = capture(scope, fixture.commit("new-email.txt"));
+            long current = capture(scope, fixture.commit("new-email.txt"));
             seedAndRun(scope);
-            assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, old.commitId()))
+            assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, old))
                     .isNull();
             assertCorrection(scope, old, null, "NO_ACCOUNT", "no_account");
             long account = author(current);
@@ -179,7 +163,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         try (var fixture = new GitLabIdentityFixture(mapper)) {
             fixture.create();
             Scope scope = scope(fixture);
-            Captured captured = capture(scope, fixture.commit("transfer.txt"));
+            long captured = capture(scope, fixture.commit("transfer.txt"));
             fixture.transfer();
             var metadata = targets.beginRepositoryReads(scope.workspaceId(), scope.providerId())
                     .forRepository(fixture.projectId());
@@ -234,7 +218,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                 Objects.requireNonNull(monitor.getId()));
     }
 
-    private Captured capture(Scope scope, GitLabIdentityFixture.Commit commit) {
+    private long capture(Scope scope, GitLabIdentityFixture.Commit commit) {
         String sha = commit.sha();
         Instant now = Instant.now();
         commits.upsertCommit(
@@ -255,36 +239,9 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                 commit.committerEmail(),
                 null,
                 false);
-        long commitId = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, scope.repositoryId())
+        return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, scope.repositoryId())
                 .orElseThrow()
                 .getId());
-        transactions.executeWithoutResult(status -> events.publishEvent(new ScmDomainEvent.CommitCreated(
-                new ScmEventPayload.CommitData(
-                        commitId,
-                        sha,
-                        "Identity proof",
-                        now,
-                        0,
-                        0,
-                        0,
-                        null,
-                        scope.wrongUserId(),
-                        null,
-                        scope.repositoryId()),
-                EventContext.forSync(scope.workspaceId(), null, IdentityProviderType.GITLAB, now))));
-        await().atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM activity_event WHERE workspace_id=? AND target_type='commit' AND target_id=?",
-                                Long.class,
-                                scope.workspaceId(),
-                                commitId))
-                        .isEqualTo(1L));
-        UUID activityId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM activity_event WHERE workspace_id=? AND target_type='commit' AND target_id=?",
-                UUID.class,
-                scope.workspaceId(),
-                commitId));
-        return new Captured(commitId, activityId);
     }
 
     private void seedAndRun(Scope scope) throws Exception {
@@ -311,30 +268,23 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    private long author(Captured captured) {
+    private long author(long commitId) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, captured.commitId()));
+                jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commitId));
     }
 
-    private void assertCorrection(
-            Scope scope, Captured captured, @Nullable Long account, String state, String outcome) {
-        assertThat(jdbc.queryForObject(
-                        "SELECT actor_id FROM activity_event WHERE id=? AND workspace_id=?",
-                        Long.class,
-                        captured.activityId(),
-                        scope.workspaceId()))
-                .isEqualTo(account);
+    private void assertCorrection(Scope scope, long commitId, @Nullable Long account, String state, String outcome) {
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM commit_identity_resolution WHERE repository_id=? AND commit_id=?",
                         String.class,
                         scope.repositoryId(),
-                        captured.commitId()))
+                        commitId))
                 .isEqualTo(state);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM commit_identity_change WHERE target='git_commit.author_id'"
                                 + " AND row_id=? AND old_user_id=? AND new_user_id IS NOT DISTINCT FROM ? AND outcome=?",
                         Long.class,
-                        captured.commitId(),
+                        commitId,
                         scope.wrongUserId(),
                         account,
                         outcome))

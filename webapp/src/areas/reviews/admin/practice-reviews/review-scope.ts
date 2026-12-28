@@ -12,6 +12,8 @@ export interface ReviewScope {
 	practiceSlug?: string[];
 	from?: string;
 	to?: string;
+	utcDates?: true;
+	liveOnly?: true;
 	itemKind?: string;
 	itemId?: string;
 	reviewId?: string;
@@ -58,7 +60,7 @@ const SELECTION: readonly ScopeFacet[] = ["review", "item", "result"];
  */
 export const SCOPE_APPLIES: Record<ReviewTab, readonly ScopeFacet[]> = {
 	overview: [],
-	reviews: ["group", "practice", "dates", "review", "item"],
+	reviews: ["group", "practice", "dates", "kind", "review", "item"],
 	results: ["group", "practice", "dates", "kind", ...SELECTION],
 	problems: ["group", "practice", "dates", "kind", ...SELECTION, "problem"],
 	feedback: ["group", "practice", "dates", "kind", "review", "item"],
@@ -78,6 +80,8 @@ export function readScope(search: ScopeSource): ReviewScope {
 		practiceSlug: present(search.practiceSlug),
 		from: search.from,
 		to: search.to,
+		utcDates: search.utcDates,
+		...(search.liveOnly ? { liveOnly: true as const } : {}),
 		itemKind: search.itemKind,
 		itemId: search.itemId,
 		reviewId: search.reviewId,
@@ -107,6 +111,8 @@ export function clearedScopeFilters(): ReviewScope {
 		practiceSlug: undefined,
 		from: undefined,
 		to: undefined,
+		utcDates: undefined,
+		liveOnly: undefined,
 		itemKind: undefined,
 		itemId: undefined,
 		reviewId: undefined,

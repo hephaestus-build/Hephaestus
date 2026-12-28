@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-10-31
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-quality-case-connects-a-report-to-a-fix) (accepted, Felix 12-05 call). [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (no shared conversation).
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-quality-case-connects-a-report-to-a-fix) (accepted, Felix 12-05 call).
 **Relates to:** [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md) and [ADR 0008](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0008-webhook-runtime-role.md) (runtime roles), [ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) (supported deployment).
 
 ## Context
@@ -142,7 +142,7 @@ It keeps the existing rules for telemetry. Use the existing process for product 
 3. Review reported cases and a representative sample of feedback that nobody flagged.
    A reaction records usefulness. Keep the case outcome separate from that response.
 4. Use a synthetic example to reproduce the failure.
-   A person cannot share a conversation for a case ([ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+   A person cannot share a conversation for a case ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
    Search across the reviews and evidence that the case owner may already read. No new read of private content exists for quality work. A scoped case review by an operator (ADR 0181, proposed) is deferred.
    Follow the policy for reuse of its material.
    Record the fix and the check that detects a repeat failure.

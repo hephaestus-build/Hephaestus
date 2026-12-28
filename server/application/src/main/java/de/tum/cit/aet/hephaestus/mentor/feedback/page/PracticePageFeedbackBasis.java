@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
@@ -45,12 +46,13 @@ public class PracticePageFeedbackBasis {
     private final ResultFactsQuery results;
     private final PageResults pageResults;
     private final Practices practices;
+    private final FeedbackPractices feedbackPractices;
     private final ResultVisibilityPolicy visibility;
     private final FeedbackViews views;
 
     /** The feedback mode of a practice that sets none of its own. */
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
-        return practices.workspaceFeedbackMode(workspaceId);
+        return feedbackPractices.workspaceFeedbackMode(workspaceId);
     }
 
     public Map<UUID, List<ResultFacts>> visibleEvidence(long workspaceId, Collection<UUID> feedbackIds) {
@@ -106,7 +108,7 @@ public class PracticePageFeedbackBasis {
 
     /** The practices with these IDs that are in use, as they are now. */
     public Map<Long, PresentPractice> practicesById(long workspaceId, Set<Long> practiceIds) {
-        return practices.facts(workspaceId, practiceIds).values().stream()
+        return practices.practices(workspaceId, practiceIds).values().stream()
                 .filter(PresentPractice::inUse)
                 .collect(Collectors.toMap(PresentPractice::id, Function.identity()));
     }
@@ -142,7 +144,7 @@ public class PracticePageFeedbackBasis {
         }
         return response.resolution() == FeedbackResolution.ADDRESSED
                         || response.resolution() == FeedbackResolution.NOT_APPLICABLE
-                ? response.answeredAt() == null ? response.createdAt() : response.answeredAt()
+                ? response.createdAt()
                 : null;
     }
 
@@ -151,9 +153,7 @@ public class PracticePageFeedbackBasis {
      * decides what a later review may send.
      */
     static @Nullable Instant disagreedAt(@Nullable FeedbackResponseDTO response) {
-        return response != null && response.resolution() == FeedbackResolution.DISAGREE
-                ? response.answeredAt() == null ? response.createdAt() : response.answeredAt()
-                : null;
+        return response != null && response.resolution() == FeedbackResolution.DISAGREE ? response.createdAt() : null;
     }
 
     public Map<UUID, WorkResolution> workResolutions(

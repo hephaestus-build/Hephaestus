@@ -23,6 +23,31 @@ import org.springframework.transaction.annotation.Transactional;
 
 interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, ScanFiles {
     @Override
+    default Map<Long, Long> repositorySources(long workspaceId, Set<Long> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        return repositoryParents(workspaceId, itemIds.toArray(Long[]::new)).stream()
+                .collect(Collectors.toMap(RepositoryParent::getItemId, RepositoryParent::getSourceId));
+    }
+
+    @Query(value = """
+        WITH RECURSIVE ancestry AS (
+          SELECT id AS root,id,kind,parent_id,source_id FROM item
+          WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS bigint[])) AND removed_at IS NULL
+          UNION SELECT child.root,p.id,p.kind,p.parent_id,p.source_id
+          FROM item p JOIN ancestry child ON p.id=child.parent_id
+          WHERE p.workspace_id=:workspaceId AND p.removed_at IS NULL)
+        SELECT root AS itemId,source_id AS sourceId FROM ancestry
+        WHERE kind='scm.repository' AND source_id IS NOT NULL
+        """, nativeQuery = true)
+    List<RepositoryParent> repositoryParents(long workspaceId, Long[] ids);
+
+    interface RepositoryParent {
+        long getItemId();
+
+        long getSourceId();
+    }
+
+    @Override
     default Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         return readKinds(workspaceId, itemIds.toArray(Long[]::new)).stream()
@@ -278,9 +303,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
 
     @Query(
             value = "SELECT id FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind)"
-                    + " AND kind NOT LIKE 'team.%' AND kind <> 'design.board' ORDER BY id DESC",
+                    + " AND kind <> 'design.board' ORDER BY id DESC",
             countQuery = "SELECT count(*) FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR"
-                    + " kind=:kind) AND kind NOT LIKE 'team.%' AND kind <> 'design.board'",
+                    + " kind=:kind) AND kind <> 'design.board'",
             nativeQuery = true)
     Page<Long> directory(long ws, @Nullable String kind, Pageable page);
 

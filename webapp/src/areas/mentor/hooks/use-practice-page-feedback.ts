@@ -5,12 +5,7 @@ import {
 	getOwnFeedbackResponseOptions,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	FeedbackResponse,
-	FeedbackResponseRequest,
-	GroupRef,
-	PracticePageFeedback,
-} from "@/api/types.gen";
+import type { PracticePageFeedback,FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
@@ -27,9 +22,9 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
 export interface PracticePageFeedbackRequest {
+	itemId?:string;
 	workspaceSlug: string;
 	groups: GroupRef[];
-	itemId?: string;
 	/**
 	 * Whether to read the cards at all. Reading them delivers them, so a page that may yet send the
 	 * reader away holds the request until it knows it will not.
@@ -136,9 +131,9 @@ const SETTLED_EMPTY: LoadState = { status: "ready" };
 
 // Reading practice-page cards delivers them; hold the request until navigation is settled.
 export function usePracticePageFeedback({
+	itemId,
 	workspaceSlug,
 	groups,
-	itemId,
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
 	// One per card, by feedback id: a note that is open on one card stays while the reader opens another.
@@ -149,16 +144,12 @@ export function usePracticePageFeedback({
 		setOpenForms((current) => ({ ...current, [feedbackId]: form }));
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
-	const options = getOwnPracticePageFeedbackOptions({
-		path: { workspaceSlug },
-		query: itemId === undefined ? undefined : { itemId },
-	});
 	const feedbackQuery = useQuery({
-		...options,
+		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug },query:itemId === undefined ? undefined : {itemId} }),
+		gcTime:itemId===undefined ? undefined:0,
 		enabled,
-		gcTime: itemId === undefined ? undefined : 0,
 	});
-	const pageCards = !enabled || feedbackQuery.isError ? [] : (feedbackQuery.data ?? []);
+	const pageCards = feedbackQuery.data ?? [];
 	const feedback = pageCards.filter((card) => card.kind !== "COPY_ONLY");
 	const queryClient = useQueryClient();
 	const responses = useFeedbackResponseWrite(workspaceSlug);

@@ -172,10 +172,10 @@ export const Default = meta.story({
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 
 		// The range belongs to the whole page: the practices' sentence follows it.
-		canvas.getByText("Practice outcomes in the last 30 days. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes in the last 30 days.");
 		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("90d");
-		canvas.getByText("Practice outcomes in the last 90 days. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes in the last 90 days.");
 	},
 });
 
@@ -196,10 +196,10 @@ export const Today = meta.story({
 			"aria-checked",
 			"true",
 		);
-		canvas.getByText("Practice outcomes today. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes today.");
 		await userEvent.click(canvas.getByRole("radio", { name: "7 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("7d");
-		canvas.getByText("Practice outcomes in the last 7 days. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes in the last 7 days.");
 	},
 });
 
@@ -219,7 +219,7 @@ export const AllTime = meta.story({
 			"true",
 		);
 		await expect(canvas.queryByText(/previous/u)).not.toBeInTheDocument();
-		canvas.getByText("Practice outcomes over all time. Personal reviews are excluded.");
+		canvas.getByText("Practice outcomes over all time.");
 		const delivered = new URL(
 			canvas.getByRole<HTMLAnchorElement>("link", { name: "14 delivered" }).href,
 		);

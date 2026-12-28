@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -30,6 +31,9 @@ public interface ReviewRuntimeQuery {
      * because a job's place in line bounds when it became available (ADR 0125 decision 14).
      */
     ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds);
+
+    /** Eligible jobs in dispatch order, restricted to this reader before taking the limit. */
+    List<ReviewQueueJob> nextJobs(long workspaceId, Instant asOf, Set<UUID> readableReviewIds, int limit);
 
     ReviewTimingSnapshot timing(long workspaceId, Instant from, Instant to, Instant longWaitThreshold);
 }

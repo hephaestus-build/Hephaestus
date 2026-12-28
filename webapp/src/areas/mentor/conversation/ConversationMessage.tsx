@@ -83,7 +83,7 @@ function LinkBody({
 					<InlineLink
 						render={
 							<Link
-								to="/w/$workspaceSlug/work/$itemId"
+								to="/w/$workspaceSlug/feedback/$itemId"
 								params={{ workspaceSlug, itemId: String(link.itemId) }}
 							/>
 						}

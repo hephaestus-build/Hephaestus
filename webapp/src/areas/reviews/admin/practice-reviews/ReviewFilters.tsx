@@ -44,6 +44,7 @@ function hasReviewFacet(search: ReviewsSearch): boolean {
 		(search.status?.length ?? 0) > 0 ||
 		search.queueState !== undefined ||
 		search.kind !== undefined ||
+		search.liveOnly === true ||
 		search.origin !== undefined ||
 		search.batchId !== undefined ||
 		search.failedPractice !== undefined ||
@@ -69,6 +70,7 @@ export function clearedReviewFacets(): Partial<ReviewsSearch> {
 		mark: undefined,
 		hasProblem: undefined,
 		mostActionable: undefined,
+		liveOnly:undefined,
 	};
 }
 
@@ -170,6 +172,13 @@ export function ReviewFilters({
 			}
 			referencePills={
 				<>
+					{search.liveOnly && (
+						<ReferenceFilterPill
+							label="Kind"
+							value="Live reviews"
+							onClear={() => onPatch({ liveOnly: undefined })}
+						/>
+					)}
 					{search.kind !== undefined && (
 						<ReferenceFilterPill
 							label="Kind"

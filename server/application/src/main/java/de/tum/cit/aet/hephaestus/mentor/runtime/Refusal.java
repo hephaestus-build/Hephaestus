@@ -12,7 +12,7 @@ public enum Refusal {
     LIMITS_CHANGED,
     /** The provider refused the model call with a final client error, such as a revoked key. */
     PROVIDER_REFUSED,
-    /** The team AI rule, or another authority over the work, no longer permits the call. */
+    /** The board AI rule, or another authority over the work, no longer permits the call. */
     AUTHORIZATION_CHANGED,
     /** The route that the attempt froze no longer routes: its model, connection or the scope's AI choice moved. */
     NOT_ADMITTED,
@@ -30,7 +30,7 @@ public enum Refusal {
     static Refusal ofCall(String reason) {
         return switch (reason) {
             case "AI_CHOICE" -> CONSENT_CHANGED;
-            case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", "INPUTS_GONE", ReviewCallRefusals.GUARD_REFUSAL ->
+            case "BOARD_REVIEWS_OFF", "AUTHORITY_CHANGED", "INPUTS_GONE", ReviewCallRefusals.GUARD_REFUSAL ->
                 AUTHORIZATION_CHANGED;
             case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> NOT_ADMITTED;
             case "BUDGET", "WORK_SPENT" -> LIMITS_CHANGED;

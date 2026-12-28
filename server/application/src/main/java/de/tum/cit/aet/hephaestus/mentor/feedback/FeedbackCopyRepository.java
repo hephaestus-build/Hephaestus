@@ -14,7 +14,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
@@ -70,14 +69,8 @@ public class FeedbackCopyRepository {
         long getPersonAccountId();
     }
 
-    public List<CopyCount> copyCounts(
-            long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons) {
-        return rows
-                .counts(
-                        workspaceId,
-                        feedbackIds,
-                        privateReasons.stream().map(Enum::name).collect(Collectors.toSet()))
-                .stream()
+    public List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds) {
+        return rows.counts(workspaceId, feedbackIds).stream()
                 .map(r -> new CopyCount(
                         r.getFeedbackId(), FeedbackCopyState.valueOf(r.getState()), r.getTotal(), r.getBodies()))
                 .toList();
@@ -333,10 +326,6 @@ public class FeedbackCopyRepository {
         return rows.hasNewerSummaryReceipt(workspaceId, feedbackId, externalRef);
     }
 
-    public List<UUID> findResolvedByHephaestus(long workspaceId, Collection<UUID> copyIds) {
-        return rows.findResolvedByHephaestus(workspaceId, copyIds);
-    }
-
     public List<UUID> findClosedAsFixed(long workspaceId, Collection<UUID> copyIds) {
         return rows.findClosedAsFixed(workspaceId, copyIds);
     }
@@ -467,17 +456,6 @@ public class FeedbackCopyRepository {
                 .toList();
         if (!ids.isEmpty()) rows.reason(workspaceId, ids, null);
         return held;
-    }
-
-    public void refuseRestore(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
-        if (lockByFeedbackId(workspaceId, feedbackId).stream()
-                .anyMatch(copy -> copy.getId().equals(copyId) && copy.getState() == FeedbackCopyState.RETRACTED))
-            rows.reason(workspaceId, List.of(copyId), reason);
-    }
-
-    public void requestRestore(long workspaceId, UUID feedbackId) {
-        clearCorrectionReasons(workspaceId, feedbackId, null);
-        corrections.requestRestore(workspaceId, feedbackId);
     }
 
     public int recordError(

@@ -70,8 +70,9 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Your account")).toStrictEqual([
-			"home",
 			"user-settings",
+			"personal-goal",
+			"your-mentoring-plans",
 			"feedback-history",
 			"ai-choice",
 		]);
@@ -91,12 +92,8 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Workspace")).toStrictEqual(
 			expect.arrayContaining(["practice-setup", "create-practice", "members", "team-setup"]),
 		);
-		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
-			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
-			params: { workspaceSlug: "acme" },
-		});
-		expect(linkOf(commands, "all-reviews")).toStrictEqual({
-			to: "/w/$workspaceSlug/reviews",
+		expect(linkOf(commands, "workspace-overview")).toStrictEqual({
+			to: "/w/$workspaceSlug/overview",
 			params: { workspaceSlug: "acme" },
 		});
 		expect(linkOf(commands, "create-practice")).toStrictEqual({
@@ -111,7 +108,7 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([
 			...ADMIN.slice(0, -1),
 			"member-onboarding",
-			...ADMIN.slice(-1),
+			"workspace-audit-log",
 		]);
 	});
 
@@ -151,8 +148,8 @@ describe("commandList", () => {
 			isOwner: true,
 		});
 		expect(commands.map((command) => command.id)).toStrictEqual([
-			"home",
 			"user-settings",
+			"personal-goal",
 			"feedback-history",
 			...EVERYONE,
 		]);
@@ -186,7 +183,7 @@ describe("commandList", () => {
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],
 		["user-settings", "User settings"],
-		["all-reviews", "Practice reviews"],
+		["practice-reviews", "Practice reviews"],
 		["review-settings", "Review settings"],
 		["mentoring-plans", "Manage mentoring plans"],
 		["workspace-settings", "Workspace settings"],
@@ -246,6 +243,7 @@ describe("commandList", () => {
 			["practice-profile", "g p"],
 			["teams", "g t"],
 			["user-settings", "g s"],
+			["your-mentoring-plans", "g m"],
 		]);
 	});
 

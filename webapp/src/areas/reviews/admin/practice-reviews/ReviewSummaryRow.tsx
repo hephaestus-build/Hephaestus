@@ -124,7 +124,7 @@ function ReviewOutcomeCell({
 	review: ReviewSummary;
 	workspaceSlug?: string;
 }) {
-	if (review.results === null || review.audience.kind === "PERSONAL") {
+	if (review.results === null || review.audience === "PERSONAL") {
 		return <span className="text-muted-foreground">—</span>;
 	}
 	const note = feedbackSentence(review.feedbackAfterReview, "work");

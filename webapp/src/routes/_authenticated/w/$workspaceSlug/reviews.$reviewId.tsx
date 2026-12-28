@@ -9,7 +9,6 @@ import type {
 	ReviewTraceContent,
 } from "@/api/types.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
-import { shortVersion } from "@/areas/reviews/admin/practice-reviews/report/report-display";
 import { reportSearchSchema } from "@/areas/reviews/admin/practice-reviews/report/report-search";
 import {
 	practiceReviewsSearchSchema,
@@ -118,7 +117,7 @@ function ReviewRoute() {
 	const own = member && reads.own.status === "ready" ? reads.own.data : undefined;
 	const detail = admin && reads.admin.status === "ready" ? reads.admin.data : undefined;
 	const visibleStaff = staff && detail?.contentState === "SHOWN" ? detail : undefined;
-	const technicalReview = visibleStaff?.audience.kind === "PERSONAL" ? undefined : visibleStaff;
+	const technicalReview = visibleStaff?.audience === "PERSONAL" ? undefined : visibleStaff;
 	const trace = reads.trace?.status === "ready" ? reads.trace.data.content : undefined;
 	const staffContext = caseContext(trace);
 	const context = own === undefined ? staffContext : caseContext(own);
@@ -275,7 +274,6 @@ function reviewPageState(
 	}
 	if (detail !== undefined) {
 		const visible = detail.contentState === "SHOWN";
-		const version = detail.reviewedVersion;
 		return {
 			status: "ready",
 			item: detail.contentState === "SHOWN" ? detail.item : undefined,
@@ -283,14 +281,14 @@ function reviewPageState(
 			createdAt: detail.createdAt,
 			reviewStatus: detail.status,
 			...(visible ? reviewVersion(detail.item, detail.itemVersion) : {}),
-			reviewedVersion: visible ? staffVersion(detail, version) : undefined,
+			reviewedVersion: visible ? reviewVersion(detail.item,detail.itemVersion).reviewedVersion : undefined,
 			elapsed: visible ? elapsed(detail.createdAt, detail.completedAt) : undefined,
 			startedBy: visible ? reads.startedBy : undefined,
 			files: fileSummary(reads.fileCount),
 			outcomes:
-				visible && detail.audience.kind !== "PERSONAL" ? (detail.results ?? undefined) : undefined,
+				visible && detail.audience !== "PERSONAL" ? (detail.results ?? undefined) : undefined,
 			practiceProgress:
-				visible && detail.audience.kind !== "PERSONAL"
+				visible && detail.audience !== "PERSONAL"
 					? planProgress(
 							detail.practices.filter((entry) => hasReviewOutcome(entry.results)).length,
 							detail.practices.length,
@@ -510,7 +508,7 @@ function CasePractices({
 	if (detail === undefined) {
 		return <p>Evidence is unavailable.</p>;
 	}
-	if (detail.audience.kind === "PERSONAL") {
+	if (detail.audience === "PERSONAL") {
 		return <p>Only {author ?? "the person"} can read the results.</p>;
 	}
 	const withheld = withheldContentWords(detail.contentState);
@@ -836,16 +834,6 @@ function reviewVersion(item: ItemRef, version: string | undefined | null) {
 
 function elapsed(created: Date, completed: Date | null | undefined) {
 	return completed == null ? undefined : durationBetween(created, completed);
-}
-
-function staffVersion(review: ReviewDetail, version: ReviewDetail["reviewedVersion"]) {
-	if (version != null && "commit" in version) {
-		return [version.ref, shortVersion(version.commit)].filter(Boolean).join(" · ");
-	}
-	if (version != null && "number" in version) {
-		return String(version.number);
-	}
-	return reviewVersion(review.item, review.itemVersion).reviewedVersion;
 }
 
 function CaseActions({

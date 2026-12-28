@@ -6,7 +6,7 @@ page_type: feature
 
 A repository review checks the default branch of a repository against your practices.
 It sends no feedback to anyone and judges no developer.
-Workspace admins and owners start it on **Practice reviews** and schedule it in **Review settings**, both under **Administration → Practices**.
+Workspace admins and owners start it under **Reviews**, on the **All reviews** tab, and schedule it on the **Settings** tab. **Reviews** is under **Admin** in the sidebar.
 
 Hephaestus can review GitHub and GitLab repositories. It cannot review Slack or Outline this way.
 
@@ -20,14 +20,14 @@ A repository review uses two kinds of practices:
 A repository review needs at least one practice that reviews files.
 
 Each review reads the files at one commit of the default branch, so the branch cannot move during the review.
-Its results are about a file or the repository, not about a developer.
+Its observations are about a file or the repository, not about a developer.
 Binary files and files larger than 2 MiB are not eligible, and no practice reviews them.
 
 A workspace runs one repository review at a time.
 
 ## Review a repository once
 
-1. Under **Administration → Practices**, open **Practice reviews**, then **Reviews**.
+1. Under **Admin**, open **Reviews**, then the **All reviews** tab.
 2. Select **Review repository**.
 3. Choose the **Repository**.
 4. Enter a **Budget (USD)**.
@@ -43,7 +43,7 @@ To open the new review, select **View requested review**.
 
 ## Review repositories on a schedule
 
-1. Under **Administration → Practices**, open **Review settings**.
+1. Under **Admin**, open **Reviews**, then the **Settings** tab.
 2. Under **Add a recurring check**, select **Repositories** in **Kind of work**.
 3. In **How often**, choose **Every day** or **Every week**.
 4. Enter **Budget for all repositories (USD)**.
@@ -66,13 +66,13 @@ If the month's spend shows **Unavailable cost**, raising the cap does not resume
 
 ## Read the report
 
-1. Under **Administration → Practices**, open **Practice reviews**, then **Reviews**.
+1. Under **Admin**, open **Reviews**, then the **All reviews** tab.
 2. Open the review of the repository.
 3. Select **Open the report**.
 
 **Reviewed or reused** counts the practice and file pairs that the review judged.
 A practice about the repository itself counts as one pair.
-The review reuses an earlier result when the file, its context, the practice, and the model are unchanged.
+The review reuses an earlier observation when the file, its context, the practice, and the model are unchanged.
 
 The report separates these results:
 
@@ -102,12 +102,12 @@ A renamed file counts as a new file.
 
 ## Cancel a repository review
 
-1. On **Practice reviews**, open the running review.
+1. On the **All reviews** tab of **Reviews**, open the running review.
 2. Select **Cancel review**.
 3. Select **Cancel review** in the confirmation.
 
 The review stops and cannot resume.
-Its report keeps the results that it already recorded.
+Its report keeps the observations that it already recorded.
 
 ## Export SARIF
 
@@ -131,9 +131,3 @@ On GitLab, Hephaestus usually records the change at the next sync, or at once if
 
 After the feedback retention period, the review's details expire, and the report shows **Details no longer kept**.
 Its totals stay readable, but SARIF export is no longer available.
-
-## Repository reviews for a team
-
-A project team's review of a repository follows the rules of [Team reviews](./practice-reviews.mdx#team-reviews).
-Only current team members can see its results, its report, and its SARIF export.
-The report and the SARIF export also need a workspace owner or admin.

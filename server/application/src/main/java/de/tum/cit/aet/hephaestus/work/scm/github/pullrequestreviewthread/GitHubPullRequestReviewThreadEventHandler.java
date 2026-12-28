@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -26,9 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class GitHubPullRequestReviewThreadEventHandler
-        implements ProviderEventHandler<GitHubPullRequestReviewThreadEventDTO> {
-    private static final EventTypeKey KEY = new EventTypeKey(
-            IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST_REVIEW_THREAD.getValue());
+        extends WorkEventHandling<GitHubPullRequestReviewThreadEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewThreadEventHandler.class);
 
@@ -52,21 +48,25 @@ public class GitHubPullRequestReviewThreadEventHandler
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubPullRequestReviewThreadEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.pull_request_review_thread";
+    }
+
+    @Override
+    protected Class<GitHubPullRequestReviewThreadEventDTO> payloadType() {
         return GitHubPullRequestReviewThreadEventDTO.class;
     }
 
     /** The payload's pull request carries review requests, which are dated by when Hephaestus received them. */
     @Override
-    public void handle(GitHubPullRequestReviewThreadEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubPullRequestReviewThreadEventDTO event, EventSteps attempt) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (attempt.claim("github.review_thread.event"))
-                handle(event, attempt.stored().receivedAt());
+            if (attempt.claim("github.review_thread.event")) handle(event, delivery.receivedAt());
         });
     }
 

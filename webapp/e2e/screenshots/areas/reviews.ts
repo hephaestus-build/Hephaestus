@@ -173,7 +173,7 @@ const staff = {
 	startedBy: null,
 	feedbackAfterReview: null,
 	item: paging,
-	audience: { kind: "PERSONAL" as const, teamProjectId: null },
+	audience: "PERSONAL" as const,
 	feedback: feedbackCounts([]),
 	results: null,
 	runtime: null,
@@ -199,10 +199,10 @@ const scan = {
 		label: repository,
 		url: `https://github.com/${repository}`,
 	},
-	audience: { kind: "OPERATIONAL", teamProjectId: null },
+	audience: "OPERATIONAL",
 	kind: "SCAN",
 	itemVersion: commit,
-	reviewedVersion: { kind: "REPOSITORY_COMMIT", commit, ref: "main" },
+
 	versionKind: "REPOSITORY_COMMIT",
 	createdAt: minutesAgo(40),
 	completedAt: minutesAgo(39),
@@ -253,7 +253,7 @@ const scanResult = {
 	severity: null,
 	summary: "The README gives the command to run the test suite.",
 	recordedAt: scan.completedAt,
-	anchors: [],
+
 	places: [],
 	problems: [],
 	evidenceHidden: false,
@@ -531,7 +531,7 @@ function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
 function courseTrace(entry: (typeof courseReviews)[number]) {
 	const detail = reviewDetail(entry);
 	const trace = reviewTraceOf(detail);
-	if (trace.content === null || entry.audience.kind === "PERSONAL") {
+	if (trace.content === null || entry.audience === "PERSONAL") {
 		return { ...trace, content: null, contentState: "HIDDEN" };
 	}
 	const results = allCourseResults.filter((recorded) => recorded.reviewId === entry.id);
@@ -552,7 +552,7 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 				shown: results.map((recorded) => ({
 					...recorded,
 					evidenceHidden: false,
-					anchors: [],
+
 					places: courseCitations(recorded).map(
 						({ path, startLine, endLine, side, sourceKind }) => ({
 							path,
@@ -910,7 +910,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${prefix}/practices/items/:itemId/trace`, ({ params }) => {
 			const matching = courseReviews.filter(
-				({ item, audience }) => item.id === params.itemId && audience.kind !== "PERSONAL",
+				({ item, audience }) => item.id === params.itemId && audience !== "PERSONAL",
 			);
 			return admin && matching[0] !== undefined
 				? HttpResponse.json({
@@ -933,7 +933,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				return HttpResponse.json(scanLineage);
 			}
 			const entry = courseReviews.find(
-				({ id, audience }) => id === reviewKey && audience.kind !== "PERSONAL",
+				({ id, audience }) => id === reviewKey && audience !== "PERSONAL",
 			);
 			return entry === undefined ? unknown() : HttpResponse.json(courseLineage(entry));
 		}),
@@ -1053,8 +1053,8 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				? HttpResponse.json({ ...feedbackDetail(), ...exampleFeedback, body: sentText })
 				: undefined,
 		),
-		...courseHandlers(role, instanceAdmin),
 		...seminarHandlers(role, instanceAdmin),
+		...courseHandlers(role, instanceAdmin),
 	];
 }
 
@@ -1139,7 +1139,7 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 	}));
 
 	return [
-		...courseHandlers(role, instanceAdmin, seminarCourse),
+
 		http.get(`*/workspaces/${seminarCourse.slug}/practice-groups`, () =>
 			HttpResponse.json(seminarCourse.groups),
 		),
@@ -1260,7 +1260,7 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 									sourceKind,
 								}),
 							),
-							anchors: [],
+
 						})),
 					},
 					feedback: { loaded: true, onWork: [], onPracticePage: [] },

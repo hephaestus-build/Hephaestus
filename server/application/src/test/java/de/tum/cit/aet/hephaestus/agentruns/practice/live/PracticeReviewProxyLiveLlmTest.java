@@ -480,8 +480,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 base.script(),
                 base.scan(),
                 base.lineNotes(),
-                base.guidance(),
-                null);
+                base.guidance());
         Practice practice = runtimePracticeVersions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), SLUG, new ItemKind("scm.pull_request"), definition, null, 0, null));
         practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
@@ -635,8 +634,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 false,
                 Set.of(),
                 Set.of(),
-                null,
-                null,
                 null,
                 null,
                 null,

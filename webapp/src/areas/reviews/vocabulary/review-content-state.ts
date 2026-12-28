@@ -2,7 +2,7 @@ import type { ReviewContentState } from "@/api/types.gen";
 
 /**
  * What a review says in place of the content that a read does not show (ADR 0167 decision 3). The
- * words name no cause. A team the reader may not read, or a removed team, reads as HIDDEN. Once the
+ * words name no cause. A board review reads as HIDDEN on every shared page. Once the
  * submitted version that a review read ends, it shows no evidence: a withdrawal, an expiry and an
  * erasure read alike.
  */

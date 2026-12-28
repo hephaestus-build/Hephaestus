@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
@@ -54,6 +54,7 @@ export const Route = createFileRoute(
 });
 
 function PracticeReviewOverviewRoute() {
+	const showPractices = useLocation({ select: ({ hash }) => hash === "practice-review-counts" });
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const { range } = search;
@@ -92,6 +93,7 @@ function PracticeReviewOverviewRoute() {
 				notAppliedNote="Not applied on the overview"
 			/>
 			<PracticeReviewOverviewPage
+				showPractices={showPractices}
 				workspaceSlug={workspaceSlug}
 				range={range}
 				onRangeChange={(next) => {

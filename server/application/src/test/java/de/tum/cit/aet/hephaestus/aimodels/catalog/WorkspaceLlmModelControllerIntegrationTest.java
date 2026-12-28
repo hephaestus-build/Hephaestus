@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -632,30 +631,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(available)
                 .extracting(AvailableLlmModelDTO::scope)
                 .containsExactlyInAnyOrder(LlmModelScope.SHARED, LlmModelScope.WORKSPACE);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldNameThePurposesEachAvailableModelCanServeWhenListed() {
-        Workspace workspace = setupWorkspace("avail-purpose-ws");
-        LlmModel chat = seedInstanceModel("gpt-5-purpose-upstream", ModelVisibility.PUBLIC, true);
-
-        List<AvailableLlmModelDTO> available = webTestClient
-                .get()
-                .uri("/workspaces/{slug}/llm/available-models", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(new ParameterizedTypeReference<List<AvailableLlmModelDTO>>() {})
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(available)
-                .filteredOn(model -> model.id().equals(chat.getId()))
-                .singleElement()
-                .extracting(AvailableLlmModelDTO::purposes)
-                .isEqualTo(List.of(ModelPurpose.PRACTICE_REVIEW, ModelPurpose.CONVERSATION));
     }
 
     @Test

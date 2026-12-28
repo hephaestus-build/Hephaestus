@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense,type RefObject } from "react";
 
 import { LevelBodySkeleton } from "@/areas/reviews/admin/practice-reviews/LevelBodySkeleton";
 import type { RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
@@ -14,7 +14,9 @@ import { DrawerBody } from "@/components/ui/drawer";
 const ReviewDrawerRecord = lazy(async () => import("./-ReviewDrawerRecord"));
 const labelOf = (entry: PracticeReviewLevel) => PRACTICE_REVIEW_LEVEL_LABELS[entry.kind];
 
-interface PracticeReviewDrawerProps {
+export interface PracticeReviewDrawerProps {
+	pageLabel?:string;
+	opener:RefObject<HTMLElement|null>;
 	workspaceSlug: string;
 	stack: PracticeReviewLevel[];
 	onClose: (depth: number) => void;
@@ -22,14 +24,15 @@ interface PracticeReviewDrawerProps {
 }
 
 export function PracticeReviewDrawer({
+	pageLabel="Reviews",opener,
 	workspaceSlug,
 	stack,
 	onClose,
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
-	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf });
+	const pathAt = levelPathAt(stack, { pageLabel, labelOf });
 	return (
-		<DetailDrawerStack stack={stack} onClose={onClose}>
+		<DetailDrawerStack stack={stack} opener={opener} onClose={onClose}>
 			{(entry, level) => {
 				const path = pathAt(level);
 				return (

@@ -72,7 +72,7 @@ export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
  */
 export type PracticeLevelParts = Pick<
 	PracticeDetailLevelProps,
-	"chips" | "guide" | "guidanceOnly" | "observations" | "timeframe" | "feedbackContent"
+	"chips" | "guide" | "guidanceOnly" | "observations" | "timeframe"
 >;
 
 export interface PracticeGroupDetailDrawerProps {

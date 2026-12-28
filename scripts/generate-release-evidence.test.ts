@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
 	buildManifest,
@@ -470,7 +471,7 @@ await captureSubject(${JSON.stringify(subject)}, ${JSON.stringify(directory)}, a
 	},
 );
 
-void test("captures every subject with at most two in flight", async () => {
+void test("captures every subject with at most three in flight", async () => {
 	const subjects = planEvidenceSubjects(await evidenceImages(), platformDigest);
 	const completed: string[] = [];
 	let active = 0;
@@ -482,36 +483,83 @@ void test("captures every subject with at most two in flight", async () => {
 		completed.push(evidenceStem(subject));
 		active -= 1;
 	});
-	assert.equal(peak, 2);
+	assert.equal(peak, 3);
 	assert.deepEqual(completed.toSorted(), subjects.map(evidenceStem).toSorted());
 });
 
-void test("waits for in-flight capture after failure and never starts another batch", async () => {
+void test("fills free slots while an earlier subject is still running", async () => {
 	const subjects = planEvidenceSubjects(await evidenceImages(), platformDigest);
-	const inFlight = Promise.withResolvers<undefined>();
-	const started = Promise.withResolvers<undefined>();
-	const failure = new Error("scanner failed");
+	const first = Promise.withResolvers<undefined>();
+	const started: string[] = [];
+	const capture = captureSubjects(subjects, async (subject) => {
+		started.push(evidenceStem(subject));
+		if (subject === subjects[0]) {
+			await first.promise;
+		}
+	});
+	try {
+		await setImmediate();
+		assert.deepEqual(started, subjects.map(evidenceStem));
+	} finally {
+		first.resolve(undefined);
+		await capture;
+	}
+});
+
+void test("stops starting subjects after a failure, waits for running captures and names their errors", async () => {
+	const subjects = planEvidenceSubjects(await evidenceImages(), platformDigest);
+	const first = Promise.withResolvers<undefined>();
+	const second = Promise.withResolvers<undefined>();
+	const third = Promise.withResolvers<undefined>();
+	const pending = [first, second, third];
+	const firstSubject = subjects[0];
+	const thirdSubject = subjects[2];
+	assert.ok(firstSubject !== undefined && thirdSubject !== undefined);
+	const failedFirst = new Error("first scanner failed");
+	const failedThird = new Error("third scanner failed");
 	let captures = 0;
 	let settled = false;
 	const capture = captureSubjects(subjects, async () => {
+		const gate = pending[captures];
 		captures += 1;
-		if (captures === 1) {
-			throw failure;
-		}
-		started.resolve(undefined);
-		await inFlight.promise;
+		await gate?.promise;
 	});
-	async function settle(): Promise<void> {
-		await assert.rejects(capture, { name: "AggregateError", errors: [failure] });
-		settled = true;
+	async function outcome(): Promise<unknown> {
+		try {
+			await capture;
+			return undefined;
+		} catch (error) {
+			return error;
+		} finally {
+			settled = true;
+		}
 	}
-	const rejected = settle();
-	await started.promise;
-	await Promise.resolve();
-	assert.equal(settled, false);
-	inFlight.resolve(undefined);
-	await rejected;
-	assert.equal(captures, 2);
+	const finished = outcome();
+	try {
+		assert.equal(captures, 3);
+		first.reject(failedFirst);
+		await setImmediate();
+		second.resolve(undefined);
+		await setImmediate();
+		assert.equal(settled, false);
+		assert.equal(captures, 3);
+	} finally {
+		first.resolve(undefined);
+		second.resolve(undefined);
+		third.reject(failedThird);
+		await finished;
+	}
+	const reason = await finished;
+	assert.ok(reason instanceof AggregateError);
+	const errors: unknown[] = reason.errors;
+	const named = errors.map((error) => {
+		assert.ok(error instanceof Error);
+		return { message: error.message, cause: error.cause };
+	});
+	assert.deepEqual(named, [
+		{ message: `${evidenceStem(firstSubject)}: ${String(failedFirst)}`, cause: failedFirst },
+		{ message: `${evidenceStem(thirdSubject)}: ${String(failedThird)}`, cause: failedThird },
+	]);
 });
 
 void test("the evidence reads the platform plan that the planner writes, and refuses a malformed one", async () => {

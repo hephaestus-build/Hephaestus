@@ -86,7 +86,6 @@ export interface PracticeDetailLevelProps {
 	 * alike. Without it the level shows every card and offers no timeframe.
 	 */
 	timeframe?: PracticeTimeframe;
-	feedbackContent?: ReactNode;
 	/** The developer's practice feedback; the level shows the cards written about this practice. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
 	/**
@@ -159,7 +158,6 @@ export function PracticeDetailLevel({
 	onTabChange,
 	observations,
 	timeframe,
-	feedbackContent,
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
@@ -242,18 +240,16 @@ export function PracticeDetailLevel({
 					)}
 				</LineTabsRail>
 				<TabsContent value="feedback">
-					{feedbackContent ?? (
-						<PracticeFeedbackSection
-							feedback={feedback}
-							onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
-							ratingProps={ratingProps}
-							renderCopy={renderCopy}
-							onOpenObservation={onOpenObservation}
-							onOpenGroup={onOpenGroup}
-							markedFeedbackId={markedFeedbackId}
-							onFeedbackArrivalShown={onFeedbackArrivalShown}
-						/>
-					)}
+					<PracticeFeedbackSection
+						feedback={feedback}
+						onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
+						ratingProps={ratingProps}
+						renderCopy={renderCopy}
+						onOpenObservation={onOpenObservation}
+						onOpenGroup={onOpenGroup}
+						markedFeedbackId={markedFeedbackId}
+						onFeedbackArrivalShown={onFeedbackArrivalShown}
+					/>
 				</TabsContent>
 				<TabsContent value="results">{observations.content}</TabsContent>
 				{hasGuide && <TabsContent value="guide">{guide}</TabsContent>}

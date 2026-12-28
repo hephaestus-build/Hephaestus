@@ -62,7 +62,6 @@ public interface TrialReviews {
             ReviewOrigin origin,
             @Nullable Long requestedById,
             ReviewAudience audience,
-            @Nullable UUID audienceTeamId,
             long itemId,
             @Nullable String itemVersion,
             ReviewVersionKind versionKind,

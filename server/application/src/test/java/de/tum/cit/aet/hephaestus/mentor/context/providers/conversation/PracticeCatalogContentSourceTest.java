@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeCatalogContentSourceTest extends BaseUnitTest {
     @Test
     void shouldStageTheDefinitionsTheCatalogOwnerAuthorized() {
-        var practices = mock(Practices.class);
+        var practices = mock(FeedbackPractices.class);
         when(practices.list(1))
                 .thenReturn(List.of(new CatalogPractice(
                         "clear-names",
@@ -38,7 +38,7 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnEmptyAuthorizedCatalogEmpty() {
-        var practices = mock(Practices.class);
+        var practices = mock(FeedbackPractices.class);
         when(practices.list(1)).thenReturn(List.of());
         assertThat(new PracticeCatalogContentSource(practices, new JsonMapper())
                         .buildPayload(1L)
@@ -48,7 +48,7 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldListWholePracticesUpToTheBoundAndNameEveryOneLeftOut() {
-        var practices = mock(Practices.class);
+        var practices = mock(FeedbackPractices.class);
         List<CatalogPractice> many = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             many.add(practice("p-%02d".formatted(i), "c"));
@@ -84,7 +84,7 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldShortenTheOnePracticeLeftWhenItAloneIsTooLargeAndNameWhatItShortened() {
-        var practices = mock(Practices.class);
+        var practices = mock(FeedbackPractices.class);
         when(practices.list(1)).thenReturn(List.of(practice("huge", "z".repeat(200_000))));
         var mapper = new JsonMapper();
 

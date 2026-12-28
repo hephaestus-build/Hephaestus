@@ -5,8 +5,8 @@ page_type: feature
 ---
 
 A workspace brings together your team’s repositories, members, practices, and integrations.
-If you are a workspace admin or owner, check the workspace name at the top of the sidebar before you open **Administration**.
-To change your own notifications or AI choice, open [User settings](./user-settings) instead.
+If you are a workspace admin or owner, check the workspace name at the top of the sidebar before you open a page under **Admin**.
+To change your own notifications or AI choice, open [Your settings](./user-settings) instead.
 
 ## Workspaces and connections
 
@@ -67,27 +67,31 @@ Membership changes appear after the next sync.
 
 ## Set up practice reviews
 
-After you create a workspace, **Overview** opens with the setup steps.
+A new workspace starts with practice reviews off.
+After you create a workspace, **Overview** opens with the steps under **Set up this workspace**.
 
-1. Choose what Hephaestus reads.
-2. Choose a review model and set its budget.
+1. Connect the tool where your team works.
+2. Choose how reviews start.
 3. Choose the practices to review.
-4. Turn on reviews.
-5. Open **My reviews** to check a review of your work.
+4. Choose a review model.
+5. Choose a feedback mode.
+6. Check the first review in the workspace.
 
-Use **Review recent work** to review work from before you turned on reviews.
+Under **First review**, select **Review recent work** to review work from before you turned on reviews.
+Hephaestus starts this review only when you request it.
+Its results appear on members’ Practices pages.
 Hephaestus withholds feedback on merged work.
 
-Open **Overview** from **Admin** to check what needs attention.
-**How it stands** shows which features are on and where to change them.
+Open **Overview** from **Admin** to check what needs attention, the live queue, review activity, and AI spending.
+Select a date in the review calendar to open the reviews, results, or feedback counted for that date.
 
-In **All reviews**, open **Review activity** to see review times and outcomes by practice.
-In **Feedback**, open **Delivery breakdown** to see where feedback arrived and why Hephaestus held it back.
+Under **Reviews**, open the **Overview** tab for all practice figures and the delivery breakdown.
+The breakdown shows where feedback arrived and why Hephaestus held it back.
 
 ## Repositories
 
 A workspace member can see a monitored repository when Hephaestus confirms that every current member can read it on the provider.
-The same rule applies to repositories and repository labels on **Teams**.
+The same rule applies to repositories and repository labels on **People**.
 Workspace admins can see all monitored repositories.
 
 For a **GitHub App** workspace, change repository access in the app installation on GitHub.
@@ -95,7 +99,7 @@ Hephaestus mirrors the repositories that you grant to the app.
 
 For a **token-managed** workspace:
 
-1. Under **Administration → Integrations**, open GitHub or GitLab.
+1. Under **Admin**, open **Integrations**, then GitHub or GitLab.
 2. Under **Manage repositories**, enter the full repository path in **Add a repository**.
 
 The first sync takes longer for large repositories and long histories.
@@ -105,7 +109,7 @@ Webhooks and scheduled syncs collect later changes.
 
 You can change which projects of the GitLab group the workspace follows while the GitLab connection is active.
 
-1. Under **Administration → Integrations**, open **GitLab**.
+1. Under **Admin**, open **Integrations**, then **GitLab**.
 2. Under **Projects to follow**, choose one option:
    - **All projects in the group** adds each project that Hephaestus finds in the group at its next check. Select **Add new projects** to confirm.
    - **Only the projects listed below** keeps the current projects and adds no new ones.
@@ -140,7 +144,7 @@ An answer about the repository that a member already has [stays in that member's
 
 ## Manage members and roles
 
-Workspace admins and owners can see the list of members under **Administration → Members**.
+Workspace admins and owners can see the list of members under **People**, on the **Members** tab.
 
 Members and teams come from the connected service:
 
@@ -148,12 +152,14 @@ Members and teams come from the connected service:
 - A GitLab workspace mirrors the connected group. With **Selected projects**, members come from the chosen projects and the subgroups that contain them.
 
 If a member or team is wrong, correct it in GitHub or GitLab and wait for the next sync.
-To configure teams, open **Team setup**.
+To configure teams, open **People**, then the **Team setup** tab.
+A workspace admin can hide a repository from a team's activity.
+Each team has its own setting.
 
 A member has one role: **Owner**, **Admin**, or **Member**.
 To change a role:
 
-1. Under **Administration**, open **Members**.
+1. Open **People**, then the **Members** tab.
 2. Find the member.
 3. Choose a role in the member’s role list.
 
@@ -166,7 +172,7 @@ To make or remove an owner, you must have signed in recently.
 A workspace always keeps at least one owner.
 
 A member who leaves loses access, and their history stays recorded.
-Members can [leave a workspace](./user-settings#workspaces) in **User settings**.
+Members can [leave a workspace](./user-settings#workspaces) in **Your settings**.
 Members also leave when GitHub or GitLab no longer lists them, and they return when it lists them again.
 
 If the workspace uses a GitHub token of someone who is not in the organization, GitHub does not list all members.
@@ -174,11 +180,12 @@ Then nobody leaves the workspace through a sync, admins included.
 Such a sync also changes no role. A person whom GitHub lists again returns as a member.
 Use the token of a member of the organization, or remove people who left by hand.
 
-A member who left in **User settings** stays out at every sync, until an admin selects **Add back to workspace** in their row under **Members**.
+A member who left in **Your settings** stays out at every sync.
+That ends when an admin selects **Add back to workspace** in their row on the **Members** tab.
 
 To remove a member:
 
-1. Under **Administration**, open **Members**.
+1. Open **People**, then the **Members** tab.
 2. Open the **⋯** menu in the member’s row.
 3. Select **Remove from workspace**, then confirm.
 
@@ -208,35 +215,13 @@ A replacement connection starts with a silent first import too. Later grants and
 
 These emails go to your verified address. You cannot turn them off.
 
-### Team project join links
-
-A team project join link lets a person join one team project by themselves.
-They sign in, open the link, see the team and its workspace, and confirm.
-
-- A member of the workspace joins the team.
-- A person who is not a member yet becomes a **Member** of the workspace and joins the team.
-- In a workspace connected to a GitHub organization or a GitLab group, only current members can join through the link.
-  The member list comes from GitHub or GitLab there, so the next sync would remove anyone else again.
-
-To make a link, open **Team projects** in the workspace admin area, and select **Create join link** on the team.
-Then select **Copy link**, and send it to the people who should join.
-
-A team project has one link at a time. The link stops working 30 days after it was made, and the team shows the date.
-To stop it sooner, select **Revoke link**. People who joined with it stay members.
-After a link expires or you revoke it, you can make a new one.
-
-When you remove someone from the workspace or from a team project, the links that exist at that moment no longer let them back in.
-Someone who left by themselves can join again through a live link.
-To let a removed person back, revoke the team's link and create a new one.
-The old link then stops for everyone, so share the new link with the others who still need it.
-
 ## Practices and AI
 
-Workspace admins choose these settings under **Administration**:
+Workspace admins choose these settings:
 
-- The practices of the workspace, in **Practice setup**. [Practices](./practices.mdx) gives the steps.
-- Whether practice reviews run, which work they cover, and the feedback mode, in **Review settings**. [Practice reviews and feedback mode](./practice-reviews.mdx) gives the steps.
-- The models for practice reviews and conversations, in **AI models**, and the cap on your own provider, in **AI usage**. [AI models and spending](./ai-models.mdx) gives the steps.
+- The practices of the workspace, in **Practice setup**, a button on **Practices**. [Practices](./practices.mdx) gives the steps.
+- Whether practice reviews run, their work and feedback mode, under **Reviews**, on the **Settings** tab. [Practice reviews and feedback mode](./practice-reviews.mdx) gives the steps.
+- The models for practice reviews and conversations, in **AI models**, and your provider's cap, on **Usage and budget**. [AI models and spending](./ai-models.mdx) gives the steps.
 
 To hide members or teams from workspace activity, see [Activity](./activity).
 
@@ -255,7 +240,7 @@ If your workspace had it on, the upgrade turned it off and recorded that once in
 
 Hephaestus checks GitLab tokens every 6 hours and rotates them, as [Create a workspace](#create-a-workspace) describes.
 The connection page shows the expiry date, or says that the token has no expiry.
-When GitHub or GitLab refuses a token, its card under **Administration → Integrations** and its page say, for example, **GitHub no longer accepts this token**.
+When GitHub or GitLab refuses a token, its card on **Integrations** and its page say, for example, **GitHub no longer accepts this token**.
 [When a connection needs attention](./integrations#when-a-connection-needs-attention) lists the other notices.
 Sync cannot continue until you replace the token.
 
@@ -268,7 +253,7 @@ If you must change the account, first mark the observations that are wrong, whil
 If another workspace uses the same GitLab token, do not rotate it in GitLab, because that ends it for every workspace that uses it.
 Create a separate token for this workspace instead.
 
-1. Under **Administration → Integrations**, select **Replace token** on the card of GitHub or GitLab.
+1. Under **Admin**, open **Integrations**, and select **Replace token** on the card of GitHub or GitLab.
    If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token** for GitHub, or **New access token** for GitLab.
 3. Select **Replace token**.
@@ -287,13 +272,13 @@ Then Hephaestus syncs the work again, and you add your repositories or select yo
 
 Owners and admins get an email when a token needs replacement.
 Its link opens the page where you replace the token.
-You can turn it off with **Workspace connection alerts** in **User settings → Email notifications**.
+You can turn it off with **Workspace connection alerts** in **Your settings → Email notifications**.
 GitHub App tokens renew automatically.
 Hephaestus does not track the expiry of GitHub personal access tokens.
 
 ## Unavailable repositories
 
-When Hephaestus cannot read a monitored repository, **Administration → Integrations** shows **Repository not found or not accessible**.
+When Hephaestus cannot read a monitored repository, **Integrations** shows **Repository not found or not accessible**.
 The repository may be deleted or renamed, or the connection may have lost access.
 Hephaestus keeps the repository and its stored work, and sync waits.
 
@@ -335,7 +320,7 @@ A Slack direct message that waited for more than 6 hours gets no answer, and Hep
 If such a message uses clear English words about self-harm, Hephaestus still sends its [fixed reply](./ask-hephaestus) after the workspace resumes.
 
 Only its admins and owners still see it in the workspace switcher.
-Any page of it opens its **Workspace settings**, which say that it is suspended.
+Any page of it opens its **Settings**, which say that it is suspended.
 
 1. Open the workspace.
 2. Select **Resume workspace**.
@@ -381,11 +366,11 @@ You cannot turn this email off.
 
 Earlier versions let an admin save a text that says where members find help.
 No page shows this text to members.
-They read the text of the instance under **User settings → Who runs this server**.
+They read the text of the instance under **Your settings → Who runs this server**.
 
-If your workspace still has a saved text, **Workspace settings** shows it under **Support resources**.
+If your workspace still has a saved text, the workspace's **Settings** shows it under **Support resources**.
 
-1. Open **Workspace settings**.
+1. Under **Admin**, open **Settings**.
 2. Under **Support resources**, select **Remove text**, and confirm. You cannot undo this.
 
 ## More admin tasks
@@ -407,7 +392,7 @@ Hephaestus cannot restore it.
 Only an owner can delete a workspace, and you must have signed in recently.
 A suspended workspace can be deleted too.
 
-1. Under **Administration**, open **Workspace settings**.
+1. Under **Admin**, open **Settings**.
 2. Under **Danger zone**, select **Delete workspace**.
 3. Read what the dialog says that deletion erases and what survives.
 4. Enter the short name of the workspace, and select **Delete workspace** again.
@@ -438,7 +423,7 @@ These survive the deletion:
 
 Membership comes from GitHub or GitLab.
 
-1. Under **Administration**, open **Members** and look for the person.
+1. Open **People**, then the **Members** tab, and look for the person.
 2. If they are missing, correct their access in GitHub or GitLab.
 3. Wait for the next sync.
 
@@ -449,8 +434,8 @@ For a token-managed workspace, check the list under **Manage repositories**.
 
 ### A connection shows a sync error
 
-1. For repository errors, open **Administration → Integrations**, then GitHub or GitLab, then **Manage repositories**.
-2. For Slack errors, open **Administration → Integrations → Slack**.
+1. For repository errors, open **Integrations**, then GitHub or GitLab, then **Manage repositories**.
+2. For Slack errors, open **Integrations**, then **Slack**.
 3. Read the last error of the affected resource.
 4. Check its access in the connected service.
 5. Select **Sync now**.
@@ -463,17 +448,17 @@ Hephaestus finishes a GitHub or Slack connection only in the browser that starte
 If the provider sends you back in another browser, if the connection took longer, or if you reload a finished connection, Hephaestus connects nothing.
 
 1. Open Hephaestus in the browser that you use to sign in to the provider.
-2. Open **Administration → Integrations** and start the connection again.
+2. Open **Integrations** and start the connection again.
 
 ### A team is missing
 
 1. Check that the team exists in GitHub or GitLab.
 2. Wait for the next sync.
 
-### Members do not see a Practice profile
+### Members do not see a Practices page [#members-do-not-see-a-practice-profile]
 
 Practice reviews are off in this workspace.
-Turn them on in **Review settings**, and check the [setup steps](#set-up-practice-reviews).
+Turn them on under **Reviews**, on the **Settings** tab, and check the [setup steps](#set-up-practice-reviews).
 
 ### Hephaestus does not answer
 

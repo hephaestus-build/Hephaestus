@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +27,7 @@ public record ReviewFilterParams(
         @Nullable Instant to,
         @Nullable ReviewListSort sort,
         @Nullable ReviewQueueState queueState,
+        @Size(max = 64) @Nullable String itemKind,
         @Nullable ReviewOrigin origin,
         @Nullable UUID batchId,
         @Size(max = 100) @Nullable String failedPractice,
@@ -45,7 +47,8 @@ public record ReviewFilterParams(
             @Nullable Instant from,
             @Nullable Instant to,
             @Nullable ReviewListSort sort,
-            @Nullable ReviewQueueState queueState) {
+            @Nullable ReviewQueueState queueState,
+            @Nullable String itemKind) {
         this(
                 status,
                 kind,
@@ -57,6 +60,7 @@ public record ReviewFilterParams(
                 to,
                 sort,
                 queueState,
+                itemKind,
                 null,
                 null,
                 null,
@@ -78,6 +82,7 @@ public record ReviewFilterParams(
 
     public ReviewFilterParams validated() {
         new TimeWindow(from, to);
+        if (itemKind != null) new ItemKind(itemKind);
         return this;
     }
 }

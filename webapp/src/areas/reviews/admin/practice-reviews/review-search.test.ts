@@ -10,10 +10,32 @@ import {
 	resultsQuery,
 	resultsSearchSchema,
 	reviewsQuery,
+	reviewTabCountsQuery,
 	reviewsSearchSchema,
 } from "./review-search";
 
 describe("practice review search", () => {
+	it("keeps live review counts, rows and UTC boundaries together until the filter is cleared", () => {
+		const scope = carriedScope(
+			reviewsSearchSchema.parse({
+				liveOnly: true,
+				from: "2026-03-10",
+				to: "2026-03-10",
+				utcDates: true,
+			}),
+		);
+		const expected = {
+			from: new Date("2026-03-10T00:00:00Z"),
+			to: new Date("2026-03-11T00:00:00Z"),
+			liveOnly: true,
+		};
+		expect(reviewTabCountsQuery(scope)).toMatchObject(expected);
+		expect(reviewsQuery(scope, 20)).toMatchObject(expected);
+		expect(reviewTabCountsQuery({ ...scope, ...clearedScopeFilters() })).not.toHaveProperty(
+			"liveOnly",
+		);
+		expect(reviewsSearchSchema.parse({ liveOnly: "bad" }).liveOnly).toBeUndefined();
+	});
 	it("canonicalizes invalid URL filters", () => {
 		const feedback = feedbackSearchSchema.parse({
 			state: ["DELIVERED", "made-up"],
@@ -58,6 +80,14 @@ describe("practice review search", () => {
 		expect(query.to).toBeInstanceOf(Date);
 		expect(query.to?.getDate()).toBe(4);
 		expect(query.to?.getHours()).toBe(0);
+	});
+
+	it("keeps calendar figure links in UTC across the three lists", () => {
+		const search = { from: "2026-10-25", to: "2026-10-25", utcDates: true } as const;
+		const window = { from: new Date("2026-10-25T00:00:00Z"), to: new Date("2026-10-26T00:00:00Z") };
+		expect(reviewsQuery(reviewsSearchSchema.parse(search), 25)).toMatchObject(window);
+		expect(resultsQuery(resultsSearchSchema.parse(search), 25)).toMatchObject(window);
+		expect(feedbackQuery(feedbackSearchSchema.parse(search), 25)).toMatchObject(window);
 	});
 
 	it("gives the reviews list the same day window as its sibling lists, alongside the status", () => {

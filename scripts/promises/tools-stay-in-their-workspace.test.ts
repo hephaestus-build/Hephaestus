@@ -28,17 +28,14 @@ const NAMES: Readonly<Record<string, string>> = {
 	itemId: "item",
 	itemUrl: "address",
 	practiceSlug: "practice",
-	practiceSlugs: "boardPractice",
 	practiceVersionId: "practiceVersion",
 	repositoryItemId: "repositoryItem",
 	reviewId: "review",
 	slug: "practice",
 	stepId: "step",
-	submittedVersionId: "version",
-	teamId: "team",
 	trialId: "trial",
 	versionId: "draftVersion",
-	"get_review_step reviewId": "teamReview",
+	"get_review_step reviewId": "workReview",
 	"preview_practice_reset slug": "adoptedPractice",
 	"publish_practice expectedVersionId": "draftVersion",
 	"publish_practice practiceSlug": "draft",
@@ -153,8 +150,6 @@ async function prepared(
 		.map((row) => asRecord(row, "proposal"))
 		.find((row) => row.slug === values.draft);
 	assert.ok(draft);
-	const { teams } = await client.read("list_team_projects");
-	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
 	const more = async (name: string, given: Readonly<Record<string, unknown>>) => {
 		if (name === "remove_practice") {
 			return { etag: practiceTag };
@@ -176,14 +171,9 @@ async function prepared(
 			return { etag };
 		}
 		if (name === "try_practice" || name === "save_practice_case") {
-			const ofTheBoard = {
-				practiceSlug: values.boardPractice,
-				itemId: asRecord(board, "board").itemId,
-			};
 			return {
 				...(name === "try_practice" && { waitSeconds: 0 }),
 				...(!("itemId" in given || "itemUrl" in given) && { itemId: values.item }),
-				...("submittedVersionId" in given && ofTheBoard),
 			};
 		}
 		return {
@@ -312,7 +302,6 @@ void test("an AI client stays in its workspace", async (t) => {
 		group: JSON.stringify(other.values.group),
 		project: JSON.stringify(other.workspace.project),
 		review: JSON.stringify(other.values.review),
-		team: JSON.stringify(other.values.team),
 		person: JSON.stringify(other.people.colleague.name),
 	};
 	const before = await overview(theirs);

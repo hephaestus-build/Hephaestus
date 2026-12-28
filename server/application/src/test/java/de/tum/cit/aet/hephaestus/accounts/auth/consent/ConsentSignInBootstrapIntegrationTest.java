@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
+import de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -202,26 +202,23 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
                 jdbc,
                 WorkspaceTestFixtures.activeWorkspace(
                         "host-" + UUID.randomUUID().toString().substring(0, 8)));
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", course.getId());
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
-                team,
-                course.getId(),
-                "Cup return");
-        String teamRoute = "/workspaces/" + course.getWorkspaceSlug() + "/host/teams/" + team;
-        var pending = hostSession(host, "host-pending", course, team, false);
-        var completed = hostSession(host, "host-completed", course, team, true);
+        jdbc.update("UPDATE workspace SET board_reviews_enabled = TRUE WHERE id = ?", course.getId());
+        String workspaceRoute = "/workspaces/" + course.getWorkspaceSlug() + "/host/practices";
+        var pending = hostSession(host, "host-pending", course, false);
+        var completed = hostSession(host, "host-completed", course, true);
 
-        host.get(completed.accessToken(), teamRoute).expectStatus().isOk().expectBody(Void.class);
-        host.get(completed.accessToken(), "/host/teams").expectStatus().isOk().expectBody(Void.class);
-        host.get(pending.accessToken(), teamRoute)
+        host.get(completed.accessToken(), workspaceRoute).expectStatus().isOk().expectBody(Void.class);
+        host.get(completed.accessToken(), "/host/workspaces")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        host.get(pending.accessToken(), workspaceRoute)
                 .expectStatus()
                 .isEqualTo(428)
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.NOTICE_REQUIRED.uri().toString());
-        host.get(pending.accessToken(), "/host/teams")
+        host.get(pending.accessToken(), "/host/workspaces")
                 .expectStatus()
                 .isEqualTo(428)
                 .expectBody(Void.class);
@@ -241,16 +238,10 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private HostSessions.Tokens hostSession(
-            HostSessionClient host, String name, Workspace course, UUID team, boolean noticeCompleted) {
+            HostSessionClient host, String name, Workspace course, boolean noticeCompleted) {
         String cookie = host.signIn(name);
         long account = McpAuthorizationFlow.accountId(cookie);
         memberships.createMembership(course, account, WorkspaceRole.MEMBER);
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                course.getId(),
-                team,
-                account);
         if (noticeCompleted) {
             String organization = consentService.status(account).researchOrganization();
             consentService.completeFirstLogin(

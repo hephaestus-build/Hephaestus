@@ -16,6 +16,11 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 class OutlineSourceReader implements DocumentServers, DocumentHistory {
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
     private final StoredConnectionQuery connections;
 
     @Override

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -24,101 +23,6 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
 
     String route(UUID id) {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + id + "/response";
-    }
-
-    @Test
-    @WithAdminUser
-    void ratingKeepsAnswerAndUndoKeepsRating() {
-        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var base = route(row.getId()).replace("/response", "");
-        client.put()
-                .uri(base + "/answer")
-                .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("resolution", "ADDRESSED"))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.answerId")
-                .exists()
-                .jsonPath("$.answeredAt")
-                .exists();
-        var answer = responses.findCurrent(workspace.getId(), row.getId()).orElseThrow();
-
-        client.put()
-                .uri(base + "/rating")
-                .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("usefulness", "HELPFUL", "note", "Clear next step"))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.answerId")
-                .isEqualTo(answer.getId().toString())
-                .jsonPath("$.ratedAt")
-                .exists();
-        var rated = responses.findCurrent(workspace.getId(), row.getId()).orElseThrow();
-        assertThat(rated.getAnsweredAt()).isEqualTo(answer.getAnsweredAt());
-
-        client.delete()
-                .uri(base + "/answer/" + UUID.randomUUID())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.resolution")
-                .isEqualTo("ADDRESSED");
-        client.delete()
-                .uri(base + "/answer/" + answer.getId())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.resolution")
-                .doesNotExist()
-                .jsonPath("$.usefulness")
-                .isEqualTo("HELPFUL")
-                .jsonPath("$.ratingNote")
-                .isEqualTo("Clear next step");
-    }
-
-    @Test
-    @WithAdminUser
-    void anotherDeveloperCannotAnswerOrRateTheFeedback() {
-        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        long other = anotherMember("Another recipient");
-        jdbc.update(
-                "UPDATE feedback SET person_account_id=? WHERE workspace_id=? AND id=?",
-                other,
-                workspace.getId(),
-                row.getId());
-        var base = route(row.getId()).replace("/response", "");
-        client.put()
-                .uri(base + "/answer")
-                .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("resolution", "DISAGREE"))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        client.put()
-                .uri(base + "/rating")
-                .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("usefulness", "HELPFUL"))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        client.post()
-                .uri(base + "/comment-removal")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(responses.findCurrent(workspace.getId(), row.getId())).isEmpty();
     }
 
     @Test

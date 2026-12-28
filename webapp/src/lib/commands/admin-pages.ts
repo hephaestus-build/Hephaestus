@@ -12,11 +12,7 @@ export function workspaceAdminEntries({
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
 	const overview = linkOptions({ to: "/w/$workspaceSlug/overview", params });
-	const reviews = linkOptions({ to: "/w/$workspaceSlug/reviews", params });
-	const reviewOverview = linkOptions({
-		to: "/w/$workspaceSlug/admin/practices/reviews/overview",
-		params,
-	});
+	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
 		params,
@@ -32,25 +28,24 @@ export function workspaceAdminEntries({
 		},
 		{
 			id: "practice-reviews",
-			link: reviewOverview,
+			link: reviews,
 			pages: [
 				{
 					id: "practice-reviews",
 					tab: "Overview",
-					link: reviewOverview,
-					keywords: ["review overview", "review activity", "review timing"],
+					link: reviews,
+					keywords: ["practice reviews", "Hephaestus reviews"],
 				},
 				{
 					id: "all-reviews",
 					tab: "All reviews",
-					link: reviews,
-					keywords: ["practice reviews", "Hephaestus reviews"],
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
 				},
 				{
 					id: "review-observations",
 					tab: "Results",
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
-					keywords: ["observations", "outcomes"],
+					keywords: ["results"],
 				},
 				{
 					id: "review-problems",
@@ -60,7 +55,7 @@ export function workspaceAdminEntries({
 				{
 					id: "review-settings",
 					tab: "Settings",
-					link: linkOptions({ to: "/w/$workspaceSlug/reviews/settings", params, search: {} }),
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
 					keywords: [
 						"review settings",
 						"scope",

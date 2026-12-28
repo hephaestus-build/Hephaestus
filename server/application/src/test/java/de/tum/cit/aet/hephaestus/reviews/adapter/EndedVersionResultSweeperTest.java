@@ -174,7 +174,6 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         when(row.getWorkspaceId()).thenReturn(WORKSPACE);
         when(row.getReviewId()).thenReturn(UUID.randomUUID());
         when(row.getItemId()).thenReturn(item);
-        when(row.getVersionKind()).thenReturn("SUBMITTED_VERSION");
         when(row.getItemVersion()).thenReturn(UUID.randomUUID().toString());
         return row;
     }
@@ -194,14 +193,9 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         Map<Long, ItemRef> rows = Arrays.stream(ended)
                 .map(Ended::ref)
                 .collect(Collectors.toMap(
-                        SubmittedVersions.Ref::teamItemId,
+                        SubmittedVersions.Ref::boardId,
                         ref -> new ItemRef(
-                                WORKSPACE,
-                                ref.teamItemId(),
-                                new ItemKind("team.board"),
-                                ref.teamItemId(),
-                                null,
-                                null)));
+                                WORKSPACE, ref.boardId(), new ItemKind("design.board"), ref.boardId(), null, null)));
         when(items.findAll(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());
@@ -234,7 +228,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
     private double runs(String outcome) {
         return registry.get(CoreMetrics.PRIVACY_JOB_COMPLETED)
-                .tag("job", "team_result_cleanup")
+                .tag("job", "board_result_cleanup")
                 .tag("outcome", outcome)
                 .counter()
                 .count();

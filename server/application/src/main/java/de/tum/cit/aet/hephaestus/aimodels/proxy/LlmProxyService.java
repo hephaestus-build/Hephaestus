@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeS
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
@@ -191,9 +190,7 @@ class LlmProxyService {
         ProxyRouting routing = authenticatedRouting();
         ResponseEntity<String> rejected = validateSafeSurface(request);
         if (rejected != null) return rejected;
-        LlmApiProtocol protocol = LlmApiProtocol.parse(routing.apiProtocol())
-                .filter(parsed -> parsed.serves(ModelKind.CHAT))
-                .orElse(null);
+        LlmApiProtocol protocol = LlmApiProtocol.parse(routing.apiProtocol()).orElse(null);
         if (protocol == null || !(PROXY_PATH_PREFIX + protocol.upstreamPath()).equals(request.getRequestURI())) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ProblemDetail.forStatus(HttpStatus.NOT_FOUND));
         }

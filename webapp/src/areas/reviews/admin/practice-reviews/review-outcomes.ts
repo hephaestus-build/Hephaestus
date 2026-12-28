@@ -53,6 +53,8 @@ export interface OutcomeSlot {
 export interface OutcomeScope {
 	from?: string;
 	to?: string;
+	utcDates?: true;
+	liveOnly?: true;
 	practiceSlug?: string;
 }
 
@@ -218,12 +220,15 @@ export function overviewFeedbackSlots(
 			search: { ...scopeSearch(scope), state },
 		};
 	const slots = feedbackSlots(counts, scope).map((slot): OutcomeSlot => {
+		if (slot.key === "UNCONFIRMED") {
+			return { ...slot, def: { ...slot.def, badgeVariant: "default" } };
+		}
 		if (slot.key !== "WITHHELD") {
 			return slot;
 		}
 		return {
 			...slot,
-			def: { ...slot.def, badgeVariant: "outline" },
+			def: { ...slot.def, badgeVariant: "warning" },
 			...shownSum([shownFigure(counts.withheld), shownFigure(counts.rejected)]),
 			target: search(["WITHHELD", "REJECTED"]),
 		};
@@ -246,15 +251,17 @@ export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {
 
 /** The UTC days from `from` through the day of `nowMs`, as the lists' day params. */
 export function rangeScope(from: Date, nowMs: number): OutcomeScope {
-	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
+	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)), utcDates: true };
 }
 
 export function scopeSearch(
 	scope: OutcomeScope,
-): Pick<FeedbackSearch, "from" | "to" | "practiceSlug"> {
+): Pick<FeedbackSearch, "from" | "to" | "utcDates" | "liveOnly" | "practiceSlug"> {
 	return {
 		from: scope.from,
 		to: scope.to,
+		...(scope.liveOnly ? { liveOnly: true as const } : {}),
+		...(scope.utcDates === undefined ? {} : { utcDates: scope.utcDates }),
 		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};
 }

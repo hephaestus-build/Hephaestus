@@ -179,7 +179,7 @@ export const Opened = meta.story({
 		await expect(within(results).getByText("Does not apply", { exact: true })).toBeVisible();
 		await expect(within(results).getByText("Could not determine", { exact: true })).toBeVisible();
 		await expect(
-			within(results).getByText(/We cannot verify what this result was based on/u),
+			within(results).getByText(/We cannot verify what this observation was based on/u),
 		).toBeVisible();
 		// When, precisely, and at which commit; the rest is in Hephaestus.
 		await expect(canvas.getByText(/^Reviewed .+ at 4f2a9c1\.$/u)).toBeVisible();
@@ -374,10 +374,12 @@ export const ObservationsThatCannotBeChecked = meta.story({
 		const [current, unreadable, missing, older] = resultRows(results);
 		await expect(current).not.toHaveTextContent(/cannot|could not/u);
 		await expect(unreadable).toHaveTextContent(
-			/We could not read the current work to check this result\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
+			/We could not read the current work to check this observation\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
 		);
-		await expect(missing).toHaveTextContent("We cannot verify what this result was based on.");
-		await expect(older).toHaveTextContent("We cannot check this result against the current work.");
+		await expect(missing).toHaveTextContent("We cannot verify what this observation was based on.");
+		await expect(older).toHaveTextContent(
+			"We cannot check this observation against the current work.",
+		);
 	},
 });
 

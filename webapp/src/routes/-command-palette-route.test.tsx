@@ -24,14 +24,12 @@ beforeEach(() => setCharacterKeyShortcutsOn(true));
 describe("command palette", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
-			// Teams reads the workspace to know whether to list the reader's team projects.
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
@@ -164,14 +162,12 @@ describe("command palette", () => {
 describe("keyboard shortcuts without a modifier", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
-			// Teams reads the workspace to know whether to list the reader's team projects.
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
@@ -250,14 +246,12 @@ describe("keyboard shortcuts without a modifier", () => {
 describe("character key shortcuts turned off", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
-			// Teams reads the workspace to know whether to list the reader's team projects.
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),

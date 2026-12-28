@@ -1,13 +1,15 @@
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type {
+	WorkSource,
 	MemberReviewReadiness,
 	PracticeProfileOverview,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
 import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import {
 	LATEST_REVIEW,
@@ -18,6 +20,7 @@ import { minutesBefore } from "@/stories/story-clock";
 
 import { reviewFromOverview } from "./get-started-open";
 import { getStartedState } from "./get-started-rows";
+import { getStartedDone, getStartedProgress } from "./GetStarted";
 
 const EXAMPLE = <a href="/example" />;
 
@@ -25,12 +28,12 @@ const LINKS = {
 	setup: <a href="/setup" />,
 	requestReview: <a href="/activity" />,
 	example: EXAMPLE,
-	adminSetup: <a href="/overview" />,
 	conversation: <a href="/conversation" />,
 };
 
 const ADMIN_LINKS = {
 	...LINKS,
+	adminSetup: <a href="/overview" />,
 	adminIntegration: (providerType: string) => <a href={`/admin/integrations/${providerType}`} />,
 };
 
@@ -63,14 +66,21 @@ function listFor(
 	onboarding: WorkspaceOnboarding = workspaceOnboarding(),
 	{
 		isAdmin = false,
+		setupOpen,
+		sources,
+		setupState = { status: "ready" },
 	}: {
 		isAdmin?: boolean;
+		setupOpen?: boolean;
+		setupState?: LoadState;
+		sources?: WorkSource[];
 	} = {},
 ) {
 	const state = getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
 		onboarding: { state: { status: "ready" }, data: onboarding },
+		workspaceSetup: { state: setupState, open: setupOpen, sources },
 		review:
 			overview === undefined
 				? undefined
@@ -250,6 +260,87 @@ describe("Get started's rows", () => {
 		expect(admin[0]?.continueTo?.props).toMatchObject({ href: "/admin/integrations/SLACK" });
 		expect(admin[1]?.continueTo?.props).toMatchObject({ href: "/admin/integrations/UNKNOWN" });
 		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
+	});
+
+	it.each([
+		["GITHUB", true, true, "Syncing"],
+		["GITLAB", false, true, "Reconnect GitLab"],
+		["OUTLINE", true, true, "Syncing"],
+		["OUTLINE", true, false, "Select a collection"],
+		["SLACK", true, false, "Choose a channel"],
+	] as const)(
+		"shows the setup gap for %s (usable %s, selected %s)",
+		(provider, usable, selected, expected) => {
+			const list = listFor(undefined, undefined, {
+				isAdmin: true,
+				setupOpen: true,
+				sources: [{ provider, active: true, usable, selected, failed: !usable, ready: false }],
+			});
+			expect(words(list.setup.find((each) => each.id === "workspace-setup")?.summary)).toContain(
+				expected,
+			);
+		},
+	);
+
+	it("gives an admin the workspace setup step while the server says setup is open, with words for the gap", () => {
+		const withoutProvider = listFor(overviewOf(null), undefined, {
+			isAdmin: true,
+			setupOpen: true,
+		});
+		const row = withoutProvider.setup.find((each) => each.id === "workspace-setup");
+		expect(row?.status).toBe("to-do");
+		expect(words(row?.summary)).toMatch(/^Connect a source/u);
+		// It comes before the first review, so Continue leads to it.
+		expect(withoutProvider.setup.map((each) => each.id)).toStrictEqual([
+			"workspace-setup",
+			"first-review",
+		]);
+		expect(withoutProvider.next?.render.props).toMatchObject({ href: "/overview" });
+
+		const withProvider = listFor(overviewOf(null), undefined, {
+			isAdmin: true,
+			setupOpen: true,
+			sources: [
+				{
+					provider: "GITHUB",
+					active: true,
+					usable: true,
+					selected: false,
+					ready: false,
+					failed: false,
+				},
+			],
+		});
+		expect(
+			words(withProvider.setup.find((each) => each.id === "workspace-setup")?.summary),
+		).toMatch(/^Add a repository, or include one in Review scope/u);
+	});
+
+	it.each([
+		{ reader: "an admin once setup is done", setupOpen: false, isAdmin: true },
+		{ reader: "a member, who gets no fact", setupOpen: undefined, isAdmin: false },
+	])("leaves out the workspace setup step for $reader", ({ setupOpen, isAdmin }) => {
+		const list = listFor(overviewOf(null), undefined, { isAdmin, setupOpen });
+		expect(list.setup.map((each) => each.id)).not.toContain("workspace-setup");
+		expect(list.learn.map((each) => each.id)).not.toContain("workspace-setup");
+	});
+
+	it("keeps the other rows, with a retry and no claim that all is done, when the setup read fails", () => {
+		const onRetry = vi.fn<() => void>();
+		const list = listFor(overviewOf(null, { reviewed: true }), undefined, {
+			isAdmin: true,
+			// The last answer, from before the refresh failed.
+			setupOpen: true,
+			setupState: { status: "error", error: new Error("no answer"), pending: false, onRetry },
+		});
+		expect(list.setup.map(({ id, status }) => [id, status])).toStrictEqual([
+			["first-review", "done"],
+		]);
+		expect(list.next).toBeUndefined();
+		expect(list.learn).not.toHaveLength(0);
+		expect(list.failure).toStrictEqual({ pending: false, onRetry });
+		expect(getStartedDone(list)).toBe(false);
+		expect(getStartedProgress(list)).toBeUndefined();
 	});
 
 	it("shows one account step for each account the workspace requires and offers", () => {

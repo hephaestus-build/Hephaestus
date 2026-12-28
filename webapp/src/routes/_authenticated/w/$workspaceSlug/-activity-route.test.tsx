@@ -3084,12 +3084,13 @@ describe("Workspace activity", () => {
 
 	describe("a workspace with practice reviews off", () => {
 		const OFF_NOTE = /Practice reviews are off in/u;
-		it("links the admin to Overview when practice reviews are off", async () => {
+		it("tells an admin where setup goes on, from their own membership", async () => {
 			servePracticesOff("ADMIN");
 			renderRouteAtWithRouter("/w/acme/work?view=yours");
-			const overview = await screen.findByRole("link", { name: /^Overview/u }, ROUTE_RENDER_WAIT);
-			expect(overview.getAttribute("href")).toBe("/w/acme/overview");
-			expect(screen.queryByText(OFF_NOTE)).toBeNull();
+			const note = await screen.findByText(OFF_NOTE, undefined, ROUTE_RENDER_WAIT);
+			expect(within(note).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe(
+				"/w/acme/admin/settings",
+			);
 		});
 
 		it("says nothing to a member, who cannot change it", async () => {

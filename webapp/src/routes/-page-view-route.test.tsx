@@ -40,7 +40,6 @@ function openAs(role: WorkspaceMembership["role"], path: string, ...handlers: Ht
 	server.use(
 		...handlers,
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership(role))),
-		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
 		...accountHandlers,
 		...instanceHandlers,
 		...workspaceHandlers(),
@@ -140,16 +139,8 @@ describe("the tabs of an entry", () => {
 	});
 
 	it.each([
-		{
-			entry: "Work",
-			path: `${WORK}?view=yours`,
-			tabs: ["Yours", "Workspace", "Reviews of your work"],
-		},
-		{
-			entry: "Work",
-			path: "/w/acme/my-reviews",
-			tabs: ["Yours", "Workspace", "Reviews of your work"],
-		},
+		{ entry: "Work", path: `${WORK}?view=yours`, tabs: ["Yours", "Workspace", "My reviews"] },
+		{ entry: "Work", path: "/w/acme/my-reviews", tabs: ["Yours", "Workspace", "My reviews"] },
 		{ entry: "Practices", path: `${PRACTICES}?view=yours`, tabs: ["Yours", "Workspace"] },
 	])("show a member nothing to manage in $entry at $path", async ({ entry, path, tabs }) => {
 		openAs("MEMBER", path);

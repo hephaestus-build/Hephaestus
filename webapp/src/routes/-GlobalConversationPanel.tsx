@@ -21,7 +21,7 @@ interface GlobalConversationPanelProps {
 	returnFocus: RefObject<HTMLElement | null>;
 	workspaceSlug: string;
 	/** A typed question returns to the main conversation. An empty request resumes the open thread. */
-	request?: { draft: boolean; feedback?: { label: string; id: string } };
+	request?: { draft: boolean };
 	onClose: () => void;
 }
 
@@ -98,7 +98,6 @@ export default function GlobalConversationPanel({
 							to: "/w/$workspaceSlug/conversation",
 							params: { workspaceSlug },
 							search: thread ? { thread: thread.parentEntryId } : {},
-							state: { feedbackDiscussion: request?.feedback },
 						});
 					}}
 					thread={
@@ -113,7 +112,6 @@ export default function GlobalConversationPanel({
 				>
 					<ConversationPanelBody
 						workspaceSlug={workspaceSlug}
-						feedbackLabel={request?.feedback?.label}
 						focusComposer={request?.draft === true}
 						focusRequest={focusRequest}
 						livePaused={livePaused}
@@ -164,7 +162,6 @@ interface PanelThread {
 /** Mounted only while the panel is open. */
 function ConversationPanelBody({
 	workspaceSlug,
-	feedbackLabel,
 	focusComposer,
 	focusRequest,
 	livePaused,
@@ -173,7 +170,6 @@ function ConversationPanelBody({
 	onOpenThread,
 }: {
 	workspaceSlug: string;
-	feedbackLabel?: string;
 	/** Focus the composer on a touch screen too. */
 	focusComposer: boolean;
 	focusRequest: number;
@@ -183,14 +179,13 @@ function ConversationPanelBody({
 	onOpenThread: (parentEntryId: string, focus: ThreadFocus) => void;
 }) {
 	const pageName = usePageName();
-	const contextLabel = feedbackLabel ?? pageName;
 	const pageContext =
-		hasText(contextLabel) && onRemovePageContext !== undefined
+		hasText(pageName) && onRemovePageContext !== undefined
 			? {
-					label: contextLabel,
+					label: pageName,
 					chip: (
 						<RemovableToken
-							label={hasText(feedbackLabel) ? `About ${contextLabel}` : `From ${contextLabel}`}
+							label={`From ${pageName}`}
 							removeLabel="Do not send this page with your message"
 							onRemove={onRemovePageContext}
 						/>

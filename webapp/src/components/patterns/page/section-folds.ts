@@ -1,27 +1,8 @@
 import { useState } from "react";
 
-const STORAGE_PREFIX = "hephaestus:section-folded:";
+import { sectionIsOpen, storeFolded } from "./section-fold-storage";
 
-/**
- * The reader's stored choice: folded, opened, or none yet. Storage can be unavailable or full; the
- * section then starts in its default and forgets the choice.
- */
-function readFolded(key: string): boolean | undefined {
-	try {
-		const stored = window.localStorage.getItem(STORAGE_PREFIX + key);
-		return stored === null ? undefined : stored === "true";
-	} catch {
-		return undefined;
-	}
-}
-
-function storeFolded(key: string, folded: boolean) {
-	try {
-		window.localStorage.setItem(STORAGE_PREFIX + key, String(folded));
-	} catch {
-		// The choice lasts until the page closes.
-	}
-}
+export { forgetSectionFold } from "./section-fold-storage";
 
 /**
  * Whether a foldable section is open, remembered in this browser per page and section. A reading
@@ -32,13 +13,7 @@ export function useSectionOpen(
 	key: string | undefined,
 	{ defaultOpen = true }: { defaultOpen?: boolean } = {},
 ): [boolean, (open: boolean) => void] {
-	const initial = (forKey: string | undefined) => {
-		if (forKey === undefined) {
-			return true;
-		}
-		const folded = readFolded(forKey);
-		return folded === undefined ? defaultOpen : !folded;
-	};
+	const initial = (forKey: string | undefined) => sectionIsOpen(forKey, defaultOpen);
 	const [state, setState] = useState(() => ({ key, open: initial(key) }));
 	// A key that arrives after the first render, such as one that names the signed-in account, reads
 	// its own stored choice.
@@ -54,13 +29,4 @@ export function useSectionOpen(
 			}
 		},
 	];
-}
-
-/** Forgets one stored choice. A story or test starts from it, so none inherits another's fold. */
-export function forgetSectionFold(key: string) {
-	try {
-		window.localStorage.removeItem(STORAGE_PREFIX + key);
-	} catch {
-		// Nothing was stored.
-	}
 }

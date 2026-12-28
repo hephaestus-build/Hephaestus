@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService.RegistrationOutcome;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -117,7 +117,7 @@ public class SlackChannelAdminController {
     public ResponseEntity<SlackMonitoredChannelDTO> registerSlackChannel(
             WorkspaceContext workspace, @Valid @RequestBody RegisterSlackChannelRequestDTO request) {
         RegistrationOutcome outcome = consentService.register(
-                workspace.id(), request.slackChannelId(), request.channelName(), EventAttempt.none());
+                workspace.id(), request.slackChannelId(), request.channelName(), EventSteps.untracked());
         return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(outcome.channel());
     }

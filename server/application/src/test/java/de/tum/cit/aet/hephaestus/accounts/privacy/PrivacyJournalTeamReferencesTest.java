@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** What a fact about a removed team or team member may name. */
+/** What a fact about team projects in the journal of an earlier release may name. */
 class PrivacyJournalTeamReferencesTest extends BaseUnitTest {
 
     private static final UUID TEAM = UUID.randomUUID();
@@ -23,6 +23,27 @@ class PrivacyJournalTeamReferencesTest extends BaseUnitTest {
         assertThatCode(() -> PrivacyJournalReferences.validate(
                         PrivacyJournalKind.TEAM_MEMBER_REMOVED,
                         Map.of("workspaceId", 3L, "teamId", TEAM, "accountId", 57L)))
+                .doesNotThrowAnyException();
+    }
+
+    /** Recovery stops at a fact that it cannot read, so these stay readable. */
+    @Test
+    void shouldAdmitAChangedWorkEndWithItsDaysAndItsTeam() {
+        assertThatCode(() -> PrivacyJournalReferences.validate(
+                        PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                        Map.of(
+                                "workspaceId",
+                                3L,
+                                "endScope",
+                                "TEAM_PROJECT",
+                                "teamId",
+                                TEAM,
+                                "cleared",
+                                false,
+                                "endsOnDay",
+                                20_877L,
+                                "keepUntilDay",
+                                21_062L)))
                 .doesNotThrowAnyException();
     }
 

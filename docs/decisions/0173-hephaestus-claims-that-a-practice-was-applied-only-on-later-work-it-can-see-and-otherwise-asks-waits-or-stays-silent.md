@@ -11,7 +11,7 @@
 - [ADR 0130](0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) decisions 7, 9 and 10. A growth point records the help before its review. The help mode is no longer a ladder. Fading counts only later work with no recorded help.
 - [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decisions 5, 6, 17 and 18. The goal line names later work. An answer under an earlier goal is never current context. A dated goal follow-up still comes when no later work is in view. An accepted step-back sets the help mode.
 
-**Builds on:** [ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 4, [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) and [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7
+**Builds on:** [ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 4, [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) and [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7
 
 **Relates to:** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) (team growth), [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (the basis of a turn), [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plans)
 
@@ -45,7 +45,7 @@ The design must not favour people whose work is easy to trace.
 2. **Count every later observation, with or without help.** Fading then rewards help that Hephaestus gave on that work. Rejected.
 3. **Exclude from feedback all work that Hephaestus helped with.** Help loses its value. Rejected: only the claim of application and fading exclude it.
 4. **Read missing later work as not applied.** It penalises people whose work is out of view. Rejected.
-5. **Collect more activity to close the gap,** such as editor or calendar events. It is monitoring ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)). Rejected.
+5. **Collect more activity to close the gap,** such as editor or calendar events. It is monitoring ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 3). Rejected.
 6. **A global learner profile:** persisted matches of goals to practices across workspaces, or a competency graph. It becomes a mastery engine and a staff instrument. Formal mastery stays with tools that own it, such as Artemis Atlas. Rejected.
 7. **Later work, recorded help, local criteria, and ask, wait or stay silent when work is out of view (chosen).**
 
@@ -106,7 +106,7 @@ Option 7.
    - A goal with no stored practice link gives the pre-check no practice to look for. Its dated follow-up is then never skipped for lack of later work.
    - The follow-up follows every rule of a check-in. **Pause until …**, a stopped check-in and a held result apply to it ([ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md), [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md), [ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md)).
 7. **In mentoring, traceable work gives no advantage over other people.** No mentoring claim, offer, contact or form of help compares people by how much of their work is in view.
-   - The rule covers mentoring only. Workspace activity and Practices across the workspace keep their own rules ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)).
+   - The rule covers mentoring only. Workspace activity and Practices across the workspace keep their own rules ([ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md)).
    - A person whose later work is out of view can still change help through their preferences (decision 3).
    - A team's later work never credits a member. A revisit addresses the team, as [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7 says.
 

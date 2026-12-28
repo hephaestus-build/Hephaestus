@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -40,6 +41,13 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new WorkspaceQueriesAdapter(workspaces, targets, metadata);
+    }
+
+    @Test
+    void shouldSkipTheWorkspaceQueryWhenNoIdsAreGiven() {
+        assertThat(adapter.countActiveTeamWorkspaces(List.of())).isZero();
+
+        verifyNoInteractions(workspaces);
     }
 
     @Test

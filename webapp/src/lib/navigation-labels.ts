@@ -16,7 +16,6 @@ const audit = "Audit log";
  * tab is "Entry: Tab". Keys are stable command IDs.
  */
 export const PAGE_LABELS = {
-	home: "Home",
 	"ask-hephaestus": "Ask Hephaestus",
 	activity: `${work}: ${yours}`,
 	"workspace-activity": `${work}: ${workspace}`,
@@ -24,7 +23,7 @@ export const PAGE_LABELS = {
 	"practice-profile": `${practices}: ${yours}`,
 	"practices-across-the-workspace": `${practices}: ${workspace}`,
 	"practice-setup": "Practice setup",
-	"practice-updates": "Practice updates",
+	"practice-updates": "Catalog updates",
 	"create-practice": "Create practice",
 	teams: people,
 	members: `${people}: Members`,
@@ -44,7 +43,6 @@ export const PAGE_LABELS = {
 	"workspace-settings": settings,
 	"member-onboarding": `${settings}: Member onboarding`,
 	"workspace-audit-log": `${settings}: ${audit}`,
-	"team-projects": "Team projects",
 	"instance-administration": "Instance administration",
 	"instance-overview": "Overview",
 	"instance-workspaces": workspaces,

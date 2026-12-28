@@ -11,7 +11,7 @@ const KIND: Readonly<Record<string, string>> = {
 	actorId: "owner",
 	batchId: "batch",
 	connectionId: "connection",
-	entityId: "team",
+	entityId: "practiceId",
 	entryId: "entry",
 	expectedVersionId: "practiceVersion",
 	failedPractice: "practice",
@@ -39,19 +39,15 @@ const KIND: Readonly<Record<string, string>> = {
 	resultId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
-	setupId: "setup",
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
 	stepId: "step",
 	team: "teamNameAtProvider",
-	teamId: "team",
-	teamProjectId: "team",
 	trialId: "trial",
 	turnId: "turn",
 	url: "address",
 	userId: "user",
-	versionId: "version",
 	workspaceModelId: "model",
 	workspaceSlug: "workspace",
 };
@@ -59,7 +55,6 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/team-project-joins\//u, { token: "joinToken" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
@@ -80,42 +75,32 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	],
 	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
 	[/^\/members$/u, { team: "teamAtProvider" }],
-	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
-	// Without a team in the path, the work is the member's own.
 	[
-		/^\/host\/(?!teams\/)/u,
+		/^\/host\//u,
 		{
-			practiceIds: "ownBoardPractice",
-			reviewId: "ownBoardReview",
-			source: "ownBoardSource",
-			sourceKey: "ownBoardSource",
-			versionId: "ownBoardVersion",
+			boardKey: "boardKey",
+			practiceIds: "boardPractice",
+			reviewId: "boardReview",
+			sourceKey: "boardKey",
+			versionId: "boardVersion",
 		},
 	],
-	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
-	[/^\/team-projects\//u, { reviewId: "teamReview" }],
-	[/^\/reviews\//u, { reviewId: "teamReview" }],
 	// The steps of a personal review stay with its person.
-	[/^\/practices\/reviews\/\{reviewId\}\/steps\/\{/u, { reviewId: "teamReview" }],
-	[/^\/practices\/feedback\/practice-page\/seen$/u, { ids: "feedbackOnPage" }],
+	[/^\/practices\/reviews\/\{reviewId\}\/steps\/\{/u, { reviewId: "workReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
-	// An owner reads there what a team was told, and never what one person was told.
+	// An owner reads there what a review says of the work, and never what one person was told.
 	[
 		/^\/practices\/reviews\/(?:results|problems|lineage|tab-counts)/u,
 		{
-			practiceSlug: "boardPractice",
-			problemId: "teamProblem",
-			resultId: "teamResult",
-			reviewId: "teamReview",
+			problemId: "workProblem",
+			resultId: "workResult",
+			reviewId: "workReview",
 		},
 	],
 ];
 
 /** Inputs that name no thing of a workspace, by the reason. An entry with a route counts only there. */
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
-	"The expected answer identifies the change to take back within the feedback named in the path.": [
-		"DELETE /practices/feedback/{feedbackId}/answer/{answerId} answerId",
-	],
 	"The person's own words, a name or a look for something new.": [
 		"budgetUsd",
 		"channelName",
@@ -181,7 +166,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /practice-trials/cases/{caseRef}/note note",
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
-	"A count that the caller has seen.": ["versionsEndedNow", "versionsShortened"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
@@ -215,7 +199,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		["practiceKey", "shared", "workflowVersionId"],
 	"A workspace runs one trial at a time, and no trial here ends.": [
 		"POST /practice-trials practiceVersionId",
-		"POST /practice-trials versionId",
 	],
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
@@ -231,7 +214,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The person has no activity at the provider.":
 		/\/activity\/people\/\{userId\}\S* (?:query (?:repo|team)|path userId)$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
-		/\/practices\/reviews\/(?:(?:results|problems) query (?:item|practice|group|result)|tab-counts query resultId|feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
+		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":
 		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
 };

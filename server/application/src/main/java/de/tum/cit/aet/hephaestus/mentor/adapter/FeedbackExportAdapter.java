@@ -95,7 +95,6 @@ public class FeedbackExportAdapter implements MentorContent {
                             pieces.getOrDefault(row.getFeedbackId(), List.of()),
                             row.getCreatedAt(),
                             row.getDeliveredAt(),
-                            row.getSeenAt(),
                             row.getWithdrawnAt(),
                             pending);
                 })
@@ -110,10 +109,7 @@ public class FeedbackExportAdapter implements MentorContent {
                         r.getResolution(),
                         r.getUsefulness(),
                         r.getComment(),
-                        r.getCreatedAt(),
-                        r.getAnsweredAt(),
-                        r.getRatedAt(),
-                        r.getRatingNote()))
+                        r.getCreatedAt()))
                 .toList();
     }
 
@@ -132,7 +128,6 @@ public class FeedbackExportAdapter implements MentorContent {
             List<Piece> pieces,
             Instant createdAt,
             Instant deliveredAt,
-            @Nullable Instant seenAt,
             @Nullable Instant withdrawnAt,
             boolean erasurePending) {}
 
@@ -151,8 +146,5 @@ public class FeedbackExportAdapter implements MentorContent {
             @Nullable String resolution,
             @Nullable String usefulness,
             @Nullable String comment,
-            Instant createdAt,
-            @Nullable Instant answeredAt,
-            @Nullable Instant ratedAt,
-            @Nullable String ratingNote) {}
+            Instant createdAt) {}
 }
