@@ -35,6 +35,7 @@ A rolling upgrade keeps a ready server, and a stopped upgrade stops every server
 
 When you upgrade to the release that removes team projects, use a [stopped upgrade](#stopped-schema-upgrades).
 The upgrade deletes team uploads and the saved practice cases made from them, including their notes, files and comparisons.
+For a board practice with custom workflow files, replace imports from `@hephaestus/practice-scripts/team` with `@hephaestus/practice-scripts/board` and save the practice again.
 A saved case holds a copy of the upload.
 Cases made from other work stay.
 
