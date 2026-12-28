@@ -63,7 +63,7 @@ export const Answered = meta.story({
 		const noAi = canvas.getByRole("radio", { name: NO_AI });
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(args.onChoose).toHaveBeenLastCalledWith("CLOUD");
-		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveTextContent("Current");
+		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(noAi).toHaveFocus();
 		await expect(noAi).not.toBeChecked();
@@ -130,18 +130,26 @@ export const Narrow = meta.story({
 	args: { state: { status: "ready", choice: "IN_HOUSE_ONLY" } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+	// The pane of the settings keeps the rows, and the press area of their radio buttons, off its edge.
+	decorators: [
+		(Story) => (
+			<div className="p-4">
+				<Story />
+			</div>
+		),
+	],
 	play: async ({ canvas }) => {
 		// The viewport parameter is applied by the viewport addon and ignored where it is not; at
 		// 1440px the overflow assertion below would pass without proving anything.
 		await expect(window.innerWidth).toBe(320);
 		await expectNoPageOverflow();
-		// One column: every card starts below the one before it.
+		// One column: every choice starts below the one before it.
 		const cards = canvas.getAllByRole("radio").map((radio) => radio.getBoundingClientRect());
 		for (let index = 1; index < cards.length; index += 1) {
 			const above = cards[index - 1];
 			const card = cards[index];
 			if (!above || !card) {
-				throw new Error("Expected three cards");
+				throw new Error("Expected three choices");
 			}
 			await expect(card.top).toBeGreaterThanOrEqual(above.bottom);
 			await expect(card.left).toBe(above.left);

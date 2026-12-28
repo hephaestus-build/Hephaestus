@@ -23,15 +23,22 @@ export interface EntryMark {
 }
 
 export interface NavEntriesProps {
-	/** Names the list, above the entries. */
+	/** Names the list for a screen reader, and above the entries where they need a heading. */
 	label: string;
+	showLabel?: boolean;
 	entries: readonly NavigationEntry[];
 	/** All entries of the sidebar, which decide together which one is current. */
 	siblings?: readonly NavigationEntry[];
 	mark?: EntryMark;
 }
 
-export function NavEntries({ label, entries, siblings = entries, mark }: NavEntriesProps) {
+export function NavEntries({
+	label,
+	showLabel = false,
+	entries,
+	siblings = entries,
+	mark,
+}: NavEntriesProps) {
 	const matchRoute = useMatchRoute();
 	const current = currentEntry(
 		siblings,
@@ -39,7 +46,7 @@ export function NavEntries({ label, entries, siblings = entries, mark }: NavEntr
 	);
 	return (
 		<SidebarGroup>
-			<SidebarGroupLabel>{label}</SidebarGroupLabel>
+			{showLabel && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
 			<SidebarMenu aria-label={label}>
 				{entries.map(({ id, link }) => {
 					const Icon = pageIcons[id];
@@ -97,7 +104,7 @@ export function NavItem({ label, icon, link, active, mark, agentConfirm }: NavIt
 					<span
 						aria-hidden
 						className={cn(
-							"absolute start-5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
+							"absolute start-5 top-1/2 -mt-2.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
 							// An open sidebar has room for the number.
 							mark.count !== undefined && "hidden group-data-[collapsible=icon]:block",
 						)}

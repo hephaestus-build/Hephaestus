@@ -4,20 +4,18 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
 import type { WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Sidebar,
 	SidebarContent,
 	SidebarFooter,
 	SidebarGroup,
-	SidebarGroupLabel,
 	SidebarHeader,
 	SidebarMenu,
 	SidebarMenuItem,
 	SidebarMenuSkeleton,
+	SidebarRail,
 	useSidebar,
 } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
 	PROBLEM_COPY,
 	type ProblemCopy,
@@ -32,7 +30,6 @@ import type { NavigationEntry } from "@/lib/commands/navigation-entry";
 import { GET_STARTED_ID, getStartedHeading } from "@/lib/get-started-id";
 import { hasText } from "@/lib/text";
 
-import { LEGAL_PAGES } from "@/components/patterns/navigation/shell/legal-pages";
 import { NavContextHeader } from "./NavContextHeader";
 import { type EntryMark, NavEntries } from "./NavEntries";
 import { SidebarBrand, type SidebarBrandProps } from "./SidebarBrand";
@@ -182,11 +179,8 @@ export function AppSidebar({
 		// Also an administration target whose details have neither arrived nor failed: still loading.
 		sidebarContent = (
 			<SidebarGroup>
-				<SidebarGroupLabel>
-					<Skeleton className="h-3 w-16" />
-				</SidebarGroupLabel>
 				<SidebarMenu>
-					{Array.from({ length: 5 }).map((_, index) => (
+					{Array.from({ length: 4 }).map((_, index) => (
 						<SidebarMenuItem key={index}>
 							<SidebarMenuSkeleton showIcon />
 						</SidebarMenuItem>
@@ -239,22 +233,9 @@ export function AppSidebar({
 				<div className="flex flex-col gap-1">
 					{getStarted}
 					{account}
-					{isMobile && (
-						<nav aria-label="Legal" className="flex flex-wrap gap-x-4 px-1 text-xs">
-							{LEGAL_PAGES.map(({ label, link }) => (
-								<InlineLink
-									key={label}
-									tone="muted"
-									render={<Link {...link} />}
-									className="inline-flex min-h-8 items-center"
-								>
-									{label}
-								</InlineLink>
-							))}
-						</nav>
-					)}
 				</div>
 			</SidebarFooter>
+			<SidebarRail />
 		</Sidebar>
 	);
 }
@@ -275,7 +256,7 @@ function WorkspaceEntries({
 		<>
 			<NavEntries label="Workspace" entries={entries} siblings={siblings} mark={mark} />
 			{adminEntries.length > 0 && (
-				<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
+				<NavEntries label="Admin" showLabel entries={adminEntries} siblings={siblings} />
 			)}
 		</>
 	);

@@ -5,7 +5,7 @@ import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
-import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupCard, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { MEMBER_AI_CHOICE_DEFS, type MemberAiChoice } from "./data-handling-defs";
@@ -63,6 +63,15 @@ export function AiChoiceField({
 	workspace,
 }: AiChoiceFieldProps) {
 	const labelId = useId();
+	const note = (
+		<FieldDescription>
+			{appliesAtOnce && (
+				<span role="status">{pending ? "Saving…" : "Applies in all your workspaces."} </span>
+			)}
+			Reviews of boards and of teammates’ work use the workspace’s model. It can be a cloud model,
+			and it can read your commits and comments. Hephaestus syncs your work whatever you choose.
+		</FieldDescription>
+	);
 	return (
 		<Field
 			invalidTint="error"
@@ -76,6 +85,7 @@ export function AiChoiceField({
 				{marker}
 				Which AI can answer your questions and review your work?
 			</p>
+			{appliesAtOnce && note}
 			{loading ? (
 				<div className="grid gap-2" aria-busy="true">
 					<span className="sr-only">Loading your AI choice…</span>
@@ -104,29 +114,50 @@ export function AiChoiceField({
 						: { defaultValue: saved, onValueChange: onChoice })}
 					data-agent-hidden
 				>
-					{choices.map((value) => {
-						const { label, description, icon: Icon } = definitionFor(MEMBER_AI_CHOICE_DEFS, value);
-						const note = workspace && availability(workspace, value);
-						return (
-							<RadioGroupCard key={value} value={value} icon={<Icon />}>
-								<span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-									{label} {saved === value && <Badge variant="secondary">Current</Badge>}
-								</span>{" "}
-								<span className="text-muted-foreground">{description}</span>
-								{note !== undefined && <span className="mt-1 font-medium">{note}</span>}
-							</RadioGroupCard>
-						);
-					})}
+					{appliesAtOnce ? (
+						<div className="divide-y border-t">
+							{choices.map((value) => (
+								<ChoiceRow key={value} value={value} />
+							))}
+						</div>
+					) : (
+						choices.map((value) => {
+							const {
+								label,
+								description,
+								icon: Icon,
+							} = definitionFor(MEMBER_AI_CHOICE_DEFS, value);
+							const limit = workspace && availability(workspace, value);
+							return (
+								<RadioGroupCard key={value} value={value} icon={<Icon />}>
+									<span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+										{label} {saved === value && <Badge variant="secondary">Current</Badge>}
+									</span>{" "}
+									<span className="text-muted-foreground">{description}</span>
+									{limit !== undefined && <span className="mt-1 font-medium">{limit}</span>}
+								</RadioGroupCard>
+							);
+						})
+					)}
 				</RadioGroup>
 			)}
 			<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
-			<FieldDescription>
-				{appliesAtOnce && (
-					<span role="status">{pending ? "Saving…" : "Applies in all your workspaces."} </span>
-				)}
-				Reviews of boards and of teammates’ work use the workspace’s model. It can be a cloud model,
-				and it can read your commits and comments. Hephaestus syncs your work whatever you choose.
-			</FieldDescription>
+			{!appliesAtOnce && note}
 		</Field>
+	);
+}
+
+/** One choice in the form of a setting's row: what it is on the left, its radio button at the end. */
+function ChoiceRow({ value }: { value: MemberAiChoice }) {
+	const { label, description, icon: Icon } = definitionFor(MEMBER_AI_CHOICE_DEFS, value);
+	return (
+		<label className="flex cursor-pointer items-center gap-4 py-3 text-sm">
+			<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+			<span className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+				<span className="font-medium">{label}</span>{" "}
+				<span className="text-muted-foreground">{description}</span>
+			</span>
+			<RadioGroupItem value={value} />
+		</label>
 	);
 }

@@ -153,7 +153,7 @@ function DropdownMenuItem({
 				roomyRow,
 				highlightedItem,
 				variant === "quiet" &&
-					"text-xs text-muted-foreground in-data-[menu-size=lg]:min-h-7 in-data-[menu-size=lg]:gap-1 in-data-[menu-size=lg]:px-1.5",
+					"text-xs text-muted-foreground in-data-[menu-size=lg]:min-h-7 in-data-[menu-size=lg]:gap-1 in-data-[menu-size=lg]:pointer-coarse:min-h-11",
 				className,
 			)}
 			{...props}

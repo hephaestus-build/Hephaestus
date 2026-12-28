@@ -32,7 +32,7 @@ const meta = preview.meta({
 	},
 	parameters: { layout: "centered" },
 	globals: { viewport: { value: "reflow" } },
-	argTypes: { size: { control: "inline-radio", options: ["sm", "default", "lg"] } },
+	argTypes: { size: { control: "inline-radio", options: ["sm", "default", "lg", "xl"] } },
 	args: {
 		size: "default",
 		children: (

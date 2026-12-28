@@ -212,6 +212,17 @@ export const Collapsed = meta.story({
 	},
 });
 
+/** A press on the edge opens the folded sidebar, and folds the open one. */
+export const EdgeOfTheSidebar = meta.story({
+	args: { startsFolded: true },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Open the sidebar" }));
+		await expect(canvas.getByRole("link", { name: "Hephaestus home" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Fold the sidebar" }));
+		await expect(canvas.queryByRole("link", { name: "Hephaestus home" })).toBeNull();
+	},
+});
+
 /** With the pointer or the keyboard on it, the mark becomes the button that opens the sidebar. */
 export const CollapsedWithFocusOnTheMark = meta.story({
 	args: { startsFolded: true },
@@ -237,9 +248,7 @@ export const AccountMenuOpen = meta.story({
 			"href",
 			"/imprint",
 		);
-		await expect(
-			menu.getByRole("menuitem", { name: /^Hephaestus 0\.74\.0 release notes/u }),
-		).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: /^Hephaestus 0\.74\.0/u })).toBeVisible();
 	},
 });
 
@@ -248,6 +257,10 @@ export const HelpOpen = meta.story({
 	play: async ({ canvas }) => {
 		const menu = await openHelp(canvas);
 		await expect(menu.getByRole("menuitem", { name: "Get started 2 of 4" })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "About Hephaestus" })).toHaveAttribute(
+			"href",
+			"/about",
+		);
 	},
 });
 
@@ -273,22 +286,14 @@ export const NewMemberPutsTheStepsAway = meta.story({
 	},
 });
 
-/** Outside production the version has the name of the server in front, and one line more on its source. */
+/** Outside production the last row starts with the name of the server. */
 export const StagingVersion = meta.story({
 	args: { running: STAGING },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(canvas);
 		await expect(
-			menu.getByRole("menuitem", { name: /^Staging · 0\.74\.0-rc\.2 release notes/u }),
-		).toHaveAttribute(
-			"href",
-			"https://github.com/hephaestus-build/Hephaestus/releases/tag/v0.74.0-rc.2",
-		);
-		await expect(menu.getByRole("menuitem", { name: /^Commit cb544ad/u })).toHaveAttribute(
-			"href",
-			`https://github.com/hephaestus-build/Hephaestus/commit/${COMMIT}`,
-		);
-		await expect(menu.getByRole("menuitem", { name: "Copy version details" })).toBeVisible();
+			menu.getByRole("menuitem", { name: /^Staging 0\.74\.0-rc\.2 Copy version details$/u }),
+		).toBeVisible();
 	},
 });
 
@@ -297,21 +302,20 @@ export const StagingBetweenReleases = meta.story({
 	args: { running: { ...STAGING, build: { ...STAGING.build, version: COMMIT } } },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(canvas);
-		await expect(menu.getByRole("menuitem", { name: /^Staging · cb544ad/u })).toBeVisible();
-		await expect(menu.queryByRole("menuitem", { name: /^Commit/u })).toBeNull();
+		await expect(menu.getByRole("menuitem", { name: /^Staging cb544ad/u })).toBeVisible();
 	},
 });
 
-/** An operator chooses the name, which can be longer than the menu. */
+/** An operator chooses the name, which can be longer than the menu. The version stays whole. */
 export const LongEnvironmentName = meta.story({
 	args: { running: { ...STAGING, environmentName: "Acceptance-test-of-the-winter-term" } },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(canvas);
-		const { right } = menu.getByRole("group", { name: "Version" }).getBoundingClientRect();
-		const copy = menu.getByRole("menuitem", { name: "Copy version details" });
-		await expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(right);
-		const commit = menu.getByRole("menuitem", { name: /^Commit/u });
-		await expect(commit.clientHeight).toBe(copy.clientHeight);
+		const row = menu.getByRole("menuitem", { name: /Copy version details$/u });
+		await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+		await expect(row.clientHeight).toBe(
+			menu.getByRole("menuitem", { name: "Imprint" }).clientHeight,
+		);
 	},
 });
 
@@ -320,10 +324,9 @@ export const LocalServer = meta.story({
 	args: { running: { environmentName: "Local", build: { version: "Development build" } } },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(canvas);
-		await expect(menu.getByRole("menuitem", { name: "Local · Development" })).toHaveAttribute(
-			"href",
-			"/about",
-		);
+		await expect(
+			menu.getByRole("menuitem", { name: /^Local Copy version details$/u }),
+		).toBeVisible();
 	},
 });
 
@@ -370,7 +373,6 @@ export const PhoneOpen = meta.story({
 		const sheet = await openPhoneNavigation(canvas);
 		await expect(sheet.getByRole("link", { name: "Work" })).toBeVisible();
 		await expect(sheet.getByRole("button", { name: "Search pages and actions" })).toBeVisible();
-		await expect(sheet.getByRole("link", { name: "Imprint" })).toBeVisible();
 	},
 });
 
@@ -379,7 +381,7 @@ export const PhoneAccountMenuOpen = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		const menu = await openAccountMenu(await openPhoneNavigation(canvas));
-		await expectWithinViewport(menu.getByRole("menuitem", { name: "Copy version details" }));
+		await expectWithinViewport(menu.getByRole("menuitem", { name: /Copy version details$/u }));
 	},
 });
 
@@ -388,7 +390,7 @@ export const PhoneOpenWithHelp = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		const menu = await openHelp(await openPhoneNavigation(canvas));
-		await expectWithinViewport(menu.getByRole("menuitem", { name: /^What’s new/u }));
+		await expectWithinViewport(menu.getByRole("menuitem", { name: "Accessibility" }));
 		await userEvent.click(menu.getByRole("menuitem", { name: "Help, back to the menu" }));
 		const help = menu.getByRole("menuitem", { name: "Help" });
 		await expect(help).toHaveFocus();

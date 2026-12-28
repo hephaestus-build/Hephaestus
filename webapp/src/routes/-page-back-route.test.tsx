@@ -26,9 +26,6 @@ const adminDestinations = [
 	"/w/acme/admin/practices/reviews/overview",
 ];
 const pages = [
-	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: PROFILE },
 	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practices", target: PROFILE },
 	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },

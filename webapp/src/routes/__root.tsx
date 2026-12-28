@@ -41,6 +41,7 @@ import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
 import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
 import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
 import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
+import { SendFeedbackContext } from "@/components/patterns/navigation/shell/send-feedback";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
 import { instanceGroups } from "@/components/patterns/navigation/sidebar/instance-area";
@@ -195,6 +196,7 @@ function AppLayout({
 			loadCommandPalette().catch(() => undefined);
 		},
 	};
+	const sendFeedback = () => actions.current?.sendFeedback();
 	let header: ReactNode;
 	if (!isAuthenticated) {
 		header = <PublicHeaderContainer />;
@@ -247,7 +249,9 @@ function AppLayout({
 					{surface === "standard" ? (
 						<StandardPageSurface className="flex-1">
 							<PageSectionContainer>
-								<Outlet />
+								<SendFeedbackContext value={isAuthenticated ? sendFeedback : undefined}>
+									<Outlet />
+								</SendFeedbackContext>
 							</PageSectionContainer>
 						</StandardPageSurface>
 					) : (

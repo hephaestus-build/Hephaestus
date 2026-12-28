@@ -1,14 +1,15 @@
 export type LegalPageId = "imprint" | "privacy";
 
-export const LEGAL_PAGE_TITLES: Record<LegalPageId, string> = {
-	imprint: "Imprint",
-	privacy: "Privacy notice",
-};
-
 export interface ResolvedLegalContent {
 	markdown: string;
 	source: "override" | "disclaimer";
 }
+
+/** The text of a legal page, while it loads and after. */
+export type LegalContentState =
+	| { status: "loading" }
+	| { status: "error" }
+	| { status: "ready"; content: ResolvedLegalContent };
 
 // Restrict hyperlink protocols in operator-supplied markdown. `javascript:`,
 // `data:`, `vbscript:`, unknown schemes are silently dropped at render time.

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, type HttpHandler, HttpResponse } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -147,6 +147,15 @@ describe("the tabs of an entry", () => {
 		const links = await tabsOf(entry);
 		expect(textOf(links)).toStrictEqual(tabs);
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
+	});
+
+	it("lead from a person's own practices to their goal and plans", async () => {
+		const { router } = openAs("MEMBER", `${PRACTICES}?view=yours`);
+		await tabsOf("Practices");
+		fireEvent.click(screen.getByRole("link", { name: "Goal and plans" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
+		const links = await tabsOf("Goal and plans");
+		expect(textOf(links)).toStrictEqual(["Goal", "Plans"]);
 	});
 
 	it("show a member People without tabs", async () => {

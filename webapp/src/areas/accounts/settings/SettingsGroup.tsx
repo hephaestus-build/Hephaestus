@@ -1,9 +1,8 @@
 import { createContext, type ReactNode, type Ref, use, useEffect, useId, useRef } from "react";
 
-import { mergeProps } from "@ui-sdk/react/primitive";
 import { cn } from "cn";
+import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
 import { sectionTitleVariants } from "@/components/patterns/page/Section";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -15,17 +14,30 @@ export const SettingsTargetContext = createContext<{ id: SettingId; visit: strin
 	undefined,
 );
 
-/** Brings the setting into view when the address names it, in the pane that scrolls. */
-export function useSettingInView(id: SettingId | undefined) {
+/**
+ * Brings the setting around it to the top of the pane when the address names it, and marks it once, so
+ * that the person sees where a search result or a link led. The setting's box is `relative`.
+ */
+export function SettingArrival({ id }: { id: SettingId | undefined }) {
 	const target = use(SettingsTargetContext);
-	const element = useRef<HTMLDivElement>(null);
 	const visit = id !== undefined && target?.id === id ? target.visit : undefined;
+	const element = useRef<HTMLSpanElement>(null);
 	useEffect(() => {
 		if (visit !== undefined) {
-			element.current?.scrollIntoView({ block: "start" });
+			element.current?.parentElement?.scrollIntoView({ block: "start" });
 		}
 	}, [visit]);
-	return element;
+	return (
+		visit !== undefined && (
+			<span
+				ref={element}
+				aria-hidden
+				className="pointer-events-none absolute -inset-x-3 -inset-y-1 rounded-lg"
+			>
+				<ArrivalHighlight key={visit} />
+			</span>
+		)
+	);
 }
 
 export interface SettingsGroupProps {
@@ -66,16 +78,10 @@ export function SettingsGroup({
 	children,
 }: SettingsGroupProps) {
 	const titleId = useId();
-	const element = useSettingInView(id);
 	const Heading = look === "page" ? "h2" : "h4";
 	return (
-		<section
-			ref={element}
-			id={id}
-			aria-labelledby={titleId}
-			aria-busy={busy}
-			className="scroll-mt-4"
-		>
+		<section id={id} aria-labelledby={titleId} aria-busy={busy} className="relative scroll-mt-4">
+			<SettingArrival id={id} />
 			<div
 				className={cn(
 					"flex flex-wrap items-center justify-between gap-x-4 gap-y-1",
@@ -100,12 +106,12 @@ export function SettingsGroup({
 			{rendersContent(description) && (
 				<div className="max-w-prose text-sm text-pretty text-muted-foreground">{description}</div>
 			)}
-			{rendersContent(notice) && <div className="space-y-3 pt-2">{notice}</div>}
+			{rendersContent(notice) && <div className="space-y-3 py-2 empty:hidden">{notice}</div>}
 			{rendersContent(children) && (
 				<div
 					role={list === false ? undefined : "list"}
 					aria-label={typeof list === "string" ? list : undefined}
-					className="divide-y *:py-3"
+					className={cn("divide-y *:py-3", titleHidden ? "*:first:pt-0" : "mt-2 border-t")}
 				>
 					{children}
 				</div>
@@ -114,7 +120,7 @@ export function SettingsGroup({
 	);
 }
 
-/** Rows that need no heading, because the name of the section already says what they are. */
+/** The rows of a section that has no groups. The name of the section already says what they are. */
 export function SettingsRows({ children }: { children: ReactNode }) {
 	return <div className="divide-y *:py-3 *:first:pt-0">{children}</div>;
 }
@@ -133,7 +139,10 @@ export interface SettingsRowProps {
 	children?: ReactNode;
 }
 
-/** A row that is not one form control: something on the left, and at the end what you can do with it. */
+/**
+ * The one form of a setting: its name, one muted line, and the control at the end. Text that needs more
+ * than a line opens from a `LongText` in the description.
+ */
 export function SettingsRow({
 	id,
 	icon,
@@ -143,17 +152,17 @@ export function SettingsRow({
 	children,
 	...props
 }: SettingsRowProps & { role?: "listitem"; "aria-label"?: string; ref?: Ref<HTMLDivElement> }) {
-	const element = useSettingInView(id);
 	return (
 		<div
-			{...mergeProps({ ref: element }, props)}
+			{...props}
 			id={id}
-			className="flex min-w-0 scroll-mt-4 flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+			className="relative flex min-w-0 scroll-mt-4 flex-wrap items-center gap-x-4 gap-y-2 text-sm"
 		>
+			<SettingArrival id={id} />
 			{rendersContent(icon) && (
 				<span className="flex shrink-0 text-muted-foreground [&_svg]:size-4">{icon}</span>
 			)}
-			<div className="min-w-0 flex-1 basis-40 space-y-0.5">
+			<div className="min-w-0 flex-1 basis-40 space-y-1">
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium wrap-anywhere">
 					{label}
 					{badge}
@@ -176,6 +185,8 @@ export function SettingsRow({
 export interface SettingSwitchProps {
 	id?: SettingId;
 	label: string;
+	/** Beside the label, such as "Slack removed". */
+	badge?: ReactNode;
 	/** What changes, only where the label is not enough. */
 	description?: ReactNode;
 	/** The saved value. */
@@ -185,7 +196,11 @@ export interface SettingSwitchProps {
 	/** The change is on its way. The switch keeps its focus. */
 	pending?: boolean;
 	disabled?: boolean;
+	/** The switch refuses the change and keeps its focus. The description says why. */
+	readOnly?: boolean;
 	loading?: boolean;
+	/** Says more than the label, such as "Use your channel messages in Orbit Labs" for "Orbit Labs". */
+	"aria-label"?: string;
 	/** Text outside the row that also describes the switch. */
 	"aria-describedby"?: string;
 	/** Tells an assistant in the browser what the switch does, before it asks the person. */
@@ -203,33 +218,44 @@ export function SettingSwitch({
 	onChange,
 	pending = false,
 	disabled = false,
+	readOnly = false,
 	loading = false,
+	badge,
+	"aria-describedby": describedBy,
 	...props
 }: SettingSwitchProps) {
-	const element = useSettingInView(id);
+	const switchId = useId();
+	const descriptionId = rendersContent(description) ? `${switchId}-description` : undefined;
 	return (
-		<div ref={element} id={id} className="scroll-mt-4">
-			<Field orientation="horizontal" disabled={disabled}>
-				<FieldContent>
-					<FieldLabel>{label}</FieldLabel>
-					{rendersContent(description) && (
-						<FieldDescription className="max-w-prose">{description}</FieldDescription>
-					)}
-				</FieldContent>
-				<Switch
-					{...props}
-					checked={checked}
-					onCheckedChange={(next, details) => {
-						details.cancel();
-						onChange(next);
-					}}
-					disabled={disabled || loading}
-					pending={pending}
-					aria-busy={loading || pending}
-				/>
-			</Field>
-		</div>
+		<SettingsRow
+			id={id}
+			label={<label htmlFor={switchId}>{label}</label>}
+			badge={badge}
+			description={descriptionId !== undefined && <div id={descriptionId}>{description}</div>}
+		>
+			<Switch
+				{...props}
+				id={switchId}
+				checked={checked}
+				onCheckedChange={(next, details) => {
+					details.cancel();
+					onChange(next);
+				}}
+				readOnly={readOnly}
+				disabled={disabled || loading}
+				pending={pending}
+				aria-busy={loading || pending}
+				aria-describedby={
+					[descriptionId, describedBy].filter((part) => part !== undefined).join(" ") || undefined
+				}
+			/>
+		</SettingsRow>
 	);
+}
+
+/** Stands in for the rows of a group that has none. */
+export function SettingsEmpty({ children }: { children: ReactNode }) {
+	return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 /** Holds the place of a setting while its value loads. */

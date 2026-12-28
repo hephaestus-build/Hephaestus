@@ -186,10 +186,12 @@ describe("the settings over a page", () => {
 		await settings.findByRole("button", { name: "Delete account" });
 		scrolled.mockClear();
 
-		await user.type(settings.getByRole("searchbox", { name: "Search settings" }), "delete");
-		await user.click(settings.getByRole("link", { name: /^Delete account/u }));
+		const search = settings.getByRole("combobox", { name: "Search settings" });
+		await user.type(search, "delete");
+		await user.click(settings.getByRole("option", { name: /^Delete account/u }));
 		await waitFor(() => expect(scrolled).toHaveBeenCalledOnce());
-		await user.click(settings.getByRole("link", { name: /^Delete account/u }));
+		await user.type(search, "delete");
+		await user.click(settings.getByRole("option", { name: /^Delete account/u }));
 		await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
 		scrolled.mockRestore();
 	});
@@ -197,7 +199,7 @@ describe("the settings over a page", () => {
 	it("starts with an empty search the next time", async () => {
 		openPage(PAGE);
 		const { user, settings } = await openFromTheMenu();
-		await user.type(settings.getByRole("searchbox", { name: "Search settings" }), "delete");
+		await user.type(settings.getByRole("combobox", { name: "Search settings" }), "delete");
 		await user.click(settings.getByRole("button", { name: "Close" }));
 		await expectClosed();
 

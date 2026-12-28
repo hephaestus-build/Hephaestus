@@ -63,14 +63,14 @@ describe("commandList", () => {
 			"my-reviews",
 			"practice-profile",
 			"practices-across-the-workspace",
-			"personal-goal",
-			"your-mentoring-plans",
 			"teams",
 		]);
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Your account")).toStrictEqual([
 			"user-settings",
+			"personal-goal",
+			"your-mentoring-plans",
 			"feedback-history",
 			"ai-choice",
 		]);
@@ -172,8 +172,6 @@ describe("commandList", () => {
 			"activity",
 			"workspace-activity",
 			"my-reviews",
-			"personal-goal",
-			"your-mentoring-plans",
 			"teams",
 		]);
 	});
@@ -264,9 +262,9 @@ describe("commandList", () => {
 			["activity", "g a"],
 			["workspace-activity", "g w"],
 			["practice-profile", "g p"],
-			["your-mentoring-plans", "g m"],
 			["teams", "g t"],
 			["user-settings", "g s"],
+			["your-mentoring-plans", "g m"],
 		]);
 	});
 

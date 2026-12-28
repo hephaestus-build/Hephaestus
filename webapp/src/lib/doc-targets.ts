@@ -25,6 +25,7 @@ export const DOC_TARGETS = {
 	contributorGuide: { path: "contributor/overview" },
 	conversationExamples: { path: "user/ask-hephaestus", anchor: "try-something-out" },
 	firstSteps: { path: "admin/first-steps" },
+	legalPages: { path: "admin/legal-pages" },
 	privacy: { path: "user/privacy" },
 	research: { path: "user/research" },
 	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },

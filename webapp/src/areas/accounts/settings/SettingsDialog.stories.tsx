@@ -1,4 +1,4 @@
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -20,6 +20,7 @@ const meta = preview.meta({
 		view: "account",
 		available: ALL_SETTINGS,
 		linkTo: settingsLink,
+		onChoose: fn(),
 		onBack: fn(),
 		onClose: fn(),
 		children: null,
@@ -33,7 +34,7 @@ const settings = async () => within(await screen.findByRole("dialog", { name: "S
 /** The list and the first section, side by side. Another section replaces the first one. */
 export const Account = meta.story({
 	parameters: { router: { initialUrl: "/?settings=account" } },
-	play: async ({ userEvent }) => {
+	play: async () => {
 		const dialog = await settings();
 		await expectSettledVisible(dialog.getByRole("region", { name: "Account" }));
 		await expect(dialog.getByRole("link", { name: "Account" })).toHaveAttribute(
@@ -57,7 +58,7 @@ export const Security = meta.story({
 /** The theme is one small control with three icons. */
 export const General = meta.story({
 	parameters: { router: { initialUrl: "/?settings=general" } },
-	play: async ({ userEvent }) => {
+	play: async () => {
 		const dialog = await settings();
 		const theme = dialog.getByRole("radiogroup", { name: "Theme" });
 		await userEvent.click(within(theme).getByRole("radio", { name: "Light" }));
@@ -81,31 +82,74 @@ export const Dark = meta.story({
 	globals: { theme: "dark" },
 });
 
-/** Search finds one setting by its usual words and opens it. Escape clears the words before it closes the settings. */
-export const Search = meta.story({
+const search = async (words: string) => {
+	const dialog = await settings();
+	await userEvent.type(dialog.getByRole("combobox", { name: "Search settings" }), words);
+	return dialog;
+};
+
+/** The results lie over the list. The first one is active, and the section behind stays as it was. */
+export const SearchOpen = meta.story({
 	parameters: { router: { initialUrl: "/?settings=account" } },
-	play: async ({ userEvent }) => {
-		const dialog = await settings();
-		const search = dialog.getByRole("searchbox", { name: "Search settings" });
-		await userEvent.type(search, "dark mode");
-		await userEvent.click(dialog.getByRole("link", { name: /^Theme/u }));
+	play: async () => {
+		const dialog = await search("a");
+		await expectSettledVisible(dialog.getByRole("listbox"));
+		const [first] = dialog.getAllByRole("option");
+		await expect(first).toHaveAttribute("data-highlighted");
+		await expect(dialog.getByRole("region", { name: "Account" })).toBeVisible();
+	},
+});
+
+/** The usual words for a setting find it too, and the result says which one matched. */
+export const SearchByAnotherWord = meta.story({
+	parameters: { router: { initialUrl: "/?settings=account" } },
+	play: async () => {
+		const dialog = await search("dark");
+		await expect(dialog.getByRole("option")).toHaveTextContent("ThemeGeneral · dark mode");
+		await userEvent.keyboard("{Enter}");
 		await expect(await dialog.findByRole("region", { name: "General" })).toBeVisible();
+		await expect(dialog.getByRole("link", { name: "General" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(dialog.getByRole("combobox", { name: "Search settings" })).toHaveValue("");
+	},
+});
+
+/** A result moves only the pane to its setting. The title, the search and the list stay in place. */
+export const SearchResultFarDown = meta.story({
+	parameters: { router: { initialUrl: "/?settings=account" } },
+	play: async () => {
+		const dialog = await search("export");
+		await userEvent.click(dialog.getByRole("option", { name: /^Export data/u }));
+		const pane = await dialog.findByRole("region", { name: "Account" });
+		await waitFor(async () => expect(pane.scrollTop).toBeGreaterThan(0));
+		const setting = within(pane)
+			.getByRole("button", { name: "Export data" })
+			.getBoundingClientRect();
+		const { top, bottom } = pane.getBoundingClientRect();
+		await expect(setting.top).toBeGreaterThanOrEqual(top);
+		await expect(setting.bottom).toBeLessThanOrEqual(bottom);
+		const box = screen.getByRole("dialog", { name: "Settings" });
+		await expect(box.scrollTop).toBe(0);
+		await expect(box.scrollHeight).toBe(box.clientHeight);
 	},
 });
 
 export const NothingFound = meta.story({
 	parameters: { router: { initialUrl: "/?settings=account" } },
-	play: async ({ userEvent }) => {
-		const dialog = await settings();
-		await userEvent.type(dialog.getByRole("searchbox", { name: "Search settings" }), "billing");
-		await expect(dialog.getByRole("status")).toHaveTextContent("Nothing matches “billing”.");
+	play: async () => {
+		const dialog = await search("billing");
+		await expect(dialog.getByText("No settings match “billing”")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await expect(dialog.getByRole("combobox", { name: "Search settings" })).toHaveValue("");
 	},
 });
 
 /** A confirmation opens over the settings. Escape closes the confirmation, and then the settings. */
 export const ConfirmationInside = meta.story({
 	parameters: { router: { initialUrl: "/?settings=account" } },
-	play: async ({ args, userEvent }) => {
+	play: async ({ args }) => {
 		const dialog = await settings();
 		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
 		await screen.findByRole("alertdialog", { name: "Delete your account?" });
@@ -157,7 +201,7 @@ export const LoadFailed = meta.story({
 export const Phone = meta.story({
 	parameters: { router: { initialUrl: "/?settings=menu" } },
 	globals: { viewport: { value: "phone390" } },
-	play: async ({ userEvent }) => {
+	play: async () => {
 		const list = await settings();
 		await expect(list.queryByRole("region")).toBeNull();
 		await userEvent.click(list.getByRole("link", { name: "Notifications" }));
@@ -165,6 +209,28 @@ export const Phone = meta.story({
 		await waitFor(async () => expect(section).toHaveFocus());
 		await userEvent.click(screen.getByRole("button", { name: "All settings" }));
 		await expect(await screen.findByRole("link", { name: "Notifications" })).toBeVisible();
+	},
+});
+
+/** On a phone the results lie over the list too, and the way back leads to all settings. */
+export const PhoneSearch = meta.story({
+	parameters: { router: { initialUrl: "/?settings=menu" } },
+	globals: { viewport: { value: "phone390" } },
+	play: async () => {
+		const dialog = await search("export");
+		await userEvent.click(dialog.getByRole("option", { name: /^Export data/u }));
+		await screen.findByRole("region", { name: "Account" });
+		await userEvent.click(screen.getByRole("button", { name: "All settings" }));
+		await expect(await screen.findByRole("link", { name: "Notifications" })).toBeVisible();
+	},
+});
+
+export const PhoneSearchOpen = meta.story({
+	parameters: { router: { initialUrl: "/?settings=menu" } },
+	globals: { viewport: { value: "phone390" } },
+	play: async () => {
+		const dialog = await search("a");
+		await expectSettledVisible(dialog.getByRole("listbox"));
 	},
 });
 

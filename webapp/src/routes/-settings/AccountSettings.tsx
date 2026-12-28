@@ -8,14 +8,17 @@ import {
 	unlinkIdentityMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
+import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { AccountProfile } from "@/areas/accounts/settings/AccountProfile";
 import { DeleteAccountSetting } from "@/areas/accounts/settings/DeleteAccountSetting";
+import { ExportDataSetting } from "@/areas/accounts/settings/ExportDataSetting";
 import { LeaveWorkspaceSection } from "@/areas/accounts/settings/LeaveWorkspaceSection";
 import {
 	LinkedAccountsSection,
 	type LinkedAccountsSectionProps,
 } from "@/areas/accounts/settings/LinkedAccountsSection";
+import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { settingsAddress } from "@/lib/commands/settings-pages";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
@@ -33,6 +36,7 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 		useAuth();
 	const { linkedIdentitiesQuery, identityProvidersQuery } = useConnectedAccounts();
 	const navigate = useNavigate();
+	const dataExport = useDataExport();
 	const { workspaceSlug: openWorkspace } = useActiveWorkspaceSlug();
 	const leaveWorkspace = useLeaveWorkspace({
 		onLeft: (left) => {
@@ -99,7 +103,10 @@ export function AccountSettings({ returnTo }: SettingsPaneProps) {
 			/>
 			<LinkedAccountsSection {...linkedAccountsProps} />
 			<LeaveWorkspaceSection {...leaveWorkspace} />
-			<DeleteAccountSetting {...deletion} />
+			<SettingsGroup title="Your data">
+				<ExportDataSetting {...dataExport} />
+				<DeleteAccountSetting {...deletion} />
+			</SettingsGroup>
 			<RecentSignInConfirmAccess
 				challenge={disconnectChallenge}
 				onClose={() => setDisconnectChallenge(undefined)}

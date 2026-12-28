@@ -1,10 +1,9 @@
 import { assert, describe, expect, it } from "vitest";
 
-import { isSafeLegalHref, isSafeLegalImageSrc, LEGAL_PAGE_TITLES } from "@/areas/site/lib/legal";
+import { render, screen } from "@testing-library/react";
+import { isSafeLegalHref, isSafeLegalImageSrc } from "@/areas/site/lib/legal";
 
-import { renderWithRouter } from "@/test/router-harness";
-
-import { LegalPage, type LegalContentState } from "./LegalPage";
+import { OperatorDocument } from "./OperatorDocument";
 
 declare global {
 	interface Window {
@@ -46,31 +45,20 @@ const HOSTILE_MARKDOWN = `# Hostile
 ![ok](https://tum.de/logo.png "spoof-img-title")
 `;
 
-const ready = (markdown: string): LegalContentState => ({
-	status: "ready",
-	content: { markdown, source: "override" },
-});
+describe("OperatorDocument", () => {
+	it("strips raw HTML, javascript: hrefs, and data: images from operator markdown", () => {
+		const { container } = render(<OperatorDocument>{HOSTILE_MARKDOWN}</OperatorDocument>);
 
-describe("LegalPage — XSS guardrail", () => {
-	it("strips raw HTML, javascript: hrefs, and data: images from operator markdown", async () => {
-		const { container } = await renderWithRouter(
-			<LegalPage title={LEGAL_PAGE_TITLES.imprint} state={ready(HOSTILE_MARKDOWN)} />,
-			"/",
-		);
+		expect(container.querySelector("script")).toBeNull();
+		expect(container.querySelector("iframe")).toBeNull();
 
-		const article = container.querySelector("article");
-		assert(article, "article not rendered");
-
-		expect(article.querySelector("script")).toBeNull();
-		expect(article.querySelector("iframe")).toBeNull();
-
-		for (const el of article.querySelectorAll("*")) {
+		for (const el of container.querySelectorAll("*")) {
 			for (const attr of el.getAttributeNames()) {
 				expect(attr.toLowerCase().startsWith("on")).toBe(false);
 			}
 		}
 
-		const anchors = [...article.querySelectorAll("a")];
+		const anchors = [...container.querySelectorAll("a")];
 		expect(anchors.length).toBeGreaterThan(0);
 		// The raw attribute, with no `?? ""` stand-in: a link with no href at all has to fail too.
 		for (const anchor of anchors) {
@@ -78,7 +66,7 @@ describe("LegalPage — XSS guardrail", () => {
 			expect({ href, safe: isSafeLegalHref(href) }).toStrictEqual({ href, safe: true });
 		}
 
-		const images = [...article.querySelectorAll("img")];
+		const images = [...container.querySelectorAll("img")];
 		for (const image of images) {
 			const src = image.getAttribute("src");
 			expect({ src, safe: isSafeLegalImageSrc(src) }).toStrictEqual({ src, safe: true });
@@ -86,7 +74,7 @@ describe("LegalPage — XSS guardrail", () => {
 
 		// Markdown titles (`[x](u "title")`, `![x](u "title")`) are a UI-spoof
 		// primitive from an untrusted author. SafeAnchor/SafeImage drop them.
-		for (const el of article.querySelectorAll("a, img")) {
+		for (const el of container.querySelectorAll("a, img")) {
 			expect(el.hasAttribute("title")).toBe(false);
 		}
 
@@ -95,17 +83,11 @@ describe("LegalPage — XSS guardrail", () => {
 		expect(window.__xss_onerror__).toBeUndefined();
 	});
 
-	it("external links get noopener/noreferrer + target=_blank", async () => {
-		const { container } = await renderWithRouter(
-			<LegalPage
-				title={LEGAL_PAGE_TITLES.imprint}
-				state={ready("[ext](https://tum.de) · [int](/privacy)")}
-			/>,
-			"/",
+	it("external links get noopener/noreferrer + target=_blank", () => {
+		const { container } = render(
+			<OperatorDocument>[ext](https://tum.de) · [int](/privacy)</OperatorDocument>,
 		);
-		const article = container.querySelector("article");
-		assert(article, "article not rendered");
-		const [ext, int] = [...article.querySelectorAll("a")];
+		const [ext, int] = [...container.querySelectorAll("a")];
 		assert(ext);
 		assert(int);
 		expect(ext.getAttribute("target")).toBe("_blank");
@@ -114,14 +96,24 @@ describe("LegalPage — XSS guardrail", () => {
 		expect(int.getAttribute("rel")).toBeNull();
 	});
 
-	it("says that the page is a placeholder when the deployment published none", async () => {
-		const { getByRole } = await renderWithRouter(
-			<LegalPage
-				title={LEGAL_PAGE_TITLES.privacy}
-				state={{ status: "ready", content: { markdown: "# fallback", source: "disclaimer" } }}
-			/>,
-			"/",
+	it("stacks a table with long cells and keeps the name of each column", () => {
+		const long = "Until the last workspace stops monitoring the repository that holds the work.";
+		render(
+			<OperatorDocument>{`| Data | Kept for |\n| --- | --- |\n| Your *work* | ${long} |`}</OperatorDocument>,
 		);
-		expect(getByRole("alert").textContent).toMatch(/has not published its own legal pages/iu);
+		expect(screen.queryByRole("table")).toBeNull();
+		expect(screen.getByRole("listitem").textContent).toBe(`Your workKept for${long}`);
+	});
+
+	it("keeps a table of short cells", () => {
+		render(
+			<OperatorDocument>
+				{"| Data | Kept for |\n| --- | --- |\n| Work | 30 days |"}
+			</OperatorDocument>,
+		);
+		expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toStrictEqual([
+			"Data",
+			"Kept for",
+		]);
 	});
 });

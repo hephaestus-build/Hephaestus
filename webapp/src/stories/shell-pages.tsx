@@ -69,6 +69,8 @@ export interface ShellExampleProps {
 	/** The workspace that an instance admin looks after without being a member. */
 	administrationWorkspace?: Pick<Workspace, "displayName" | "providerType" | "workspaceSlug">;
 	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending: boolean };
+	/** Pages that the example shows at their own address, signed in or not. */
+	pages?: Record<string, ReactNode>;
 	/** The sidebar starts folded, as for a reader who folded it. */
 	startsFolded?: boolean;
 }
@@ -90,6 +92,7 @@ export function ShellExample({
 	administrationWorkspace,
 	administrationWorkspaceError,
 	startsFolded = false,
+	pages,
 }: ShellExampleProps) {
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
@@ -98,6 +101,7 @@ export function ShellExample({
 	const [sidebarOpen, setSidebarOpen] = useState(!startsFolded);
 	const [startHidden, setStartHidden] = useState(false);
 	const menuButton = useRef<HTMLButtonElement>(null);
+	const page = pages?.[pathname];
 
 	if (reader === "signed-out") {
 		return (
@@ -114,7 +118,11 @@ export function ShellExample({
 				}
 				footer={<PublicFooter showPublicUsage />}
 			>
-				<LandingPage onSignIn={fn()} />
+				{page === undefined ? (
+					<LandingPage onSignIn={fn()} />
+				) : (
+					<StandardPageSurface className="flex-1">{page}</StandardPageSurface>
+				)}
 			</AppShell>
 		);
 	}
@@ -242,16 +250,17 @@ export function ShellExample({
 			}
 		>
 			<StandardPageSurface className="flex-1">
-				{workspacesLoading ? (
-					<PageSkeleton />
-				) : (
-					<ExamplePage
-						pathname={pathname}
-						entry={entry}
-						slug={slug}
-						workspaceCreation={workspaceCreation}
-					/>
-				)}
+				{page ??
+					(workspacesLoading ? (
+						<PageSkeleton />
+					) : (
+						<ExamplePage
+							pathname={pathname}
+							entry={entry}
+							slug={slug}
+							workspaceCreation={workspaceCreation}
+						/>
+					))}
 			</StandardPageSurface>
 			<SettingsExample finalFocus={() => menuButton.current} />
 		</AppShell>

@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { LegalContentState } from "@/areas/site/LegalPage";
-import type { LegalPageId } from "@/areas/site/lib/legal";
+import type { LegalContentState, LegalPageId } from "@/areas/site/lib/legal";
 import { resolveLegalContent } from "@/areas/site/lib/resolve-legal-content";
 
 /** Once per page and session: a remount reads the cache and never repeats the warning. */

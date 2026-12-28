@@ -11,7 +11,7 @@ import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope
 import { AiChoiceSection } from "@/areas/accounts/settings/AiChoiceSection";
 import { BrowserAssistantSetting } from "@/areas/accounts/settings/BrowserAssistantSetting";
 import { PracticeFeedbackSetting } from "@/areas/accounts/settings/PracticeFeedbackSetting";
-import { SettingsRows } from "@/areas/accounts/settings/SettingsGroup";
+import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { panelState } from "@/lib/panel-state";
@@ -68,7 +68,7 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 				pending={aiChoiceMutation.isPending}
 				personalUse={personalAiScope.control}
 			/>
-			<SettingsRows>
+			<SettingsGroup title="Where AI can act">
 				<PracticeFeedbackSetting
 					state={panelState(query, ({ practiceFeedbackDeliveryEnabled }) => ({
 						status: "ready" as const,
@@ -78,7 +78,7 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 					}))}
 				/>
 				{browserAssistant && <BrowserAssistantSetting {...browserAssistant} />}
-			</SettingsRows>
+			</SettingsGroup>
 			<RecentSignInConfirmAccess
 				challenge={personalAiScope.challenge}
 				onClose={personalAiScope.closeChallenge}

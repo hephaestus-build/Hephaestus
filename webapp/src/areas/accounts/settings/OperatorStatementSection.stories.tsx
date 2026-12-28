@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { OperatorStatementSection } from "./OperatorStatementSection";
 
-const PROMISE = "Your employer sees nothing about you.";
+const DECLARATION = /They say that they are not your employer/u;
 
 const meta = preview.meta({
 	component: OperatorStatementSection,
@@ -21,10 +21,10 @@ const meta = preview.meta({
 	},
 });
 
-/** The operator declared that it is not the employer, so the promise shows. */
+/** The operator declared that it is not the employer. The row says that the operator says so. */
 export const NotTheEmployer = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Your employer sees nothing about you/u)).toBeVisible();
+		await expect(canvas.getByText(DECLARATION)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Read their statement/u })).toHaveAttribute(
 			"href",
 			"https://example.org/operator",
@@ -33,7 +33,7 @@ export const NotTheEmployer = meta.story({
 	},
 });
 
-/** Without the declaration there is no promise about the employer. */
+/** Without the declaration the row does not mention the employer. */
 export const NoDeclaration = meta.story({
 	args: {
 		state: {
@@ -43,7 +43,7 @@ export const NoDeclaration = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Example University/u)).toBeVisible();
-		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
+		await expect(canvas.queryByText(DECLARATION)).toBeNull();
 	},
 });
 
@@ -61,15 +61,15 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
+		await expect(canvas.queryByText(DECLARATION)).toBeNull();
 	},
 });
 
-/** A read that fails makes no promise and offers Retry. */
+/** A read that fails says nothing about the operator and offers Retry. */
 export const Failed = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
+		await expect(canvas.queryByText(DECLARATION)).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalled();
@@ -77,11 +77,11 @@ export const Failed = meta.story({
 	},
 });
 
-/** A server that does not know the route yet, during an upgrade, makes no promise either. */
+/** A server that does not know the route yet, during an upgrade, says nothing either. */
 export const NotYetOnTheServer = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(PROMISE, { exact: false })).toBeNull();
+		await expect(canvas.queryByText(DECLARATION)).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "This server" })).toBeVisible();
 	},
 });

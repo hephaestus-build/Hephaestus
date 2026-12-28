@@ -4,7 +4,7 @@ import type { PasskeyStatus } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
 	Dialog,
 	DialogClose,
@@ -24,6 +24,7 @@ import type { PanelState } from "@/lib/panel-state";
 
 import {
 	SettingSkeleton,
+	SettingsEmpty,
 	SettingsGroup,
 	type SettingsGroupProps,
 	SettingsRow,
@@ -286,16 +287,27 @@ export function PasskeySection({
 					</SettingsRow>
 				)}
 				{credentials.length === 0 ? (
-					<p className="text-sm">
+					<SettingsEmpty>
 						{status.assuranceEnforced
 							? "No passkeys yet. Add one to protect admin access."
 							: "No passkeys yet. This server does not ask for one now."}
-					</p>
+					</SettingsEmpty>
 				) : (
 					<div>
 						<div role="list" className="-my-3 divide-y *:py-3">
 							{credentials.map((credential) => (
-								<SettingsRow key={credential.id} role="listitem" label={credential.label}>
+								<SettingsRow
+									key={credential.id}
+									role="listitem"
+									label={credential.label}
+									description={
+										removal.heldBy === `${id}-last` && (
+											<span id={removal.heldBy}>
+												Turn off personal admin protection before you remove your last passkey.
+											</span>
+										)
+									}
+								>
 									<Button
 										variant="outline"
 										size="sm"
@@ -322,11 +334,6 @@ export function PasskeySection({
 								</SettingsRow>
 							))}
 						</div>
-						{removal.heldBy === `${id}-last` && (
-							<p id={removal.heldBy} className="pt-3 text-sm text-muted-foreground">
-								Turn off personal admin protection before you remove your last passkey.
-							</p>
-						)}
 					</div>
 				)}
 				{credentials.length > 0 && (
@@ -343,6 +350,7 @@ export function PasskeySection({
 									focusableWhenDisabled
 									className="aria-disabled:opacity-50"
 									aria-describedby={lockedReasonId}
+									aria-label={pendingAction === "codes" ? undefined : "Create new recovery codes"}
 									data-agent-hidden
 									onClick={() =>
 										ask({
@@ -354,9 +362,7 @@ export function PasskeySection({
 										})
 									}
 								>
-									{pendingAction === "codes"
-										? "Creating recovery codes…"
-										: "Create new recovery codes"}
+									{pendingAction === "codes" ? "Creating recovery codes…" : "Create new"}
 								</Button>
 							</SettingsRow>
 							{codes}
@@ -373,13 +379,18 @@ export function PasskeySection({
 					</>
 				)}
 				<Collapsible>
-					<CollapsibleSummary>Recover passkeys</CollapsibleSummary>
+					<SettingsRow
+						label="Recover passkeys"
+						description="For when you lost every device. This removes your passkeys and signs out your other sessions. It does not grant admin access."
+					>
+						<CollapsibleTrigger
+							render={<Button variant="outline" size="sm" aria-label="Recover passkeys" />}
+						>
+							Recover
+						</CollapsibleTrigger>
+					</SettingsRow>
 					<CollapsibleContent>
-						<div className="space-y-2 py-1 text-sm">
-							<p>
-								Recovery removes your passkeys and signs out other sessions. It does not grant admin
-								access.
-							</p>
+						<div className="space-y-2 pt-3 pb-1 text-sm">
 							<Label htmlFor={`${id}-recovery`}>Recovery code</Label>
 							<Input
 								id={`${id}-recovery`}

@@ -41,6 +41,8 @@ export const Enabled = meta.story({
 			expect(canvas.getByText(/AET, may use your data for research/u)).toBeVisible(),
 		);
 		await expect(canvas.getByText("If you change your mind")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(canvas.queryByRole("dialog")).toBeNull());
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
 		await expect(args.onToggleResearch).toHaveBeenCalledWith(false);
 		const toggle = canvas.getByRole("switch", { name: "Allow research use of my data" });

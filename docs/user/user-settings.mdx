@@ -14,12 +14,12 @@ Settings open over the page you are on. Close them to go back to it.
 
 | Section | What you find there |
 | --- | --- |
-| **Account** | [Connected accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Delete account](./user-settings#delete-your-account) |
+| **Account** | [Connected accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Export data](./user-settings#export-your-data), [Delete account](./user-settings#delete-your-account) |
 | **Security** | [Passkeys](./user-settings#passkeys), [Sessions](./user-settings#active-sessions) |
 | **General** | [Theme](./user-settings#theme), [Time zone](./user-settings#time-zone) |
 | **Notifications** | [Email](./user-settings#email-notifications) |
 | **AI** | [AI choice](./user-settings#your-ai-choice), [Comments on your work](./user-settings#practice-feedback) |
-| **Privacy** | [Public activity](./user-settings#public-activity-pages), [Public GitHub issues](./user-settings#product-feedback), [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server), [Export data](./user-settings#export-your-data) |
+| **Privacy** | [Public activity](./user-settings#public-activity-pages), [Public GitHub issues](./user-settings#product-feedback), [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server) |
 
 <Screenshot
   src="user-settings/ai"
@@ -87,7 +87,7 @@ If nobody else who can sign in owns one of your workspaces, the dialog names tha
 For an active workspace, it links to the **Members** tab of **People**, where you can first make another member who has signed in an owner.
 You can also delete your account without a handover. An instance admin can then make another member who has signed in the owner.
 
-1. Open **Settings → Account**, and select **Delete account**.
+1. Open **Settings → Account**. Under **Your data**, select **Delete**.
 2. In the dialog, enter the confirmation phrase that it shows.
 3. Select **Delete account** again.
    If you have not signed in recently, Hephaestus first asks you to sign in again.
@@ -283,13 +283,13 @@ An issue that is already public needs **Make private** on each report.
 ### Slack messages [#slack]
 
 **Slack messages**, in **Privacy**, holds your choices for Slack.
-For each connected Slack workspace, **Use your channel messages** decides if Hephaestus uses your messages in monitored channels.
+Each workspace that uses Slack has a switch. It decides if Hephaestus uses your messages in the monitored channels of that workspace.
 It reviews your messages, and uses them in its answers to you.
 It also uses them in its reviews and answers for other people who wrote in the same thread.
 
 :::caution[Stopping deletes collected data]
 
-Turning off **Use your channel messages** permanently deletes the messages already collected from you in that workspace.
+Turning a switch off permanently deletes the messages already collected from you in that workspace.
 It also deletes the observations and feedback about you that came from them.
 The technical record of received Slack events can hold your messages for up to several weeks longer.
 [Data retention](../admin/data-retention.mdx#provider-events) gives the periods.
@@ -300,17 +300,17 @@ To keep the collected data, select **Cancel** in the dialog.
 
 :::
 
-1. Turn off **Use your channel messages**.
+1. Turn off the switch of the workspace.
 2. In the dialog, select **Stop using and delete**.
 
 To allow new messages again, turn the switch on.
 This does not restore deleted data.
 
-After you disconnect Slack, you can still turn off **Use your channel messages** here.
+After you disconnect Slack, you can still turn a switch off here.
 To allow your messages again, connect Slack again.
 
 If someone removed the Hephaestus app in Slack, the workspace shows **Slack removed** until its Slack data is erased.
-You can still turn off **Use your channel messages** then.
+You can still turn the switch off then.
 To turn it on again, an admin of the workspace must connect Slack again.
 
 You may have connected more than one Slack account in the same Slack workspace.
@@ -354,14 +354,14 @@ Hephaestus records your answer with the date and the version of the text that yo
 **This server**, in **Privacy**, shows what the people who run this server say about themselves:
 
 - Their name, and a link to their statement.
-- "Your employer sees nothing about you", only when they declare that they are not your employer.
+- That they are not your employer, only when they say so.
 - Where to find help.
 
 If the section says that no operator details are available, ask your instance admin.
 
 ### Export data [#export-your-data]
 
-1. Open **Settings → Privacy**, and select **Export data**.
+1. Open **Settings → Account**. Under **Your data**, select **Export**.
 2. Wait until the export is ready. If it fails, select **Export again**.
 3. Select **Download** to save the JSON file.
 
