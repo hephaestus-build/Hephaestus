@@ -1449,7 +1449,7 @@ The composition run continues the review's attempt count.
 Its first claim sets the work deadline from `composition-timeout`.
 The time that the run waits in the queue does not count.
 A later claim of the same run keeps that deadline.
-Every destination, model call and provider readback uses that deadline.
+Every destination and model call uses that deadline.
 
 The run reserves one more minute for the composer to record its stop and close before the driver aborts.
 The composer measures each of its steps: a session, a check and a model call.
@@ -1673,7 +1673,6 @@ A member who joins while the seal runs does not change its answer.
 A trial composes nothing, and neither does a seal whose producer is not `LEGACY`.
 Such a job ends on the terminal path that a trial takes, and settlement runs as usual.
 A claim of such a job after a lost lease completes it before any model, budget or composition check.
-A repair resumes only a `LEGACY` composition of a review that no seal pinned to another producer.
 A composition package for another producer is refused.
 The seal keeps no staged history of earlier results for such a job, and its answer carries no private read.
 
@@ -1739,32 +1738,18 @@ The receipt means accepted, not delivered: send-time checks still apply.
 A changed attempt fence, permission, source or public history can refuse publication after a successful check.
 A private destination accepts all its pieces in one transaction.
 
-The review on the work also has `edit_own` for a checked quiet correction.
-After a send settles, its tools return the provider readback recorded under that send's lease.
+The composer does not edit a comment after it is posted. A later review adds a new comment.
 
 After a push, a provider can move a note with the lines it cites.
 Hephaestus records `MOVED_BY_PROVIDER` only when the owned note still carries its marker and the provider confirms the posted path, side and range.
 GitLab can update the head and the visible line while it keeps the original range.
 GitHub must show a current thread with the original range and both ends shifted by the same number of lines.
 
-The note keeps its posted anchor for a quiet edit or withdrawal.
-If the range no longer matches, the edit stops.
+The note keeps its posted anchor for a withdrawal.
 Hephaestus does not post another note.
 
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decisions 12 and 13, covers the edit limits and the check for threads that a person resolved.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decision 12, covers the check for threads that a person resolved.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
-
-The readback of the review on the work also lists its repeats.
-The check counts a deleted note as advice already given. The readback leaves it out of the list of repeats.
-
-Each repeat is a note of this piece that the provider found and that is not resolved.
-A note of another review on the work cites its problem, and it was posted after this piece first was prepared.
-The check could not see that note, and preparation refuses a history that changed after the check.
-The other note also may not rest on a result marked incorrect, and its piece may not be marked incorrect.
-The mirror may not hold its thread as resolved, and the item says its thread state as the check's receipt does.
-
-Pairs inside the piece are not listed again.
-The composer can correct the note with `edit_own` so that it points to the other note, or keep it.
 
 Each turn shows everything its session may use, so no session reads files.
 A session makes at most the model calls of one practice's turn for each practice that it decides, and at most three practices' worth.
@@ -2042,7 +2027,6 @@ A continuation after a lost lease uses the same cutoff. A charged retry takes a 
 A response transaction can start before the cutoff and commit after the plan's first read.
 If the database wrote the response before the cutoff, a later read can see it. This window is normally milliseconds.
 If the developer answers during composition, that plan can send the point once more, within the copy deadline on the work.
-A later repair or recomposition uses a new cutoff.
 
 The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
 A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.
@@ -2108,7 +2092,7 @@ The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
 A refusal of the provider clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a repair, a retry or a recheck.
+A send that a person starts has no deadline: a retry or a recheck.
 
 The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
 The copies' write fence runs inside the action's write fence.
@@ -2253,7 +2237,7 @@ If composition withheld it, the card reads that row, which has its own ID.
 Of several such rows, the newest with a reason in `FeedbackStopReason.SHOWN_TO_PERSON` comes first.
 A `REPLACED` row is not the card's row when it has no posted copy:
 
-- A repair that edited a posted copy replaces it, so the card reads the newest edit.
+- An edit by an earlier release replaces the posted copy, so the card reads the newest edit.
   A correction of the same review replaces the copy only when each comment shows the new words.
   Until then, the card reads the copy that it corrects: `POSTED`, with the links to all its comments.
 - A newer send of the same work and person replaces a copy before its first write.
@@ -2309,7 +2293,6 @@ The card then says `NONE`.
 One copy on the work states the feedback of every practice of the review.
 
 A `STAGED` card shows the deadline that its send stored, and only until the first write.
-The send of a repair has no deadline.
 A copy whose notes say everything has no summary in its words.
 
 The card takes no command.
@@ -2463,7 +2446,7 @@ If you change only the delivery settings, the digest and the key stay the same.
 Hephaestus can reuse the result and keep the problem history.
 The result keeps its original practice version.
 
-The practices module gives the keys (`PracticeMeanings`) and the versions with the same digest and workflow package (`ReviewDigests`).
+The practices module gives the keys (`Practices.meanings`) and the versions with the same digest and workflow package (`ReviewDigests`).
 The reviews module compares them and does not read `practice_version`.
 
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.

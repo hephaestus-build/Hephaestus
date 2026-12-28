@@ -90,7 +90,7 @@ describe("useActiveWorkspaceSlug", () => {
 	it("reads a route slug the account has no part in as no workspace, and substitutes none", async () => {
 		renderAt("/w/missing");
 
-		await screen.findByText("undefined|undefined|undefined|GITHUB");
+		await screen.findByText("undefined|undefined|undefined|UNKNOWN");
 	});
 	it("uses the eligible chrome query on a global route without turning it into a route slug", async () => {
 		renderAt("/settings?chromeWorkspace=beta");
@@ -106,7 +106,7 @@ describe("useActiveWorkspaceSlug", () => {
 		"does not select an unknown or removed membership from context %s",
 		async (context) => {
 			renderAt(`/settings?chromeWorkspace=${context}`, false);
-			await screen.findByText("undefined|undefined|undefined|GITHUB");
+			await screen.findByText("undefined|undefined|undefined|UNKNOWN");
 		},
 	);
 
@@ -120,7 +120,7 @@ describe("useActiveWorkspaceSlug", () => {
 
 	it("keeps an unlisted public workspace a visitor despite a valid member chrome query", async () => {
 		renderAt("/w/foreign?chromeWorkspace=beta");
-		await screen.findByText("undefined|undefined|undefined|GITHUB");
+		await screen.findByText("undefined|undefined|undefined|UNKNOWN");
 	});
 
 	it("does not fetch the workspace list for an anonymous account", async () => {
@@ -142,7 +142,7 @@ describe("useActiveWorkspaceSlug", () => {
 				<RouterProvider router={router} />
 			</QueryClientProvider>,
 		);
-		await screen.findByText("undefined|undefined|undefined|GITHUB");
+		await screen.findByText("undefined|undefined|undefined|UNKNOWN");
 		expect(queryClient.getQueryState(listWorkspacesOptions().queryKey)?.fetchStatus).toBe("idle");
 	});
 });

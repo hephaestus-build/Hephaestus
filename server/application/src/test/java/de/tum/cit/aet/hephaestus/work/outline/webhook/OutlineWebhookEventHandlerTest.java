@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -116,7 +118,9 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         admits("sub-1");
         OutlineWebhookEventHandler handler = handler();
         // The handler registers under the single collapsed document key the parser folds every event onto.
-        assertThat(handler.key()).isEqualTo(OutlineEventType.KEY);
+        assertThat(new EventTypeKey(
+                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                .isEqualTo(OutlineEventType.KEY);
 
         handle(handler, message("sub-1", "documents.update", "doc-9"));
 

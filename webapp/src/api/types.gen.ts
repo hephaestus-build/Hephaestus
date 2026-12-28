@@ -1908,6 +1908,8 @@ export type ConversationVoteRequest = {
 	vote: ConversationEntryVote;
 };
 
+export type CopyCapability = "SUMMARY" | "LINE_NOTE" | "CONVERSATION" | "PRACTICE_PAGE";
+
 export type CopyEditState = "RUNNING" | "PARTIAL";
 
 export type CopyNote =
@@ -4278,6 +4280,7 @@ export type IntegrationCatalogEntry = {
 	 * The problem that an admin acts on first; absent when nothing is wrong
 	 */
 	problem?: ConnectionProblem;
+	scope?: ScopeWords;
 };
 
 /**
@@ -4362,6 +4365,8 @@ export type ItemTrace = {
 	practices: Array<PracticeTraceEntry>;
 	reviews: Array<ReviewRef>;
 };
+
+export type ItemVersionScheme = "HEAD_COMMIT" | "CONTENT_DIGEST" | "TERMINAL_STATE";
 
 export type JudgedScanReportItem = {
 	currentness: Currentness;
@@ -10173,6 +10178,11 @@ export type ScopeEvidence = {
 	selectedRepositories: number;
 };
 
+export type ScopeWords = {
+	many: string;
+	one: string;
+};
+
 export type SearchWarrant = {
 	boundary?: string;
 	consulted?: Array<string>;
@@ -12091,6 +12101,12 @@ export type WorkAcrossWorkspaces = {
 	workspaces: Array<WorkInWorkspace>;
 };
 
+export type WorkEvent = {
+	key: string;
+	label: string;
+	versionScheme: ItemVersionScheme;
+};
+
 /**
  * A workspace of the caller that knows a piece of work
  */
@@ -12188,6 +12204,35 @@ export type WorkItemList = {
 };
 
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
+
+export type WorkNoun = {
+	many: string;
+	one: string;
+};
+
+export type WorkOption = {
+	events: Array<WorkEvent>;
+	kind: string;
+	name: WorkNoun;
+	onWork: Array<CopyCapability>;
+	part: WorkNoun;
+	provider: IntegrationKind;
+	roles: Array<AboutRole>;
+};
+
+export type WorkOptions = {
+	kinds: Array<WorkOption>;
+};
+
+export type WorkSource = {
+	active: boolean;
+	failed: boolean;
+	firstRead?: boolean;
+	provider: IntegrationKind;
+	ready: boolean;
+	selected: boolean;
+	usable: boolean;
+};
 
 /**
  * A workflow package of this workspace and the check in it that belongs to the practice
@@ -12864,9 +12909,10 @@ export type WorkspaceReviewScope = {
 
 export type WorkspaceSetup = {
 	/**
-	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
+	 * Whether no source is ready. Only workspace admins and owners receive setup details.
 	 */
 	open?: boolean;
+	sources?: Array<WorkSource>;
 };
 
 /**
@@ -33240,3 +33286,37 @@ export type GetUsersWithTeamsResponses = {
 
 export type GetUsersWithTeamsResponse =
 	GetUsersWithTeamsResponses[keyof GetUsersWithTeamsResponses];
+
+export type GetWorkOptionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work-options";
+};
+
+export type GetWorkOptionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkOptionsError = GetWorkOptionsErrors[keyof GetWorkOptionsErrors];
+
+export type GetWorkOptionsResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkOptions;
+};
+
+export type GetWorkOptionsResponse = GetWorkOptionsResponses[keyof GetWorkOptionsResponses];

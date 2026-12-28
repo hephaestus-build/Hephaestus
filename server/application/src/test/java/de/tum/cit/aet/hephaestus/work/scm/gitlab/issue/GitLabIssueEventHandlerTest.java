@@ -49,7 +49,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
 
     @Test
     void key_returnsIssue() {
-        assertThat(handler.key().eventType()).isEqualTo("issue");
+        assertThat(handler.eventName()).isEqualTo("issue");
     }
 
     @Nested

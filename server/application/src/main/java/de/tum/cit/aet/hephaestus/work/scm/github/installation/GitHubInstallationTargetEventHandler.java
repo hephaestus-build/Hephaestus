@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationTargetEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
@@ -23,9 +21,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnServerRole
-public class GitHubInstallationTargetEventHandler implements ProviderEventHandler<GitHubInstallationTargetEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "installation." + GitHubEventType.INSTALLATION_TARGET.getValue());
+public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitHubInstallationTargetEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationTargetEventHandler.class);
 
@@ -45,18 +41,23 @@ public class GitHubInstallationTargetEventHandler implements ProviderEventHandle
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubInstallationTargetEventDTO> payloadType() {
+    public String eventName() {
+        return "installation.installation_target";
+    }
+
+    @Override
+    protected Class<GitHubInstallationTargetEventDTO> payloadType() {
         return GitHubInstallationTargetEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubInstallationTargetEventDTO event, EventAttempt attempt) {
-        attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
+    protected void handlePayload(Event delivery, GitHubInstallationTargetEventDTO event, EventSteps attempt) {
+        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
     }
 
     private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {

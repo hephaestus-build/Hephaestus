@@ -3,10 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -34,9 +33,7 @@ import org.springframework.stereotype.Component;
  * Handles GitHub member webhook events (repository collaborator changes).
  */
 @Component
-public class GitHubMemberEventHandler implements ProviderEventHandler<GitHubMemberEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.MEMBER.getValue());
+public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubMemberEventHandler.class);
 
@@ -72,12 +69,17 @@ public class GitHubMemberEventHandler implements ProviderEventHandler<GitHubMemb
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubMemberEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.member";
+    }
+
+    @Override
+    protected Class<GitHubMemberEventDTO> payloadType() {
         return GitHubMemberEventDTO.class;
     }
 
@@ -87,10 +89,10 @@ public class GitHubMemberEventHandler implements ProviderEventHandler<GitHubMemb
      * older access.
      */
     @Override
-    public void handle(GitHubMemberEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubMemberEventDTO event, EventSteps attempt) {
         Optional<CurrentAccess> current = currentAccess(event);
         if (current.isEmpty()) return;
-        attempt.once(() -> apply(event, current.get()));
+        writeOnce(attempt, () -> apply(event, current.get()));
     }
 
     /** The person's role on the repository as GitHub reports it now and the connection that read it, or neither. */

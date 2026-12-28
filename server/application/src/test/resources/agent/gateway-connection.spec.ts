@@ -78,7 +78,7 @@ void test("a composition's call waits while its server restarts", async () => {
 			return Response.json({ continue: false });
 		},
 	});
-	await client.stop("COMPLETE");
+	await client.close(new Map());
 	assert.equal(calls, 3);
 });
 

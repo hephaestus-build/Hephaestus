@@ -409,9 +409,7 @@ public class ReviewJobClaimService {
         // Two servers can dispatch trials of one workspace at once. Only here is their number exact.
         if (assignments.trialWaits(job)) return new TrialWait(AgentRunHold.MODEL_POOL);
 
-        if (!(ResultAdmissionService.isContinuation(job)
-                ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
-                : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
+        if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         if (pool != null) {
             admitToPool(job, pool.poolId());
             config = models.withSessionLimit(config, pool.sessionLimit());
@@ -465,9 +463,7 @@ public class ReviewJobClaimService {
     private ClaimAttempt claimToWithhold(
             ReviewJob job, AgentRunFence fence, List<ReviewAssignmentSnapshot> assigned, CompositionStop cause) {
         String itemKind = assigned.getFirst().item().kind().value();
-        if (!(ResultAdmissionService.isContinuation(job)
-                ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
-                : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
+        if (!reviewStart.start(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
         job.start(Instant.now());
         // It holds no place in its pool. A review that still has an open practice prepares it, with a session for each.
         job.setCallPoolId(null);

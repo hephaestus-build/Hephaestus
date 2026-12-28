@@ -86,8 +86,12 @@ public class PracticePageWords {
     }
 
     private static FeedbackMode mode(PresentPractice practice, FeedbackMode workspaceMode) {
-        var chosen = practice.feedbackMode();
-        return chosen == null ? workspaceMode : FeedbackMode.valueOf(chosen);
+        return switch (practice.feedbackMode()) {
+            case NOT_DECIDED, OFF -> FeedbackMode.OFF;
+            case FOLLOWS_WORKSPACE -> workspaceMode;
+            case ON_REQUEST -> FeedbackMode.ON_REQUEST;
+            case AUTOMATIC -> FeedbackMode.AUTOMATIC;
+        };
     }
 
     /** The pieces the page may show: every one already delivered, and each unread one the egress gate admits now. */

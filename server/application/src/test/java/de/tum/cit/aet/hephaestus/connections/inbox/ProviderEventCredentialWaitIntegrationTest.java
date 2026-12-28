@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -397,7 +398,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         assertThat(answer.get()).isEqualTo(tooLate);
         assertThat(service.get()).as("a service without the attempt").isEqualTo(tooLate);
         assertThat(storedEvents.isTooLateToRespond()).as("a sync").isFalse();
-        assertThat(EventAttempt.none().isTooLateToRespond()).isFalse();
+        assertThat(EventSteps.untracked().isTooLateToRespond()).isFalse();
     }
 
     @Test
