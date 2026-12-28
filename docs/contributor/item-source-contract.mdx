@@ -111,7 +111,7 @@ The next major version of the source-use contract renames it.
 
 ## Source catalog
 
-The machine-readable [catalog](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.2.0/catalog.json), its adjacent JSON Schemas, and the checks in [`gate:contracts`](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/validate-source-use-contracts.ts) jointly define conformance.
+The machine-readable [catalog](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.3.0/catalog.json), its adjacent JSON Schemas, and the checks in [`gate:contracts`](https://github.com/hephaestus-build/Hephaestus/blob/main/scripts/validate-source-use-contracts.ts) jointly define conformance.
 Schema validation alone is insufficient.
 Standard JSON Schema `uniqueItems` compares whole values, not a selected identity property.
 The [validation checks](#validation) separate resource validation and digest checks from the server's catalog and governance checks.
@@ -132,25 +132,20 @@ The constraints with direct authoring consequences are:
   An author who asserts an absence asks exactly this question. Linked-work number extraction cannot establish that it found every relationship. Outline renders every
   permitted mirrored document and can report `COMPLETE` for that mirror scope, not upstream currentness.
 - The core records of a pull request, an issue and a document cannot be logically empty.
-  The elements of team work and of captured work cannot be empty either.
+  The elements of a board cannot be empty either.
   Every other source may be validly empty.
-- The captured work source (`design.work.elements`) reads the version that one member captured for a private review (ADR 0165).
-  It reads the version only for a review that this member asked for, and only while the version is available. Otherwise it answers `ITEM_REMOVED`.
-  It has the same text and line numbers as the main snapshot of a team item. It has no supporting material, because a capture holds one board and no note.
-  Its state also names the `extent` that the sender gave: `WHOLE_PAGE` or `PART_OF_PAGE`. The document cannot tell the two apart.
-  The extent is not a limitation. A part that was read whole is `COMPLETE`, and the brief states the extent beside the board.
-- The team work sources (`team.work.elements` and `team.work.supporting`) read the version that a team submitted, as this server stores it (ADR 0165).
-  They read no provider and never fetch the version's live link.
-  A review pins the version by its id. The source refuses every version that is not available, and every version of another item, kind or workspace, with `ITEM_REMOVED`.
-  The elements source stages the main snapshot's elements at the line numbers that the submission stored.
+- The board source (`design.work.elements`) reads the copy of a board that a member sent for a review (ADR 0165).
+  A review pins the version by its id. The source reads it only while it is available. Otherwise it answers `ITEM_REMOVED`.
+  It reads no provider and never follows the board's link.
+  The source stages the main snapshot's elements at the line numbers that the submission stored.
   A snapshot that the capturing tool limited makes the source `PARTIAL`.
   A line beside the result says what was not read.
-  Its state also names the `extent` of the version: `WHOLE_PAGE` or `PART_OF_PAGE` as the sender gave it, or `NOT_KNOWN` when the version stores none.
-  Older versions store none, and a sender can leave the extent out. `NOT_KNOWN` never reads as the whole page.
-  A main snapshot without elements leaves the elements source unavailable, not empty.
-  The elements source also stages `board.json`, a [file derived for scripts](./practice-review-glossary.mdx#review-terms).
+  A main snapshot without elements leaves the source unavailable, not empty.
+  Its state also names the `extent` of the copy: `WHOLE_PAGE` or `PART_OF_PAGE` as the sender gave it, or `NOT_KNOWN` when the version stores none.
+  `NOT_KNOWN` never reads as the whole page. The extent is not a limitation.
+  The source also stages `board.json`, a [file derived for scripts](./practice-review-glossary.mdx#review-terms).
   It holds the board's elements as typed records, each with its lines in the snapshot's text.
-  Which person may read a team's work is the reader's check, not the source's.
+  Who may read the board is the reader's check, not the source's.
 - The checks source (`scm.pull-request.checks`) carries `head_checks`, `head_check_runs`, and `merge_state_status` in `checks.json`.
   The core record carries none of these fields.
   It carries `head_check_runs` only when a read listed them for that head.
@@ -331,9 +326,9 @@ Domain verifiers check source-specific side, version and claim-basis meaning.
 A failed check withholds the candidate at admission. Feedback composition cannot admit it as a result.
 This proves traceable grounding, not model causality.
 
-A citation of a team work source also names one element.
+A citation of the board source also names one element.
 The citation's path names a snapshot.
-The team verifier finds the element whose stored lines hold the whole cited range in that snapshot.
+The verifier finds the element whose stored lines hold the whole cited range in that snapshot.
 It stores that element with the citation as its anchor.
 An anchor holds the version, the snapshot key, the element id, the kind and the label in that version.
 A later version that renames the element does not change it.
@@ -345,7 +340,7 @@ The runner does not decide where an element ends: admission does.
 Before the runner keeps a result, admission checks it, and the session gets one correction for all the ranges.
 
 A version that ended before admission refuses the candidate too (`source_unavailable`).
-Team work has no change basis.
+A board has no change basis.
 The model never supplies an anchor: the parser refuses a candidate that carries one.
 
 The [workspace ABI](./agent/agent-workspace-abi.mdx#evidence-and-read-receipts) owns manifest fields, read receipts and coordinate verification.
@@ -494,7 +489,8 @@ The [catalog update path](./practice-catalog.mdx#workspace-adoption-lifecycle) o
 
 A minor version can accept pins to earlier versions.
 The registry lists them in `ClasspathSourceCatalogRegistry.EARLIER_VERSIONS`.
-Version 3.2.0 accepts 3.0.0 and 3.1.0.
+Version 3.3.0 accepts 3.0.0, 3.1.0 and 3.2.0.
+It changes `design.work.elements`, so a practice that reads this source pins 3.3.0.
 
 - The runtime accepts an earlier pin only when every source that it reads is identical in both versions.
   A source is identical when its catalog entry and the use decisions that it names hold the same JSON values.

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -27,8 +27,6 @@ public class ReviewQueueService {
     private final Clock clock;
     private final ReviewProgressService progressService;
     private final ReviewRepository reviews;
-    private final ReviewContentStates contentStates;
-    private final TeamReaders readers;
 
     @Transactional(readOnly = true)
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
@@ -54,24 +52,26 @@ public class ReviewQueueService {
                                         ? ReviewStatus.QUEUED
                                         : ReviewStatus.RUNNING,
                                 (first, second) -> first)));
-        var states = contentStates.forReader(
-                workspaceId,
-                reviews.findByWorkspaceIdAndIdIn(
+        var shown = reviews
+                .findByWorkspaceIdAndIdIn(
                         workspaceId,
-                        snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet())));
+                        snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet()))
+                .stream()
+                .filter(BoardAudience::shown)
+                .map(Review::getId)
+                .collect(Collectors.toSet());
         var head = snapshot.head().stream()
                 .map(job -> {
                     // A job whose review row is gone names no work.
-                    var state = states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN);
                     var item = Objects.requireNonNull(items.get(job.itemId()));
                     return new ReviewQueueItemDTO(
                             job.jobId(),
                             job.reviewId(),
                             job.status(),
                             job.heldForBudget(),
-                            state == ReviewContentState.SHOWN ? item : ReviewContentStates.withheld(item, false),
+                            shown.contains(job.reviewId()) ? item : ReviewContentStates.withheld(item),
                             job.since(),
-                            state == ReviewContentState.UNAVAILABLE ? null : progress.get(job.reviewId()));
+                            progress.get(job.reviewId()));
                 })
                 .toList();
         return new ReviewQueueDTO(
@@ -87,7 +87,6 @@ public class ReviewQueueService {
     }
 
     private Set<UUID> readableActiveIds(long workspaceId, long readerAccountId) {
-        return reviews.findReadableActiveIds(
-                workspaceId, TeamReaders.parameter(readers.readableTeams(workspaceId)), readerAccountId);
+        return reviews.findReadableActiveIds(workspaceId, readerAccountId);
     }
 }

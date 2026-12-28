@@ -245,15 +245,6 @@ public class ConversationTurn implements Persistable<UUID> {
     @Column(name = "page_context", length = 500)
     private String pageContext;
 
-    /**
-     * The team evidence the developer attached to the question, by reference only ({@link ConversationAnchors}): an
-     * ordered array of kind, id, revision and team, empty for a question with none.
-     */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @ColumnDefault("jsonb_build_array()")
-    @Column(name = "anchors", nullable = false, columnDefinition = "jsonb", updatable = false)
-    private JsonNode anchors;
-
     /** Whether the Slack message of the question also had a file, which Hephaestus does not read. */
     @ColumnDefault("false")
     @Column(name = "with_file", nullable = false, updatable = false)
@@ -300,8 +291,7 @@ public class ConversationTurn implements Persistable<UUID> {
     /**
      * The basis whose record names every source that the attempt could read, set when the server releases the context
      * ({@link ConversationBasis#bindSources}). An erasure then takes only what read the person's work. It is another
-     * basis or {@code null} for an attempt from before this record, and for one with team evidence: an erasure takes
-     * every answer of such an attempt after a tool result that can copy data.
+     * basis or {@code null} for an attempt from before this record: an erasure takes every answer of such an attempt after a tool result that can copy data.
      */
     @Nullable
     @Column(name = "recorded_basis_id")
@@ -315,7 +305,6 @@ public class ConversationTurn implements Persistable<UUID> {
             String requestId,
             Surface surface,
             @Nullable String pageContext,
-            JsonNode anchors,
             boolean withFile,
             UUID runId,
             Instant now) {
@@ -327,7 +316,6 @@ public class ConversationTurn implements Persistable<UUID> {
         this.requestId = requestId;
         this.surface = surface;
         this.pageContext = pageContext;
-        this.anchors = anchors;
         this.withFile = withFile;
         this.status = Status.QUEUED;
         this.createdAt = now;
@@ -351,8 +339,8 @@ public class ConversationTurn implements Persistable<UUID> {
     }
 
     /** Whether the basis of the current attempt names every source that the attempt can read. */
-    void sourcesRecorded(boolean complete) {
-        this.recordedBasisId = complete ? this.basisId : null;
+    void sourcesRecorded() {
+        this.recordedBasisId = this.basisId;
     }
 
     void admit(JsonNode admittedWith) {

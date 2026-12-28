@@ -1,4 +1,4 @@
-import { isSourceKey } from "./messages.ts";
+import { isBoardKey, type StoredBoard } from "./messages.ts";
 
 /**
  * The relaunch and plugin-data methods of a Figma node. Some FigJam table nodes and their cells have none of them, and
@@ -42,46 +42,79 @@ export function inspectNode(node: CapabilityNode): NodeInspection {
 export const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
 /**
- * Where a node keeps the source key of its last submission. Shared data, because the widget runs under its own plugin
- * id and reads it too. Any plugin can read it, and the key is random: it names no person, team, review or content.
+ * Where a page keeps its board key. Shared data, because the widget runs under its own plugin id and reads it too. Any
+ * plugin can read it, and the key is random: it names no person, workspace, review or content.
+ * The page ID and the name of the file stand beside it, so that a copy can be told from the original.
  */
 export const SHARED_NAMESPACE = "hephaestus";
-export const SOURCE_KEY = "source";
+export const BOARD_KEY = "board";
+
+type Page = CapabilityNode & { readonly id: string };
 
 /**
- * Writes the key of the node's newest submission over any earlier one. An empty key removes it, as Figma documents for
- * `setSharedPluginData`. A missing method or a refusal changes nothing.
+ * The page's board, or undefined where it has none. Figma copies the data of a page that somebody duplicates, but gives
+ * the copy another ID, so a key that was stored for another page counts as none. A duplicate of the whole file keeps the
+ * page IDs, and Figma gives the file's key only to private plugins. Its name is the only sign: under another name, the
+ * page gives no key until a person says whether the file is a copy.
  */
-export function writeSourceKey(node: CapabilityNode, source: string): boolean {
-	if (typeof node.setSharedPluginData !== "function") {
-		return false;
+export function readBoard(page: Page, fileName: string): StoredBoard {
+	const stored = storedBoard(page);
+	if (stored === undefined) {
+		return undefined;
 	}
+	return stored.fileName === fileName ? { key: stored.key } : { copyOf: stored.fileName };
+}
+
+function storedBoard(page: Page): { key: string; fileName: string } | undefined {
+	let value: string | undefined;
 	try {
-		node.setSharedPluginData(SHARED_NAMESPACE, SOURCE_KEY, source);
-		return true;
+		value = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY);
 	} catch {
-		return false;
+		return undefined;
+	}
+	const { key, pageId, fileName } =
+		/^(?<key>\S+) (?<pageId>\S+) (?<fileName>.*)$/su.exec(value ?? "")?.groups ?? {};
+	return pageId === page.id && isBoardKey(key) && fileName !== undefined
+		? { key, fileName }
+		: undefined;
+}
+
+function storeBoard(page: Page, fileName: string, key: string) {
+	try {
+		page.setSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY, `${key} ${page.id} ${fileName}`);
+	} catch {
+		// Each caller reads the page again.
 	}
 }
 
-/** The node's source key, or undefined where it has none, cannot hold one, or holds a value of another shape. */
-export function readSourceKey(node: CapabilityNode): string | undefined {
-	if (typeof node.getSharedPluginData !== "function") {
-		return undefined;
+/**
+ * Stores a person's answer about the board: this new key, or without one the key it has, under the file's name of now.
+ * It does so only while the page still says what the person saw: a panel does not hear that another person was first.
+ */
+export function answerBoard(page: Page, fileName: string, seen: string, newKey?: string) {
+	const stored = storedBoard(page);
+	if (
+		stored !== undefined &&
+		seen === (stored.fileName === fileName ? stored.key : stored.fileName)
+	) {
+		storeBoard(page, fileName, newKey ?? stored.key);
 	}
-	try {
-		const value = node.getSharedPluginData(SHARED_NAMESPACE, SOURCE_KEY);
-		return isSourceKey(value) ? value : undefined;
-	} catch {
-		return undefined;
+}
+
+/** Gives the page the key unless it holds one, and answers the key that it gives now: none if Figma refused. */
+export function claimBoardKey(page: Page, fileName: string, key: string): string | undefined {
+	if (readBoard(page, fileName) === undefined) {
+		storeBoard(page, fileName, key);
 	}
+	const held = readBoard(page, fileName);
+	return held !== undefined && "key" in held ? held.key : undefined;
 }
 
 /** The one relaunch command that the plugin gives a node. Its button is named in `manifest.json`. */
 export const RELAUNCH_COMMAND = "review";
 
 /**
- * What a click on the button does. It is the same for every node and holds no data: no team, review or status, because
+ * What a click on the button does. It is the same for every node and holds no data: no workspace, review or status, because
  * everyone who can see the board can read it.
  */
 export const RELAUNCH_DESCRIPTION = "Opens Hephaestus on the selected work";

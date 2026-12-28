@@ -580,7 +580,7 @@ export const PracticeReviewsOnly = meta.story({
 				"Set up Hephaestus for Engineering. Your choice applies to all your workspaces.",
 			),
 		).toBeVisible();
-		canvas.getByText(/Team projects and reviews of teammates’ work use the workspace’s model\./u);
+		canvas.getByText(/Reviews of boards and of teammates’ work use the workspace’s model\./u);
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		await expect(inHouse).toHaveAccessibleName(/Only practice reviews are set up in Engineering/u);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).not.toHaveAccessibleName(/set up/u);

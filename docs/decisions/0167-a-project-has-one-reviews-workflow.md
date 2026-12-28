@@ -135,8 +135,7 @@ These checks exist:
 
 - `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
 - `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2.
-- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
-- `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
+- `BoardAudienceIntegrationTest` and `BoardAudienceReadersArchTest`: the content of a board review stays out of reads that do not check its audience.
 
 The list below is the plan from when this ADR was proposed. Where no check above covers an item, a reviewer compares changes to `review`, the scheduler, the scan routes and the review DTOs with decisions 1 to 10.
 
@@ -204,8 +203,6 @@ Nothing is deleted. When team mentoring is on again, each reader reads as before
 - The guard answers one question without the setting: whether a person is in the audience of their own words. Outside the guard, which adds the setting to it for every read, only the withdrawal of the person's own question asks it. That answer reads no content.
 - A member's own conversation stays readable, as their export does.
 
-**Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `TeamAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.
-
 ## Amendment of 2026-12-19: the recurring check is the one scheduler
 
 **Status of this amendment:** Accepted (the coordinator, 2026-12-19).
@@ -239,7 +236,6 @@ The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues
 **Confirmation of this amendment:** `RepositoryReviewHistoryIntegrationTest`.
 The recurring check and a request review one commit. Both judge it alike and share one history.
 When the budget ends one review early, the next review starts with the files that it did not reach.
-The same test reads a `TEAM` review of a repository as a member, as an admin outside the team and as a member of no team.
 
 ## Amendment of 2026-12-27: a corrected check changes the setup
 
@@ -269,12 +265,16 @@ None is Absent, because a scan does not check that the quoted text is gone.
 The practice still reads Method changed, and the setup still reads changed.
 The SARIF export still gives no baseline for such a review. The report of a closed review does not change.
 
-**Confirmation:** `SetupReviewChangeIntegrationTest#shouldMatchProblemsAcrossModelsAndReadNoneAsAbsent`.
-
 ## Update — 2026-12-27: no team questions, decisions or guidance
 
 Hephaestus no longer stores or shows the questions, decisions or guidance of a team ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 Decision 3 no longer applies to them. It still decides who reads a team review, its results and the feedback in its discussion.
 The person's own export holds no message of a team discussion, because only Hephaestus writes there.
 
-**Confirmation:** `TeamDiscussionIntegrationTest` and `TeamQuestionsRemovalMigrationTest`.
+**Confirmation:** `TeamQuestionsRemovalMigrationTest`.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)), so no review has a team audience, and no review setup exists.
+The rules above for operational reviews and repository reviews hold.
+A board review has its own rules in [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md#amendment-of-2026-12-28-team-projects-are-removed-and-a-board-has-one-audience).

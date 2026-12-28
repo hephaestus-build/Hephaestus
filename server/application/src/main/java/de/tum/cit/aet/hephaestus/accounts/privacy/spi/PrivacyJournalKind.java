@@ -61,15 +61,10 @@ public enum PrivacyJournalKind {
     RESEARCH_MAPPING_ERASED("datasetId", "closure", "closedAt"),
     EXPERIMENT_WITHDRAWN("experimentId", "enrolmentId"),
     EXPERIMENT_KEY_DESTROYED("experimentId"),
+    /** The four facts about team projects come from earlier releases. The journal keeps them, and none is written. */
     TEAM_VERSION_WITHDRAWN("workspaceId", "versionId"),
     TEAM_REMOVED("workspaceId", "teamId"),
     TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
-    /**
-     * An end of team work set or cleared. {@code endScope} names what it covers: {@code WORKSPACE} is the workspace's
-     * default and ceiling, and {@code TEAM_PROJECT} is one team project's end inside it, which also carries
-     * {@code teamId}. A set carries {@code endsOnDay} and {@code keepUntilDay} as epoch days; a clear carries neither.
-     * For each workspace and each team project, the last fact by recording time decides the end.
-     */
     TEAM_WORK_END_CHANGED("workspaceId", "endScope", "cleared");
 
     private final String requiredReferences;

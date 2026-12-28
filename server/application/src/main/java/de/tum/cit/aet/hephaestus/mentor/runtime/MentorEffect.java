@@ -30,28 +30,20 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "mentor_effect",
         uniqueConstraints = {
-            // One effect per key and owner: a person's keys by the account, a team's by the team.
+            // One effect per key and owner.
             @UniqueConstraint(
                     name = "uk_mentor_effect_key",
                     columnNames = {"account_id", "owner_kind", "effect_key"}),
-            @UniqueConstraint(
-                    name = "uk_mentor_effect_team_key",
-                    columnNames = {"team_id", "workspace_id", "effect_key"}),
             @UniqueConstraint(name = "uk_mentor_effect_action", columnNames = "action_id"),
             // The keys that a retract's reference to its original names: the original's owner and id.
             @UniqueConstraint(
                     name = "uk_mentor_effect_owner_id",
-                    columnNames = {"account_id", "owner_kind", "id"}),
-            @UniqueConstraint(
-                    name = "uk_mentor_effect_team_id",
-                    columnNames = {"team_id", "workspace_id", "id"})
+                    columnNames = {"account_id", "owner_kind", "id"})
         },
         indexes = {
             @Index(name = "idx_mentor_effect_request", columnList = "account_id, owner_kind, request_id"),
-            @Index(name = "idx_mentor_effect_team_request", columnList = "team_id, workspace_id, request_id"),
             @Index(name = "idx_mentor_effect_workspace", columnList = "workspace_id"),
-            @Index(name = "idx_mentor_effect_original", columnList = "account_id, owner_kind, retracts_effect_id"),
-            @Index(name = "idx_mentor_effect_team_original", columnList = "team_id, workspace_id, retracts_effect_id")
+            @Index(name = "idx_mentor_effect_original", columnList = "account_id, owner_kind, retracts_effect_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -60,7 +52,7 @@ public class MentorEffect implements ScopeColumns {
     private UUID id;
 
     /**
-     * The person who asked: the request's account, also of a team's effect, or the notice's person. The database requires
+     * The person who asked: the request's account, or the notice's person. The database requires
      * it, and requires the route's linked account to be the same ({@code ck_mentor_effect_route_owner}).
      */
     @Column(name = "account_id")
@@ -70,10 +62,7 @@ public class MentorEffect implements ScopeColumns {
     @Column(nullable = false, length = 16)
     private OwnerKind ownerKind;
 
-    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
-    private @Nullable UUID teamId;
-
-    /** The route's workspace. A team row's team is of this workspace. */
+    /** The route's workspace. */
     private long workspaceId;
 
     /** The request and the version that the effect answers. A notice has neither. */

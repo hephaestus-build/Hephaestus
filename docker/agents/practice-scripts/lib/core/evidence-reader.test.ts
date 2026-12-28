@@ -342,7 +342,7 @@ void describe("files derived for scripts", () => {
 			{
 				...sources,
 				derivedKindOf: (sourcePath) =>
-					sourcePath === "context/board.json" ? "team.work.elements" : undefined,
+					sourcePath === "context/board.json" ? "design.work.elements" : undefined,
 			},
 			noReceipts(),
 		);

@@ -16,9 +16,9 @@ import {
 } from "./state.ts";
 
 /** The only source of the practice. The server has it in its database, so no Git repository has to exist. */
-const SOURCE = "scm.general-review-comments";
+export const SOURCE = "scm.general-review-comments";
 const KIND = "scm.pull_request";
-const PRIVATE_BOARD_SOURCE = "design.work.elements";
+const BOARD_SOURCE = "design.work.elements";
 
 /** What creates a practice of the workspace's own that reads `sources` of a `kind` of work. */
 export const ownPractice = (
@@ -205,30 +205,30 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 	};
 }
 
-/** Lets the members ask for a private review of a board, and returns the ID of the practice for it. */
-export async function privateReviews({
+/** Lets the members ask for reviews of a board, and returns the ID of the practice for it. */
+export async function boardReviews({
 	place,
 	people,
 	ids,
 	workspace,
 }: Pick<Awaited<ReturnType<typeof reviewedWorkspace>>, "place" | "people" | "ids" | "workspace">) {
-	await people.owner.json("PATCH", `${place}/features`, { teamMentorEnabled: true });
-	const slug = `own-board-${workspace.id}`;
+	await people.owner.json("PATCH", `${place}/features`, { boardReviewsEnabled: true });
+	const slug = `board-${workspace.id}`;
 	const practice = asRecord(
 		await people.owner.json(
 			"POST",
 			`${place}/practices`,
-			ownPractice(ids.contract, slug, "design.board", [PRIVATE_BOARD_SOURCE]),
+			ownPractice(ids.contract, slug, "design.board", [BOARD_SOURCE]),
 		),
 		"practice",
 	);
 	return String(practice.id);
 }
 
-/** What a person wrote on a board that they captured for themselves, and what its review found. */
+/** What a person wrote on a board, and what its review found. */
 export const boardTexts = () => ({ board: marker("board"), boardResult: marker("boardresult") });
 
-/** The person of `editor` captures a board and asks for its private review, and gets one with `texts`. */
+/** The person of `editor` sends a board and asks for its review, and gets one with `texts`. */
 export async function reviewedBoard(
 	place: string,
 	editor: Person,
@@ -254,11 +254,11 @@ export async function reviewedBoard(
 			versionId: version,
 			practiceIds: [Number(practice)],
 		}),
-		"private review",
+		"board review",
 	);
 	const review = asString(started.reviewId, "review id");
-	await finishBoardReview(review, PRIVATE_BOARD_SOURCE, texts.boardResult);
-	return { source: draft.sourceKey, version, review };
+	await finishBoardReview(review, BOARD_SOURCE, texts.boardResult);
+	return { key: draft.sourceKey, version, review };
 }
 
 /** The names of the `secrets` that `text` has. */

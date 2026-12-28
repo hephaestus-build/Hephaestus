@@ -130,7 +130,6 @@ These records describe future work. A project can have some parts in place befor
 - [0148](0148-actions-need-an-approval-bound-to-a-digest-and-1-0-reserves-only-their-names.md) Actions on a person's behalf need an approval bound to a digest, and 1.0 reserves only their names.
 - [0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md) A delivery experiment draws only unprompted delivery decisions, per person and per decision.
 - [0152](0152-a-distress-hold-on-contact-is-a-decision-for-after-1-0.md) A distress hold on contact is a decision for after 1.0.
-- [0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) A team owns its growth record in its workspace.
 - [0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) Hephaestus claims that a practice was applied only on later work it can see, and otherwise asks, waits or stays silent.
 - [0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md) An Expectation records what a workspace asks of people, apart from practices, goals and assignments.
 - [0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) A workspace ends on one date, and its archive stays readable.
@@ -177,12 +176,12 @@ Add one line to the [index](#index).
 
 The status line holds one value:
 
-| Status | Meaning |
-| --- | --- |
-| `Proposed` | The decision is under review in an open pull request. |
-| `Accepted` | The decision is in force. |
-| `Superseded by NNNN` | A later ADR replaces this one. Read that ADR. |
-| `Deprecated` | The decision no longer applies, and no ADR replaces it. The last update gives the reason. |
+| Status               | Meaning                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `Proposed`           | The decision is under review in an open pull request.                                     |
+| `Accepted`           | The decision is in force.                                                                 |
+| `Superseded by NNNN` | A later ADR replaces this one. Read that ADR.                                             |
+| `Deprecated`         | The decision no longer applies, and no ADR replaces it. The last update gives the reason. |
 
 A rejected proposal is a closed pull request, not a status.
 "Superseded in part" is not a status. A partial change is an `**Amended by:**` link in the header.

@@ -19,8 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Deletes a developer's whole conversation in a workspace. A team discussion is not the developer's conversation, so it
- * stays. Callers authorize the developer before they call.
+ * Deletes a developer's whole conversation in a workspace. Callers authorize the developer before they call.
  */
 @Service
 @RequiredArgsConstructor

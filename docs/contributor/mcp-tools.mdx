@@ -68,7 +68,6 @@ The tool runs on the request thread, so the workspace context and the authentica
    Give it a mapper from `McpTools.withNulls`: the application's mapper leaves null values out.
    If a field of the handler has a name that a client can confuse with another id, give the parameter a clear name and map it to the field in `call`.
    `try_practice` takes the required HTTP header `Idempotency-Key` as `requestKey`. Use the same UUID for retries.
-   `try_practice` takes `submittedVersionId` for the handler's `versionId`, because a client confused it with `practiceVersionId`.
 9. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
    The service writes the config audit row, and `ConfigAuditActor` adds the client's grant to it.
 10. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
@@ -141,23 +140,3 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |
 | `list_review_steps` | `ReviewTraceController.listSteps` | `reviewId`, and `page` with 12 steps on each page. |
 | `get_review_step` | `ReviewTraceController.getStep` | `reviewId` and `stepId`. The result has no loop key, output or error, because they can quote the work. |
-
-### Team project tools
-
-These tools stand for the handlers of the team project routes.
-`list_team_projects` uses the `practices:read` scope. The other two tools use `practices:write`.
-
-| Tool | HTTP handler | Arguments |
-| --- | --- | --- |
-| `list_team_projects` | `TeamProjectController.list` | `page`, with 5 teams on each page. |
-| `set_team_review_setup` | `TeamReviewSetupController.offer` | `teamId` and `practiceSlugs`, 1 to 20 slugs of practices in use. |
-| `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | `teamId`. |
-
-`list_team_projects` takes each team's review setup from the same list as the web page, so both show the same setup.
-
-The handler of `set_team_review_setup` needs a request key, and a client does not send one.
-The tool calls `TeamReviewSetupService.set`, which holds the team and runs the checks of a new offer.
-If the team's setup already names the same practices, that setup stays, and the call writes nothing.
-Otherwise `set` makes the offer with a new random request key.
-The team's lock orders the calls, so a repeated call makes no second setup.
-A set that the client sets again after another set or after a removal is a new offer.

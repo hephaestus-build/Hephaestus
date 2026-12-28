@@ -110,7 +110,7 @@ class ScanBudgetTest extends BaseUnitTest {
         var program = program();
         var state = scanFor(program);
         var selected = List.of(program);
-        when(policy.permitsTeamWork(1L, state.review().id())).thenReturn(true);
+        when(policy.permitsSharedWork(1L, state.review().id())).thenReturn(true);
         when(policy.permitsAi(1L, state.review().id(), selected)).thenReturn(true);
         assertThat(budget.permits(state, selected)).isTrue();
         verify(policy).suppressedAssignment(1L, state.review().id(), selected);
@@ -123,7 +123,7 @@ class ScanBudgetTest extends BaseUnitTest {
         "true, false, , AUTHORITY_CHANGED",
         "true, true, PERSON_DATA_ERASED, AUTHORITY_CHANGED",
         "true, true, PERSON_ATTRIBUTION_UNKNOWN, PERSON_ATTRIBUTION_UNKNOWN",
-        "false, true, , TEAM_AI_NOT_PERMITTED"
+        "false, true, , BOARD_REVIEWS_OFF"
     })
     void shouldRefuseProgramsForTheRecordedReason(
             boolean team, boolean permitsAi, @Nullable ReviewJobCancellationReason cause, ReviewStopReason expected) {
@@ -131,7 +131,7 @@ class ScanBudgetTest extends BaseUnitTest {
         var state = scanFor(program);
         var selected = List.of(program);
         var id = state.review().id();
-        when(policy.permitsTeamWork(1L, id)).thenReturn(team);
+        when(policy.permitsSharedWork(1L, id)).thenReturn(team);
         if (team) when(policy.suppressedAssignment(1L, id, selected)).thenReturn(cause);
         // Earlier refusals short-circuit this check. A permitted choice must not mask a restricted source.
         lenient().when(policy.permitsAi(1L, id, selected)).thenReturn(permitsAi);

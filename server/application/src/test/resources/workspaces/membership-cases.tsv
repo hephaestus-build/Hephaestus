@@ -62,11 +62,6 @@ A04	a member with an account that is not active becomes no owner	MEMBER PROVIDER
 A05	a person who left becomes no owner	ADMIN PERSON ENDED	APPOINT active	-	none	REFUSED NO_ACTIVE_MEMBER
 A06	a person whom the workspace does not know becomes no owner	-	APPOINT active	-	none	REFUSED NO_ACTIVE_MEMBER
 A07	a hidden contributor who never joined becomes no owner	MEMBER PROVIDER NEVER_JOINED	APPOINT active	-	none	REFUSED NO_ACTIVE_MEMBER
-J01	a new person joins through a link	-	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
-J02	a hidden contributor who never joined joins through a link	MEMBER PROVIDER NEVER_JOINED	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
-J03	a person who left joins again through a link	MEMBER PERSON ENDED	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
-J04	a former owner joins again through a link as a member	OWNER PERSON ENDED	JOIN_BY_LINK	-	-	CHANGE MEMBER PERSON CURRENT
-J05	a member who opens a link keeps their role	ADMIN PROVIDER CURRENT	JOIN_BY_LINK	-	-	STAYS
 H01	Hephaestus makes the first owner	-	CREATE OWNER	-	-	CHANGE OWNER PERSON CURRENT
 H02	Hephaestus makes a member	-	CREATE MEMBER	-	-	CHANGE MEMBER PROVIDER CURRENT
 H03	Hephaestus makes a hidden contributor a member	MEMBER PROVIDER NEVER_JOINED	CREATE ADMIN	-	-	CHANGE ADMIN PROVIDER CURRENT
