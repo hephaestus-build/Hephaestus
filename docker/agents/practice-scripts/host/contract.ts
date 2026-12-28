@@ -222,6 +222,8 @@ export class AwayError extends Error {
 
 /** What an agent gets. The host built the prompt; the runner of the agent adds nothing to it. */
 export interface AgentTask {
+	/** Tool comparison in a local measurement. */
+	toolSet?: "four" | "six";
 	/** The row of the call. The gateway counts the model calls of the agent on it. */
 	call: string;
 	practice?: string;
@@ -256,6 +258,8 @@ export type RunAgent = (task: AgentTask) => Promise<{ answer: Json; tokens: numb
 
 /** What `runReview` in `host/review.ts` gets. It resolves when every practice has its end. AttemptEndedError and AwayError stop the attempt. */
 export interface Outside {
+	/** Each choice starts with an empty journal. */
+	toolSet?: AgentTask["toolSet"];
 	server: Server;
 	runAgent: RunAgent;
 	/** The folder with the captured work and its manifest. */
