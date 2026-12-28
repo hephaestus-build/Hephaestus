@@ -25,6 +25,16 @@ const api = "*/workspaces/acme";
 beforeAll(async () => loadRouteCode(list, detail, "/verify-passkey"), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	server.use(
+		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		http.get(`${api}/practices/items/${item.id}`, () =>
+			HttpResponse.json({
+				item,
+				reviews: { content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 },
+			}),
+		),
+		http.get(`${api}/practices/reviews/lineage`, () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("MEMBER"))),
 		...accountHandlers,
 		...workspaceHandlers(),

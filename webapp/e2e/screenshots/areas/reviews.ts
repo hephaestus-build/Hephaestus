@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 
 import { WORKSPACE, minutesAgo, story } from "#screenshot-story";
 import type {
@@ -236,6 +237,34 @@ const scanResult = {
 	problems: [],
 	evidenceHidden: false,
 } satisfies ReviewTraceResult;
+const scanLineage = storyLineage({
+	root: { kind: "REVIEW", id: scanId },
+	item: scan.item,
+	reviews: [
+		{
+			id: scanId,
+			kind: scan.kind,
+			status: scan.status,
+			createdAt: scan.createdAt,
+			completedAt: scan.completedAt,
+			origin: scan.origin,
+			item: scan.item,
+		},
+	],
+	results: [
+		{
+			result: {
+				...scanResult,
+				practiceName: story.feedback.tests.practice.name,
+				reviewId: scanId,
+				capturedAt: scan.createdAt,
+				currentness: "CURRENT",
+				unverifiableReason: null,
+			},
+		},
+	],
+	feedback: [],
+});
 
 const personalRows = Array.from({ length: 8 }, (_, position) => {
 	const items = [story.work.retries, story.work.cache, story.work.metrics, story.work.paging];
@@ -380,6 +409,14 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		}),
 		http.get(`${prefix}/practices/reviews/queue`, () =>
 			admin ? HttpResponse.json(queue) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/tab-counts`, () =>
+			admin ? HttpResponse.json({ reviews: 10, results: 1, problems: 0, feedback: 0 }) : unknown(),
+		),
+		http.get(`${prefix}/practices/reviews/lineage`, ({ request }) =>
+			admin && new URL(request.url).searchParams.get("reviewId") === scanId
+				? HttpResponse.json(scanLineage)
+				: unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/overview`, () =>
 			admin ? HttpResponse.json(practiceReviewOverview) : unknown(),

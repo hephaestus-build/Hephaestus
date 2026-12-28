@@ -26,7 +26,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
-import { RequestReviewAction, type RowReviewRequest } from "./RequestReviewAction";
+import type { RowReviewRequest } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
 import { useTracked } from "./use-tracked";
 
@@ -64,7 +64,6 @@ export function ReviewSummaryRow({
 		? formatCalendarDate(review.createdAt)
 		: formatDayTime(review.createdAt, today);
 	const tracked = useTracked({ kind: "review", id: review.id });
-	const action = request === undefined ? undefined : <RequestReviewAction request={request} />;
 	return (
 		<PracticeTableRow
 			open={open}
@@ -83,15 +82,11 @@ export function ReviewSummaryRow({
 			}}
 			variant={tracked ? "highlighted" : undefined}
 			action={
-				workspaceSlug === undefined ? (
-					<RecordRowActions
-						record={{ kind: "review", id: review.id }}
-						name={`review of ${name}, ${when}`}
-						request={request}
-					/>
-				) : (
-					action
-				)
+				<RecordRowActions
+					record={{ kind: "review", id: review.id }}
+					name={`review of ${name}, ${when}`}
+					request={request}
+				/>
 			}
 		>
 			<RecordTimeCell

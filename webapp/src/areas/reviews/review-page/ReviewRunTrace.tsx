@@ -5,12 +5,13 @@ import { Section } from "@/components/patterns/page/Section";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useNow } from "@/hooks/use-now";
 import { durationBetween } from "@/lib/dates";
 
 export interface ReviewTraceEntry {
 	id: string;
 	label: string;
-	state: "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+	state: "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "INTERRUPTED" | "STOPPED";
 	model?: string;
 	inputTokens?: number;
 	outputTokens?: number;
@@ -33,9 +34,15 @@ export interface ReviewRunTraceProps {
 }
 
 export function ReviewRunTrace({ phases, cost, elapsed }: ReviewRunTraceProps) {
+	const now = useNow();
 	const entries = phases.flatMap((phase) => phase.entries);
 	const start = Math.min(...entries.map((entry) => entry.startedAt.getTime()));
-	const end = Math.max(...entries.map((entry) => (entry.endedAt ?? entry.startedAt).getTime()));
+	const endOf = (entry: ReviewTraceEntry) =>
+		entry.endedAt?.getTime() ??
+		(entry.state === "RUNNING"
+			? Math.max(now, entry.startedAt.getTime())
+			: entry.startedAt.getTime());
+	const end = Math.max(...entries.map(endOf));
 	const span = Math.max(1, end - start);
 	return (
 		<Section title="Review trace">
@@ -82,9 +89,9 @@ export function ReviewRunTrace({ phases, cost, elapsed }: ReviewRunTraceProps) {
 												entry.state === "STOPPED" ? "CANCELLED" : entry.state,
 											)}
 										/>
-										{entry.endedAt !== null && (
+										{(entry.endedAt !== null || entry.state === "RUNNING") && (
 											<span className="text-muted-foreground tabular-nums">
-												{durationBetween(entry.startedAt, entry.endedAt)}
+												{durationBetween(entry.startedAt, new Date(endOf(entry)))}
 											</span>
 										)}
 									</div>
@@ -99,7 +106,7 @@ export function ReviewRunTrace({ phases, cost, elapsed }: ReviewRunTraceProps) {
 										className="absolute inset-s-(--trace-start) inset-e-(--trace-end) h-full min-w-1 rounded-full bg-primary/70"
 										style={{
 											"--trace-start": `${((entry.startedAt.getTime() - start) / span) * 100}%`,
-											"--trace-end": `${((end - (entry.endedAt ?? entry.startedAt).getTime()) / span) * 100}%`,
+											"--trace-end": `${((end - endOf(entry)) / span) * 100}%`,
 										}}
 									/>
 								</div>

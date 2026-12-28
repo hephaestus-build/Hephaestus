@@ -15,11 +15,9 @@ import {
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
-import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
-	parsePracticeReviewLevels,
 	practiceReviewsHead,
 	practiceReviewsSearchSchema,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
@@ -31,13 +29,12 @@ import {
 import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
-import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
+import { useReviewRecordDrawer } from "./reviews/-use-review-record-drawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
@@ -55,9 +52,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 /** The tabs, the tracked record below them, and the sheets and the trace over them. */
 function ReviewsLayoutRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const { detail } = Route.useSearch();
-	const stack = parsePracticeReviewLevels(detail);
-	const controls = useDetailStack();
+	const drawer = useReviewRecordDrawer();
 	// The selection is in every tab's own search, which this layout's schema does not declare.
 	const selectionScope = useSearch({ strict: false, select: parseSelectionSearch });
 	const selected = useReviewSelection(workspaceSlug, selectionScope);
@@ -72,25 +67,7 @@ function ReviewsLayoutRoute() {
 			params: { workspaceSlug },
 			includeSearch: false,
 		}) !== false;
-	const openOverTrace = (record: RecordRef) => {
-		const [trace, over] = stack;
-		if (trace?.kind !== "trace") {
-			return;
-		}
-		if (over === undefined) {
-			void controls.push([recordLevel(record)]);
-			return;
-		}
-		// The one level over the trace is swapped for the next record, not stacked on it: the sheet
-		// over a trace is the deepest level.
-		void setSearch(
-			(previous) => ({
-				...previous,
-				detail: [detailStackKey(trace), detailStackKey(recordLevel(record))],
-			}),
-			{ state: true, replace: true },
-		);
-	};
+
 	return (
 		<>
 			<PracticeReviewsLayout
@@ -116,12 +93,7 @@ function ReviewsLayoutRoute() {
 			>
 				<Outlet />
 			</PracticeReviewsLayout>
-			<PracticeReviewDrawer
-				workspaceSlug={workspaceSlug}
-				stack={stack}
-				onClose={controls.close}
-				onOpenOverTrace={openOverTrace}
-			/>
+			<PracticeReviewDrawer workspaceSlug={workspaceSlug} {...drawer} />
 		</>
 	);
 }

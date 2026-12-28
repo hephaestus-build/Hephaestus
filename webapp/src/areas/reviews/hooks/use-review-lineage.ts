@@ -11,6 +11,7 @@ import {
 	type PanelState,
 } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -21,10 +22,12 @@ export type ReviewLineageTarget = GetReviewLineageData["query"];
 export function useReviewLineage(
 	workspaceSlug: string,
 	target: ReviewLineageTarget | undefined,
+	inline = false,
 ): PanelState<{ lineage: ReviewLineage; refreshFailure?: RefreshFailure }> | undefined {
 	const options = getReviewLineageOptions({
 		path: { workspaceSlug },
 		query: target ?? { kind: "REVIEW" },
+		...(inline ? inlinePasskey : {}),
 	});
 	const query = useQuery({
 		...options,

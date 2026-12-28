@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -17,6 +17,7 @@ export interface PracticeReviewsLayoutProps {
 	 */
 	counts?: ReviewTabCounts;
 	description?: ReactNode;
+	actions?: ReactElement;
 	/**
 	 * The record tracked from a row (`ReviewSelectionBar`). It goes in the row of the
 	 * scope, because it narrows every list.
@@ -30,6 +31,7 @@ export function PracticeReviewsLayout({
 	entry = "practice-reviews",
 	counts,
 	description,
+	actions,
 	selection,
 	children,
 }: PracticeReviewsLayoutProps) {
@@ -47,6 +49,7 @@ export function PracticeReviewsLayout({
 						title={entryLabel(entry)}
 						tabs={<ReviewTabs workspaceSlug={workspaceSlug} entry={entry} counts={counts} />}
 						description={description}
+						actions={actions}
 					/>
 					<div ref={setScopeElement} className="empty:hidden" />
 				</div>

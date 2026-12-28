@@ -1,8 +1,9 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, beforeEach, expect, it } from "vitest";
 
 import type { PracticePageFeedback } from "@/api/types.gen";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { detailFeedback, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
@@ -14,6 +15,12 @@ const api = "*/workspaces/acme/practices/items";
 const cards = "*/workspaces/acme/practices/feedback/practice-page";
 
 beforeAll(async () => loadRouteCode(work, old), ROUTE_RENDER_WAIT.timeout);
+beforeEach(() =>
+	server.use(
+		http.get("*/api/user/home/activity", () => HttpResponse.json({ hasNew: false })),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+	),
+);
 
 it("takes the old comment to the work and keeps the selected feedback", async () => {
 	const review = {
@@ -61,8 +68,8 @@ it("takes the old comment to the work and keeps the selected feedback", async ()
 	);
 	const { router } = renderRouteAtWithRouter(`${old}?feedback=${detailFeedback.id}`);
 	await screen.findByRole("heading", { name: item.title }, ROUTE_RENDER_WAIT);
-	screen.getByRole("heading", { name: "Your feedback" });
 	await screen.findByText("Make the second page easy to check", undefined, ROUTE_RENDER_WAIT);
+	screen.getByRole("heading", { name: "Your feedback" });
 	expect(router.state.location.pathname).toBe(work);
 	expect(router.state.location.search).toMatchObject({ feedback: detailFeedback.id });
 });

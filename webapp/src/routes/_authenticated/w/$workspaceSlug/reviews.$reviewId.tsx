@@ -4,12 +4,22 @@ import { z } from "zod";
 import type { FollowedItemTrace, ReviewDetail, ReviewTraceContent } from "@/api/types.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import { reportSearchSchema } from "@/areas/reviews/admin/practice-reviews/report/report-search";
+import {
+	practiceReviewsSearchSchema,
+	resultLevel,
+} from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewActions } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
+import {
+	ReviewHistory,
+	ReviewTechnicalDetails,
+} from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
+import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
 import { ReviewPage, type ReviewPageProps } from "@/areas/reviews/review-page/ReviewPage";
 import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -19,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemGroup } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
@@ -33,9 +44,15 @@ import {
 	StaffResultRead,
 	useReviewPageReads,
 } from "./-review-page-reads";
+import { ReviewLineageRead } from "./-ReviewLineageRead";
+import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
+import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-record-drawer";
 
 const uuid = z.guid();
-const reviewSearch = reportSearchSchema.extend({ result: uuid.optional().catch(undefined) });
+const reviewSearch = reportSearchSchema.extend({
+	result: uuid.optional().catch(undefined),
+	detail: practiceReviewsSearchSchema.shape.detail,
+});
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$reviewId")({
 	validateSearch: reviewSearch,
@@ -59,6 +76,7 @@ function ReviewRoute() {
 	const member = access.role !== undefined && access.error === undefined;
 	const staff = member && hasMinimumWorkspaceRole(access.role, "ADMIN");
 	const admin = access.isAdmin && access.error === undefined;
+	const drawer = useReviewRecordDrawer();
 	const reads = useReviewPageReads(path, member, admin, staff);
 	const request = useRequestPracticeReview(workspaceSlug, { showsInline: () => false });
 	const own = member && reads.own.status === "ready" ? reads.own.data : undefined;
@@ -115,6 +133,9 @@ function ReviewRoute() {
 						)}
 					{detail?.kind === "SCAN" && staff && detail.contentState === "SHOWN" && (
 						<RepositoryReviewReport {...path} search={search} />
+					)}
+					{detail !== undefined && staff && (
+						<PracticeReviewDrawer workspaceSlug={workspaceSlug} {...drawer} />
 					)}
 					{request.accepted && (
 						<ReviewRequestedNotice
@@ -190,17 +211,31 @@ function AdminTrace({
 	review: ReviewDetail;
 	reads: ReturnType<typeof useReviewPageReads>;
 }) {
+	const { steps, trace } = reads;
 	return (
 		<>
-			<ReviewTraceRead
-				path={path}
-				review={review}
-				steps={
-					reads.steps?.status === "ready" && reads.steps.data.contentState === "SHOWN"
-						? reads.steps.data.steps
-						: []
-				}
-			/>
+			<Section title="Timeline">
+				<ReviewHistory review={review} trace={trace?.status === "ready" ? trace.data : undefined} />
+			</Section>
+			{steps?.status === "loading" && (
+				<Skeleton aria-busy="true" aria-label="Loading review trace" className="h-28 w-full" />
+			)}
+			{steps?.status === "ready" && steps.data.contentState === "SHOWN" && (
+				<>
+					<ReviewTraceRead path={path} review={review} steps={steps.data.steps} />
+					<ReviewSteps
+						state={{ status: "ready", steps: steps.data.steps }}
+						foldKey="review.page.workflow-log"
+					/>
+				</>
+			)}
+			{steps?.status === "ready" && steps.data.contentState !== "SHOWN" && (
+				<Section title="Review trace">
+					<p>{withheldContentWords(steps.data.contentState)}</p>
+				</Section>
+			)}
+			<ReviewLineageRead workspaceSlug={path.workspaceSlug} review={review} />
+			<ReviewTechnicalDetails workspaceSlug={path.workspaceSlug} review={review} />
 			{reads.trace?.status === "error" && problemStatusOf(reads.trace.error) !== 404 && (
 				<QueryErrorAlert {...reads.trace} title="We could not load the results" />
 			)}
@@ -303,6 +338,9 @@ function StaffPractices({
 							{results.map((result) => (
 								<div className="px-4 pb-3 text-sm" key={result.id} id={`result-${result.id}`}>
 									{result.summary !== null && <p className="wrap-anywhere">{result.summary}</p>}
+									<InlineLink render={<DetailStackLink entry={resultLevel(result.id)} single />}>
+										Open result record
+									</InlineLink>
 									{!result.evidenceHidden && (
 										<Collapsible
 											key={String(result.id === selected)}

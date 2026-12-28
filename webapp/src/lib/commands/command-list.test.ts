@@ -19,6 +19,9 @@ const member: CommandListInputs = {
 const ADMIN = [
 	"workspace-overview",
 	"practice-reviews",
+	"all-reviews",
+	"review-observations",
+	"review-problems",
 	"review-settings",
 	"sent-feedback",
 	"mentoring-plans",
@@ -67,9 +70,8 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Your account")).toStrictEqual([
+			"home",
 			"user-settings",
-			"personal-goal",
-			"your-mentoring-plans",
 			"feedback-history",
 			"ai-choice",
 		]);
@@ -90,6 +92,10 @@ describe("commandList", () => {
 			expect.arrayContaining(["practice-setup", "create-practice", "members", "team-setup"]),
 		);
 		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
+			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
+			params: { workspaceSlug: "acme" },
+		});
+		expect(linkOf(commands, "all-reviews")).toStrictEqual({
 			to: "/w/$workspaceSlug/reviews",
 			params: { workspaceSlug: "acme" },
 		});
@@ -145,8 +151,8 @@ describe("commandList", () => {
 			isOwner: true,
 		});
 		expect(commands.map((command) => command.id)).toStrictEqual([
+			"home",
 			"user-settings",
-			"personal-goal",
 			"feedback-history",
 			...EVERYONE,
 		]);
@@ -240,7 +246,6 @@ describe("commandList", () => {
 			["practice-profile", "g p"],
 			["teams", "g t"],
 			["user-settings", "g s"],
-			["your-mentoring-plans", "g m"],
 		]);
 	});
 

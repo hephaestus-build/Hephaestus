@@ -12,7 +12,6 @@ export interface ReportCountsProps {
 	progress: ReportProgress;
 	/** The review stopped before it counted any practice and file pair, so it shows no figures. */
 	countedNothing: boolean;
-	compact?: boolean;
 }
 
 /** A figure the review never reached. A zero there would read as a clean result. */
@@ -43,40 +42,10 @@ function Figure({ label, value, note }: { label: string; value: ReactNode; note?
 }
 
 // File counts are distinct files; other counts are practice-file pairs. Unknown totals cannot supply percentages.
-export function ReportCounts({
-	counts,
-	recorded,
-	progress,
-	countedNothing,
-	compact = false,
-}: ReportCountsProps) {
+export function ReportCounts({ counts, recorded, progress, countedNothing }: ReportCountsProps) {
 	// An ended review with no total never listed every file; "yet" would promise a figure that will not come.
 	const unknown = progress === "active" ? "Not known yet" : "Not known";
 	const figure = (value: number) => (countedNothing ? <NotCounted /> : value);
-	if (compact) {
-		const countsToShow = [
-			{ label: "Files", value: counts.files },
-			{ label: "Practice checks", value: counts.practiceItemPairs },
-			{ label: OUTCOME_DEFS.MET.label, value: counts.met },
-			{ label: OUTCOME_DEFS.NOT_MET.label, value: counts.notMet },
-			{ label: OUTCOME_DEFS.DOES_NOT_APPLY.label, value: counts.doesNotApply },
-			{ label: OUTCOME_DEFS.COULD_NOT_DETERMINE.label, value: counts.couldNotDetermine },
-			{ label: "Problems", value: counts.problems },
-			{ label: SCAN_ENTRY_DEFS.REUSED.label, value: counts.reused },
-			{ label: SCAN_ENTRY_DEFS.WITHHELD.label, value: counts.withheld },
-			{ label: SCAN_ENTRY_DEFS.NOT_REVIEWED.label, value: counts.notReviewed },
-		].filter(({ value }) => value !== undefined && value > 0);
-		return countsToShow.length === 0 ? null : (
-			<dl
-				aria-label="Counts"
-				className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-4"
-			>
-				{countsToShow.map((count) => (
-					<Figure key={count.label} {...count} />
-				))}
-			</dl>
-		);
-	}
 	return (
 		<section aria-label="Counts" className="space-y-4 rounded-lg border p-4">
 			<dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">

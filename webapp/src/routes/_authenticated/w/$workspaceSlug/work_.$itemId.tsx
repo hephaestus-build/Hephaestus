@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { z } from "zod";
+import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
+import { SheetHistory } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
+import { recordLevel, traceLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
+import { practiceReviewsSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { itemEvent } from "@/areas/reviews/admin/practice-reviews/WorkLevel";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
+import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-record-drawer";
 
 import {
 	getItemTraceOptions,
@@ -28,7 +36,6 @@ import { PeopleLink } from "@/components/patterns/details/PeopleLink";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { ITEM_EVENT_STATE_DEFS } from "@/components/practice-vocabulary/item-event-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -60,6 +67,7 @@ import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 
 const itemIdPattern = /^[1-9]\d{0,18}$/u;
 const searchSchema = z.object({
+	detail: practiceReviewsSearchSchema.shape.detail,
 	feedback: z.guid().optional().catch(undefined),
 	page: z.number().int().min(0).optional().catch(undefined),
 });
@@ -202,7 +210,14 @@ function WorkRoute() {
 					</div>
 				) : undefined
 			}
-			history={<WorkHistory events={history?.events} needsPasskey={needsPasskey} />}
+			history={
+				<WorkHistory
+					workspaceSlug={workspaceSlug}
+					itemId={itemId}
+					events={history?.events}
+					needsPasskey={needsPasskey}
+				/>
+			}
 		/>
 	);
 }
@@ -240,12 +255,17 @@ function canRequestReview(item: ItemRef | undefined, readable: boolean) {
 }
 
 function WorkHistory({
+	workspaceSlug,
+	itemId,
 	events,
 	needsPasskey,
 }: {
+	workspaceSlug: string;
+	itemId: string;
 	events?: ItemTrace["events"];
 	needsPasskey: boolean;
 }) {
+	const drawer = useReviewRecordDrawer();
 	if (needsPasskey) {
 		return (
 			<Section title="Admin tools">
@@ -253,22 +273,41 @@ function WorkHistory({
 			</Section>
 		);
 	}
-	if (events === undefined || events.length === 0) {
+	if (events === undefined) {
 		return null;
 	}
+	const work = { kind: "item", id: itemId } as const;
 	return (
-		<Section title="Work history">
-			<ol className="divide-y border-y text-sm">
-				{events.map((event) => (
-					<li key={event.id} className="flex flex-wrap justify-between gap-2 py-2">
-						<span>{definitionFor(ITEM_EVENT_STATE_DEFS, event.state).label}</span>
-						<time dateTime={event.occurredAt.toISOString()}>
-							{formatDateTime(event.occurredAt)}
-						</time>
-					</li>
-				))}
-			</ol>
-		</Section>
+		<>
+			<Section title="Work history">
+				<div className="flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						render={<DetailStackLink entry={traceLevel(work)} single />}
+					>
+						Evidence and delivery
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						render={<DetailStackLink entry={recordLevel(work)} single />}
+					>
+						Work record
+					</Button>
+				</div>
+				{events.length > 0 ? (
+					<SheetHistory
+						events={events.map((event) =>
+							itemEvent(event, (name) => eventLabel(name, []), workspaceSlug),
+						)}
+					/>
+				) : (
+					<p>No events recorded yet.</p>
+				)}
+			</Section>
+			<PracticeReviewDrawer workspaceSlug={workspaceSlug} {...drawer} />
+		</>
 	);
 }
 

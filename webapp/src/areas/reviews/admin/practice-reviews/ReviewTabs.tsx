@@ -5,6 +5,7 @@ import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { entryLabel, type PageId } from "@/lib/navigation-labels";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 
+import type { ReviewRange } from "./review-range";
 import { carriedScope, type ScopeSource } from "./review-scope";
 
 /** How many each list tab holds under the shared scope; a tab whose count is not known yet is left out. */
@@ -60,7 +61,10 @@ export function ReviewTabs({ workspaceSlug, entry, counts = NO_COUNTS }: ReviewT
 								search={
 									list === undefined && id !== "practice-reviews"
 										? link.search
-										: (previous: ScopeSource) => carriedScope(previous)
+										: (previous: ScopeSource & { range?: ReviewRange }) => ({
+												...carriedScope(previous),
+												range: previous.range,
+											})
 								}
 								activeOptions={{ exact: true, includeSearch: false }}
 							/>

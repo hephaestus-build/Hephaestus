@@ -25,6 +25,7 @@ import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
+import { practiceReviewsSearchSchema } from "./review-levels";
 import { REVIEW_RANGES } from "./review-range";
 
 import { QUEUE_STATES } from "./review-queue";
@@ -157,6 +158,7 @@ export const problemsSearchSchema = z
 export const reviewsSearchSchema = z
 	.object({
 		...scope,
+		detail: practiceReviewsSearchSchema.shape.detail,
 		range: z.enum(REVIEW_RANGES).optional().catch(undefined),
 		practicesGroup: multiValue,
 		showTurnedOff: z.literal(true).optional().catch(undefined),

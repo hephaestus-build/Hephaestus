@@ -295,15 +295,7 @@ export function ReviewLevel({
 					)}
 					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
-					<SheetTechnical
-						facts={technicalFacts(workspaceSlug, review)}
-						foldKey={levelFoldKey("review", "technical")}
-					>
-						{review.audience.kind !== "PERSONAL" && (
-							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
-						)}
-						<GeneratedPaths review={review} />
-					</SheetTechnical>
+					<ReviewTechnicalDetails workspaceSlug={workspaceSlug} review={review} />
 				</SectionStack>
 			</DrawerBody>
 			{(cancellable || onRequestReview !== undefined) && (
@@ -588,7 +580,7 @@ function ReviewWhat({
 	);
 }
 
-function ReviewHistory({
+export function ReviewHistory({
 	review,
 	trace,
 }: {
@@ -778,6 +770,26 @@ function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
 				</CodeBlock>
 			)}
 		</li>
+	);
+}
+
+export function ReviewTechnicalDetails({
+	workspaceSlug,
+	review,
+}: {
+	workspaceSlug: string;
+	review: ReviewDetail;
+}) {
+	return (
+		<SheetTechnical
+			facts={technicalFacts(workspaceSlug, review)}
+			foldKey={levelFoldKey("review", "technical")}
+		>
+			{review.audience.kind !== "PERSONAL" && (
+				<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
+			)}
+			<GeneratedPaths review={review} />
+		</SheetTechnical>
 	);
 }
 

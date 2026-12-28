@@ -309,7 +309,7 @@ function FactValue({ fact }: { fact: ItemFact }) {
 	);
 }
 
-function itemEvent(
+export function itemEvent(
 	event: ItemEvent,
 	eventLabel: (name: string) => string,
 	workspaceSlug: string,

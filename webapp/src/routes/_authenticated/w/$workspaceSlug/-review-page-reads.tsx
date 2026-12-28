@@ -231,7 +231,7 @@ export function ReviewTraceRead({
 		phase.entries.push({
 			id: step.id,
 			label: step.label ?? step.name,
-			state: step.state === "CANCELLED" || step.state === "INTERRUPTED" ? "STOPPED" : step.state,
+			state: step.state,
 			startedAt: step.startedAt,
 			endedAt: step.endedAt,
 			detail:
