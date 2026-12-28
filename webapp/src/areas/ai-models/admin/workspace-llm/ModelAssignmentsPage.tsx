@@ -506,7 +506,6 @@ function PurposeRow({
 		purpose,
 		UNKNOWN_MODEL_PURPOSE_DEF,
 	);
-	const servingModels = availableModels.filter((model) => model.purposes.includes(purpose));
 	return (
 		<AccordionItem value={purpose} ref={rowRef} className="relative scroll-mt-24">
 			{linked && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-brand" />}
@@ -561,7 +560,7 @@ function PurposeRow({
 								key={`${key}:${saveRevisions?.[key] ?? 0}`}
 								target={target}
 								binding={binding}
-								availableModels={servingModels}
+								availableModels={availableModels}
 								ownProviderAllowed={ownProviderAllowed}
 								practiceReviewsOff={off}
 								pendingWrite={pendingWrites.get(key)}

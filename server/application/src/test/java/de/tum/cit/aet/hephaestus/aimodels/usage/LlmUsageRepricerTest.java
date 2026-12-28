@@ -11,16 +11,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -49,9 +46,6 @@ class LlmUsageRepricerTest extends BaseUnitTest {
     private LlmUsageEventRepository usageRepository;
 
     @Mock
-    private LlmModelRepository modelRepository;
-
-    @Mock
     private LlmModelPriceRepository priceRepository;
 
     @Mock
@@ -61,7 +55,7 @@ class LlmUsageRepricerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        repricer = new LlmUsageRepricer(usageRepository, modelRepository, priceRepository, workspaceModelRepository);
+        repricer = new LlmUsageRepricer(usageRepository, priceRepository, workspaceModelRepository);
     }
 
     private static UnpricedLedgerRow row(
@@ -164,7 +158,7 @@ class LlmUsageRepricerTest extends BaseUnitTest {
         repriceSucceeds();
         assertThat(repricer.reprice(known)).isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
         assertThat(appliedPrice().per1mInputUsd()).isEqualByComparingTo("2.00");
-        verifyNoInteractions(workspaceModelRepository, modelRepository, priceRepository);
+        verifyNoInteractions(workspaceModelRepository, priceRepository);
     }
 
     @Test
@@ -196,7 +190,6 @@ class LlmUsageRepricerTest extends BaseUnitTest {
         assertThat(repricer.reprice(row("shared-alias", UsageFundingSource.INSTANCE, null, null)))
                 .isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
         assertThat(appliedPrice().appliedPriceId()).isEqualTo(11L);
-        verifyNoInteractions(modelRepository);
     }
 
     @Test
@@ -205,7 +198,6 @@ class LlmUsageRepricerTest extends BaseUnitTest {
         when(priceRepository.findByModelIdAndEffectiveToIsNull(55L)).thenReturn(Optional.empty());
         assertThat(repricer.reprice(row("shared-alias", UsageFundingSource.INSTANCE, null, null)))
                 .isEqualTo(LlmUsageRepricer.ResultOutcome.UNIDENTIFIABLE);
-        verifyNoInteractions(modelRepository);
     }
 
     // A Cohere reranking row billed search units and no tokens. A price per token cannot charge them, so
@@ -265,45 +257,16 @@ class LlmUsageRepricerTest extends BaseUnitTest {
         verify(usageRepository, never()).applyResolvedPrice(any(), any(), any(), any());
     }
 
-    // Every row the ledger backfill created — the ones that actually held a live cap shut — carries no
-    // provenance at all, because historical spend predates it. The model name is the only handle.
     @Test
-    @DisplayName("a row with no provenance is priced through its model name")
-    void repricesThroughTheModelName() {
-        LlmModel model = new LlmModel();
-        model.setId(4L);
-        when(modelRepository.findByUpstreamModelId("gpt-5")).thenReturn(List.of(model));
-        when(priceRepository.findByModelIdAndEffectiveToIsNull(4L))
-                .thenReturn(Optional.of(price(PricingMode.PRICED, new BigDecimal("2.00"))));
-        repriceSucceeds();
-
-        assertThat(repricer.reprice(row("gpt-5", UsageFundingSource.INSTANCE, null, null)))
-                .isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
-    }
-
-    // Two connections may serve the same upstream id at different prices. Picking one would put a number
-    // into an append-only ledger that nobody can defend.
-    @Test
-    @DisplayName("an ambiguous model name is left unpriced rather than guessed")
-    void refusesToGuessBetweenTwoModelsOfTheSameName() {
-        when(modelRepository.findByUpstreamModelId("gpt-5")).thenReturn(List.of(new LlmModel(), new LlmModel()));
-
+    @DisplayName("a row with a model name and no catalogue reference stays unpriced")
+    void aModelNameIsNotAPriceReference() {
         LlmUsageRepricer.ResultOutcome outcome =
                 repricer.reprice(row("gpt-5", UsageFundingSource.INSTANCE, null, null));
 
         assertThat(outcome).isEqualTo(LlmUsageRepricer.ResultOutcome.UNIDENTIFIABLE);
-        verify(usageRepository, never()).applyResolvedPrice(any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("a row naming no model at all is reported as unidentifiable, not as free")
-    void aRowWithNoModelIsUnidentifiable() {
-        LlmUsageRepricer.ResultOutcome outcome = repricer.reprice(row(null, UsageFundingSource.INSTANCE, null, null));
-
-        assertThat(outcome).isEqualTo(LlmUsageRepricer.ResultOutcome.UNIDENTIFIABLE);
         verify(usageRepository).findAppliedInstanceModelId(EVENT_ID);
         verify(usageRepository, never()).applyResolvedPrice(any(), any(), any(), any());
-        verifyNoInteractions(modelRepository, priceRepository, workspaceModelRepository);
+        verifyNoInteractions(priceRepository, workspaceModelRepository);
     }
 
     @Test
@@ -363,7 +326,7 @@ class LlmUsageRepricerTest extends BaseUnitTest {
                 null);
 
         assertThat(repricer.reprice(unmeasured)).isEqualTo(LlmUsageRepricer.ResultOutcome.NO_TOKEN_EVIDENCE);
-        verifyNoInteractions(usageRepository, priceRepository, modelRepository, workspaceModelRepository);
+        verifyNoInteractions(usageRepository, priceRepository, workspaceModelRepository);
     }
 
     @ParameterizedTest
@@ -391,7 +354,7 @@ class LlmUsageRepricerTest extends BaseUnitTest {
                 null);
 
         assertThat(repricer.reprice(row)).isEqualTo(LlmUsageRepricer.ResultOutcome.UNVERIFIED_MEASUREMENT);
-        verifyNoInteractions(usageRepository, priceRepository, modelRepository, workspaceModelRepository);
+        verifyNoInteractions(usageRepository, priceRepository, workspaceModelRepository);
     }
 
     // The UPDATE is fenced on pricing_state = 'UNPRICED', so a row another pod already priced returns 0
@@ -420,7 +383,6 @@ class LlmUsageRepricerTest extends BaseUnitTest {
                 repricer.reprice(row("own-model", UsageFundingSource.WORKSPACE, null, 21L));
 
         assertThat(outcome).isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
-        verify(modelRepository, never()).findByUpstreamModelId(any());
         verify(priceRepository, never()).findByModelIdAndEffectiveToIsNull(anyLong());
     }
 }

@@ -13,7 +13,7 @@ const mockConnections: LlmConnection[] = [
 		displayName: "OpenAI production",
 		authMode: "BEARER",
 		apiProtocol: "openai-responses",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 		baseUrl: "https://openai-production.example.com/openai",
 		enabled: true,
 		hasApiKey: true,
@@ -26,7 +26,7 @@ const mockConnections: LlmConnection[] = [
 		displayName: "On-prem GPU (vLLM)",
 		authMode: "BEARER",
 		apiProtocol: "openai-completions",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 		baseUrl: "https://gpu.internal.example.com/v1",
 		enabled: false,
 		hasApiKey: false,

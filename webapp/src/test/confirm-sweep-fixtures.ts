@@ -198,7 +198,7 @@ const connection = {
 	enabled: true,
 	hasApiKey: true,
 	apiKeyLast4: "1234",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	createdAt: CREATED,
 } satisfies Wire<LlmConnection>;
 
