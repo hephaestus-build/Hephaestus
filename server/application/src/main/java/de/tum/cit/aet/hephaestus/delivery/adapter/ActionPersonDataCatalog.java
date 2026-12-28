@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +32,10 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"agent_action"})
+@PersonDataStores({"agent_action", "feedback_thread_resolution_actor"})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 // A row whose subject or native recipient is the person is deleted through the OWNED subquery.
-@ErasesColumns({"agent_action.native_recipient", "agent_action.subject_account_id"})
+@ErasesColumns({"agent_action.native_recipient", "agent_action.subject_account_id", "thread_message.actor"})
 public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasureContributor {
     /**
      * The rows that belong to the person: addressed to the account, or to one of the exact frozen native identities. The
@@ -88,7 +89,20 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         return eraseMatching(JdbcPersonDataStore.parameters(frozenScope, mapper));
                     }
-                });
+                },
+                // A personal token can resolve another developer's thread. Only the matching account goes.
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "feedback_thread_resolution_actor",
+                        "thread_actor_receipt",
+                        "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN identity_provider_view p"
+                                + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
+                        "id,workspace_id,item_id,thread_ref,actor,provider",
+                        "id,workspace_id",
+                        "actor=NULL",
+                        -216,
+                        true));
     }
 
     /** Selected rows only: a row that is neither addressed nor natively owned was selected as a role reference. */

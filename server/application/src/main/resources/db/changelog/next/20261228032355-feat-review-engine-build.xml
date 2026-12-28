@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798363917263-1" author="hephaestus">
+        <comment>A review remembers the engine build that started it.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review ADD COLUMN engine_build varchar(64);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+ALTER TABLE review DROP COLUMN engine_build;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798363917263-2" author="hephaestus">
+        <comment>Reviews that are open at the switch end at their next claim, and so do attempts that resumed after a review ended.</comment>
+        <sql><![CDATA[
+UPDATE review r SET engine_build = 'before-steps'
+WHERE r.engine_build IS NULL AND (r.status IN ('QUEUED','RUNNING') OR EXISTS (
+    SELECT 1 FROM review_job j WHERE j.workspace_id = r.workspace_id AND j.review_id = r.id
+    AND j.status IN ('QUEUED','RUNNING')
+));
+        ]]></sql>
+        <rollback><sql>UPDATE review SET engine_build = NULL WHERE engine_build = 'before-steps'</sql></rollback>
+    </changeSet>
+    <changeSet id="1798363917263-3" author="hephaestus">
+        <comment>The review method can name the engine. A method from an earlier release has no build.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE review_practice DROP CONSTRAINT ck_review_practice_method;
+ALTER TABLE review_practice ADD CONSTRAINT ck_review_practice_method CHECK (
+    method IS NULL OR (
+        jsonb_typeof(method) = 'object'
+        AND method - 'models' - 'modelDigest' - 'epoch' - 'engineBuild' = '{}'::jsonb
+        AND CASE WHEN jsonb_typeof(method->'models') = 'array'
+            THEN coalesce(method->>'modelDigest' = review_model_digest(method->'models'), false)
+            ELSE false END
+        AND CASE WHEN jsonb_typeof(method->'epoch') = 'number'
+            THEN (method->>'epoch')::numeric >= 1 AND (method->>'epoch')::numeric = trunc((method->>'epoch')::numeric)
+            ELSE false END
+        AND (method->'engineBuild' IS NULL OR method->'engineBuild' = 'null'::jsonb
+            OR (jsonb_typeof(method->'engineBuild') = 'string' AND method->>'engineBuild' ~ '^(development|[0-9a-f]{64})$'))
+    )
+) NOT VALID;
+ALTER TABLE review_practice VALIDATE CONSTRAINT ck_review_practice_method;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+ALTER TABLE review_practice DROP CONSTRAINT ck_review_practice_method;
+UPDATE review_practice SET method = method - 'engineBuild' WHERE method ? 'engineBuild';
+ALTER TABLE review_practice ADD CONSTRAINT ck_review_practice_method CHECK (
+    method IS NULL OR (
+        jsonb_typeof(method) = 'object'
+        AND method - 'models' - 'modelDigest' - 'epoch' = '{}'::jsonb
+        AND CASE WHEN jsonb_typeof(method->'models') = 'array'
+            THEN coalesce(method->>'modelDigest' = review_model_digest(method->'models'), false)
+            ELSE false END
+        AND CASE WHEN jsonb_typeof(method->'epoch') = 'number'
+            THEN (method->>'epoch')::numeric >= 1 AND (method->>'epoch')::numeric = trunc((method->>'epoch')::numeric)
+            ELSE false END
+    )
+);
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

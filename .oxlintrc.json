@@ -552,10 +552,9 @@
 		{
 			// `tsconfig.node.json` overlays this directory with `docker/agents/practice-scripts`
 			// through `rootDirs`, and the agent image reproduces that layout under
-			// `/opt/practice-scripts`. Relative imports between scripts, lib/core and domain kits must
+			// `/opt/practice-scripts`. Relative imports between lib/core and domain kits must
 			// resolve in both layouts. The runner's fixtures use the same staged directories.
 			"files": [
-				"server/application/src/main/resources/practices/**",
 				"docker/agents/practice-scripts/fixtures/**",
 				"docker/agents/practice-scripts/lib/core/**",
 				"docker/agents/practice-scripts/kits/**"
@@ -563,12 +562,11 @@
 			"rules": { "import/no-relative-parent-imports": "off" }
 		},
 		{
-			// The runner and the practice scripts execute on Node inside the agent sandbox, and a CLI
+			// The runner and the workflow packages execute on Node inside the agent sandbox, and a CLI
 			// entry point ends the process rather than returning a status nobody reads.
 			"files": [
 				"server/application/src/main/resources/agent/**",
 				"server/application/src/test/resources/agent/**",
-				"server/application/src/main/resources/practices/**",
 				"docker/agents/practice-scripts/**",
 				"scripts/**"
 			],
@@ -578,7 +576,7 @@
 			// Per-item validators branch on each contract rule; orchestration specs use a separate override.
 			"files": [
 				"server/application/src/main/resources/agent/**",
-				"server/application/src/main/resources/practices/**",
+				"server/application/src/main/resources/workflows/bundled/**",
 				"docker/agents/practice-scripts/**"
 			],
 			"rules": { "complexity": ["error", { "max": 40 }] }
@@ -592,8 +590,7 @@
 			// Nothing runs them, so no value is discarded.
 			"files": [
 				"docker/agents/practice-scripts/fixtures/public-api-consumer.ts",
-				"docker/agents/practice-scripts/fixtures/public-api-typing.ts",
-				"docker/agents/practice-scripts/fixtures/typing.ts"
+				"docker/agents/practice-scripts/fixtures/public-api-typing.ts"
 			],
 			"rules": { "typescript/no-meaningless-void-operator": "off" }
 		},

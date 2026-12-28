@@ -1,3 +1,4 @@
 org.springframework.context.ApplicationListener=\
+de.tum.cit.aet.hephaestus.testconfig.AsyncResultClasses,\
 de.tum.cit.aet.hephaestus.testconfig.ClosedTestContextReleaser,\
 de.tum.cit.aet.hephaestus.platform.logging.PersonalDataLogScan$Reattach

@@ -40,6 +40,14 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
                 assertThat(scenario.path("expected").properties()).isNotEmpty();
                 for (var expected : scenario.path("expected").properties()) {
                     assertThat(slugs).contains(expected.getKey());
+                    if (expected.getValue().asString().equals("LINKED_WORK_NOT_ACCESSIBLE")) {
+                        var linked = scenario.path("files")
+                                .path("context/linked_work_items.json")
+                                .asString();
+                        assertThat(mapper.readTree(linked).path("otherRepositories"))
+                                .isNotEmpty();
+                        continue;
+                    }
                     assertThat(ResultOutcome.values())
                             .extracting(ResultOutcome::name)
                             .contains(expected.getValue().asString());

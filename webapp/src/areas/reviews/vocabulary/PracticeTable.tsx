@@ -183,6 +183,8 @@ export const STACKED = [
 	"@max-[38rem]:[&_thead]:block @max-[38rem]:[&_tbody]:block",
 	"@max-[38rem]:[&_th:not([data-standing-sort])]:sr-only @max-[38rem]:[&_th[data-standing-sort]]:block @max-[38rem]:[&_th[data-standing-sort]]:w-auto @max-[38rem]:[&_th[data-standing-sort]]:p-0",
 	"@max-[38rem]:[&_tr]:flex @max-[38rem]:[&_tr]:flex-wrap @max-[38rem]:[&_tr]:items-start @max-[38rem]:[&_tr]:gap-x-4 @max-[38rem]:[&_tr]:gap-y-2 @max-[38rem]:[&_tr]:px-3 @max-[38rem]:[&_tr]:py-3",
+	// Without a sort control, the header row has nothing to show at this width.
+	"@max-[38rem]:[&_thead:not(:has([data-standing-sort]))_tr]:border-0 @max-[38rem]:[&_thead:not(:has([data-standing-sort]))_tr]:p-0",
 	"@max-[38rem]:[&_td]:block @max-[38rem]:[&_td]:min-w-0 @max-[38rem]:[&_td]:p-0 @max-[38rem]:[&_td]:whitespace-normal",
 	"@max-[38rem]:[&_td[data-subject]]:order-first @max-[38rem]:[&_td[data-subject]]:basis-full",
 	"@max-[38rem]:[&_td:last-child]:basis-full @max-[38rem]:[&_td:last-child]:text-left",

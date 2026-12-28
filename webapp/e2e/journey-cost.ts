@@ -53,6 +53,8 @@ export const APP = new URL(E2E_BASE_URL).origin;
 export const API = `${APP}/api`;
 const EVENTS = "/conversation/events";
 const LATENCY_MS = 100;
+/** The page's own request that marks the end of what it asked for so far (`journeySettled`). */
+const MARK = `${APP}/journey-mark`;
 
 export interface JourneyCost {
 	/** Each API read, as `METHOD /path?query`, with the workspace path shortened to `/w`. */
@@ -170,12 +172,15 @@ async function instrument(page: Page, role: WorkspaceMembership["role"], answer:
 		waiting.clear();
 	};
 	page.on("request", (request) => {
-		if (!request.url().endsWith(EVENTS)) {
+		if (!request.url().endsWith(EVENTS) && request.url() !== MARK) {
 			inFlight.add(request);
 			changes();
 		}
 	});
 	const ended = (request: PageRequest) => {
+		if (request.url() === MARK) {
+			return;
+		}
 		inFlight.delete(request);
 		// A read the page aborted, as a query does that nothing needs any more, waits for no round.
 		held.delete(request);
@@ -312,14 +317,16 @@ async function instrument(page: Page, role: WorkspaceMembership["role"], answer:
 			}
 		}
 	});
+	await context.route(MARK, async (route) => route.fulfill({ status: 204 }));
 	await page.clock.setFixedTime(NOW);
 	// After the clock, so it wraps the clock's timers rather than the clock wrapping it: the clock's own
 	// timers are no work of the page's.
-	await context.addInitScript(() => {
+	await context.addInitScript((mark) => {
 		// A timer of up to 400 ms is work the page has scheduled, such as React revealing a lazily loaded
 		// part after 300 ms, which can start a read. A longer one is a retry or a refresh, such as the live
 		// stream's reconnect after at least 500 ms, which no journey waits for.
 		const native = { set: window.setTimeout.bind(window), clear: window.clearTimeout.bind(window) };
+		const request = window.fetch.bind(window);
 		const short = new Set<number>();
 		// Each short timer's companion, set for the same delay after it, so it fires once the timer ran.
 		const companions = new Map<number, number>();
@@ -363,6 +370,8 @@ async function instrument(page: Page, role: WorkspaceMembership["role"], answer:
 			writable: true,
 		});
 		// No short timer left, then an idle period, twice: what the page starts after one may need the other.
+		// Then the mark: a request that the page has started can reach the test after the page is idle. The
+		// browser reports requests in their order, so once the mark is answered, every earlier one is known.
 		window.journeySettled = async () => {
 			for (const turn of [1, 2]) {
 				if (short.size > 0) {
@@ -378,9 +387,10 @@ async function instrument(page: Page, role: WorkspaceMembership["role"], answer:
 					});
 				});
 			}
+			await request(mark);
 			return short.size === 0;
 		};
-	});
+	}, MARK);
 	let base = 0;
 	return {
 		/**

@@ -457,7 +457,7 @@ void test("the issue never says healthy when GitHub did not list all runs", asyn
 			github.check(file, "failure", { event: "push" });
 			assert.match(await github.write(87), /1000 runs[^]*Check release\.yml/u);
 		}
-		github.check("story-plays-nightly.yml", "failure");
+		github.check("kubernetes-nightly.yml", "failure");
 		await github.write(90);
 		assert.equal(github.title, "Main is broken");
 	}
@@ -529,12 +529,12 @@ void test("a read that fails is never healthy, calls nobody and ends no fault", 
 	const red = new FakeGitHub();
 	red.refused = "Staging";
 	red.push(FAIL);
-	red.unknown.add("story-plays-nightly.yml");
+	red.unknown.add("kubernetes-nightly.yml");
 	await red.write(5);
 	await red.write(10);
 	assert.equal(red.comments.length, 1, "it remembers that it called");
 	red.unknown.clear();
-	red.check("story-plays-nightly.yml", "failure");
+	red.check("kubernetes-nightly.yml", "failure");
 	await red.write(15);
 	assert.equal(red.comments.length, 2, "nobody saw this one before");
 });
@@ -629,7 +629,7 @@ const NO_RESULT: Record<string, Hide> = {
  * is over, for each thing that the last pass saw: the title, and whether it writes a comment or one that calls.
  */
 const RESULTS: Record<string, Record<string, readonly string[]>> = {
-	"story-plays-nightly.yml": {
+	"kubernetes-nightly.yml": {
 		"never seen, first pass": ["unknown", "healthy", "broken, calls", "broken, calls"],
 		"never seen": ["unknown", "healthy", "broken, calls", "broken, calls"],
 		green: ["unknown", "healthy", "broken, calls", "broken, calls"],
@@ -829,7 +829,7 @@ void test("a job that only repeats the result of another job, and a check that i
 
 void test("another check counts by its newest finished run", async () => {
 	const github = new FakeGitHub();
-	const nightly = "story-plays-nightly.yml";
+	const nightly = "kubernetes-nightly.yml";
 	github.check(nightly, "failure", { jobs: { Older: "FAILURE" } });
 	github.minute = 10;
 	github.check(nightly, "timed_out", {
@@ -860,7 +860,7 @@ void test("another check counts by its newest finished run", async () => {
 
 void test("a check that runs again stays a failure, and a first attempt says nothing before it ends", async () => {
 	const github = new FakeGitHub();
-	const nightly = "story-plays-nightly.yml";
+	const nightly = "kubernetes-nightly.yml";
 	github.check(nightly, "success");
 	github.minute = 5;
 	const run = github.check(nightly, "failure", { jobs: { One: "FAILURE", Two: "FAILURE" } });
@@ -882,7 +882,7 @@ void test("a check that runs again stays a failure, and a first attempt says not
 
 void test("each attempt of a check counts by its own result and its own time", async () => {
 	const github = new FakeGitHub();
-	const nightly = "story-plays-nightly.yml";
+	const nightly = "kubernetes-nightly.yml";
 	const run = github.check(nightly, "failure");
 	github.minute = 20;
 	const manual = github.check(nightly, "success", { event: "workflow_dispatch" });
@@ -901,10 +901,10 @@ void test("each attempt of a check counts by its own result and its own time", a
 	github.check(nightly, "cancelled");
 	github.minute = 1805;
 	github.attempt(run, { One: "SUCCESS" }, "success");
-	assert.doesNotMatch(await github.write(1870), /story-plays/u, "it reported an hour ago");
+	assert.doesNotMatch(await github.write(1870), /kubernetes-nightly/u, "it reported an hour ago");
 	assert.match(
 		await github.write(1805 + 1801),
-		/story-plays[^]*there is no report since 2026-12-03 06:05/u,
+		/kubernetes-nightly[^]*there is no report since 2026-12-03 06:05/u,
 	);
 });
 
@@ -930,7 +930,7 @@ void test("runs of pull requests do not hide the reports of a check on main", as
 
 void test("a check that does not report in time, or never ran, is not healthy", async () => {
 	const github = new FakeGitHub();
-	github.check("story-plays-nightly.yml", "success");
+	github.check("kubernetes-nightly.yml", "success");
 	github.checks.set("cache-gradle.yml", []);
 	github.unknown.add("jvm-watch.yml");
 	const early = await github.write(1800);
@@ -946,15 +946,15 @@ void test("a check that does not report in time, or never ran, is not healthy", 
 	assert.match(late, /\*\*Since:\*\* 2026-12-03 06:00 UTC/u);
 	assert.match(late, /Check cache-gradle\.yml`\n\n- \*\*What:\*\* This check is silent/u);
 	// A failure is a report as well.
-	github.check("story-plays-nightly.yml", "failure");
+	github.check("kubernetes-nightly.yml", "failure");
 	assert.doesNotMatch(
 		await github.write(1802),
-		/Check story-plays-nightly\.yml`[^]*silent[^]*attention/u,
+		/Check kubernetes-nightly\.yml`[^]*silent[^]*attention/u,
 	);
 	assert.equal(github.comments.length, 1, "it was silent before, so the team knows it");
 	assert.match(
 		await github.write(5000),
-		/Check story-plays-nightly\.yml`\n\n- \*\*What:\*\* The newest finished run of this check failed\./u,
+		/Check kubernetes-nightly\.yml`\n\n- \*\*What:\*\* The newest finished run of this check failed\./u,
 		"a failure stays a failure when no later run reports",
 	);
 });

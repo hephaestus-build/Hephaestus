@@ -65,7 +65,7 @@ export const Blocked = meta.story({
 	args: { readiness: { enabled: true, model: { status: "ready" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("note", { name: "Practice review readiness" })).toHaveTextContent(
-			"Reviews cannot start",
+			"No review model is ready",
 		);
 		await expect(canvas.getByRole("link", { name: "Open AI models" })).toHaveAttribute(
 			"href",

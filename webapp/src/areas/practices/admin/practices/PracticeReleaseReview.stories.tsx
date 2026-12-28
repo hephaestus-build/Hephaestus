@@ -1,18 +1,38 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
 
 import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 
+import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
 import { releaseBase as base, releaseProposal } from "./fixtures";
 import { PracticeReleaseReview } from "./PracticeReleaseReview";
 
 const proposal = releaseProposal({
 	fields: [
-		{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true },
-		{ field: "NAME", changedLocally: true, offeredChanged: false, conflict: false },
-		{ field: "LINE_NOTES", changedLocally: false, offeredChanged: true, conflict: false },
+		{
+			field: "CRITERIA",
+			changedLocally: true,
+			suggestion: "CURRENT" as const,
+			offeredChanged: true,
+			conflict: true,
+		},
+		{
+			field: "NAME",
+			changedLocally: true,
+			suggestion: "CURRENT" as const,
+			offeredChanged: false,
+			conflict: false,
+		},
+		{
+			field: "LINE_NOTES",
+			changedLocally: false,
+			suggestion: "OFFERED" as const,
+			offeredChanged: true,
+			conflict: false,
+		},
 	],
 });
 
@@ -26,6 +46,23 @@ const meta = preview.meta({
 		onDecide: fn(),
 	},
 	parameters: { layout: "padded" },
+});
+
+export const RemovesPackage = meta.story({
+	args: {
+		proposal: {
+			...proposal,
+			currentPackage: handOffWorkflow,
+			offeredPackage: null,
+			packageChanges: removedPackage,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Accepting removes the workflow package from this practice"),
+		).toBeVisible();
+		await expect(canvas.getByText("workflow.ts")).toBeVisible();
+	},
 });
 
 export const ConflictingUpdate = meta.story({
@@ -50,6 +87,7 @@ export const ConflictingUpdate = meta.story({
 				LINE_NOTES: "OFFERED",
 				CRITERIA: "OFFERED",
 			},
+			workflowChoice: "CURRENT",
 		});
 	},
 });
@@ -91,6 +129,7 @@ export const AdoptedVersionUnknown = meta.story({
 				CRITERIA: "OFFERED",
 				LINE_NOTES: "CURRENT",
 			},
+			workflowChoice: "CURRENT",
 		});
 	},
 });
@@ -100,7 +139,12 @@ const readyProposal = {
 	current: base,
 	fields: proposal.fields
 		.filter((field) => field.offeredChanged)
-		.map((field) => ({ ...field, changedLocally: false, conflict: false })),
+		.map((field) => ({
+			...field,
+			changedLocally: false,
+			suggestion: "OFFERED" as const,
+			conflict: false,
+		})),
 };
 
 export const Accepting = meta.story({
@@ -153,6 +197,7 @@ export const UnsavedDraft = meta.story({
 				CRITERIA: "OFFERED",
 				LINE_NOTES: "OFFERED",
 			},
+			workflowChoice: "CURRENT",
 		});
 	},
 });
@@ -183,7 +228,15 @@ export const NarrowComparison = meta.story({
 	args: {
 		proposal: {
 			...proposal,
-			fields: [{ field: "CRITERIA", changedLocally: false, offeredChanged: true, conflict: false }],
+			fields: [
+				{
+					field: "CRITERIA",
+					changedLocally: false,
+					suggestion: "OFFERED" as const,
+					offeredChanged: true,
+					conflict: false,
+				},
+			],
 		},
 	},
 	parameters: { chromatic: { viewports: [320, 930] } },
@@ -225,7 +278,15 @@ export const GuidanceUpdate = meta.story({
 					guide: bundledGuidance.guide,
 				},
 			},
-			fields: [{ field: "GUIDANCE", changedLocally: true, offeredChanged: true, conflict: true }],
+			fields: [
+				{
+					field: "GUIDANCE",
+					changedLocally: true,
+					suggestion: "CURRENT" as const,
+					offeredChanged: true,
+					conflict: true,
+				},
+			],
 		},
 	},
 	play: async ({ args }) => {
@@ -249,6 +310,7 @@ export const GuidanceUpdate = meta.story({
 			practiceSlug: args.proposal.practiceSlug,
 			etag: args.proposal.etag,
 			choices: { GUIDANCE: "CURRENT" },
+			workflowChoice: "CURRENT",
 		});
 	},
 });
@@ -259,7 +321,15 @@ export const PracticeScriptUpdate = meta.story({
 			...proposal,
 			current: base,
 			offered: { ...base, script: "export default { models: {} };" },
-			fields: [{ field: "SCRIPT", changedLocally: false, offeredChanged: true, conflict: false }],
+			fields: [
+				{
+					field: "SCRIPT",
+					changedLocally: false,
+					suggestion: "OFFERED" as const,
+					offeredChanged: true,
+					conflict: false,
+				},
+			],
 		},
 	},
 	play: async () => {
@@ -273,5 +343,28 @@ export const SavingPractice = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Accept selected fields" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Decline this update" })).toBeDisabled();
+	},
+});
+
+export const KeepCurrentWorkflow = meta.story({
+	args: {
+		proposal: {
+			...readyProposal,
+			currentPackage: handOffWorkflow,
+			offeredPackage: null,
+			packageChanges: removedPackage,
+		},
+	},
+	play: async ({ canvas, args }) => {
+		await userEvent.click(canvas.getByRole("radio", { name: /Current · Issue handoff/u }));
+		await expect(canvas.queryByText("workflow.ts")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Accept selected fields" }));
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: { CRITERIA: "OFFERED", LINE_NOTES: "OFFERED" },
+			workflowChoice: "CURRENT",
+		});
 	},
 });

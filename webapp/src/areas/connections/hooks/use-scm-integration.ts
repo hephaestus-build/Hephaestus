@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
@@ -39,7 +40,6 @@ import {
 	useConnectionSync,
 } from "@/areas/connections/hooks/use-connection-sync";
 import { disconnectTargetOf } from "@/areas/connections/lib/disconnect-target";
-import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { scmProviderOf } from "@/areas/connections/lib/scm-provider";
 import { problemIsRetryable, isProblemType, problemDetailOf } from "@/lib/problem-detail";
@@ -138,7 +138,6 @@ export function useScmIntegration(
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
 	const catalogQuery = useQuery({
 		...catalogQueryOptions,
-		refetchInterval: erasingPollInterval,
 		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
 		refetchOnMount: confirmsConnect ? "always" : true,
 	});
@@ -172,7 +171,10 @@ export function useScmIntegration(
 	});
 
 	const repositoriesQueryOptions = getRepositoriesToMonitorOptions({ path: { workspaceSlug } });
-	const repositoriesQuery = useQuery(repositoriesQueryOptions);
+	const repositoriesQuery = useQuery({
+		...repositoriesQueryOptions,
+		refetchInterval: syncPollInterval(sync.hasActiveJob),
+	});
 	useQueryReadRefusal(
 		repositoriesQueryOptions.queryKey,
 		repositoriesQuery.isError,
@@ -187,7 +189,11 @@ export function useScmIntegration(
 	const followsGitLabGroup = kind === "GITLAB" && isConnectionActive;
 
 	const stoppedQueryOptions = getStoppedGitLabProjectsOptions({ path: { workspaceSlug } });
-	const stoppedQuery = useQuery({ ...stoppedQueryOptions, enabled: followsGitLabGroup });
+	const stoppedQuery = useQuery({
+		...stoppedQueryOptions,
+		enabled: followsGitLabGroup,
+		refetchInterval: syncPollInterval(sync.hasActiveJob),
+	});
 	useQueryReadRefusal(stoppedQueryOptions.queryKey, stoppedQuery.isError, stoppedQuery.error);
 	const stopped = retainedRead(stoppedQuery);
 
@@ -364,6 +370,7 @@ export function useScmIntegration(
 		syncHeaderRetry: sync.headerRetry,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
+		tokenWrite: { error: tokenWrite.error, reset: tokenWrite.reset },
 		tokenSettingsProps: {
 			providerLabel: label,
 			reconnectAccount: reconnectsWithToken ? workspaceData?.accountLogin : undefined,

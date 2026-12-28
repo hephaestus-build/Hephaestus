@@ -35,7 +35,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@code sourceId} is a soft reference (no FK) to the originating {@code review_job.id}, {@code conversation_turn.id} or
  * personal attempt,
- * and {@code practiceId} to the practice whose review session made the call: accounting must survive their deletion. The run
+ * and the practice ids to the practices whose review session made the call: accounting must survive their deletion. The run
  * reference is cleared when the run is deleted, for the same reason.
  */
 @Entity
@@ -141,10 +141,14 @@ public class LlmUsageEvent {
     @Column(name = "payer_account_id")
     private Long payerAccountId;
 
-    /** The practice whose script made the call; {@code null} for every other call. */
+    /** The practice that the call served. */
     @Nullable
     @Column(name = "practice_id", updatable = false)
     private Long practiceId;
+
+    /** A receipt survives deletion of the step. Erasure detaches it with the review. */
+    @Column(name = "review_step_id")
+    private @Nullable UUID reviewStepId;
 
     /** When the call opened. A row from before calls had rows takes its date. */
     @NonNull

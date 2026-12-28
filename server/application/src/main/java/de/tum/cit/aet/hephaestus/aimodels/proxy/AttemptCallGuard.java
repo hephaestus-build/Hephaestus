@@ -22,20 +22,24 @@ import tools.jackson.databind.ObjectMapper;
 class AttemptCallGuard {
     static final String ATTEMPT_WORK_SPENT =
             "This review attempt has used the most model work that its practices may take; it makes no more model calls.";
+    static final String PRACTICE_WITHOUT_MODEL =
+            "This practice names no model purpose, so its review makes no model calls.";
 
     private final AttemptCallOwners owners;
     private final ObjectMapper mapper;
 
     /**
+     * @param practiceId the practice that the call names, or null
      * @return what the call holds until it ends; empty for a call that no owner limits
      * @throws ResponseStatusException when the attempt's work has no room for the call
      */
-    Optional<AttemptCallLimits.Hold> acquire(ProxyRouting route, byte[] body) {
+    Optional<AttemptCallLimits.Hold> acquire(ProxyRouting route, byte[] body, @Nullable Long practiceId) {
         var attempt = route.ownedAttempt();
         var limits = attempt == null ? null : owners.limits(attempt.source());
         if (attempt == null || limits == null) return Optional.empty();
         var deadline = Objects.requireNonNull(route.workDeadline(), "a limited call has a work deadline");
-        var call = new AttemptCallLimits.Call(body.length, deadline, admission -> costBound(route, body, admission));
+        var call = new AttemptCallLimits.Call(
+                body.length, deadline, practiceId, admission -> costBound(route, body, admission));
         try {
             return Optional.of(limits.hold(attempt, call));
         } catch (AttemptCallLimits.Refused refused) {
@@ -49,6 +53,7 @@ class AttemptCallGuard {
             case BUDGET -> "The scan budget or its frozen execution bounds do not permit this call.";
             case WORK_SPENT -> ATTEMPT_WORK_SPENT;
             case WORK_TIME -> LlmProxyService.WORK_TIME_OVER;
+            case NO_MODEL -> PRACTICE_WITHOUT_MODEL;
         };
     }
 

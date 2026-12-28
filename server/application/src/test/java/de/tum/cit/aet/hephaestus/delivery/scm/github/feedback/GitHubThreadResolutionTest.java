@@ -9,18 +9,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -44,11 +39,11 @@ import reactor.core.publisher.Mono;
 
 /** The GitHub side of the thread resolution contract: read the thread, change it only when needed, confirm it. */
 class GitHubThreadResolutionTest extends BaseUnitTest {
-    private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
-            new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", "b".repeat(40));
     private static final String THREAD = "PRRT_1";
     private static final String NOTE = "PRRC_1";
     private static final String BOT = "41898282";
+    private static final MessageOwner.ThreadPlace TARGET = new MessageOwner.ThreadPlace(
+            1L, 2L, 3L, "GITHUB", 1L, null, "https://example.test", "owner/repo#42", copy(), "v1", null);
 
     private final GitHubCalls gitHub = mock(GitHubCalls.class);
     private final GitHubCalls.Access access = mock(GitHubCalls.Access.class);
@@ -64,7 +59,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        writer = new GitHubThreadResolutionWriter(gitHub, guard, ScmFeedbackFixtures.resolver());
+        writer = new GitHubThreadResolutionWriter(gitHub, guard);
         var client = mock(HttpGraphQlClient.class);
         lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
         lenient().when(access.graphQl(any())).thenReturn(client);
@@ -168,8 +163,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         when(access.graphQl(any(), any()))
                 .thenAnswer(call -> silent.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(1)));
 
-        var change = new GitHubThreadResolutionWriter(gitHub, silentNow, ScmFeedbackFixtures.resolver())
-                .resolveThread(TARGET, copy(), true, BOT);
+        var change = new GitHubThreadResolutionWriter(gitHub, silentNow).resolveThread(TARGET, copy(), true, BOT);
 
         assertThat(change.outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(sent).hasValue(0);
@@ -255,8 +249,8 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         assertThat(writer.reopensThreads()).isTrue();
     }
 
-    private static CopyReceipt copy() {
-        return new CopyReceipt(UUID.randomUUID(), CopyDisposition.POSTED, NOTE, null, true, null, THREAD);
+    private static MessageOwner.Address copy() {
+        return new MessageOwner.Address(UUID.randomUUID(), THREAD, NOTE);
     }
 
     private static Map<String, Object> thread(boolean resolved, String firstNote, boolean ownFirst) {

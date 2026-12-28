@@ -145,8 +145,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
             // ids and the post's effect id, no words. It goes with the request's completion.
             "person_data_external_removal",
-            // What each practice script of a job did: a status, counts and model slots, no content or person.
-            "review_job_script_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             "commit_pull_request",
@@ -184,14 +182,16 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "item", // Technical source references; personal proof is stored in the mapped result tables.
             "practice",
             "review_batch_target",
-            // A counter for each review, with no person. It goes with its review.
-            "review_progress",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
             "catalog_entry",
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // When a version of a practice came into use, with no person: the audit entry names who changed it.
+            "practice_version_use",
+            // Programs and prompts that check practices. It records no author; practice_version records its own.
+            "workflow_version",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
             // Scope modes and version only. The selections stay on memberships and repository targets.
@@ -361,6 +361,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
+        // The resolution store exports the pair. Its erase step also deletes the message.
+        assertThat(required).contains("thread_message", "feedback_thread_resolution");
+        assertThat(registry.stores()).anySatisfy(store -> {
+            assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
+            assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
+                    .contains("thread_actor_receipt");
+        });
+        required.remove("thread_message");
         assertThat(declared).doesNotContain("personal_goal");
         assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
                 .contains("personal_goal.account_id");

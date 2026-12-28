@@ -74,7 +74,6 @@ delivery.spi.FeedbackRepairStatus	Mentor
 delivery.spi.FeedbackSendState	Mentor
 delivery.spi.NoteThreadState	Mentor
 delivery.spi.OnWorkCopyDeadline	Mentor
-delivery.spi.ThreadChange	Mentor
 delivery.spi.WorkCopyGenerations	Mentor
 mentor	Mentor
 mentor.slack.capture	Work

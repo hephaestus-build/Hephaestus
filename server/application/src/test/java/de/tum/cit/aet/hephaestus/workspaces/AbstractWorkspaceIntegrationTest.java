@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -43,6 +46,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
 public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTest {
 
@@ -249,6 +253,25 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(user))
                 .orElseGet(() -> workspaceMembershipService.createMembership(workspace, accountId(user), role));
+    }
+
+    /** Make the same request as the subsequent write, with only the sign-in time changed. */
+    protected void assertCredentialRefusal(WebTestClient.RequestHeadersSpec<?> request, long accountId, String event) {
+        request.headers(headers -> headers.setBearerAuth("mock-jwt-stale-member-" + accountId))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        assertThat(fixtureJdbc.queryForList(
+                        "SELECT failure_reason FROM auth_event WHERE acting_account_id = ? AND account_id = ?"
+                                + " AND event_type = ? AND result = 'FAILURE'",
+                        String.class,
+                        accountId,
+                        accountId,
+                        event))
+                .containsExactly("step_up_required");
     }
 
     protected Membership ensureAdminMembership(Workspace workspace) {

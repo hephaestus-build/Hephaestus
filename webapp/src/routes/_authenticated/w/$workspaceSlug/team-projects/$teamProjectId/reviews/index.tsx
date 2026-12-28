@@ -8,14 +8,14 @@ import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
 
 import {
-	isNotFound,
+	isAccessLost,
 	isUuid,
 	teamReviewListState,
 	useTeamReviewHistory,
 	useTeamMentorGate,
 } from "./-team-review-reads";
 
-/** Opens the team project's newest sealed review. A project with none says so. */
+/** Opens the team project's newest active or finished review. A project with none says so. */
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/",
 )({
@@ -32,7 +32,7 @@ function ProjectReviewsRoute() {
 	if (
 		!valid ||
 		gate.status === "off" ||
-		(history.status === "error" && isNotFound(history.error))
+		(history.status === "error" && isAccessLost(history.error))
 	) {
 		return <PageError cause="not-found" />;
 	}

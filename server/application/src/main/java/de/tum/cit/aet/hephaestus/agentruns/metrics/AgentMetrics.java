@@ -75,7 +75,6 @@ public final class AgentMetrics {
     public static final String AGENT_REVIEW_LAST_ZERO_EVALUATED_TIMESTAMP_SECONDS =
             "agent.review.last_zero_evaluated.timestamp_seconds";
     public static final String AGENT_REVIEW_PRACTICE_COVERAGE_RATIO = "agent.review.practice.coverage.ratio";
-    public static final String AGENT_REVIEW_PRACTICE_SCRIPTS = "agent.review.practice_scripts";
     public static final String ATTEMPT_KEY_SYNC_FAILURES = "attempt.key.sync.failures";
     public static final String ATTEMPT_TOKEN_VERIFY = "attempt.token.verify";
     public static final String LLM_BUDGET_ALERT_FAILURE = "llm.budget.alert.failure";

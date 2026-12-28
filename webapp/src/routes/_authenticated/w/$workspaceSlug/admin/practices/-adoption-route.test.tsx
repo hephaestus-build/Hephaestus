@@ -11,6 +11,7 @@ import {
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import type {
 	AdoptablePractice,
 	PracticeAdoptionPreview,
@@ -221,6 +222,38 @@ describe("catalog adoption over practice setup", () => {
 		});
 	});
 
+	it("shows the checks for each practice before adding a group", async () => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption/groups/:slug", () =>
+				HttpResponse.json({
+					slug: "review-ready-work",
+					definition: preview.group.definition,
+					disposition: "CREATE_CATALOG_GROUP",
+					practices: [
+						{ ...preview, workflowPackage: handOffWorkflow },
+						{
+							...preview,
+							slug: "focused-changes",
+							workflowPackage: null,
+							definition: { ...definition, name: "Keep changes focused" },
+						},
+					],
+					actions: [
+						{ slug: preview.slug, action: "ADD" },
+						{ slug: "focused-changes", action: "ADD" },
+					],
+					etag: '"group-plan"',
+				}),
+			),
+		);
+		renderRouteAt(`${LIBRARY}&detail=catalog-group:review-ready-work`);
+		await screen.findByRole("button", { name: "Add 2 practices" }, ROUTE_RENDER_WAIT);
+		screen.getByRole("button", {
+			name: /Describe what changed and why.*Issue handoff · Read the description → Check the issue link/u,
+		});
+		screen.getByRole("button", { name: /Keep changes focused.*Catalog workflow · Standard/u });
+	});
+
 	it("reviews a practice over the catalog instead of leaving the page", async () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
@@ -235,7 +268,7 @@ describe("catalog adoption over practice setup", () => {
 				]),
 			),
 			http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption/:slug", () =>
-				HttpResponse.json(preview),
+				HttpResponse.json({ ...preview, workflowPackage: handOffWorkflow }),
 			),
 		);
 
@@ -249,6 +282,8 @@ describe("catalog adoption over practice setup", () => {
 		);
 
 		await screen.findByRole("button", { name: "Add practice" }, ROUTE_RENDER_WAIT);
+		screen.getByText("Issue handoff · Read the description → Check the issue link");
+		expect(screen.queryByText("Built-in")).toBeNull();
 		// The catalog is still the page; only the drawer stack changed.
 		expect(router.state.location.pathname).toBe("/w/acme/admin/practices");
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([

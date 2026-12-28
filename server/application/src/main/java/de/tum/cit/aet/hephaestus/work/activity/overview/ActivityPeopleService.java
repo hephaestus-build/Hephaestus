@@ -25,8 +25,10 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO.PublicActivityWorkSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
-import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
@@ -58,6 +60,8 @@ public class ActivityPeopleService {
     private final WorkspaceMemberships memberships;
     private final WorkspaceQueries workspaces;
     private final RepositoryReadAccess access;
+    private final WorkspaceTeamSettingsService teamSettings;
+    private final WorkspaceAccessService workspaceAccess;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPeopleDTO people(
@@ -69,7 +73,10 @@ public class ActivityPeopleService {
 
     private ActivityFacetsDTO memberFacets(long workspace) {
         var organizationId = workspaces.organizationId(workspace);
-        var teams = organizationId.map(id -> queries.teams(workspace, id)).orElseGet(List::of);
+        var teams = organizationId
+                .map(id -> queries.teams(
+                        workspace, id, teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin())))
+                .orElseGet(List::of);
         return new ActivityFacetsDTO(repositories(workspace, organizationId.orElse(null)), teams);
     }
 

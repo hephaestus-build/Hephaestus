@@ -40,7 +40,7 @@ public enum ActionKind {
      * Resolves or reopens the provider thread of one posted note, when the problems it cites are no longer present or
      * come back. The thread's state is its readback, so an attempt whose write may have started reads it first.
      */
-    RESOLVE_FEEDBACK_THREAD(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
+    WORK_THREAD(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
     /**
      * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an

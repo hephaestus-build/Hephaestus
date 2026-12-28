@@ -22,7 +22,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunKind -> de.tum.cit.aet
 de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.context.EvidenceReconciler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.handler.ReviewProducerSignals -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics

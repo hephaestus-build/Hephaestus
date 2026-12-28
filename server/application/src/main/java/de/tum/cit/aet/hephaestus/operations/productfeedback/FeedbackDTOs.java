@@ -72,6 +72,7 @@ final class FeedbackDTOs {
             /* Everything below comes from the same states as the reporter's view. */
             FilingDTOs.@NonNull ReportState state,
             FilingDTOs.@NonNull ReportRoute route,
+            FilingDTOs.@NonNull ReportVisibility visibility,
             @Nullable String reason,
 
             /* The reporter's choice: may this report become a public issue? A check can still keep it private. */

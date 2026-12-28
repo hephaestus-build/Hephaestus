@@ -1,4 +1,10 @@
-import { type UseQueryResult, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+	type InfiniteData,
+	type UseQueryResult,
+	useInfiniteQuery,
+	useQuery,
+} from "@tanstack/react-query";
+import type { ReactElement } from "react";
 
 import {
 	getTeamDiscussionInfiniteOptions,
@@ -6,24 +12,38 @@ import {
 	listTeamReviewsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type {
+	CursorPageDtoReviewSummary,
 	ReviewAnchor,
 	ReviewComparison,
 	ReviewDetail,
 	ReviewResult,
 	ReviewSummary,
 } from "@/api/types.gen";
+import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import type { ProjectComparisonState } from "@/areas/workspaces/team-place/ProjectReviewComparison";
 import type {
 	ProjectDiscussionState,
 	ProjectObservation,
 } from "@/areas/workspaces/team-place/ProjectReviewPage";
 import type { TeamCitation } from "@/areas/workspaces/team-place/team-place-entries";
-import type { TeamThreadData } from "@/areas/workspaces/team-place/team-threads";
+import {
+	newestFirst,
+	type SelectedTeamReview,
+	type TeamThreadData,
+} from "@/areas/workspaces/team-place/team-threads";
 import type { TeamThreadListState } from "@/areas/workspaces/team-place/TeamThreadList";
-import { type PanelState, panelState, readInFlight } from "@/lib/panel-state";
+import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	keepsLastRead,
+	lastReadState,
+	type PanelState,
+	panelState,
+	readInFlight,
+} from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** The largest page the server accepts. */
 export const TEAM_REVIEW_PAGE_SIZE = 100;
@@ -40,6 +60,11 @@ export function isNotFound(error: unknown): boolean {
 	return problemStatusOf(error) === 404;
 }
 
+/** Whether a read says that this person can no longer open it: 404 without the team, 403 without the workspace. */
+export function isAccessLost(error: unknown): boolean {
+	return isNotFound(error) || problemStatusOf(error) === 403;
+}
+
 /**
  * Whether the workspace's team mentoring is on. While it is off, the project review page answers as not found, so the
  * page does not say whether the team or the review exists.
@@ -50,7 +75,7 @@ export function useTeamMentorGate(workspaceSlug: string) {
 		return { status: "loading" } as const;
 	}
 	if (workspace.isError) {
-		return isNotFound(workspace.error)
+		return isAccessLost(workspace.error)
 			? ({ status: "off" } as const)
 			: ({
 					status: "error",
@@ -65,7 +90,7 @@ export function useTeamMentorGate(workspaceSlug: string) {
 		: ({ status: "off" } as const);
 }
 
-type TeamReviewHistory = PanelState<{ reviews: ReviewSummary[] }>;
+type TeamReviewHistory = PanelState<{ reviews: ReviewSummary[]; stale: boolean }>;
 
 /** Every review of the team, page by page. `always` reads them again when the page opens, whatever the cache holds. */
 export function useEveryTeamReview(
@@ -75,13 +100,18 @@ export function useEveryTeamReview(
 	always = false,
 ) {
 	const path = { workspaceSlug, teamProjectId };
+	const options = listTeamReviewsInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } });
 	const history = useInfiniteQuery({
-		...listTeamReviewsInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
+		...options,
 		enabled,
+		refetchInterval: reviewRefetchInterval((data: InfiniteData<CursorPageDtoReviewSummary>) =>
+			loadedPages(data).some(({ content }) => content.some(({ status }) => isActiveReview(status))),
+		),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 		...(always && { staleTime: 0 }),
 	});
+	useQueryReadRefusal(options.queryKey, history.isError, history.error);
 	const { hasNextPage, isFetching, isError, fetchNextPage } = history;
 	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
 	return history;
@@ -93,22 +123,52 @@ export function useTeamReviewHistory(
 	enabled: boolean,
 ): TeamReviewHistory {
 	const history = useEveryTeamReview(workspaceSlug, teamProjectId, enabled);
-	return panelState(history, (data): TeamReviewHistory =>
+	return lastReadState(history, (data): TeamReviewHistory =>
 		history.hasNextPage
 			? { status: "loading" }
-			: { status: "ready", reviews: loadedPages(data).flatMap((page) => page.content) },
+			: {
+					status: "ready",
+					reviews: loadedPages(data).flatMap((page) => page.content),
+					stale: keepsLastRead(history),
+				},
 	);
 }
 
+export function selectedTeamReview(review: ReviewDetail): SelectedTeamReview | undefined {
+	const version = review.reviewedVersion;
+	if (
+		version?.kind === "SUBMITTED_VERSION" &&
+		review.sealedAt === null &&
+		!isActiveReview(review.status)
+	) {
+		return { contentState: "ENDED", reviewId: review.id, versionNumber: version.number };
+	}
+	return teamThread(review);
+}
+
 /**
- * A sealed review of the team's work as the page names it, or undefined for an open review. The wire content state
+ * A review of the team’s submitted work. The wire content state
  * is an open string (SHOWN, HIDDEN, UNAVAILABLE, and later more): only SHOWN shows content, and every other value
  * reads as UNAVAILABLE, which names no cause. A team review reads a submitted version (ADR 0165), so a review of
  * another kind of version is no review that this page can name.
  */
 export function teamThread(review: ReviewSummary | ReviewDetail): TeamThreadData | undefined {
 	const version = review.reviewedVersion;
-	if (review.sealedAt === null || version?.kind !== "SUBMITTED_VERSION") {
+	if (version?.kind !== "SUBMITTED_VERSION") {
+		return undefined;
+	}
+	if (isActiveReview(review.status)) {
+		return {
+			reviewId: review.id,
+			versionNumber: version.number,
+			contentState: "OPEN",
+			createdAt: review.createdAt,
+			status: review.status,
+			itemTitle: review.contentState === "SHOWN" ? review.item.title : undefined,
+			live: "live" in review ? review.live : undefined,
+		};
+	}
+	if (review.sealedAt === null) {
 		return undefined;
 	}
 	const base = { reviewId: review.id, versionNumber: version.number, sealedAt: review.sealedAt };
@@ -117,11 +177,9 @@ export function teamThread(review: ReviewSummary | ReviewDetail): TeamThreadData
 		: { ...base, contentState: "UNAVAILABLE" };
 }
 
-/** The team's sealed reviews, the latest seal first. Open reviews are dropped. */
-function sealedThreads(reviews: readonly ReviewSummary[]): TeamThreadData[] {
-	return reviews
-		.flatMap((review) => teamThread(review) ?? [])
-		.sort((a, b) => b.sealedAt.getTime() - a.sealedAt.getTime());
+/** The team's reviews, with active reviews first. */
+function reviewThreads(reviews: readonly ReviewSummary[]): TeamThreadData[] {
+	return reviews.flatMap((review) => teamThread(review) ?? []).sort(newestFirst);
 }
 
 export function teamReviewListState(history: TeamReviewHistory): TeamThreadListState {
@@ -133,7 +191,7 @@ export function teamReviewListState(history: TeamReviewHistory): TeamThreadListS
 			return history;
 		}
 		case "ready": {
-			return { status: "ready", threads: sealedThreads(history.reviews) };
+			return { status: "ready", threads: reviewThreads(history.reviews) };
 		}
 	}
 }
@@ -210,28 +268,38 @@ const HIDDEN_SUMMARY = "Details hidden";
  */
 export function projectComparison(
 	query: UseQueryResult<ReviewComparison, unknown>,
+	reviewLink: (id: string) => ReactElement,
 ): ProjectComparisonState {
 	if (query.isError && isNotFound(query.error)) {
 		return { status: "ready", kind: "unavailable" };
 	}
-	return panelState(query, ({ comparison, problems }): ProjectComparisonState => {
-		if (comparison === "COMPARABLE" || comparison === "MIXED") {
-			return {
-				status: "ready",
-				kind: "changes",
-				partial: comparison === "MIXED",
-				changes: problems.map(({ problem, state }) => ({
-					id: problem.id,
-					practiceName: problem.practiceName,
-					// The server words a hidden summary itself; the page uses its own fixed line.
-					summary: problem.evidenceHidden ? HIDDEN_SUMMARY : problem.summary,
-					state,
-				})),
-			};
-		}
-		if (comparison === "FIRST_REVIEW") {
-			return { status: "ready", kind: "first" };
-		}
-		return { status: "ready", kind: "unavailable" };
-	});
+	return panelState(
+		query,
+		({ comparison, problems, reviewId, baselineReviewId }): ProjectComparisonState => {
+			if (
+				baselineReviewId !== null &&
+				baselineReviewId !== "" &&
+				(comparison === "COMPARABLE" || comparison === "MIXED")
+			) {
+				return {
+					status: "ready",
+					kind: "changes",
+					partial: comparison === "MIXED",
+					earlierReviewLink: reviewLink(baselineReviewId),
+					currentReviewLink: reviewLink(reviewId),
+					changes: problems.map(({ problem, state, checkChanged }) => ({
+						id: problem.id,
+						practiceName: problem.practiceName,
+						// The server words a hidden summary itself; the page uses its own fixed line.
+						summary: problem.evidenceHidden ? HIDDEN_SUMMARY : problem.summary,
+						state: state === "ABSENT" && checkChanged ? "WORK_AND_CHECK_CHANGED" : state,
+					})),
+				};
+			}
+			if (comparison === "FIRST_REVIEW") {
+				return { status: "ready", kind: "first" };
+			}
+			return { status: "ready", kind: "unavailable" };
+		},
+	);
 }

@@ -12,12 +12,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -34,8 +36,13 @@ class AttemptCopies {
     private final ReadyPracticeInputs readyInputs;
     private final ObjectMapper mapper;
 
-    /** Goes on with the kept copy; empty when the {@code open} practices need a new one. */
-    Optional<PreparedJobInputs> reuse(ReviewJob job, ReviewSnapshot review, List<ReviewAssignmentSnapshot> open) {
+    /**
+     * Goes on with the kept copy; empty when the {@code open} practices need a new one.
+     *
+     * @param expiresAt as in {@link #publish}
+     */
+    Optional<PreparedJobInputs> reuse(
+            ReviewJob job, ReviewSnapshot review, List<ReviewAssignmentSnapshot> open, @Nullable Instant expiresAt) {
         return keptCopies.usable(job, open).flatMap(kept -> {
             var report = kept.inputs()
                     .readiness()
@@ -46,8 +53,9 @@ class AttemptCopies {
                     job,
                     kept.copy(),
                     attemptFiles(job, review, open, kept.inputs(), report),
+                    kept.inputs().unreadIssues(),
                     report,
-                    review.evidenceExpiresAt());
+                    expiresAt);
         });
     }
 
@@ -61,7 +69,8 @@ class AttemptCopies {
             ReviewSnapshot review,
             List<ReviewAssignmentSnapshot> open,
             PreparedEvidence evidence,
-            CapturedInputs inputs) {
+            CapturedInputs inputs,
+            @Nullable Instant expiresAt) {
         var attemptFiles = attemptFiles(job, review, open, inputs, inputs.readiness());
         var staged = new LinkedHashMap<>(evidence.files());
         staged.putAll(attemptFiles);
@@ -70,7 +79,7 @@ class AttemptCopies {
                 evidence.withFiles(staged),
                 inputs.readiness(),
                 new JobEvidenceFiles.Captured(inputs, attemptFiles.keySet()),
-                review.evidenceExpiresAt());
+                expiresAt);
     }
 
     /**
@@ -93,7 +102,7 @@ class AttemptCopies {
             if (paths != null) grantedContext.put(assignment.id(), paths);
         }
         var staged = new LinkedHashMap<String, byte[]>();
-        readyInputs.stage(staged, review, ready, grantedContext, inputs.item(), inputs.startedAt());
+        readyInputs.stage(staged, job.getId(), review, ready, grantedContext, inputs.item(), inputs.startedAt());
         staged.put(
                 SandboxLayout.TASK_ENVELOPE_FILENAME,
                 mapper.writeValueAsBytes(

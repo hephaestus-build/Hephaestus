@@ -207,16 +207,9 @@ erDiagram
 
     FeedbackThreadResolution {
         UUID id PK
-        TEXT actor
         TIMESTAMPTZ changed_at "NOT NULL"
         UUID copy_id FK "NOT NULL"
-        INTEGER generation "NOT NULL"
         BIGINT item_id UK "NOT NULL"
-        VARCHAR(16) provider
-        BOOLEAN reopens
-        BOOLEAN resolve_written "NOT NULL"
-        BOOLEAN resolved "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
         VARCHAR(32) stop_reason
         TEXT thread_ref UK "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"

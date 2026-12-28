@@ -42,10 +42,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, List<String>> EXPLAINED = Map.of(
             WORKSPACE,
-            List.of(
-                    "ProxyBudgetGate.headroomByWorkspace",
-                    "SyncEventHub.subscribersByWorkspace",
-                    "WorkspaceElevationAuditAdapter.recordedWindows"),
+            List.of("ProxyBudgetGate.headroomByWorkspace", "WorkspaceElevationAuditAdapter.recordedWindows"),
             ONE_OWNER,
             List.of(
                     "ConnectionActivityRecorder.lastWriteAtByConnection",
@@ -59,7 +56,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "GitLabHistoricalBackfillService.continuations",
                     "GitLabHistoricalBackfillService.repositoryCooldowns",
                     "JobEvidenceFiles.rebuilds",
-                    "ReviewProgressHub.perAccount",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
                     "TokenRenewer.seen"),

@@ -66,7 +66,12 @@ export function LatestActivity({ state, providerType }: LatestActivityProps) {
 									item={item}
 									providerType={providerType}
 									subject={{ people: "several" }}
-									when={<RelativeTime value={item.lastOccurredAt} />}
+									when={
+										// Wide enough for "about 23 hours ago", so what stands before it lines up.
+										<span className="inline-block sm:min-w-28">
+											<RelativeTime value={item.lastOccurredAt} />
+										</span>
+									}
 								/>
 							))}
 						</ItemGroup>

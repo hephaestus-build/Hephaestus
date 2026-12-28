@@ -15,6 +15,7 @@ import { WorkspaceNavigation } from "./WorkspaceNavigation";
 
 const paths = [
 	"practice-profile",
+	"my-reviews",
 	"activity",
 	"conversation",
 	"practices-across-the-workspace",
@@ -50,6 +51,7 @@ function renderNavigation(initialEntry: string, practicesEnabled = true) {
 describe("workspace navigation", () => {
 	it.each([
 		["practice-profile?detail=observation", "Practice profile"],
+		["my-reviews", "My reviews"],
 		["activity", "Your activity"],
 		["conversation?thread=11111111-1111-4111-8111-111111111111", "Ask Hephaestus"],
 		["practices-across-the-workspace", "Workspace practices"],
@@ -68,6 +70,7 @@ describe("workspace navigation", () => {
 		const personal = within(await screen.findByRole("list", { name: "You" }));
 		const workspace = within(screen.getByRole("list", { name: "Workspace" }));
 		expect(personal.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
+			"My reviews",
 			"Your activity",
 			"Ask Hephaestus",
 		]);

@@ -180,14 +180,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                         thread ? "POSTED" : "WRITE_STARTED",
                         Timestamp.from(days(now, 9)),
                         thread ? Timestamp.from(days(now, 9)) : null);
-        if (thread)
-            jdbc.update(
-                    "INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,resolved,state,"
-                            + "generation,resolve_written,changed_at) VALUES(?,?,?,'thread',?,true,'PENDING',1,false,now())",
-                    UUID.randomUUID(),
-                    workspace,
-                    scenario.item().getId(),
-                    copy);
+        if (thread) resolution(scenario, UUID.randomUUID(), copy, "PENDING");
 
         retention.purgeWorkspace(workspace, days(now, 5));
 
@@ -273,37 +266,47 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
 
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             transactions.executeWithoutResult(status -> {
-                if (reopen)
-                    jdbc.update(
-                            "UPDATE feedback_thread_resolution SET resolved=false,state='PENDING',generation=2 WHERE id=?",
-                            thread);
+                if (reopen) jdbc.update("""
+                            WITH held AS (
+                              SELECT id, workspace_id FROM feedback_thread_resolution
+                              WHERE workspace_id=? AND id=? FOR UPDATE)
+                            UPDATE thread_message m SET wanted=false,seen=NULL,generation=2
+                            FROM held WHERE m.workspace_id=held.workspace_id AND m.id=held.id
+                            """, workspace, thread);
                 else resolution(scenario, thread, copy, "PENDING");
                 assertThat(threads.submit(() -> retention.purgeWorkspace(workspace, days(now, 5))))
                         .as("retention ends while the thread change is still open")
                         .succeedsWithin(Duration.ofSeconds(30));
             });
         }
+        // No lock protects the lineage any more, only the change that still waits for its answer.
+        retention.purgeWorkspace(workspace, days(now, 5));
 
         assertThat(exists("feedback", original)).isTrue();
         assertThat(exists("feedback", edit)).isTrue();
         assertThat(exists("feedback_thread_resolution", thread)).isTrue();
         assertThat(exists("feedback", other)).isFalse();
 
-        jdbc.update("UPDATE feedback_thread_resolution SET state='DONE' WHERE id=?", thread);
+        jdbc.update("UPDATE thread_message SET seen=wanted WHERE workspace_id=? AND id=?", workspace, thread);
         retention.purgeWorkspace(workspace, days(now, 5));
         assertThat(exists("feedback", original)).isFalse();
         assertThat(exists("feedback", edit)).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM thread_message WHERE workspace_id=? AND id=?",
+                        Long.class,
+                        workspace,
+                        thread))
+                .isZero();
     }
 
     private void resolution(Scenario scenario, UUID id, UUID copy, String state) {
-        jdbc.update(
-                "INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,resolved,state,"
-                        + "generation,resolve_written,changed_at) VALUES(?,?,?,'thread',?,true,?,1,false,now())",
-                id,
-                scenario.workspace().getId(),
-                scenario.item().getId(),
-                copy,
-                state);
+        jdbc.update("""
+                WITH decision AS (
+                  INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+                  VALUES(?,?,?,'thread',?,now()) RETURNING workspace_id,id)
+                INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written)
+                SELECT workspace_id,id,1,true,CASE WHEN ?='DONE' THEN true END,false FROM decision
+                """, id, scenario.workspace().getId(), scenario.item().getId(), copy, state);
     }
 
     private void awaitWaiter(int holder) throws InterruptedException {

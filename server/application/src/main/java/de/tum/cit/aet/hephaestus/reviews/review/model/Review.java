@@ -53,7 +53,15 @@ import tools.jackson.databind.node.ObjectNode;
 @AllArgsConstructor
 @RawObservationAccess
 public class Review {
+    /** This marker survives case deletion. A retry may never fall back to a live capture. */
+    public boolean isSavedTrial() {
+        return kind == ReviewKind.TRIAL && checks.path("savedTrial").asBoolean(false);
+    }
+
     public static final String COMMENT_ANSWER = "commentAnswer";
+
+    /** The runs of workflow packages in a review, or absent if none of its practices names a package. */
+    public static final String INVOCATIONS = "invocations";
 
     @RawObservationAccess.Metadata
     @Id
@@ -89,6 +97,9 @@ public class Review {
     @Column(name = "event_id")
     private @Nullable UUID eventId;
 
+    @Column(name = "saved_case_id", updatable = false)
+    private @Nullable UUID savedCaseId;
+
     @Column(name = "batch_id")
     private @Nullable UUID batchId;
 
@@ -101,6 +112,10 @@ public class Review {
     @Column(name = "status", nullable = false, length = 16)
     @Setter(AccessLevel.NONE)
     private ReviewStatus status = ReviewStatus.QUEUED;
+
+    /** The digest of the engine build that started the review. */
+    @Column(name = "engine_build", length = 64)
+    private @Nullable String engineBuild;
 
     /**
      * The producer of the review's outcomes, which its first seal pins (ADR 0160). A new review starts without one. A
@@ -218,6 +233,11 @@ public class Review {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
     }
 
+    /** A saved trial belongs on the comparison and trial routes, which check the current case access. */
+    public boolean hiddenFromReviewHistory(long accountId) {
+        return isSavedTrial() || isTrialOfAnother(accountId);
+    }
+
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */
     public Optional<ReviewRequest.CommentAnswer> command() {
         return ReviewCommand.parse(kind, origin, checks.path(COMMENT_ANSWER));
@@ -241,6 +261,12 @@ public class Review {
             }
         }
         return true;
+    }
+
+    /** When the review first started; null before that. */
+    public @Nullable Instant firstStartedAt() {
+        var started = checks.path("startedAt");
+        return started.isMissingNode() ? null : Instant.parse(started.asString());
     }
 
     /** Queues an active review again; a terminal review stays final. */

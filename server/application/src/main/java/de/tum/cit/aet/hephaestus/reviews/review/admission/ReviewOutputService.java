@@ -16,11 +16,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -62,8 +64,9 @@ public class ReviewOutputService {
             ResultStore results,
             ObjectMapper mapper,
             ClasspathSourceCatalogRegistry catalogs,
-            ReviewAssignmentStore assignmentStore) {
-        this.answers = new AnswerCheck(verifier, catalogs);
+            ReviewAssignmentStore assignmentStore,
+            ItemDescriptorRegistry items) {
+        this.answers = new AnswerCheck(verifier, catalogs, items);
         this.results = results;
         this.mapper = mapper;
         this.assignmentStore = assignmentStore;
@@ -84,7 +87,7 @@ public class ReviewOutputService {
             Supplier<ReviewKind> reviewKind,
             List<SubmittedResultDTO> entries,
             List<RuntimeNonResultDTO> nonResults) {
-        var pinned = pinned(assignments, entries, nonResults);
+        var pinned = pinned(files, assignments, entries, nonResults);
         var kind = reviewKind.get();
         var questions = new AnswerCheck.Questions(pinned, () -> kind);
         var resolvedManifest =
@@ -137,7 +140,7 @@ public class ReviewOutputService {
             Supplier<ReviewKind> reviewKind,
             List<SubmittedResultDTO> entries,
             List<RuntimeNonResultDTO> nonResults) {
-        var pinned = pinned(assignments, entries, nonResults);
+        var pinned = pinned(files, assignments, entries, nonResults);
         if (entries.size() != 1) return List.of();
         var entry = entries.getFirst();
         var checked = answers.check(
@@ -169,7 +172,8 @@ public class ReviewOutputService {
     /** One reason that admission refuses a result, with what a reader or a correction needs to know. */
     public record Refused(CandidateRefusal reason, String message) {}
 
-    private static Map<String, ReviewAssignmentSnapshot> pinned(
+    private Map<String, ReviewAssignmentSnapshot> pinned(
+            ReviewEvidence files,
             List<ReviewAssignmentSnapshot> assignments,
             List<SubmittedResultDTO> entries,
             List<RuntimeNonResultDTO> nonResults) {
@@ -185,8 +189,20 @@ public class ReviewOutputService {
         for (var nonResult : nonResults) {
             if (!seen.add(nonResult.practiceSlug()))
                 throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
-            if (!pinned.containsKey(nonResult.practiceSlug()))
+            var assignment = pinned.get(nonResult.practiceSlug());
+            if (assignment == null)
                 throw new ResultsRefusedException("practice_not_admitted", "The practice is not assigned to this job");
+            if (nonResult.reason() == ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE) {
+                var capture = files.capture();
+                if (capture == null
+                        || !capture.path("unreadIssues").isArray()
+                        || capture.path("unreadIssues").isEmpty()
+                        || !answers.readsLinkedIssues(assignment)) {
+                    throw new ResultsRefusedException(
+                            "linked_work_not_recorded",
+                            "The practice has no captured link to an issue of another repository.");
+                }
+            }
         }
         return pinned;
     }

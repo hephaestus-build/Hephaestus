@@ -52,11 +52,11 @@ const outcomesOnTheLine = (list: HTMLElement) =>
 		(marker) => marker.dataset.outcome,
 	);
 
-/** The work the timeline links, in its order, without the new-tab note. */
+/** The work the timeline links, in its order, without the outbound mark and its new-tab note. */
 const linkedWork = (list: HTMLElement) =>
 	within(list)
 		.getAllByRole("link")
-		.map((link) => link.textContent.replace(" (opens in a new tab)", ""));
+		.map((link) => link.textContent.replace("\u2060 (opens in a new tab)", ""));
 
 const meta = preview.meta({
 	component: PracticeFeedbackCard,
@@ -344,12 +344,9 @@ export const TwoOfThreeClean = meta.story({
 		);
 		await expect(meter.querySelector('[data-slot="meter-indicator"]')).toBeNull();
 		await expect(meter).toHaveAttribute("aria-valuetext", "2 clean in a row · 1 more resolves it");
-		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
-		await expect(
-			timeline
-				.getAllByRole("link")
-				.map((link) => link.textContent.replace(" (opens in a new tab)", "")),
-		).toStrictEqual(["#17", "#20", "#19", "#21", "#22"]);
+		const list = canvas.getByRole("list", { name: "Where it happened" });
+		const timeline = within(list);
+		await expect(linkedWork(list)).toStrictEqual(["#17", "#20", "#19", "#21", "#22"]);
 		await expect(timeline.getAllByRole("listitem").at(-1)).toHaveTextContent(
 			/#22.*11 September, clean$/u,
 		);
@@ -360,7 +357,6 @@ export const TwoOfThreeClean = meta.story({
 		await expect(timeline.queryByRole("button")).toBeNull();
 		// The line spans the width it has, and its six places share it evenly. The mark for the
 		// feedback stands between the evidence and the clean work, in only the room its caption needs.
-		const list = canvas.getByRole("list", { name: "Where it happened" });
 		const box = list.parentElement;
 		if (!box) {
 			throw new Error("Expected the timeline's box.");
@@ -447,11 +443,7 @@ export const LongHistory = meta.story({
 		const list = canvas.getByRole("list", { name: "Where it happened" });
 		const timeline = within(list);
 		// Five pieces, the newest, oldest first.
-		await expect(
-			timeline
-				.getAllByRole("link")
-				.map((link) => link.textContent.replace(" (opens in a new tab)", "")),
-		).toStrictEqual(["#15", "#16", "#17", "#21", "#22"]);
+		await expect(linkedWork(list)).toStrictEqual(["#15", "#16", "#17", "#21", "#22"]);
 		await expect(list.querySelectorAll("svg[data-outcome]")).toHaveLength(5);
 		// The older four are one place at the start, not a dot each.
 		const items = timeline.getAllByRole("listitem");

@@ -95,17 +95,19 @@ export function WorkspaceActivityPage({
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
 			)}
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-				<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
-				<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-					{repositoryKeys.length > 1 && (
-						<FacetMultiSelect
-							title="Repository"
-							options={repositoryKeys.map((key) => ({ value: key, label: key }))}
-							selected={repo}
-							onChange={(repos) => onRepoChange(repos)}
-						/>
-					)}
-				</FilterToolbar>
+				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
+					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
+						{repositoryKeys.length > 1 && (
+							<FacetMultiSelect
+								title="Repository"
+								options={repositoryKeys.map((key) => ({ value: key, label: key }))}
+								selected={repo}
+								onChange={(repos) => onRepoChange(repos)}
+							/>
+						)}
+					</FilterToolbar>
+				</div>
 				<ActivityPeriodPicker
 					period={period}
 					onPeriodChange={onPeriodChange}

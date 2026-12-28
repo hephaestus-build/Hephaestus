@@ -69,7 +69,7 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
     /** Filed issues whose follow-up is due, oldest first. A closed issue stays followed, so a reopen is seen. */
     @Query(value = """
                     SELECT * FROM product_feedback_filing
-                    WHERE state = 'FILED'
+                    WHERE state = 'HANDED_OVER' AND issue_open IS NOT NULL
                       AND (followed_at IS NULL
                            OR (route = 'PRIVATE' AND followed_at < :privateBefore)
                            OR (route = 'PUBLIC' AND followed_at < :publicBefore))
@@ -80,7 +80,7 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
 
     @Query(
             value =
-                    "SELECT count(*) FROM product_feedback_filing WHERE state IN ('FILING','FILED') AND first_attempt_at >= :since",
+                    "SELECT count(*) FROM product_feedback_filing WHERE state = 'HANDED_OVER' AND first_attempt_at >= :since",
             nativeQuery = true)
     long countFiledSince(@Param("since") Instant since);
 
@@ -101,7 +101,7 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
     @WorkspaceAgnostic("Limits the public issues one account files, across every workspace it sends feedback from")
     @Query(value = """
                     SELECT count(*) FROM product_feedback_filing f JOIN product_feedback p ON p.id = f.feedback_id
-                    WHERE p.account_id = :accountId AND f.route = 'PUBLIC' AND f.state IN ('FILING','FILED')
+                    WHERE p.account_id = :accountId AND f.route = 'PUBLIC' AND f.state = 'HANDED_OVER'
                       AND f.first_attempt_at >= :since
                     """, nativeQuery = true)
     long countPublicFiledByAccountSince(@Param("accountId") long accountId, @Param("since") Instant since);
@@ -127,7 +127,8 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
     long countByStateAndRoute(FilingState state, FilingRoute route);
 
     @Query(
-            value = "SELECT max(first_attempt_at) FROM product_feedback_filing WHERE state = 'FILED'",
+            value =
+                    "SELECT max(first_attempt_at) FROM product_feedback_filing WHERE state = 'HANDED_OVER' AND issue_open IS NOT NULL",
             nativeQuery = true)
     Optional<Instant> lastFiledAt();
 
@@ -138,7 +139,7 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
                     SELECT * FROM product_feedback_filing
                     WHERE state IN ('DRAFT_QUEUED','DRAFTING','DRAFT_WAITING','ANSWERED')
                        OR (state = 'QUEUED' AND route = 'ADMINS')
-                       OR (:forGitHub AND state IN ('HELD','QUEUED','FILING'))
+                       OR (:forGitHub AND (state IN ('HELD','QUEUED') OR (state = 'HANDED_OVER' AND issue_open IS NULL)))
                     ORDER BY created_at LIMIT 1
                     """, nativeQuery = true)
     Optional<ProductFeedbackFiling> oldestWaiting(@Param("forGitHub") boolean forGitHub);

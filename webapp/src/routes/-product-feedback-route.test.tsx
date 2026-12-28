@@ -229,6 +229,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 			createdAt: "2026-09-11T09:00:00.000Z",
 			state: "HELD",
 			route: "PUBLIC",
+			visibility: "CAN_BECOME_PUBLIC",
 			filedAfter: HOLD_ENDS,
 			draftTitle: "Pin practices to the top of the page",
 			draftDescription: "Let people pin the practices they work on.",
@@ -247,6 +248,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 		return heldReport({
 			state: "DRAFTING",
 			route: "PRIVATE",
+			visibility: "PRIVATE",
 			reason: "opted out",
 			filedAfter: undefined,
 			draftTitle: undefined,

@@ -44,6 +44,8 @@ export interface OutlineConnectInput {
 }
 
 export interface OutlineConnectCardProps {
+	/** The address the same admin entered before confirming access. */
+	initialServerUrl?: string;
 	connected: boolean;
 	/**
 	 * The connection's lifecycle state. A newer server can name a state that this build does not know:
@@ -85,7 +87,7 @@ const EXPIRY_WARNING_DAYS = 14;
  * Takes focus when a disconnect removes the connected card. The page remounts this card for the new
  * connection, and the id carries over, so focus lands on Connect Outline.
  */
-const OUTLINE_HEADING_ID = "outline-connection-heading";
+export const OUTLINE_HEADING_ID = "outline-connection-heading";
 
 /**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an
@@ -98,6 +100,7 @@ const OUTLINE_HEADING_ID = "outline-connection-heading";
  * managed in `OutlineCollectionsSection` below it. Pure presentation.
  */
 export function OutlineConnectCard({
+	initialServerUrl = "",
 	connected,
 	connectionState,
 	connectionLabel,
@@ -117,7 +120,7 @@ export function OutlineConnectCard({
 	replaceTokenError,
 	onReplaceToken,
 }: OutlineConnectCardProps) {
-	const [serverUrl, setServerUrl] = useState("");
+	const [serverUrl, setServerUrl] = useState(initialServerUrl);
 	const [token, setToken] = useState("");
 	const notEnabled = noActionReason === "NOT_ENABLED";
 	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled;

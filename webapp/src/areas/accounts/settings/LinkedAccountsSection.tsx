@@ -199,6 +199,7 @@ export function LinkedAccountsSection({
 									identity.providerType.toUpperCase() === "OIDC" ? undefined : identity.subject,
 								) ?? getProviderLabel(identity.providerType, "Account"));
 						const lastLogin = asDate(identity.lastLoginAt);
+						const isOnlySignIn = signsIn(identity) && signInCount <= 1;
 
 						return (
 							<Item ref={focusHeading} key={identity.id} variant="row" role="listitem">
@@ -220,21 +221,29 @@ export function LinkedAccountsSection({
 									{!figma && lastLogin && (
 										<ItemDescription>Last sign-in {formatDate(lastLogin)}</ItemDescription>
 									)}
+									{isOnlySignIn && (
+										// The server refuses to disconnect it. A disabled button's reason would be out of
+										// reach of the keyboard, so a sentence stands in for the control.
+										<ItemDescription>
+											{canConnectSignIn
+												? "This is your only sign-in method. Connect another one before you disconnect this account."
+												: "This is your only sign-in method. You cannot disconnect it."}
+										</ItemDescription>
+									)}
 								</ItemContent>
-								<ItemActions>
-									<UnlinkControl
-										headingRef={headingRef}
-										identityId={identity.id}
-										name={name}
-										providerType={identity.providerType}
-										isOnlySignIn={signsIn(identity) && signInCount <= 1}
-										canConnectSignIn={canConnectSignIn}
-										unlink={{
-											pending: unlinkingId === identity.id,
-											onConfirm: () => onUnlink(identity.id),
-										}}
-									/>
-								</ItemActions>
+								{!isOnlySignIn && (
+									<ItemActions>
+										<UnlinkControl
+											headingRef={headingRef}
+											name={name}
+											providerType={identity.providerType}
+											unlink={{
+												pending: unlinkingId === identity.id,
+												onConfirm: () => onUnlink(identity.id),
+											}}
+										/>
+									</ItemActions>
+								)}
 							</Item>
 						);
 					})}
@@ -337,43 +346,13 @@ function LinkedAccountsFrame({
 
 interface UnlinkControlProps {
 	headingRef: RefObject<HTMLHeadingElement | null>;
-	identityId: number;
 	name: string;
 	providerType?: string;
-	/** The account's one remaining sign-in identity, which the server refuses to disconnect. */
-	isOnlySignIn: boolean;
-	/** Another sign-in account is offered below, which would let this one go. */
-	canConnectSignIn: boolean;
 	unlink: { pending: boolean; onConfirm: () => void };
 }
 
-/**
- * The account's only sign-in identity cannot be disconnected, since that would lock the account out,
- * so it gets a sentence saying why in place of the control; a disabled button's reason would be
- * unreachable by keyboard. A link-only account beside it stays free to disconnect.
- */
-function UnlinkControl({
-	headingRef,
-	identityId,
-	name,
-	providerType,
-	isOnlySignIn,
-	canConnectSignIn,
-	unlink,
-}: UnlinkControlProps) {
+function UnlinkControl({ headingRef, name, providerType, unlink }: UnlinkControlProps) {
 	const trigger = useRef<HTMLButtonElement>(null);
-	if (isOnlySignIn) {
-		return (
-			<p
-				id={`lockout-hint-${identityId}`}
-				className="max-w-3xs shrink-0 text-xs text-muted-foreground"
-			>
-				{canConnectSignIn
-					? "This is your only sign-in method. Connect another one before you disconnect this account."
-					: "This is your only sign-in method. You cannot disconnect it."}
-			</p>
-		);
-	}
 
 	const provider = getProviderLabel(providerType);
 	// Slack and Outline are link-only — they are never a sign-in method, so the consequence copy must

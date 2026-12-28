@@ -15,13 +15,7 @@ import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
  */
 const NUMBER_REF = /#(?<number>\d+)(?![\w]|\.[0-9])/gu;
 
-const CLOSING_REF = new RegExp(
-	String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b\s*:?\s*${NUMBER_REF.source}`,
-	"giu",
-);
-
-const RELATED_REF = new RegExp(String.raw`\brelated\s+to\s*:?\s*${NUMBER_REF.source}`, "giu");
-
+const LOCAL_REF = new RegExp(String.raw`(?<![\w/.-])${NUMBER_REF.source}`, "gu");
 const BRANCH_REF = /(?:^|\/)(?<number>\d{1,7})-/gu;
 
 // Providers do not link issue references inside hidden HTML comments.
@@ -54,10 +48,6 @@ export function withoutHtmlComments(text: string): string {
 	return result;
 }
 
-export function issueNumberReferences(text: string): number[] {
-	return numbers(NUMBER_REF, text);
-}
-
 // Exclude quotations, code, images, and withdrawn text from the author's own prose.
 const SHOWN = new Set([
 	"code",
@@ -72,6 +62,7 @@ const SHOWN = new Set([
 interface MarkdownNode {
 	type: string;
 	value?: string;
+	url?: string;
 	children?: MarkdownNode[];
 }
 
@@ -113,28 +104,109 @@ function stated(pattern: RegExp, text: string): number[] {
 }
 
 export function closingReferences(text: string): number[] {
-	return stated(CLOSING_REF, text);
+	return stated(
+		new RegExp(
+			String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b\s*:?\s*${LOCAL_REF.source}`,
+			"giu",
+		),
+		text,
+	);
 }
 
 export function relatedReferences(text: string): number[] {
-	return stated(RELATED_REF, text);
-}
-
-/** URLs are reference candidates; their text does not establish a provider closing relationship. */
-export function issueUrlReferences(text: string): number[] {
-	return numbers(/https?:\/\/[^\s)]+?\/(?:-\/)?issues\/(?<number>\d+)/giu, text);
+	return stated(new RegExp(String.raw`\brelated\s+to\s*:?\s*${LOCAL_REF.source}`, "giu"), text);
 }
 
 export function branchIssueReferences(branch: string): number[] {
 	return numbers(BRANCH_REF, branch);
 }
 
-/** The issue numbers that a text names: what it closes, relates to or only mentions, and its issue links. */
-export function issueReferences(text: string) {
+interface Repository {
+	repository_full_name: string;
+	pr_url: string;
+}
+
+const QUALIFIED =
+	/(?<![\w/.-])(?<closing>(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b\s*:?\s*)?(?:https?:\/\/(?<host>[^/\s?#]+)\/(?<path>[\w.-]+(?:\/[\w.-]+){0,31})\/(?:issues|work_items)\/|(?<short>[\w.-]+(?:\/[\w.-]+){1,31})#)(?<number>\d{1,10})(?![\w-]|\.\d)/giu;
+
+// A name without its group might not be an issue reference, as in C#12.
+const SHORT = /(?<![\w/.-])[\w.-]{1,200}#[1-9]\d{0,9}(?![\w-]|\.\d)/u;
+
+function referenceText(node: MarkdownNode): string[] {
+	if (node.type === "text") {
+		return [node.value ?? ""];
+	}
+	if (node.type === "image" || node.type === "imageReference") {
+		return [];
+	}
+	const target =
+		node.type === "link" && node.url !== undefined && /^https?:\/\//iu.test(node.url)
+			? [node.url]
+			: [];
+	return [...target, ...(node.children ?? []).flatMap(referenceText)];
+}
+
+interface IssueReferences {
+	closing: number[];
+	related: number[];
+	mentioned: number[];
+	urls: number[];
+	elsewhere: { reference: string; closing: boolean }[];
+	ambiguous?: string;
+}
+
+export function issueReferences(text: string, own: Repository): IssueReferences {
+	const closing = closingReferences(text);
+	const related = relatedReferences(text);
+	const urls = new Set<number>();
+	const mentioned = new Set(numbers(LOCAL_REF, text));
+	const elsewhere = new Map<string, { reference: string; closing: boolean }>();
+	const host = /^https?:\/\/(?<host>[^/\s?#]+)\//iu.exec(own.pr_url)?.groups?.host?.toLowerCase();
+	// CommonMark treats a line that starts with an HTML comment as one block.
+	const visible = withoutHtmlComments(text).replaceAll("<!--", " ");
+	const parts =
+		visible.includes("/") || visible.includes("#") ? referenceText(fromMarkdown(visible)) : [];
+	const ambiguous = parts.find((part) => SHORT.test(part))?.match(SHORT)?.[0];
+	for (const match of parts.flatMap((part) => [...part.matchAll(QUALIFIED)])) {
+		const link = match.groups;
+		if (!link) {
+			continue;
+		}
+		const number = Number(link.number);
+		if (number < 1 || number > 2_147_483_647) {
+			continue;
+		}
+		const path = link.path?.replace(/\/-$/u, "") ?? link.short;
+		if (path === undefined) {
+			continue;
+		}
+		if (link.host !== undefined && link.host.toLowerCase() !== host) {
+			continue;
+		}
+		if (
+			path.length > 255 ||
+			!path.includes("/") ||
+			path.startsWith("./") ||
+			path.startsWith("../")
+		) {
+			continue;
+		}
+		if (path.toLowerCase() === own.repository_full_name.toLowerCase()) {
+			(link.host === undefined ? mentioned : urls).add(number);
+			continue;
+		}
+		const reference = `${path}#${String(number)}`;
+		const key = reference.toLowerCase();
+		if (elsewhere.get(key)?.closing !== true) {
+			elsewhere.set(key, { reference, closing: link.closing !== undefined });
+		}
+	}
 	return {
-		closing: closingReferences(text),
-		related: relatedReferences(text),
-		mentioned: issueNumberReferences(text),
-		urls: issueUrlReferences(text),
+		closing,
+		related,
+		mentioned: [...mentioned],
+		urls: [...urls],
+		elsewhere: [...elsewhere.values()],
+		...(ambiguous === undefined ? {} : { ambiguous }),
 	};
 }

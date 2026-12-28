@@ -125,6 +125,10 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews": submission,
 	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions": submission,
+	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },
+	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl": {
+		"trial.itemId": undefined,
+	},
 	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,
@@ -137,7 +141,10 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds": {
 		audience: "NAMED_PEOPLE",
 	},
-	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": { files },
+	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": {
+		expectedVersionId: "9999999999",
+		instructions: "None",
+	},
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",
 	},
@@ -159,6 +166,7 @@ const TEXTS = [
 	"0".repeat(40),
 	"0".repeat(43),
 	"0".repeat(64),
+	`0-${"0".repeat(64)}`,
 	"a".repeat(32),
 ];
 

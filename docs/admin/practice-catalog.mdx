@@ -27,6 +27,11 @@ The catalog is at **Instance administration → Practices → Practice catalog**
 Workspace admins can no longer add an excluded entry.
 An excluded group also excludes its practices.
 Existing workspace copies do not change.
+
+Workspace admins also cannot add a practice that still has a script, because workflows replaced practice scripts.
+Edit the practice and save it without the script.
+If Hephaestus ships the practice, you can also select **Restore Hephaestus default**.
+
 To list only one state, filter by **Included** or **Excluded**.
 
 ## Add or edit an entry
@@ -34,11 +39,11 @@ To list only one state, filter by **Included** or **Excluded**.
 1. Select **Create practice** or **Create group**.
    To change an entry, open **More actions**, then select **Edit practice** or **Edit group**.
 2. Fill in the form. The practice form is the editor that workspaces use, as [Practices](/user/practices#create-a-practice) describes.
-3. Save the entry.
+3. For a practice, preview the offer. Check the guide, the workflow and the number of eligible workspaces.
+4. Publish the offer.
 
-Saving updates the instance catalog.
-Existing workspace copies do not change.
-Each workspace with a copy gets the change as a catalog update that its admins accept or decline.
+Each workspace admin can [review the update](/user/practices#review-catalog-updates).
+Publication leaves existing workspace copies unchanged.
 
 To change the order that new workspaces see, drag groups and practices in the tree, or use **Move up** and **Move down**.
 

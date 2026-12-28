@@ -29,9 +29,35 @@
 		},
 		{
 			"module": "Delivery",
+			"contract": "MessageOwner.Threads",
+			"kind": "port",
+			"calls": [
+				"current(pinned: MessageOwner.ThreadPlace): MessageOwner.Destination",
+				"ended(workspaceId: long, id: UUID, resolved: boolean, end: MessageOwner.End): void",
+				"hold(workspaceId: long, id: UUID): boolean",
+				"mayGo(workspaceId: long, id: UUID, place: MessageOwner.ThreadPlace, resolved: boolean, generation: int): MessageOwner.Permission",
+				"place(workspaceId: long, id: UUID, generation: int, resolved: boolean, check: boolean): MessageOwner.Destination",
+				"taken(workspaceId: long, id: UUID): void"
+			]
+		},
+		{
+			"module": "Delivery",
 			"contract": "Messages",
 			"kind": "call",
 			"calls": ["want(message: Message): void"]
+		},
+		{
+			"module": "Delivery",
+			"contract": "Messages.Threads",
+			"kind": "call",
+			"calls": [
+				"attribute(workspaceId: long, id: UUID, resolved: boolean, actor: String?): Messages.Threads.Attribution",
+				"current(workspaceId: long, id: UUID, generation: int): boolean",
+				"erase(workspaceId: long, ids: List<UUID>): void",
+				"holdAll(workspaceId: long, ids: List<UUID>): void",
+				"want(workspaceId: long, id: UUID, accountId: long, resolve: boolean, stopped: boolean): Messages.Threads.Change",
+				"withdrawUnstarted(workspaceId: long, id: UUID): boolean"
+			]
 		},
 		{
 			"module": "Mentor",
@@ -96,11 +122,19 @@
 				"hasGroup(workspaceId: long, slug: String): boolean",
 				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
-				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
 				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
 				"scannedKinds(workspaceId: long, versionIds: Set<Long>): Map<Long, Optional<String>>",
 				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
+			]
+		},
+		{
+			"module": "Practices",
+			"contract": "PracticeWorkflows",
+			"kind": "call",
+			"calls": [
+				"files(workspaceId: long, workflowId: long): Map<String, String>",
+				"pinned(workspaceId: long, versionIds: Set<Long>): Map<Long, PinnedWorkflow>"
 			]
 		},
 		{
@@ -113,7 +147,7 @@
 				"facts(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
 				"list(workspaceId: long): List<CatalogPractice>",
-				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"questionChangedAt(workspaceId: long, versions: Set<VersionAt>): Map<VersionAt, Instant>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
 				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
 			]
@@ -264,6 +298,67 @@
 			"parts": ["tool: String", "itemId: long", "address: String", "repliesTo: String"]
 		},
 		{
+			"module": "Delivery",
+			"value": "MessageOwner.Address",
+			"parts": ["copyId: UUID", "threadRef: String", "externalRef: String?"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Destination",
+			"parts": ["MessageOwner.ThreadPlace", "MessageOwner.Missing"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.End",
+			"parts": [
+				"DONE",
+				"GONE",
+				"UNAVAILABLE",
+				"UNSUPPORTED",
+				"WITHDRAWN",
+				"WRITTEN_BY_ANOTHER_ACCOUNT",
+				"REPLIED",
+				"FAILED"
+			]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Missing",
+			"parts": ["OBSOLETE", "GONE", "UNAVAILABLE"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Permission",
+			"parts": ["GO", "REPLAN", "STOP"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.ThreadPlace",
+			"parts": [
+				"workspaceId: long",
+				"itemId: long",
+				"accountId: long",
+				"tool: String",
+				"connectionId: long",
+				"providerAccountId: String?",
+				"serverUrl: String",
+				"subject: String",
+				"address: MessageOwner.Address",
+				"version: String",
+				"baseVersion: String?"
+			]
+		},
+		{
+			"module": "Delivery",
+			"value": "Messages.Threads.Attribution",
+			"parts": ["ours: boolean", "resolved: boolean", "mismatchProvider: String?"]
+		},
+		{
+			"module": "Delivery",
+			"value": "Messages.Threads.Change",
+			"parts": ["NEW", "WAITING", "UNCHANGED", "WITHDRAWN"]
+		},
+		{
 			"module": "Mentor",
 			"value": "MentorFigures.BasisRow",
 			"parts": ["feedbackId: UUID", "resultId: UUID", "problemId: UUID?", "ordinal: int"]
@@ -331,12 +426,22 @@
 		{
 			"module": "Practices",
 			"value": "BundleMatch.ResearchVersion",
-			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
+			"parts": [
+				"id: long",
+				"practiceId: long",
+				"reviewDigest: String",
+				"workflow: BundleMatch.Workflow?"
+			]
 		},
 		{
 			"module": "Practices",
 			"value": "BundleMatch.ShippedDefinition",
-			"parts": ["reviewDigest: String", "criteria: String"]
+			"parts": ["reviewDigest: String", "criteria: String", "workflow: BundleMatch.Workflow?"]
+		},
+		{
+			"module": "Practices",
+			"value": "BundleMatch.Workflow",
+			"parts": ["practiceKey: String", "digest: String"]
 		},
 		{
 			"module": "Practices",
@@ -396,6 +501,30 @@
 		},
 		{
 			"module": "Practices",
+			"value": "PinnedWorkflow",
+			"parts": ["practiceKey: String", "workflow: PinnedWorkflow.Workflow"]
+		},
+		{
+			"module": "Practices",
+			"value": "PinnedWorkflow.Step",
+			"parts": ["name: String", "label: String", "kind: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "PinnedWorkflow.Workflow",
+			"parts": [
+				"id: long",
+				"key: String",
+				"version: int",
+				"name: String",
+				"digest: String",
+				"runsTogether: boolean",
+				"steps: List<PinnedWorkflow.Step>",
+				"modelPurposes: Map<String, List<String>>"
+			]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLevel",
 			"parts": ["ITEM", "MEMBER"]
 		},
@@ -443,6 +572,11 @@
 			"module": "Practices",
 			"value": "ReviewedByKind",
 			"parts": ["HEPHAESTUS", "PEOPLE", "NOBODY"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionAt",
+			"parts": ["versionId: long", "at: Instant"]
 		},
 		{
 			"module": "Practices",

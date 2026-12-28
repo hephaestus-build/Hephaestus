@@ -68,6 +68,12 @@ public class PracticeModelTestFixtures {
 
     @Transactional
     public Work work(Workspace workspace, String slug, String kind, long sourceId) {
+        return work(workspace, slug, kind, sourceId, ReviewAudience.PERSONAL);
+    }
+
+    /** As above, reviewed for {@code audience}. */
+    @Transactional
+    public Work work(Workspace workspace, String slug, String kind, long sourceId, ReviewAudience audience) {
         var manager = Objects.requireNonNull(entities);
         var itemKind = new ItemKind(kind);
         var definition = DefinitionTestFixtures.withLineNotes(
@@ -93,7 +99,7 @@ public class PracticeModelTestFixtures {
                 .itemVersion("fixture:1")
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
-                .audience(ReviewAudience.PERSONAL)
+                .audience(audience)
                 .status(ReviewStatus.RUNNING)
                 .orderedAt(now)
                 .createdAt(now)

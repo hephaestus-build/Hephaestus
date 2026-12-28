@@ -56,6 +56,8 @@ public final class PracticeRunnerProfile implements PiRunnerProfile {
             "pi-session-reads.js",
             "pi-session.js",
             "pi-bash-reads.js",
+            "pi-workflow.js",
+            "review-steps.js",
             SandboxLayout.PROVIDER_HELPER_FILENAME);
 
     @Override

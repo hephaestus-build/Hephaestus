@@ -225,7 +225,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         return 70_000 + persistedId(account.getId()) * 100 + persistedId(gitlab.getId());
     }
 
-    private record GitLabCaller(Consumer<HttpHeaders> headers, User scmUser) {}
+    private record GitLabCaller(long accountId, Consumer<HttpHeaders> headers, User scmUser) {}
 
     /** Adds the SCM mirror belonging to the caller's verified provider subject. */
     private GitLabCaller gitLabCallerWithMirror(String login) {
@@ -238,8 +238,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         link.setProviderId(persistedId(gitlab.getId()));
         link.setProviderUserKey(String.valueOf(nativeId));
         identityRepository.save(link);
-        return new GitLabCaller(
-                headers -> headers.setBearerAuth("mock-jwt-sub-" + persistedId(account.getId())), scmUser);
+        long accountId = persistedId(account.getId());
+        return new GitLabCaller(accountId, headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId), scmUser);
     }
 
     private IdentityProvider gitLabInstance(String serverUrl) {
@@ -639,6 +639,16 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThatThrownBy(() -> tokenOf(disconnected)).isInstanceOf(ConnectionEndedException.class);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
+
+        assertCredentialRefusal(
+                webTestClient
+                        .post()
+                        .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                        .bodyValue(new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "fresh-test-token")),
+                caller.accountId(),
+                "WORKSPACE_TOKEN_CONNECTION");
+        assertThat(connectionRepository.findById(previousId).orElseThrow().getState())
+                .isEqualTo(ConnectionState.DISCONNECTED);
 
         webTestClient
                 .post()

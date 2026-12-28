@@ -33,8 +33,8 @@ export function PersonLastWork({
 			)}
 			<div className="min-w-0 flex-1">
 				{work ? (
-					<InlineLink href={work.htmlUrl} external className="wrap-anywhere whitespace-normal">
-						<span className="line-clamp-3 text-pretty sm:line-clamp-2">{work.title}</span>
+					<InlineLink href={work.htmlUrl} external lines={2}>
+						{work.title}
 					</InlineLink>
 				) : (
 					<span className="whitespace-normal text-muted-foreground">

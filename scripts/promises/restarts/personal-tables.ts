@@ -31,6 +31,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
+		"thread_message",
 		"growth_point",
 		"llm_usage_event",
 		"mentor_attempt",
@@ -51,6 +52,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
+		"review_step",
 		"team_context",
 		"work_copy_generation",
 	],
@@ -69,7 +71,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"pull_request_review_comment",
 		"pull_request_review_thread",
 		"repository_collaborator",
-		"resource_reader",
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github_installation",

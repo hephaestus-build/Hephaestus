@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { resultToolSchemas } from "./pi-result-schema.ts";
-import { NO_RESULT } from "./pi-review-turns.ts";
+import { NO_ACCESS, NO_RESULT } from "./pi-review-turns.ts";
 import { unwrapToolArguments } from "./pi-tool-validation.ts";
 
 import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
@@ -158,7 +158,7 @@ function placeholder(key: string): unknown {
 	const field = RESULT_FIELDS[key];
 	const schema = isRecord(field) ? field : {};
 	if (Array.isArray(schema.enum)) {
-		return `<${schema.enum.filter((value) => value !== NO_RESULT).join(" | ")}>`;
+		return `<${schema.enum.filter((value) => value !== NO_RESULT && value !== NO_ACCESS).join(" | ")}>`;
 	}
 	if (schema.type === "array") {
 		return [];

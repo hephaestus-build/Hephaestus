@@ -41,12 +41,14 @@ const meta = preview.meta({
 	render: (args) => <TimeZoneField key={args.value} {...args} />,
 });
 
-/** A search finds a zone by its words. */
+/** A search finds a zone by its distance from UTC. The settings route test searches by name. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
-		await userEvent.type(screen.getByLabelText("Search time zones"), "new york");
-		await userEvent.click(await screen.findByRole("option", { name: "America/New York" }));
+		await userEvent.type(screen.getByLabelText("Search time zones"), "gmt-");
+		await userEvent.click(
+			await screen.findByRole("option", { name: /^America\/New York \(GMT-[45]\)$/u }),
+		);
 		await waitFor(async () => {
 			await expect(args.onChange).toHaveBeenCalledWith("America/New_York");
 		});

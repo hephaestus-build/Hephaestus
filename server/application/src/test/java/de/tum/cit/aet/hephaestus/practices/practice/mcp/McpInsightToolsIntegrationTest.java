@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -34,6 +37,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private static final String QUEUE = "get_review_queue";
     private static final String TIMING = "get_review_timing";
     private static final String HEALTH = "get_review_health";
+    private static final String STEPS = "list_review_steps";
+    private static final String STEP = "get_review_step";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -43,6 +48,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private MonitoredPullRequestData pulls;
 
     @Autowired
     private JdbcClient jdbc;
@@ -175,6 +183,73 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         for (String arguments : List.of("{\"days\":0}", "{\"days\":14}", "{\"days\":7.5}", "{\"allTime\":true}")) {
             assertRefused(TIMING, arguments);
         }
+    }
+
+    @Test
+    void shouldGiveTheStepsOfAReviewWithoutWhatTheyGaveBack() {
+        String words = "SENTINEL_WORDS_OF_THE_WORK";
+        var review = data.operationalResult(pulls.of(local), ResultOutcome.MET, now);
+        long workspace = Objects.requireNonNull(local.workspace().getId());
+        var job = data.job(review);
+        ReviewStepFixtures.copied(workspace, job, "[]", "[]");
+        // A round has its number, counted over all steps, in both answers.
+        ReviewStepFixtures.store(workspace, job, "read[" + "a".repeat(32) + "]", ReviewStepStatus.SUCCEEDED, null);
+        var step = ReviewStepFixtures.store(
+                workspace,
+                job,
+                "read[" + "b".repeat(32) + "]",
+                ReviewStepStatus.SUCCEEDED,
+                "{\"key\":\"%s\",\"output\":\"%s\",\"error\":\"%s\"}".formatted(words, words, words));
+
+        JsonNode list = result(STEPS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
+        JsonNode one = result(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(review.getReviewId(), step));
+
+        assertThat(list.path("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(list.path("steps").valueStream().map(row -> row.path("path").asString()))
+                .containsExactly("read[1]", "read[2]");
+        assertThat(list.path("steps").path(1)).isEqualTo(one.path("step"));
+        assertThat(one.path("step").propertyNames())
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "jobId",
+                        "attempt",
+                        "path",
+                        "name",
+                        "kind",
+                        "practiceSlug",
+                        "practiceName",
+                        "state",
+                        "reasonCode",
+                        "startedAt",
+                        "endedAt",
+                        "contents");
+        assertThat(one.path("step").path("id").asString()).isEqualTo(step.toString());
+        assertThat(one.path("step").path("contents").asString()).isEqualTo("STORED");
+        assertThat(one.propertyNames()).containsExactly("step");
+        assertThat(list.toString() + one).doesNotContain(words);
+
+        var foreign = data.operationalResult(data.inAnotherWorkspace(local), ResultOutcome.MET, now);
+        assertRefused(STEPS, "{\"reviewId\":\"%s\"}".formatted(foreign.getReviewId()));
+        var foreignStep = ReviewStepFixtures.store(
+                foreign.getWorkspaceId(), data.job(foreign), "read", ReviewStepStatus.SUCCEEDED, null);
+        for (var asked : List.of(
+                List.of(foreign.getReviewId(), foreignStep),
+                List.of(foreign.getReviewId(), step),
+                List.of(review.getReviewId(), foreignStep)))
+            assertRefused(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(asked.getFirst(), asked.getLast()));
+    }
+
+    @Test
+    void shouldGiveNoStepsOfAPersonalReview() {
+        var review = data.result(data.onOtherWork(local), ResultOutcome.MET, now);
+        var step = ReviewStepFixtures.store(
+                review.getWorkspaceId(), data.job(review), "read", ReviewStepStatus.SUCCEEDED, null);
+
+        JsonNode list = result(STEPS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
+
+        assertThat(list.path("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(list.path("steps").isEmpty()).isTrue();
+        assertRefused(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(review.getReviewId(), step));
     }
 
     @Test

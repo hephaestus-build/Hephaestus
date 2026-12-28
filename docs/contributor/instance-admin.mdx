@@ -119,10 +119,20 @@ Declare the requirement with `@RequiresRecentSignIn` on the handler.
 To decline it, use `@RecentSignInExempt(reason = …)` on the handler or controller.
 `RecentSignInByDefaultArchTest` fails the build when an instance-admin mutation carries neither annotation.
 The same rule applies to every workspace role mutation: a mutation that `@Audited` files as `WORKSPACE_ROLE`.
-It also applies to every mutation that `@Audited` files as `WORKSPACE_LLM_CONNECTION`.
-Issue #7163 tracks the other workspace credential endpoints.
+The rule also covers `WORKSPACE_LLM_CONNECTION`, `WORKSPACE_TOKEN` and mutations on the connection audit trail.
 
-It also applies to every delete handler.
+| Action | Refusal on the auth trail |
+| --- | --- |
+| Create a workspace with a token | `WORKSPACE_CREATION_WITH_TOKEN` |
+| Connect or reconnect with a token or an Outline API key | `WORKSPACE_TOKEN_CONNECTION` |
+| Replace a token or an Outline API key | `WORKSPACE_TOKEN_REPLACEMENT` |
+
+The connection handler declares `INLINE_CREDENTIAL`.
+The interceptor asks for a recent sign-in when the request supplies a token or key.
+A GitHub App installation or Slack authorization starts without one.
+The provider supplies access later.
+
+The recent sign-in rule also applies to every delete handler.
 Deleting your own account and deleting a workspace require a recent sign-in, because neither can be undone.
 Every other delete records why it is exempt.
 A handler whose `@Audited` names another ledger declares the refusal type with `@RequiresRecentSignIn(refusal = …)`.
@@ -142,7 +152,7 @@ A refusal records `WORKSPACE_OWNER_CHANGE` as `FAILURE`.
 The completed change stays on the workspace's `WORKSPACE_ROLE` configuration audit trail.
 `AuditByDefaultArchTest` gives the audit trail the same structure.
 
-The refusal uses the `auth_event` type that the handler already declares for `@Audited`.
+The refusal uses the `auth_event` type that the handler declares in `@Audited` or `refusal`.
 It records a `FAILURE` that names the account whose session failed the check.
 It also increments `auth.step_up.denied{action}`.
 
