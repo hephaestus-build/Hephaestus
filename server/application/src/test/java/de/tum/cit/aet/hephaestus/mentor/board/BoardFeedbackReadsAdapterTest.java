@@ -42,9 +42,8 @@ class BoardFeedbackReadsAdapterTest {
         when(feedback.findSources(1L, List.of(feedbackId)))
                 .thenReturn(List.of(new BoardFeedbackRepository.Rested(feedbackId, null, version.versionId(), false)));
         when(versions.states(1L, Set.of(version)))
-                .thenReturn(
-                        Map.of(version, SubmittedVersions.State.AVAILABLE),
-                        Map.of(version, SubmittedVersions.State.ENDED));
+                .thenReturn(Map.of(version, SubmittedVersions.State.AVAILABLE))
+                .thenReturn(Map.of(version, SubmittedVersions.State.ENDED));
 
         assertThat(reads.ofReviews(1L, 2L, List.of(review))).containsKey(review);
         assertThat(reads.ofReviews(1L, 2L, List.of(review))).isEmpty();
