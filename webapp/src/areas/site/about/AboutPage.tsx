@@ -15,7 +15,7 @@ import {
 } from "@/lib/source-links";
 import { hasText } from "@/lib/text";
 
-import { AboutPeople, type AboutPeopleProps } from "./AboutPeople";
+import { type AboutPeopleProps, Contributors, Team } from "./AboutPeople";
 
 export interface AboutPageProps {
 	reader: SiteReader;
@@ -31,9 +31,10 @@ export function AboutPage({ reader, people, build }: AboutPageProps) {
 		<SiteDocument
 			page="about"
 			reader={reader}
-			picture={<HephaestusFlame interactive className="w-24" />}
+			// The picture has room beside the flame, so the flame itself stands on the edge of the text.
+			picture={<HephaestusFlame interactive className="-ms-2.5 w-14" />}
 			title="About Hephaestus"
-			lead="Hephaestus is a personal AI mentor that helps you think through decisions, rehearse conversations, and learn from your work."
+			lead="AI should expand what people are capable of, not just what they can get done. Hephaestus is an open-source AI mentor built to make mentoring available to more people."
 			facts={
 				<MetaRow
 					captions={[
@@ -50,22 +51,25 @@ export function AboutPage({ reader, people, build }: AboutPageProps) {
 				/>
 			}
 		>
-			<div className="space-y-3">
+			<Section size="lg" title="How Hephaestus helps you grow">
 				<p>
-					Start with something you want to learn or something Hephaestus noticed in your work. Try a
-					suggestion and come back to talk about how it went.
+					You can talk with Hephaestus about the skills you want to develop. It can use examples
+					from your work to explain what you’re doing well and where you can improve. You can
+					revisit the conversation as your goals change.
 				</p>
 				<p>
-					Hephaestus gets to know you through your conversations. It can draw on your personal goal,
-					your recent work, and the feedback you’ve received.
+					Your team can give you a mentoring plan. You decide which milestones to keep and when
+					you’ve reached them.
 				</p>
-				<p>AI can make mistakes.</p>
-			</div>
-			<Section size="lg" title="How teams use Hephaestus">
+			</Section>
+			<Section size="lg" title="Feedback on your work">
 				<p>
-					A practice is a way of working your team agrees on. In practice reviews, Hephaestus can
-					show what’s going well and suggest what to try next. A mentoring plan gives your team a
-					shared goal and milestones you can adapt.
+					Hephaestus reviews your work against the practices your team has agreed on. It does not
+					assess your performance.
+				</p>
+				<p>AI can make mistakes. Check the feedback against your work before you act on it.</p>
+				<p>
+					<DocLink doc="foundations">Read the Foundations</DocLink>
 				</p>
 			</Section>
 			<Section size="lg" title="Who makes Hephaestus">
@@ -85,24 +89,25 @@ export function AboutPage({ reader, people, build }: AboutPageProps) {
 					.
 				</p>
 				<p>
-					Researchers at TUM study whether AI feedback helps developers apply engineering practices.{" "}
-					<DocLink doc="research">Read about the research</DocLink>
+					<DocLink doc="research">Researchers at TUM</DocLink> study whether AI feedback helps
+					developers apply engineering practices.
 				</p>
-				<AboutPeople {...people} />
+				<Team members={people.team} />
 			</Section>
+			<Contributors {...people} />
 			<Section size="lg" title="Take part">
-				<ul className="grid gap-3 @lg:grid-cols-2">
+				<ul className="space-y-2">
 					<li>
-						<InlineLink tone="prose" external href={IDEAS_URL}>
-							Propose a change
+						<InlineLink tone="prose" external href={REPOSITORY_URL}>
+							View the source
 						</InlineLink>
 					</li>
 					<li>
 						<DocLink doc="contributorGuide">Read the contributor guide</DocLink>
 					</li>
 					<li>
-						<InlineLink tone="prose" external href={REPOSITORY_URL}>
-							View the source
+						<InlineLink tone="prose" external href={IDEAS_URL}>
+							Share an idea
 						</InlineLink>
 					</li>
 					<li>

@@ -5,6 +5,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { ORBIT, ShellExample } from "@/stories/shell-pages";
+import { precedes } from "@/test/dom";
 
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { AreaNavigation } from "@/components/patterns/navigation/sidebar/AreaNavigation";
@@ -88,6 +89,11 @@ export const Member = meta.story({
 			"page",
 		);
 		await expect(canvas.queryByRole("contentinfo")).toBeNull();
+		// Ask Hephaestus stands above the workspace, and the pages of the workspace below its name.
+		const ask = navigation.getByRole("link", { name: "Ask Hephaestus" });
+		const workspace = navigation.getByRole("button", { name: "Orbit Labs" });
+		await expect(precedes(ask, workspace)).toBe(true);
+		await expect(precedes(workspace, navigation.getByRole("link", { name: "Work" }))).toBe(true);
 	},
 });
 
@@ -134,7 +140,15 @@ export const SeveralWorkspacesLongName = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: LONG_NAME }));
 		const menu = await screen.findByRole("menu");
 		await expectSettledVisible(menu);
-		await expect(within(menu).getByRole("menuitem", { name: /Tidal Works/u })).toBeVisible();
+		await userEvent.click(within(menu).getByRole("menuitem", { name: /Tidal Works/u }));
+		await waitFor(async () =>
+			expect(canvas.getByRole("link", { name: "Ask Hephaestus" })).toHaveAttribute(
+				"href",
+				"/w/tidal/conversation",
+			),
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Tidal Works" }));
+		await expectSettledVisible(await screen.findByRole("menu"));
 	},
 });
 
@@ -143,6 +157,8 @@ export const NoWorkspace = meta.story({
 	parameters: { router: { initialUrl: "/" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No workspace" })).toBeVisible();
+		// Each conversation belongs to a workspace.
+		await expect(canvas.queryByRole("link", { name: "Ask Hephaestus" })).toBeNull();
 	},
 });
 

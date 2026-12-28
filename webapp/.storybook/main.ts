@@ -26,11 +26,6 @@ export default defineMain({
 			files: "@(brand|icons)/**/*.stories.@(ts|tsx)",
 		},
 		...shared.entries,
-		{
-			directory: "../src/stories/about-and-legal",
-			titlePrefix: "Shell/About and legal",
-			files: "*.stories.tsx",
-		},
 		{ directory: "../src/areas", titlePrefix: "product", files: "**/*.stories.@(ts|tsx)" },
 		{
 			directory: "../src/components/figma",

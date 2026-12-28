@@ -1,34 +1,28 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { withStandardPage } from "@/stories/decorators";
+import { NOT_PUBLISHED, PUBLISHED_ACCESSIBILITY } from "@/stories/legal-texts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { PUBLISHED_ACCESSIBILITY } from "./legal-texts";
-import { ShellWithPages } from "./shell-with-pages";
+import { AccessibilityPage } from "./AccessibilityPage";
 
 const meta = preview.meta({
-	component: ShellWithPages,
-	parameters: { layout: "fullscreen", router: { initialUrl: "/accessibility" } },
-	args: { reader: "member" },
+	component: AccessibilityPage,
+	decorators: [withStandardPage],
+	parameters: { layout: "fullscreen" },
+	args: { reader: "member", state: NOT_PUBLISHED, onReport: fn() },
 	tags: ["page"],
 });
 
-export const SignedIn = meta.story({
+export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Accessibility");
 		await expect(canvas.getByRole("button", { name: "Report a barrier" })).toBeVisible();
 	},
 });
 
-export const SignedInDark = meta.story({ globals: { theme: "dark" } });
-
-export const SignedInPhone = meta.story({
-	globals: { viewport: { value: "phone390" } },
-	play: async () => expectNoPageOverflow(),
-});
-
 export const SignedOut = meta.story({
-	args: { reader: "signed-out" },
+	args: { reader: "signed-out", onReport: undefined },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: /^report a barrier on GitHub/u }),
@@ -36,15 +30,14 @@ export const SignedOut = meta.story({
 	},
 });
 
-export const SignedOutPhone = meta.story({
-	args: { reader: "signed-out" },
+export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async () => expectNoPageOverflow(),
 });
 
 /** A public body publishes its own statement, which takes the place of what the project knows. */
 export const Published = meta.story({
-	args: { accessibility: PUBLISHED_ACCESSIBILITY },
+	args: { state: PUBLISHED_ACCESSIBILITY },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 2, name: "Accessibility statement" }),
@@ -54,14 +47,8 @@ export const Published = meta.story({
 	},
 });
 
-export const PublishedPhone = meta.story({
-	args: { reader: "signed-out", accessibility: PUBLISHED_ACCESSIBILITY },
-	globals: { viewport: { value: "phone390" } },
-	play: async () => expectNoPageOverflow(),
-});
-
 export const Loading = meta.story({
-	args: { accessibility: { status: "loading" } },
+	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("group", { name: "Loading the accessibility statement" }),

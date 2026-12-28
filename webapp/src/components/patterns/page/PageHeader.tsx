@@ -16,8 +16,8 @@ export interface PageHeaderProps {
 	/** Actions on this page. The group moves below the title when it needs more room. */
 	actions?: ReactElement | undefined;
 	/**
-	 * `document` for a text that a reader opens from outside the task, such as About or Privacy: the title,
-	 * larger, and its lead stand in the middle over the column of text.
+	 * `document` for a text that a reader opens from outside the task, such as About or Privacy: a larger
+	 * title and lead, on the edge of the column of text.
 	 */
 	variant?: "default" | "document";
 	/** The figure above the title of a `document`. */
@@ -61,7 +61,7 @@ export function PageHeader({
 			tabIndex={headingId === undefined ? undefined : -1}
 			className={cn(
 				"min-w-0 type-display wrap-anywhere",
-				document ? "text-3xl @lg/page-header:text-4xl" : "text-xl @xl/page-header:text-2xl",
+				document ? "text-3xl" : "text-xl @xl/page-header:text-2xl",
 			)}
 		>
 			{section?.title ?? title}
@@ -72,8 +72,8 @@ export function PageHeader({
 	const guidance = rendersContent(description) && (
 		<Description
 			className={cn(
-				"max-w-2xl wrap-anywhere text-muted-foreground",
-				document ? "text-lg text-balance" : "text-sm text-pretty",
+				"max-w-2xl text-pretty wrap-anywhere text-muted-foreground",
+				document ? "text-lg" : "text-sm",
 			)}
 		>
 			{description}
@@ -81,14 +81,13 @@ export function PageHeader({
 	);
 	if (document) {
 		return (
-			<div
-				className={cn(
-					"@container/page-header flex min-w-0 flex-col items-center gap-3 py-4 text-center",
-					className,
+			<div className={cn("@container/page-header flex min-w-0 flex-col gap-3", className)}>
+				{rendersContent(picture) && (
+					<div data-title-line className={TITLE_LINE}>
+						{picture}
+					</div>
 				)}
-			>
-				{picture}
-				{heading}
+				<TitleLine first={!rendersContent(picture)}>{heading}</TitleLine>
 				{guidance}
 			</div>
 		);

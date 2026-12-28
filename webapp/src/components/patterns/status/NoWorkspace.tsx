@@ -23,7 +23,7 @@ export function NoWorkspace({ creation }: NoWorkspaceProps) {
 			headingLevel={1}
 			description={
 				creation === "instance-admin-only"
-					? `${NOT_A_MEMBER} Members come from GitHub or GitLab: ask whoever manages your organization or group to add you, or ask an instance admin to create a workspace.`
+					? `${NOT_A_MEMBER} Ask the person who manages your GitHub organization or GitLab group to add you. An instance admin can also create a workspace for you.`
 					: NOT_A_MEMBER
 			}
 			action={

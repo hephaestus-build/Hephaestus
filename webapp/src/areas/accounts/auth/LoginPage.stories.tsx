@@ -38,7 +38,7 @@ export const Default = meta.story({
 			"_blank",
 		);
 		// A first-contact page says that Hephaestus is software and can be wrong.
-		await expect(screen.getByText(/AI writes it and can make mistakes/u)).toBeVisible();
+		await expect(screen.getByText(/AI can make mistakes/u)).toBeVisible();
 		await expect(screen.getByRole("link", { name: /Who can see what/u })).toHaveAttribute(
 			"href",
 			expect.stringMatching(/\/user\/privacy#who-can-see-what$/u),

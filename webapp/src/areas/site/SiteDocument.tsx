@@ -1,4 +1,5 @@
 import { Link, linkOptions } from "@tanstack/react-router";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import { MetaRow } from "@/components/patterns/content/MetaRow";
@@ -19,6 +20,9 @@ const PAGES = [
 ] as const;
 
 type SitePageId = (typeof PAGES)[number]["id"];
+
+/** The column of text of each page, also where something stands beside it. */
+export const TEXT_COLUMN = "mx-auto w-full max-w-xl";
 
 export interface SiteDocumentProps {
 	page: SitePageId;
@@ -54,6 +58,7 @@ export function SiteDocument({
 		<PageLayout width={width}>
 			<PageHeader
 				variant="document"
+				className={TEXT_COLUMN}
 				picture={picture}
 				title={title}
 				description={
@@ -68,7 +73,7 @@ export function SiteDocument({
 				}
 			/>
 			{children}
-			<footer className="flex flex-col items-center gap-2 pt-4 text-sm text-muted-foreground">
+			<footer className={cn("flex flex-col gap-2 text-sm text-muted-foreground", TEXT_COLUMN)}>
 				{facts}
 				{/* Signed out, the footer of the site has these links. */}
 				{reader !== "signed-out" && (

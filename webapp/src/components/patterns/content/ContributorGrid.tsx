@@ -17,6 +17,9 @@ interface ContributorGridProps {
 	emptyState?: ReactElement | undefined;
 }
 
+/** The columns of the people on a page, for those whom the page introduces first too. */
+export const PEOPLE_GRID = "grid gap-x-4 gap-y-3 @lg:grid-cols-2";
+
 const LAYOUTS = {
 	card: {
 		grid: "grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10",
@@ -27,11 +30,10 @@ const LAYOUTS = {
 		name: "font-medium",
 	},
 	page: {
-		grid: "grid-cols-2 gap-x-4 gap-y-3 @lg:grid-cols-3",
-		// The photo has 40 px, and a finger needs 44.
-		tile: "items-center gap-2.5 rounded-lg py-0.5",
+		grid: PEOPLE_GRID,
+		tile: "items-center gap-3 rounded-lg",
 		link: "hover:text-highlight",
-		avatar: "size-10",
+		avatar: "size-12",
 		words: "wrap-anywhere",
 		name: "text-sm font-medium",
 	},

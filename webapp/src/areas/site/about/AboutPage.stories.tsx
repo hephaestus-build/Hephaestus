@@ -1,20 +1,31 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { withStandardPage } from "@/stories/decorators";
+import { STORY_CONTRIBUTORS } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { ShellWithPages } from "./shell-with-pages";
+import { AboutPage } from "./AboutPage";
+import { TEAM } from "./team";
 
 const meta = preview.meta({
-	component: ShellWithPages,
-	parameters: { layout: "fullscreen", router: { initialUrl: "/about" } },
-	args: { reader: "member" },
+	component: AboutPage,
+	decorators: [withStandardPage],
+	parameters: { layout: "fullscreen" },
+	args: {
+		reader: "member",
+		people: {
+			team: TEAM,
+			contributors: STORY_CONTRIBUTORS,
+			contributorsState: { status: "ready" },
+		},
+		build: { version: "0.74.0", commit: "cb544ad6fa0c1d2e3f405162738495a6b7c8d9e0" },
+	},
 	tags: ["page"],
 });
 
-export const SignedIn = meta.story({
+export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("About Hephaestus");
 		await expect(canvas.getByRole("link", { name: /^Version 0\.74\.0/u })).toHaveAttribute(
 			"href",
 			"https://github.com/hephaestus-build/Hephaestus/releases/tag/v0.74.0",
@@ -27,33 +38,24 @@ export const SignedIn = meta.story({
 	},
 });
 
-export const SignedInDark = meta.story({ globals: { theme: "dark" } });
-
-export const SignedInPhone = meta.story({
-	globals: { viewport: { value: "phone390" } },
-	play: async () => expectNoPageOverflow(),
-});
-
-export const SignedOut = meta.story({
-	args: { reader: "signed-out" },
-});
-
-export const SignedOutPhone = meta.story({
-	args: { reader: "signed-out" },
+export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async () => expectNoPageOverflow(),
 });
 
 /** A build without a release number and without a commit. */
-export const DevelopmentBuild = meta.story({ args: { environment: "Development" } });
+export const DevelopmentBuild = meta.story({ args: { build: { version: "Development build" } } });
 
 export const ContributorsLoading = meta.story({
-	args: { contributors: { contributors: [], contributorsState: { status: "loading" } } },
+	args: {
+		people: { team: TEAM, contributors: [], contributorsState: { status: "loading" } },
+	},
 });
 
 export const ContributorsFailed = meta.story({
 	args: {
-		contributors: {
+		people: {
+			team: TEAM,
 			contributors: [],
 			contributorsState: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 		},

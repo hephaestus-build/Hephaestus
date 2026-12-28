@@ -190,7 +190,7 @@ function Request({
 				<DescriptionListRow label="Client host">
 					<bdi className="font-medium">{request.clientHost}</bdi>
 				</DescriptionListRow>
-				<DescriptionListRow label="Client’s own name">
+				<DescriptionListRow label="Name supplied by the client">
 					<bdi>{request.clientName}</bdi>
 				</DescriptionListRow>
 				<DescriptionListRow label="Workspace">{request.workspaceName}</DescriptionListRow>

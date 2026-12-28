@@ -43,9 +43,8 @@ import {
 	scrollToFragment,
 } from "./OperatorDocument";
 import { OperatorText, type SiteReader } from "./OperatorText";
-import { SiteDocument } from "./SiteDocument";
+import { SiteDocument, TEXT_COLUMN } from "./SiteDocument";
 
-const COLUMN = "mx-auto w-full max-w-xl";
 const NOTICE = "Privacy notice";
 
 export interface PrivacyPageProps {
@@ -65,7 +64,7 @@ export function PrivacyPage({ reader, state }: PrivacyPageProps) {
 		>
 			<YourData reader={reader} />
 			{outline === undefined ? (
-				<Section size="lg" title={NOTICE} className={COLUMN}>
+				<Section size="lg" title={NOTICE} className={TEXT_COLUMN}>
 					<OperatorText
 						name="privacy notice"
 						reader={reader}
@@ -84,7 +83,7 @@ function YourData({ reader }: { reader: SiteReader }) {
 	// Signed out, the address of the setting leads through the sign-in and comes back to it.
 	const open = reader === "signed-out" ? settingsAddress : settingsLink;
 	return (
-		<Section size="lg" title="Your data" className={COLUMN}>
+		<Section size="lg" title="Your data" className={TEXT_COLUMN}>
 			<ItemGroup variant="outline" render={<ul />}>
 				<DataLink
 					icon={<BookOpenIcon />}

@@ -1,28 +1,29 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { withStandardPage } from "@/stories/decorators";
+import { NOT_PUBLISHED, PUBLISHED_PRIVACY } from "@/stories/legal-texts";
 
-import { NOT_PUBLISHED } from "./legal-texts";
-import { ShellWithPages } from "./shell-with-pages";
+import { PrivacyPage } from "./PrivacyPage";
 
 const meta = preview.meta({
-	component: ShellWithPages,
-	parameters: { layout: "fullscreen", router: { initialUrl: "/privacy" } },
-	args: { reader: "member" },
+	component: PrivacyPage,
+	decorators: [withStandardPage],
+	parameters: { layout: "fullscreen" },
+	args: { reader: "member", state: PUBLISHED_PRIVACY },
 	tags: ["page"],
 });
 
 const SECTION = "3. Why we process it, and on which legal basis";
 
-export const SignedIn = meta.story({
+export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Privacy");
 		const link = canvas.getByRole("link", { name: SECTION });
 		const section = canvas.getByRole("region", { name: SECTION });
 		await expect(link).toHaveAttribute("href", `#${section.id}`);
 		section.scrollIntoView();
 		await waitFor(async () => expect(link).toHaveAttribute("aria-current", "location"));
+		window.scrollTo(0, 0);
 	},
 });
 
@@ -43,24 +44,11 @@ export const ContentsInABar = meta.story({
 	},
 });
 
-export const SignedInDark = meta.story({ globals: { theme: "dark" } });
-
-export const SignedInPhone = meta.story({
-	globals: { viewport: { value: "phone390" } },
-	play: async () => expectNoPageOverflow(),
-});
-
 export const SignedOut = meta.story({ args: { reader: "signed-out" } });
-
-export const SignedOutPhone = meta.story({
-	args: { reader: "signed-out" },
-	globals: { viewport: { value: "phone390" } },
-	play: async () => expectNoPageOverflow(),
-});
 
 /** What anybody reads where the operator published nothing. */
 export const NotPublishedVisitor = meta.story({
-	args: { reader: "signed-out", privacy: NOT_PUBLISHED },
+	args: { reader: "signed-out", state: NOT_PUBLISHED },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
@@ -68,7 +56,7 @@ export const NotPublishedVisitor = meta.story({
 
 /** Only an instance admin can do something about it, so only they read where. */
 export const NotPublishedAdmin = meta.story({
-	args: { reader: "instance-admin", privacy: NOT_PUBLISHED },
+	args: { reader: "instance-admin", state: NOT_PUBLISHED },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Publish the legal pages/u })).toBeVisible();
 	},
