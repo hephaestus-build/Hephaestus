@@ -53,7 +53,7 @@ describe("openablePages", () => {
 	it("holds no page whose load writes", () => {
 		const commands = everything();
 		const writing = idsOf(commands, loadsWithWrite);
-		expect(writing).toStrictEqual(["practice-profile", "ask-hephaestus"]);
+		expect(writing).toStrictEqual(["ask-hephaestus", "practice-profile"]);
 		const ids = openablePages(commands, "acme").map((page) => page.id);
 		expect(ids.filter((id) => writing.includes(id))).toStrictEqual([]);
 	});
@@ -65,7 +65,7 @@ describe("openablePages", () => {
 			label: "Activity",
 			group: "Workspace",
 			keywords: [],
-			link: linkOptions({ to: "/w/$workspaceSlug/activity", params: { workspaceSlug: "beta" } }),
+			link: linkOptions({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: "beta" } }),
 		};
 		const ids = openablePages([...everything(), other], "acme").map((page) => page.id);
 		expect(ids).not.toContain("other-activity");
@@ -75,7 +75,7 @@ describe("openablePages", () => {
 
 	it("holds only the user settings where the app shows no workspace", () => {
 		expect(openablePages(everything({ activeWorkspace: undefined }), undefined)).toStrictEqual([
-			{ id: "user-settings", label: "User settings" },
+			{ id: "user-settings", label: "Your settings" },
 		]);
 	});
 

@@ -1,6 +1,8 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { accountPages, memberPages } from "./member-pages";
+import { instanceEntries, workspaceAdminEntries } from "./admin-pages";
+import { accountPages, memberEntries } from "./member-pages";
+import type { NavigationEntry } from "./navigation-entry";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {
@@ -11,16 +13,13 @@ import {
 	SIDEBAR_SHORTCUT,
 } from "@/lib/keyboard-shortcuts";
 
-/**
- * List workspace destinations under the same headings as the sidebar.
- */
+/** Pages are under the headings of the sidebar and the account menu. */
 export const COMMAND_GROUPS = [
-	"You",
 	"Workspace",
-	"Administration",
+	"Admin",
+	"Your account",
 	"Instance administration",
 	"Switch workspace",
-	"Settings",
 	"Actions",
 	"Change theme",
 ] as const;
@@ -145,162 +144,37 @@ export function commandList({
 	// Global pages keep the workspace that the app chrome shows (webapp/AGENTS.md § Routing).
 	const chromeWorkspace = activeWorkspace?.workspaceSlug;
 
-	const destinations = activeWorkspace
-		? memberPages({ ...activeWorkspace, showConversation })
-		: undefined;
-	for (const destination of destinations?.You ?? []) {
-		page(
-			destination.id,
-			"You",
-			destination.link,
-			destination.keywords,
-			"loadWrites" in destination ? { loadWrites: destination.loadWrites } : undefined,
-		);
-	}
-	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
-		page(id, "You", link, keywords);
-	}
-	for (const { id, link, keywords } of destinations?.Workspace ?? []) {
-		page(id, "Workspace", link, keywords);
-	}
+	const entryPages = (group: CommandGroup, entries: readonly NavigationEntry[]) => {
+		for (const { id, link, keywords, loadWrites } of entries.flatMap((entry) => entry.pages)) {
+			page(id, group, link, keywords, { loadWrites });
+		}
+	};
 	if (activeWorkspace) {
-		const params = { workspaceSlug: activeWorkspace.workspaceSlug };
+		entryPages("Workspace", memberEntries({ ...activeWorkspace, showConversation, isAdmin }));
 		if (isAdmin) {
-			page(
-				"practice-reviews",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params }),
-			);
-			page(
-				"practice-setup",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/practices", params }),
-				["practices"],
-			);
-			// The form that Practice setup's own button opens (its detail key, practice-setup-address.ts), so
-			// Search and a browser assistant's open_page reach it too. Nothing is created until the
-			// person presses Create practice.
-			page(
-				"create-practice",
-				"Administration",
-				linkOptions({
-					to: "/w/$workspaceSlug/admin/practices",
-					params,
-					search: { detail: ["practice-new:draft"] },
-				}),
-				["new practice", "add practice", "define a practice"],
-			);
-			page(
-				"review-settings",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
-				["scope", "automatic reviews"],
-			);
-			page(
-				"members",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
-				["people", "roles"],
-			);
-			page(
-				"team-setup",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
-			);
-			page(
-				"team-projects",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
-			);
-			page(
-				"mentoring-plans",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
-				["plan", "milestones"],
-			);
-			if (isOwner) {
-				page(
-					"member-onboarding",
-					"Administration",
-					linkOptions({ to: "/w/$workspaceSlug/admin/onboarding", params }),
-				);
-			}
-			page(
-				"integrations",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params }),
-				["GitHub", "GitLab", "Slack", "Outline"],
-			);
-			page(
-				"workspace-ai-models",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/models", params }),
-			);
-			page(
-				"workspace-ai-usage",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/usage", params }),
-			);
-			page(
-				"workspace-audit-log",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
-			);
-			page(
-				"workspace-settings",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/settings", params }),
-				["hidden people", "public activity", "delete workspace"],
+			entryPages(
+				"Admin",
+				workspaceAdminEntries({ workspaceSlug: activeWorkspace.workspaceSlug, isOwner }),
 			);
 		}
 	}
-
+	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
+		page(id, "Your account", link, keywords);
+	}
+	if (chromeWorkspace !== undefined) {
+		page(
+			"ai-choice",
+			"Your account",
+			linkOptions({
+				to: "/w/$workspaceSlug/onboarding",
+				params: { workspaceSlug: chromeWorkspace },
+				search: { returnTo },
+			}),
+			["model", "onboarding"],
+		);
+	}
 	if (isAppAdmin) {
-		const search = { chromeWorkspace };
-		const group = "Instance administration";
-		page("instance-administration", group, linkOptions({ to: "/admin", search }));
-		page(
-			"provider-resource-cleanup",
-			group,
-			linkOptions({ to: "/admin/provider-resource-cleanup", search }),
-		);
-		page("users", group, linkOptions({ to: "/admin/users", search }), ["accounts"]);
-		page("person-data", group, linkOptions({ to: "/admin/person-data", search }), [
-			"erasure",
-			"access requests",
-		]);
-		page("research-datasets", group, linkOptions({ to: "/admin/research", search }));
-		page("instance-workspaces", group, linkOptions({ to: "/admin/workspaces", search }));
-		page("github-installations", group, linkOptions({ to: "/admin/github-installations", search }));
-		page("login-providers", group, linkOptions({ to: "/admin/login-providers", search }), [
-			"login",
-			"authentication",
-			"SSO",
-			"OpenID Connect",
-		]);
-		page("practice-catalog", group, linkOptions({ to: "/admin/catalog", search }));
-		page("reports", group, linkOptions({ to: "/admin/feedback", search }), [
-			"reports",
-			"bug reports",
-		]);
-		page("instance-ai-models", group, linkOptions({ to: "/admin/models", search }));
-		page("instance-ai-usage", group, linkOptions({ to: "/admin/usage", search }));
-		page(
-			"instance-audit-log",
-			group,
-			linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
-		);
-		page("instance-failed-events", group, linkOptions({ to: "/admin/failed-events", search }), [
-			"replay",
-			"webhook",
-			"event",
-		]);
-		page("instance-settings", group, linkOptions({ to: "/admin/settings", search }), [
-			"silent mode",
-			"public address",
-			"email",
-			"passkeys",
-		]);
+		entryPages("Instance administration", instanceEntries(chromeWorkspace));
 	}
 
 	for (const workspace of workspaces) {
@@ -314,29 +188,6 @@ export function commandList({
 			);
 		}
 	}
-
-	if (chromeWorkspace !== undefined) {
-		page(
-			"ai-choice",
-			"Settings",
-			linkOptions({
-				to: "/w/$workspaceSlug/onboarding",
-				params: { workspaceSlug: chromeWorkspace },
-				search: { returnTo },
-			}),
-			["model", "onboarding"],
-		);
-	}
-	page("user-settings", "Settings", linkOptions({ to: "/settings", search: { chromeWorkspace } }), [
-		"account",
-		"profile",
-		"notifications",
-		"passkeys",
-		"sessions",
-		"time zone",
-		"email",
-		"privacy",
-	]);
 
 	action(
 		"toggle-sidebar",
@@ -365,7 +216,7 @@ export function commandList({
 		{ type: "show-keyboard-shortcuts" },
 		{ keywords: ["keys", "help"], shortcut: SHORTCUTS_SHEET_SHORTCUT },
 	);
-	const themeKeywords = ["theme", "appearance", "mode"];
+	const themeKeywords = ["theme", "appearance", "light mode", "dark mode"];
 	action(
 		"theme-light",
 		"Light",
