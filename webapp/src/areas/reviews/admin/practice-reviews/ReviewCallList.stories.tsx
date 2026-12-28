@@ -1,0 +1,46 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+import {
+	agentCall,
+	failedCall,
+	reviewCalls,
+	longCalls,
+	threadCalls,
+	runningCall,
+} from "./review-call-fixtures";
+import { ReviewCallList } from "./ReviewCallList";
+
+const meta = preview.meta({
+	component: ReviewCallList,
+	tags: ["autodocs"],
+	args: { calls: reviewCalls },
+});
+export const Empty = meta.story({ args: { calls: [] } });
+export const Thread = meta.story({ args: { calls: threadCalls } });
+export const Waiting = meta.story({ args: { calls: [{ ...runningCall, startedAt: undefined }] } });
+export const Stopped = meta.story({ args: { calls: [{ ...runningCall, status: "STOPPED" }] } });
+export const SummaryOnly = meta.story({});
+export const SelectCall = meta.story({
+	args: { detail: { onSelect: fn() } },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Call details for Retry delay" }));
+		await expect(args.detail?.onSelect).toHaveBeenCalledWith(agentCall.id);
+	},
+});
+export const FailedBranch = meta.story({
+	args: { detail: { selected: failedCall.id, onSelect: fn() } },
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByText(/workflow\.ts:18:4/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Call details for Queue" }));
+		await expect(args.detail?.onSelect).toHaveBeenCalledWith(undefined);
+	},
+});
+export const TwoHundredCalls = meta.story({
+	args: { calls: longCalls },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show 189 more calls, 1 failed" }));
+		await expect(canvas.getByText("Queue")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show fewer calls" }));
+		await expect(canvas.queryByText("Queue")).toBeNull();
+	},
+});
