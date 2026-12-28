@@ -33,10 +33,8 @@ public final class RepositoryDiff {
     private RepositoryDiff() {}
 
     /**
-     * The base of a review of {@code head} against {@code target}: a merge reachable from the target
-     * whose second parent is the head names its first parent (a squash or a force-push after merging),
-     * otherwise the merge base. Null when the head is already part of the target or the histories are
-     * disjoint.
+     * The merge base of the reviewed head and the target. For a merge that integrated this head,
+     * use the target at the merge's first parent. Null when the histories are disjoint.
      */
     public static @Nullable ObjectId reviewBase(Repository repo, ObjectId target, ObjectId head) throws IOException {
         try (RevWalk walk = new RevWalk(repo)) {
@@ -46,7 +44,8 @@ public final class RepositoryDiff {
             for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
                 RevCommit[] parents = commit.getParents();
                 if (parents.length >= 2 && parents[1].getId().equals(head)) {
-                    return parents[0].getId();
+                    target = parents[0].getId();
+                    break;
                 }
             }
         }
@@ -55,7 +54,7 @@ public final class RepositoryDiff {
             walk.markStart(walk.parseCommit(target));
             walk.markStart(walk.parseCommit(head));
             RevCommit base = walk.next();
-            return base == null || base.getId().equals(head) ? null : base.getId();
+            return base == null ? null : base.getId();
         }
     }
 

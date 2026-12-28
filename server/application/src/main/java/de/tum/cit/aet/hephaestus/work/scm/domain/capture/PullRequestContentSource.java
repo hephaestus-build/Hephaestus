@@ -246,7 +246,7 @@ public class PullRequestContentSource {
         if (prepared != null) {
             // Commit words stay personal CORE records; the authorized DIFF plan supplies their pinned range.
             if (selectedKinds.contains(CORE)) storeCommits(files, prepared);
-            String range = prepared.base() + ":" + prepared.head();
+            String version = Objects.requireNonNull(metadata.base()) + ":" + prepared.head();
             if (selectedKinds.contains(DIFF)) {
                 var changedPaths = gitRepositoryManager.changedPaths(prepared.key(), prepared.base(), prepared.head());
                 var texts = ScmCitableTexts.changed(gitRepositoryManager, prepared, files);
@@ -256,7 +256,7 @@ public class PullRequestContentSource {
                         DIFF, texts.leftOut().isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!texts.leftOut().isEmpty())
                     limitations.put(DIFF, List.of(ScmCitableTexts.CHANGED_FILE_NOT_CAPTURED));
-                identities.put(DIFF, range);
+                identities.put(DIFF, version);
                 contentStates.put(
                         DIFF, changedPaths.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
             }

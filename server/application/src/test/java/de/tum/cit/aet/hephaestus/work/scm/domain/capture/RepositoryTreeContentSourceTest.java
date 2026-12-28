@@ -110,7 +110,8 @@ class RepositoryTreeContentSourceTest extends BaseUnitTest {
                 .readTreeSnapshot(new RepositoryKey(99L, 17L), "0123456789012345678901234567890123456789", BASE);
         assertThat(contribution.immutableIdentities())
                 .as("the pull request's two commits, never the repository's other refs")
-                .containsEntry(RepositoryTreeContentSource.KIND, "0123456789012345678901234567890123456789:" + BASE);
+                .containsEntry(
+                        RepositoryTreeContentSource.KIND, "0123456789012345678901234567890123456789:" + "b".repeat(40));
     }
 
     @Test

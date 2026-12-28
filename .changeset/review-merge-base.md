@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-When an open pull request falls behind its target branch, feedback stays focused on the changes in the pull request.
+Feedback on open and merged pull requests uses the changes from the pull request, even when the target branch has advanced.

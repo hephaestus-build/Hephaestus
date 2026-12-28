@@ -69,7 +69,8 @@ public class RepositoryTreeContentSource {
         List<CitableText> citable;
         String identity;
         try {
-            identity = GitTreeSnapshots.treeIdentity(snapshot.commitSha(), range.base());
+            identity = GitTreeSnapshots.treeIdentity(
+                    snapshot.commitSha(), Objects.requireNonNull(request.work().base()));
             citable = ScmCitableTexts.tree(snapshot.stagingDir(), snapshot.commitSha());
         } catch (RuntimeException failure) {
             snapshot.close();
