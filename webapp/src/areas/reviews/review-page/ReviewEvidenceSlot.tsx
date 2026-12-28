@@ -4,6 +4,7 @@ import {
 	citationSide,
 	ResultEvidence,
 } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { quoteFacts, type ReviewCasePlace } from "@/areas/reviews/review-page/review-case-model";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	CodeBlock,
@@ -26,6 +27,8 @@ interface ReviewEvidenceSlotProps {
 	scopeNote?: string | null;
 	hidden?: boolean;
 	anchors?: ReviewAnchor[];
+	placeFacts?: ReviewCasePlace[];
+	met?: boolean;
 }
 
 /** Shows the retained evidence in the form that its source supports. */
@@ -37,6 +40,8 @@ export function ReviewEvidenceSlot({
 	scopeNote,
 	hidden,
 	anchors,
+	placeFacts,
+	met,
 }: ReviewEvidenceSlotProps) {
 	if (hidden === true) {
 		return <p className="text-muted-foreground">The quoted evidence is unavailable to you.</p>;
@@ -73,12 +78,16 @@ export function ReviewEvidenceSlot({
 				<div className="space-y-2 rounded-md border p-4">
 					{summary !== null && <p className="font-medium">{summary}</p>}
 					<p className="text-muted-foreground">
-						{reason ?? "No passage was quoted for this result."}
+						{reason ?? (met === true ? null : "No passage was quoted for this result.")}
 					</p>
 				</div>
 			)}
 			{code.map((citation, index) => (
-				<CodePassage key={`${citation.path}:${citation.startLine}:${index}`} citation={citation} />
+				<CodePassage
+					key={`${citation.path}:${citation.startLine}:${index}`}
+					citation={citation}
+					context={quoteFacts(placeFacts, citation)?.context}
+				/>
 			))}
 			{quoted.length > 0 && (
 				<ol aria-label="Recorded passages" className="space-y-3">
@@ -99,11 +108,7 @@ export function ReviewEvidenceSlot({
 					))}
 				</ol>
 			)}
-			{code.length > 0 && (
-				<p className="text-muted-foreground">
-					The record provides the quoted lines. Surrounding lines were not retained here.
-				</p>
-			)}
+
 			{hasText(scopeNote) && <p className="text-muted-foreground">{scopeNote}</p>}
 			{unread.length > 0 && <ResultEvidence citations={unread} />}
 		</div>
@@ -121,10 +126,19 @@ function isNumberedPassage(citation: EvidenceCitation): citation is NumberedPass
 	);
 }
 
-function CodePassage({ citation }: { citation: NumberedPassage }) {
+function CodePassage({
+	citation,
+	context,
+}: {
+	citation: NumberedPassage;
+	context?: ReviewCasePlace["context"];
+}) {
 	const { path, quote, startLine, endLine } = citation;
-	const lines = quote.replace(/\n$/u, "").split("\n");
-	const numbered = endLine === null || startLine + lines.length - 1 === endLine;
+	const quoted = quote.replace(/\n$/u, "").split("\n");
+	const lastQuoted = endLine ?? startLine + quoted.length - 1;
+	const numbered = startLine + quoted.length - 1 === lastQuoted;
+	const start = context?.startLine ?? startLine;
+	const lines = context?.lines ?? quoted;
 	const side = citationSide(citation);
 	return (
 		<CodeBlock>
@@ -138,14 +152,24 @@ function CodePassage({ citation }: { citation: NumberedPassage }) {
 			</CodeBlockHeader>
 			<CodeBlockContent
 				lineNumbers={numbered}
-				startLine={startLine}
+				startLine={start}
 				aria-label={citationLocation(citation)}
+				className="overflow-x-auto"
 			>
-				{lines.map((line, index) => (
-					<CodeBlockLine key={startLine + index} variant="highlighted">
-						{line}
-					</CodeBlockLine>
-				))}
+				{lines.map((line, index) => {
+					const lineNumber = start + index;
+					return (
+						<CodeBlockLine
+							key={lineNumber}
+							variant={
+								lineNumber >= startLine && lineNumber <= lastQuoted ? "highlighted" : undefined
+							}
+							className="wrap-anywhere whitespace-pre-wrap"
+						>
+							{line}
+						</CodeBlockLine>
+					);
+				})}
 			</CodeBlockContent>
 		</CodeBlock>
 	);

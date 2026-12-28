@@ -78,7 +78,6 @@ export const SeparateCodePassages = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText("src/dashboard.ts:14")).toBeVisible();
 		await expect(canvas.getByLabelText("src/dashboard.ts:28")).toBeVisible();
-		await expect(canvas.getByText(/surrounding lines were not retained/iu)).toBeVisible();
 	},
 });
 

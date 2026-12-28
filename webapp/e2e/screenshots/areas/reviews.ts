@@ -14,6 +14,7 @@ import type {
 	ResultDetail,
 	ResultList,
 	ReviewDetail,
+	OffsetPageDtoReviewFeedback,
 	ReviewRef,
 	ReviewStep,
 	ReviewStepDetail,
@@ -24,6 +25,7 @@ import type {
 } from "@/api/types.gen";
 import {
 	feedbackCounts,
+	feedbackDetail,
 	reviewDetailCompleted,
 	resultDetail,
 	reviewTraceOf,
@@ -33,7 +35,24 @@ import {
 	EMPTY_COUNTS,
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import type { Wire } from "@/lib/dates";
-import { courseResults, courseReviews, handlers as courseHandlers, seminar } from "./overview";
+import {
+	courseFeedback,
+	courseResults,
+	courseReviews,
+	handlers as courseHandlers,
+	seminar,
+} from "./overview";
+import {
+	caseCitations,
+	casePredecessor,
+	completeCaseContext,
+	completeCaseRecords,
+	exampleCallAnswers,
+	exampleCalls,
+	previousCaseRecords,
+	unreturnedPractice,
+	visibleToAlex,
+} from "./review-case";
 
 export const paging = {
 	...story.work.paging,
@@ -277,29 +296,32 @@ const partialCase = courseReviews.find(
 		entry.results.notMet > 0 &&
 		entry.feedback.delivered > 0,
 );
-const completeCase = courseReviews.find(
-	(entry) =>
-		entry.item.kind === "scm.pull_request" &&
-		entry.item.id !== paging.id &&
-		entry.status === "COMPLETE" &&
-		entry.results !== null &&
-		entry.results.notMet > 0 &&
-		entry.results.met +
-			entry.results.notMet +
-			entry.results.doesNotApply +
-			entry.results.couldNotDetermine >=
-			5 &&
-		courseReviews.some(
-			(earlier) => earlier.item.id === entry.item.id && earlier.createdAt < entry.createdAt,
-		) &&
-		orbitCourse.feedback.some(
-			(piece) =>
-				piece.reviewId === entry.id &&
-				piece.destination === "ON_WORK" &&
-				piece.state === "DELIVERED",
-		),
-);
+const completeCase = courseReviews.find(({ id }) => id === "10000000-0000-4000-8000-000000000005");
+const earlierCase = casePredecessor(completeCase);
 export const caseId = completeCase?.id ?? partialCase?.id ?? scanId;
+const featuredResults = completeCase === undefined ? [] : completeCaseRecords(completeCase);
+const allCourseResults = [
+	...featuredResults,
+	...(earlierCase === undefined ? [] : previousCaseRecords(earlierCase, featuredResults)),
+	...courseResults.filter(({ reviewId: id }) => id !== completeCase?.id && id !== earlierCase?.id),
+];
+
+const originalFeedback = courseFeedback.find(
+	({ row }) =>
+		row.reviewId === caseId && row.destination === "ON_WORK" && row.state === "DELIVERED",
+);
+const writtenResult = featuredResults.find(
+	({ practiceSlug }) => practiceSlug === "states-how-to-verify-the-change",
+);
+const sentText =
+	"Please add the test command to the description and say which error a timed-out retry should return.";
+const exampleFeedback =
+	originalFeedback === undefined
+		? undefined
+		: {
+				...originalFeedback.row,
+				bodyPreview: sentText,
+			};
 
 const passages = [
 	{
@@ -334,7 +356,10 @@ function courseProblemAdvice(stored: CourseResult) {
 }
 
 function courseCitations(stored: CourseResult): EvidenceCitation[] {
-	if (stored.reviewId !== completeCase?.id && stored.problemCount === 0) {
+	if (stored.reviewId === completeCase?.id || stored.reviewId === earlierCase?.id) {
+		return caseCitations(stored, stored.reviewId === earlierCase?.id);
+	}
+	if (stored.problemCount === 0) {
 		return [];
 	}
 	const index = courseResults
@@ -407,13 +432,17 @@ function asReviewRef(
 }
 
 function plannedPractices(entry: (typeof courseReviews)[number]) {
-	return entry.id === completeCase?.id
-		? entry.practices.filter(({ practiceSlug }) =>
-				courseResults.some(
-					(recorded) => recorded.reviewId === entry.id && recorded.practiceSlug === practiceSlug,
-				),
-			)
-		: entry.practices;
+	return entry.id === completeCase?.id ? entry.practices.map(unreturnedPractice) : entry.practices;
+}
+
+function featuredCounts() {
+	return {
+		met: featuredResults.filter(({ outcome }) => outcome === "MET").length,
+		notMet: featuredResults.filter(({ outcome }) => outcome === "NOT_MET").length,
+		doesNotApply: featuredResults.filter(({ outcome }) => outcome === "DOES_NOT_APPLY").length,
+		couldNotDetermine: featuredResults.filter(({ outcome }) => outcome === "COULD_NOT_DETERMINE")
+			.length,
+	};
 }
 
 function fixtureFeedbackDecision(entry: (typeof courseReviews)[number]) {
@@ -432,6 +461,7 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 	return {
 		...facts,
 		practices: plannedPractices(entry),
+		results: entry.id === caseId ? featuredCounts() : entry.results,
 		feedbackAfterReview: fixtureFeedbackDecision(entry),
 		item: { ...item, removedAt: undefined },
 		completedAt: completedAt === null ? null : new Date(completedAt),
@@ -464,6 +494,20 @@ function reviewDetail(entry: (typeof courseReviews)[number]): ReviewDetail {
 }
 
 function courseSteps(entry: (typeof courseReviews)[number]): ReviewStep[] {
+	if (entry.id === caseId) {
+		return exampleCalls.map((call, index) => ({
+			...scanStep,
+			id: call.id,
+			kind: "AGENT",
+			state: call.status === "failed" ? "FAILED" : "SUCCEEDED",
+			label: call.label,
+			name: call.label,
+			practice: null,
+			path: `review[0].agent[${index}]`,
+			startedAt: new Date(entry.createdAt),
+			endedAt: new Date(entry.completedAt ?? entry.createdAt),
+		}));
+	}
 	return plannedPractices(entry).map((practice, index) => ({
 		...scanStep,
 		id: `d7c78c21-f96e-4e48-96a8-${String(index + 1).padStart(12, "0")}`,
@@ -490,7 +534,7 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 	if (trace.content === null || entry.audience.kind === "PERSONAL") {
 		return { ...trace, content: null, contentState: "HIDDEN" };
 	}
-	const results = courseResults.filter((recorded) => recorded.reviewId === entry.id);
+	const results = allCourseResults.filter((recorded) => recorded.reviewId === entry.id);
 	const pieces = orbitCourse.feedback.filter(
 		(entryFeedback) => entryFeedback.reviewId === entry.id,
 	);
@@ -498,6 +542,10 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 		...trace,
 		content: {
 			...trace.content,
+			caseContext:
+				entry.id === caseId || entry.id === earlierCase?.id
+					? completeCaseContext(results)
+					: undefined,
 			results: {
 				total: results.length,
 				shown: results.map((recorded) => ({
@@ -518,20 +566,40 @@ function courseTrace(entry: (typeof courseReviews)[number]) {
 			feedback: {
 				loaded: true,
 				onPracticePage: [],
-				onWork: pieces
-					.filter(({ destination }) => destination === "ON_WORK")
-					.map((piece) => ({
-						id: piece.id,
-						resultIds: [piece.resultId],
-						state: piece.state,
-						text: piece.body,
-						textHidden: false,
-						deliveredAt: piece.deliveredAt,
-						comments: [],
-					})),
+				onWork:
+					entry.id === caseId
+						? exampleSentFeedback()
+						: pieces
+								.filter(({ destination }) => destination === "ON_WORK")
+								.map((piece) => ({
+									id: piece.id,
+									resultIds: [piece.resultId],
+									state: piece.state,
+									text: piece.body,
+									textHidden: false,
+									deliveredAt: piece.deliveredAt,
+									comments: [],
+								})),
 			},
 		},
 	};
+}
+
+function exampleSentFeedback() {
+	if (exampleFeedback === undefined || writtenResult === undefined) {
+		return [];
+	}
+	return [
+		{
+			id: exampleFeedback.id,
+			resultIds: [writtenResult.id],
+			state: exampleFeedback.state,
+			text: sentText,
+			textHidden: false,
+			deliveredAt: exampleFeedback.deliveredAt,
+			comments: [],
+		},
+	];
 }
 
 function courseLineage(entry: (typeof courseReviews)[number]) {
@@ -587,12 +655,98 @@ function courseLineage(entry: (typeof courseReviews)[number]) {
 
 const unknown = () => HttpResponse.json({ status: 404 }, { status: 404 });
 
+const peopleByActor = new Map(Object.entries(story.people));
+
+function previewActor(request: Request) {
+	return (
+		/\bas\d+=(?<actor>\w+)\b/u.exec(request.headers.get("cookie") ?? "")?.groups?.actor ?? "alex"
+	);
+}
+
+function profileResult(stored: CourseResult): Wire<ResultList> {
+	return {
+		...stored,
+		acceptedAt: stored.acceptedAt ?? undefined,
+		capturedAt: stored.capturedAt ?? undefined,
+		summary: stored.summary ?? undefined,
+		markedIncorrectAt: stored.markedIncorrectAt ?? undefined,
+		severity: stored.severity ?? undefined,
+		unverifiableReason: stored.unverifiableReason ?? undefined,
+	};
+}
+
+function orbitProfiles(actor: string): Wire<ProfileReview>[] {
+	const person = peopleByActor.get(actor);
+	if (person === undefined) {
+		return [];
+	}
+	const allowed = new Set(
+		orbitCourse.reviews.filter((entry) => entry.person.id === person.id).map(({ id }) => id),
+	);
+	const ordinary = courseReviews.filter(
+		(entry) =>
+			entry.item.id !== paging.id &&
+			entry.id !== caseId &&
+			entry.id !== earlierCase?.id &&
+			allowed.has(entry.id),
+	);
+	const featured =
+		actor === "alex" ? [completeCase, earlierCase].filter((entry) => entry !== undefined) : [];
+	return [
+		...(actor === "alex" ? ownProfiles : []),
+		...[...ordinary, ...featured].map((entry): Wire<ProfileReview> => ({
+			review: asReviewRef(entry),
+			results: allCourseResults
+				.filter(
+					(recorded) =>
+						recorded.reviewId === entry.id &&
+						(!featured.includes(entry) || visibleToAlex(recorded)),
+				)
+				.map(profileResult),
+			feedback: [],
+			positionOnWork: 1,
+			totalOnWork: 1,
+		})),
+	];
+}
+
+function orbitOwnReview(view: Wire<ProfileReview>) {
+	const earlier = courseReviews.find(({ id }) => id === view.review.id);
+	const context =
+		earlier?.id === caseId ? completeCaseContext(featuredResults.filter(visibleToAlex)) : undefined;
+	return {
+		item: view.review.item,
+		results: view.results,
+		review: view.review,
+		live: {
+			status: view.review.status,
+			stopping: false,
+			practices:
+				earlier === undefined
+					? []
+					: plannedPractices(earlier)
+							.filter(
+								(practice) =>
+									earlier.id !== caseId ||
+									view.results.some(({ practiceSlug }) => practiceSlug === practice.practiceSlug),
+							)
+							.map((practice) => ({
+								slug: practice.practiceSlug,
+								name: practice.practiceName,
+								status: practice.status,
+								reason: practice.reason ?? undefined,
+							})),
+		},
+		events: [],
+		caseContext: context,
+	};
+}
+
 export function handlers(role: WorkspaceMembership["role"], instanceAdmin = false) {
 	const admin = role !== "MEMBER" || instanceAdmin;
-	const owner = (request: Request) =>
-		role === "MEMBER" &&
-		!instanceAdmin &&
-		!/\bas\d+=lea\b/u.test(request.headers.get("cookie") ?? "");
+	const owner = (request: Request) => !instanceAdmin && previewActor(request) === "alex";
+	const profiles = (request: Request) =>
+		instanceAdmin ? [] : orbitProfiles(previewActor(request));
 	const prefix = `*/workspaces/${WORKSPACE}`;
 	return [
 		http.get(`${prefix}/practices/definition-options`, () =>
@@ -610,38 +764,36 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		),
 		http.get(`${prefix}/my-reviews`, ({ request }) =>
 			HttpResponse.json({
-				content: owner(request)
-					? ownProfiles.map(({ review: earlier }) => ({
-							reviewId: earlier.id,
-							itemId: paging.id,
-							label: paging.title ?? paging.label,
-							status: earlier.status,
-							createdAt: earlier.createdAt,
-						}))
-					: [],
+				content: profiles(request).map(({ review: earlier }) => ({
+					reviewId: earlier.id,
+					itemId: earlier.item.id,
+					label: earlier.item.title ?? earlier.item.label,
+					status: earlier.status,
+					createdAt: earlier.createdAt,
+				})),
 			} satisfies Wire<CursorPageDtoMyReview>),
 		),
 		http.get(`${prefix}/my-reviews/:reviewId`, ({ request, params }) => {
-			if (!owner(request)) {
+			const found = profiles(request).find(({ review: entry }) => entry.id === params.reviewId);
+			if (found === undefined) {
 				return unknown();
 			}
-			const found = ownProfiles.find(({ review: entry }) => entry.id === params.reviewId);
-			return found === undefined
-				? unknown()
-				: HttpResponse.json({
+			return found.review.item.id === paging.id
+				? HttpResponse.json({
 						...own,
 						review: found.review,
 						results: found.results,
 						live: { ...own.live, status: found.review.status },
-					});
+					})
+				: HttpResponse.json(orbitOwnReview(found));
 		}),
 		http.get(`${prefix}/my-reviews/:reviewId/steps`, ({ request, params }) =>
-			owner(request) && ownProfiles.some(({ review: entry }) => entry.id === params.reviewId)
+			profiles(request).some(({ review: entry }) => entry.id === params.reviewId)
 				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
 				: unknown(),
 		),
 		http.get(`${prefix}/practices/reviews/results/:id`, ({ params }) => {
-			const stored = courseResults.find(
+			const stored = allCourseResults.find(
 				({ id, item }) => id === params.id && item.id !== paging.id,
 			);
 			if (!admin || stored === undefined) {
@@ -679,22 +831,33 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			});
 		}),
 		http.get(`${prefix}/practices/results/:id`, ({ request, params }) => {
-			if (!owner(request)) {
+			const earlier = profiles(request).find(({ results }) =>
+				results.some(({ id }) => id === params.id),
+			);
+			const summary = earlier?.results.find(({ id }) => id === params.id);
+			if (summary === undefined) {
 				return unknown();
 			}
 			if (params.id === resultId) {
 				return HttpResponse.json(ownResult);
 			}
-			const earlier = ownProfiles.find(({ results }) => results.some(({ id }) => id === params.id));
-			const summary = earlier?.results.find(({ id }) => id === params.id);
-			return summary === undefined
-				? unknown()
-				: HttpResponse.json({
-						...ownResult,
-						...summary,
-						explanation: summary.summary,
-						feedback: earlier?.feedback ?? [],
-					});
+			const stored = allCourseResults.find(({ id }) => id === params.id);
+			return HttpResponse.json({
+				...ownResult,
+				...summary,
+				explanation: summary.summary,
+				problems: [],
+				evidence:
+					stored === undefined
+						? null
+						: {
+								citations: courseCitations(stored),
+								openQuestions: [],
+								inapplicability: null,
+								search: null,
+							},
+				feedback: earlier?.feedback ?? [],
+			});
 		}),
 		http.get(`${prefix}/practices/feedback/practice-page`, ({ request }) => {
 			const item = new URL(request.url).searchParams.get("itemId");
@@ -730,6 +893,17 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 					} satisfies Wire<ItemTrace>)
 				: unknown(),
 		),
+		http.get(`${prefix}/practices/items/:itemId`, ({ request, params }) => {
+			const entry = courseReviews.find(({ item }) => item.id === params.itemId);
+			if (entry === undefined) {
+				return unknown();
+			}
+			const content = profiles(request).filter(({ review: row }) => row.item.id === params.itemId);
+			return HttpResponse.json({
+				item: entry.item,
+				reviews: { content, page: 0, size: 20, totalPages: 1, totalElements: content.length },
+			} satisfies Wire<WorkPage>);
+		}),
 		http.get(`${prefix}/practices/items/:itemId/trace`, ({ params }) => {
 			const matching = courseReviews.filter(
 				({ item, audience }) => item.id === params.itemId && audience.kind !== "PERSONAL",
@@ -826,12 +1000,12 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			return admin && entry !== undefined ? HttpResponse.json(courseTrace(entry)) : unknown();
 		}),
 		http.get(`${prefix}/practices/reviews/:reviewId/steps`, ({ params }) => {
-			const entry = [completeCase, partialCase].find((item) => item?.id === params.reviewId);
+			const entry = courseReviews.find(({ id }) => id === params.reviewId);
 			return admin && entry !== undefined
 				? HttpResponse.json({
 						reviewId: entry.id,
 						contentState: "SHOWN",
-						steps: courseSteps(entry),
+						steps: entry.id === caseId || entry.id === partialCase?.id ? courseSteps(entry) : [],
 					})
 				: unknown();
 		}),
@@ -839,7 +1013,11 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			const entry = [completeCase, partialCase].find((item) => item?.id === params.reviewId);
 			const step =
 				entry === undefined ? undefined : courseSteps(entry).find(({ id }) => id === params.stepId);
-			const answer = courseResults.find(
+			const agent =
+				params.reviewId === caseId
+					? exampleCallAnswers[exampleCalls.findIndex(({ id }) => id === params.stepId)]
+					: undefined;
+			const answer = allCourseResults.find(
 				(recorded) =>
 					recorded.reviewId === entry?.id && recorded.practiceSlug === step?.practice?.slug,
 			);
@@ -848,12 +1026,33 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 						step,
 						loopKey: answer === undefined ? null : (courseCitations(answer)[0]?.path ?? null),
 						output:
+							agent?.output ??
 							answer?.summary ??
 							(answer?.outcome === "MET" ? "The reviewed change follows this practice." : null),
 						error: step.state === "FAILED" ? "The check did not finish in time." : null,
+						...agent,
 					} satisfies ReviewStepDetail)
 				: unknown();
 		}),
+		http.get(`${prefix}/practices/reviews/feedback`, ({ request }) => {
+			if (new URL(request.url).searchParams.get("reviewId") !== caseId) {
+				return;
+			}
+			return admin
+				? HttpResponse.json({
+						content: exampleFeedback === undefined ? [] : [exampleFeedback],
+						page: 0,
+						size: 25,
+						totalElements: Number(exampleFeedback !== undefined),
+						totalPages: 1,
+					} satisfies Wire<OffsetPageDtoReviewFeedback>)
+				: unknown();
+		}),
+		http.get(`${prefix}/practices/reviews/feedback/:id`, ({ params }) =>
+			admin && exampleFeedback !== undefined && params.id === exampleFeedback.id
+				? HttpResponse.json({ ...feedbackDetail(), ...exampleFeedback, body: sentText })
+				: undefined,
+		),
 		...courseHandlers(role, instanceAdmin),
 		...seminarHandlers(role, instanceAdmin),
 	];
@@ -1058,7 +1257,9 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 				? HttpResponse.json({
 						...resultDetail(),
 						...stored,
-						explanation: stored.summary,
+						explanation:
+							stored.summary ??
+							"The method names the archives, but the passage does not give a rule for including sources.",
 						problems: [],
 						example: null,
 						marks: [],

@@ -978,7 +978,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						action: "RESTORE",
 						by: reviewAccounts.grace,
 						at: "2026-07-28T15:02:30Z",
-						note: "The observation stands after all, so the card can show again.",
+						note: "The result stands after all, so the card can show again.",
 					},
 				],
 			},

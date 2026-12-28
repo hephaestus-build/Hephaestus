@@ -8,6 +8,7 @@ import {
 	getItemTraceOptions,
 	getOwnResultOptions,
 	getReviewOptions,
+	getReviewResultOptions,
 	getReviewFileCoverageOptions,
 	getReviewStepOptions,
 	getReviewTraceOptions,
@@ -15,11 +16,14 @@ import {
 	listReviewStepsOptions,
 	listMyReviewStepsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FollowedItemTrace, ReviewDetail } from "@/api/types.gen";
+import type { FollowedItemTrace, ResultDetail, ReviewDetail } from "@/api/types.gen";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
+import type { CaseResult, ReviewCaseContext } from "@/areas/reviews/review-page/review-case-model";
+import { ReviewCaseFacts } from "@/areas/reviews/review-page/ReviewCaseFacts";
+import { QuotedChanges } from "@/areas/reviews/review-page/ReviewComparison";
 import { ReviewEvidenceSlot } from "@/areas/reviews/review-page/ReviewEvidenceSlot";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -143,10 +147,14 @@ export function OwnResultRead({
 	workspaceSlug,
 	resultId,
 	itemId,
+	context,
+	resultContext,
 }: {
 	workspaceSlug: string;
 	resultId: string;
 	itemId: string;
+	context: ReviewCaseContext | undefined;
+	resultContext: CaseResult["context"];
 }) {
 	const options = getOwnResultOptions({ path: { workspaceSlug, resultId } });
 	const query = useQuery({ ...options, ...PRIVATE_READ });
@@ -177,7 +185,9 @@ export function OwnResultRead({
 						...detail.problems.flatMap((problem) => problem.citations),
 					]}
 					summary={detail.summary}
-					reason={detail.notRead ?? detail.explanation}
+					met={detail.outcome === "MET"}
+					placeFacts={resultContext?.places}
+					reason={detail.explanation}
 				/>
 			</section>
 			<section
@@ -191,8 +201,15 @@ export function OwnResultRead({
 				{detail.practiceVersionNumber !== null && (
 					<p className="text-muted-foreground">Practice version {detail.practiceVersionNumber}</p>
 				)}
+				{resultContext?.subject !== undefined && <p>{resultContext.subject.name}</p>}
+				<ReviewCaseFacts
+					context={context}
+					reads={detail.coverage?.reads}
+					failedReads={detail.coverage?.failedReads}
+				/>
 				<ReviewResultDetails
 					result={detail}
+					showHistory={false}
 					showQuotes={false}
 					renderFeedback={(pieces) => (
 						<ul className="space-y-2">
@@ -240,6 +257,7 @@ export function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: strin
 		return <Skeleton className="h-12 w-full" aria-label="Loading trace entry" aria-busy="true" />;
 	}
 	const { loopKey, output, error, step } = query.data;
+	const prompt: unknown = Reflect.get(query.data, "prompt");
 	if (step.contents !== "STORED") {
 		return <p className="text-muted-foreground">The trace entry is unavailable.</p>;
 	}
@@ -247,6 +265,14 @@ export function TraceEntryRead({ path }: { path: ReviewAddress & { stepId: strin
 		<div className="space-y-2 pb-2">
 			{loopKey !== null && <p className="wrap-anywhere">{loopKey}</p>}
 			{error !== null && <p className="wrap-anywhere">{error}</p>}
+			{typeof prompt === "string" && (
+				<div className="space-y-1">
+					<p className="font-medium">Prompt</p>
+					<pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 wrap-anywhere whitespace-pre-wrap">
+						{prompt}
+					</pre>
+				</div>
+			)}
 			{output !== null && (
 				<div className="space-y-1">
 					<p className="font-medium">Answer</p>
@@ -310,4 +336,75 @@ export function useOwnReviewSteps(path: ReviewAddress, itemId: string, active: b
 	const query = useQuery({ ...options, ...PRIVATE_READ, refetchInterval: active ? 4000 : false });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	return panelState(query, (data) => ({ status: "ready" as const, data }));
+}
+
+export function usePreviousReviewTrace(
+	workspaceSlug: string,
+	reviewId: string | undefined,
+	staff: boolean,
+) {
+	const options = getReviewTraceOptions({
+		path: { workspaceSlug, reviewId: reviewId ?? "" },
+		...inlinePasskey,
+	});
+	const query = useQuery({ ...options, ...PRIVATE_READ, enabled: staff && reviewId !== undefined });
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	return query;
+}
+
+export function ReviewQuoteComparison({
+	workspaceSlug,
+	before,
+	after,
+	staff,
+}: {
+	workspaceSlug: string;
+	before: string | undefined;
+	after: string | undefined;
+	staff: boolean;
+}) {
+	const prior = useQuotedResult(workspaceSlug, before, staff);
+	const current = useQuotedResult(workspaceSlug, after, staff);
+	if (prior?.isError === true || current?.isError === true) {
+		return <p>Some quoted passages are unavailable.</p>;
+	}
+	if (prior?.isPending === true || current?.isPending === true) {
+		return (
+			<Skeleton className="h-20 w-full" aria-label="Loading quoted passages" aria-busy="true" />
+		);
+	}
+	return (
+		<QuotedChanges before={resultCitations(prior?.data)} after={resultCitations(current?.data)} />
+	);
+}
+
+function useQuotedResult(workspaceSlug: string, resultId: string | undefined, staff: boolean) {
+	const path = { workspaceSlug, resultId: resultId ?? "" };
+	const staffOptions = getReviewResultOptions({ path, ...inlinePasskey });
+	const ownOptions = getOwnResultOptions({ path });
+	const staffQuery = useQuery({
+		...staffOptions,
+		...PRIVATE_READ,
+		enabled: staff && resultId !== undefined,
+	});
+	const ownQuery = useQuery({
+		...ownOptions,
+		...PRIVATE_READ,
+		enabled: !staff && resultId !== undefined,
+	});
+	useQueryReadRefusal(staffOptions.queryKey, staffQuery.isError, staffQuery.error);
+	useQueryReadRefusal(ownOptions.queryKey, ownQuery.isError, ownQuery.error);
+	if (resultId === undefined) {
+		return;
+	}
+	return staff ? staffQuery : ownQuery;
+}
+
+function resultCitations(result: Pick<ResultDetail, "evidence" | "problems"> | undefined) {
+	return result === undefined
+		? []
+		: [
+				...(result.evidence?.citations ?? []),
+				...result.problems.flatMap(({ citations }) => citations),
+			];
 }

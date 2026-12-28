@@ -118,7 +118,7 @@ export function ProblemRow({ problem }: ProblemRowProps) {
 				<RecordRowActions
 					record={{ kind: "result", id: problem.resultId }}
 					reviewId={problem.reviewId}
-					name={`observation ${name}`}
+					name={`result ${name}`}
 				/>
 			}
 		>

@@ -320,6 +320,7 @@ export function ReviewResultDetails({
 	result,
 	renderFeedback,
 	showQuotes = true,
+	showHistory = true,
 }: {
 	result: ResultList | ResultDetail;
 	/**
@@ -328,10 +329,11 @@ export function ReviewResultDetails({
 	 */
 	renderFeedback?: ObservationFeedbackSlot;
 	showQuotes?: boolean;
+	showHistory?: boolean;
 }) {
-	const markedIncorrect = result.markedIncorrectAt != null;
+	const markedIncorrect = showHistory && result.markedIncorrectAt != null;
 	const reason = isResultDetail(result) ? result.markedIncorrectReason : null;
-	const note = claimCurrentnessNote(result);
+	const note = showHistory ? claimCurrentnessNote(result) : undefined;
 	const reasons = reasonsOf(result);
 	const feedback = deliveredFeedback(result, renderFeedback);
 	if (!markedIncorrect && note === undefined && !hasReasons(reasons) && feedback.length === 0) {
@@ -354,8 +356,8 @@ export function ReviewResultDetails({
 					)}
 				</div>
 			)}
-			<CurrentnessNotice freshness={result} />
-			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
+			{showHistory && <CurrentnessNotice freshness={result} />}
+			{showHistory && isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
 			<ReasonSections reasons={reasons} showQuotes={showQuotes} />
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (

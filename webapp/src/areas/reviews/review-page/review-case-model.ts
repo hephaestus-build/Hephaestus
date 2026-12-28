@@ -1,0 +1,151 @@
+import { z } from "zod";
+
+import type { EvidencePlace, ResultList, ReviewPractice, ReviewTraceResult } from "@/api/types.gen";
+import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
+
+const placeSchema = z.object({
+	id: z.string().min(1).optional(),
+	path: z.string(),
+	line: z.number().int(),
+	endLine: z.number().int(),
+	quote: z.string(),
+	source: z.string(),
+	label: z.string().optional(),
+	change: z.enum(["added", "removed", "unchanged"]).optional(),
+	by: z.string().optional(),
+	call: z.string().optional(),
+	context: z
+		.object({ startLine: z.number().int().positive(), lines: z.array(z.string()).max(80) })
+		.optional(),
+});
+
+const resultContext = z.object({
+	person: z.string().nullable(),
+	reason: z.string().optional(),
+	evidence: z.array(placeSchema).optional(),
+});
+
+const facts = z.object({
+	read: z.array(
+		z.object({
+			source: z.string(),
+			read: z.number().int().nonnegative(),
+			of: z.number().int().nonnegative(),
+		}),
+	),
+	agents: z.object({
+		asked: z.number().int().nonnegative(),
+		failed: z.number().int().nonnegative(),
+	}),
+	notCaptured: z.array(z.string()),
+});
+
+const recordedContext = z.object({
+	results: z.record(z.guid(), resultContext).optional(),
+	people: z.record(z.string(), z.string()).optional(),
+	facts: facts.optional(),
+});
+
+export type ReviewCaseContext = z.infer<typeof recordedContext>;
+export type ReviewCasePlace = z.infer<typeof placeSchema>;
+export interface ReviewCaseSubject {
+	kind: "person" | "work";
+	id: string;
+	name: string;
+}
+
+interface ResultContext {
+	subject?: ReviewCaseSubject;
+	places?: ReviewCasePlace[];
+	reason?: string;
+}
+
+export type CaseResult = ReviewTraceResult & { practiceName: string; context?: ResultContext };
+export type CaseResultSummary = Pick<
+	CaseResult,
+	"id" | "practiceSlug" | "practiceName" | "outcome" | "context"
+>;
+
+export function caseContext(read: object | null | undefined): ReviewCaseContext | undefined {
+	if (read == null) {
+		return;
+	}
+	return recordedContext.safeParse(Reflect.get(read, "caseContext")).data;
+}
+
+export function evidencePlaceKey({ sourceKind, path, startLine, endLine, side }: EvidencePlace) {
+	return JSON.stringify([sourceKind, path, startLine, endLine, side]);
+}
+
+/** Fit today's authorized results to the same evidence and subject model as a recorded case. */
+export function caseResults(
+	practices: ReviewPractice[],
+	results: ReviewTraceResult[],
+	context: ReviewCaseContext | undefined,
+): CaseResult[] {
+	const names = new Map(
+		practices.map(({ practiceSlug, practiceName }) => [practiceSlug, practiceName]),
+	);
+	return results.map((result) => ({
+		...result,
+		practiceName: names.get(result.practiceSlug) ?? result.practiceSlug,
+		context: result.evidenceHidden ? undefined : resultContextFor(result.id, context),
+	}));
+}
+
+export function ownCaseResults(
+	results: ResultList[],
+	context: ReviewCaseContext | undefined,
+): CaseResultSummary[] {
+	return results.map((result) => ({ ...result, context: resultContextFor(result.id, context) }));
+}
+
+function resultContextFor(
+	id: string,
+	context: ReviewCaseContext | undefined,
+): ResultContext | undefined {
+	const recorded = context?.results?.[id];
+	if (recorded === undefined) {
+		return;
+	}
+	return {
+		subject: caseSubject(recorded.person, context?.people),
+		places: recorded.evidence,
+		reason: recorded.reason,
+	};
+}
+
+function caseSubject(
+	person: string | null,
+	people: Record<string, string> | undefined,
+): ReviewCaseSubject | undefined {
+	if (person === null) {
+		return { kind: "work", id: "work", name: "Work as a whole" };
+	}
+	const name = people?.[person];
+	if (name !== undefined) {
+		return { kind: "person", id: person, name };
+	}
+}
+
+export function caseSubjectKey(subject: ReviewCaseSubject | undefined) {
+	return subject === undefined ? "" : `${subject.kind}:${subject.id}`;
+}
+
+export function asEvidencePlace(place: ReviewCasePlace): EvidencePlace {
+	const code = evidenceSourceDef(place.source).locator === "code";
+	const side = place.change === "removed" ? "OLD" : "NEW";
+	return {
+		sourceKind: place.source,
+		path: place.path,
+		startLine: code ? place.line : null,
+		endLine: code ? place.endLine : null,
+		side: code ? side : null,
+	};
+}
+
+export function quoteFacts(places: ReviewCasePlace[] | undefined, location: EvidencePlace) {
+	return places?.find(
+		(detail) => evidencePlaceKey(asEvidencePlace(detail)) === evidencePlaceKey(location),
+	);
+}

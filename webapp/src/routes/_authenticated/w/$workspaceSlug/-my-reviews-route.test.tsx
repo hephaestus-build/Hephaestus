@@ -296,6 +296,26 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		summary: "The queue stops too early.",
 	};
 	const trace = reviewTraceOf(operational);
+	const before = { ...entry, id: "234f22a9-b5a3-4f4b-8bde-3ef6446027aa", outcome: "MET" as const };
+	const peer = {
+		...entry,
+		id: "234f22a9-b5a3-4f4b-8bde-3ef6446027ab",
+		outcome: "MET" as const,
+		places: [],
+	};
+	const caseContext = {
+		results: {
+			[entry.id]: { person: "alex" },
+			[peer.id]: { person: "priya" },
+			[before.id]: { person: "alex" },
+		},
+		people: { alex: "Alex Rivera", priya: "Priya Nair" },
+		facts: {
+			read: [{ source: "files", read: 1, of: 2 }],
+			agents: { asked: 2, failed: 1 },
+			notCaptured: ["A diagram was not captured."],
+		},
+	};
 	server.use(
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
 		http.get(`${api}/practices/reviews/${review.id}`, () => HttpResponse.json(operational)),
@@ -308,7 +328,20 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		http.get(`${api}/practices/reviews/${review.id}/trace`, () =>
 			HttpResponse.json({
 				...trace,
-				content: { ...trace.content, results: { total: 1, shown: [entry] } },
+				content: { ...trace.content, caseContext, results: { total: 2, shown: [entry, peer] } },
+			}),
+		),
+		http.get(`${api}/practices/reviews/${earlier.id}/trace`, () =>
+			HttpResponse.json({
+				...trace,
+				content: { ...trace.content, caseContext, results: { total: 1, shown: [before] } },
+			}),
+		),
+		http.get(`${api}/practices/reviews/results/${before.id}`, () =>
+			HttpResponse.json({
+				...answer,
+				...before,
+				evidence: { citations: citations.map((cite) => ({ ...cite, quote: "return pending;" })) },
 			}),
 		),
 		http.get(`${api}/practices/reviews/results/${entry.id}`, () =>
@@ -334,6 +367,11 @@ it("moves Evidence with Places and compares the previous review", async () => {
 	await userEvent.click(screen.getByRole("button", { name: "Next file" }));
 	await screen.findByText("src/worker.ts · After", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByText("2 of 2 files with quotes")).not.toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "By person" }));
+	const practices = screen.getByRole("region", { name: "Practices" });
+	await within(practices).findByText("Priya Nair");
+	await within(practices).findByText("Alex Rivera");
+	expect(screen.getByText("Read 1 of 2 files")).not.toBeNull();
 	const results = screen.getByRole("region", { name: "Results at this place" });
 	expect(within(results).getByRole("link", { name: practice.practiceName })).not.toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: /src\/queue.ts:14/u }));
@@ -343,10 +381,11 @@ it("moves Evidence with Places and compares the previous review", async () => {
 		.closest("li");
 	expect(missing?.textContent).toContain("ran past the time");
 	await userEvent.click(screen.getByRole("tab", { name: "Feedback" }));
-	await screen.findByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
+	await screen.findAllByText(/gives personal feedback only/u, undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
 	await screen.findByText("Previous review", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.getByText("This review")).not.toBeNull();
+	await screen.findAllByText("Quoted text changed", undefined, ROUTE_RENDER_WAIT);
 });
 
 it("gives a colleague the same answer for a private and an unknown review", async () => {

@@ -23,6 +23,13 @@ import {
 import { ReviewSteps } from "@/areas/reviews/admin/practice-reviews/ReviewSteps";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
+import {
+	caseContext,
+	caseResults,
+	ownCaseResults,
+	type ReviewCaseContext,
+} from "@/areas/reviews/review-page/review-case-model";
+import { ReviewComparison } from "@/areas/reviews/review-page/ReviewComparison";
 import { ReviewPage, type ReviewPageProps } from "@/areas/reviews/review-page/ReviewPage";
 import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -56,6 +63,8 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 import {
 	OwnReviewFeedback,
+	ReviewQuoteComparison,
+	usePreviousReviewTrace,
 	TraceEntryRead,
 	useReviewChanges,
 	useOwnReviewSteps,
@@ -71,6 +80,7 @@ const uuid = z.guid();
 const reviewSearch = reportSearchSchema.extend({
 	result: uuid.optional().catch(undefined),
 	step: uuid.optional().catch(undefined),
+	quote: uuid.optional().catch(undefined),
 	view: z.enum(["evidence", "workflow", "feedback", "changes"]).optional().catch(undefined),
 	outcome: z
 		.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"])
@@ -97,7 +107,7 @@ function ReviewRoute() {
 	const { workspaceSlug } = path;
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
-	const { result, step } = search;
+	const { result, step, quote } = search;
 	const access = useWorkspaceAccess();
 	const { member, staff, admin } = currentReviewReaders(access);
 	const drawer = useReviewRecordDrawer();
@@ -108,6 +118,7 @@ function ReviewRoute() {
 	const visibleStaff = staff && detail?.contentState === "SHOWN" ? detail : undefined;
 	const technicalReview = visibleStaff?.audience.kind === "PERSONAL" ? undefined : visibleStaff;
 	const trace = reads.trace?.status === "ready" ? reads.trace.data.content : undefined;
+	const context = caseContext(own ?? trace);
 	const needsPasskey =
 		admin && reads.admin.status === "error" && isProblemType(reads.admin.error, "passkey-required");
 	const item = own?.item ?? (detail?.contentState === "SHOWN" ? detail.item : undefined);
@@ -176,6 +187,8 @@ function ReviewRoute() {
 					workspaceSlug={workspaceSlug}
 					outcome={outcome}
 					selected={result}
+					selectedPlace={quote}
+					context={context}
 					own={own}
 					detail={detail}
 					trace={trace ?? undefined}
@@ -185,7 +198,14 @@ function ReviewRoute() {
 				/>
 			)}
 			workflow={
-				<CaseWorkflow path={path} own={own} review={technicalReview} reads={reads} stepId={step} />
+				<CaseWorkflow
+					path={path}
+					own={own}
+					review={technicalReview}
+					reads={reads}
+					stepId={step}
+					context={context}
+				/>
 			}
 			feedback={<CaseFeedback path={path} own={own} item={item} trace={trace ?? undefined} />}
 			changes={
@@ -195,7 +215,9 @@ function ReviewRoute() {
 						item={item}
 						own={own !== undefined}
 						staff={technicalReview !== undefined}
-						currentVersion={state.status === "ready" ? state.reviewedVersion : undefined}
+						state={state}
+						ownCase={own}
+						trace={trace}
 					/>
 				)
 			}
@@ -284,11 +306,13 @@ function AdminTrace({
 	review,
 	reads,
 	stepId,
+	context,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	review: ReviewDetail;
 	reads: ReturnType<typeof useReviewPageReads>;
 	stepId: string | undefined;
+	context: ReviewCaseContext | undefined;
 }) {
 	const { steps, trace } = reads;
 	const focused =
@@ -313,6 +337,26 @@ function AdminTrace({
 				{focused !== undefined && (
 					<Section level={3} title={focused.label ?? focused.practice?.name ?? focused.name}>
 						<TraceEntryRead path={{ ...path, stepId: focused.id }} />
+						{Object.entries(context?.results ?? {}).flatMap(
+							([resultId, evidence]) =>
+								evidence.evidence
+									?.filter(({ call }) => call === focused.id)
+									.map((place) => (
+										<p key={resultId + (place.id ?? place.path)}>
+											<InlineLink
+												render={
+													<Link
+														to="."
+														resetScroll
+														search={{ view: "evidence", result: resultId, quote: place.id }}
+													/>
+												}
+											>
+												{place.label ?? place.path}
+											</InlineLink>
+										</p>
+									)) ?? [],
+						)}
 					</Section>
 				)}
 				<Collapsible>
@@ -366,6 +410,8 @@ interface CasePracticesProps {
 	detail: ReviewDetail | undefined;
 	trace: ReviewTraceContent | undefined;
 	selected: string | undefined;
+	selectedPlace: string | undefined;
+	context: ReviewCaseContext | undefined;
 	outcome: OutcomeFilter | undefined;
 	author: string | undefined;
 	reviewId: string;
@@ -378,6 +424,8 @@ function CasePractices({
 	detail,
 	trace,
 	selected,
+	selectedPlace,
+	context,
 	outcome,
 	author,
 	reviewId,
@@ -386,9 +434,10 @@ function CasePractices({
 	if (own !== undefined) {
 		return (
 			<OwnCaseEvidence
-				key={`${selected ?? ""}:${outcome ?? ""}`}
+				key={`${selected ?? ""}:${outcome ?? ""}:${selectedPlace ?? ""}`}
 				workspaceSlug={workspaceSlug}
 				item={own}
+				context={context}
 				selected={selected}
 				outcome={outcome}
 			/>
@@ -406,14 +455,21 @@ function CasePractices({
 	}
 	return (
 		<ReviewCaseEvidence
-			key={`${selected ?? ""}:${outcome ?? ""}`}
+			key={`${selected ?? ""}:${outcome ?? ""}:${selectedPlace ?? ""}`}
 			practices={detail.practices}
 			stopReason={detail.stopReason}
-			results={trace?.results.shown ?? []}
+			results={caseResults(detail.practices, trace?.results.shown ?? [], context)}
+			context={context}
+			selectedPlace={selectedPlace}
 			total={trace?.results.total}
 			outcome={outcome}
 			selected={selected}
 			workspaceSlug={workspaceSlug}
+			renderCall={(id) => (
+				<InlineLink render={<Link to="." resetScroll search={{ view: "workflow", step: id }} />}>
+					Agent call
+				</InlineLink>
+			)}
 			renderWorkflow={(practiceSlug) => {
 				const step =
 					steps?.status === "ready" && steps.data.contentState === "SHOWN"
@@ -493,15 +549,31 @@ function ReviewChanges({
 	item,
 	own,
 	staff,
-	currentVersion,
+	state,
+	ownCase,
+	trace,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	item: ItemRef;
 	own: boolean;
 	staff: boolean;
-	currentVersion: string | undefined;
+	state: ReviewPageProps["state"];
+	ownCase: FollowedItemTrace | undefined;
+	trace: ReviewTraceContent | null | undefined;
 }) {
 	const reads = useReviewChanges(path, item.id, own, staff);
+	const history = reads.status === "ready" ? reads.reviews : [];
+	const present = history.find(({ review }) => review.id === path.reviewId);
+	const earlier = history
+		.filter(
+			({ review }) =>
+				review.id !== path.reviewId &&
+				(present === undefined || review.createdAt < present.review.createdAt),
+		)
+		.sort((left, right) => right.review.createdAt.getTime() - left.review.createdAt.getTime());
+	const previous = present === undefined ? undefined : earlier[0];
+	const priorTrace = usePreviousReviewTrace(path.workspaceSlug, previous?.review.id, staff && !own);
+	const currentVersion = state.status === "ready" ? state.reviewedVersion : undefined;
 	const work = (
 		<InlineLink
 			render={
@@ -525,15 +597,6 @@ function ReviewChanges({
 	if (reads.status === "error") {
 		return <QueryErrorAlert {...reads} title="We could not load reviews of this work" />;
 	}
-	const present = reads.reviews.find(({ review }) => review.id === path.reviewId);
-	const earlier = reads.reviews
-		.filter(
-			({ review }) =>
-				review.id !== path.reviewId &&
-				(present === undefined || review.createdAt < present.review.createdAt),
-		)
-		.sort((left, right) => right.review.createdAt.getTime() - left.review.createdAt.getTime());
-	const previous = present === undefined ? undefined : earlier[0];
 	return (
 		<div className="space-y-4">
 			{work}
@@ -579,6 +642,17 @@ function ReviewChanges({
 					)}
 				</Section>
 			)}
+			{previous !== undefined && (
+				<Section title="Results by practice">
+					<ComparedResults
+						workspaceSlug={path.workspaceSlug}
+						own={ownCase}
+						ownPrior={previous.results}
+						trace={trace}
+						priorTrace={priorTrace}
+					/>
+				</Section>
+			)}
 			{earlier.length > (previous === undefined ? 0 : 1) && (
 				<Section title="Earlier reviews">
 					<ItemGroup render={<ul />} variant="outline">
@@ -592,6 +666,52 @@ function ReviewChanges({
 				</Section>
 			)}
 		</div>
+	);
+}
+
+function ComparedResults({
+	workspaceSlug,
+	own,
+	ownPrior,
+	trace,
+	priorTrace,
+}: {
+	workspaceSlug: string;
+	own: FollowedItemTrace | undefined;
+	ownPrior: FollowedItemTrace["results"] | undefined;
+	trace: ReviewTraceContent | null | undefined;
+	priorTrace: ReturnType<typeof usePreviousReviewTrace>;
+}) {
+	if (own === undefined && priorTrace.isPending) {
+		return (
+			<Skeleton className="h-20 w-full" aria-label="Loading earlier results" aria-busy="true" />
+		);
+	}
+	const earlier = priorTrace.data?.content;
+	if (own === undefined && (priorTrace.isError || earlier == null || trace == null)) {
+		return <p>The previous results are unavailable to you.</p>;
+	}
+	const before =
+		own === undefined
+			? caseResults(earlier?.practices ?? [], earlier?.results.shown ?? [], caseContext(earlier))
+			: ownCaseResults(ownPrior ?? [], undefined);
+	const after =
+		own === undefined
+			? caseResults(trace?.practices ?? [], trace?.results.shown ?? [], caseContext(trace))
+			: ownCaseResults(own.results, caseContext(own));
+	return (
+		<ReviewComparison
+			before={before}
+			after={after}
+			renderQuotes={(previousResult, currentResult) => (
+				<ReviewQuoteComparison
+					workspaceSlug={workspaceSlug}
+					before={before}
+					after={after}
+					staff={own === undefined}
+				/>
+			)}
+		/>
 	);
 }
 
@@ -694,15 +814,19 @@ function CaseWorkflow({
 	review,
 	reads,
 	stepId,
+	context,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	own: FollowedItemTrace | undefined;
 	review: ReviewDetail | undefined;
 	reads: ReturnType<typeof useReviewPageReads>;
 	stepId: string | undefined;
+	context: ReviewCaseContext | undefined;
 }) {
 	if (review !== undefined) {
-		return <AdminTrace path={path} review={review} reads={reads} stepId={stepId} />;
+		return (
+			<AdminTrace path={path} review={review} reads={reads} stepId={stepId} context={context} />
+		);
 	}
 	if (own !== undefined) {
 		return (
