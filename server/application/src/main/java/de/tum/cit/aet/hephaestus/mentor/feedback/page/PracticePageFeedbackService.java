@@ -158,7 +158,8 @@ public class PracticePageFeedbackService {
             @org.jspecify.annotations.NonNull String practiceSlug,
             @org.jspecify.annotations.NonNull Instant preparedAt,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean isNew,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean open) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean open,
+            @Nullable String workItemId) {}
 
     @Transactional(readOnly = true)
     public List<HomeFeedbackPreviewDTO> previews(long workspaceId, long accountId) {
@@ -189,7 +190,9 @@ public class PracticePageFeedbackService {
                 ? null : PracticePageFeedbackBody.headlineOf(feedback.getBody());
         return new HomeFeedbackPreviewDTO(feedback.getId(), headline == null ? title : headline,
                 title, card.practice().slug(), feedback.getCreatedAt(), feedback.getSeenAt() == null,
-                !card.withdrawn() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED);
+                !card.withdrawn() && card.closedAt() == null && feedback.getState() != FeedbackState.REPLACED,
+                feedback.getDestination() == FeedbackDestination.ON_WORK
+                        ? Long.toString(feedback.getReviewedItemId()) : null);
     }
 
     private List<Card> onWork(long workspaceId, List<Feedback> rows) {

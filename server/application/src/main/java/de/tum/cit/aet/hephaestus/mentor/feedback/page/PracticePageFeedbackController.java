@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
-import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -49,7 +48,7 @@ public class PracticePageFeedbackController {
 
     @PostMapping("/{feedbackId}/read")
     @Operation(operationId = "readOwnFeedbackCard", summary = "Open one card and record its first read")
-    public PracticePageFeedbackDTO read(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
+    public PracticePageCardDTO read(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
         return feedback.readCard(workspace.id(), feedbackId);
     }
 }
