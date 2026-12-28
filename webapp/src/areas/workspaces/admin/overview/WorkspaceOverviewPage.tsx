@@ -3,6 +3,7 @@ import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-r
 import type { ReactElement, ReactNode } from "react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
+import type { WorkspaceSetupFacts } from "@/areas/workspaces/admin/settings/workspace-setup";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
@@ -29,7 +30,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import { memberEntries } from "@/lib/commands/member-pages";
-import { formatCapUsd } from "@/lib/money";
 import { entryLabel, PAGE_LABELS, type PageId } from "@/lib/navigation-labels";
 import { connectionNoticeTitle } from "@/lib/provider/connection-notice-title";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
@@ -57,6 +57,10 @@ interface WorkspaceOverviewPageProps {
 	budgetStatus?: ReactNode;
 	additionalUnchecked?: readonly string[];
 	checkingDetails?: boolean;
+	setupFacts?: WorkspaceSetupFacts;
+	integrationNeedsAttention?: boolean;
+	feedbackSupported?: boolean;
+	setupComplete?: boolean;
 }
 
 interface Fault {
@@ -186,7 +190,7 @@ function integrationQuickStatus(integrations: WorkspaceOverview["integrations"])
 	return [
 		...integrations.connected
 			.filter((tool) => !refused.has(tool))
-			.map((tool) => `${getProviderLabel(tool)} works`),
+			.map((tool) => `${getProviderLabel(tool)} connected`),
 		...integrations.faults.map(connectionNoticeTitle),
 	].join(" · ");
 }
@@ -319,34 +323,56 @@ function workspaceFaults({ reviews, models, commentDeliveryFailed }: WorkspaceOv
 	return faults;
 }
 
-function stoppedFeedback(overview: WorkspaceOverview) {
+function stoppedFeedback(overview: WorkspaceOverview | undefined, feedbackSupported: boolean) {
+	if (overview === undefined) {
+		return null;
+	}
 	if (overview.silentMode === true) {
 		return "Server silent mode stops feedback outside Hephaestus.";
 	}
 	if (overview.feedback?.paused === true) {
 		return "Feedback outside Hephaestus is stopped.";
 	}
-	if (overview.feedback?.automatic === false && overview.feedback.onRequest === false) {
+	if (
+		feedbackSupported &&
+		overview.feedback?.automatic === false &&
+		overview.feedback.onRequest === false
+	) {
 		return "Feedback is stopped.";
 	}
 	return null;
+}
+
+function setupStatusLink(complete: boolean) {
+	return complete ? (
+		<InlineLink tone="prose" href="#workspace-setup">
+			Setup complete
+		</InlineLink>
+	) : undefined;
 }
 
 function WorkspaceStatusNote({
 	feedback,
 	reviewsOff,
 	setupOpen,
+	integrationAttention,
 	silentMode,
 	settings,
 }: {
 	feedback?: string | null;
 	reviewsOff: boolean;
 	setupOpen: boolean;
+	integrationAttention: boolean;
 	silentMode?: boolean;
 	settings: ReactElement;
 }) {
 	return (
 		<>
+			{integrationAttention && (
+				<InlineLink tone="prose" href="#workspace-integrations">
+					Check integration status
+				</InlineLink>
+			)}
 			{feedback != null && (
 				<span className="block">
 					<span>{feedback}</span>{" "}
@@ -391,6 +417,10 @@ export function WorkspaceOverviewPage({
 	budgetStatus,
 	additionalUnchecked,
 	checkingDetails = false,
+	setupFacts,
+	integrationNeedsAttention = false,
+	feedbackSupported = true,
+	setupComplete = false,
 }: WorkspaceOverviewPageProps) {
 	const entries = [
 		...workspaceAdminEntries({ workspaceSlug, isOwner: false }),
@@ -404,18 +434,20 @@ export function WorkspaceOverviewPage({
 	const links = new Map(entries.flatMap(({ pages }) => pages.map(({ id, link }) => [id, link])));
 	const link = (page: PageId) => <Link {...links.get(page)} />;
 	const overview = state.status === "ready" ? state.overview : undefined;
-	const rows = overview ? overviewRows(overview, member) : [];
+	const rows = overview
+		? overviewRows(overview, member).filter(
+				({ label }) => feedbackSupported || label !== "Feedback",
+			)
+		: [];
 	const unchecked = overview
 		? [...uncheckedParts(overview, rows), ...(additionalUnchecked ?? [])]
 		: [];
-	const feedbackStopped = overview && stoppedFeedback(overview);
+	const feedbackStopped = stoppedFeedback(overview, feedbackSupported);
 	const pause = overview?.feedback?.pause;
-	const activity = overview?.reviewActivity;
-	const budget = overview?.models?.budget;
 
 	const updates = overview?.practiceUpdates;
 	const updateCount = updates?.total ?? 0;
-	const steps = overviewSetupSteps(overview);
+	const steps = overviewSetupSteps(overview, setupFacts, feedbackSupported);
 	const setupOpen = steps.some(({ done }) => done === false);
 	const reviewsStopped =
 		overview?.reviews?.automatic === false && overview.reviews.onRequest === false;
@@ -424,7 +456,10 @@ export function WorkspaceOverviewPage({
 	const refreshFailed = state.status === "ready" && state.refreshFailed === true;
 	return (
 		<PageLayout>
-			<PageHeader title={PAGE_LABELS["workspace-overview"]} />
+			<PageHeader
+				title={PAGE_LABELS["workspace-overview"]}
+				actions={setupStatusLink(setupComplete)}
+			/>
 			{state.status === "loading" && (
 				<div role="region" aria-label="Workspace overview" aria-busy="true" className="space-y-5">
 					<Skeleton className="h-20 w-full" aria-hidden />
@@ -447,12 +482,19 @@ export function WorkspaceOverviewPage({
 						retrying={retrying}
 						refreshFailed={refreshFailed}
 						onRetry={onRetry}
-						allClear={!setupOpen && !reviewsStopped && feedbackStopped == null && !checkingDetails}
+						allClear={
+							!setupOpen &&
+							!reviewsStopped &&
+							feedbackStopped == null &&
+							!checkingDetails &&
+							!integrationNeedsAttention
+						}
 						statusNote={
 							<WorkspaceStatusNote
 								feedback={feedbackStopped}
 								reviewsOff={reviewsStopped}
 								setupOpen={setupOpen}
+								integrationAttention={integrationNeedsAttention && connectionFaults.length === 0}
 								silentMode={overview.silentMode}
 								settings={link("review-settings")}
 							/>
@@ -573,35 +615,6 @@ export function WorkspaceOverviewPage({
 								value: (
 									<>
 										{value ?? "Could not check"}
-										{label === "Reviews" &&
-											reviewActivity === undefined &&
-											activity?.total != null && (
-												<>
-													{" "}
-													· {activity.total} in the last 30 days
-													{activity.latest && (
-														<>
-															{" "}
-															· last one <RelativeTime value={activity.latest} tooltip={false} />
-														</>
-													)}
-												</>
-											)}
-										{label === "Feedback" &&
-											reviewActivity === undefined &&
-											overview.feedbackSent != null && (
-												<> · {overview.feedbackSent} sent in the last 30 days</>
-											)}
-										{page === "workspace-ai-models" &&
-											budgetStatus === undefined &&
-											label === PAGE_LABELS["workspace-ai-models"] &&
-											budget && (
-												<>
-													{" "}
-													· {formatCapUsd(budget.spentUsd)} of {formatCapUsd(budget.budgetUsd)} this
-													month
-												</>
-											)}
 										{label === "Feedback" && pause && (
 											<>
 												{" "}

@@ -11,6 +11,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
 import {
+	type FeedbackModeFact,
 	type FirstReviewFact,
 	type PracticeReviewsFact,
 	type RepositoriesFact,
@@ -21,6 +22,7 @@ import {
 } from "@/areas/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { combineReadFailures } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
@@ -72,9 +74,12 @@ export function useWorkspaceSetup(
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
 	const workspace = fresh(workspaceQuery);
 	const catalog = fresh(catalogQuery);
-	// The source-control connection: GitLab for a GitLab workspace, GitHub for every other.
-	const scmKind = workspace && (workspace.kind === "GITLAB" ? "GITLAB" : "GITHUB");
-	const entry = catalog?.find((candidate) => candidate.kind === scmKind);
+	const primary = workspace?.kind ?? workspace?.providerType;
+	const entry =
+		catalog?.find((candidate) => candidate.kind === primary) ??
+		catalog?.find((candidate) => candidate.connectionState === "ACTIVE") ??
+		catalog?.[0];
+	const sourceKind = entry?.kind ?? primary;
 	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
@@ -84,7 +89,7 @@ export function useWorkspaceSetup(
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
 			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, scmKind, query.state.data))
+			inFlight(repositoriesFact(catalog, sourceKind, query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -129,17 +134,26 @@ export function useWorkspaceSetup(
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
 	}
-	const practices = fresh(practicesQuery);
+	const practices = fresh(practicesQuery)?.filter(({ state }) => state === "ACTIVE");
+	const resultsOnly =
+		practices !== undefined &&
+		practices.length > 0 &&
+		practices.every(({ kind }) => !supportsPracticeFeedback(kind));
 	const rollup = fresh(rollupQuery);
+	let feedbackMode: FeedbackModeFact = { status: "unknown" };
+	if (rollup !== undefined) {
+		feedbackMode = resultsOnly ? { status: "results-only" } : { status: "known", ...rollup };
+	}
 	const facts: WorkspaceSetupFacts = {
-		repositories: repositoriesFact(catalog, scmKind, fresh(statusQuery)),
+		repositories: repositoriesFact(catalog, sourceKind, fresh(statusQuery)),
+		source: entry && { kind: entry.kind, name: entry.displayName },
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined
 				? { status: "unknown" }
 				: { status: "known", chosen: practices.length },
 		reviewModel,
-		feedbackMode: rollup === undefined ? { status: "unknown" } : { status: "known", ...rollup },
+		feedbackMode,
 		firstReview,
 	};
 	if (failure !== undefined && setupUnreadable(facts)) {

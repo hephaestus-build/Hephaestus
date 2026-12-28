@@ -10,7 +10,10 @@ import {
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { WorkspaceBudgetSnapshot } from "@/areas/ai-models/admin/usage/WorkspaceBudgetSnapshot";
-import { WorkspaceConnectionSnapshot } from "@/areas/connections/admin/integrations/WorkspaceConnectionSnapshot";
+import {
+	connectionNeedsAttention,
+	WorkspaceConnectionSnapshot,
+} from "@/areas/connections/admin/integrations/WorkspaceConnectionSnapshot";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import {
@@ -36,6 +39,7 @@ import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/Workspa
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { useNow } from "@/hooks/use-now";
+import { supportsPracticeFeedback } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
@@ -148,6 +152,13 @@ function OverviewDetails(
 	}));
 	const budgetStatus = panelState(usage, (report) => ({ status: "ready" as const, report }));
 	const setup = useWorkspaceSetup(workspaceSlug);
+	const setupRows = setup.status === "ready" ? workspaceSetupRows(setup.facts) : [];
+	const activePractices =
+		(practices.isError ? undefined : practices.data)?.filter(({ state }) => state === "ACTIVE") ??
+		[];
+	const feedbackSupported =
+		activePractices.length === 0 ||
+		activePractices.some(({ kind }) => supportsPracticeFeedback(kind));
 	const syncStates =
 		integrationStatus.status === "ready"
 			? integrationStatus.connections.flatMap(({ sync }) => sync ?? [])
@@ -164,9 +175,14 @@ function OverviewDetails(
 	] as const;
 	const unchecked = checks.flatMap(([label, check]) => (check?.status === "error" ? [label] : []));
 	if (
-		setup.status === "ready" &&
-		workspaceSetupRows(setup.facts).some(({ status }) => status === "unknown")
+		integrationStatus.status === "ready" &&
+		integrationStatus.connections.some(
+			({ entry, sync }) => entry.connectionState === "ACTIVE" && sync === undefined,
+		)
 	) {
+		unchecked.push("connection sync status");
+	}
+	if (setup.status === "ready" && setupRows.some(({ status }) => status === "unknown")) {
 		unchecked.push("setup details");
 	}
 	return (
@@ -181,11 +197,18 @@ function OverviewDetails(
 				}
 			}}
 			additionalUnchecked={unchecked}
+			integrationNeedsAttention={
+				integrationStatus.status === "ready" &&
+				integrationStatus.connections.some(connectionNeedsAttention)
+			}
 			checkingDetails={
 				checks.some(([, check]) => check?.status === "loading") ||
 				syncStates.some(({ status }) => status === "loading")
 			}
 			setupHidden={!setupOpen}
+			setupFacts={setup.status === "ready" ? setup.facts : undefined}
+			feedbackSupported={feedbackSupported}
+			setupComplete={setupRows.length > 0 && setupRows.every(({ status }) => status === "done")}
 			onHideSetup={() => setSetupOpen(false)}
 			onShowSetup={() => setSetupOpen(true)}
 			setupDetails={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
@@ -197,6 +220,7 @@ function OverviewDetails(
 			}
 			reviewActivity={
 				<WorkspaceReviewActivity
+					feedbackSupported={feedbackSupported}
 					workspaceSlug={workspaceSlug}
 					range={range}
 					onRangeChange={(next) => {

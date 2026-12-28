@@ -63,8 +63,8 @@ export interface OutcomeScope {
  */
 export const OUTCOME_LEGEND_LABELS = {
 	reviews: "Reviews by outcome",
-	results: "Observations by outcome",
-	checkedResults: "Observations checked by an admin",
+	results: "Results by outcome",
+	checkedResults: "Results checked by an admin",
 	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
 	openReviews: "Reviews not finished yet",
 	feedback: "Feedback by delivery",
@@ -219,12 +219,15 @@ export function overviewFeedbackSlots(
 			search: { ...scopeSearch(scope), state },
 		};
 	const slots = feedbackSlots(counts, scope).map((slot): OutcomeSlot => {
+		if (slot.key === "UNCONFIRMED") {
+			return { ...slot, def: { ...slot.def, badgeVariant: "default" } };
+		}
 		if (slot.key !== "WITHHELD") {
 			return slot;
 		}
 		return {
 			...slot,
-			def: { ...slot.def, badgeVariant: "outline" },
+			def: { ...slot.def, badgeVariant: "warning" },
 			...shownSum([shownFigure(counts.withheld), shownFigure(counts.rejected)]),
 			target: search(["WITHHELD", "REJECTED"]),
 		};

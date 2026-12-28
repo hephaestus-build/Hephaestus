@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toUtcDayParam } from "@/lib/date-range-search";
+import { itemKindNoun } from "@/lib/item-kinds";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -28,6 +29,7 @@ import {
 	type ShownSum,
 	shownSum,
 } from "@/lib/small-counts";
+import { andList } from "@/lib/text";
 
 import { CardTitleLink } from "./CardTitleLink";
 import { OutcomeMix, type OutcomeMixProps } from "./OutcomeMix";
@@ -115,11 +117,11 @@ const STAGES: readonly StageDef[] = [
 	},
 	{
 		key: "results",
-		title: "Observations",
+		title: "Results",
 		icon: ScanSearchIcon,
-		noun: (count) => (count === 1 ? "observation" : "observations"),
+		noun: (count) => (count === 1 ? "result" : "results"),
 		perBucket: (bucket) => bucket.results,
-		note: "Observations from personal reviews stay private and are not counted.",
+		note: "Results from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results
@@ -229,6 +231,7 @@ export function ReviewPipeline({
 						<CalendarCases
 							overview={overview}
 							selected={selected}
+							stages={shown}
 							workspaceSlug={workspaceSlug}
 							onSelect={setPicked}
 						/>
@@ -270,11 +273,13 @@ function alignedBuckets(
 }
 
 function CalendarCases({
+	stages,
 	overview,
 	selected,
 	workspaceSlug,
 	onSelect,
 }: {
+	stages: readonly StageDef[];
 	overview: ReviewOverview;
 	selected: ReviewBucket;
 	workspaceSlug: string;
@@ -313,7 +318,7 @@ function CalendarCases({
 				</SelectContent>
 			</Select>
 			<dl className="grid grid-cols-1 gap-2 sm:grid-cols-3" aria-live="polite">
-				{STAGES.map((stage) => {
+				{stages.map((stage) => {
 					const count = stage.perBucket(selected);
 					return (
 						<div key={stage.key}>
@@ -402,6 +407,7 @@ function StageTile({
 			<CardContent>
 				<OutcomeMix
 					total={total}
+					sideBySide={calendar}
 					slots={stage.slots(overview, scope)}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
@@ -438,6 +444,7 @@ function StageTile({
 						onSelect={onSelect}
 					/>
 				</OutcomeMix>
+				{stage.key === "reviews" && !stale && <WorkKinds counts={overview.workKinds} />}
 				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
 		</>
@@ -531,5 +538,17 @@ function StageSkeleton() {
 				<Skeleton className="h-4 w-40" />
 			</CardContent>
 		</Card>
+	);
+}
+
+function WorkKinds({ counts }: { counts?: Record<string, number> }) {
+	const kinds = Object.entries(counts ?? {}).sort(([, left], [, right]) => right - left);
+	if (kinds.length === 0) {
+		return null;
+	}
+	return (
+		<p className={cn("mt-3", OVERVIEW_TYPE.note)}>
+			{andList.format(kinds.map(([kind, count]) => `${count} ${itemKindNoun(kind, count)}`))}
+		</p>
 	);
 }

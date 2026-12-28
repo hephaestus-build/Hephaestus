@@ -9,6 +9,7 @@ import {
 	FEEDBACK_MODE_LABELS,
 	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
+import { getProviderTerms, isScmProvider } from "@/lib/provider/provider-terms";
 import { andList } from "@/lib/text";
 
 /** A fact whose read failed. Its row says so and never reads as set up. */
@@ -39,10 +40,14 @@ export function repositoriesFact(
 		return { status: "unknown" };
 	}
 	const entry = catalog.find((candidate) => candidate.kind === scmKind);
-	if (entry?.connectionState !== "ACTIVE" || entry.connectionId === undefined) {
+	if (
+		entry === undefined ||
+		entry.connectionState !== "ACTIVE" ||
+		entry.connectionId === undefined
+	) {
 		return { status: "not-connected" };
 	}
-	if (status === undefined) {
+	if (status === undefined || entry.problem !== undefined) {
 		return { status: "unknown" };
 	}
 	const { total, pending, errored } = status.resourceCounts;
@@ -70,13 +75,17 @@ export type PracticesFact = Unknown | { status: "known"; chosen: number };
 /** Whether a review model serves members, from `reviewModelServes`. */
 export type ReviewModelFact = Unknown | { status: "known"; serves: boolean };
 
-export type FeedbackModeFact = Unknown | ({ status: "known" } & FeedbackModeRollup);
+export type FeedbackModeFact =
+	| Unknown
+	| { status: "results-only" }
+	| ({ status: "known" } & FeedbackModeRollup);
 
 export type FirstReviewFact = Unknown | { status: "none" } | { status: "done" };
 
 /** What decides whether members get value from the workspace, each fact read from the server. */
 export interface WorkspaceSetupFacts {
 	repositories: RepositoriesFact;
+	source?: { kind: string; name: string };
 	practiceReviews: PracticeReviewsFact;
 	practices: PracticesFact;
 	reviewModel: ReviewModelFact;
@@ -84,7 +93,7 @@ export interface WorkspaceSetupFacts {
 	firstReview: FirstReviewFact;
 }
 
-export type WorkspaceSetupRowId = keyof WorkspaceSetupFacts;
+export type WorkspaceSetupRowId = Exclude<keyof WorkspaceSetupFacts, "source">;
 
 export interface WorkspaceSetupRow {
 	id: WorkspaceSetupRowId;
@@ -105,27 +114,29 @@ function row(
 	return { id, title, status, summary };
 }
 
-function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
-	const title = "Repositories";
+function repositoriesRow(
+	fact: RepositoriesFact,
+	source?: WorkspaceSetupFacts["source"],
+): WorkspaceSetupRow {
+	const kind = source?.kind;
+	const terms = isScmProvider(kind) ? getProviderTerms(kind) : undefined;
+	const units =
+		terms?.repositories.toLowerCase() ?? (source === undefined ? "repositories" : "sources");
+	const unit = terms?.repository.toLowerCase() ?? (source === undefined ? "repository" : "source");
+	const title = terms?.repositories ?? (source === undefined ? "Repositories" : source.name);
+	const connect =
+		source === undefined
+			? "Connect a source to sync members’ work."
+			: `Connect ${source.name} to sync members’ work.`;
 	switch (fact.status) {
 		case "unknown": {
 			return row("repositories", title, "unknown", UNKNOWN_SUMMARY);
 		}
 		case "not-connected": {
-			return row(
-				"repositories",
-				title,
-				"to-do",
-				"Not connected. Connect GitHub or GitLab to sync members’ work.",
-			);
+			return row("repositories", title, "to-do", `Not connected. ${connect}`);
 		}
 		case "empty": {
-			return row(
-				"repositories",
-				title,
-				"to-do",
-				"Connected. Add a repository to start syncing work.",
-			);
+			return row("repositories", title, "to-do", `Connected. Add a ${unit} to start syncing work.`);
 		}
 		case "waiting": {
 			return row(
@@ -148,7 +159,7 @@ function repositoriesRow(fact: RepositoriesFact): WorkspaceSetupRow {
 				"repositories",
 				title,
 				"done",
-				`${fact.repositories} ${fact.repositories === 1 ? "repository" : "repositories"} synced.`,
+				`${fact.repositories} ${fact.repositories === 1 ? unit : units} synced.`,
 			);
 		}
 	}
@@ -221,6 +232,9 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 	const title = "Feedback mode";
 	if (fact.status === "unknown") {
 		return row("feedbackMode", title, "unknown", UNKNOWN_SUMMARY);
+	}
+	if (fact.status === "results-only") {
+		return row("feedbackMode", title, "done", "Reviews record results for the selected practices.");
 	}
 	// Set up means an admin chose a default mode, with the work copy on or off. With no choice, nothing is
 	// posted on the work.
@@ -306,7 +320,7 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 /** The task list, one row for each fact, in the order an admin sets them up. */
 export function workspaceSetupRows(facts: WorkspaceSetupFacts): WorkspaceSetupRow[] {
 	return [
-		repositoriesRow(facts.repositories),
+		repositoriesRow(facts.repositories, facts.source),
 		practiceReviewsRow(facts.practiceReviews),
 		practicesRow(facts.practices),
 		reviewModelRow(facts.reviewModel),

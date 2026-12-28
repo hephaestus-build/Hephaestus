@@ -63,7 +63,7 @@ describe("practiceTotals", () => {
 		expect(totals.hidden).toStrictEqual({ practices: 1, results: figure(33) });
 		expect(totals.results?.total).toStrictEqual(tileFigures().total);
 		expect(practiceTotalsNotes(totals)[0]).toBe(
-			"The totals include 1 practice that the filters hide, with 33 observations.",
+			"The totals include 1 practice that the filters hide, with 33 results.",
 		);
 	});
 
@@ -90,7 +90,7 @@ describe("practiceTotals", () => {
 		const hidden = { ...thinControllers, results: { ...thinControllers.results, notMet: null } };
 		const overview = { ...practiceReviewOverview, practices: [hidden, ...shown] };
 		expect(practiceTotalsNotes(practiceTotals(overview, shown))[0]).toBe(
-			"The totals include 1 practice that the filters hide, with at least 24 observations.",
+			"The totals include 1 practice that the filters hide, with at least 24 results.",
 		);
 	});
 });

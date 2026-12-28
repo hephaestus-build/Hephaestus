@@ -39,6 +39,7 @@ export interface OutcomeMixProps {
 	flags?: { label: string; slots: readonly OutcomeSlot[] };
 	noun: (total: number) => string;
 	totalLink?: ReactElement;
+	sideBySide?: boolean;
 	/** The legend's accessible name. */
 	label: string;
 	/**
@@ -94,6 +95,7 @@ export function OutcomeMix({
 	flags,
 	noun,
 	totalLink,
+	sideBySide = false,
 	label,
 	delta,
 	children,
@@ -104,31 +106,44 @@ export function OutcomeMix({
 	const shownFlags =
 		flags?.slots.filter(({ count, missing }) => count > 0 || (missing ?? 0) > 0) ?? [];
 	const legend = slots.map((slot) => legendSlot(workspaceSlug, slot));
-	return (
-		<div className="flex flex-col gap-3">
+	const timeline = (
+		<div className="space-y-3">
 			<div className="space-y-1">
 				<Total total={total} noun={noun} totalLink={totalLink} />
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
 			</div>
 			{children}
-			<OutcomeStrip
-				slots={legend}
-				label={label}
-				afterLegend={
-					shownFlags.length === 0 && trailing === undefined ? undefined : (
-						<>
-							<OutcomeLegend
-								slots={shownFlags.map((slot) => legendSlot(workspaceSlug, slot))}
-								label={flags?.label ?? ""}
-								quiet
-								className="contents"
-							/>
-							{trailing}
-						</>
-					)
-				}
-			/>
+		</div>
+	);
+	const distribution = (
+		<OutcomeStrip
+			slots={legend}
+			label={label}
+			afterLegend={
+				shownFlags.length === 0 && trailing === undefined ? undefined : (
+					<>
+						<OutcomeLegend
+							slots={shownFlags.map((slot) => legendSlot(workspaceSlug, slot))}
+							label={flags?.label ?? ""}
+							quiet
+							className="contents"
+						/>
+						{trailing}
+					</>
+				)
+			}
+		/>
+	);
+	return (
+		<div
+			className={cn(
+				"grid gap-3",
+				sideBySide && "@3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @3xl:items-center @3xl:gap-6",
+			)}
+		>
+			{timeline}
+			{distribution}
 			{link}
 		</div>
 	);

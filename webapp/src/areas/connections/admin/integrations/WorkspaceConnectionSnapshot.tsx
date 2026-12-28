@@ -19,12 +19,17 @@ import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 import type { PanelState } from "@/lib/panel-state";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
+import { connectionProblemCopy, repairLinkLabel } from "./connection-problem-copy";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
-import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 
 export interface ConnectionSnapshot {
 	entry: IntegrationCatalogEntry;
 	sync?: PanelState<{ statusRead: ConnectionSyncStatus }>;
+}
+
+export function connectionNeedsAttention({ entry, sync }: ConnectionSnapshot) {
+	const health = sync?.status === "ready" ? sync.statusRead.health : undefined;
+	return entry.problem !== undefined || health === "DEGRADED" || health === "FAILED";
 }
 
 export function WorkspaceConnectionSnapshot({
@@ -39,6 +44,7 @@ export function WorkspaceConnectionSnapshot({
 		.find(({ id }) => id === "integrations")?.link;
 	return (
 		<Section
+			id="workspace-integrations"
 			title="Integrations"
 			actions={
 				<Button size="sm" variant="outline" render={<Link {...integrations} />}>
@@ -68,27 +74,43 @@ export function WorkspaceConnectionSnapshot({
 						{view.connections.map(({ entry, sync }) => {
 							const detail = definitionFor(DETAIL_ROUTE, entry.kind, undefined);
 							const status = sync?.status === "ready" ? sync.statusRead : undefined;
+							const problem =
+								entry.problem &&
+								connectionProblemCopy(
+									entry.problem,
+									entry.kind,
+									entry.displayName,
+									entry.noActionReason === "NOT_ENABLED",
+								);
+							const syncHealth = status?.activeJob == null ? status?.health : "SYNCING";
+							const health = problem === undefined ? syncHealth : "DEGRADED";
+							const repair = repairLinkLabel(entry.problem, entry.kind, entry.displayName);
 							return (
 								<Item render={<li />} variant="row" key={entry.kind}>
 									<ItemContent>
 										<ItemTitle>{entry.displayName}</ItemTitle>
-										<WorkspaceConnectionStateNotice
-											problem={entry.problem}
-											kind={entry.kind}
-											displayName={entry.displayName}
-											notEnabled={entry.noActionReason === "NOT_ENABLED"}
-										/>
+										{problem && <ItemDescription>{problem.title}</ItemDescription>}
 										{status?.lastSuccessfulSyncAt && (
 											<ItemDescription>
 												Last synced <RelativeTime value={status.lastSuccessfulSyncAt} />
 											</ItemDescription>
 										)}
-										{status !== undefined && status.lastSuccessfulSyncAt === undefined && (
-											<ItemDescription>No completed sync</ItemDescription>
+										{status?.lastSuccessfulSyncAt === undefined && status?.lastEventProcessedAt && (
+											<ItemDescription>
+												Last event <RelativeTime value={status.lastEventProcessedAt} />
+											</ItemDescription>
 										)}
-										{entry.connectionState !== "ACTIVE" && entry.problem == null && (
-											<ItemDescription>Not connected</ItemDescription>
+										{status !== undefined &&
+											status.lastSuccessfulSyncAt === undefined &&
+											status.lastEventProcessedAt === undefined && (
+												<ItemDescription>No successful sync recorded</ItemDescription>
+											)}
+										{sync === undefined && entry.connectionState === "ACTIVE" && (
+											<ItemDescription>Sync status unknown</ItemDescription>
 										)}
+										{sync === undefined &&
+											entry.connectionState !== "ACTIVE" &&
+											entry.problem == null && <ItemDescription>Not connected</ItemDescription>}
 										{sync?.status === "loading" && (
 											<ItemDescription>Checking sync status</ItemDescription>
 										)}
@@ -102,21 +124,25 @@ export function WorkspaceConnectionSnapshot({
 										)}
 									</ItemContent>
 									<ItemActions className="flex-wrap justify-end">
-										{status && entry.problem == null && (
+										{health !== undefined && (
 											<WorkspaceConnectionHealthBadge
-												health={status.activeJob == null ? status.health : "SYNCING"}
-												synced={status.lastSuccessfulSyncAt != null}
+												health={health}
+												synced={status?.lastSuccessfulSyncAt != null}
 											/>
 										)}
-										{detail !== undefined && (
-											<Button
-												size="sm"
-												variant="ghost"
-												render={<Link to={detail} params={{ workspaceSlug }} />}
-											>
-												Open {entry.displayName}
-											</Button>
-										)}
+										<Button
+											size="sm"
+											variant="ghost"
+											render={
+												detail === undefined ? (
+													<Link {...integrations} />
+												) : (
+													<Link to={detail} params={{ workspaceSlug }} />
+												)
+											}
+										>
+											{repair ?? `Open ${entry.displayName}`}
+										</Button>
 									</ItemActions>
 								</Item>
 							);

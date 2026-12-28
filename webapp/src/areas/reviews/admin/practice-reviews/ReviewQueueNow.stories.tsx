@@ -112,15 +112,15 @@ export const Busy = meta.story({
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
 		).toEqual(["Work", "State", "Since / Waited"]);
-		await expect(rows[0]).toHaveTextContent("#1423Running3 min");
-		await expect(rows[2]).toHaveTextContent("#1431Waiting4 min");
+		await expect(rows[0]).toHaveTextContent(/#1423.*Running3 min/u);
+		await expect(rows[2]).toHaveTextContent(/#1431.*Waiting4 min/u);
 		const lefts = (column: number) =>
 			new Set(
 				rows.map((row) => Math.round(row.children[column]?.getBoundingClientRect().left ?? 0)),
 			);
 		await expect(lefts(2).size).toBe(1);
 		// A queued review opens its sheet over the page.
-		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "#1423" }))).toEqual([
+		await expect(levelsOpenedBy(canvas.getByRole("link", { name: /#1423/u }))).toEqual([
 			"review:0c0c0c0c-0000-4000-8000-000000000001",
 		]);
 		// The link names no count: it opens reviews by status, which need not add up to the figures.
@@ -247,7 +247,7 @@ export const OnHold = meta.story({
 		await expect(new URL(held.href).searchParams.get("queueState")).toBe("HELD");
 		await expect(rowsOf(canvas)).toHaveLength(1);
 		// A row names its work, never a person (ADR 0164).
-		await expect(rowsOf(canvas)[0]).toHaveTextContent("#1431On hold42 min");
+		await expect(rowsOf(canvas)[0]).toHaveTextContent(/#1431.*On hold42 min/u);
 	},
 });
 

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ScanSearchIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -11,11 +12,13 @@ import {
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { OutcomeStrip } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Badge } from "@/components/ui/badge";
 import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -45,6 +48,7 @@ import {
 	scopeSearch,
 	slotsTotal,
 } from "./review-outcomes";
+import type { ReviewRange } from "./review-range";
 import type { ResultsSearch } from "./review-search";
 import type { OverviewRegionState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
@@ -55,8 +59,8 @@ export interface PracticeCountsTableProps {
 	state: OverviewRegionState;
 	workspaceSlug?: string;
 	scope?: OutcomeScope;
-	/** Show the first five practices with a warning and link to the full report. */
-	summary?: boolean;
+	/** The period carried when a practice opens its detail from the workspace snapshot. */
+	summary?: ReviewRange;
 	/**
 	 * The workspace's practices, to tell which are turned off today; absent while they load, when
 	 * none is hidden.
@@ -94,6 +98,7 @@ const SKELETON_ROWS = 4;
 
 /** The heads, each one line: the outcome's own word, and the long meaning in the head's (i). */
 const NOT_MET = OUTCOME_DEFS.NOT_MET.label;
+const MET = OUTCOME_DEFS.MET.label;
 const DOES_NOT_APPLY = OUTCOME_DEFS.DOES_NOT_APPLY.label;
 const COULD_NOT_DETERMINE = OUTCOME_DEFS.COULD_NOT_DETERMINE.label;
 const MARKED_INCORRECT = RESULT_MARK_DEFS.INCORRECT;
@@ -113,12 +118,11 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	results:
-		"Every observation about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
-	notMet:
-		"The observations of this practice whose outcome was not met, out of all its observations.",
-	doesNotApply: `The observations where the practice did not apply to the work, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
-	couldNotDetermine: `The observations where the review could not decide, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
-	markedIncorrect: `The observations an admin marked incorrect, out of all its observations. They keep their outcome too. ${MARKED_INCORRECT.note}`,
+		"Every result about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
+	notMet: "The results of this practice whose outcome was not met, out of all its results.",
+	doesNotApply: `The results where the practice did not apply to the work, out of all its results. From ${minimumResults} results, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
+	couldNotDetermine: `The results where the review could not decide, out of all its results. From ${minimumResults} results, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
+	markedIncorrect: `The results an admin marked incorrect, out of all its results. They keep their outcome too. ${MARKED_INCORRECT.note}`,
 	feedbackDelivered:
 		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted, and in a practice's row neither is feedback from personal reviews.",
 } as const;
@@ -148,7 +152,7 @@ export function PracticeCountsTable({
 	state,
 	workspaceSlug,
 	scope,
-	summary = false,
+	summary,
 	practices,
 	filter,
 }: PracticeCountsTableProps) {
@@ -186,12 +190,10 @@ export function PracticeCountsTable({
 		(counts) => showTurnedOff || !isTurnedOff(counts.practiceSlug, practices),
 	);
 	const ordered = filtered && sort === "ATTENTION" ? needsALookFirst(filtered) : filtered;
-	const shown = summary
-		? ordered?.filter((row) => practiceMarker(row.results)).slice(0, 5)
-		: ordered;
+	const shown = summary === undefined ? ordered : ordered?.slice(0, 5);
 	// The tiles' own figures under the rows, and a line wherever the rows add up to something else.
 	const totals =
-		!summary && state.status === "ready" && shown
+		summary === undefined && state.status === "ready" && shown
 			? practiceTotals(state.overview, shown)
 			: undefined;
 	const notes = totals ? practiceTotalsNotes(totals) : [];
@@ -200,13 +202,17 @@ export function PracticeCountsTable({
 			? { workspaceSlug, scope }
 			: undefined;
 	const columns: readonly RecordTableColumn[] = [
-		{ label: "Practice" },
+		{
+			label: "Practice",
+			className: summary === undefined ? undefined : "@2xl:min-w-56 @2xl:w-2/5",
+		},
 		// Six columns of counts, each head at most two lines; the practice's name takes the rest.
 		{
-			label: "Observations",
+			label: "Results",
 			className: COUNT_COLUMN,
-			info: <ColumnInfo label="Observations">{COLUMN_INFO.results}</ColumnInfo>,
+			info: <ColumnInfo label="Results">{COLUMN_INFO.results}</ColumnInfo>,
 		},
+		...(summary === undefined ? [] : [{ label: MET, className: COUNT_COLUMN }]),
 		{
 			label: NOT_MET,
 			className: COUNT_COLUMN,
@@ -232,20 +238,20 @@ export function PracticeCountsTable({
 			className: COUNT_COLUMN,
 			info: <ColumnInfo label={DELIVERED}>{COLUMN_INFO.feedbackDelivered}</ColumnInfo>,
 		},
-		{ label: "Open", srOnly: true, className: "w-32" },
+		...(summary === undefined ? [{ label: "Open", srOnly: true, className: "w-32" }] : []),
 	];
 	if (recorded?.length === 0) {
 		return (
 			<EmptyState
 				icon={<ScanSearchIcon />}
 				title="No practice figures in this range"
-				description="Practices appear here once an operational review, such as a scan, or a review of your team records an observation about them. Personal reviews are not counted."
+				description="Practices appear here once an operational review, such as a scan, or a review of your team records a result about them. Personal reviews are not counted."
 			/>
 		);
 	}
 	return (
 		<div className="space-y-3">
-			{!summary && (
+			{summary === undefined && (
 				<div
 					role="group"
 					aria-label="Practice filters"
@@ -279,7 +285,13 @@ export function PracticeCountsTable({
 					columns={columns}
 					rows={shown}
 					rowKey={(counts) => counts.practiceSlug}
-					renderRow={(counts) => <PracticeCountsRow counts={counts} links={links} />}
+					renderRow={(counts) =>
+						summary === undefined ? (
+							<PracticeCountsRow counts={counts} links={links} />
+						) : (
+							<PracticeSummaryRow counts={counts} links={links} range={summary} />
+						)
+					}
 					empty={
 						<span className="text-muted-foreground">
 							{summary
@@ -328,7 +340,7 @@ function WithheldCells({ columns }: { columns: number }) {
 	);
 }
 
-/** How many columns count observations, before the one that counts feedback. */
+/** How many columns count results, before the one that counts feedback. */
 const RESULT_COLUMNS = 5;
 
 interface CountLinks {
@@ -340,6 +352,7 @@ type CountCell = [label: string, value: ShownSum, of?: ShownSum];
 const resultCountFilters: Partial<
 	Record<string, Partial<Pick<ResultsSearch, "outcome" | "markedIncorrect">>>
 > = {
+	[MET]: { outcome: ["MET"] },
 	[NOT_MET]: { outcome: ["NOT_MET"] },
 	[DOES_NOT_APPLY]: { outcome: ["DOES_NOT_APPLY"] },
 	[COULD_NOT_DETERMINE]: { outcome: ["COULD_NOT_DETERMINE"] },
@@ -359,14 +372,21 @@ function CountCells({
 	feedback,
 	className,
 	links,
-}: Pick<PracticeTotals, "results" | "feedback"> & { className?: string; links?: CountLinks }) {
+	met,
+}: Pick<PracticeTotals, "results" | "feedback"> & {
+	className?: string;
+	links?: CountLinks;
+	met?: ShownSum;
+}) {
+	const resultColumns = met === undefined ? RESULT_COLUMNS : RESULT_COLUMNS + 1;
 	if (results === null && feedback === null) {
-		return <WithheldCells columns={RESULT_COLUMNS + 1} />;
+		return <WithheldCells columns={resultColumns + 1} />;
 	}
 	const cells: CountCell[] = [];
 	if (results !== null) {
 		cells.push(
-			["Observations", results.total],
+			["Results", results.total],
+			...(met === undefined ? [] : [[MET, met, results.total] satisfies CountCell]),
 			[NOT_MET, results.notMet, results.total],
 			[DOES_NOT_APPLY, results.doesNotApply, results.total],
 			[COULD_NOT_DETERMINE, results.couldNotDetermine, results.total],
@@ -401,7 +421,7 @@ function CountCells({
 	});
 	return (
 		<>
-			{results === null && <WithheldCells columns={RESULT_COLUMNS} />}
+			{results === null && <WithheldCells columns={resultColumns} />}
 			{drawn}
 			{feedback === null && <WithheldCells columns={1} />}
 		</>
@@ -452,7 +472,7 @@ function StackedColumnInfo() {
 			<InfoTip label={label}>
 				<InfoLines
 					lines={[
-						{ term: "Observations", text: COLUMN_INFO.results },
+						{ term: "Results", text: COLUMN_INFO.results },
 						{ term: NOT_MET, text: COLUMN_INFO.notMet },
 						{ term: DOES_NOT_APPLY, text: COLUMN_INFO.doesNotApply },
 						{ term: COULD_NOT_DETERMINE, text: COLUMN_INFO.couldNotDetermine },
@@ -554,5 +574,59 @@ function PracticeCountsRow({
 				links={links && { ...links, scope: { ...links.scope, practiceSlug: counts.practiceSlug } }}
 			/>
 		</PracticeTableRow>
+	);
+}
+
+function PracticeSummaryRow({
+	counts,
+	links,
+	range,
+}: {
+	counts: ReviewPracticeCounts;
+	links?: CountLinks;
+	range: ReviewRange;
+}) {
+	const scope = links && { ...links.scope, practiceSlug: counts.practiceSlug };
+	return (
+		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
+			<TableCell className="space-y-2 whitespace-normal @2xl:min-w-56">
+				{links ? (
+					<InlineLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews/overview"
+								params={{ workspaceSlug: links.workspaceSlug }}
+								search={{ range, detail: [detailStackKey(practiceLevel(counts.practiceSlug))] }}
+							/>
+						}
+						className="wrap-break-word"
+					>
+						<span className="font-semibold">{counts.practiceName}</span>
+					</InlineLink>
+				) : (
+					<span className="font-semibold wrap-break-word">{counts.practiceName}</span>
+				)}
+				<div>
+					<Marker counts={counts} />
+				</div>
+				{counts.results !== null && (
+					<OutcomeStrip
+						label={`${counts.practiceName} results by outcome`}
+						slots={resultSlots(counts.results, scope).map((slot) => ({
+							...slot,
+							label: slot.def.label.toLowerCase(),
+							link: links && slot.target && (
+								<ReviewListLink workspaceSlug={links.workspaceSlug} destination={slot.target} />
+							),
+						}))}
+					/>
+				)}
+			</TableCell>
+			<CountCells
+				{...rowCounts(counts)}
+				met={shownFigure(counts.results?.met ?? null)}
+				links={links && scope && { ...links, scope }}
+			/>
+		</TableRow>
 	);
 }

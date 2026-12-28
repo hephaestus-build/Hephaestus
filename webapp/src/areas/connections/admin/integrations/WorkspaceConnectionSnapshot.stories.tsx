@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
@@ -67,5 +67,35 @@ export const UncheckedSync = meta.story({
 export const ReadError = meta.story({
 	args: {
 		view: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
+	},
+});
+
+export const OneSourceFails = meta.story({
+	args: {
+		view: {
+			status: "ready",
+			connections: [
+				github,
+				{
+					entry: {
+						kind: "OUTLINE",
+						displayName: "Outline",
+						managedAtProvider: false,
+						connectionId: 2,
+						connectionState: "ACTIVE",
+						credentialsStored: true,
+						nextAction: "CONNECT",
+						problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" },
+					},
+					sync: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		const [healthy, refused] = canvas.getAllByRole("listitem");
+		await expect(within(healthy).getByText(/Last synced/u)).toBeVisible();
+		await expect(within(refused).getByRole("link", { name: /replace/u })).toBeVisible();
+		await expect(within(refused).getByText("We could not check sync status")).toBeVisible();
 	},
 });

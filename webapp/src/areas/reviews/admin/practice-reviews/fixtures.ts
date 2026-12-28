@@ -3049,6 +3049,7 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
 export const practiceReviewOverview: ShownReviewOverview = {
+	workKinds: { [ITEM_KIND.pullRequest]: 39 },
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
 	bucket: "DAY",

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import type { Practice } from "@/api/types.gen";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -9,6 +10,7 @@ import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 
 import { finishedInRange } from "./overview-counts";
 import { PracticeCountsTable } from "./PracticeCountsTable";
+import { reviewLevel } from "./review-levels";
 import type { OutcomeScope } from "./review-outcomes";
 import { REVIEW_RANGE_DEFS, REVIEW_RANGE_OPTIONS, type ReviewRange } from "./review-range";
 import type { PreviousReviewPeriodState, ReviewOverviewState } from "./review-states";
@@ -27,6 +29,7 @@ export interface WorkspaceReviewActivityProps {
 	queue: ReviewQueueState;
 	timing: ReviewTimingState;
 	practices?: readonly Practice[];
+	feedbackSupported?: boolean;
 }
 
 export function WorkspaceReviewActivity({
@@ -39,6 +42,7 @@ export function WorkspaceReviewActivity({
 	queue,
 	timing,
 	practices,
+	feedbackSupported = true,
 }: WorkspaceReviewActivityProps) {
 	const rangeDef = REVIEW_RANGE_DEFS[range];
 	const report = workspaceAdminEntries({ workspaceSlug, isOwner: false })
@@ -55,6 +59,9 @@ export function WorkspaceReviewActivity({
 				/>
 				<ReviewQueueCard
 					workspaceSlug={workspaceSlug}
+					openReview={(reviewId) => (
+						<Link {...report} search={{ range, detail: [detailStackKey(reviewLevel(reviewId))] }} />
+					)}
 					queue={queue}
 					timing={timing}
 					finished={finishedInRange(overview, scope)}
@@ -72,6 +79,7 @@ export function WorkspaceReviewActivity({
 					<ReviewPipeline
 						aria-label="Review activity by date"
 						layout="calendar"
+						stages={feedbackSupported ? undefined : ["reviews", "results"]}
 						state={overview}
 						previous={previous}
 						previousName={rangeDef.previous}
@@ -81,9 +89,14 @@ export function WorkspaceReviewActivity({
 				)}
 			</Section>
 			<Section
-				title="Practices that need a look"
+				title="Practice activity"
+				description="Practices that need a look come first, followed by those with the most results."
 				actions={
-					<Button variant="outline" size="sm" render={<Link {...report} search={{ range }} />}>
+					<Button
+						variant="outline"
+						size="sm"
+						render={<Link {...report} search={{ range }} hash="practice-review-counts" />}
+					>
 						Open the review overview
 					</Button>
 				}
@@ -94,7 +107,7 @@ export function WorkspaceReviewActivity({
 						workspaceSlug={workspaceSlug}
 						scope={scope}
 						practices={practices}
-						summary
+						summary={range}
 					/>
 				)}
 			</Section>

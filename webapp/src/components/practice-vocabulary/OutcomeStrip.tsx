@@ -9,6 +9,8 @@ import {
 import { InlineLink } from "@/components/ui/inline-link";
 import { sumText } from "@/lib/small-counts";
 
+import { OUTCOME_DEFS } from "./outcome-defs";
+
 export interface OutcomeStripSlot {
 	key: string;
 	def: StatusDef;
@@ -27,8 +29,7 @@ interface OutcomeLegendProps {
 
 const fill: Record<BadgeVariant, string> = {
 	default: "bg-foreground",
-	// An open question is the quiet badge, but in a bar it must differ from "does not apply".
-	secondary: "bg-foreground",
+	secondary: "bg-muted-foreground/50",
 	destructive: "bg-destructive",
 	outline: "bg-border",
 	success: "bg-success",
@@ -103,7 +104,10 @@ export function OutcomeStrip({ slots, label, afterLegend }: OutcomeStripProps) {
 						<span
 							key={key}
 							data-slot="outcome-segment"
-							className={cn("min-w-0 grow-(--outcome-count) basis-0", fill[def.badgeVariant])}
+							className={cn(
+								"min-w-0 grow-(--outcome-count) basis-0",
+								def === OUTCOME_DEFS.COULD_NOT_DETERMINE ? "bg-foreground" : fill[def.badgeVariant],
+							)}
 							style={{ "--outcome-count": count }}
 						/>
 					))}

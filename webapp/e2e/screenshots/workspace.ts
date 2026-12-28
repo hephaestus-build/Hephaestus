@@ -50,6 +50,8 @@ import {
 	harbourCourse,
 	minutesAgo,
 	orbitCourse,
+	seminarCourse,
+	studioCourse,
 	story,
 } from "#screenshot-story";
 
@@ -478,9 +480,21 @@ const integrations: IntegrationCatalogEntry[] = [
 		managedAtProvider: false,
 		credentialsStored: false,
 		displayName: "Outline",
+		connectionId: 3,
+		connectionState: "ACTIVE",
 		kind: "OUTLINE",
 	},
 ];
+
+const boardIntegration: IntegrationCatalogEntry = {
+	kind: "FIGMA",
+	displayName: "Figma",
+	connectionId: 4,
+	connectionState: "ACTIVE",
+	nextAction: "NONE",
+	credentialsStored: false,
+	managedAtProvider: true,
+};
 
 const githubSync: Wire<ConnectionSyncStatus> = {
 	connectionId: 1,
@@ -627,12 +641,86 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 };
 
 const ws = `*/workspaces/${WORKSPACE}`;
+const focusedCourses = [studioCourse, seminarCourse];
+
+function courseWorkspaceHandlers(role: WorkspaceMembership["role"]) {
+	return focusedCourses.flatMap((course, index) => {
+		const coursePath = `*/workspaces/${course.slug}`;
+		const { provider } = course.work[0].item;
+		const reviewed = new Set(
+			course.practices.map(({ workspacePracticeSlug }) => workspacePracticeSlug),
+		);
+		const stores = new Set(course.work.map(({ item }) => item.container));
+		const connectionId = 40 + index;
+		return [
+			http.get(coursePath, () =>
+				HttpResponse.json({
+					...workspaceDetail,
+					id: connectionId,
+					workspaceSlug: course.slug,
+					displayName: course.name,
+					providerType: undefined,
+				}),
+			),
+			http.get(`${coursePath}/members/me`, () => HttpResponse.json(membership(role))),
+			http.get(`${coursePath}/onboarding/me`, () =>
+				HttpResponse.json({ ...onboarding, workspaceName: course.name }),
+			),
+			http.get(`${coursePath}/connections/catalog`, () =>
+				HttpResponse.json(
+					[...integrations, boardIntegration]
+						.filter(({ kind }) => kind === provider)
+						.map((integration) => ({
+							...integration,
+							connectionId,
+							connectionState: "ACTIVE",
+							nextAction: "SYNC",
+						})),
+				),
+			),
+			http.get(`${coursePath}/connections/${connectionId}/sync`, () =>
+				HttpResponse.json({
+					...githubSync,
+					connectionId,
+					kind: provider,
+					...(provider === "FIGMA"
+						? {
+								backfillSupported: false,
+								lastSuccessfulSyncAt: undefined,
+								lastEventProcessedAt: daysAgo(2),
+								resourceCounts: { total: 0, pending: 0, stale: 0, errored: 0 },
+							}
+						: { resourceCounts: { ...githubSync.resourceCounts, total: stores.size } }),
+				}),
+			),
+			http.get(`${coursePath}/model-assignments`, () => HttpResponse.json(agents)),
+			http.get(`${coursePath}/practices`, () =>
+				HttpResponse.json(setupPractices.filter(({ slug }) => reviewed.has(slug))),
+			),
+			http.get(`${coursePath}/practices/feedback-modes`, () =>
+				HttpResponse.json(
+					course.feedback.length > 0
+						? feedbackModes.rollup
+						: {
+								...feedbackModes.rollup,
+								automatic: 0,
+								automaticWorkCopyOff: 0,
+								onRequest: 0,
+								off: course.practices.length,
+								defaultMode: "OFF",
+							},
+				),
+			),
+		];
+	});
+}
 
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
 export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
 	let { getStartedHidden } = onboarding;
 	return [
 		...overviewHandlers(role, instanceAdmin),
+		...courseWorkspaceHandlers(role),
 		http.get("*/user", () =>
 			HttpResponse.json(
 				instanceAdmin
@@ -663,6 +751,14 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			HttpResponse.json([
 				workspace,
 				workspaceListItem(harbourCourse.slug, { displayName: harbourCourse.name, id: 2 }),
+				...focusedCourses.map((course, index) =>
+					workspaceListItem(course.slug, {
+						displayName: course.name,
+						id: 40 + index,
+						providerType: undefined,
+						practicesEnabled: true,
+					}),
+				),
 			]),
 		),
 		http.get(`*/workspaces/${harbourCourse.slug}`, () =>
@@ -681,8 +777,16 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			HttpResponse.json({ ...onboarding, workspaceName: harbourCourse.name }),
 		),
 		http.get(ws, () => HttpResponse.json(workspaceDetail)),
-		http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
+		http.get(`${ws}/connections/catalog`, () =>
+			HttpResponse.json([...integrations, boardIntegration]),
+		),
 		http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
+		http.get(`${ws}/connections/3/sync`, () =>
+			HttpResponse.json({ ...githubSync, connectionId: 3, kind: "OUTLINE" }),
+		),
+		http.get(`${ws}/connections/4/sync`, () =>
+			HttpResponse.json({ ...githubSync, connectionId: 4, kind: "FIGMA" }),
+		),
 		http.get(`${ws}/connections/2/sync`, () =>
 			HttpResponse.json({
 				...githubSync,

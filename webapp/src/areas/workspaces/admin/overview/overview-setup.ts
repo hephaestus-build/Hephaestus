@@ -1,15 +1,39 @@
 import type { WorkspaceOverview } from "@/api/types.gen";
+import type { WorkspaceSetupFacts } from "@/areas/workspaces/admin/settings/workspace-setup";
+import { getProviderTerms, isScmProvider } from "@/lib/provider/provider-terms";
 
 export function workspaceSetupPreferenceKey(reader: string | undefined, workspaceSlug: string) {
 	return reader === undefined ? undefined : `workspace-setup:${reader}:${workspaceSlug}`;
 }
 
-export function overviewSetupSteps(overview: WorkspaceOverview | undefined) {
+function sourceStep(overview: WorkspaceOverview | undefined, facts?: WorkspaceSetupFacts) {
+	const source = facts?.source;
+	const status = facts?.repositories.status;
+	if (source === undefined) {
+		return {
+			label: "Choose what Hephaestus reads",
+			done: status === "not-connected" ? false : undefined,
+		};
+	}
+	const checked = status !== undefined && status !== "unknown";
+	if (isScmProvider(source.kind)) {
+		return {
+			label: `Connect ${getProviderTerms(source.kind).repositories.toLowerCase()}`,
+			done: checked ? overview?.reviews?.sourceReady : undefined,
+		};
+	}
+	return { label: `Connect ${source.name}`, done: checked ? status === "synced" : undefined };
+}
+
+export function overviewSetupSteps(
+	overview: WorkspaceOverview | undefined,
+	facts?: WorkspaceSetupFacts,
+	feedbackSupported = true,
+) {
 	return [
 		{
-			label: "Choose what Hephaestus reads",
+			...sourceStep(overview, facts),
 			page: "integrations",
-			done: overview?.reviews?.sourceReady,
 		},
 		{
 			label: "Choose a model and budget",
@@ -33,11 +57,13 @@ export function overviewSetupSteps(overview: WorkspaceOverview | undefined) {
 			done: overview?.firstReviewAvailable,
 		},
 		{
-			label: "Choose how to send feedback",
+			label: feedbackSupported ? "Choose how to send feedback" : "Check how reviews return results",
 			page: "review-settings",
 			done:
 				overview?.feedback &&
-				(overview.feedback.automatic === true || overview.feedback.onRequest === true),
+				(!feedbackSupported ||
+					overview.feedback.automatic === true ||
+					overview.feedback.onRequest === true),
 		},
 	] as const;
 }

@@ -50,6 +50,26 @@ export const Loading = meta.story({
 	args: { overview: { status: "loading" }, timing: { status: "loading" } },
 });
 
+export const SidebarAt1280 = meta.story({
+	// The report has 1,280 px minus the expanded sidebar and the page insets.
+	decorators: [
+		(Story) => (
+			<div className="w-full max-w-[920px]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const name = canvas.getByRole("link", { name: "Thin controllers" });
+		await expect(name.getBoundingClientRect().width).toBeGreaterThan(90);
+		await expect(canvas.getByRole("columnheader", { name: "Met" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open the review overview" })).toHaveAttribute(
+			"href",
+			"/w/acme/admin/practices/reviews/overview?range=30d#practice-review-counts",
+		);
+	},
+});
+
 export const CalendarFailed = meta.story({
 	args: {
 		overview: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() },
