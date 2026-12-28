@@ -151,6 +151,8 @@ DELETE FROM public.agent_run WHERE id IN (SELECT id FROM public.gone_run);
 DELETE FROM public.item_event WHERE item_id IN (SELECT id FROM public.gone_item);
 DELETE FROM public.item WHERE id IN (SELECT id FROM public.gone_item);
 DROP TABLE public.gone_item, public.gone_review, public.gone_job, public.gone_run;
+-- The hourly job that ended the uploaded versions is gone, and nothing takes its lock again.
+DELETE FROM public.shedlock WHERE name = 'team-version-expiry-sweep';
         ]]></sql>
         <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
     </changeSet>
@@ -173,10 +175,8 @@ ALTER TABLE public.captured_work DROP COLUMN account_id;
 CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app
     USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
     WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
--- Two members who sent one board had a row each. The first keeps the key, and nobody holds the new key of the other.
-UPDATE public.captured_work w SET source_key = gen_random_uuid()
-    WHERE EXISTS (SELECT 1 FROM public.captured_work o
-        WHERE o.workspace_id = w.workspace_id AND o.kind = w.kind AND o.source_key = w.source_key AND o.id < w.id);
+-- Until now only its sender could read a review of a board. A new key, which no board holds, opens none of them to others.
+UPDATE public.captured_work SET source_key = gen_random_uuid();
 ALTER TABLE public.captured_work
     ADD CONSTRAINT uk_captured_work_source UNIQUE (workspace_id, kind, source_key),
     ADD CONSTRAINT uk_captured_work_workspace UNIQUE (id, workspace_id);
@@ -291,8 +291,10 @@ ALTER TABLE public.review_job
     DROP CONSTRAINT ck_review_job_outcome;
 UPDATE public.review_job SET cancellation_reason = 'BOARD_REVIEWS_OFF' WHERE cancellation_reason = 'TEAM_AI_NOT_PERMITTED';
 UPDATE public.review_job SET outcome = 'BOARD_REVIEWS_OFF' WHERE outcome = 'TEAM_AI_NOT_PERMITTED';
--- Only a team's review had the other reasons of a team.
-UPDATE public.review_job SET feedback_producer_reason = 'NOT_REQUESTED' WHERE feedback_producer_reason = 'NOT_TEAM_AUDIENCE';
+-- A review that stays was of no team. A member's own board has one of these reasons if its version ended first, and
+-- such a board took no feedback.
+UPDATE public.review_job SET feedback_producer_reason = 'NO_FEEDBACK_ROUTE' WHERE feedback_producer_reason IN
+    ('TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND');
 UPDATE public.review_job SET capture = replace(capture::text, '"TEAM_AI_NOT_PERMITTED"', '"BOARD_REVIEWS_OFF"')::jsonb
     WHERE capture::text LIKE '%"TEAM\_AI\_NOT\_PERMITTED"%';
 ALTER TABLE public.review_job

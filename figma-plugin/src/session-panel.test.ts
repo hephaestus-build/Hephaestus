@@ -126,7 +126,7 @@ function mount(
 }
 
 const workspaceList = "/api/host/workspaces";
-const autumn = { slug: "autumn", name: "Autumn", boardReviews: true };
+const autumn = { slug: "autumn", name: "Autumn", boardReviews: true, managesPractices: false };
 const refreshPath = "/api/host/session/refresh";
 const logoutPath = "/api/host/session/logout";
 
@@ -140,8 +140,8 @@ await test("the panel lists the workspaces and clears the list on sign-out", asy
 		}
 		assert.equal(path, workspaceList);
 		return Response.json([
-			{ slug: "autumn", name: "Autumn", boardReviews: true },
-			{ slug: "winter", name: "Winter", boardReviews: true },
+			{ slug: "autumn", name: "Autumn", boardReviews: true, managesPractices: false },
+			{ slug: "winter", name: "Winter", boardReviews: true, managesPractices: false },
 		]);
 	});
 	assert.equal(names(), undefined);

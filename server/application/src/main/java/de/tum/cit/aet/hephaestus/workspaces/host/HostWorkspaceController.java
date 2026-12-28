@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.host;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostWorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
@@ -48,10 +49,19 @@ public class HostWorkspaceController {
                         .findById(workspace.id())
                         .filter(WorkspaceQueries.ReviewWorkspace::active)
                         .map(state -> new HostWorkspaceDTO(
-                                workspace.slug(), workspace.displayName(), sharedWorkAi.takesBoardReviews(state)))
+                                workspace.slug(),
+                                workspace.displayName(),
+                                sharedWorkAi.takesBoardReviews(state),
+                                managesPractices(workspace.id(), session.accountId())))
                         .stream())
                 .sorted(Comparator.comparing(HostWorkspaceDTO::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(HostWorkspaceDTO::slug))
                 .toList();
+    }
+
+    private boolean managesPractices(long workspaceId, long accountId) {
+        return members.activeRole(workspaceId, accountId)
+                .filter(role -> role.isAtLeast(WorkspaceRole.ADMIN))
+                .isPresent();
     }
 }

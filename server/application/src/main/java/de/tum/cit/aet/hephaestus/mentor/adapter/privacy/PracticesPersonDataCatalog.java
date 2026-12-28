@@ -125,8 +125,8 @@ public class PracticesPersonDataCatalog
     }
 
     /**
-     * The board reviews that the person asked for (ADR 0165). Their results name no person, and only the requester
-     * reads them, so they are the requester's.
+     * The board reviews that the person asked for (ADR 0165). Their results name no person. They rest on the
+     * copy that the person sent, so they are the requester's.
      */
     private static final String OF_BOARD_REVIEW = "review_id=ANY(:boardReviews)";
 

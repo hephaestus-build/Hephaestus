@@ -412,7 +412,9 @@ export function createReviewFlow({
 				chosen.add(practiceId);
 			}
 			if (practices.length === 0 && from.boardReviews) {
-				message = "This workspace has no practice for boards.";
+				message = from.managesPractices
+					? "This workspace has no practice that gives feedback on a board. Add one in Practice setup, or change its feedback mode."
+					: "This workspace has no practice that gives feedback on a board.";
 			}
 		} else if (answer.problem.slug === "unknown-workspace") {
 			workspaceGone(from);

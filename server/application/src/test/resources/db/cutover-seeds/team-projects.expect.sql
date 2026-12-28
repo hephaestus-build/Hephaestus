@@ -29,8 +29,8 @@ BEGIN
     END IF;
     IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome, feedback_producer_reason) ORDER BY id)
         FROM review_job WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['44/BOARD_REVIEWS_OFF/NOT_REQUESTED', '45/BOARD_REVIEWS_OFF/NOT_REQUESTED',
-                               '46/BOARD_REVIEWS_OFF/NOT_REQUESTED'] THEN
+        IS DISTINCT FROM ARRAY['44/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE', '45/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE',
+                               '46/BOARD_REVIEWS_OFF/NO_FEEDBACK_ROUTE'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the jobs of the members, or their codes have the earlier names';
     END IF;
     IF (SELECT array_agg(right(id::text, 2) ORDER BY id) FROM result WHERE workspace_id = 979800)

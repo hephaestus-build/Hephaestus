@@ -49,7 +49,7 @@ Each guard checks the requesting workspace in SQL. Mirror sync cannot bypass a n
 `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/registry/RegisteredSourceSuppressions.java`
 asks the owner of the item kind whom a source names, and then asks Accounts which of these people are restricted.
 
-A board names each account that sent a copy of it. A restriction or an erasure of one of them withholds the board and its reviews.
+A board names each account that sent a copy of it. A restriction of one of them, or an erasure while it runs, withholds the board and its reviews. After an erasure, the copies of the other accounts and their reviews show again.
 An item kind without an owner suppresses all of its sources.
 
 OAuth state records the account that started a connection. Older rows can have no account.

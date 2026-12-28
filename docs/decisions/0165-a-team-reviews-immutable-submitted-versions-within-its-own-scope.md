@@ -313,7 +313,7 @@ These rules change:
 
 1. A board has no owner account. It is one `captured_work` row for each workspace and board key. Each copy that a member sends is a `captured_version` with its sender.
 2. A current member of the workspace reads all reviews of a board and can ask for a new one.
-   For this, the member signs in to the plugin and has the board's key. The member who asked has no further right.
+   For this, the member signs in to the plugin and has the board's key. The member who asked has no further right in the plugin. Their data export holds the observations on the copies that they sent.
 3. The mentor writes one feedback for everybody on the board.
 4. The AI choice of the member who asks applies to the review.
    Nothing personal of that member goes into the model call.

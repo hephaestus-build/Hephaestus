@@ -19,8 +19,18 @@ import { textElements } from "./review-view.ts";
 
 const BOARD = "7d3f2a10-0000-4000-8000-000000000001";
 const OTHER_BOARD = "7d3f2a10-0000-4000-8000-000000000002";
-const autumn: HostWorkspace = { slug: "autumn", name: "Autumn", boardReviews: true };
-const winter: HostWorkspace = { slug: "winter", name: "Winter", boardReviews: true };
+const autumn: HostWorkspace = {
+	slug: "autumn",
+	name: "Autumn",
+	boardReviews: true,
+	managesPractices: false,
+};
+const winter: HostWorkspace = {
+	slug: "winter",
+	name: "Winter",
+	boardReviews: true,
+	managesPractices: false,
+};
 const flows: HostPracticeChoice = { practiceId: 1, name: "Show one flow" };
 const names: HostPracticeChoice = { practiceId: 2, name: "Name each step" };
 const version: HostCapturedVersion = {
@@ -376,7 +386,17 @@ await test("a too large or missing preview, no practice, and a workspace without
 	none.session.listPractices.mock.mockImplementation(async () => ok([]));
 	await ready(none);
 	assert.equal(none.flow.view().canSubmit, false);
-	assert.match(none.flow.view().message, /no practice for boards/u);
+	assert.equal(
+		none.flow.view().message,
+		"This workspace has no practice that gives feedback on a board.",
+	);
+	const admin = setup();
+	admin.session.listPractices.mock.mockImplementation(async () => ok([]));
+	await ready(admin, [{ ...autumn, managesPractices: true }]);
+	assert.match(
+		admin.flow.view().message,
+		/Add one in Practice setup, or change its feedback mode/u,
+	);
 });
 
 await test("a review asks for at most 50 practices", async () => {

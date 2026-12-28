@@ -173,8 +173,8 @@ public class ReviewMemberAiPolicy {
     }
 
     /**
-     * Whether the member who asked for the job's board review is a current member no more. Nobody can read the review
-     * then, so it reads no work. False for every review that is not private.
+     * Whether the member who asked for the job's board review is a current member no more. Their membership and
+     * their AI choice are what lets a model read the copy that they sent. False for every other review.
      */
     public boolean requesterLeft(long workspaceId, UUID reviewId) {
         return requesters

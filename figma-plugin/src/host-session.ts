@@ -122,7 +122,8 @@ const isWorkspace = (value: unknown): value is HostWorkspace =>
 	isRecord(value) &&
 	isText(value.slug) &&
 	isText(value.name) &&
-	typeof value.boardReviews === "boolean";
+	typeof value.boardReviews === "boolean" &&
+	typeof value.managesPractices === "boolean";
 
 const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
 

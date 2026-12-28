@@ -50,8 +50,14 @@ const autumn: HostWorkspace = {
 	slug: "autumn-course",
 	name: "Autumn course",
 	boardReviews: true,
+	managesPractices: false,
 };
-const winter: HostWorkspace = { slug: "winter-course", name: "Winter course", boardReviews: true };
+const winter: HostWorkspace = {
+	slug: "winter-course",
+	name: "Winter course",
+	boardReviews: true,
+	managesPractices: false,
+};
 
 function clientStorage(saved?: SavedSession) {
 	const data = new Map<string, unknown>();

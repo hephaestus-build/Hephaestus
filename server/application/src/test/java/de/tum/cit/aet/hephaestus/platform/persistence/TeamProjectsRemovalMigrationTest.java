@@ -27,6 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("database")
 class TeamProjectsRemovalMigrationTest {
     private static final String CHANGELOG = "-refactor-remove-team-projects.xml";
+    private static final String USED = "SELECT concat_ws(' ', sum(cost_usd), sum(input_tokens + output_tokens))"
+            + " FROM llm_usage_event WHERE workspace_id = 979800";
 
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before"})
@@ -36,10 +38,15 @@ class TeamProjectsRemovalMigrationTest {
         else
             update(owner, liquibase -> liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression()));
         PracticeMigrationFixture.execute(owner, script("seed"));
+        var used = PracticeMigrationFixture.column(owner, USED);
+        assertThat(used).containsExactly("1.500000 660");
 
         update(owner, liquibase -> liquibase.update(new Contexts("prod")));
 
         PracticeMigrationFixture.execute(owner, script("expect"));
+        assertThat(PracticeMigrationFixture.column(owner, USED))
+                .as("what the workspace used of AI, also for the deleted reviews")
+                .isEqualTo(used);
         // The baseline has no such record and no captured board.
         if (release.equals("baseline")) return;
         assertThat(PracticeMigrationFixture.column(
@@ -53,8 +60,9 @@ class TeamProjectsRemovalMigrationTest {
                 .containsExactly("979804 979801", "979805 979802");
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT DISTINCT source_key FROM captured_work WHERE workspace_id = 979800"))
-                .as("the boards of two members stay two")
-                .hasSize(2);
+                .as("the key on the board opens neither review of the time when only its sender could read it")
+                .hasSize(2)
+                .doesNotContain("00000000-0000-4000-8000-000097980700");
     }
 
     @Test

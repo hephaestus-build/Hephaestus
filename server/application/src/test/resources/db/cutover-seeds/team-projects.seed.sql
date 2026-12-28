@@ -144,7 +144,16 @@ BEGIN
                 AND table_name = 'review_job' AND column_name = 'outcome')
                 THEN jsonb_build_object('outcome', 'TEAM_AI_NOT_PERMITTED') END,
             'feedback_producer', CASE WHEN seeded.audience = 'TEAM' THEN 'TEAM' ELSE 'MENTOR' END,
-            'feedback_producer_reason', CASE WHEN teams AND seeded.audience <> 'TEAM' THEN 'NOT_TEAM_AUDIENCE' ELSE 'NOT_REQUESTED' END));
+            'feedback_producer_reason', CASE WHEN NOT teams AND seeded.audience <> 'TEAM' THEN 'NO_FEEDBACK_ROUTE'
+                ELSE (ARRAY['TEAM_BOUND', 'NOT_REQUESTED', 'NO_CURRENT_TEAM', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE',
+                    'TEAM_AI_NOT_PERMITTED'])[seeded.n] END));
+        PERFORM pg_temp.put('llm_usage_event', base || at || jsonb_build_object('id', pg_temp.key(800 + seeded.n),
+            'job_type', 'PULL_REQUEST_REVIEW', 'source_type', 'REVIEW_JOB', 'source_id', pg_temp.key(40 + seeded.n),
+            'source_attempt', 0, 'input_tokens', 100, 'output_tokens', 10, 'cache_read_tokens', 0, 'cache_write_tokens', 0,
+            'reasoning_tokens', 0, 'total_calls', 1, 'search_units', 0, 'unreported_calls', 0, 'cost_usd', 0.25,
+            'pricing_state', 'PRICED', 'initial_pricing_state', 'PRICED', 'funding_source', 'WORKSPACE',
+            'measurement_verification', 'VERIFIED', 'call_state', 'ENDED', 'model_kind', 'CHAT', 'started_at', now(),
+            'ended_at', now(), 'review_id', pg_temp.key(10 + seeded.n), 'run_id', pg_temp.key(50 + seeded.n), 'lease_epoch', 1));
         PERFORM pg_temp.put('person_evidence_copy', base || jsonb_build_object('id', pg_temp.key(200 + seeded.n),
             'job_id', pg_temp.key(40 + seeded.n), 'state', 'READY', 'payload',
             jsonb_build_object('sandboxId', pg_temp.key(300 + seeded.n), 'words', 'goes')));

@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -134,9 +131,7 @@ public class BoardReviewRequestService {
     }
 
     /**
-     * A practice about a person's role has nobody to be about: the results of a board review name no person. Everybody
-     * who opens the board reads its feedback, so a practice that gives feedback only on request or in private is not
-     * offered.
+     * A practice about a person's role has nobody to be about: the results of a board review name no person.
      */
     private List<PracticeFacts> selectable(long workspaceId) {
         var descriptor = itemOptions.require(BOARD);
@@ -148,8 +143,7 @@ public class BoardReviewRequestService {
         var places = feedbackModes.effectivePlaces(
                 workspaceId, inUse.stream().map(PracticeFacts::id).toList());
         return inUse.stream()
-                .filter(practice -> places.getOrDefault(practice.id(), FeedbackPlaces.of(FeedbackMode.OFF))
-                        .allowsUnasked(FeedbackDestination.ON_WORK))
+                .filter(practice -> BoardReviews.takes(places.get(practice.id())))
                 .toList();
     }
 

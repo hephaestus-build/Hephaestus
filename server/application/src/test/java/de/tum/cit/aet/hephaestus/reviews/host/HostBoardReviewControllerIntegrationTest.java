@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -118,6 +119,9 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     private BoardCaptures captures;
 
     @Autowired
+    private StoppedPractices stoppedPractices;
+
+    @Autowired
     private MeetingTransactions meetings;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
@@ -153,19 +157,36 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     @Test
     void shouldListTheMembersWorkspacesAndSayWhichTakeBoardReviews() {
         var elsewhere = data.scenario().workspace();
-        memberships.createMembership(elsewhere, asker.account(), WorkspaceRole.MEMBER);
+        memberships.createMembership(elsewhere, asker.account(), WorkspaceRole.ADMIN);
         data.scenario();
 
         var listed = read(asker, "/host/workspaces", JsonNode.class);
 
         assertThat(listed.valueStream()
-                        .map(one -> one.path("slug").asString() + " "
-                                + one.path("boardReviews").asBoolean()))
+                        .map(one -> String.join(
+                                " ",
+                                one.path("slug").asString(),
+                                one.path("boardReviews").toString(),
+                                one.path("managesPractices").toString())))
                 .containsExactlyInAnyOrder(
-                        course.getWorkspaceSlug() + " true", elsewhere.getWorkspaceSlug() + " false");
+                        course.getWorkspaceSlug() + " true false", elsewhere.getWorkspaceSlug() + " false true");
 
         memberships.leave(elsewhere.getId(), asker.account());
         assertThat(read(asker, "/host/workspaces", JsonNode.class)).hasSize(1);
+    }
+
+    @Test
+    void shouldRunNoPracticeWhoseFeedbackBecamePrivateAfterTheRequest() {
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        UUID review = started(asker, stored.versionId());
+        assertThat(stoppedPractices.ofReview(workspace(), review)).isEmpty();
+
+        jdbc.update("UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE id = ?", practice);
+
+        assertThat(stoppedPractices.ofReview(workspace(), review)).containsExactly(practice);
+        assertThat(refusal(ask(asker, stored.versionId(), practice)))
+                .isEqualTo("review.refused.practices-not-eligible");
     }
 
     @Test
