@@ -16,7 +16,7 @@
 - [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (workspace isolation)
 - [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md) (the check before each paid call)
 
-> 2026-12-28. The tests now list each use by module and type or table. They no longer keep a list of published types.
+> 2026-12-28. The tests now list each use by module and type or table. A second class of the same module needs no new line. The list of published types and `PublishedTypesArchTest` are gone.
 
 ## Context
 
