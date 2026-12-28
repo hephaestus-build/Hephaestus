@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCitableTexts;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -514,10 +516,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
 
     /**
      * Each request's capture, in one read-only snapshot that checks the pin, its occasion and the work once for all of
-     * them, reading the clone only through {@code preparation}. {@link ScmCapturePreparation#fromMirror} reads the
-     * synced mirror as it is, with no fetch. Each request composes its own contribution, as its own capture would. A
-     * request that fails fails the whole read, as the first failing capture of a loop over the requests would; the
-     * contributions already composed are released.
+     * them. A request for a pull request tree first checks its pin and access, then prepares the tree outside the snapshot.
+     * {@link ScmCapturePreparation#fromMirror} uses the local mirror without a provider fetch.
+     * A failed request releases all prepared trees and completed contributions.
      *
      * @param requests requests that read the same occasion, or none
      */
@@ -527,38 +528,84 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         var eventId = requests.getFirst().eventId();
         if (requests.stream().anyMatch(request -> !Objects.equals(request.eventId(), eventId)))
             throw new IllegalArgumentException("One capture reads one occasion");
-        return transactions.snapshot(() -> {
-            // An event review captures its retained occasion: the same record, checked against current access again.
-            var occasion =
-                    eventId == null || !ScmWorkCapture.retains(pinned.item().kind())
-                            ? null
-                            : occasion(pinned.item(), pinned.version(), eventId);
-            ItemSnapshot verified = occasion != null ? occasion.snapshot() : pinItem(pinned.item(), pinned.version());
-            if (!Objects.equals(verified.integration(), pinned.integration())
-                    || !verified.roles().equals(pinned.roles())) throw versionUnavailable();
-            if (requests.stream()
-                    .anyMatch(request -> !request.sourceContractVersion()
-                                    .equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
-                            || request.scriptContractVersion() != 3))
-                // Each request is built in this process from this build's contract, and none is stored or sent, so a
-                // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
-                throw new IllegalArgumentException("Unsupported capture contract");
-            if (pinned.item().kind().equals(ScmItemEvents.REPOSITORY)
-                    || pinned.item().kind().equals(ScmItemEvents.FILE))
+        if (requests.stream()
+                .anyMatch(request ->
+                        !request.sourceContractVersion().equals(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE)
+                                || request.scriptContractVersion() != 3))
+            throw new IllegalArgumentException("Unsupported capture contract");
+        if (ScmRepositoryAccess.readsMirror(pinned.item().kind())) {
+            return transactions.snapshot(() -> {
+                verifyCapture(pinned, eventId);
                 return CaptureContribution.composeEach(requests, request -> captureTree(pinned, request));
-            var work = occasion != null
-                    ? new ScmWorkLookup.Work(occasion.work(), occasion.review())
-                    : workLookup.current(pinned.item());
-            return CaptureContribution.composeEach(
-                    requests,
-                    request -> workCapture.capture(
-                            pinned,
-                            request,
-                            work.work(),
-                            work.review(),
-                            occasion != null ? occasion.evidence() : null,
-                            preparation));
-        });
+            });
+        }
+        var treeInputs = new ArrayDeque<ScmWorkCapture.PreparedTree>();
+        var composed = new ArrayList<CaptureContribution>();
+        try {
+            var treeRequests = requests.stream()
+                    .filter(request -> ScmWorkCapture.retains(pinned.item().kind())
+                            && RepositoryTreeContentSource.readsClone(request.sources()))
+                    .toList();
+            if (!treeRequests.isEmpty()) {
+                var contexts = transactions.snapshot(() -> {
+                    var work = captureWork(pinned, eventId);
+                    return treeRequests.stream()
+                            .map(request -> work.context(workCapture, pinned, request, preparation))
+                            .toList();
+                });
+                for (var context : contexts) treeInputs.add(workCapture.prepareTree(context));
+            }
+            return transactions.snapshot(() -> {
+                var work = captureWork(pinned, eventId);
+                for (var request : requests) {
+                    var context = work.context(workCapture, pinned, request, preparation);
+                    var tree = ScmWorkCapture.retains(pinned.item().kind())
+                                    && RepositoryTreeContentSource.readsClone(request.sources())
+                            ? treeInputs.getFirst()
+                            : null;
+                    composed.add(workCapture.capture(context, tree));
+                    if (tree != null) treeInputs.removeFirst();
+                }
+                return List.copyOf(composed);
+            });
+        } catch (RuntimeException | Error failure) {
+            CaptureContribution.release(composed, failure);
+            CaptureContribution.release(
+                    treeInputs.stream()
+                            .map(ScmWorkCapture.PreparedTree::contribution)
+                            .toList(),
+                    failure);
+            throw failure;
+        }
+    }
+
+    private @Nullable Retained verifyCapture(ItemSnapshot pinned, @Nullable UUID eventId) {
+        // An event review captures its retained occasion, checked against current access again.
+        var occasion = eventId == null || !ScmWorkCapture.retains(pinned.item().kind())
+                ? null
+                : occasion(pinned.item(), pinned.version(), eventId);
+        ItemSnapshot verified = occasion != null ? occasion.snapshot() : pinItem(pinned.item(), pinned.version());
+        if (!Objects.equals(verified.integration(), pinned.integration())
+                || !verified.roles().equals(pinned.roles())) throw versionUnavailable();
+        return occasion;
+    }
+
+    private CaptureWork captureWork(ItemSnapshot pinned, @Nullable UUID eventId) {
+        var occasion = verifyCapture(pinned, eventId);
+        return occasion == null
+                ? new CaptureWork(workLookup.current(pinned.item()), null)
+                : new CaptureWork(new ScmWorkLookup.Work(occasion.work(), occasion.review()), occasion.evidence());
+    }
+
+    private record CaptureWork(
+            ScmWorkLookup.Work work, @Nullable ScmOccasionEvidence occasion) {
+        ScmCaptureContext context(
+                ScmWorkCapture capture,
+                ItemSnapshot pinned,
+                CaptureRequest request,
+                ScmCapturePreparation preparation) {
+            return capture.context(pinned, request, work.work(), work.review(), occasion, preparation);
+        }
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

@@ -180,7 +180,7 @@ public class ScmWorkCapture {
      * one only the occasion still names; the capture leaves out the words of anyone else who refuses.
      * {@code preparation} holds the fetch that ran before the transaction.
      */
-    CaptureContribution capture(
+    ScmCaptureContext context(
             ItemSnapshot pinned,
             CaptureRequest request,
             Issue work,
@@ -219,8 +219,7 @@ public class ScmWorkCapture {
             permitted.remove(PullRequestContentSource.DIFF);
             permittedRequest = request.withPermittedSources(permitted);
         }
-        return compose(
-                new ScmCaptureContext(pinned, permittedRequest, stored, preparation, capturedAt, captured, leftOut));
+        return new ScmCaptureContext(pinned, permittedRequest, stored, preparation, capturedAt, captured, leftOut);
     }
 
     /**
@@ -245,8 +244,25 @@ public class ScmWorkCapture {
         return people;
     }
 
-    @SuppressWarnings("ReferenceEquality") // Throwable.addSuppressed rejects the same exception instance.
-    private CaptureContribution compose(ScmCaptureContext context) {
+    record PreparedTree(ScmCaptureContext context, CaptureContribution contribution) {}
+
+    PreparedTree prepareTree(ScmCaptureContext context) {
+        return new PreparedTree(context, repositoryTree.prepare(context));
+    }
+
+    CaptureContribution capture(ScmCaptureContext context, @Nullable PreparedTree tree) {
+        if (tree != null && !tree.contribution().directories().isEmpty()) {
+            var authorized = preparer.authorize(context);
+            var expected = tree.context().work();
+            var current = context.work();
+            var range = Objects.requireNonNull(tree.context().preparation().prepared());
+            if (!range.key().equals(authorized)
+                    || expected.sourceId() != current.sourceId()
+                    || !Objects.equals(expected.head(), current.head())
+                    || !Objects.equals(expected.base(), current.base()))
+                throw new ItemCaptureException(
+                        ItemCaptureCode.VERSION_UNAVAILABLE, "Prepared tree does not match the review");
+        }
         List<CaptureContribution> contributions = new ArrayList<>();
         try {
             if (context.pinned().item().kind().equals(ScmItemEvents.ISSUE))
@@ -258,16 +274,15 @@ public class ScmWorkCapture {
                         generalComments.capture(context, context.request().sources()));
                 contributions.add(threads.capture(context, context.request().sources()));
                 contributions.add(linked.capture(context, context.request().sources()));
-                contributions.add(
-                        repositoryTree.capture(context, context.request().sources()));
             }
-            return ScmCaptureContributions.combine(contributions);
-        } catch (RuntimeException failure) {
-            try {
-                CaptureContribution.closeAll(contributions);
-            } catch (Exception cleanupFailure) {
-                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
-            }
+            if (tree == null) return ScmCaptureContributions.combine(contributions);
+
+            // The caller owns the prepared tree until this contribution takes it over.
+            var withTree = new ArrayList<>(contributions);
+            withTree.add(tree.contribution());
+            return ScmCaptureContributions.combine(withTree);
+        } catch (RuntimeException | Error failure) {
+            CaptureContribution.release(contributions, failure);
             throw failure;
         }
     }
