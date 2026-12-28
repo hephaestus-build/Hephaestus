@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CircleHelp, PauseCircle, TriangleAlert } from "lucide-react";
+import { CircleHelp, ClipboardCheck, PauseCircle, TriangleAlert } from "lucide-react";
 
 import type { WorkspaceOverview } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -457,7 +457,7 @@ export function WorkspaceOverviewPage({
 							<ItemGroup variant="outline" render={<ul />}>
 								<Item variant="row" render={<li />}>
 									<ItemMedia className="text-muted-foreground">
-										<TriangleAlert aria-hidden />
+										<ClipboardCheck aria-hidden />
 									</ItemMedia>
 									<ItemContent>
 										<ItemTitle>

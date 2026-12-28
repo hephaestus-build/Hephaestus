@@ -163,7 +163,7 @@ export function OverviewStatus({
 			<ItemGroup variant="outline" render={<ul />}>
 				{rows.map(({ id, label, value, icon: Icon, link, status }) => (
 					<li key={id}>
-						<Item render={link} variant="row" className="flex-nowrap">
+						<Item render={link} variant="row">
 							{Icon && (
 								<ItemMedia className="text-muted-foreground">
 									<Icon aria-hidden />
@@ -174,7 +174,7 @@ export function OverviewStatus({
 								<ItemDescription>{value}</ItemDescription>
 							</ItemContent>
 							{(status != null || link != null) && (
-								<ItemActions>
+								<ItemActions className="shrink-0 flex-nowrap">
 									{status}
 									{link && <ChevronRight className="size-4 text-muted-foreground" aria-hidden />}
 								</ItemActions>

@@ -4,7 +4,10 @@ import { daysAgo, minutesAgo, NOW, WORKSPACE, story } from "#screenshot-story";
 import type {
 	OffsetPageDtoReviewSummary,
 	ReviewOverview,
+	ReviewProblem,
 	ReviewQueue,
+	ReviewResult,
+	ReviewResultCounts,
 	ReviewSummary,
 	ReviewTiming,
 	WorkspaceMembership,
@@ -32,6 +35,17 @@ const work = [
 		};
 	}),
 ];
+
+const practices = [story.feedback.verify, story.feedback.tests];
+
+function outcomes(results: readonly Pick<ReviewResult, "outcome">[]): ReviewResultCounts {
+	return {
+		met: results.filter(({ outcome }) => outcome === "MET").length,
+		notMet: results.filter(({ outcome }) => outcome === "NOT_MET").length,
+		doesNotApply: 0,
+		couldNotDetermine: 0,
+	};
+}
 
 const reviews: Wire<ReviewSummary>[] = work.map((item, index) => {
 	const createdAt = minutesAgo(120 + index * 36).toISOString();
@@ -75,6 +89,65 @@ const reviews: Wire<ReviewSummary>[] = work.map((item, index) => {
 	};
 });
 
+const results: Wire<ReviewResult>[] = reviews.flatMap((review, index) =>
+	practices.map(({ practice, headline }, practiceIndex): Wire<ReviewResult> => {
+		const failed = (index + practiceIndex) % 3 === 1;
+		const suffix = String(index * practices.length + practiceIndex).padStart(12, "0");
+		const problems = failed
+			? [{ id: `30000000-0000-4000-8000-${suffix}`, severity: "MINOR" as const, summary: headline }]
+			: [];
+		return {
+			acceptedAt: null,
+			anchors: [],
+			capturedAt: review.createdAt,
+			currentness: "CURRENT",
+			feedback: review.feedback,
+			id: `20000000-0000-4000-8000-${suffix}`,
+			item: review.item,
+			markedIncorrectAt: null,
+			notRead: null,
+			origin: review.origin,
+			outcome: failed ? "NOT_MET" : "MET",
+			practiceName: practice.name,
+			practiceSlug: practice.slug,
+			problemCount: problems.length,
+			problems,
+			recordedAt: review.completedAt ?? review.createdAt,
+			reviewId: review.id,
+			severity: failed ? "MINOR" : null,
+			summary: failed ? headline : null,
+			unverifiableReason: null,
+			withheld: false,
+		};
+	}),
+);
+
+const problems: Wire<ReviewProblem>[] = results.flatMap((result) =>
+	result.problems.map(({ id, severity, summary }): Wire<ReviewProblem> => ({
+		acceptedAt: null,
+		capturedAt: result.capturedAt,
+		currentness: result.currentness,
+		endLine: null,
+		evidenceHidden: false,
+		group: null,
+		id,
+		item: result.item,
+		markedIncorrectAt: null,
+		path: null,
+		practiceName: result.practiceName,
+		practiceSlug: result.practiceSlug,
+		recordedAt: result.recordedAt,
+		resultId: result.id,
+		reviewId: result.reviewId,
+		severity,
+		side: null,
+		sourceKind: null,
+		startLine: null,
+		summary,
+		unverifiableReason: null,
+	})),
+);
+
 const queue = {
 	asOf: NOW.toISOString(),
 	finishedLastDay: reviews.length,
@@ -103,6 +176,27 @@ function reviewList(query: URLSearchParams) {
 			(statuses.length === 0 || statuses.includes(review.status))
 		);
 	});
+}
+
+function reviewScope(query: URLSearchParams) {
+	const reviewIds = new Set(reviewList(query).map(({ id }) => id));
+	const practiceSlugs = query.getAll("practiceSlug");
+	const includes = (row: { reviewId: string; practiceSlug: string }) =>
+		reviewIds.has(row.reviewId) &&
+		(practiceSlugs.length === 0 || practiceSlugs.includes(row.practiceSlug));
+	return { results: results.filter(includes), problems: problems.filter(includes) };
+}
+
+function pageOf<T>(rows: readonly T[], query: URLSearchParams) {
+	const page = Number(query.get("page") ?? 0);
+	const size = Number(query.get("size") ?? 20);
+	return {
+		content: rows.slice(page * size, (page + 1) * size),
+		page,
+		size,
+		totalElements: rows.length,
+		totalPages: Math.ceil(rows.length / size),
+	};
 }
 
 const overview = {
@@ -157,30 +251,44 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				return new HttpResponse(null, { status: 403 });
 			}
 			const query = new URL(request.url).searchParams;
-			const filtered = reviewList(query);
-			const page = Number(query.get("page") ?? 0);
-			const size = Number(query.get("size") ?? 20);
-			return HttpResponse.json({
-				content: filtered.slice(page * size, (page + 1) * size),
-				page,
-				size,
-				totalElements: filtered.length,
-				totalPages: Math.ceil(filtered.length / size),
-			} satisfies Wire<OffsetPageDtoReviewSummary>);
+			return HttpResponse.json(
+				pageOf(
+					reviewList(query).map((review) => ({
+						...review,
+						results: outcomes(results.filter(({ reviewId }) => reviewId === review.id)),
+					})),
+					query,
+				) satisfies Wire<OffsetPageDtoReviewSummary>,
+			);
 		}),
 		http.get(`${list}/queue`, () =>
 			canAdminister ? HttpResponse.json(queue) : new HttpResponse(null, { status: 403 }),
 		),
-		http.get(`${list}/tab-counts`, ({ request }) =>
-			canAdminister
-				? HttpResponse.json({
-						reviews: reviewList(new URL(request.url).searchParams).length,
-						results: 0,
-						problems: 0,
-						feedback: 0,
-					})
-				: new HttpResponse(null, { status: 403 }),
-		),
+		http.get(`${list}/tab-counts`, ({ request }) => {
+			if (!canAdminister) {
+				return new HttpResponse(null, { status: 403 });
+			}
+			const query = new URL(request.url).searchParams;
+			const scoped = reviewScope(query);
+			return HttpResponse.json({
+				reviews: reviewList(query).length,
+				results: scoped.results.length,
+				problems: scoped.problems.length,
+				feedback: 0,
+			});
+		}),
+		http.get(`${list}/results`, ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			return canAdminister
+				? HttpResponse.json(pageOf(reviewScope(query).results, query))
+				: new HttpResponse(null, { status: 403 });
+		}),
+		http.get(`${list}/problems`, ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			return canAdminister
+				? HttpResponse.json(pageOf(reviewScope(query).problems, query))
+				: new HttpResponse(null, { status: 403 });
+		}),
 		http.get(`${list}/overview`, ({ request }) => {
 			if (!canAdminister) {
 				return new HttpResponse(null, { status: 403 });
@@ -189,15 +297,28 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			const from = query.get("from") ?? daysAgo(30);
 			const to = query.get("to") ?? NOW.toISOString();
 			const rows = reviewList(query);
+			const scoped = reviewScope(query);
 			const start = `${NOW.toISOString().slice(0, 10)}T00:00:00Z`;
 			return HttpResponse.json({
 				bucket: "DAY",
-				buckets: [{ start, reviews: rows.length, results: 0, feedback: null }],
+				buckets: [{ start, reviews: rows.length, results: scoped.results.length, feedback: null }],
 				feedback: null,
 				from,
 				to,
-				practices: [],
-				results: null,
+				practices:
+					rows.length === 0
+						? []
+						: practices.map(({ practice }) => ({
+								practiceName: practice.name,
+								practiceSlug: practice.slug,
+								group: null,
+								feedback: null,
+								results: outcomes(
+									scoped.results.filter(({ practiceSlug }) => practiceSlug === practice.slug),
+								),
+								resultsMarkedIncorrect: 0,
+							})),
+				results: outcomes(scoped.results),
 				resultsMarkedIncorrect: null,
 				reviews: {
 					cancelled: 0,
@@ -214,26 +335,45 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				return new HttpResponse(null, { status: 403 });
 			}
 			const query = new URL(request.url).searchParams;
-			const stage = { count: reviewList(query).length, medianSeconds: 360, p90Seconds: 360 };
+			const count = reviewList(query).length;
 			const unmeasured = { count: 0, medianSeconds: null, p90Seconds: null };
+			const stage = (seconds: number) =>
+				count === 0 ? unmeasured : { count, medianSeconds: seconds, p90Seconds: seconds };
+			const shares = {
+				asked: 0,
+				queue: 35 / 360,
+				preparation: 42 / 360,
+				model: 283 / 360,
+				runUnsplit: 0,
+				posted: null,
+			};
 			return HttpResponse.json({
 				asked: unmeasured,
 				feedbackWithheldAsMerged: 0,
-				finished: stage,
+				finished: stage(360),
 				finishedAfterMerge: 0,
 				finishedAfterMergeStartedByMerge: 0,
-				finishedShares: null,
-				finishedSharesUnavailable: "NO_MEASURED_TIME",
+				finishedShares: count > 0 ? shares : null,
+				finishedSharesUnavailable: count > 0 ? null : "NO_MEASURED_TIME",
 				from: query.get("from") ?? daysAgo(30),
-				model: unmeasured,
-				posted: unmeasured,
-				preparation: unmeasured,
-				queue: unmeasured,
+				model: stage(283),
+				posted: stage(20),
+				preparation: stage(42),
+				queue: stage(35),
 				read: unmeasured,
 				to: query.get("to") ?? NOW.toISOString(),
-				total: stage,
-				totalShares: null,
-				totalSharesUnavailable: "NO_MEASURED_TIME",
+				total: stage(380),
+				totalShares:
+					count > 0
+						? {
+								...shares,
+								queue: 35 / 380,
+								preparation: 42 / 380,
+								model: 283 / 380,
+								posted: 20 / 380,
+							}
+						: null,
+				totalSharesUnavailable: count > 0 ? null : "NO_MEASURED_TIME",
 				waitingLong: 0,
 			} satisfies Wire<ReviewTiming>);
 		}),
