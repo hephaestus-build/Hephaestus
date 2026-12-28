@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(base + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(java.util.Map.of("resolution", "ADDRESSED"))
+                .bodyValue(Map.of("resolution", "ADDRESSED"))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -47,7 +48,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(base + "/rating")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(java.util.Map.of("usefulness", "HELPFUL", "note", "Clear next step"))
+                .bodyValue(Map.of("usefulness", "HELPFUL", "note", "Clear next step"))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -97,7 +98,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(base + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(java.util.Map.of("resolution", "DISAGREE"))
+                .bodyValue(Map.of("resolution", "DISAGREE"))
                 .exchange()
                 .expectStatus()
                 .isNotFound()
@@ -105,7 +106,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         client.put()
                 .uri(base + "/rating")
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(java.util.Map.of("usefulness", "HELPFUL"))
+                .bodyValue(Map.of("usefulness", "HELPFUL"))
                 .exchange()
                 .expectStatus()
                 .isNotFound()

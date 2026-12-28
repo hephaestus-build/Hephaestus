@@ -47,6 +47,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -143,11 +144,11 @@ public class PracticePageFeedbackService {
     }
 
     public record HomeFeedbackPreviewDTO(
-            @org.jspecify.annotations.NonNull UUID id,
-            @org.jspecify.annotations.NonNull String headline,
-            @org.jspecify.annotations.NonNull String practice,
-            @org.jspecify.annotations.NonNull String practiceSlug,
-            @org.jspecify.annotations.NonNull Instant preparedAt,
+            @NonNull UUID id,
+            @NonNull String headline,
+            @NonNull String practice,
+            @NonNull String practiceSlug,
+            @NonNull Instant preparedAt,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean isNew,
