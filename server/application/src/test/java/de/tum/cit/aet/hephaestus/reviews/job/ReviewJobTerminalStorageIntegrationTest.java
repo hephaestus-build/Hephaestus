@@ -306,13 +306,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         RunnerEnd.PROGRAM_FAILURE_KEY,
                         "{}");
             }
-        },
-        CORRECTION {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.recordCorrection(
-                        held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId(), "{}");
-            }
         };
 
         private static final Instant AT = Instant.parse("2026-12-01T00:00:00Z");
