@@ -81,11 +81,11 @@ function ChatRoute() {
 	const collections = useQuery({ ...listOutlineCollectionsOptions({ path }), enabled: hasOutline });
 	const sources = combinePanelStates([
 		queryLoadState(catalog),
-		...(scm !== undefined ? [queryLoadState(repos)] : []),
+		...(scm === undefined ? [] : [queryLoadState(repos)]),
 		...(hasSlack ? [queryLoadState(channels)] : []),
 		...(hasOutline ? [queryLoadState(collections)] : []),
 	]);
-	const repositoryCount = scm !== undefined ? (repos.data?.length ?? 0) : 0;
+	const repositoryCount = repos.data?.length ?? 0;
 	const channelCount = hasSlack
 		? (channels.data?.filter((channel) => channel.consentState === "ACTIVE").length ?? 0)
 		: 0;
