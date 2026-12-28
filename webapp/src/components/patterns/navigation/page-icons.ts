@@ -18,7 +18,6 @@ import {
 	Target,
 	UserRoundCog,
 	Users,
-	UsersRound,
 	Workflow,
 } from "lucide-react";
 
@@ -38,7 +37,6 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	integrations: PlugZap,
 	"workspace-ai-models": BrainCircuit,
 	"workspace-settings": Settings2,
-	"team-projects": UsersRound,
 	"instance-overview": Gauge,
 	"instance-administration": ShieldCheck,
 	"instance-workspaces": Layers,
