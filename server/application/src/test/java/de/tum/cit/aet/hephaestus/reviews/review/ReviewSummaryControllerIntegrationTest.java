@@ -770,9 +770,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviews.running")
                 .isEqualTo(status == ReviewStatus.RUNNING ? 1 : 0)
                 .jsonPath("$.reviews.complete")
-                .isEmpty()
+                .isEqualTo(status == ReviewStatus.COMPLETE ? 1 : 0)
                 .jsonPath("$.buckets[0].reviews")
-                .isEmpty();
+                .isEqualTo(1);
     }
 
     @Test
