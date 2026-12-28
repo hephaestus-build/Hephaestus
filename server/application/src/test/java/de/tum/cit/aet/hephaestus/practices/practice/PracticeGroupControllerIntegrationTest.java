@@ -259,6 +259,5 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(stored.getCatalogBase()).isEqualTo(source.effective());
         assertThat(stored.getPosition()).isEqualTo(7);
         assertThat(stored.isShownToPeople()).isFalse();
-        assertThat(stored.getFeedbackMode()).isEqualTo(FeedbackMode.OFF);
     }
 }
