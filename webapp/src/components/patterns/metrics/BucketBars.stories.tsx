@@ -127,23 +127,30 @@ export const LinkedDays = meta.story({
 });
 
 /** The hatched area shows how many of the total need attention, even without colour. */
-export const Attention = meta.story({
+export const Outcomes = meta.story({
 	args: {
 		rows: [
 			{
 				start: Date.UTC(2025, 5, 1),
 				count: 4,
-				attention: { failed: 1, warning: 2 },
-				summary: "1 failed, 2 partial",
-				detail: "1 failed, 2 partial",
+				segments: [
+					{ key: "complete", count: 1, tone: "success" },
+					{ key: "partial", count: 2, tone: "warning" },
+					{ key: "failed", count: 1, tone: "destructive" },
+				],
+				summary: "1 completed, 2 partial, 1 failed",
+				detail: "1 completed, 2 partial, 1 failed",
 			},
 		],
 	},
 	play: async ({ canvasElement }) => {
-		await expect(canvasElement.querySelector('[data-slot="failed"]')).toHaveStyle({
+		await expect(canvasElement.querySelector('[data-outcome="complete"]')).toHaveClass(
+			"text-success",
+		);
+		await expect(canvasElement.querySelector('[data-outcome="failed"]')).toHaveStyle({
 			"--share": "25%",
 		});
-		await expect(canvasElement.querySelector('[data-slot="warning"]')).toHaveStyle({
+		await expect(canvasElement.querySelector('[data-outcome="partial"]')).toHaveStyle({
 			"--share": "50%",
 		});
 	},

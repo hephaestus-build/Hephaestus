@@ -3,6 +3,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "cn";
 
 import type { TimeBucketSize } from "@/api/types.gen";
+import { statusToneClass, type BadgeVariant } from "@/components/patterns/status/status-def";
 import { Slider, SliderControl, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { Toolbar, ToolbarLink } from "@/components/ui/toolbar";
 import { useNow } from "@/hooks/use-now";
@@ -25,7 +26,8 @@ export interface BucketBarsProps {
 		count: number | null;
 		detail?: ReactNode;
 		summary?: string;
-		attention?: { failed: number; warning: number };
+		/** Bottom to top in legend order. A partial breakdown falls back to the total. */
+		segments?: readonly { key: string; count: number; tone: BadgeVariant }[];
 	}[];
 	/** Each link opens the records for the exact interval shown. */
 	linkFor?: (start: number) => ReactElement;
@@ -109,8 +111,14 @@ export function BucketBars({
 			className="@container relative flex h-16 w-full pt-4"
 			onPointerLeave={() => setHovered(undefined)}
 		>
-			{rows.map(({ start, count, attention }, index) => {
+			{rows.map(({ start, count, segments }, index) => {
 				const prior = previous?.[index];
+				const stack =
+					segments &&
+					segments.every((s) => s.count >= 0) &&
+					segments.reduce((n, s) => n + s.count, 0) === count
+						? segments
+						: undefined;
 				return (
 					<div
 						key={start}
@@ -121,7 +129,7 @@ export function BucketBars({
 							data-slot={count === null ? undefined : "bucket-track"}
 							className={cn(
 								"relative h-full w-4/5 max-w-6 rounded-t-sm",
-								start === marked && "ring-1 ring-foreground ring-inset",
+								start === marked && "outline-1 outline-offset-1 outline-foreground",
 								count !== null && "bg-muted",
 							)}
 						>
@@ -130,29 +138,34 @@ export function BucketBars({
 									className="absolute bottom-0 left-0 h-(--bar-height) w-full overflow-hidden rounded-t-sm bg-(--bar-color) motion-safe:transition-colors motion-safe:duration-150"
 									style={{
 										"--bar-height": height(count),
-										"--bar-color": start === marked ? "var(--color-foreground)" : fill,
+										"--bar-color": stack
+											? "transparent"
+											: start === marked
+												? "var(--color-foreground)"
+												: fill,
 									}}
 								>
-									{attention && count > 0 && (
-										<div className="flex h-full flex-col">
-											{(
-												[
-													["failed", attention.failed],
-													["warning", attention.warning],
-												] as const
-											).map(
-												([tone, amount]) =>
+									{stack && count > 0 && (
+										<div className="flex h-full flex-col-reverse">
+											{stack.map(
+												({ key, count: amount, tone }) =>
 													amount > 0 && (
 														<span
-															key={tone}
-															data-slot={tone}
+															key={key}
+															data-slot="bar-segment"
+															data-outcome={key}
 															className={cn(
-																"relative h-(--share) shrink-0 border-b border-background text-background",
-																tone === "failed" ? "bg-destructive" : "bg-warning",
+																"relative h-(--share) shrink-0 bg-current",
+																statusToneClass(tone),
+																tone === "outline" && "opacity-55",
 															)}
-															style={{ "--share": `${(100 * amount) / count}%` }}
+															style={{ "--share": String((100 * amount) / count) + "%" }}
 														>
-															<Hatch />
+															{(tone === "destructive" || tone === "warning") && (
+																<span className="text-background">
+																	<Hatch />
+																</span>
+															)}
 														</span>
 													),
 											)}
