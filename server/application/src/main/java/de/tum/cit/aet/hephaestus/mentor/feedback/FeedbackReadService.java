@@ -57,7 +57,16 @@ public class FeedbackReadService implements CommentDeliveryChecks {
     }
 
     @Override
-    public boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
+    public boolean hasFailedComments(long workspaceId, Instant since, Instant until) {
+        return hasCommentDeliveryState(workspaceId, FeedbackState.FAILED, since, until);
+    }
+
+    @Override
+    public boolean hasUnconfirmedComments(long workspaceId, Instant since, Instant until) {
+        return hasCommentDeliveryState(workspaceId, FeedbackState.UNCONFIRMED, since, until);
+    }
+
+    private boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
         return count(
                         workspaceId,
                         new FeedbackQueryFilter(

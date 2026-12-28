@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.contract;
 
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import org.jspecify.annotations.Nullable;
 
 public interface PracticeChecks {
@@ -8,7 +7,7 @@ public interface PracticeChecks {
 
     SendingModes sendingModes(long workspaceId);
 
-    OverviewPracticeUpdates practiceUpdates(WorkspaceContext workspace);
+    OverviewPracticeUpdates practiceUpdates(long workspaceId);
 
     record SendingModes(boolean automatic, boolean onRequest, boolean workCopyEnabled) {}
 

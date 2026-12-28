@@ -2,55 +2,55 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 1225,
+			"growthBytes": 1222,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The sidebar checks whether an admin needs to act and links to the workspace overview."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 11965,
+			"growthBytes": 11968,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 11998,
+			"growthBytes": 12001,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 1360,
+			"growthBytes": 1358,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The first review links admins to the next setup step on Overview."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx",
-			"growthBytes": 225124,
+			"growthBytes": 225125,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The review drawer loads on demand so the Overview page can open a review without loading the report upfront."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 1911,
+			"growthBytes": 1915,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The conversation shows when a model is unavailable and where an admin can fix it."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
-			"growthBytes": 131443,
+			"growthBytes": 133361,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Overview shows the six-hour charts, time spent in each review stage and the next eligible review when admins open the page."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 1143,
+			"growthBytes": 1149,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "The conversation shows when a model is unavailable and where an admin can fix it."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 11985,
+			"growthBytes": 11986,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8255",
 			"reason": "Activity shares the interactive date bars with Overview. Both use the same keyboard controls and date details."
 		}

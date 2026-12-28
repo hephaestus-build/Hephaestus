@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceActivity;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewChecks;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
@@ -64,14 +63,14 @@ class WorkspaceOverviewService {
                 check("practices", () -> practices.hasPractices(id)),
                 check("first_review", () -> reviewChecks.hasFirst(id, reader)),
                 check("runs", () -> runs.hasOverviewRuns(id)),
-                check("practice_updates", () -> practices.practiceUpdates(workspace)));
+                check("practice_updates", () -> practices.practiceUpdates(id)));
     }
 
     private WorkspaceOverviewDTO.OverviewCommentDelivery commentDelivery(long workspaceId, Instant now) {
         var since = now.truncatedTo(ChronoUnit.DAYS).minus(29, ChronoUnit.DAYS);
         return new WorkspaceOverviewDTO.OverviewCommentDelivery(
-                delivery.hasCommentDeliveryState(workspaceId, FeedbackState.FAILED, since, now),
-                delivery.hasCommentDeliveryState(workspaceId, FeedbackState.UNCONFIRMED, since, now));
+                delivery.hasFailedComments(workspaceId, since, now),
+                delivery.hasUnconfirmedComments(workspaceId, since, now));
     }
 
     boolean needsAttention(WorkspaceContext workspace, long reader) {

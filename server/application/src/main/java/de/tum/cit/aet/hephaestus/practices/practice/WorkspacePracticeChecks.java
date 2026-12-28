@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDT
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeChecks;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeRollupService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -31,8 +30,8 @@ class WorkspacePracticeChecks implements PracticeChecks {
     }
 
     @Override
-    public OverviewPracticeUpdates practiceUpdates(WorkspaceContext workspace) {
-        var pending = releases.list(workspace, false).stream()
+    public OverviewPracticeUpdates practiceUpdates(long workspaceId) {
+        var pending = releases.list(workspaceId, false).stream()
                 .filter(PracticeReleaseProposalDTO::pending)
                 .toList();
         return new OverviewPracticeUpdates(

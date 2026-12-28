@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class MentoringActivity implements MentoringParticipants {
+class MentoringParticipantsAdapter implements MentoringParticipants {
     private final MentoringActivityRepository runs;
 
     @Override

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.MentoringActivityDTO;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+@ConditionalOnServerRole
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/overview")

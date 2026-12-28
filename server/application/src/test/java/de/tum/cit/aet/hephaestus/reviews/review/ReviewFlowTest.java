@@ -32,19 +32,6 @@ class ReviewFlowTest extends BaseUnitTest {
     }
 
     @Test
-    void aDelayNeedsBothTwiceTheUsualTimeAndTenExtraMinutes() {
-        assertThat(ReviewFlow.delayed(NOW, NOW.minusSeconds(240), 180.0)).isFalse();
-        assertThat(ReviewFlow.delayed(NOW, NOW.minusSeconds(780), 180.0)).isTrue();
-        assertThat(ReviewFlow.delayed(NOW, NOW.minusSeconds(780).plusNanos(1), 180.0))
-                .isFalse();
-        assertThat(ReviewFlow.delayed(NOW, NOW.minusSeconds(1801), 900.5)).isTrue();
-        assertThat(ReviewFlow.delayed(NOW, NOW.minusSeconds(1801).plusNanos(1), 900.5))
-                .isFalse();
-        assertThat(ReviewFlow.delayed(NOW, NOW.minusSeconds(3600), null)).isFalse();
-        assertThat(ReviewFlow.delayed(NOW, null, 180.0)).isFalse();
-    }
-
-    @Test
     void hiddenRunningReviewsKeepTheQueueActiveWithoutATimedPreview() {
         var flow = new ReviewFlow(snapshot(0, 0, 0, 0, 0).pace(), List.of(), List.of(), List.of(), List.of());
         assertThat(flow.describe(NOW, null, 0, 1, 0, Map.of()).verdict()).isEqualTo(Verdict.ACTIVE);

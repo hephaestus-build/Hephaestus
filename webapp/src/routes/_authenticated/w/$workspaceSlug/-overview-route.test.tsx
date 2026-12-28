@@ -90,12 +90,12 @@ it("keeps a known connection fault when another read fails", async () => {
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
 
 	expect(screen.getByRole("heading", { name: "Now" })).not.toBeNull();
-	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
+	expect(screen.queryByText("No admin action needed")).toBeNull();
 	const attention = screen.getByRole("region", { name: "Needs your attention" });
 	await within(attention).findByText(/setup details/u);
 	const attempts = models.mock.calls.length;
 	expect(attempts).toBeGreaterThan(0);
-	await userEvent.click(within(attention).getByRole("button", { name: "Try again" }));
+	await userEvent.click(within(attention).getByRole("button", { name: "Refresh overview" }));
 	await waitFor(() => expect(models.mock.calls.length).toBeGreaterThan(attempts));
 });
 

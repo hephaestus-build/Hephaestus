@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFlowDTO.Verdict;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStageDelay;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -87,7 +88,7 @@ record ReviewFlow(
                         : waiting.stream()
                                 .mapToLong(ReviewRepository.QueueGroup::getLonger)
                                 .sum(),
-                delayed(now, oldestWait, usualWait)));
+                ReviewStageDelay.delayed(now, oldestWait, usualWait)));
         stages.addAll(List.of("PREPARING", "REVIEW", "FEEDBACK").stream()
                 .map(name -> {
                     var active = running.stream()
@@ -107,7 +108,7 @@ record ReviewFlow(
                                     : active.stream()
                                             .filter(r -> r.getSince().isBefore(threshold(now, range.getSlow())))
                                             .count(),
-                            delayed(now, oldest, usual));
+                            ReviewStageDelay.delayed(now, oldest, usual));
                 })
                 .toList());
         var preview = running.stream()
@@ -119,11 +120,6 @@ record ReviewFlow(
                 .limit(5)
                 .toList();
         return new ReviewFlow(hours, stages, holds, preview, distribution);
-    }
-
-    /** Crossing the 90th percentile alone is routine. A stage alert needs both a relative and an absolute delay. */
-    static boolean delayed(Instant now, @Nullable Instant oldest, @Nullable Double usual) {
-        return oldest != null && usual != null && !oldest.isAfter(threshold(now, Math.max(2 * usual, usual + 600)));
     }
 
     private static Instant threshold(Instant now, double seconds) {

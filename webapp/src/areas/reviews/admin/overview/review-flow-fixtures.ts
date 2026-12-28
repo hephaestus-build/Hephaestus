@@ -171,7 +171,12 @@ function scene(
 				pace,
 				stages:
 					options.first === true
-						? stages.map(({ name, amount, oldest: since }) => ({ name, amount, oldest: since, delayed: false }))
+						? stages.map(({ name, amount, oldest: since }) => ({
+								name,
+								amount,
+								oldest: since,
+								delayed: false,
+							}))
 						: stages,
 				holds,
 				active,

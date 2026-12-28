@@ -60,8 +60,8 @@ public class PracticeReleaseService {
     private final PracticeChanges changes;
     private final WorkflowVersionService packages;
 
-    public List<PracticeReleaseProposalDTO> list(WorkspaceContext ctx, boolean includeDeclined) {
-        return planner.list(ctx, includeDeclined);
+    public List<PracticeReleaseProposalDTO> list(long workspaceId, boolean includeDeclined) {
+        return planner.list(workspaceId, includeDeclined);
     }
 
     public PracticeReleaseProposalDTO get(WorkspaceContext ctx, String slug, boolean includeDeclined) {
