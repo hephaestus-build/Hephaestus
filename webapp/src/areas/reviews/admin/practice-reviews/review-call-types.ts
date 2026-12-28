@@ -1,3 +1,5 @@
+import type { ReviewCost } from "@/api/types.gen";
+
 export interface Place {
 	path: string;
 	line: number;
@@ -54,6 +56,12 @@ export interface Call {
 	facts?: Facts;
 	log?: { at: number; text: string }[];
 	tokens?: number;
+	practiceSlugs?: string[];
+	attempt?: number;
+	inputTokens?: number;
+	outputTokens?: number;
+	cachedTokens?: number;
+	cost?: ReviewCost;
 }
 
 export interface CallNames {

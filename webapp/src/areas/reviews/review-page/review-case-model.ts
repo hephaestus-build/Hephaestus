@@ -94,6 +94,21 @@ const recordedCalls = z.array(
 		facts: facts.optional(),
 		log: z.array(z.object({ at: z.number(), text: z.string() })).optional(),
 		tokens: z.number().int().nonnegative().optional(),
+		practiceSlugs: z.array(z.string()).optional(),
+		attempt: z.number().int().nonnegative().optional(),
+		inputTokens: z.number().int().nonnegative().optional(),
+		outputTokens: z.number().int().nonnegative().optional(),
+		cachedTokens: z.number().int().nonnegative().optional(),
+		cost: z
+			.object({
+				priced: z.boolean(),
+				includesUpperBound: z.boolean(),
+				costUsd: z
+					.string()
+					.regex(/^\d+(?:\.\d+)?$/u)
+					.nullable(),
+			})
+			.optional(),
 	}),
 );
 

@@ -22,6 +22,24 @@ export const Agent = meta.story({
 		await expect(canvas.getByText("src/delay.ts:6 · Unchanged")).toBeVisible();
 	},
 });
+export const MeasuredAttempt = meta.story({
+	args: {
+		call: {
+			...agentCall,
+			attempt: 1,
+			inputTokens: 648,
+			cachedTokens: 240,
+			outputTokens: 137,
+			cost: { priced: true, costUsd: "0.12", includesUpperBound: true },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Up to $0.12")).toBeVisible();
+		await expect(canvas.getByText("648")).toBeVisible();
+		await expect(canvas.getByText("240")).toBeVisible();
+		await expect(canvas.getByText("137")).toBeVisible();
+	},
+});
 export const Running = meta.story({ args: { call: runningCall } });
 export const Failed = meta.story({
 	args: { call: failedCall },

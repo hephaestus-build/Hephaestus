@@ -14,6 +14,7 @@ import { formatNumber } from "@/lib/numbers";
 import { REVIEW_CALL_REASONS } from "./review-call-defs";
 import type { Call, Place, CallNames } from "./review-call-types";
 import { personName, practiceName } from "./review-calls";
+import { costText } from "./review-usage";
 
 const placeSchema = z.object({
 	source: z.string(),
@@ -265,12 +266,44 @@ export function ReviewCallDetail({ call, names }: { call: Call; names?: CallName
 					))}
 				</div>
 			)}
-			{call.tokens !== undefined && (
+			{call.attempt !== undefined && (
 				<div>
-					<dt>Tokens</dt>
-					<dd>{formatNumber(call.tokens)}</dd>
+					<dt>Attempt</dt>
+					<dd>{formatNumber(call.attempt + 1)}</dd>
 				</div>
 			)}
+			{call.cost !== undefined && (
+				<div>
+					<dt>Cost</dt>
+					<dd>{costText(call.cost, null)}</dd>
+				</div>
+			)}
+			{call.inputTokens !== undefined && (
+				<div>
+					<dt>Input tokens</dt>
+					<dd>{formatNumber(call.inputTokens)}</dd>
+				</div>
+			)}
+			{call.cachedTokens !== undefined && (
+				<div>
+					<dt>Cached tokens</dt>
+					<dd>{formatNumber(call.cachedTokens)}</dd>
+				</div>
+			)}
+			{call.outputTokens !== undefined && (
+				<div>
+					<dt>Output tokens</dt>
+					<dd>{formatNumber(call.outputTokens)}</dd>
+				</div>
+			)}
+			{call.tokens !== undefined &&
+				call.inputTokens === undefined &&
+				call.outputTokens === undefined && (
+					<div>
+						<dt>Tokens</dt>
+						<dd>{formatNumber(call.tokens)}</dd>
+					</div>
+				)}
 		</dl>
 	);
 }
