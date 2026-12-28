@@ -30,7 +30,7 @@ public class AttemptServerErrors {
     @NamedInterface(name = "jobs", propagate = false)
     public enum Request {
         START("started a practice"),
-        STAGE("staged a result"),
+        SAVE("saved a result"),
         ADMIT("admitted the results");
 
         private final String phrase;

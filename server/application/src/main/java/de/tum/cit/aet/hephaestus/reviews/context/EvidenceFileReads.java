@@ -9,13 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedSource;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -34,7 +28,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -46,7 +39,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -79,79 +71,6 @@ public class EvidenceFileReads {
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
         folders.requireAttemptFolder(job);
         return new EvidenceDirectory("inputs/", directory(layout.jobsRoot(), job));
-    }
-
-    /**
-     * Adds host reads only when both their source witness and staged content digest still match. A search's digest
-     * names the checkout it searched, not a file.
-     */
-    public JobFolderIndex registerReadReceipts(
-            ReviewJob job,
-            JobFolderIndex manifest,
-            List<ReadReceipt> receipts,
-            ClasspathSourceCatalogRegistry catalogs) {
-        var texts = new ArrayList<>(manifest.citableTexts());
-        for (var receipt : receipts) {
-            String digest = receipt.contentDigest();
-            if (receipt.status() == ReadReceiptStatus.SEARCHED || digest == null || !digest.matches("[0-9a-f]{64}"))
-                continue;
-            var witness = manifest.files().stream()
-                    .filter(file -> file.kind().equals(receipt.sourceKind())
-                            && file.file().path().equals(receipt.sourcePath()))
-                    .toList();
-            if (witness.size() != 1
-                    || !existsWithDigest(
-                            job, receipt.sourcePath(), witness.getFirst().file().sha256())) {
-                throw new IllegalArgumentException("The host read has no authenticated source witness");
-            }
-            // A script reads a file derived for it, and a citation names the source's text instead.
-            if (witness.getFirst().forScripts()) continue;
-            var contract = catalogs.requireSource(receipt.sourceKind());
-            String commit = contract.citation().commit() == CitationRequirement.FORBIDDEN ? null : receipt.version();
-            var existing = texts.stream()
-                    .filter(text -> text.source().equals(receipt.sourceKind().value())
-                            && text.path().equals(receipt.path())
-                            && text.side() == CitationSide.NEW
-                            && Objects.equals(text.commit(), commit))
-                    .toList();
-            String stagedPath;
-            if (existing.size() == 1) stagedPath = existing.getFirst().stagedPath();
-            else if (existing.size() > 1) throw new IllegalArgumentException("Ambiguous host read text");
-            else if (receipt.path().equals(receipt.sourcePath())) stagedPath = receipt.path();
-            else
-                stagedPath = capturedDirectory(job, receipt.sourcePath())
-                                .orElseThrow(() ->
-                                        new IllegalArgumentException("The host read has no unique captured directory"))
-                        + receipt.path();
-            if (!existsWithDigest(job, stagedPath, digest))
-                throw new IllegalArgumentException("The host read content is unavailable");
-            if (existing.isEmpty())
-                texts.add(new CitableText(
-                        receipt.sourceKind().value(), receipt.path(), CitationSide.NEW, commit, stagedPath, digest));
-            else if (!existing.getFirst().sha256().equals(digest))
-                throw new IllegalArgumentException("The host read digest differs from its captured text");
-        }
-        return new JobFolderIndex(
-                manifest.contractVersion(),
-                manifest.catalogDigest(),
-                manifest.itemKind(),
-                manifest.capturedAt(),
-                manifest.sources(),
-                manifest.refusals(),
-                manifest.files(),
-                texts);
-    }
-
-    /** The one captured directory that holds a source witness, such as {@code repos/reviewed/} for its Git HEAD. */
-    private static Optional<String> capturedDirectory(ReviewJob job, String sourcePath) {
-        JsonNode capture = job.getCapture();
-        var roots = new ArrayList<String>();
-        if (capture != null)
-            for (JsonNode directory : capture.path("directories")) {
-                String root = directory.asString();
-                if (root.endsWith("/") && sourcePath.startsWith(root)) roots.add(root);
-            }
-        return roots.size() == 1 ? Optional.of(roots.getFirst()) : Optional.empty();
     }
 
     public Optional<String> readText(ReviewJob job, String path, String sha) {

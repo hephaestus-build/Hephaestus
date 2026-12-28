@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -159,8 +158,8 @@ public class AttemptCopyReceipts {
     }
 
     /** See {@link EvidenceCaptures#adoptWriters}. */
-    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<UUID> stagedCopies) {
-        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), stagedCopies);
+    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity) {
+        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt());
     }
 
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */

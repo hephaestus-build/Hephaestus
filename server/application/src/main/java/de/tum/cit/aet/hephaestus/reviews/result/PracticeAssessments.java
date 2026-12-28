@@ -194,7 +194,7 @@ public class PracticeAssessments implements AssessmentPort {
                 entry.explanation(),
                 entry.evidence(),
                 entry.example(),
-                entry.coverage(),
+                entry.facts(),
                 entry.criteria(),
                 new HistoryCustody(
                         entry.copyAuthorityComplete(),

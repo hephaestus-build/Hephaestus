@@ -810,7 +810,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
     int queueOnRun(@Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("runId") UUID runId);
 
     /**
-     * Hands the running attempt back to the queue, keeping what it admitted and staged; its run is requeued in the same
+     * Hands the running attempt back to the queue, keeping what it saved; its run is requeued in the same
      * transaction. The next attempt gets its own number when its claim takes the next epoch.
      *
      * @return rows updated (0 or 1)
@@ -823,7 +823,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, Rev
 
     /**
      * Hands the running attempt's admitted job on to the run that composes it: the job waits on that run, keeping what
-     * it admitted and staged. The caller ended the attempt's run and queued the next in the same transaction.
+     * it saved. The caller ended the attempt's run and queued the next in the same transaction.
      *
      * @return rows updated (0 or 1)
      */

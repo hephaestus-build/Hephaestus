@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -33,7 +32,6 @@ public class ReviewJobRetentionService {
     private final ReviewJobRepository jobRepository;
     private final AgentRuns runs;
     private final ReviewCompositionBasisRepository basisRepository;
-    private final PracticeStagingStore staging;
     private final EvidenceFolderPersonDataCatalog evidenceCopies;
     private final ReviewRetentionProperties retention;
     private final Clock clock;
@@ -45,7 +43,6 @@ public class ReviewJobRetentionService {
     public ReviewJobRetentionService(
             ReviewJobRepository jobRepository,
             ReviewCompositionBasisRepository basisRepository,
-            PracticeStagingStore staging,
             EvidenceFolderPersonDataCatalog evidenceCopies,
             ReviewRetentionProperties retention,
             Clock clock,
@@ -55,7 +52,6 @@ public class ReviewJobRetentionService {
         this.jobRepository = jobRepository;
         this.runs = runs;
         this.basisRepository = basisRepository;
-        this.staging = staging;
         this.evidenceCopies = evidenceCopies;
         this.retention = retention;
         this.clock = clock;
@@ -77,7 +73,6 @@ public class ReviewJobRetentionService {
     @Scheduled(fixedDelay = 6, initialDelay = 1, timeUnit = TimeUnit.HOURS)
     @SchedulerLock(name = "agent-job-retention", lockAtMostFor = "PT40M", lockAtLeastFor = "PT10S")
     public void runRetention() {
-        pass.run(log, "staged-practices", () -> staging.discardUnusable(clock.instant(), pass.batchSize()));
         deleteUnusableCompositionInputs();
         stripPayloads();
         expireSteps();

@@ -78,10 +78,6 @@ public class ReviewItem {
     @Column(name = "state", nullable = false, length = 16)
     private ReviewItemState state = ReviewItemState.LISTED;
 
-    @RawObservationAccess
-    @Column(name = "result_id")
-    private @Nullable UUID resultId;
-
     @Column(name = "job_id")
     private @Nullable UUID jobId;
 
@@ -97,9 +93,6 @@ public class ReviewItem {
     @Column(name = "detail", columnDefinition = "jsonb")
     private @Nullable JsonNode detail;
 
-    @Column(name = "staged_attempt")
-    private @Nullable Integer stagedAttempt;
-
     /**
      * The copy of the work that this membership is checked on, by its receipt; null until a capture found the practice
      * ready. A later attempt that captures the work again changes it only for the practices that it still runs.
@@ -107,27 +100,8 @@ public class ReviewItem {
     @Column(name = "evidence_copy_id")
     private @Nullable UUID evidenceCopyId;
 
-    /** The attempt holds a candidate result for this membership until admission decides. */
-    public void stage() {
-        moveTo(ReviewItemState.STAGED);
-    }
-
-    /** A lost capture takes its unsealed answer with it. */
-    public void restartAfterCopyLoss() {
-        if (stagedAttempt == null || (state != ReviewItemState.STAGED && state != ReviewItemState.WITHHELD))
-            throw new IllegalStateException("Only a saved and unsealed practice can start again");
-        state = ReviewItemState.LISTED;
-        stagedAttempt = null;
-        attemptedAt = null;
-        evidenceCopyId = null;
-        reason = null;
-        detail = null;
-    }
-
-    /** Admission wrote this membership's result. */
-    public void judge(UUID resultId) {
+    public void judge() {
         moveTo(ReviewItemState.JUDGED);
-        this.resultId = resultId;
     }
 
     /** Admission kept this trial membership's candidate in the trial's report, and wrote no result. */
@@ -135,22 +109,11 @@ public class ReviewItem {
         moveTo(ReviewItemState.TRIED);
     }
 
-    /** An earlier result of the same frozen item and practice answers this membership. */
-    public void reuse(UUID resultId) {
-        moveTo(ReviewItemState.REUSED);
-        this.resultId = resultId;
-    }
-
-    /**
-     * Whether this membership's run produced a candidate: admission kept it as a result or in a trial's report, an
-     * earlier result answers it, or admission or staging refused it. A membership that ended for any other reason, or
-     * that is still listed or staged, produced none.
-     */
     public boolean producedCandidate() {
         return switch (state) {
-            case JUDGED, TRIED, REUSED -> true;
+            case JUDGED, TRIED -> true;
             case WITHHELD -> CandidateRefusal.isWireValue(reason);
-            case LISTED, STAGED -> false;
+            case LISTED -> false;
         };
     }
 

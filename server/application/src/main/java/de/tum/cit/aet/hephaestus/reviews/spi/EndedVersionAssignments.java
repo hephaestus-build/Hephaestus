@@ -7,7 +7,7 @@ import java.util.UUID;
 public interface EndedVersionAssignments {
     /**
      * Ends each listed or staged assignment of the attempt as {@link ReviewWithholdings#VERSION_UNAVAILABLE}, and drops
-     * what the attempt staged. The review's closure decides each practice from its assignments.
+     * what the attempt saved. The review's closure decides each practice from its assignments.
      *
      * @return the assignments that this call ended
      */

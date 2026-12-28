@@ -53,9 +53,7 @@ public class ReviewTermination {
                                         .stream()
                                         .anyMatch(p -> !Boolean.TRUE.equals(p.getListingComplete()))))
                 || memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId,
-                        reviewId,
-                        List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED, ReviewItemState.STAGED));
+                        workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
         boolean cancellationRequested = review.isCancelRequested();
         var status = cancellationRequested
                 ? ReviewStatus.CANCELLED
@@ -112,8 +110,7 @@ public class ReviewTermination {
         var reasons = new HashSet<@Nullable String>();
         for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                 review.getWorkspaceId(), review.getId())) {
-            if (member.getState() == ReviewItemState.LISTED || member.getState() == ReviewItemState.STAGED)
-                return ReviewStopReason.EXECUTION_INCOMPLETE;
+            if (member.getState() == ReviewItemState.LISTED) return ReviewStopReason.EXECUTION_INCOMPLETE;
             if (member.getState() == ReviewItemState.WITHHELD) reasons.add(member.getReason());
         }
         return unmeasuredReason(reasons);

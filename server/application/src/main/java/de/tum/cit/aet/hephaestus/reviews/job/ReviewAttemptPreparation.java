@@ -121,10 +121,10 @@ public class ReviewAttemptPreparation {
 
     /**
      * @param spec null when nothing is left to measure, and the attempt sealed without its sandbox
-     * @param sealedStaged whether that seal admitted a result that an earlier attempt staged, whose feedback is then
+     * @param savedResults whether that seal admitted a result that an earlier attempt saved, whose feedback is then
      *     composed
      */
-    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs, boolean sealedStaged) {}
+    record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs, boolean savedResults) {}
 
     PreparedSandbox prepare(
             UUID jobId,
@@ -137,10 +137,6 @@ public class ReviewAttemptPreparation {
         authority.check(fence, AuthorityBoundary.CONTEXT_READ);
         stage.set(PreparationFailure.Stage.INPUTS);
 
-        admission.restartAfterCopyLoss(
-                new ResultAdmissionService.AdmissionIdentity(
-                        jobId, fence.workspaceId(), job.getAttempt(), fence.runId()),
-                false);
         var stop = job.getConfigSnapshot().get(ReviewJob.MEASUREMENT_STOP);
         if (stop != null && stop.isString()) {
             admission.finishInterrupted(
@@ -152,7 +148,7 @@ public class ReviewAttemptPreparation {
         }
         // Keeping a result, staging one and withholding a practice commit at capture, at practice start or at staging.
         // If an earlier attempt ended every practice and then failed or was lost, this one has nothing left to capture.
-        // Staging kept the inputs that a staged result's composition reads.
+        // Staging kept the inputs that a saved result's composition reads.
         if (handler.endedEveryPractice(owned(jobId, fence))) {
             boolean staged = completeWithoutExecution(owned(jobId, fence));
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null), staged);
@@ -280,7 +276,7 @@ public class ReviewAttemptPreparation {
     /**
      * Input publication is decided before completion; a failure here is an ordinary preparation stop.
      *
-     * @return whether the seal admitted a result that an earlier attempt staged
+     * @return whether the seal admitted a result that an earlier attempt saved
      */
     private boolean completeWithoutExecution(ReviewJob job) {
         try {

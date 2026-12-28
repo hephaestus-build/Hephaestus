@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Review jobs on runs: one run per job, keyed to its review. A job moves with its run in one transaction: queued with
  * queued, running with leased, ended with ended, and the database refuses a commit where they disagree. Requeues and
- * lost leases keep every admitted and staged result and bill the attempt's measured spend before the job moves on.
+ * lost leases keep every admitted and saved result and bill the attempt's measured spend before the job moves on.
  */
 @Component
 @ConditionalOnServerRole
@@ -237,7 +237,7 @@ public class ReviewRunKind implements RunOwner {
         var charge = progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
         int spent = spentAttempts(job) + (charge == AgentRuns.Charge.SPEND ? 1 : 0);
         if (!ResultAdmissionService.isAdmitted(job)
-                && !assignments.hasStaged(job)
+                && !assignments.hasSavedResults(job)
                 && spent > runs.capacity().reviewRetries()) {
             jobs.transitionStatusOwnedBy(
                     job.getId(), ReviewJobStatus.FAILED, Instant.now(), LOST_AT_LIMIT, lost.runId(), job.getAttempt());
@@ -353,7 +353,7 @@ public class ReviewRunKind implements RunOwner {
     }
 
     /**
-     * Hands the running attempt back to the queue for its next one, keeping what it admitted and staged. A charged
+     * Hands the running attempt back to the queue for its next one, keeping what it saved. A charged
      * requeue spends a retry and waits its backoff; a free one waits {@code delay}.
      *
      * @return whether the attempt still held its job
@@ -529,15 +529,15 @@ public class ReviewRunKind implements RunOwner {
 
     /**
      * Whether a running job that is not admitted may spend one more retry: one more than the limit for a review with
-     * staged results, whose next attempt only seals and withholds them.
+     * saved results, whose next attempt only seals and withholds them.
      */
     boolean mayRetry(ReviewJob job) {
         if (ResultAdmissionService.isAdmitted(job)) return false;
-        return spentAttempts(job) < runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0);
+        return spentAttempts(job) < runs.capacity().reviewRetries() + (assignments.hasSavedResults(job) ? 1 : 0);
     }
 
     /**
-     * Whether a queued job spent every attempt its retry limit gives it. A review with staged results can still seal
+     * Whether a queued job spent every attempt its retry limit gives it. A review with saved results can still seal
      * them. An admitted review gets {@link #WITHHOLD_ATTEMPTS} more to withhold what it has open.
      */
     boolean retriesExhausted(ReviewJob job, boolean staged) {

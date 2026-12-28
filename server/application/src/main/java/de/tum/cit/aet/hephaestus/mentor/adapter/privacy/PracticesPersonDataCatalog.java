@@ -208,7 +208,7 @@ public class PracticesPersonDataCatalog
     static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
     private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
-            + " END,explanation=NULL,example=NULL,coverage=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
+            + " END,explanation=NULL,example=NULL,facts=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
             + WITHHELD_EVIDENCE + " END";
 
     /**
@@ -232,7 +232,7 @@ public class PracticesPersonDataCatalog
 
     /** A migrated result {@code t} that still holds text, in itself, a problem or a mark. */
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
-            + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.coverage IS NOT NULL"
+            + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.facts IS NOT NULL"
             + " OR t.evidence IS DISTINCT FROM (CASE WHEN t.source_kinds IS NULL THEN " + WITHHELD_EVIDENCE + " END)"
             + " OR "
             + aProblemOf(
@@ -570,7 +570,7 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,coverage,evidence_version,recorded_at,ended_at,end_reason",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,facts,evidence_version,recorded_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "",
                                 -150) {

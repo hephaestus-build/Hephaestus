@@ -100,7 +100,7 @@ public interface AssessmentPort {
             @Nullable String explanation,
             @Nullable JsonNode evidence,
             @Nullable JsonNode example,
-            @Nullable JsonNode coverage,
+            @Nullable JsonNode facts,
             @Nullable JsonNode criteria,
             HistoryCustody custody)
             implements AssessmentRecord {
@@ -111,7 +111,7 @@ public interface AssessmentPort {
             // The stored quotes stay exact, because they are compared with the work. A conversation shows no key.
             evidence = evidence == null ? null : CredentialForm.withoutValues(evidence);
             example = example == null ? null : CredentialForm.withoutValues(example);
-            coverage = coverage == null ? null : coverage.deepCopy();
+            facts = facts == null ? null : facts.deepCopy();
             criteria = criteria == null ? null : criteria.deepCopy();
         }
 
@@ -126,8 +126,8 @@ public interface AssessmentPort {
         }
 
         @Override
-        public @Nullable JsonNode coverage() {
-            return coverage == null ? null : coverage.deepCopy();
+        public @Nullable JsonNode facts() {
+            return facts == null ? null : facts.deepCopy();
         }
 
         @Override

@@ -12,16 +12,17 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -30,22 +31,23 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Staging and retained evidence; the caller supplies the locked attempt and rechecks its authority before writing. */
+/** Results and retained evidence; the caller supplies the locked attempt and rechecks its authority before writing. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class PracticeResultStaging {
+public class ReviewCompletion {
     private final ReviewJobOutput output;
-    private final PracticeStagingStore staging;
+    private final ReviewItemRepository items;
+    private final ResultRepository results;
     private final ReviewAssignmentStore membership;
     private final ReviewJobAssignments assignments;
     private final EvidenceFileReads reads;
@@ -56,9 +58,18 @@ public class PracticeResultStaging {
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
 
-    boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment) {
-        return staging.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id())
-                .isPresent();
+    boolean alreadySaved(ReviewJob job, ReviewAssignmentSnapshot assignment, String digest) {
+        var row = items.lockAssignment(
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        assignment.id().practiceId(),
+                        assignment.id().itemId())
+                .filter(member -> job.getId().equals(member.getJobId()))
+                .orElseThrow(StaleAttemptException::new);
+        if (row.getState() == ReviewItemState.LISTED) return false;
+        var detail = row.getDetail();
+        if (detail != null && digest.equals(detail.path("answerDigest").asString())) return true;
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "This practice already ended with a different answer.");
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -68,74 +79,63 @@ public class PracticeResultStaging {
             ReviewAssignmentSnapshot assignment,
             String digest,
             ResultAdmissionService.PracticeEnd end) {
-        var candidate = end.result();
-        if (candidate == null) {
-            var reason = Objects.requireNonNull(end.failure());
-            String message = Objects.requireNonNull(end.message());
+        var copy = receipts.completeReceipt(identity).orElseThrow(StaleAttemptException::new);
+        if (!receipts.holdVouchingReceipt(identity, copy)) throw new StaleAttemptException();
+        var capture = (ObjectNode) Objects.requireNonNull(job.getCapture()).deepCopy();
+        if (end.failure() != null) {
             membership.fail(
                     job.getWorkspaceId(),
                     assignment.id(),
                     job.getId(),
-                    ReviewWithholdings.unmeasured(reason),
-                    ReviewJobOutput.detail(message));
-            var evidence = mapper.createObjectNode();
-            evidence.putArray("nonResults")
+                    ReviewWithholdings.unmeasured(end.failure()),
+                    ReviewJobOutput.detail(Objects.requireNonNull(end.message())));
+            capture.withArray("nonResults")
                     .addObject()
                     .put("practiceSlug", assignment.practiceSlug())
-                    .put("reason", reason.name());
-            staging.stage(
-                    job.getWorkspaceId(),
-                    job.getId(),
-                    new StagedPractice(assignment.id(), job.getAttempt(), digest, null, evidence, null, null));
-            markProgress(job);
-            return;
+                    .put("reason", end.failure().name());
+        } else {
+            var receipt = output.save(job, end.results());
+            if (!receipt.withheldItems().isEmpty()) throw new StaleAttemptException();
+            var review = assignments.review(job);
+            if (review.kind() == ReviewKind.ITEM) {
+                var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
+                var expiry = review.evidenceExpiresAt();
+                if (expiry != null && expiry.isBefore(expires)) expires = expiry;
+                var original = reads.originalCompositionInputs(identity).orElseThrow(StaleAttemptException::new);
+                var basis = storeCompositionInputs(job, copy, expires, original);
+                var pinned = new LinkedHashMap<String, byte[]>();
+                catalog.inject(pinned, List.of(assignment), Map.of());
+                CompositionEvidence.add(
+                        mapper,
+                        basis,
+                        original,
+                        pinned,
+                        assignment.practiceSlug(),
+                        end.results(),
+                        copy,
+                        job.getAttempt(),
+                        expires);
+                bases.save(basis);
+            }
         }
-        var original = reads.originalCompositionInputs(identity).orElseThrow(StaleAttemptException::new);
-        var copy = receipts.completeReceipt(identity).orElseThrow(StaleAttemptException::new);
-        if (!receipts.holdVouchingReceipt(identity, copy)) throw new StaleAttemptException();
-        var expires = Instant.now().plus(ReviewCompositionBasis.RETENTION);
-        var review = assignments.review(job);
-        var occasionExpiry = review.evidenceExpiresAt();
-        if (occasionExpiry != null && occasionExpiry.isBefore(expires)) expires = occasionExpiry;
-        var evidence = StagedEvidence.retain(
-                mapper,
-                mapper.treeToValue(Objects.requireNonNull(job.getCapture()).path("manifest"), JobFolderIndex.class),
-                candidate,
-                original,
-                copy,
-                expires);
-        if (review.kind().checksOneItem()) {
-            var pinned = new LinkedHashMap<String, byte[]>();
-            catalog.inject(pinned, List.of(assignment), Map.of());
-            evidence.set(
-                    "practice",
-                    mapper.readTree(Objects.requireNonNull(pinned.get(SandboxLayout.PRACTICES_PREFIX + "index.json")))
-                            .get(0));
-            String path = SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md";
-            evidence.withObject("files")
-                    .put(path, Base64.getEncoder().encodeToString(Objects.requireNonNull(pinned.get(path))));
-        }
-        staging.stage(
-                job.getWorkspaceId(),
-                job.getId(),
-                new StagedPractice(assignment.id(), job.getAttempt(), digest, candidate, evidence, null, null));
-        storeCompositionInputs(job, copy, expires, original);
-        markProgress(job);
-    }
-
-    private static void markProgress(ReviewJob job) {
-        var capture = (ObjectNode) Objects.requireNonNull(job.getCapture()).deepCopy();
+        var row = items.lockAssignment(
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        assignment.id().practiceId(),
+                        assignment.id().itemId())
+                .orElseThrow();
+        var detail = row.getDetail() instanceof ObjectNode data ? data.deepCopy() : mapper.createObjectNode();
+        row.setDetail(detail.put("answerDigest", digest));
         job.setCapture(capture.put("answerAttempt", job.getAttempt()));
     }
 
-    /** {@link FeedbackProducerSelection#holdTeam}: the team that a seal locks before the submitted version. */
     @Transactional(propagation = Propagation.MANDATORY)
     public FeedbackProducerSelection.TeamHold holdTeam(long workspaceId, UUID reviewId) {
         return producers.holdTeam(workspaceId, reviewId);
     }
 
     /**
-     * Seals an attempt whose submitted version ended: its open and staged assignments end without a result, nothing of
+     * Seals an attempt whose submitted version ended: its open and open assignments end without a result, nothing of
      * the version is kept, and no producer is handed the review.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -160,33 +160,10 @@ public class PracticeResultStaging {
                                 Long.toString(item.itemId()),
                                 item.reason()))
                         .toList()));
-        capture.put(ResultAdmissionService.ADMITTED_STAGED, false);
         job.setCapture(capture);
         job.setAdmissionDigest(digest);
         job.setAdmissionAttempt(identity.attempt());
         jobs.saveAndFlush(job);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void restart(ReviewJob job) {
-        staging.restart(job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
-        bases.deleteForJob(job.getWorkspaceId(), job.getId());
-    }
-
-    boolean copyLost(ReviewJob job) {
-        var retained = staged(job);
-        return retained.stream().anyMatch(entry -> {
-            String copy = entry.evidence().path("copyId").asString("");
-            if (copy.isEmpty()) return ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE.equals(entry.reason());
-            return !receipts.vouchesForOriginalCopy(
-                            UUID.fromString(copy), job.getId(), job.getWorkspaceId(), entry.attempt())
-                    || !Instant.parse(entry.evidence().path("expiresAt").asString())
-                            .isAfter(Instant.now());
-        });
-    }
-
-    public List<StagedPractice> staged(ReviewJob job) {
-        return staging.staged(job.getWorkspaceId(), job.getReviewId(), job.getId());
     }
 
     public int endedPractices(ReviewJob job) {
@@ -195,16 +172,10 @@ public class PracticeResultStaging {
                 .size();
     }
 
-    public boolean hasStaged(ReviewJob job) {
-        return membership.hasStaged(job.getWorkspaceId(), job.getReviewId(), job.getId());
+    public boolean hasSavedResults(ReviewJob job) {
+        return membership.hasSavedResults(job.getWorkspaceId(), job.getReviewId(), job.getId());
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void refuseCopy(ReviewJob job, StagedPractice practice) {
-        staging.refuseCopy(job.getWorkspaceId(), job.getId(), job.getAttempt(), practice.assignment());
-    }
-
-    /** Ends each open practice. The capture keeps the cause for the review, also when the practice stays owed. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void failOpen(ReviewJob job, ReviewStopReason reason) {
         var capture = job.getCapture() == null
@@ -226,17 +197,22 @@ public class PracticeResultStaging {
         job.setCapture(capture);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public AdmissionReceipt sealResults(ReviewJob job, List<StagedPractice> staged) {
-        return output.seal(
-                job,
-                staged.stream()
-                        .map(StagedPractice::candidate)
-                        .filter(Objects::nonNull)
-                        .toList());
+    public AdmissionReceipt receipt(ReviewJob job) {
+        output.applicability(job);
+        var ids = results.ofJob(job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt()).stream()
+                .map(row -> row.getId())
+                .toList();
+        var withheld = items
+                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
+                        job.getWorkspaceId(), job.getReviewId(), job.getId())
+                .stream()
+                .filter(row -> row.getState() == ReviewItemState.WITHHELD)
+                .map(row ->
+                        new WithheldItem(row.getPracticeId(), row.getItemId(), Objects.requireNonNull(row.getReason())))
+                .toList();
+        return new AdmissionReceipt(ids, withheld);
     }
 
-    /** {@link FeedbackProducerSelection#linkTeamResults}: what the seal wrote, linked to the team that reads it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, FeedbackProducerSelection.TeamHold team) {
         producers.linkTeamResults(job, receipt, team);
@@ -244,11 +220,7 @@ public class PracticeResultStaging {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void finishSeal(
-            AdmissionIdentity identity,
-            ReviewJob job,
-            String digest,
-            List<StagedPractice> staged,
-            FeedbackProducerSelection.TeamHold team) {
+            AdmissionIdentity identity, ReviewJob job, String digest, FeedbackProducerSelection.TeamHold team) {
         var review = assignments.review(job);
         boolean handsOff = review.kind() == ReviewKind.ITEM;
         // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
@@ -262,25 +234,13 @@ public class PracticeResultStaging {
             job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
             job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
-        var taken = staged.stream().filter(value -> value.candidate() != null).toList();
-        UUID basisCopy = retainSealBasis(identity, job, digest, taken);
-        // The results quote the staged copies, also when the seal keeps no basis.
-        receipts.adoptWriters(
-                identity,
-                Stream.concat(
-                                Stream.ofNullable(basisCopy),
-                                taken.stream()
-                                        .map(value -> UUID.fromString(
-                                                value.evidence().path("copyId").asString())))
-                        .distinct()
-                        .toList());
+        if (handsOff) retainSealBasis(identity, job, digest);
         jobs.saveAndFlush(job);
         if (handsOff) producers.handOff(job);
     }
 
     /** The copy whose kept files the seal's basis holds; null when the seal keeps no basis. */
-    private @Nullable UUID retainSealBasis(
-            AdmissionIdentity identity, ReviewJob job, String digest, List<StagedPractice> taken) {
+    private void retainSealBasis(AdmissionIdentity identity, ReviewJob job, String digest) {
         var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                 .orElse(null);
         if (basis == null) {
@@ -288,17 +248,25 @@ public class PracticeResultStaging {
             basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                     .orElse(null);
         }
-        if (basis == null) return null;
+        if (basis == null) return;
         if (!receipts.vouchesForOriginalCopy(
                 basis.getCopyId(), job.getId(), job.getWorkspaceId(), basis.getAdmissionAttempt())) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
-            return null;
+            return;
         }
-        if (!job.isLegacyProducer()) dropHistory(basis);
-        StagedEvidence.merge(mapper, basis, taken);
+        if (!job.isLegacyProducer()) {
+            dropHistory(basis);
+            var files = new LinkedHashMap<String, byte[]>();
+            basis.getPayload()
+                    .path("files")
+                    .properties()
+                    .forEach(entry -> files.put(
+                            entry.getKey(),
+                            Base64.getDecoder().decode(entry.getValue().asString())));
+            basis.setBasisDigest(ReviewCompositionBasis.digest(files));
+        }
         basis.setAdmissionDigest(digest);
         bases.save(basis);
-        return basis.getCopyId();
     }
 
     private void retainCompositionInputs(AdmissionIdentity identity, ReviewJob job) {
@@ -333,11 +301,11 @@ public class PracticeResultStaging {
                 .toList());
     }
 
-    private void storeCompositionInputs(ReviewJob job, UUID copy, Instant expiresAt, Map<String, byte[]> original) {
-        if (assignments.review(job).kind() != ReviewKind.ITEM) return;
-        var basis = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
-                .orElseGet(ReviewCompositionBasis::new);
-        if (copy.equals(basis.getCopyId()) && basis.getAdmissionAttempt() == job.getAttempt()) return;
+    private ReviewCompositionBasis storeCompositionInputs(
+            ReviewJob job, UUID copy, Instant expiresAt, Map<String, byte[]> original) {
+        var previous = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId());
+        if (previous.isPresent()) return previous.orElseThrow();
+        var basis = new ReviewCompositionBasis();
         basis.setJobId(job.getId());
         basis.setWorkspaceId(job.getWorkspaceId());
         basis.setAdmissionAttempt(job.getAttempt());
@@ -353,6 +321,6 @@ public class PracticeResultStaging {
         // New inputs of another attempt: what the earlier inputs staged and traced does not carry over.
         basis.setCopies(mapper.createArrayNode());
         basis.setTools(mapper.createArrayNode());
-        bases.save(basis);
+        return bases.save(basis);
     }
 }

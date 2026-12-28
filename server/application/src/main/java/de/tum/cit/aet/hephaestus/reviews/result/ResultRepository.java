@@ -24,6 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RawObservationAccess
 @NamedInterface(name = "result", propagate = false)
 public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQueries {
+    @Query(
+            value =
+                    "SELECT * FROM result WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",
+            nativeQuery = true)
+    List<Result> ofAssignment(long ws, UUID review, long practice, long item);
+
+    @Query(value = """
+        SELECT r.* FROM result r JOIN review_item m ON (m.workspace_id,m.review_id,m.practice_id,m.item_id)
+          =(r.workspace_id,r.review_id,r.practice_id,r.item_id)
+        WHERE r.workspace_id=:ws AND r.review_id=:review AND m.job_id=:job AND m.state='JUDGED'
+          AND (m.detail->>'admissionAttempt')::integer <= :attempt ORDER BY r.practice_id,r.item_id,r.id
+        """, nativeQuery = true)
+    List<Result> ofJob(long ws, UUID review, UUID job, int attempt);
+
     /**
      * Candidates for the exact item's own trace. A request can have no results, and a result about the reader
      * can come from a review somebody else requested. The trace checks the selected review again.
@@ -344,7 +358,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     String EMPTIED = "r.evidence_version = " + EvidenceVersion.MIGRATED
             + " AND coalesce(r.summary, '" + EvidenceVersion.CLEARED_SUMMARY + "') = '"
             + EvidenceVersion.CLEARED_SUMMARY + "'"
-            + " AND r.explanation IS NULL AND r.example IS NULL AND r.coverage IS NULL"
+            + " AND r.explanation IS NULL AND r.example IS NULL AND r.facts IS NULL"
             + " AND r.evidence IS NOT DISTINCT FROM (CASE WHEN r.source_kinds IS NULL THEN "
             + EvidenceVersion.CLEARED_EVIDENCE + " END)";
 

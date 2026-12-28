@@ -181,7 +181,7 @@ public class ResultQueriesImpl implements ResultQueries {
             where.append(" AND r.ended_at IS NULL AND NOT ").append(INCORRECT);
             sourceCurrentness(workspaceId, RESULT_FROM, where, params, Currentness.CURRENT);
         }
-        // Only the facts a history needs, with coverage, explanation and evidence as presence flags and the source
+        // Only the facts a history needs, with facts, explanation and evidence as presence flags and the source
         // kinds that the result recorded: a recorded row loads no evidence. UUIDs compare as their text does, so the
         // order of the earlier id::text sort is unchanged.
         List<Object[]> rows = session()
@@ -189,7 +189,7 @@ public class ResultQueriesImpl implements ResultQueries {
                         "SELECT r.id,r.workspace_id,r.review_id,r.practice_id,"
                                 + "r.practice_version_id,r.item_id,r.item_version,r.person_account_id,r.outcome,r.severity,"
                                 + "r.summary,r.evidence_version,r.recorded_at,r.ended_at,r.end_reason,"
-                                + "r.explanation IS NOT NULL,r.evidence IS NOT NULL,r.coverage IS NOT NULL,"
+                                + "r.explanation IS NOT NULL,r.evidence IS NOT NULL,r.facts IS NOT NULL,"
                                 + "r.source_kinds"
                                 + RESULT_FROM + where + " ORDER BY r.recorded_at DESC,r.id DESC",
                         Object[].class)

@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -55,8 +55,9 @@ public class ResultProofMapper {
     private AdmittedResultSnapshot snapshot(Result result, List<Problem> storedChildren) {
         if (!result.isAdmissibleProof())
             throw new IllegalArgumentException("Archived or redacted proof cannot be admitted.");
-        var coverage = ResultCoverage.stored(json, result.getCoverage());
-        if (coverage == null) throw new IllegalArgumentException("Proof without measured coverage cannot be admitted.");
+        var facts = result.getFacts() == null
+                ? WorkflowFacts.empty()
+                : json.convertValue(result.getFacts(), WorkflowFacts.class);
         var children = storedChildren.stream()
                 .map(p -> {
                     if (p.getBasis() == null)
@@ -90,7 +91,7 @@ public class ResultProofMapper {
                         result.getExample() == null
                                 ? null
                                 : json.convertValue(result.getExample(), ResultExample.class),
-                        coverage,
+                        facts,
                         children.stream()
                                 .map(AdmittedProblemSnapshot::candidate)
                                 .toList()),

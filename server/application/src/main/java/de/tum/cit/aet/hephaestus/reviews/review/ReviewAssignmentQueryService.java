@@ -331,7 +331,7 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 case JUDGED -> judged++;
                 case REUSED -> reused++;
                 case WITHHELD -> withheld++;
-                case LISTED, STAGED -> pending++;
+                case LISTED -> pending++;
                 case TRIED -> {}
             }
         }

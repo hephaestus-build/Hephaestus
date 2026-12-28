@@ -133,7 +133,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         SELECT review_id AS reviewId,practice_id AS practiceId,COUNT(*) AS listed,
           COUNT(*) FILTER(WHERE state IN ('JUDGED','REUSED')) AS reviewed,
           COUNT(*) FILTER(WHERE state='REUSED') AS reused,COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld,
-          COUNT(*) FILTER(WHERE state IN ('LISTED','STAGED')) AS pending,
+          COUNT(*) FILTER(WHERE state='LISTED') AS pending,
         """ + ENDED + """
           AS ended FROM review_item
         WHERE workspace_id=:ws AND review_id IN (:ids) GROUP BY review_id,practice_id
@@ -157,7 +157,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         FROM review q LEFT JOIN (
           SELECT m.review_id,COUNT(*) FILTER(WHERE m.state='LISTED') AS listed,
             COUNT(*) FILTER(WHERE m.job_id IS NOT NULL) AS bound,
-            COUNT(*) FILTER(WHERE m.state IN ('LISTED','STAGED')) AS unsettled,
+            COUNT(*) FILTER(WHERE m.state='LISTED') AS unsettled,
             COUNT(*) FILTER(WHERE m.state IN ('JUDGED','REUSED','TRIED')) AS checked,
             COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
         """ + ENDED + """
@@ -341,13 +341,13 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     /**
      * The practices that a queued or running review of the item lists and has not admitted yet, with that review. A
-     * staged result stays the earlier review's until it seals.
+     * saved result stays the earlier review's until it seals.
      */
     @Query(value = """
         SELECT m.practice_id AS practiceId, r.id AS reviewId, r.status AS status, r.origin AS origin,
         CAST(r.checks->>'startedAt' AS timestamptz) AS startedAt FROM review_item m
         JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id WHERE m.workspace_id=:workspaceId
-        AND m.item_id=:itemId AND m.state IN ('LISTED','STAGED') AND r.kind='ITEM'
+        AND m.item_id=:itemId AND m.state='LISTED' AND r.kind='ITEM'
         AND r.status IN ('QUEUED','RUNNING')
         """, nativeQuery = true)
     List<ListedPractice> listedPractices(long workspaceId, long itemId);

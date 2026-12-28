@@ -20,7 +20,7 @@ public record ResultCandidate(
         String explanation,
         ResultEvidence evidence,
         @Nullable ResultExample example,
-        ResultCoverage coverage,
+        WorkflowFacts facts,
         List<ProblemCandidate> problems) {
     public ResultCandidate {
         problems = List.copyOf(problems);

@@ -226,7 +226,7 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : outcome == RefusalOutcome.WORKSPACE_REFUSED ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         // A preparation that no attempt could pass gives its open practices the reason that its capture code names, as
-        // when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged). A carried one leaves them
+        // when an earlier attempt's saved work is sealed (ReviewAttemptResults.keptResults). A carried one leaves them
         // owed.
         var carried = reason == ReviewStopReason.PREPARATION_FAILED
                 ? PreparationFailure.carriedReason(job.getCapture())
@@ -239,7 +239,7 @@ public class ReviewJobCompletionService {
                         || job.getStartedAt() != null
                         || reason == ReviewStopReason.NO_SANDBOX_ROOM
                         || reason == ReviewStopReason.TEAM_AI_NOT_PERMITTED
-                        || assignments.hasStaged(job)))
+                        || assignments.hasSavedResults(job)))
             for (var assignment : job.getInput().assignments())
                 members.fail(
                         job.getWorkspaceId(),
@@ -338,12 +338,8 @@ public class ReviewJobCompletionService {
             outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
 
-    /** Whether the job keeps a result for its review: one that its seal wrote, or one that capture reused. */
     private boolean keptResults(ReviewJob job) {
-        var capture = job.getCapture();
-        return (capture != null && !capture.path("admission").path("resultIds").isEmpty())
-                || !members.reusedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId())
-                        .isEmpty();
+        return assignments.hasSavedResults(job);
     }
 
     /**

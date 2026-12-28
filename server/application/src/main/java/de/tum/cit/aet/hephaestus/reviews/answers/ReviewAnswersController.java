@@ -65,19 +65,11 @@ public class ReviewAnswersController {
         return Objects.requireNonNull(checked(run, null, identity -> answers.evidence(identity, request)));
     }
 
-    @PostMapping("/results/check")
-    @ReadsContext
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void check(SandboxRun run, @Valid @RequestBody Answer.Check request) {
-        var refused = checked(run, null, identity -> answers.check(identity, request));
-        if (refused != null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, refused);
-    }
-
     @PutMapping("/results/{practice}")
     @ReadsContext
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(SandboxRun run, @PathVariable String practice, @RequestBody JsonNode request) {
-        checked(run, Request.STAGE, identity -> {
+        checked(run, Request.SAVE, identity -> {
             answers.save(identity, practice, request, () -> requireAuthority(run));
             return null;
         });

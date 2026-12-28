@@ -209,7 +209,7 @@ public class ScanReportItemsService {
     }
 
     private static String itemStatus(Review review, ReviewItem item) {
-        boolean pending = item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.STAGED;
+        boolean pending = item.getState() == ReviewItemState.LISTED;
         return pending
                 ? review.getStatus().isTerminal() ? "NOT_REVIEWED" : "LISTED"
                 : item.getState().name();

@@ -318,7 +318,7 @@ public class ReviewResultQueryService {
                         .map(p -> presentation.problem(p, permitted))
                         .toList(),
                 presentation.example(r, permitted),
-                presentation.coverage(r, permitted),
+                presentation.facts(r, permitted),
                 r.getEndedAt(),
                 r.getEndReason(),
                 r.getEvidenceVersion(),

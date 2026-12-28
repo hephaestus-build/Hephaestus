@@ -87,7 +87,7 @@ class KeptCopies {
 
     boolean holdsAnswer(ReviewJob job) {
         var copy = job.getEvidenceCopyId();
-        return assignments.hasStaged(job)
+        return assignments.hasSavedResults(job)
                 || (copy != null && journal.hasKeptAnswer(job.getWorkspaceId(), job.getId(), copy));
     }
 

@@ -131,10 +131,8 @@ public class DefaultReviewExecutionHandler {
         if (hasAnswer) {
             var kept = copies.reuse(job, review, pinned, expiresAt);
             if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
-            if (admission.restartAfterCopyLoss(
-                    new ResultAdmissionService.AdmissionIdentity(
-                            job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
-                    true)) {
+            if (admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                    job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()))) {
                 job.setCapture(null);
                 return prepareInputs(job);
             }
@@ -274,11 +272,8 @@ public class DefaultReviewExecutionHandler {
                                     itemEvidence.ordinaryGaps(),
                                     manifest)));
                 }
-                var reused = record(job, review.id(), copy, captureDecisions);
-                var report = captured.withReused(pinned.stream()
-                        .filter(a -> reused.contains(a.practice().practiceId()))
-                        .map(ReviewAssignmentSnapshot::practiceSlug)
-                        .collect(Collectors.toSet()));
+                record(job, review.id(), copy, captureDecisions);
+                var report = captured;
                 boolean runs = decisions.stream().anyMatch(report::runs);
                 var inputs = new CapturedInputs(
                         runs
@@ -325,10 +320,9 @@ public class DefaultReviewExecutionHandler {
     }
 
     /** Records capture's decisions; {@code copy} names what the ready practices are checked on. */
-    private Set<Long> record(
+    private void record(
             ReviewJob job, UUID reviewId, @Nullable UUID copy, Collection<ReviewCaptureDecision> decisions) {
-        return capture.capture(
-                job.getWorkspaceId(), reviewId, job.getId(), job.getAttempt(), copy, List.copyOf(decisions));
+        capture.capture(job.getWorkspaceId(), reviewId, job.getId(), job.getAttempt(), copy, List.copyOf(decisions));
     }
 
     /** The withheld decisions of practices that a person's consent kept capture from reading. */

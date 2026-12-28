@@ -17,7 +17,7 @@ public enum ReviewPairStatus {
     /** The status of a pair in {@code state}; a trial's {@code TRIED} pair has none. */
     public static ReviewPairStatus of(ReviewItemState state, boolean reviewClosed) {
         return switch (state) {
-            case LISTED, STAGED -> reviewClosed ? NOT_REVIEWED : LISTED;
+            case LISTED -> reviewClosed ? NOT_REVIEWED : LISTED;
             case JUDGED -> JUDGED;
             case REUSED -> REUSED;
             case WITHHELD -> WITHHELD;
