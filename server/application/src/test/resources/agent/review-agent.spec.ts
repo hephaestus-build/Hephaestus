@@ -346,7 +346,7 @@ void test("a silent in-flight call keeps failures in another agent from ending t
 void test("a busy gateway pool waits beyond the provider outage window", async (t) => {
 	const clock = fakeClock();
 	const pool = createServer((_request, response) => {
-		response.writeHead(503, { "Hephaestus-Proxy-Refusal": "CONTEXT_BUSY" }).end();
+		response.writeHead(429, { "Hephaestus-Proxy-Refusal": "CALLS_IN_FLIGHT" }).end();
 	});
 	pool.listen(0, "127.0.0.1");
 	await once(pool, "listening");
@@ -362,7 +362,7 @@ void test("a busy gateway pool waits beyond the provider outage window", async (
 		stream: async (model, _request, options) => {
 			if (clock.now() < 180_000) {
 				const response = await options?.fetch?.(`http://127.0.0.1:${address.port}`);
-				assert.equal(response?.status, 503);
+				assert.equal(response?.status, 429);
 				busy += 1;
 				return reply(model, []);
 			}
@@ -373,6 +373,40 @@ void test("a busy gateway pool waits beyond the provider outage window", async (
 	assert.deepEqual(result, { answer: { value: "accepted" }, tokens: 2 });
 	assert.equal(clock.now(), 180_000);
 	assert.ok(busy > 1);
+});
+
+void test("a transport retry presents the same claim and stops if the gateway ended it", async (t) => {
+	let fetched = 0;
+	const gateway = createServer((request, response) => {
+		fetched += 1;
+		assert.equal(request.headers["x-agent-step"], fixture.call);
+		assert.equal(request.headers.authorization, "Bearer test-token");
+		response.writeHead(409, { "Hephaestus-Proxy-Refusal": "ATTEMPT_ENDED" }).end();
+	});
+	gateway.listen(0, "127.0.0.1");
+	await once(gateway, "listening");
+	t.after(() => {
+		gateway.closeAllConnections();
+		gateway.close();
+	});
+	const address = gateway.address();
+	assert.ok(address !== null && typeof address !== "string");
+	let calls = 0;
+	const { run } = await agent(t, [], {
+		stream: async (model, _request, options) => {
+			calls += 1;
+			if (calls === 1) {
+				throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+			}
+			await options?.fetch?.(`http://127.0.0.1:${address.port}`, {
+				headers: { ...options.headers, authorization: "Bearer test-token" },
+			});
+			return reply(model, []);
+		},
+	});
+	await assert.rejects(run({ ...fixture, maxModelCalls: 1 }), AttemptEndedError);
+	assert.equal(calls, 2);
+	assert.equal(fetched, 1);
 });
 
 void test("names, card titles and tool text stay in captured material", async (t) => {
