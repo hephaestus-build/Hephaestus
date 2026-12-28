@@ -242,7 +242,7 @@ it("marks only Feedback as current among the tabs of Mentoring", async () => {
 });
 
 it.each([
-	["team.board", "Hephaestus sends feedback privately for team boards.", true],
+	["design.board", "Open feedback for boards in the Figma plugin.", true],
 	["docs.document", "Documents get review results. Hephaestus sends no feedback for them.", false],
 ])(
 	"shows the feedback options the connected work kind %s supports",

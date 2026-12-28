@@ -1,8 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WorkProviderContext } from "@/lib/work-provider-context";
-
 import { Greeting } from "./Greeting";
 
 /**
@@ -27,21 +25,11 @@ export const Default = meta.story({
 	},
 });
 
-/** On GitLab, the example names merge requests. */
-export const GitLabWork = meta.story({
-	decorators: [
-		(Story) => (
-			<WorkProviderContext value="GITLAB">
-				<Story />
-			</WorkProviderContext>
-		),
-	],
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("button", {
-				name: "What does a merge request that meets this workspace’s practices look like?",
-			}),
-		).toBeVisible();
+export const AskFromTheGuide = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const question = "What example does the practice guide give?";
+		await userEvent.click(canvas.getByRole("button", { name: question }));
+		await expect(args.onAsk).toHaveBeenLastCalledWith(question);
 	},
 });
 

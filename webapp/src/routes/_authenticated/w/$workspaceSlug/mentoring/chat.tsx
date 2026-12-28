@@ -17,6 +17,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
+import { getProviderTerms, toScmProviderType } from "@/lib/provider/provider-terms";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentoring/chat")({
 	head: workspaceAdminHead(PAGE_LABELS["mentoring-chat"]),
@@ -48,13 +49,22 @@ function sourceCount(connected: boolean, count: number, singular: string, plural
 	return connected ? `${formatNumber(count)} ${count === 1 ? singular : plural}` : undefined;
 }
 
+function scmSourceCount(provider: string, count: number) {
+	const terms = getProviderTerms(toScmProviderType(provider));
+	const unit = count === 1 ? terms.repository : terms.repositories;
+	return `${formatNumber(count)} ${terms.displayName} ${unit.toLowerCase()}`;
+}
+
 function ChatRoute() {
 	const path = Route.useParams();
 	const models = useQuery(listModelAssignmentsOptions({ path }));
 	const catalog = useQuery(getIntegrationCatalogOptions({ path }));
 	const slack = catalog.data?.find((entry) => entry.kind === "SLACK");
 	const outline = catalog.data?.find((entry) => entry.kind === "OUTLINE");
-	const scm = catalog.data?.some((entry) => entry.kind === "GITHUB" || entry.kind === "GITLAB");
+	const scm = catalog.data?.find(
+		(entry) =>
+			(entry.kind === "GITHUB" || entry.kind === "GITLAB") && entry.connectionState === "ACTIVE",
+	);
 	const slackConnected =
 		slack?.connectionState === "ACTIVE" && slack.noActionReason !== "NOT_ENABLED";
 	const hasSlack = slackConnected && slack.credentialsStored && slack.problem === undefined;
@@ -63,16 +73,19 @@ function ChatRoute() {
 	const withoutSlack = refusedSlack ? "In the app. Slack refused the connection." : "In the app";
 	const hasOutline =
 		outline?.connectionState === "ACTIVE" && outline.noActionReason !== "NOT_ENABLED";
-	const repos = useQuery({ ...getRepositoriesToMonitorOptions({ path }), enabled: scm === true });
+	const repos = useQuery({
+		...getRepositoriesToMonitorOptions({ path }),
+		enabled: scm !== undefined,
+	});
 	const channels = useQuery({ ...listSlackChannelsOptions({ path }), enabled: hasSlack });
 	const collections = useQuery({ ...listOutlineCollectionsOptions({ path }), enabled: hasOutline });
 	const sources = combinePanelStates([
 		queryLoadState(catalog),
-		...(scm === true ? [queryLoadState(repos)] : []),
+		...(scm !== undefined ? [queryLoadState(repos)] : []),
 		...(hasSlack ? [queryLoadState(channels)] : []),
 		...(hasOutline ? [queryLoadState(collections)] : []),
 	]);
-	const repositoryCount = scm === true ? (repos.data?.length ?? 0) : 0;
+	const repositoryCount = scm !== undefined ? (repos.data?.length ?? 0) : 0;
 	const channelCount = hasSlack
 		? (channels.data?.filter((channel) => channel.consentState === "ACTIVE").length ?? 0)
 		: 0;
@@ -83,7 +96,7 @@ function ChatRoute() {
 		? (collections.data?.filter((collection) => collection.state === "PAUSED").length ?? 0)
 		: 0;
 	const sourceCounts = [
-		sourceCount(scm === true, repositoryCount, "repository", "repositories"),
+		scm === undefined ? undefined : scmSourceCount(scm.kind, repositoryCount),
 		sourceCount(hasSlack, channelCount, "channel", "channels"),
 		sourceCount(hasOutline, collectionCount, "collection", "collections"),
 	]

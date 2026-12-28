@@ -8,6 +8,7 @@ import {
 	getMentoringDeliverySummaryOptions,
 	getPracticeDefinitionOptionsOptions,
 	getPracticeSettingsOptions,
+	getWorkspaceOverviewOptions,
 	listPracticesOptions,
 	listMentoringCommentsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -34,6 +35,7 @@ import { itemKindLabel, itemKindNoun, ITEM_KIND } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
@@ -73,6 +75,7 @@ function FeedbackRoute() {
 	const defaults = useQuery(getPracticeSettingsOptions({ path }));
 	const practices = useQuery(listPracticesOptions({ path }));
 	const definitions = useQuery(getPracticeDefinitionOptionsOptions({ path }));
+	const overview = useQuery({ ...getWorkspaceOverviewOptions({ path }), enabled: readDelivery });
 	const kinds =
 		definitions.data?.itemTypes.filter((kind) => kind.events.some((event) => event.connected)) ??
 		[];
@@ -108,8 +111,19 @@ function FeedbackRoute() {
 	const comments = useInfiniteQuery({
 		...commentsOptions,
 		...offsetPageParams,
-		enabled: readDelivery && canPost,
+		enabled: readDelivery,
 	});
+	const hasPublicHistory = (comments.data?.pages[0]?.totalElements ?? 0) > 0;
+	const showPublicDelivery = canPost || hasPublicHistory;
+	const connected = overview.data?.integrations?.connected ?? [];
+	const commentProviders = new Set(
+		commentKinds
+			.flatMap(({ events }) => events.flatMap(({ raisedBy }) => raisedBy))
+			.filter((provider) => connected.includes(provider)),
+	);
+	const commentSource = [...commentProviders]
+		.map((provider) => getProviderLabel(provider))
+		.join(" and ");
 	const paused = usePausedNextPage(commentsOptions.queryKey, comments.fetchStatus);
 	useQueryReadRefusal(commentsOptions.queryKey, comments.isError, comments.error);
 	useQueryReadRefusal(summaryOptions.queryKey, summary.isError, summary.error);
@@ -200,7 +214,9 @@ function FeedbackRoute() {
 					<>
 						{privatePlaces.map(({ kind }) => (
 							<p key={kind} className="text-sm text-muted-foreground">
-								Hephaestus sends feedback privately for {itemKindNoun(kind, 2)}.
+								{kind === ITEM_KIND.board
+									? "Open feedback for boards in the Figma plugin."
+									: `Hephaestus sends feedback privately for ${itemKindNoun(kind, 2)}.`}
 							</p>
 						))}
 						{kinds.some((kind) => kind.kind === ITEM_KIND.document) && (
@@ -211,11 +227,13 @@ function FeedbackRoute() {
 						)}
 					</>
 				}
-				publicDelivery={canPost}
+				publicDelivery={showPublicDelivery}
+				workCopyAvailable={canPost}
+				commentSource={commentSource || "this work"}
 				privateDelivery={canSendPrivate}
 				deliveryBreakdown={
 					readDelivery &&
-					canPost && (
+					showPublicDelivery && (
 						<DeliveryBreakdown
 							workspaceSlug={workspaceSlug}
 							range={search.range}
@@ -225,7 +243,7 @@ function FeedbackRoute() {
 				}
 				history={
 					readDelivery &&
-					canPost && (
+					showPublicDelivery && (
 						<FeedbackHistory
 							workspaceSlug={workspaceSlug}
 							search={search}
@@ -239,7 +257,7 @@ function FeedbackRoute() {
 						<MentoringActivity
 							workspaceSlug={workspaceSlug}
 							summary={summary.data}
-							publicDelivery={canPost}
+							publicDelivery={showPublicDelivery}
 						/>
 					)
 				}
@@ -292,7 +310,7 @@ function FeedbackRoute() {
 						<InlineLink
 							render={<Link to="/w/$workspaceSlug/admin/integrations/scm" params={path} />}
 						>
-							Open source connection
+							Open {getProviderLabel(reason.split("/", 1)[0], "source")} connection
 						</InlineLink>
 					);
 				}}

@@ -19,6 +19,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -92,7 +93,7 @@ export function CommentDetails({
 							<div key={copy.id} className="max-w-prose space-y-1">
 								{copy.externalUrl !== null && (
 									<InlineLink href={copy.externalUrl} external>
-										Open comment on the work
+										Open comment on {getProviderLabel(row.item?.provider, "the work")}
 									</InlineLink>
 								)}
 								{copy.body !== null && <FeedbackBody feedback={{ ...record, body: copy.body }} />}

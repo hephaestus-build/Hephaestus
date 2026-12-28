@@ -55,6 +55,8 @@ interface MentoringFeedbackPageProps {
 	workLimits?: ReactNode;
 	publicDelivery?: boolean;
 	privateDelivery?: boolean;
+	workCopyAvailable?: boolean;
+	commentSource?: string;
 	deliveryBreakdown?: ReactNode;
 	history?: ReactNode;
 	activity?: ReactNode;
@@ -81,6 +83,8 @@ export function MentoringFeedbackPage({
 	workLimits,
 	publicDelivery = true,
 	privateDelivery = true,
+	workCopyAvailable = publicDelivery,
+	commentSource = "this work",
 	deliveryBreakdown,
 	history,
 	activity,
@@ -112,7 +116,7 @@ export function MentoringFeedbackPage({
 					defaults={defaults}
 					pending={pending}
 					onSetSending={onSetSending}
-					publicDelivery={publicDelivery}
+					publicDelivery={workCopyAvailable}
 					exceptions={exceptions}
 					workLimits={workLimits}
 				/>
@@ -188,7 +192,11 @@ export function MentoringFeedbackPage({
 										<EmptyState
 											headingLevel={3}
 											icon={<MessageSquareIcon />}
-											title={failedOnly ? "No failed comments" : "No comments yet"}
+											title={
+												failedOnly
+													? `No failed comments on ${commentSource}`
+													: `No comments on ${commentSource} yet`
+											}
 										/>
 									) : (
 										<ItemGroup variant="outline" aria-label="Comments on the work">
