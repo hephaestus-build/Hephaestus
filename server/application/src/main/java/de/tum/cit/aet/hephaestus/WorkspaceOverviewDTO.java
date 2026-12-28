@@ -33,7 +33,8 @@ public record WorkspaceOverviewDTO(
             boolean workCopyEnabled,
             @Nullable OverviewFeedbackPause pause) {}
 
-    public record OverviewFeedbackPause(@NonNull Instant at, @Nullable String by) {}
+    public record OverviewFeedbackPause(
+            @NonNull Instant at, @Nullable String by) {}
 
     public record OverviewModelState(
             boolean reviewReady,
@@ -45,5 +46,6 @@ public record WorkspaceOverviewDTO(
             boolean chatUnavailable) {}
 
     public record OverviewIntegrationState(
-            @NonNull List<IntegrationKind> connected, @NonNull List<WorkspaceNoticeDTO> faults) {}
+            @NonNull List<IntegrationKind> connected,
+            @NonNull List<WorkspaceNoticeDTO> faults) {}
 }

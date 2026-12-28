@@ -58,10 +58,24 @@ public class FeedbackReadService {
     }
 
     public boolean hasUnresolvedCommentDelivery(long workspaceId) {
-        return count(workspaceId, new FeedbackQueryFilter(
-                null, null, null, null, null, List.of(FeedbackDestination.ON_WORK),
-                List.of(FeedbackState.FAILED, FeedbackState.UNCONFIRMED), null, null,
-                false, null, null, null, null)) > 0;
+        return count(
+                        workspaceId,
+                        new FeedbackQueryFilter(
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                List.of(FeedbackDestination.ON_WORK),
+                                List.of(FeedbackState.FAILED, FeedbackState.UNCONFIRMED),
+                                null,
+                                null,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null))
+                > 0;
     }
 
     public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {

@@ -32,6 +32,7 @@ public class WorkspaceOverviewController {
     @PreAuthorize("@workspaceSecure.isAdmin()")
     @Operation(operationId = "getWorkspaceOverviewAttention", summary = "Check if a workspace needs an admin")
     public boolean getWorkspaceOverviewAttention(WorkspaceContext workspace) {
-        return overview.needsAttention(workspace, SecurityUtils.getCurrentAccountId().orElseThrow());
+        return overview.needsAttention(
+                workspace, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

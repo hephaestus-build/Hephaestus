@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditQuery;
@@ -71,21 +72,29 @@ class WorkspaceOverviewService {
                 check("silent_mode", silentMode::isSilentModeEngaged),
                 check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(id)),
                 check("practices", () -> !practices.inUse(id).isEmpty()),
-                check("first_review", () -> reviewHealth.hasFinishedOwnReview(id, reader)),
-                check("practice_updates", () -> releases.list(workspace, false).stream()
-                        .filter(PracticeReleaseProposalDTO::pending)
-                        .count()));
+                WorkspaceElevationContext.isElevated(id)
+                        ? false
+                        : check("first_review", () -> reviewHealth.hasFinishedOwnReview(id, reader)),
+                check(
+                        "practice_updates",
+                        () -> releases.list(workspace, false).stream()
+                                .filter(PracticeReleaseProposalDTO::pending)
+                                .count()));
     }
 
     boolean needsAttention(WorkspaceContext workspace, long reader) {
         var reviews = check("reviews", () -> reviews(workspace, reader));
         var integrations = check("integrations", () -> integrations(workspace.id()));
         var models = check("models", () -> models(workspace));
-        return Boolean.TRUE.equals(check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(workspace.id())))
+        return Boolean.TRUE.equals(
+                        check("comment_delivery", () -> delivery.hasUnresolvedCommentDelivery(workspace.id())))
                 || (reviews != null && !reviews.faults().isEmpty())
                 || (integrations != null && !integrations.faults().isEmpty())
-                || (models != null && (models.budgetReached() || models.unpricedUsage()
-                        || models.reviewUnavailable() || models.chatUnavailable()));
+                || (models != null
+                        && (models.budgetReached()
+                                || models.unpricedUsage()
+                                || models.reviewUnavailable()
+                                || models.chatUnavailable()));
     }
 
     private WorkspaceOverviewDTO.OverviewReviewState reviews(WorkspaceContext workspace, long reader) {
@@ -93,8 +102,12 @@ class WorkspaceOverviewService {
         List<ReviewHealthDTO.Code> faults = reviewHealth.health(workspace, reader).stream()
                 .map(ReviewHealthDTO.Problem::code)
                 .filter(code -> switch (code) {
-                    case REVIEWS_OFF, AUTOMATIC_REVIEWS_OFF, DELIVERY_PAUSED, FEEDBACK_OFF,
-                            QUEUE_HELD_FOR_BUDGET, NO_MODEL -> false;
+                    case REVIEWS_OFF,
+                            AUTOMATIC_REVIEWS_OFF,
+                            DELIVERY_PAUSED,
+                            FEEDBACK_OFF,
+                            QUEUE_HELD_FOR_BUDGET,
+                            NO_MODEL -> false;
                     default -> true;
                 })
                 .distinct()
@@ -129,7 +142,8 @@ class WorkspaceOverviewService {
         return audit.listForWorkspace(workspaceId, filter, null, 1).content().stream()
                 .findFirst()
                 .map(entry -> new WorkspaceOverviewDTO.OverviewFeedbackPause(
-                        entry.occurredAt(), entry.actor() == null ? null : entry.actor().displayName()))
+                        entry.occurredAt(),
+                        entry.actor() == null ? null : entry.actor().displayName()))
                 .orElse(null);
     }
 
@@ -173,7 +187,8 @@ class WorkspaceOverviewService {
         } catch (AccessDeniedException denied) {
             throw denied;
         } catch (RuntimeException failure) {
-            metrics.counter("hephaestus.workspace.overview.check.failures", "part", part).increment();
+            metrics.counter("hephaestus.workspace.overview.check.failures", "part", part)
+                    .increment();
             return null;
         }
     }
