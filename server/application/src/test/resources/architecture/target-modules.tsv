@@ -132,16 +132,6 @@ workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
 workspaces.authority.spi.PersonalContextGrants	Mentor
-workspaces.project.TeamDecision	Mentor
-workspaces.project.TeamDecisionController	Mentor
-workspaces.project.TeamDecisionRepository	Mentor
-workspaces.project.TeamDecisionService	Mentor
-workspaces.project.TeamDecisionState	Mentor
-workspaces.project.adapter.TeamDecisionsAdapter	Mentor
-workspaces.project.dto.RecordTeamDecisionRequestDTO	Mentor
-workspaces.project.dto.TeamDecisionAuthorDTO	Mentor
-workspaces.project.dto.TeamDecisionDTO	Mentor
-workspaces.project.dto.TeamDecisionProblemDTO	Mentor
 workspaces.resource	Work
 workspaces.review	Reviews
 workspaces.settings	Reviews

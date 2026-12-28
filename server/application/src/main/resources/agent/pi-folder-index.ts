@@ -34,21 +34,13 @@ export function citableTextIndex(value: unknown): CitableText[] {
 		.citableTexts;
 }
 
-/** The limitation codes of content that a capture counts but does not read: `evidence.UnreadContent` owns them. */
-const UNREAD_CONTENT: ReadonlySet<string> = new Set(["IMAGE", "MEDIA", "EMBED", "WIDGET"]);
-
 /** Primary readiness is not the file inventory: a folder also holds permitted work from other areas. */
 export function folderCitationIndex(value: unknown): {
 	availableSourceKinds: Set<string>;
-	/** Sources captured whole: only a search of one of these can show that it lacks something. */
+	/** Sources captured whole. */
 	completeSourceKinds: Set<string>;
 	/** Sources that the capture marks as less than whole. A source known only from its files is not one. */
 	partialSourceKinds: Set<string>;
-	/**
-	 * Partial sources whose capture left out only content it does not read as text. A search of one can bound its claim
-	 * to the text; admission checks that the result names that content as the limit.
-	 */
-	unreadOnlySourceKinds: Set<string>;
 	/**
 	 * How much of the work the sender put into a source, where the sender can say so: `evidence.SourceExtent` owns
 	 * the values. A source with an extent can still be captured whole.
@@ -70,7 +62,6 @@ export function folderCitationIndex(value: unknown): {
 					state: z.looseObject({
 						availability: z.string(),
 						completeness: z.string().optional(),
-						limitations: z.array(z.string()).optional(),
 						extent: z.string().optional(),
 					}),
 					citation: z.strictObject({
@@ -91,7 +82,6 @@ export function folderCitationIndex(value: unknown): {
 	const availableSourceKinds = new Set<string>();
 	const completeSourceKinds = new Set<string>();
 	const partialSourceKinds = new Set<string>();
-	const unreadOnlySourceKinds = new Set<string>();
 	const sourceExtents = new Map<string, string>();
 	const sourceFileSources = new Map<string, string>();
 	const derivedFileSources = new Map<string, string>();
@@ -107,14 +97,6 @@ export function folderCitationIndex(value: unknown): {
 				completeSourceKinds.add(source.kind);
 			} else if (source.state.completeness !== undefined) {
 				partialSourceKinds.add(source.kind);
-				const limitations = source.state.limitations ?? [];
-				if (
-					source.state.completeness === "PARTIAL" &&
-					limitations.length > 0 &&
-					limitations.every((code) => UNREAD_CONTENT.has(code))
-				) {
-					unreadOnlySourceKinds.add(source.kind);
-				}
 			}
 		}
 	}
@@ -137,7 +119,6 @@ export function folderCitationIndex(value: unknown): {
 		availableSourceKinds,
 		completeSourceKinds,
 		partialSourceKinds,
-		unreadOnlySourceKinds,
 		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,

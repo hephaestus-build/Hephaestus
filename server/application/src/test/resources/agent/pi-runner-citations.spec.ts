@@ -369,11 +369,7 @@ const live = z
 	.object({
 		candidates: z.record(z.string(), z.looseObject({ citations: z.array(z.looseObject({})) })),
 	})
-	.parse(
-		JSON.parse(
-			readFileSync(new URL("live-met-on-incomplete-capture.json", import.meta.url), "utf8"),
-		),
-	);
+	.parse(JSON.parse(readFileSync(new URL("live-met-results.json", import.meta.url), "utf8")));
 
 /** A citation as the session cites it in this workspace: the live range, or only its first line. */
 function staged(citation: Record<string, unknown>, firstLine = false) {
@@ -404,32 +400,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const UNDETERMINED = {
-	outcome: "COULD_NOT_DETERMINE",
-	summary: "The capture does not show whether every interactive element has a text label",
-	explanation:
-		"The Button carries the visible label Borrow, but the capture left hidden layers, images and prototypes out.",
-	citations: [teamCitation(8, 8, "Button")],
-	evidence: {
-		openQuestions: [
-			{
-				openQuestion:
-					"Does a hidden layer, image or prototype hold a control without a text label?",
-				wouldSettleIt: "A capture of the design that leaves nothing out",
-			},
-		],
-	},
-};
-
-const INCOMPLETE_CAPTURE = [
+const NOT_ANCHORED = [
 	{
-		reason: "met_on_incomplete_capture",
-		message:
-			'The Met says "every" in "The design labels every interactive element with visible text", which speaks for all of what it judges or says something is absent, but its capture is incomplete: team.work.elements left out HIDDEN, IMAGE, PROTOTYPE. Claim only what the cited elements show, or answer Could not determine',
+		reason: "citation_element_unresolved",
+		message: "The cited lines context/snapshot/main.txt:7-7 are not within exactly one element",
 	},
 ];
 
-/** A Met that the correction bounds to the elements it cites. */
+/** A Met that cites one element in each citation. */
 const BOUNDED = {
 	outcome: "MET",
 	summary: "The Borrow button carries the visible text label Borrow",
@@ -455,47 +433,45 @@ function teamReview(
 }
 
 const ACROSS_ELEMENTS = teamReview([labelled([teamCitation(8, 9, "Button\nBorrow")])]);
-const LIVE_METS = Object.keys(live.candidates).map((reviewId) => ({
-	reviewId,
-	slug: teamReview([liveCandidate(reviewId), UNDETERMINED], { checkRefusals: INCOMPLETE_CAPTURE }),
-}));
 const FIRST_LINES = liveCandidate("74c6214f-2abd-4931-86d2-8fe9dbf95708", true);
 const STILL_UNIVERSAL = {
 	...FIRST_LINES,
 	summary: "Each interactive element of the design carries a visible text label",
 };
 const REFUSED_TWICE = teamReview([FIRST_LINES, STILL_UNIVERSAL], {
-	checkRefusals: INCOMPLETE_CAPTURE,
+	checkRefusals: NOT_ANCHORED,
 });
 const UNANCHORED = teamReview([labelled([teamCitation(7, 7, "Lunch box outline")]), BOUNDED], {
-	checkRefusals: [
-		{
-			reason: "citation_element_unresolved",
-			message: "The cited lines context/snapshot/main.txt:7-7 are not within exactly one element",
-		},
-	],
+	checkRefusals: NOT_ANCHORED,
 });
 const ADMITTED = teamReview([labelled(BOUNDED.citations)]);
+/** The capture of the team's work is partial, and the result names it as consulted. */
+const CONSULTED_PARTIAL = teamReview([
+	{
+		outcome: "DOES_NOT_APPLY",
+		summary: "The design shows no form",
+		explanation: "The screen holds one button and no field.",
+		citations: [teamCitation(8, 8, "Button")],
+		evidence: {
+			inapplicability: {
+				consulted: [TEAM],
+				prerequisite: "a form that takes input",
+				ruledOutBy: "The text of the design names no field.",
+			},
+		},
+	},
+]);
 const LIVE_MET = liveCandidate("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
-const BOUNDED_AFTER = teamReview([LIVE_MET, BOUNDED], { checkRefusals: INCOMPLETE_CAPTURE });
-const SILENT_AFTER = teamReview([LIVE_MET], { checkRefusals: INCOMPLETE_CAPTURE });
-const SENT_AGAIN = teamReview([LIVE_MET, LIVE_MET], { checkRefusals: INCOMPLETE_CAPTURE });
-const CHECK_LOST_ONCE = teamReview([LIVE_MET, UNDETERMINED], {
-	checkRefusals: INCOMPLETE_CAPTURE,
+const SILENT_AFTER = teamReview([LIVE_MET], { checkRefusals: NOT_ANCHORED });
+const SENT_AGAIN = teamReview([LIVE_MET, LIVE_MET], { checkRefusals: NOT_ANCHORED });
+const CHECK_LOST_ONCE = teamReview([LIVE_MET, BOUNDED], {
+	checkRefusals: NOT_ANCHORED,
 	checkFailures: 1,
 });
 const CHECK_LOST_TWICE = teamReview([BOUNDED], {
-	checkRefusals: INCOMPLETE_CAPTURE,
+	checkRefusals: NOT_ANCHORED,
 	checkFailures: 2,
 });
-const UNBOUNDED_ABSENCE = teamReview(
-	[BOUNDED, { ...BOUNDED, explanation: "The Button reads Borrow." }],
-	{
-		checkRefusals: [
-			{ reason: "absence_unbounded", message: "The result says the board lacks an image" },
-		],
-	},
-);
 
 const team = newWorkspace("pi-team-citation-");
 stagePractices(team, teamPractices);
@@ -508,7 +484,7 @@ writeIn(
 		sources: [
 			{
 				kind: TEAM,
-				state: { availability: "AVAILABLE", completeness: "COMPLETE" },
+				state: { availability: "AVAILABLE", completeness: "PARTIAL", limitations: ["HIDDEN"] },
 				citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
 			},
 		],
@@ -729,29 +705,7 @@ void test("a team citation across elements is kept for admission to judge", () =
 	]);
 });
 
-for (const { reviewId, slug } of LIVE_METS) {
-	void test(`the live Met ${reviewId.slice(0, 8)} on an incomplete capture ends Could not determine after its one correction`, () => {
-		const ended = teamOutcome(slug);
-
-		assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
-		assert.match(ended.said, /left out HIDDEN, IMAGE, PROTOTYPE\./u);
-		assert.match(ended.said, /Either keep the outcome, remove the words that speak for the whole/u);
-		assert.match(
-			ended.said,
-			/COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review/u,
-		);
-		assert.equal(ended.checks.length, 1, "admission checks the practice once");
-		assert.partialDeepStrictEqual(ended.checks, [
-			{ body: { results: [{ candidate: { outcome: "MET" } }] } },
-		]);
-		assert.deepEqual(ended.corrections, [["met_on_incomplete_capture"]]);
-		assert.partialDeepStrictEqual(ended.results, [
-			{ candidate: { outcome: "COULD_NOT_DETERMINE" } },
-		]);
-	});
-}
-
-void test("a corrected result gets no second check, so staging decides on a corrected Met for incomplete capture", () => {
+void test("a corrected result gets no second check, so staging decides on it", () => {
 	const ended = teamOutcome(REFUSED_TWICE);
 
 	assert.equal(ended.checks.length, 1, "a practice has one correction");
@@ -762,7 +716,7 @@ void test("a corrected result gets no second check, so staging decides on a corr
 			"u",
 		),
 	);
-	// Staging admits or withholds what the session kept; the server withholds this Met as met_on_incomplete_capture.
+	// Staging admits or withholds what the session kept; the server applies its checks again.
 	assert.partialDeepStrictEqual(ended.results, [
 		{ candidate: { outcome: "MET", summary: STILL_UNIVERSAL.summary } },
 	]);
@@ -807,13 +761,11 @@ void test("a practice of a team's work gets one review", () => {
 	assert.equal(started.filter((slug) => slug === ADMITTED).length, 1);
 });
 
-void test("a Met that the correction bounds to its cited elements is kept", () => {
-	const ended = teamOutcome(BOUNDED_AFTER);
+void test("a result that names a source captured only in part as consulted is kept", () => {
+	const ended = teamOutcome(CONSULTED_PARTIAL);
 
-	assert.deepEqual(ended.corrections, [["met_on_incomplete_capture"]]);
-	assert.partialDeepStrictEqual(ended.results, [
-		{ candidate: { outcome: "MET", summary: BOUNDED.summary } },
-	]);
+	assert.partialDeepStrictEqual(ended.results, [{ candidate: { outcome: "DOES_NOT_APPLY" } }]);
+	assert.equal(ended.corrections, undefined);
 });
 
 void test("a session that sends nothing after its correction is staged with the checked result", () => {
@@ -842,9 +794,9 @@ void test("a check whose answer is lost is sent once more and keeps its correcti
 
 	assert.equal(ended.checks.length, 2, "the runner sends the same check once more");
 	assert.deepEqual(ended.checks[0], ended.checks[1]);
-	assert.match(ended.said, /admission would withhold this result — `met_on_incomplete_capture`/u);
-	assert.deepEqual(ended.corrections, [["met_on_incomplete_capture"]]);
-	assert.partialDeepStrictEqual(ended.results, [{ candidate: { outcome: "COULD_NOT_DETERMINE" } }]);
+	assert.match(ended.said, /admission would withhold this result — `citation_element_unresolved`/u);
+	assert.deepEqual(ended.corrections, [["citation_element_unresolved"]]);
+	assert.partialDeepStrictEqual(ended.results, [{ candidate: { summary: BOUNDED.summary } }]);
 });
 
 void test("a check that gets no answer twice leaves the result to staging", () => {
@@ -854,15 +806,4 @@ void test("a check that gets no answer twice leaves the result to staging", () =
 	assert.doesNotMatch(ended.said, /admission would withhold/u);
 	assert.equal(ended.corrections, undefined);
 	assert.partialDeepStrictEqual(ended.results, [{ candidate: { outcome: "MET" } }]);
-});
-
-void test("an absence that the capture cannot show gets its own correction", () => {
-	const ended = teamOutcome(UNBOUNDED_ABSENCE);
-
-	assert.ok(
-		ended.said.includes("`absence_unbounded`: The result says the board lacks an image"),
-		ended.said,
-	);
-	assert.match(ended.said, /name that content as the limit in evidence\.search\.boundary/u);
-	assert.deepEqual(ended.corrections, [["absence_unbounded"]]);
 });

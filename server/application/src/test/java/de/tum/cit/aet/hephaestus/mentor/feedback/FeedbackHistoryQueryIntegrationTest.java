@@ -1701,6 +1701,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
                 ReviewOrigin.REQUEST,
                 null,

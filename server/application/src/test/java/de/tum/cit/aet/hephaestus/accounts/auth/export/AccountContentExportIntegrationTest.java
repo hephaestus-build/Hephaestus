@@ -297,11 +297,11 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(account);
             return runner.render(new Current(account), null);
         }));
-        assertThat(file.path("schemaVersion").asString()).isEqualTo("2.7");
+        assertThat(file.path("schemaVersion").asString()).isEqualTo("3.0");
         fields(
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
-                        + " aiChoice? notificationPreferences passkeys conversationMessages teamMessages feedbackReceived feedbackResponses"
+                        + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses"
                         + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork privateReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),
@@ -314,7 +314,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         fields(file.path("notificationPreferences"), "productFeedback workspaceAlerts productFeedbackUpdates");
         fields(file.path("passkeys"), "label createdAt? lastUsedAt?");
         fields(file.path("conversationMessages"), "workspace conversationId surface author text writtenAt editedAt?");
-        fields(file.path("teamMessages"), "workspace reviewId text writtenAt");
         fields(
                 file.path("feedbackReceived"),
                 "workspace feedbackId destination body? pieces createdAt deliveredAt withdrawnAt? erasurePending");

@@ -31,7 +31,6 @@ public final class PracticeMetrics {
 
     public static final String REVIEW_ENDED = "practice.review.ended";
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
-    public static final String RESULT_SOURCE_GAPS = "practice.result.source.gaps";
     public static final String TRIAL_ENDED = "practice.trial.ended";
     public static final String FEEDBACK_RESPONSE = "practice.feedback.response";
     public static final String RESULT_RECORDED = "practice.result.recorded";

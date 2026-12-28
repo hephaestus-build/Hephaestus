@@ -143,7 +143,8 @@ The constraints with direct authoring consequences are:
   They read no provider and never fetch the version's live link.
   A review pins the version by its id. The source refuses every version that is not available, and every version of another item, kind or workspace, with `ITEM_REMOVED`.
   The elements source stages the main snapshot's elements at the line numbers that the submission stored.
-  A snapshot that the capturing tool limited makes the source `PARTIAL`, so an absence claim needs a complete source.
+  A snapshot that the capturing tool limited makes the source `PARTIAL`.
+  A line beside the result says what was not read.
   Its state also names the `extent` of the version: `WHOLE_PAGE` or `PART_OF_PAGE` as the sender gave it, or `NOT_KNOWN` when the version stores none.
   Older versions store none, and a sender can leave the extent out. `NOT_KNOWN` never reads as the whole page.
   A main snapshot without elements leaves the elements source unavailable, not empty.
@@ -278,7 +279,7 @@ The practice's item kind is explicit and need not have an event.
 | Need     | Meaning                                                                                     |
 | -------- | ------------------------------------------------------------------------------------------- |
 | REQUIRED | The review needs this source at its declared capture quality. Failure withholds the result. |
-| COMPLETE | The claim needs complete source capture. A fragment cannot establish bounded absence.       |
+| COMPLETE | The practice needs the whole source. A partial capture withholds the practice.              |
 | OPTIONAL | The review uses the source when available and records its absence as a limitation.          |
 
 Scope and consent determine whether the material can be collected.
@@ -402,7 +403,7 @@ A result of a later-ordered review for the same practice, item and developer end
 The conversation's result history shows `endedAt` and `endReason` of an ended result, beside its recorded outcome.
 It does not name a replacing result, and its bounded sample can omit one.
 
-The history states two more facts of a result whose words it may copy:
+The history states three more facts of a result whose words it may copy:
 
 - `capturedAt` is the capture time in the retained manifest of the job that produced the result.
   Only the assignment of the result's own review, practice and item that records this result names that job.
@@ -419,6 +420,10 @@ The history states two more facts of a result whose words it may copy:
   `DIFFERENT` includes an edit of only the title or the description.
   `UNKNOWN` applies to other kinds and to a source that is unavailable or withheld.
   It also applies to a result whose words the history may not copy.
+- `notRead` is the line that says what the capture left out.
+  It covers the reviewed work and the other sources that the result names.
+  The server makes it from the capture facts `leftOut` and `ownSources`, never from words of the model.
+  It is absent when Hephaestus knows of nothing that it left out, or when an earlier release captured the result.
 
 A history read ends no result.
 The results of a removed item stay out of the history.

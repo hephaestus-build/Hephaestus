@@ -139,6 +139,7 @@ class TeamReviewObservationsAdapter implements TeamReviewObservations {
                         .toList(),
                 result.anchors().stream()
                         .map(anchor -> new Anchor(anchor.versionId(), anchor.snapshotId(), anchor.elementId()))
-                        .toList());
+                        .toList(),
+                result.notRead());
     }
 }

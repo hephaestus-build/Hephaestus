@@ -60,7 +60,6 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
 | **Scan**                | A review of the items held by another item at a version. The holder is a repository on its monitored default branch. The product calls it a repository review.                                          | review.kind = SCAN                                  |
 | **Scan exclusion**      | A listed file that cannot supply scan text. It stays in the inventory and has no eligible practice/file pairs.                                                | inventory_receipt.exclusions                        |
-| **Own source**          | A source of the item itself, such as its record or a file submitted with it. A duty Not met always speaks for the record. It also speaks for each other own source that its practice reads. Other sources are context. | ItemEvidence.itemSources() |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
 | **Review status**       | Where a review stands, as stored and as the API reports it. A review is Queued while it waits and nothing of it runs. It waits for capacity, for room for its sandbox, for the workspace's AI budget, or for a retry. It is Running while a claimed invocation runs or a scan prepares its inventory. Terminal states do not reopen. | ReviewStatus                                        |
 | **Continuing** | A Queued review whose earlier attempts ended some of its practices. On a slow provider a review can take many attempts, and each ends some practices. The ended practices keep their results private until the last attempt admits them ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)), so a person sees a count, not observations. | ReviewProgressDTO |
@@ -76,7 +75,6 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Team placement** | Planned. Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | project_team_placement, ProjectTeamPlacement |
 | **Project review page** | Proposed (ADR 0167). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | team_thread, team_message |
 | **Repository mapping** | ADR 0167. A workspace admin's link of a repository to a team project. A review of the repository can then have that team as its audience. Unmapping changes no earlier review. | project_team_repository |
-| **Team decision** | Proposed (ADR 0165, ADR 0167). Defined in the [practice feedback language](./practice-feedback-language.mdx#people-and-product-surfaces). | team_decision |
 | **Review audience** | Who can read the content of a review. The audience is operational (workspace admins and owners), team (current members of a team project), or personal (readers of one person's work). The server sets the audience when it creates the review and checks team membership at each read. The thread has its own audience. | ReviewSummaryDTO.audience, ReviewAudience |
 | **Review content state** | What a read shows of a review's content. A team review is Hidden for readers outside the team’s current membership. The read shows only its status, cost, setup and coverage, and only the day of each of its times, in UTC. Lists sort and filter it by that day. The server checks availability only for readers in the review's audience. The state is Unavailable if the submitted version is no longer available. Shared lists and counts omit unavailable content. For unavailable content, a direct read by a reader in the audience returns 410 with "Evidence no longer available". The state is Shown when the reader can see the content. | ReviewContentState, ReviewSummaryDTO.contentState |
 | **Version kind** | What a review pinned: a repository at a commit, a submitted version, or an item at a revision. Examples of such an item are a pull request, an issue, a conversation thread and a document. Planned storage: the server will set it when it creates the review. Until then, the server derives it from the review's kind at each read. | ReviewSummaryDTO.versionKind, ReviewVersionKind |
@@ -113,11 +111,11 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Milestone**           | An occasion that is the first or a renewed moment for feedback: opened, ready, or a request. Its readiness edge measures every practice it selects, also one with a current result. The item kind decides which of its events are milestones. | ItemEventDefinition.occasion |
 | **File derived for scripts** | A file that a source stages from its own captured files, for practice scripts only. A script reads it as a record. No review session has to read it, and no citation names it: a citation names the captured text that the file was derived from. The [item source contract](./item-source-contract.mdx#files-derived-for-scripts) gives its folder index marker. | FolderSource.derivedForScripts |
 | **Source fingerprint**  | A value for one source kind of an item, computed by its source contract. Equal fingerprints mean equal captured bytes. A result stays current while the fingerprints of every source its session could read do not change. | capture facts `sourceFingerprints`                  |
+| **What was not read**   | The limitation codes of each source that a capture read only in part. A result shows them as one line. The line covers the item's own sources that the practice reads, and each source that the result cites or consulted. The server writes the line, never the model. Words that their author refuses to AI processing read as an ordinary gap of the same source. | capture facts `leftOut` and `ownSources`, `NotReadLine` |
+| **Own source**          | A source of the item itself, such as its record or a file submitted with it. Other sources, such as a linked issue or the repository around a change, are context. | ItemEvidence.itemSources() |
 
 In team review history and detail, members see the content as unavailable when a submitter has a data restriction.
 This also applies to a type of submitted work whose submitters Hephaestus cannot check.
-Hephaestus withholds team guidance text if a source of a cited observation or team decision has a data restriction.
-An ended source makes the guidance revision stale, even if a cited source has a data restriction.
 
 Item reviews record problem lineage, and it resolves and reopens threads on the work ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
 
@@ -227,22 +225,8 @@ These two record kinds are planned.
 
 ## Admission reasons
 
-Reviews of older versions can hold these five reasons: `duty_quote_unverified`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained` and `problem_unconfirmed`.
+Reviews of older versions can hold these seven reasons: `duty_quote_unverified`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 No check gives them now.
-
-`ABSENCE_UNBOUNDED` (`absence_unbounded`) marks a withheld candidate that says something is absent from a source with unread content.
-The candidate does not name that content as its limit.
-That content is unread content, such as images.
-
-`MET_ON_INCOMPLETE_CAPTURE` (`met_on_incomplete_capture`) marks a withheld Met that speaks for the whole of what it judges.
-The capture of a source that the Met cites or consults names what it left out, or is partial.
-A universal (every, each, all, only) and an absence (no, none, lacks) speak for the whole.
-
-The refusal names the marker word and quotes its segment.
-It names the limitation codes, with no count, or says that the capture is partial or of unknown completeness.
-The code also marks a Not met that speaks for the whole of a source with left-out words.
-The capture limitation makes no claim about the work.
-A correction can submit the result again about only the cited elements, or as Could not determine.
 
 A **correction** lets a review session answer an admission refusal before the runner stages the result.
 In an attempt, each practice gets at most one correction.

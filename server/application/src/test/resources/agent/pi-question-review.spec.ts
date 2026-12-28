@@ -248,7 +248,9 @@ void test("a refusal to keep the last answer's result spends the correction and 
 			return null;
 		}
 		keeps += 1;
-		return keeps === 1 ? "source_unavailable: the capture left out part of the change" : null;
+		return keeps === 1
+			? "source_unavailable: The cited source was not captured at this path"
+			: null;
 	});
 	const review = await reviewByQuestions(QUESTIONS, FACTS, questions);
 	assert.equal(review.kind, "result");
@@ -257,7 +259,7 @@ void test("a refusal to keep the last answer's result spends the correction and 
 		asked.map((call) => [call.index, call.correction]),
 		[
 			[0, null],
-			[0, "source_unavailable: the capture left out part of the change"],
+			[0, "source_unavailable: The cited source was not captured at this path"],
 		],
 	);
 	assert.equal(review.answers[0]?.corrected, true);

@@ -102,15 +102,6 @@ class ReviewKindRules implements MentorRequestKindRules {
         throw new IllegalArgumentException("Only a team review decision can settle a review");
     }
 
-    /**
-     * Writes the guidance changes of an answered seal post and returns its decision with what became of them, before
-     * the commit settles the request. See {@link TeamSealCommit#writeGuidance}.
-     */
-    ReviewDecision writeGuidance(Outcome.TeamReviewed reviewed) {
-        var decision = reviewed.decision();
-        return new ReviewDecision(seal.writeGuidance(reviewed), decision.post());
-    }
-
     /** Whether what a team call read is still read, which the send fence asks before the call leaves. */
     boolean readCurrent(ReviewScope.Team team, UUID reviewId, List<BasisEdge> read) {
         return seal.readCurrent(team, reviewId, read);

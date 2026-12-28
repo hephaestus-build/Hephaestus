@@ -335,6 +335,7 @@ It applies to GitHub, GitLab and Slack. Outline documents keep the rules of 2026
   A source with no other limitation still counts as complete when readiness decides whether a practice can run.
 - **Claims.** Admission refuses a citation that quotes the marker.
   Left-out words are a gap for each claim about the whole of a source, and for each problem that says the work lacks something.
+  The [update of 2026-12-27](#update--2026-12-27-a-partial-capture-holds-back-no-claim) replaces this sentence.
   The review prompt also says that a marked message is no evidence.
 - **Names are not words.** Capture keeps the logins of assignees, the merger and thread resolvers.
   Their AI choice decides nothing.
@@ -472,6 +473,22 @@ Two sources name them: the copy record of the result, and the commits that are s
 - **Rejected: a backfill.** The commits that are stored now do not prove which people a past capture read.
 
 **Confirmation of this update:** `ScmCaptureConsentTest`, `ResultSourceAuthorizationTest`, `ScmItemSourceIntegrationTest` and `EvidenceFolderAccountErasureIntegrationTest`.
+
+## Update — 2026-12-27: a partial capture holds back no claim
+
+**Status of this update:** Accepted (coordinator, 2026-12-27). It replaces the second sentence of "Claims" in the update of 2026-12-22.
+
+- **Claims.** A partial capture no longer holds back a claim about the whole of a source, or a problem that says the work lacks something.
+  This applies to left-out words and to every other gap.
+  A practice that needs the whole source declares it `COMPLETE`.
+  A partial capture still withholds that practice, unless left-out words are the only gap.
+  A result speaks for what the review read, and the server says beside it what was not read.
+  Admission still refuses a citation that quotes the marker.
+- **The refusal stays private.** The line beside a result never says that a person refused.
+  Left-out words read as an ordinary gap of the same source.
+  Beside another gap of that source, they add nothing to the line.
+
+**Confirmation of this update:** `NotReadLineTest` and `ReviewOutputServiceTest`.
 
 ## Revisit trigger
 

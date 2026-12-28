@@ -122,29 +122,10 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 item,
                 student);
-        UUID decision = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, version_id, practice_id, problem_identity,"
-                        + " root_id, state, note, decided_by, decided_at)"
-                        + " VALUES (?, ?, ?, ?, ?, 'p', ?, 'OPEN', 'We keep it', ?, now())",
-                decision,
-                workspace,
-                team,
-                version,
-                Objects.requireNonNull(scenario.practice().getId()),
-                decision,
-                student);
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "team_item_version",
-                "project_team_member",
-                "project_team_placement",
-                "team_decision",
-                "membership"
-            })
+    @ValueSource(strings = {"team_item_version", "project_team_member", "project_team_placement", "membership"})
     void shouldReportABusyWorkspaceRowAndEraseOnceItIsFree(String name) throws Exception {
         PersonDataContributor store = store(name);
         var person = new PersonScope(student, List.of(), List.of());

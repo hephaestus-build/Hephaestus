@@ -24,6 +24,7 @@ import {
 	currentnessCopy,
 	type Freshness,
 } from "@/components/practice-vocabulary/claim-currentness";
+import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
@@ -346,6 +347,7 @@ export function ReviewResultDetails({
 				</div>
 			)}
 			<CurrentnessNotice freshness={result} />
+			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
 			<ReasonSections reasons={reasons} />
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (

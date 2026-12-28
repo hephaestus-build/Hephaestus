@@ -237,17 +237,6 @@ export const zAppointOwnerRequest = z.object({
 });
 
 /**
- * A member's question to Hephaestus about a team review. The team reads it under the member's name
- */
-export const zAskTeamQuestionRequest = z.object({
-	requestKey: z.uuid(),
-	text: z
-		.string()
-		.max(4000)
-		.regex(/[\s\S]*\S[\s\S]*/),
-});
-
-/**
  * A human-readable account identity. <code>displayName</code>/<code>email</code> are null for deleted
  * accounts.
  */
@@ -1924,6 +1913,7 @@ export const zHostReviewProblem = z.object({
  */
 export const zHostPrivateObservation = z.object({
 	citations: z.array(zHostPrivateCitation),
+	notReadText: z.string().optional(),
 	observationId: z.uuid(),
 	outcome: zHostReviewOutcome,
 	outcomeText: z.string(),
@@ -1953,6 +1943,7 @@ export const zHostPrivateReview = z.object({
  */
 export const zHostReviewObservation = z.object({
 	citations: z.array(zHostObservationCitation),
+	notReadText: z.string().optional(),
 	observationId: z.uuid(),
 	outcome: zHostReviewOutcome,
 	outcomeText: z.string(),
@@ -7142,31 +7133,13 @@ export const zTeamAnchor = z.object({
 });
 
 /**
- * What Hephaestus used for a message, as counts from rows.
+ * The number of distinct observations behind the feedback.
  */
 export const zTeamAnswerUse = z.object({
-	decisions: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	messages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	observations: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A member as the discussion shows them. A member who left the team keeps their name, and <code>former</code> is true.
- */
-export const zTeamAuthor = z.object({
-	accountId: z.int().optional(),
-	displayName: z.string().optional(),
-	former: z.boolean(),
-	you: z.boolean(),
 });
 
 /**
@@ -7176,54 +7149,6 @@ export const zTeamCitation = z.object({
 	anchor: zTeamAnchor.optional(),
 	available: z.boolean(),
 	observationId: z.uuid(),
-});
-
-/**
- * The member who recorded a team decision
- */
-export const zTeamDecisionAuthor = z.object({
-	displayName: z.string(),
-	former: z.boolean(),
-	you: z.boolean(),
-});
-
-/**
- * The problem that a team decision is about, as you can read it now
- */
-export const zTeamDecisionProblem = z.object({
-	problemId: z.uuid(),
-	summary: z.string(),
-	versionId: z.uuid(),
-});
-
-export const zTeamDecisionState = z.enum(["OPEN", "ACTED_ON", "DISMISSED"]);
-
-/**
- * A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem
- */
-export const zRecordTeamDecisionRequest = z.object({
-	note: z
-		.string()
-		.min(0)
-		.max(2000)
-		.regex(/[\s\S]*\S[\s\S]*/)
-		.optional(),
-	problemId: z.uuid(),
-	state: zTeamDecisionState,
-	supersedes: z.uuid().optional(),
-});
-
-/**
- * The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id
- */
-export const zTeamDecision = z.object({
-	author: zTeamDecisionAuthor.optional(),
-	chainId: z.uuid(),
-	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	note: z.string().optional(),
-	problem: zTeamDecisionProblem.optional(),
-	state: zTeamDecisionState,
 });
 
 export const zTeamElement = z.object({
@@ -7244,20 +7169,34 @@ export const zTeamLeftOut = z.object({
 
 export const zTeamMentorMessageStatus = z.enum(["COMPOSED", "NOT_COMPOSED", "STALE"]);
 
-export const zTeamMessageKind = z.enum(["MEMBER", "REVIEW_FEEDBACK", "ANSWER"]);
-
-export const zTeamOption = z.object({
-	id: z.string(),
-	text: z.string(),
+/**
+ * Feedback on a team review. The body and citations are absent when the evidence is unavailable.
+ */
+export const zTeamEntry = z.object({
+	answerUse: zTeamAnswerUse,
+	body: z.string().optional(),
+	citations: z.array(zTeamCitation),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	seq: z.int(),
+	status: zTeamMentorMessageStatus,
 });
 
 /**
- * The one strategy choice that a review leaves the team on one problem. Two or three options.
+ * One page of a list that a client reads forward with a cursor
  */
-export const zTeamChoicePoint = z.object({
-	citations: z.array(zTeamCitation),
-	options: z.array(zTeamOption),
-	problemId: z.uuid(),
+export const zCursorPageDtoTeamEntry = z.object({
+	content: z.array(zTeamEntry),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * The discussion of one team review, as a reader reads it. It names no person, and it is read
+ * only through the content audience guard (ADR 0167 decision 3).
+ */
+export const zTeamDiscussion = z.object({
+	entries: zCursorPageDtoTeamEntry,
+	threadId: z.uuid().optional(),
 });
 
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
@@ -7400,19 +7339,6 @@ export const zTeamProjectWorkEnd = z.object({
 	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
-export const zTeamQuestionAnswerState = z.enum(["WAITING", "NOT_ANSWERED"]);
-
-/**
- * A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
- * no author and no text, and nothing shows it as anyone's.
- */
-export const zTeamMemberPart = z.object({
-	answerState: zTeamQuestionAnswerState.optional(),
-	author: zTeamAuthor.optional(),
-	deleted: z.boolean(),
-	text: z.string().optional(),
-});
-
 /**
  * A team, by name
  */
@@ -7438,68 +7364,6 @@ export const zTeamReviewRequest = z.object({
 export const zTeamReviewSetup = z.object({
 	id: z.uuid(),
 	practiceIds: z.array(z.int()),
-});
-
-export const zTeamRevisitConclusion = z.enum([
-	"CHANGE_SHOWN",
-	"STILL_UNCERTAIN",
-	"TRADE_OFF",
-	"FULLY_EVIDENCED",
-]);
-
-/**
- * What a later review says about a decision that the team recorded. The decision itself is read where it lives.
- */
-export const zTeamRevisit = z.object({
-	citations: z.array(zTeamCitation),
-	conclusion: zTeamRevisitConclusion,
-	decisionId: z.uuid(),
-	decisionRecordId: z.uuid(),
-	statement: z.string(),
-});
-
-/**
- * Hephaestus's message. <code>STALE</code> names no cause: something it rests on is gone, or this reader may not read
- * it. It then has no body, citations, choice or revisits, and its list of what it used is empty.
- */
-export const zTeamMentorPart = z.object({
-	answerUse: zTeamAnswerUse,
-	body: z.string().optional(),
-	choicePoint: zTeamChoicePoint.optional(),
-	citations: z.array(zTeamCitation),
-	revisits: z.array(zTeamRevisit),
-	status: zTeamMentorMessageStatus,
-});
-
-/**
- * One message of a team review's discussion. <code>member</code> holds a member's message and <code>mentor</code> Hephaestus's,
- * and <code>kind</code> says which one is present. The shape is flat on purpose: the generated web client converts
- * <code>createdAt</code> to a date only outside a union.
- */
-export const zTeamEntry = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	kind: zTeamMessageKind,
-	member: zTeamMemberPart.optional(),
-	mentor: zTeamMentorPart.optional(),
-	seq: z.int(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoTeamEntry = z.object({
-	content: z.array(zTeamEntry),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
- * only through the content audience guard (ADR 0167 decision 3).
- */
-export const zTeamDiscussion = z.object({
-	entries: zCursorPageDtoTeamEntry,
-	threadId: z.uuid().optional(),
 });
 
 export const zTeamSnapshot = z.object({
@@ -7805,6 +7669,7 @@ export const zTrialProblem = z.object({
 export const zTrialOutcome = z.object({
 	citations: z.array(zTrialCitation),
 	explanation: z.string(),
+	notRead: z.string().optional(),
 	outcome: zResultOutcome,
 	problems: z.array(zTrialProblem),
 	summary: z.string(),
@@ -8143,6 +8008,7 @@ export const zReviewResult = z.object({
 	id: z.uuid(),
 	item: zItemRef,
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	notRead: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),
@@ -9569,6 +9435,7 @@ export const zResultDetail = z.object({
 	itemVersion: z.string().nullable(),
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	markedIncorrectReason: z.string().nullable(),
+	notRead: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),
@@ -9645,6 +9512,7 @@ export const zReviewResultDetail = z.object({
 	itemVersion: z.string().nullable(),
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	marks: z.array(zResultMark),
+	notRead: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),

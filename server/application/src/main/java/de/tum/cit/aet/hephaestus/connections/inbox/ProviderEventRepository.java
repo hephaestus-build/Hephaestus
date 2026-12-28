@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -17,7 +18,7 @@ import org.springframework.data.repository.query.Param;
  * and changes nothing under another one. {@code clock_timestamp()} rather than {@code now()}: a lease is compared with
  * the time of the statement, not with the start of a transaction that may have waited for a lock.
  */
-interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
+interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, OpenProviderEvents {
 
     /**
      * True for an event {@code e} that only removes, which a paused workspace still handles. It has the scope that
@@ -595,6 +596,24 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                 AND\s""" + WAITS_FOR_RESUME + " FOR UPDATE OF e SKIP LOCKED)", nativeQuery = true)
     int deleteWaitingForResume(@Param("before") Instant before);
 
+    String UNHANDLED = """
+            WITH unhandled AS MATERIALIZED (
+              SELECT id FROM provider_event
+              WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE'
+            """;
+    String END_UNHANDLED = """
+            UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL, lock_wait_started_at = NULL,
+                   credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp()
+              FROM unhandled WHERE e.id = unhandled.id
+            """;
+
+    // A handler can claim a step before it locks the workspace or connection. The erasure holds both.
+    // If the event is busy, roll back the source erasure and leave its date for the next pass.
+    @Override
+    @Modifying
+    @Query(value = UNHANDLED + " ORDER BY id FOR UPDATE NOWAIT) " + END_UNHANDLED, nativeQuery = true)
+    void endForDisconnect(@Param("workspaceId") long workspaceId, @Param("provider") String provider);
+
     /**
      * Ends each other event that no server handled yet and that is about the resource. The row stays, so the provider
      * cannot deliver the event again. A handler that holds the event loses its lease before its next write.
@@ -603,16 +622,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
      * the caller sees what an open step stored.
      */
     @Modifying
-    @Query(value = """
-            WITH unhandled AS MATERIALIZED (
-              SELECT id FROM provider_event
-              WHERE workspace_id = :workspaceId AND provider = :provider AND state <> 'DONE'
+    @Query(value = UNHANDLED + """
                 AND :resource = ANY(about) AND id <> :handledEvent
               ORDER BY id FOR UPDATE)
-            UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL, lock_wait_started_at = NULL,
-                   credential_wait_started_at = NULL, error_class = NULL, ended_at = clock_timestamp()
-              FROM unhandled WHERE e.id = unhandled.id
-            """, nativeQuery = true)
+            """ + END_UNHANDLED, nativeQuery = true)
     int endAbout(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
