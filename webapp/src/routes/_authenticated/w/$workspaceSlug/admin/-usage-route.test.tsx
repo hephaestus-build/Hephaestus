@@ -145,13 +145,13 @@ function mockReport(report: Wire<WorkspaceLlmUsageReport>, requestedMonths: stri
 describe("workspace AI usage route, the report", () => {
 	it("shows the preceding calendar month beside a closed month with spend", async () => {
 		mockUsageRoute();
-		const reports = new Map([
+		const reports = new Map<string | null, WorkspaceLlmUsageReport>([
 			["2026-07", usageReport("2026-07")],
 			["2026-06", withMonthTotals(usageReport("2026-06"), { instanceTotalCostUsd: 10.36 })],
 		]);
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/llm/usage", ({ request }) => {
-				const month = new URL(request.url).searchParams.get("month") ?? "";
+				const month = new URL(request.url).searchParams.get("month");
 				return HttpResponse.json(reports.get(month));
 			}),
 		);
