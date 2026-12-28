@@ -46,13 +46,14 @@ import {
 	mockPracticeDefinitionOptions,
 	MOCK_SOURCE_CONTRACT,
 } from "@/mocks/fixtures/practice";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 
 import {
 	NOW,
 	WORKSPACE,
 	daysAgo,
 	minutesAgo,
+	orbitWorkspace,
 	seminarCourse,
 	story,
 	studioCourse,
@@ -389,14 +390,6 @@ const conversation: Conversation = {
 	threads: [],
 };
 
-const workspace = workspaceListItem(WORKSPACE, {
-	accountLogin: "orbit-labs",
-	createdAt: new Date(daysAgo(120)),
-	displayName: story.workspaces.orbit.name,
-	practicesEnabled: true,
-	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
-});
-
 const membership = (role: WorkspaceMembership["role"]) =>
 	ownMembership(role, {
 		account: {
@@ -445,6 +438,7 @@ const workspaceDetail: Wire<Workspace> = {
 	createdAt: daysAgo(120),
 	displayName: story.workspaces.orbit.name,
 	id: 1,
+	kind: "GITHUB",
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	teamMentorEnabled: false,
@@ -707,7 +701,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/user/features", () => HttpResponse.json(features)),
 	// Never restored: no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
-	http.get("*/workspaces", () => HttpResponse.json([workspace])),
+	http.get("*/workspaces", () => HttpResponse.json([orbitWorkspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
 	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),

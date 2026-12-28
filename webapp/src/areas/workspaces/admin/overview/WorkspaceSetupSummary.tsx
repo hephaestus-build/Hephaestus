@@ -4,6 +4,7 @@ import { Section } from "@/components/patterns/page/Section";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
+import { integrationDetail } from "@/lib/provider/integration-details";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import {
@@ -29,22 +31,21 @@ export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts
 
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;
-	sourceControl?: "GITHUB" | "GITLAB";
 	state: WorkspaceSetupSummaryState;
 }
 
 /** The page that changes each fact. */
 function rowLink(
 	id: WorkspaceSetupRowId,
-	{ workspaceSlug, sourceControl }: Omit<WorkspaceSetupSummaryProps, "state">,
+	workspaceSlug: string,
+	source: WorkspaceSetupFacts["source"],
 ): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
 		case "repositories": {
-			const to =
-				sourceControl === undefined
-					? "/w/$workspaceSlug/integrations"
-					: DETAIL_ROUTE[sourceControl];
+			const detail =
+				source === undefined ? undefined : definitionFor(DETAIL_ROUTE, source, undefined);
+			const to = detail ?? "/w/$workspaceSlug/integrations";
 			return <Link to={to} params={params} />;
 		}
 		case "practiceReviews": {
@@ -78,11 +79,7 @@ function rowLink(
 }
 
 /** Links each setup step to its settings. The server state determines which steps are complete. */
-export function WorkspaceSetupSummary({
-	workspaceSlug,
-	sourceControl,
-	state,
-}: WorkspaceSetupSummaryProps) {
+export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
 	const id = "setup-summary";
 	return (
 		<Section size="lg" title="Setup summary" id={id}>
@@ -109,7 +106,7 @@ export function WorkspaceSetupSummary({
 									key={setupRow.id}
 									row={setupRow}
 									workspaceSlug={workspaceSlug}
-									sourceControl={sourceControl}
+									source={state.facts.source}
 								/>
 							))}
 				</ItemGroup>
@@ -122,8 +119,13 @@ const SETUP_ROW_COUNT = 6;
 
 function SetupRow({
 	row,
-	...scope
-}: { row: WorkspaceSetupRow } & Omit<WorkspaceSetupSummaryProps, "state">) {
+	workspaceSlug,
+	source,
+}: {
+	row: WorkspaceSetupRow;
+	workspaceSlug: string;
+	source?: WorkspaceSetupFacts["source"];
+}) {
 	const summaryId = useId();
 	const statusId = useId();
 	return (
@@ -131,7 +133,7 @@ function SetupRow({
 			<ItemContent>
 				<ItemTitle>
 					<InlineLink
-						render={rowLink(row.id, scope)}
+						render={rowLink(row.id, workspaceSlug, source)}
 						className="inline-flex min-h-6 items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
@@ -139,9 +141,11 @@ function SetupRow({
 					</InlineLink>
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-				{row.id === "firstReview" && row.status === "to-do" && (
-					<RecentWorkNote workspaceSlug={scope.workspaceSlug} />
-				)}
+				{row.id === "firstReview" &&
+					row.status === "to-do" &&
+					integrationDetail(source).repositorySettings === true && (
+						<RecentWorkNote workspaceSlug={workspaceSlug} />
+					)}
 			</ItemContent>
 			<ItemActions>
 				<StatusBadge id={statusId} def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />

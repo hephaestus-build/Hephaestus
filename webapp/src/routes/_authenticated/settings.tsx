@@ -79,8 +79,8 @@ import type { SessionsSectionProps } from "@/areas/accounts/settings/SessionsSec
 import { SettingsPage } from "@/areas/accounts/settings/SettingsPage";
 import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
 import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
-import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
+import { useShowGetStarted } from "@/areas/workspaces/hooks/use-show-get-started";
 import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { Section } from "@/components/patterns/page/Section";
@@ -808,7 +808,7 @@ function WorkspaceIntroduction({
 	hasExample: boolean;
 }) {
 	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
-	const { show, showing } = useGetStartedHidden(workspaceSlug);
+	const { show, showing } = useShowGetStarted(workspaceSlug);
 	const hidden = onboarding.data?.getStartedHidden === true;
 	if (!hasExample && !hidden) {
 		return null;

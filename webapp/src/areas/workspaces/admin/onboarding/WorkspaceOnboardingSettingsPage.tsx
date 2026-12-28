@@ -98,6 +98,9 @@ export function WorkspaceOnboardingSettingsPage({
 			)}
 		</>
 	);
+	if (embedded && state.status === "ready") {
+		return content;
+	}
 	if (embedded) {
 		return (
 			<Section title="First visit" size="lg">

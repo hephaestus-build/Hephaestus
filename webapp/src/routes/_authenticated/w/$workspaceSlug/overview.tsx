@@ -37,7 +37,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/overview"
 
 function OverviewRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const { overviewMember, workspace, administrationWorkspace } = Route.useRouteContext();
+	const { overviewMember } = Route.useRouteContext();
 	const path = { workspaceSlug };
 	const options = getWorkspaceOverviewOptions({ path });
 	const query = useQuery({ ...options, refetchInterval: BACKGROUND_POLL_MS });
@@ -45,8 +45,6 @@ function OverviewRoute() {
 	const onboarding = useQuery({ ...getMemberOnboardingOptions({ path }), enabled: overviewMember });
 	const { hide } = useGetStartedHidden(workspaceSlug);
 	const setup = useWorkspaceSetup(workspaceSlug);
-	const kind = workspace?.providerType ?? administrationWorkspace?.kind;
-	const sourceControl = kind === "GITHUB" || kind === "GITLAB" ? kind : undefined;
 
 	let state: WorkspaceOverviewState = { status: "loading" };
 	if (query.data !== undefined && (!query.isError || problemIsRetryable(query.error))) {
@@ -66,13 +64,7 @@ function OverviewRoute() {
 			retrying={query.isRefetching}
 			setupHidden={onboarding.data?.getStartedHidden}
 			onHideSetup={overviewMember ? hide : undefined}
-			setupSummary={
-				<WorkspaceSetupSummary
-					workspaceSlug={workspaceSlug}
-					sourceControl={sourceControl}
-					state={setup}
-				/>
-			}
+			setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
 		/>
 	);
 }

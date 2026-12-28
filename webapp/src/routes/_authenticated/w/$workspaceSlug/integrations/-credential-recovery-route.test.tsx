@@ -51,6 +51,7 @@ beforeEach(() => {
 	server.use(
 		...new ConversationFake("acme").handlers(),
 		...new ConversationFake("other").handlers(),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	);
 });
 
@@ -807,7 +808,7 @@ describe("GitHub", () => {
 		expect(connects).toStrictEqual([{ kind: "GITHUB", accessToken: "new-token" }]);
 		expect(gitLabReads).toStrictEqual([]);
 
-		await press(user, "Repository sync state");
+		await screen.findByRole("heading", { name: "Repository sync state" });
 		await screen.findByText("123,456");
 		await press(user, "Go to next page");
 		await user.type(screen.getByLabelText(label), "acme-token");

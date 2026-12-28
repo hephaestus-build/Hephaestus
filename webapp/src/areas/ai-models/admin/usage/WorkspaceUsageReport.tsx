@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CircleDollarSign } from "lucide-react";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 
 import type { LlmUnmeasuredUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { CAP_STATE_DEFS, type CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
@@ -10,6 +10,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
 
@@ -43,7 +44,8 @@ import {
 	unmeasuredSpendText,
 	workspaceBudgetProjection,
 } from "./usage-utils";
-import { WorkspaceUsageTrend } from "./WorkspaceUsageTrend";
+
+const WorkspaceUsageTrend = lazy(async () => import("./WorkspaceUsageTrend"));
 
 export interface WorkspaceUsageReportProps {
 	report: WorkspaceLlmUsageReport;
@@ -80,6 +82,7 @@ export function WorkspaceUsageReport({
 	const hasTables = hasBreakdown(report);
 	const hasUsage = hasTables || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
+	const chartPurses = purses.filter((purse) => dailySpendMatchesTotal(report, purse));
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
 	const providerUnchosen = unchosenState(provider.choice);
 	const providerCapAction =
@@ -213,20 +216,21 @@ export function WorkspaceUsageReport({
 
 			{hasTables && (
 				<>
-					{purses.some((purse) => dailySpendMatchesTotal(report, purse)) && (
+					{chartPurses.length > 0 && (
 						<Section
 							title="Confirmed spend over time"
 							description="Daily totals accumulate from the start of the month."
 						>
-							<div className="grid gap-5 lg:grid-cols-2">
-								{purses.map((purse) => (
-									<WorkspaceUsageTrend
-										key={purse}
-										report={report}
-										purse={purse}
-										now={now}
-										previous={previous}
-									/>
+							<div className="space-y-5">
+								{chartPurses.map((purse) => (
+									<Suspense key={purse} fallback={<Skeleton className="h-52 w-full" />}>
+										<WorkspaceUsageTrend
+											report={report}
+											purse={purse}
+											now={now}
+											previous={previous}
+										/>
+									</Suspense>
 								))}
 							</div>
 						</Section>

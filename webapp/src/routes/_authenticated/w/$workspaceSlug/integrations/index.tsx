@@ -11,17 +11,20 @@ import {
 
 import {
 	getConnectionSyncStatusQueryKey,
+	listIdentityProvidersOptions,
 	getIntegrationCatalogOptions,
 	triggerSyncJobMutation,
 	listFailedEventsOptions,
 	listWorkspaceNoticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
 import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
 import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -32,6 +35,7 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { integrationDetail } from "@/lib/provider/integration-details";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -59,25 +63,45 @@ function IntegrationsOverview() {
 	useQueryReadRefusal(noticesOptions.queryKey, noticesQuery.isError, noticesQuery.error);
 	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
-	const entries = catalogQuery.data ?? [];
+	const catalogEntries = catalogQuery.data ?? [];
+	const entries = catalogEntries.filter(
+		({ kind }) => integrationDetail(kind).personalSetup === undefined,
+	);
+	const providers = useQuery(listIdentityProvidersOptions());
+	const availableToPair = (providers.data ?? []).flatMap(
+		({ providerType, displayName }): IntegrationCatalogEntry[] =>
+			providerType === undefined || integrationDetail(providerType).personalSetup === undefined
+				? []
+				: [
+						{
+							kind: providerType,
+							displayName: displayName ?? providerType,
+							credentialsStored: false,
+							managedAtProvider: false,
+							nextAction: "NONE",
+						},
+					],
+	);
+	const personal = new Map(
+		[...availableToPair, ...catalogEntries]
+			.filter(({ kind }) => integrationDetail(kind).personalSetup !== undefined)
+			.map((entry) => [entry.kind, entry]),
+	);
 	const issueChecks = useQueries({
-		queries:
-			attention === true
-				? entries.map(({ kind }) =>
-						listFailedEventsOptions({
-							path: { workspaceSlug: slug },
-							query: { size: 1, provider: kind },
-						}),
-					)
-				: [],
+		queries: entries.map(({ kind }) => ({
+			...listFailedEventsOptions({
+				path: { workspaceSlug: slug },
+				query: { size: 1, provider: kind },
+			}),
+			refetchInterval: syncPollInterval(false),
+		})),
 	});
-	const filtered =
-		attention === true
-			? entries.filter(
-					(entry, index) =>
-						entry.problem != null || (issueChecks[index]?.data?.content.length ?? 0) > 0,
-				)
-			: entries;
+	const needsAttention = entries.filter((entry, index) => {
+		const check = issueChecks[index];
+		return entry.problem != null || (check?.isSuccess === true && check.data.content.length > 0);
+	});
+	const checked = catalogQuery.isSuccess && issueChecks.every((check) => check.isSuccess);
+	const filtered = attention === true ? needsAttention : [...entries, ...personal.values()];
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const checkRetryRef = useFocusOnLeave(headingId);
@@ -93,7 +117,10 @@ function IntegrationsOverview() {
 				retryRef={retryRef}
 			/>
 		);
-	} else if (state.status === "loading" || issueChecks.some((check) => check.isPending)) {
+	} else if (
+		state.status === "loading" ||
+		(attention === true && issueChecks.some((check) => check.isPending))
+	) {
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
 				<Skeleton className="h-40 w-full" />
@@ -138,6 +165,7 @@ function IntegrationsOverview() {
 				/>
 			)}
 			<Toggle
+				className="w-fit"
 				variant="outline"
 				pressed={attention === true}
 				onPressedChange={(pressed) => {
@@ -147,7 +175,7 @@ function IntegrationsOverview() {
 					}));
 				}}
 			>
-				Needs an admin
+				Needs an admin{checked ? ` · ${needsAttention.length}` : ""}
 			</Toggle>
 			{catalog}
 			<WorkspaceNotices

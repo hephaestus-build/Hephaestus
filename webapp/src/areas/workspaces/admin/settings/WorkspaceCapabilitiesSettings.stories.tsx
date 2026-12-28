@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { seminarCourse, studioCourse } from "#screenshot-story";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -9,7 +10,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	component: WorkspaceCapabilitiesSettings,
 	decorators: [withStandardPage],
-	args: { workspaceSlug: "ase", practicesEnabled: true },
+	args: { workspaceSlug: "ase", practicesEnabled: true, provider: "GITHUB" },
 });
 
 export const Default = meta.story({
@@ -52,5 +53,29 @@ export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Off")).toBeVisible();
+	},
+});
+
+export const StudioCourse = meta.story({
+	args: { workspaceSlug: studioCourse.slug, provider: "FIGMA" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toHaveAttribute(
+			"href",
+			`/w/${studioCourse.slug}/work?view=workspace`,
+		);
+		await expect(canvas.queryByRole("link", { name: "Team setup" })).toBeNull();
+		await expect(canvas.queryByText(/repositories/iu)).toBeNull();
+	},
+});
+
+export const ThesisSeminar = meta.story({
+	args: { workspaceSlug: seminarCourse.slug, provider: "OUTLINE" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toHaveAttribute(
+			"href",
+			`/w/${seminarCourse.slug}/work?view=workspace`,
+		);
+		await expect(canvas.queryByRole("link", { name: "Team setup" })).toBeNull();
+		await expect(canvas.queryByText(/repositories/iu)).toBeNull();
 	},
 });

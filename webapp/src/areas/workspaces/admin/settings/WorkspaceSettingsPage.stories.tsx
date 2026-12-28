@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { seminarCourse } from "#screenshot-story";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
+		provider: "GITHUB",
 		practicesEnabled: true,
 		publicActivity,
 		name: <WorkspaceNameSettings displayName="AET" pending={false} onSave={fn()} />,
@@ -79,6 +81,20 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Publish the page" })).not.toBeChecked();
 		await canvas.findByRole("button", { name: /^delete workspace$/iu });
+	},
+});
+
+export const ThesisSeminar = meta.story({
+	args: {
+		workspaceSlug: seminarCourse.slug,
+		provider: "OUTLINE",
+		hiddenPeople: { ...hiddenPeople, state: { status: "ready", people: [] } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Capabilities" })).toBeVisible();
+		await expect(canvas.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Hidden people" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: /^delete workspace$/iu })).toBeVisible();
 	},
 });
 

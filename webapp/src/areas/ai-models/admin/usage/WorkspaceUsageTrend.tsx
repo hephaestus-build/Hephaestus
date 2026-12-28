@@ -52,7 +52,7 @@ function confirmedThrough(report: WorkspaceLlmUsageReport, purse: Purse, lastDay
 	);
 }
 
-export function WorkspaceUsageTrend({
+export default function WorkspaceUsageTrend({
 	report,
 	purse,
 	now,
@@ -135,7 +135,7 @@ export function WorkspaceUsageTrend({
 						: `${formatCostUsd(spendOf(previous, purse))} confirmed in ${formatMonthLabel(previous.month)}.`}
 				</p>
 			)}
-			<ChartContainer config={series} className="aspect-auto h-52 w-full">
+			<ChartContainer config={series} className="aspect-auto h-52 w-full overflow-hidden">
 				<LineChart
 					data={points}
 					title={`${heading} ${daily ? "daily" : "confirmed"} spend in ${formatMonthLabel(month)}, USD`}

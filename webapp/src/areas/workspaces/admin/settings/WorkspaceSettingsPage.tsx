@@ -15,6 +15,7 @@ import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
+import { integrationDetail } from "@/lib/provider/integration-details";
 import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
@@ -39,6 +40,7 @@ export interface WorkspaceSettingsPageProps {
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	workspaceSlug: string;
+	provider?: string;
 	practicesEnabled: boolean;
 	name?: ReactNode;
 	firstVisit?: ReactNode;
@@ -52,6 +54,7 @@ export function WorkspaceSettingsPage({
 	showSetup,
 	supportResources,
 	workspaceSlug,
+	provider,
 	practicesEnabled,
 	name,
 	firstVisit,
@@ -60,6 +63,10 @@ export function WorkspaceSettingsPage({
 	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
+	const repositoryActivity = integrationDetail(provider).repositorySettings === true;
+	const canUnpublish = publicActivity.state.status === "ready" && publicActivity.state.enabled;
+	const hasHiddenPeople =
+		hiddenPeople.state.status === "ready" && hiddenPeople.state.people.length > 0;
 	const sections: SettingsSection[] = [
 		{
 			id: "workspace-name",
@@ -87,7 +94,9 @@ export function WorkspaceSettingsPage({
 			id: "public-activity",
 			label: "Public activity page",
 			icon: <Globe aria-hidden />,
-			content: <WorkspacePublicActivitySettings {...publicActivity} />,
+			content: (repositoryActivity || canUnpublish) && (
+				<WorkspacePublicActivitySettings {...publicActivity} />
+			),
 		},
 		{
 			id: "capabilities",
@@ -96,6 +105,7 @@ export function WorkspaceSettingsPage({
 			content: (
 				<WorkspaceCapabilitiesSettings
 					workspaceSlug={workspaceSlug}
+					provider={provider}
 					practicesEnabled={practicesEnabled}
 				/>
 			),
@@ -104,7 +114,13 @@ export function WorkspaceSettingsPage({
 			id: "hidden-people",
 			label: "Hidden people",
 			icon: <UserRoundX aria-hidden />,
-			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
+			content: (repositoryActivity || hasHiddenPeople) && (
+				<WorkspaceHiddenPeopleSettings
+					workspaceSlug={workspaceSlug}
+					provider={provider}
+					{...hiddenPeople}
+				/>
+			),
 		},
 		{
 			id: "support-resources",

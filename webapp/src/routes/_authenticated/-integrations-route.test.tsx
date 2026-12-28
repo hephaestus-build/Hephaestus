@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -142,6 +143,43 @@ it("keeps the latest closed notice visible when the catalog fails", async () => 
 		screen.findByText("Slack refused access", undefined, ROUTE_RENDER_WAIT),
 	).resolves.not.toBeNull();
 	expect(screen.getByText(/Opened.*Closed/u)).not.toBeNull();
+});
+
+it("counts integrations with a failed event and keeps the filter in the address", async () => {
+	mockIntegrationPage(CONNECTED_GITHUB);
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
+			HttpResponse.json([CONNECTED_GITHUB, SLACK]),
+		),
+		http.get("*/workspaces/:workspaceSlug/failed-events", ({ request }) => {
+			const provider = new URL(request.url).searchParams.get("provider");
+			const logs = new Map([
+				["SLACK", []],
+				["null", []],
+				[
+					"GITHUB",
+					[
+						{
+							id: 31,
+							provider: "GITHUB",
+							errorClass: "java.lang.IllegalStateException",
+							receivedAt: "2026-12-20T14:00:00Z",
+							failedAt: "2026-12-20T14:00:00Z",
+						},
+					],
+				],
+			]);
+			return HttpResponse.json({ content: logs.get(String(provider)) });
+		}),
+	);
+	const { router } = renderRouteAtWithRouter("/w/intro-course/integrations");
+	const filter = await screen.findByRole("button", { name: "Needs an admin · 1" });
+	expect(screen.getByRole("link", { name: "Connect Slack" })).not.toBeNull();
+	await userEvent.click(filter);
+	await waitFor(() => {
+		expect(router.state.location.search).toMatchObject({ attention: true });
+		expect(screen.queryByRole("link", { name: "Connect Slack" })).toBeNull();
+	});
 });
 
 describe("integration connection outcome", () => {

@@ -22,6 +22,7 @@ import {
 import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/overview/WorkspaceSetupSummary";
 import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
 import { combineReadFailures } from "@/lib/panel-state";
+import { integrationDetail } from "@/lib/provider/integration-details";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {
@@ -70,11 +71,27 @@ export function useWorkspaceSetup(
 	const path = { workspaceSlug };
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
+	const finishedReviewsQuery = useQuery({
+		...listReviewsOptions({
+			path,
+			query: { size: 1, kind: "ITEM", status: ["COMPLETE", "PARTIAL"] },
+		}),
+		enabled,
+	});
 	const workspace = fresh(workspaceQuery);
 	const catalog = fresh(catalogQuery);
-	// The source-control connection: GitLab for a GitLab workspace, GitHub for every other.
-	const scmKind = workspace && (workspace.kind === "GITLAB" ? "GITLAB" : "GITHUB");
-	const entry = catalog?.find((candidate) => candidate.kind === scmKind);
+	const finishedReviews = fresh(finishedReviewsQuery);
+	const firstProvider = finishedReviews?.content[0]?.item.provider;
+	const source =
+		workspace?.kind ??
+		catalog?.find((candidate) => candidate.connectionState === "ACTIVE")?.kind ??
+		firstProvider ??
+		catalog?.find((candidate) => integrationDetail(candidate.kind).personalSetup !== undefined)
+			?.kind;
+	const entry = catalog?.find((candidate) => candidate.kind === source);
+	const service = integrationDetail(source);
+	const personal = service.personalSetup !== undefined;
+	const showFeedbackMode = !personal && service.observationsOnly !== true;
 	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
 	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
@@ -84,19 +101,20 @@ export function useWorkspaceSetup(
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
 			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, scmKind, query.state.data))
+			inFlight(repositoriesFact(catalog, source, query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
 	const practicesQuery = useQuery({ ...listPracticesOptions({ path }), enabled });
 	const bindingsQuery = useQuery({ ...listModelAssignmentsOptions({ path }), enabled });
-	const rollupQuery = useQuery({ ...getFeedbackModeRollupOptions({ path }), enabled });
-	const finishedReviewsQuery = useQuery({
-		...listReviewsOptions({
-			path,
-			query: { size: 1, kind: "ITEM", status: ["COMPLETE", "PARTIAL"] },
-		}),
-		enabled,
+	const rollupQuery = useQuery({
+		...getFeedbackModeRollupOptions({ path }),
+		enabled:
+			enabled &&
+			settled(workspaceQuery) &&
+			settled(catalogQuery) &&
+			settled(finishedReviewsQuery) &&
+			showFeedbackMode,
 	});
 
 	const queries: UseQueryResult<unknown, unknown>[] = [
@@ -105,7 +123,7 @@ export function useWorkspaceSetup(
 		...(connectionId === undefined ? [] : [statusQuery]),
 		practicesQuery,
 		bindingsQuery,
-		rollupQuery,
+		...(showFeedbackMode ? [rollupQuery] : []),
 		finishedReviewsQuery,
 	];
 	if (!enabled) {
@@ -124,7 +142,7 @@ export function useWorkspaceSetup(
 		bindings === undefined
 			? { status: "unknown" }
 			: { status: "known", serves: reviewModelServes(bindings) };
-	const finished = fresh(finishedReviewsQuery)?.totalElements;
+	const finished = finishedReviews?.totalElements;
 	let firstReview: FirstReviewFact = { status: "unknown" };
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
@@ -132,7 +150,10 @@ export function useWorkspaceSetup(
 	const practices = fresh(practicesQuery);
 	const rollup = fresh(rollupQuery);
 	const facts: WorkspaceSetupFacts = {
-		repositories: repositoriesFact(catalog, scmKind, fresh(statusQuery)),
+		source,
+		repositories: personal
+			? { status: "paired", reviewed: firstProvider === source }
+			: repositoriesFact(catalog, source, fresh(statusQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined
