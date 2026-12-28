@@ -252,10 +252,10 @@ function uncheckedParts(
 	if (overview.practicesChosen == null || overview.firstReviewAvailable == null) {
 		unchecked.push("setup");
 	}
-	if (overview.practiceUpdates == null) {
+	if (overview.practiceUpdates?.total == null) {
 		unchecked.push("practice updates");
 	}
-	if (overview.reviews != null && overview.reviewActivity == null) {
+	if (overview.reviews != null && overview.reviewActivity?.total == null) {
 		unchecked.push("recent review activity");
 	}
 	if (overview.feedback != null && overview.feedbackSent == null) {
@@ -346,6 +346,7 @@ export function WorkspaceOverviewPage({
 	const activity = overview?.reviewActivity;
 	const budget = overview?.models?.budget;
 	const updates = overview?.practiceUpdates;
+	const updateCount = updates?.total ?? 0;
 	const steps = overviewSetupSteps(overview).filter(({ page }) => member || page !== "my-reviews");
 	const connectionFaults = overview?.integrations?.faults ?? [];
 	const otherFaults = overview ? workspaceFaults(overview, member) : [];
@@ -453,27 +454,27 @@ export function WorkspaceOverviewPage({
 							})),
 						]}
 					/>
-					{updates != null && updates.total > 0 && (
+					{updateCount > 0 && (
 						<OverviewDecisions>
-							<ItemGroup variant="outline">
-								<Item variant="row">
+							<ItemGroup variant="outline" render={<ul />}>
+								<Item variant="row" render={<li />}>
 									<ItemMedia className="text-muted-foreground">
 										<TriangleAlert aria-hidden />
 									</ItemMedia>
 									<ItemContent>
 										<ItemTitle>
-											{updates.total === 1 ? (
+											{updateCount === 1 ? (
 												<>
-													Update of <em>{updates.name ?? "a practice"}</em>
+													Update of <em>{updates?.name ?? "a practice"}</em>
 												</>
 											) : (
-												`${updates.total} practice updates`
+												`${updateCount} practice updates`
 											)}
 										</ItemTitle>
 									</ItemContent>
 									<ItemActions>
 										<Button variant="outline" size="sm" render={link("practice-updates")}>
-											{updates.total === 1 ? "Review update" : "Review updates"}
+											{updateCount === 1 ? "Review update" : "Review updates"}
 										</Button>
 									</ItemActions>
 								</Item>
@@ -496,7 +497,7 @@ export function WorkspaceOverviewPage({
 							value: (
 								<>
 									{value ?? "Could not check"}
-									{label === "Reviews" && activity && (
+									{label === "Reviews" && activity?.total != null && (
 										<>
 											{" "}
 											· {activity.total} in the last 30 days

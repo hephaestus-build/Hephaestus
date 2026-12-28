@@ -5115,6 +5115,14 @@ export type McpTokenResponse = {
 };
 
 /**
+ * What a purse's measured calls cost this month, and its cap.
+ */
+export type MeasuredSpend = {
+	budgetUsd?: number;
+	spentUsd?: number;
+};
+
+/**
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export type MemberReviewReadiness = {
@@ -6013,13 +6021,25 @@ export type OverviewIntegrationState = {
 };
 
 export type OverviewModelState = {
+	budget?: MeasuredSpend;
 	budgetReached?: boolean;
 	chatReady?: boolean;
 	chatUnavailable?: boolean;
+	reviewModel?: string;
 	reviewNeedsBudget?: boolean;
 	reviewReady?: boolean;
 	reviewUnavailable?: boolean;
 	unpricedUsage?: boolean;
+};
+
+export type OverviewPracticeUpdates = {
+	name?: string;
+	total?: number;
+};
+
+export type OverviewReviewActivity = {
+	latest?: Date;
+	total?: number;
 };
 
 export type OverviewReviewState = {
@@ -12894,11 +12914,13 @@ export type WorkspaceOverview = {
 	checkedAt: Date;
 	commentDeliveryFailed?: boolean;
 	feedback?: OverviewFeedbackState;
+	feedbackSent?: number;
 	firstReviewAvailable?: boolean;
 	integrations?: OverviewIntegrationState;
 	models?: OverviewModelState;
-	pendingPracticeUpdates?: number;
+	practiceUpdates?: OverviewPracticeUpdates;
 	practicesChosen?: boolean;
+	reviewActivity?: OverviewReviewActivity;
 	reviews?: OverviewReviewState;
 	silentMode?: boolean;
 };

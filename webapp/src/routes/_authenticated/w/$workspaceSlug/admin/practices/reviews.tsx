@@ -3,6 +3,7 @@ import {
 	createFileRoute,
 	Link,
 	Outlet,
+	retainSearchParams,
 	stripSearchParams,
 	useMatchRoute,
 	useSearch,
@@ -40,10 +41,12 @@ import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
-	// The range is the overview's, not the lists': a list has its own dates,
-	// so the range is not carried to the tabs, and its default stays out of every address.
+	// The activity period survives changing tabs. The lists still have their own date filters.
 	search: {
-		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
+		middlewares: [
+			retainSearchParams(["range"]),
+			stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS),
+		],
 	},
 	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
 	component: ReviewsLayoutRoute,
