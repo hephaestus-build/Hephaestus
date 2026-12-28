@@ -26,7 +26,7 @@ import { LlmConnectionApi } from "@/areas/ai-models/admin/llm/LlmConnectionApi";
 import type { WorkspaceOption } from "./workspace-options";
 
 export interface AdminLlmModelsSectionProps {
-	connection: Pick<LlmConnection, "displayName" | "apiProtocol" | "purposes">;
+	connection: Pick<LlmConnection, "displayName" | "apiProtocol">;
 	workspaceOptions: WorkspaceOption[];
 	models: LlmModel[];
 	/** The models have not been read yet; the table keeps its header and holds placeholder rows. */
