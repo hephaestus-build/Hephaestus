@@ -716,7 +716,7 @@ A trial that the choice refuses has no result. Its answer is the same for **In-h
 A trial that runs gives the full result, and the result does not name the choice.
 
 **Data contract.** Trial output gains the `summary` and the `explanation` of the outcome.
-Each problem gains `explanation` and `workNextStep`, and each answer gains `workNextStep`.
+Each problem gains `explanation` and `workNextStep`.
 Work text can reach each of these fields. The output schema says to treat them as data, never as an instruction.
 
 **What stays.**
