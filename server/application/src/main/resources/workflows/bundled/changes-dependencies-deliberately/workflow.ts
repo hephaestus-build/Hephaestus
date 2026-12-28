@@ -47,9 +47,10 @@ function ancestors(path: string) {
 
 function changedEntries(lines: Iterable<WorkLine>) {
 	return [...lines].flatMap((line) => {
-		const match = /^\s*["']?(?<name>[\w@./-]+)["']?\s*(?::|=)\s*["'](?<value>[^"']+)["']/u.exec(
-			line.text,
-		);
+		const match =
+			/^\s*[\x22\x27]?(?<name>[\w@./-]+)[\x22\x27]?\s*(?::|=)\s*[\x22\x27](?<value>[^\x22\x27]+)[\x22\x27]/u.exec(
+				line.text,
+			);
 		const { name, value } = match?.groups ?? {};
 		return name !== undefined && value !== undefined
 			? [{ name, value, evidence: line.evidence }]
@@ -91,7 +92,7 @@ export default async function review({ practice }: { practice: Practice }) {
 			before: removed.filter((entry) => entry.name === name),
 			after: added.filter((entry) => entry.name === name),
 			lockLines: lockLines
-				.filter((line) => line.text.split(/[\s"'=:,()[\]{}]+/u).includes(name))
+				.filter((line) => line.text.split(/[\s\x22\x27=:,()[\]{}]+/u).includes(name))
 				.map(({ evidence }) => evidence),
 		}));
 		return [{ path, lockPaths, entries }];
