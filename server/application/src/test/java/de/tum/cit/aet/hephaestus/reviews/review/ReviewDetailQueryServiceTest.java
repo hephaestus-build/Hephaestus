@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,17 +39,17 @@ class ReviewDetailQueryServiceTest {
                         List.of(new ReviewLivePracticeDTO(
                                 "tests", "Tests", ReviewPracticeStage.DONE, "SOME_REASON", 3, 3))));
         var ended = mock(ReviewSummaryDTO.class);
-        when(ended.contentState()).thenReturn(ReviewContentState.UNAVAILABLE);
+        when(ended.contentState()).thenReturn(ReviewContentState.HIDDEN);
         var summaries = mock(ReviewSummaryQueryService.class);
         when(summaries.require(1L, id)).thenReturn(review);
-        when(summaries.memberSummaries(eq(1L), any())).thenReturn(Map.of(id, ended));
+        when(summaries.summary(review)).thenReturn(ended);
         var runtime = mock(ReviewRuntimeQuery.class);
         var issues = mock(ReviewIssueNotes.class);
-        when(issues.forReview(1L, id, false)).thenReturn(List.of("Issue not read"));
+        when(issues.forReview(1L, id, true)).thenReturn(List.of("Issue not read"));
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 
-        var detail = new ReviewDetailQueryService(live, summaries, mock(ReviewReferences.class), runtime, issues)
-                .memberDetail(1L, id, 2L);
+        var detail = new ReviewDetailQueryService(live, summaries, runtime, mock(ReviewReferences.class), issues)
+                .detailForRequester(1L, id, 2L);
 
         assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of()));
         assertThat(detail.linkedIssueNotes()).isEmpty();

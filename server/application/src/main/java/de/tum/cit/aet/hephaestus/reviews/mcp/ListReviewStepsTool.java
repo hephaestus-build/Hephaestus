@@ -39,7 +39,7 @@ class ListReviewStepsTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "required": ["contentState", "steps", "page", "hasMore"], "additionalProperties": false,
-             "properties": {"contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review whose team the caller may not read, or a personal review, whose steps stay private. UNAVAILABLE: the submitted version it read is no longer available. Both list no steps."},
+             "properties": {"contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN"], "description": "HIDDEN: a board review, or a personal review, whose steps stay private. It lists no steps."},
                  "page": {"type": "integer"}, "hasMore": {"type": "boolean"}, "steps": {"type": "array", "items": {"type": "object", "description": "One step with the fields of the page. path is its place in the workflow, and label says what it does. reason says why it failed, and is null unless state is FAILED. contents says whether get_review_step can give what the step gave back"}}}}
             """;
 

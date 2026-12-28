@@ -67,7 +67,7 @@ class ListReviewsTool implements McpTool {
             {"type": "object", "required": ["reviews", "page", "hasMore"], "additionalProperties": false,
              "properties": {"page": {"type": "integer"}, "hasMore": {"type": "boolean"},
                "reviews": {"type": "array", "items": {"type": "object",
-                 "description": "One review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a team review whose team the caller may not read. UNAVAILABLE: the submitted version it read is no longer available. Both count no practices"}}}}
+                 "description": "One review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
             """;
 
     private final ReviewSummaryQueryService reviews;
@@ -120,7 +120,6 @@ class ListReviewsTool implements McpTool {
         Page<ReviewSummaryDTO> found = reviews.list(
                 WorkspaceContextHolder.getContext().id(),
                 filter.validated(),
-                null,
                 PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));
         return McpTools.result(new Result(
                 found.getContent().stream()

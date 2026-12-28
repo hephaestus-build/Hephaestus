@@ -24,7 +24,7 @@ public class WorkReadAccess {
         return !review.isTrialOfAnother(accountId) || permits(review.getWorkspaceId(), review.getItemId(), accountId);
     }
 
-    /** Work that no repository holds, such as a team's board, has no reader list that could confirm the account. */
+    /** Work that no repository holds, such as a board, has no reader list that could confirm the account. */
     public boolean permits(long workspaceId, long itemId, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, itemId).orElse(null);
         if (item == null || !item.kind().isRepositoryWork()) return false;

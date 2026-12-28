@@ -34,7 +34,7 @@ class GetReviewTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object",
-             "description": "The review with the fields of its page. contentState HIDDEN: a team review whose team the caller may not read. UNAVAILABLE: the submitted version it read is no longer available. Both list no practices. practices lists each practice with its outcome counts, and live says where each one stands now"}
+             "description": "The review with the fields of its page. contentState HIDDEN: a board review, which lists no practices. practices lists each practice with its outcome counts, and live says where each one stands now"}
             """;
 
     private final ReviewDetailQueryService reviews;

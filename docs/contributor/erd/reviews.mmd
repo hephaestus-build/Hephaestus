@@ -108,7 +108,6 @@ erDiagram
         TIMESTAMPTZ ended_at
         VARCHAR(24) end_reason
         ARRAY source_kinds
-        UUID lineage_setup_id
         VARCHAR(64) item_kind "NOT NULL"
         TEXT item_path
         UUID evidence_copy_id
@@ -152,13 +151,10 @@ erDiagram
         VARCHAR(64) request_digest
         JSONB checks "NOT NULL"
         BOOLEAN cancel_requested "NOT NULL"
-        UUID setup_id FK
         VARCHAR(24) version_kind
         VARCHAR(16) audience
-        UUID audience_team_id
         VARCHAR(16) feedback_producer
         TIMESTAMPTZ sealed_at
-        UUID lineage_setup_id
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
         UUID saved_case_id FK
@@ -373,12 +369,6 @@ erDiagram
         INTEGER content_bytes "NOT NULL"
     }
 
-    TeamResult {
-        UUID result_id PK,FK,UK
-        UUID team_id UK "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
     Account["Account · Accounts"]
     AgentRun["AgentRun · Agent Runs"]
     Item["Item · Work"]
@@ -386,7 +376,6 @@ erDiagram
     Membership["Membership · Workspaces"]
     Practice["Practice · Practices"]
     PracticeVersion["PracticeVersion · Practices"]
-    ReviewSetup["ReviewSetup · Workspaces"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -396,7 +385,6 @@ erDiagram
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
     Workspace ||--|| ReviewSetting : reviewed
-    Result ||--|| TeamResult : has
 
     %% One-to-Many relationships
     Account ||--o{ CalibrationCapture : has
@@ -426,7 +414,6 @@ erDiagram
     Item ||--o{ Review : reviewed
     Account ||--o{ Review : reviewed
     CalibrationCapture ||--o{ Review : reviewed
-    ReviewSetup ||--o{ Review : reviewed
     Workspace ||--o{ Review : reviewed
     PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
     ReviewJob ||--o{ ReviewAttemptInput : reviewed
@@ -472,5 +459,4 @@ erDiagram
     class Membership referenceEntity
     class Practice referenceEntity
     class PracticeVersion referenceEntity
-    class ReviewSetup referenceEntity
     class Workspace referenceEntity

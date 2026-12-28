@@ -21,8 +21,8 @@ class MentorAttemptBasisRecorder {
     private final MentorAttemptBasisRepository rows;
 
     /**
-     * Forgets what an earlier claim of a personal attempt read, before the claim that prepares now reads again. A team's
-     * attempt keeps every read instead, and {@link MentorTeamAttempts} takes the latest.
+     * Forgets what an earlier claim of a personal attempt read, before the claim that prepares now reads again. A board's
+     * attempt keeps every read instead, and {@link MentorBoardAttempts} takes the latest.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void startPersonalRead(UUID attempt) {

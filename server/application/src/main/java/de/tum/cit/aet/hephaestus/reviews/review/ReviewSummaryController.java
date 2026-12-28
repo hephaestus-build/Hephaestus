@@ -103,7 +103,7 @@ public class ReviewSummaryController {
         Sort.Direction direction = filter.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         PageRequest pageable = PageRequest.of(page, size, Sort.by(direction, "createdAt", "id"));
         return ResponseEntity.ok(
-                OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), null, pageable)));
+                OffsetPageDTO.from(queryService.list(workspaceContext.id(), filter.validated(), pageable)));
     }
 
     @GetMapping("/tab-counts")

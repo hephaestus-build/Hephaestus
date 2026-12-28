@@ -367,10 +367,9 @@ class EvaluationIntegrationTest {
                     .expectBody()
                     .jsonPath("$.settled")
                     .isEqualTo(false)
-                    .jsonPath("$.blocking[0].queue")
-                    .isEqualTo("observer")
-                    .jsonPath("$.blocking[0].state")
-                    .isEqualTo("UNDELIVERED");
+                    // Not at a fixed index: work that changes during the last read adds an entry that sorts first.
+                    .jsonPath("$.blocking[?(@.queue == 'observer' && @.state == 'UNDELIVERED')]")
+                    .isNotEmpty();
         } finally {
             ack.countDown();
             COLLECTOR_ACK.set(null);

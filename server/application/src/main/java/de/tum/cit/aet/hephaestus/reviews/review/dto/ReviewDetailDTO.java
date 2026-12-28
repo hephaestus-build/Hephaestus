@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -43,8 +44,8 @@ public record ReviewDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Who requested the review. Null for a review that no person requested, after the erasure"
-                        + " of the person, and on the team's member routes")
+                description = "Who requested the review. Null for a review that no person requested, and after the"
+                        + " erasure of the person")
         @Nullable
         AccountRefDTO requestedBy,
 
@@ -98,14 +99,8 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewProgressDTO progress,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewSetupRefDTO setup,
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewVersionKind versionKind,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudienceDTO audience,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewedVersionDTO reviewedVersion,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudience audience,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewCoverageDTO> coverage,
 

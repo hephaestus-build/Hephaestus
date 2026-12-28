@@ -43,7 +43,6 @@ class TrialReviewsService implements TrialReviews {
                         review.getOrigin(),
                         review.getRequestedById(),
                         review.getAudience(),
-                        review.getAudienceTeamId(),
                         review.getItemId(),
                         review.getItemVersion(),
                         review.getVersionKind(),
