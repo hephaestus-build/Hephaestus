@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -255,6 +256,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .setDirectory(root.resolve("checkout").toFile())
                 .setGitDir(root.resolve("mirrors/1/2.git").toFile())
                 .call();
+        GitTestFixtures.disableSigning(mirror.getRepository());
         var config = mirror.getRepository().getConfig();
         config.setString("user", null, "name", "Test");
         config.setString("user", null, "email", "test@example.test");
