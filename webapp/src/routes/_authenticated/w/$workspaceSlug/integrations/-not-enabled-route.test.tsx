@@ -12,7 +12,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-h
 const SLUG = "intro-course";
 const OUTLINE_PAGE = `/w/${SLUG}/integrations/outline`;
 const SLACK_PAGE = `/w/${SLUG}/integrations/slack`;
-const OVERVIEW_PAGE = `/w/${SLUG}/admin/integrations`;
+const OVERVIEW_PAGE = `/w/${SLUG}/integrations`;
 
 beforeAll(
 	async () => loadRouteCode(OUTLINE_PAGE, SLACK_PAGE, OVERVIEW_PAGE),
@@ -59,6 +59,7 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 		http.post("*/workspaces/:workspaceSlug/connections", async ({ request }) => {
 			connects.push(await request.json());
 			return HttpResponse.json({}, { status: 400 });

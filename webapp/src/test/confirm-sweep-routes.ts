@@ -139,7 +139,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/integrations/github": {
 		url: "/w/acme/integrations/github",
-		heading: "Source control",
+		heading: "GitHub",
 	},
 	"/_authenticated/w/$workspaceSlug/integrations/slack": {
 		url: "/w/acme/integrations/slack",
@@ -193,7 +193,7 @@ export const WORKSPACE_ADMIN_ROUTES = {
 export const GITLAB_WORKSPACE_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/integrations/gitlab": {
 		url: `/w/${GITLAB_WORKSPACE}/integrations/gitlab`,
-		heading: "Source control",
+		heading: "GitLab",
 		mustReach: ["Projects to follow"],
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;

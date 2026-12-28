@@ -296,7 +296,7 @@ describe("AdminInstanceLlmUsageTable", () => {
 			within(julyFifthRow)
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent),
-		).toStrictEqual(["5 Jul", "$4.25", "$1.75", "1"]);
+		).toStrictEqual(["5 Jul", "$4.25", "$1.75", "$4.25", "$1.75", "1"]);
 	});
 
 	it("names the expanded workspace's practice reviews beside its conversation turns", () => {
