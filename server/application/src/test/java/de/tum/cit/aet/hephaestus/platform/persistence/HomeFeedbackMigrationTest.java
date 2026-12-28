@@ -80,6 +80,19 @@ class HomeFeedbackMigrationTest {
                     """))
                     .hasStackTraceContaining("feedback history is append-only");
 
+            PracticeMigrationFixture.execute(database, """
+                    SET session_replication_role = replica;
+                    INSERT INTO feedback_response (id,workspace_id,feedback_id,usefulness,rating_note)
+                    VALUES ('00000000-0000-0000-0000-000000990026', 990001,
+                            '00000000-0000-0000-0000-000000990001', 'HELPFUL', 'A new rating note');
+                    SET session_replication_role = DEFAULT;
+                    """);
+            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG))
+                    .hasStackTraceContaining("The older schema cannot store separate rating notes.");
+            liquibase.getDatabase().rollback();
+            PracticeMigrationFixture.execute(database, """
+                    DELETE FROM feedback_response WHERE id = '00000000-0000-0000-0000-000000990026'
+                    """);
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
 
             assertThat(PracticeMigrationFixture.column(database, oldWords)).isEqualTo(wording);

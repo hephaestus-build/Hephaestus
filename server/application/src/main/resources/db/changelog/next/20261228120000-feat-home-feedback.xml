@@ -107,7 +107,7 @@ LOCK TABLE public.feedback_response IN ACCESS EXCLUSIVE MODE;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM public.feedback_response WHERE rating_note IS NOT NULL) THEN
-        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to preserve notes that the older schema cannot store.';
+        RAISE EXCEPTION 'The older schema cannot store separate rating notes. Export the notes before restoring the verified pre-upgrade backup.';
     END IF;
 END
 $$;
