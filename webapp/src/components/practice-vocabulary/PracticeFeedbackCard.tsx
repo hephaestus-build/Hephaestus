@@ -515,10 +515,10 @@ function CopyOnlyCard({
 	pending = false,
 	onRemoveComments,
 	className,
-	insideDisclosure,
+	insideDisclosure = false,
 }: Pick<PracticeFeedbackCardProps, "copy" | "pending" | "onRemoveComments" | "className"> & {
-	insideDisclosure?: boolean;
 	card: CopyOnlyFeedbackCardEntry;
+	insideDisclosure?: boolean;
 }) {
 	const headingId = useId();
 	const [confirming, setConfirming] = useState(false);
@@ -528,7 +528,7 @@ function CopyOnlyCard({
 			aria-labelledby={headingId}
 			className={cn(
 				"flex flex-col overflow-hidden",
-				insideDisclosure !== true && CARD_EDGE,
+				insideDisclosure ? undefined : CARD_EDGE,
 				className,
 			)}
 		>
@@ -624,7 +624,7 @@ function WordedCard({
 	reviewAgain,
 	onUndoDisagreement,
 	className,
-	insideDisclosure,
+	insideDisclosure = false,
 }: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry; insideDisclosure?: boolean }) {
 	const headingId = useId();
 	const responseId = useId();
@@ -633,6 +633,8 @@ function WordedCard({
 	const closed = state === "closed";
 	const open = isOpenFeedback(state);
 	const answerable = open || state === "marked";
+	const showsAnswers = onResolve !== undefined && answerable;
+	const edge = insideDisclosure ? undefined : CARD_EDGE;
 	const GroupIcon = group?.icon ?? PackageIcon;
 	const groupPill = hasText(group?.color) ? pillClasses(group.color) : undefined;
 	const cleanCount = cleanWork.length;
@@ -704,11 +706,7 @@ function WordedCard({
 		return (
 			<article
 				aria-labelledby={headingId}
-				className={cn(
-					"flex flex-col overflow-hidden",
-					insideDisclosure !== true && CARD_EDGE,
-					className,
-				)}
+				className={cn("flex flex-col overflow-hidden", edge, className)}
 			>
 				<div className="flex flex-col gap-3 p-4">
 					{head}
@@ -740,7 +738,7 @@ function WordedCard({
 			aria-labelledby={headingId}
 			className={cn(
 				"group/card group/link relative isolate flex flex-col overflow-hidden",
-				insideDisclosure !== true && CARD_EDGE,
+				edge,
 				onLearnMore && ["cursor-pointer", ABOVE_CARD_LINK, CARD_LINK_STATE],
 				state === "new" && "border-brand/45",
 				resolved && "border-success/35",
@@ -829,7 +827,7 @@ function WordedCard({
 							onOpenObservation={onOpenObservation}
 						/>
 					</div>
-					{(!closed || (onResolve && answerable)) && (
+					{(!closed || showsAnswers) && (
 						// One compact block: the meter with its count on one line, then the reader's own way to
 						// close the card. Its left edges align; on a wide card it stands right of the timeline,
 						// as wide as its answers, and on a narrow one it takes the full width under it.
@@ -845,7 +843,7 @@ function WordedCard({
 									description={open ? <FeedbackText segments={condition} /> : undefined}
 								/>
 							)}
-							{onResolve && answerable && (
+							{showsAnswers && (
 								<div className="flex flex-col gap-1.5">
 									<span id={responseId} className="text-xs text-muted-foreground">
 										Or mark it yourself

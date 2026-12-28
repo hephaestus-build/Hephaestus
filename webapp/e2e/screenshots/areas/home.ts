@@ -10,29 +10,31 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
-const orbit = { slug: "orbit", name: "Orbit Labs" };
+import { minutesAgo, story } from "../story";
+
+const { orbit } = story.workspaces;
 const planId = "01aaae34-28c2-7ac0-b404-000000000001";
 const feedbackId = "01aaae34-28c2-7ac0-b404-000000000002";
 const secondId = "01aaae34-28c2-7ac0-b404-000000000003";
 const reviewId = "01aaae34-28c2-7ac0-b404-000000000004";
 const resultId = "01aaae34-28c2-7ac0-b404-000000000005";
-const preparedAt = "2026-10-20T08:30:00Z";
+const preparedAt = minutesAgo(60).toISOString();
 
 const feedback = [
 	{
 		id: feedbackId,
-		headline: "Reviewers cannot see how to check your change",
-		practice: "State how to verify the change",
-		practiceSlug: "state-how-to-verify-the-change",
+		headline: story.feedback.verify.headline,
+		practice: story.feedback.verify.practice.name,
+		practiceSlug: story.feedback.verify.practice.slug,
 		isNew: true,
 		open: true,
 		preparedAt,
 	},
 	{
 		id: secondId,
-		headline: "New behavior arrives without a test",
-		practice: "Include tests with the change",
-		practiceSlug: "include-tests-with-the-change",
+		headline: story.feedback.tests.headline,
+		practice: story.feedback.tests.practice.name,
+		practiceSlug: story.feedback.tests.practice.slug,
 		isNew: false,
 		open: true,
 		preparedAt,
@@ -42,12 +44,12 @@ const feedback = [
 const plan = {
 	id: planId,
 	plan: {
-		name: "First release",
+		name: story.plan.name,
 		goal: "Prepare the work for its first release.",
 		startsOn: "2026-10-19",
 		endsOn: "2026-10-30",
 		timeZone: "Europe/Berlin",
-		milestones: [{ key: "test-plan", name: "Write the first test plan", date: "2026-10-23" }],
+		milestones: [{ key: "test-plan", name: story.plan.nextStep, date: story.plan.due }],
 		moments: [],
 	},
 	ownMilestones: [
@@ -55,25 +57,16 @@ const plan = {
 			milestone: "test-plan",
 			status: "OPEN",
 			daysLater: 0,
-			date: "2026-10-23",
-			planDate: "2026-10-23",
+			date: story.plan.due,
+			planDate: story.plan.due,
 		},
 	],
-	contactName: "Theo Marsh",
+	contactName: story.people.theo.name,
 	youAreContact: false,
 	inAudience: true,
 	publishedVersion: 1,
 	homeNew: false,
 } satisfies Wire<OwnMentoringPlan>;
-
-const paging = {
-	id: "219",
-	label: "#219",
-	kind: "scm.pull_request",
-	provider: "GITHUB",
-	title: "Page the dashboard query",
-	url: "https://github.com/orbit-labs/dashboard/pull/219",
-} as const;
 
 export const handlers = (_role: WorkspaceMembership["role"], instanceAdmin = false) => [
 	http.get("*/api/user/home/activity", () =>
@@ -113,27 +106,33 @@ export const handlers = (_role: WorkspaceMembership["role"], instanceAdmin = fal
 			if (match === undefined || instanceAdmin) {
 				return new HttpResponse(null, { status: 404 });
 			}
+			const verifies = match.id === feedbackId;
+			const works = verifies
+				? [story.work.paging, story.work.metrics]
+				: [story.work.retries, story.work.cache];
 			return HttpResponse.json({
 				id: match.id,
 				kind: "FEEDBACK",
 				headline: match.headline,
 				practiceName: match.practice,
 				practiceSlug: match.practiceSlug,
-				body: "The dashboard change gives reviewers no steps to check the second page.",
-				nextStep: "Describe how to open the second page and what its result should contain.",
+				body: verifies
+					? "The dashboard change gives reviewers no steps to check the second page."
+					: "The ingest retry and the cache expiry each add behavior that has no test.",
+				nextStep: verifies
+					? "Describe how to open the second page and what its result should contain."
+					: "Add a test for the last retry and a test for an expired cache entry.",
 				groupName: null,
 				groupSlug: null,
 				whyItMatters: null,
 				whatGoodLooksLike: null,
-				evidence: [
-					{
-						item: paging,
-						recordedAt: preparedAt,
-						resultId,
-						reviewId,
-						summary: "The change adds another page to the dashboard.",
-					},
-				],
+				evidence: works.map((item) => ({
+					item: { ...item, id: item.label.slice(1) },
+					recordedAt: preparedAt,
+					resultId,
+					reviewId,
+					summary: item.title,
+				})),
 				preparedAt,
 				readAt: preparedAt,
 				cleanNeeded: 3,

@@ -39,6 +39,7 @@ import {
 import {
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
+	type WorkObservation,
 	type CopyOnlyFeedbackCardEntry,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { Button } from "@/components/ui/button";
@@ -143,7 +144,6 @@ function FeedbackCardWithActions({
 	const feedbackId = row.feedback.id;
 	const path = { workspaceSlug, feedbackId };
 	const cardKey = ["home-feedback-card", workspaceSlug, feedbackId];
-	const navigate = useNavigate();
 	const detail = useQuery({
 		queryKey: cardKey,
 		queryFn: async ({ signal }) => {
@@ -184,8 +184,8 @@ function FeedbackCardWithActions({
 			return false;
 		}
 	};
-	const evidence = [...(card?.evidence ?? []), ...(card?.cleanWork ?? [])];
 	const links = useFeedbackReviewLinks({ row, card, open, onDiscuss });
+	const details = useFeedbackDetailLinks(workspaceSlug, card);
 	const requestRemoval = async () => {
 		try {
 			await removal.mutateAsync({ path });
@@ -202,20 +202,6 @@ function FeedbackCardWithActions({
 	};
 	const writable = card?.kind === "FEEDBACK" && !card.withdrawn && card.readAt !== null;
 	const canDisagree = writable && (card.closedAt === null || card.closedBy === "DEVELOPER");
-	const openPractice = (slug: string) => {
-		void navigate({
-			to: "/w/$workspaceSlug/practices",
-			params: { workspaceSlug },
-			search: {
-				view: "yours",
-				practiceTab: "guide",
-				detail: [
-					...(card?.groupSlug != null ? [detailStackKey(practiceGroupLevel(card.groupSlug))] : []),
-					detailStackKey(practiceLevel(slug)),
-				],
-			},
-		});
-	};
 	return (
 		<PracticeFeedbackCard
 			disclosure={{
@@ -253,25 +239,7 @@ function FeedbackCardWithActions({
 					/>
 				)
 			}
-			onLearnMore={card === undefined ? undefined : () => openPractice(card.practiceSlug)}
-			onOpenPractice={openPractice}
-			onOpenGroup={(slug) => {
-				void navigate({
-					to: "/w/$workspaceSlug/practices",
-					params: { workspaceSlug },
-					search: { view: "yours", ...detailSearch(practiceGroupLevel(slug)) },
-				});
-			}}
-			onOpenObservation={({ observationId }) => {
-				const observed = evidence.find((piece) => piece.resultId === observationId);
-				if (observed !== undefined) {
-					void navigate({
-						to: "/w/$workspaceSlug/practices",
-						params: { workspaceSlug },
-						search: { view: "yours", ...detailSearch(reviewLevel(observed.reviewId)) },
-					});
-				}
-			}}
+			{...details}
 			onResolve={
 				writable
 					? (resolution) => {
@@ -316,6 +284,46 @@ function FeedbackCardWithActions({
 			onCancelResponse={() => setDraft(undefined)}
 		/>
 	);
+}
+
+function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedback | undefined) {
+	const navigate = useNavigate();
+	const evidence = [...(card?.evidence ?? []), ...(card?.cleanWork ?? [])];
+	const openPractice = (slug: string) => {
+		void navigate({
+			to: "/w/$workspaceSlug/practices",
+			params: { workspaceSlug },
+			search: {
+				view: "yours",
+				practiceTab: "guide",
+				detail: [
+					...(card?.groupSlug == null ? [] : [detailStackKey(practiceGroupLevel(card.groupSlug))]),
+					detailStackKey(practiceLevel(slug)),
+				],
+			},
+		});
+	};
+	return {
+		onLearnMore: card === undefined ? undefined : () => openPractice(card.practiceSlug),
+		onOpenPractice: openPractice,
+		onOpenGroup: (slug: string) => {
+			void navigate({
+				to: "/w/$workspaceSlug/practices",
+				params: { workspaceSlug },
+				search: { view: "yours", ...detailSearch(practiceGroupLevel(slug)) },
+			});
+		},
+		onOpenObservation: ({ observationId }: WorkObservation) => {
+			const observed = evidence.find((piece) => piece.resultId === observationId);
+			if (observed !== undefined) {
+				void navigate({
+					to: "/w/$workspaceSlug/practices",
+					params: { workspaceSlug },
+					search: { view: "yours", ...detailSearch(reviewLevel(observed.reviewId)) },
+				});
+			}
+		},
+	};
 }
 
 function previewState(feedback: HomeFeedback["feedback"]): FeedbackState {
