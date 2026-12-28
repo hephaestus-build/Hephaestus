@@ -148,6 +148,18 @@ See [Apple's layout guidance](https://developer.apple.com/design/human-interface
 `gate:components` checks text, status badges, chart marks, the control edge and the focus ring on the page, a card and a popover in both color modes.
 It also checks `foreground`, `muted-foreground` and `highlight` on the gray fills and on the tint of the step where a reader started.
 
+### Phone and touch
+
+The parts do this. A page adds none of it.
+
+- Width decides the layout. The pointer decides the size: `pointer-coarse` gives a finger a target of 44 px and `pointer-fine` gives a mouse 14 px text in a field.
+- A short question stands on the bottom edge of a phone. A dialog with a `DialogForm` takes the whole screen, because the keyboard covers the bottom edge.
+- A layer at an edge of the screen adds `--safe-top`, `--safe-right`, `--safe-bottom` or `--safe-left` to its padding.
+- A control that hover reveals is always visible with `no-hover:`.
+- A list in a layer takes `overscroll-contain`. A list in a page does not, so the page scrolls on at its end.
+- Forced colors remove fills and shadows. A state that only a fill shows also needs a border there.
+- Back closes a layer that has its own address. Another layer adds no step to the history.
+
 ### Large headings
 
 Use the system font for headings and interface text. Use monospace for code.

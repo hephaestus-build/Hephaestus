@@ -33,7 +33,7 @@ function SegmentedControl<Value extends string>({
 			{...props}
 		>
 			{/* Placed by the checked item's own box, so it still fits when a narrow row wraps the labels. */}
-			<SegmentedControlIndicator className="absolute top-0 left-0 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) translate-x-(--segmented-control-indicator-left) translate-y-(--segmented-control-indicator-top) rounded-md bg-background shadow-sm ring-1 ring-foreground/10 transition-[translate,width,height] duration-150 ease-out not-data-visible:hidden motion-reduce:transition-none dark:bg-input/50" />
+			<SegmentedControlIndicator className="absolute top-0 left-0 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) translate-x-(--segmented-control-indicator-left) translate-y-(--segmented-control-indicator-top) rounded-md bg-background shadow-sm ring-1 ring-foreground/10 transition-[translate,width,height] duration-150 ease-out not-data-visible:hidden motion-reduce:transition-none dark:bg-input/50 forced-colors:border-2" />
 			{children}
 		</SegmentedControlPrimitive>
 	);

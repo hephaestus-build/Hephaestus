@@ -51,10 +51,11 @@ const SHEET_MOTION = {
 } as const;
 
 const sheetSides = {
-	left: "inset-y-0 left-0 h-dvh w-full max-w-sm sm:border-r",
-	right: "inset-y-0 right-0 h-dvh w-full max-w-sm sm:border-l",
-	top: "inset-x-0 top-0 border-b",
-	bottom: "inset-x-0 bottom-0 border-t",
+	left: "inset-y-0 left-0 h-dvh w-full pt-(--safe-top) pb-(--safe-bottom) pl-(--safe-left) sm:max-w-sm sm:border-r",
+	right:
+		"inset-y-0 right-0 h-dvh w-full pt-(--safe-top) pr-(--safe-right) pb-(--safe-bottom) sm:max-w-sm sm:border-l",
+	top: "inset-x-0 top-0 border-b pt-(--safe-top)",
+	bottom: "inset-x-0 bottom-0 border-t pb-(--safe-bottom)",
 };
 
 /** Positions the panel at the chosen edge and supplies a close button by default. */
@@ -76,7 +77,7 @@ function SheetContent({
 				data-side={side}
 				initialFocus={showCloseButton ? "content" : "auto"}
 				className={cn(
-					"fixed z-50 flex max-h-dvh min-w-0 flex-col overflow-y-auto overscroll-contain bg-background bg-clip-padding text-sm text-popover-foreground shadow-lg surface-raised focus-visible:outline-hidden",
+					"fixed z-50 flex max-h-dvh min-w-0 flex-col overflow-y-auto overscroll-contain bg-background bg-clip-padding text-sm text-popover-foreground shadow-lg surface-raised [--sheet-inset:--spacing(4)] focus-visible:outline-hidden sm:[--sheet-inset:--spacing(6)]",
 					sheetSides[side],
 					SHEET_MOTION.panel,
 					showCloseButton && "[&>[data-slot=sheet-header]]:pe-12",
@@ -87,7 +88,16 @@ function SheetContent({
 				{children}
 				{showCloseButton && (
 					<DialogClose
-						render={<Button variant="quiet" className="absolute end-2 top-2" size="icon" />}
+						render={
+							<Button
+								variant="ghost"
+								className={cn(
+									"absolute end-[calc(var(--sheet-inset)-0.5rem)] top-[calc(var(--sheet-inset)-0.25rem)]",
+									side !== "bottom" && "top-[calc(var(--sheet-inset)-0.25rem+var(--safe-top))]",
+								)}
+								size="icon-sm"
+							/>
+						}
 					>
 						<XIcon />
 						<span className="sr-only">Close</span>
@@ -103,7 +113,10 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-header"
-			className={cn("flex shrink-0 flex-col gap-1.5 p-4", className)}
+			className={cn(
+				"flex shrink-0 flex-col gap-1.5 px-(--sheet-inset) pt-(--sheet-inset) pb-4",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -121,7 +134,7 @@ function SheetBody({
 			role="region"
 			tabIndex={tabIndex}
 			className={cn(
-				"min-h-12 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				"min-h-12 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--sheet-inset) pt-1 pb-(--sheet-inset) wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			{...props}
@@ -134,7 +147,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-footer"
-			className={cn("mt-auto flex shrink-0 flex-col gap-2 px-4 py-4", className)}
+			className={cn("mt-auto flex shrink-0 flex-col gap-2 px-(--sheet-inset) py-4", className)}
 			{...props}
 		/>
 	);

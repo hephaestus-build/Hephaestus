@@ -13,7 +13,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { DIALOG_ACTIONS, DIALOG_FRAME, DIALOG_MOTION } from "@/components/ui/popup-motion";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -117,21 +117,21 @@ function DialogContent({
 					placement === "inline" &&
 						"relative flex min-h-0 flex-1 flex-col focus-visible:outline-hidden",
 					placement === "docked" && [
-						"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
+						"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden max-sm:inset-0 max-sm:max-h-none max-sm:w-full max-sm:rounded-none max-sm:pt-(--safe-top) max-sm:pb-(--safe-bottom)",
 						motion === "default" && DOCKED_MOTION,
 					],
 					placement === "center" &&
 						size === "panes" && [
-							"fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-sm outline-none before:h-[env(safe-area-inset-top)] before:shrink-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(50rem,calc(100svh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:ring-1 md:ring-foreground/10 md:before:hidden",
-							DIALOG_MOTION[motion].content,
+							"fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm text-foreground outline-none before:h-(--safe-top) before:shrink-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(50rem,calc(100svh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:ring-1 md:ring-foreground/10 md:before:hidden",
+							DIALOG_MOTION[motion].panel,
 						],
 					placement === "center" &&
 						size === "default" && [
-							"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-							DIALOG_MOTION[motion].content,
-							// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
-							// resize the dialog under the user's finger.
-							"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
+							"grid",
+							DIALOG_FRAME,
+							DIALOG_MOTION[motion].panel,
+							// The keyboard of a phone covers the bottom edge, so a form takes the whole screen.
+							"[--dialog-top:calc(var(--dialog-inset)+var(--safe-top))] max-sm:has-data-[slot=dialog-form]:inset-0 max-sm:has-data-[slot=dialog-form]:max-h-none max-sm:has-data-[slot=dialog-form]:rounded-none max-sm:has-data-[slot=dialog-form]:pt-(--dialog-top)",
 							"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
 						],
 					className,
@@ -145,9 +145,11 @@ function DialogContent({
 								variant="ghost"
 								className={cn(
 									"absolute end-2",
-									size === "panes"
-										? "top-[calc(env(safe-area-inset-top)+0.5rem)] md:top-1.5"
-										: "top-2",
+									size === "panes" && "top-[calc(var(--safe-top)+0.5rem)] md:top-1.5",
+									size === "default" &&
+										(placement === "center"
+											? "end-[calc(var(--dialog-inset)-0.5rem)] top-[calc(var(--dialog-inset)-0.25rem)] max-sm:group-has-data-[slot=dialog-form]/dialog:top-[calc(var(--dialog-inset)-0.25rem+var(--safe-top))]"
+											: "top-2"),
 								)}
 								size="icon-sm"
 							/>
@@ -189,8 +191,8 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 			data-slot="dialog-body"
 			// A scrollport clips the ring on the first and last field. Borrow 4 px from each gap.
 			className={cn(
-				"-mx-4 -my-1 min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:py-4",
+				"-mx-(--dialog-inset) -my-1 min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--dialog-inset) py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:px-4 group-data-[placement=docked]/dialog:py-4",
 				className,
 			)}
 			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The scroll region must stay keyboard-reachable when nothing inside it is.
@@ -207,7 +209,9 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
  */
 /** Connects fields and submit actions without adding a box to the dialog layout. */
 function DialogForm({ className, ...props }: React.ComponentProps<"form">) {
-	return <form className={cn("contents", className)} noValidate {...props} />;
+	return (
+		<form data-slot="dialog-form" className={cn("contents", className)} noValidate {...props} />
+	);
 }
 
 /** Groups the actions below the dialog body. */
@@ -223,7 +227,10 @@ function DialogFooter({
 		<div
 			data-slot="dialog-footer"
 			className={cn(
-				"-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[placement=docked]/dialog:m-0 sm:flex-row sm:justify-end",
+				DIALOG_ACTIONS,
+				// The body scrolls under the actions, so a line marks where it ends.
+				"group-has-data-[slot=dialog-body]/dialog:-mx-(--dialog-inset) group-has-data-[slot=dialog-body]/dialog:border-t group-has-data-[slot=dialog-body]/dialog:px-(--dialog-inset) group-has-data-[slot=dialog-body]/dialog:pt-4",
+				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:p-4",
 				className,
 			)}
 			{...props}

@@ -108,7 +108,7 @@ function CommandInput({
 			<SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 			<CommandInputPrimitive
 				className={cn(
-					"flex h-10 w-full min-w-0 rounded-md bg-transparent py-3 text-base outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+					"flex h-10 w-full min-w-0 rounded-md bg-transparent py-3 text-base outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 pointer-fine:text-sm",
 					className,
 				)}
 				{...props}

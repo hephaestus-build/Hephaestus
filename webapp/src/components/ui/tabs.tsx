@@ -70,8 +70,8 @@ function TabsList({
 				className={cn(
 					"pointer-events-none absolute top-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) duration-150 ease-enter not-data-visible:hidden group-has-[:focus-visible]/tabs-list:transition-none data-[activation-direction=none]:transition-none motion-safe:transition-[translate,width,height]",
 					variant === "line"
-						? "after:absolute after:rounded-full after:bg-highlight data-horizontal:after:inset-x-0 data-horizontal:after:bottom-0 data-horizontal:after:h-0.5 data-vertical:after:inset-y-0 data-vertical:after:-end-1 data-vertical:after:w-0.5"
-						: "rounded-md bg-background shadow-xs ring-1 ring-foreground/5 dark:bg-input/50 dark:ring-foreground/10",
+						? "after:absolute after:rounded-full after:bg-highlight forced-colors:after:border data-horizontal:after:inset-x-0 data-horizontal:after:bottom-0 data-horizontal:after:h-0.5 data-vertical:after:inset-y-0 data-vertical:after:-end-1 data-vertical:after:w-0.5"
+						: "rounded-md bg-background shadow-xs ring-1 ring-foreground/5 dark:bg-input/50 dark:ring-foreground/10 forced-colors:border-2",
 				)}
 			/>
 			{children}

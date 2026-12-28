@@ -46,7 +46,7 @@ function SelectInput({
 			/>
 			<SelectInputPrimitive
 				className={cn(
-					"field-surface h-9 w-full min-w-0 ps-7.5 pe-2 text-base outline-hidden placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+					"field-surface h-9 w-full min-w-0 ps-7.5 pe-2 text-base outline-hidden placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:opacity-50 pointer-fine:text-sm",
 					className,
 				)}
 				{...props}
@@ -69,7 +69,7 @@ function SelectList({ className, children, ...props }: SelectListProps) {
 	return (
 		<SelectListPrimitive
 			className={cn(
-				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto pt-1.5 outline-none",
+				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain pt-1.5 outline-none",
 				className,
 			)}
 			{...props}
