@@ -689,6 +689,7 @@ function GroupSection({
 	// Every practice holds its own mode, so the setting this group shows reaches none of them.
 	const allSetByHand =
 		bucket.totalPractices > 0 && bucket.overriddenCount === bucket.totalPractices;
+	const following = bucket.totalPractices - bucket.overriddenCount;
 	const groupFollows =
 		group === null ? null : inheritedSentenceOrNull(group.feedbackMode, "GROUP", null);
 	const setByHandNote = allSetByHand ? (
@@ -719,7 +720,7 @@ function GroupSection({
 						<span className="text-xs font-normal text-muted-foreground">
 							{bucket.totalPractices > 0 && (
 								<>
-									{bucket.totalPractices - bucket.overriddenCount} follow{" "}
+									{following} {following === 1 ? "follows" : "follow"}{" "}
 									{group === null ? "the default" : "the group"}.{" "}
 								</>
 							)}

@@ -242,7 +242,6 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 											id={controlId}
 											checked={required}
 											disabled={saving || unavailable}
-
 											onCheckedChange={(checked) =>
 												edit({
 													requiredConnectionIds: checked
