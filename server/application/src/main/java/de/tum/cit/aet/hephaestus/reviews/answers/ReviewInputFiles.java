@@ -20,7 +20,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -95,12 +94,6 @@ public class ReviewInputFiles {
                 String role = about.name();
                 String person = nameOf(record, inputs, assignment, role);
                 value.putObject("person").put("role", role).put("name", person);
-                practiceText
-                        .append("Work by ")
-                        .append(person)
-                        .append(" (")
-                        .append(role.toLowerCase(Locale.ROOT))
-                        .append(").\n\n");
             }
             practiceText.append(definition.criteria());
             if (!definition.reviewedBy().limits().isEmpty())
