@@ -17,8 +17,8 @@ export function UnavailableCostAlert({ uses, children }: UnavailableCostAlertPro
 			<CircleAlert aria-hidden />
 			<AlertTitle>
 				{uses === 1
-					? "1 use has unavailable cost"
-					: `${formatNumber(uses)} uses have unavailable cost`}
+					? "1 run has unavailable cost"
+					: `${formatNumber(uses)} runs have unavailable cost`}
 			</AlertTitle>
 			<AlertDescription>
 				<p>

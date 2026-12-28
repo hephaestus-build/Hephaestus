@@ -10,6 +10,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "acme",
+		range: "30d",
 		view: { status: "ready", report: usageReport() },
 	},
 });
@@ -21,7 +22,7 @@ export const SharedModels = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Monthly budget" })).toHaveAttribute(
 			"href",
-			"/w/acme/admin/usage",
+			"/w/acme/models/usage?range=30d",
 		);
 	},
 });

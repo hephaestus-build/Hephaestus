@@ -25,7 +25,7 @@ import {
 
 describe("jobTypeLabel", () => {
 	it("names a job type that no current call writes by its stored value", () => {
-		expect(jobTypeLabel("PRACTICE_REVIEW")).toBe("Practice review");
+		expect(jobTypeLabel("PRACTICE_REVIEW")).toBe("Reviews");
 		expect(jobTypeLabel("PULL_REQUEST_REVIEW")).toBe("PULL_REQUEST_REVIEW");
 	});
 });
@@ -147,6 +147,12 @@ describe("projectBudget", () => {
 		expect(projection?.reachedOn?.toISOString().slice(0, 10)).toBe("2026-07-20");
 	});
 
+	it("projects spend without a limit and gives no exhaustion date", () => {
+		expect(projectBudget(10, undefined, july, new Date("2026-07-10T12:00:00.000Z"))).toStrictEqual({
+			projectedMonthEndUsd: 31,
+			reachedOn: null,
+		});
+	});
 	it("projects the last day when the pace only just reaches the cap", () => {
 		// $1/day reaches a $31 cap exactly as the 31-day month ends.
 		const projection = projectBudget(15, 31, july, new Date("2026-07-15T12:00:00.000Z"));
@@ -156,7 +162,6 @@ describe("projectBudget", () => {
 	it.each<[string, number, number | undefined, string, string]>([
 		["the month is too young to extrapolate from", 8.4, 10, july, "2026-07-02T12:00:00.000Z"],
 		["there is no spend to extrapolate from", 0, 10, july, "2026-07-10T12:00:00.000Z"],
-		["there is no cap to reach", 8.4, undefined, july, "2026-07-10T12:00:00.000Z"],
 		["the cap is $0, which pauses rather than projects", 8.4, 0, july, "2026-07-10T12:00:00.000Z"],
 		["the month is not the one in progress", 8.4, 10, "2026-06", "2026-07-10T12:00:00.000Z"],
 	])("says nothing when %s", (_name, spend, cap, month, now) => {

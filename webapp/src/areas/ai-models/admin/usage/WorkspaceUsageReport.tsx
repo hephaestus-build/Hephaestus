@@ -208,6 +208,15 @@ export function WorkspaceUsageReport({
 						</StatTile>
 					)}
 				</div>
+				{isCurrentMonth &&
+					!providerPaused &&
+					!sharedPaused &&
+					(sharedBudget != null || (usesOwnProvider && providerCap != null)) && (
+						<p className="text-sm text-muted-foreground">
+							At the cap, new calls on that budget pause until the cap changes or the next month
+							starts in UTC.
+						</p>
+					)}
 				{hasExpiredDetails(report, purses, isCurrentMonth) && (
 					<ExpiredDetailsNote hasTables={hasTables} />
 				)}
@@ -235,7 +244,7 @@ export function WorkspaceUsageReport({
 							</div>
 						</Section>
 					)}
-					<Section title="By use">
+					<Section title="By run type">
 						<LlmUsageByJobTypeTable report={report} purses={purses} />
 					</Section>
 

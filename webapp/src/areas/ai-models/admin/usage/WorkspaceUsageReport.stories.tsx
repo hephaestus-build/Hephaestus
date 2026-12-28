@@ -132,7 +132,7 @@ export const NoProviderConnected = meta.story({
 		const own = within(await tileOf(canvas, "Own provider"));
 		own.getByText(/^Work on a provider you connect in/u);
 		await expect(canvas.queryByRole("button", { name: /cap/u })).toBeNull();
-		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
+		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
 		await expect(runTypes.queryByRole("columnheader", { name: "Own provider" })).toBeNull();
 	},
 });
@@ -174,7 +174,7 @@ export const ConnectedBeforeFirstSpend = meta.story({
 			"Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
 		);
 		await expect(canvas.getByRole("button", { name: "Choose provider cap" })).toBeVisible();
-		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
+		const runTypes = within(canvas.getByRole("table", { name: "AI spend by run type" }));
 		await expect(runTypes.getByRole("columnheader", { name: "Own provider" })).toBeVisible();
 	},
 });
@@ -386,7 +386,7 @@ export const BothCapsUnverifiable = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Your provider cap cannot be enforced");
 		canvas.getByText("Shared-model spend cannot be verified");
-		canvas.getByText("7 uses have unavailable cost");
+		canvas.getByText("7 runs have unavailable cost");
 		const banners = canvas.getAllByRole("alert");
 		await expect(banners).toHaveLength(2);
 		for (const banner of banners) {
@@ -457,7 +457,7 @@ export const RunsWithUnavailableCost = meta.story({
 		report: withMonthTotals(capped, { unpricedEventCount: 42 }),
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("42 uses have unavailable cost");
+		canvas.getByText("42 runs have unavailable cost");
 	},
 });
 
@@ -466,7 +466,7 @@ export const SingleRunWithUnavailableCost = meta.story({
 		report: withMonthTotals(capped, { unpricedEventCount: 1 }),
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("1 use has unavailable cost");
+		canvas.getByText("1 run has unavailable cost");
 	},
 });
 

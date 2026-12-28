@@ -128,3 +128,17 @@ export const Trends = meta.story({
 		await expect(canvas.getByText("Time to first comment")).toBeVisible();
 	},
 });
+
+export const Calibration = meta.story({
+	args: {
+		usage: {
+			status: "ready",
+			usage: { ...usage, models: [{ ...model, operation: "CALIBRATION" }] },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("meter", { name: "Calibration share of measured spend" }),
+		).toBeVisible();
+	},
+});

@@ -25,8 +25,8 @@ import {
 } from "./usage-utils";
 
 const series = {
-	confirmed: { label: "Confirmed to date", color: "var(--color-chart-1)" },
-	estimated: { label: "At this pace", color: "var(--color-chart-1)" },
+	confirmed: { label: "Confirmed to date", color: "var(--color-muted-foreground)" },
+	estimated: { label: "At this pace", color: "var(--color-muted-foreground)" },
 } satisfies ChartConfig;
 
 function daysInMonth(month: string) {
@@ -108,8 +108,8 @@ export default function WorkspaceUsageTrend({
 				{projection !== null && (
 					<>
 						{" "}
-						About {formatCostUsd(projection.projectedMonthEndUsd)} at month end if the daily average
-						continues.
+						{formatCostUsd(spendUsd / through)} per day. About{" "}
+						{formatCostUsd(projection.projectedMonthEndUsd)} at month end.
 						{projection.reachedOn !== null && (
 							<> The limit could be reached by {formatDayLabel(projection.reachedOn)}.</>
 						)}

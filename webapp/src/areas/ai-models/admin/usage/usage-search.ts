@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { REVIEW_RANGES } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { currentMonthUtc } from "./usage-utils";
 
 const ISO_MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/u;
@@ -22,6 +23,9 @@ export const usageSearchSchema = z.object({
 		.catch(undefined),
 });
 
+export const workspaceUsageSearchSchema = usageSearchSchema.extend({
+	range: z.enum(REVIEW_RANGES).optional().catch(undefined),
+});
 export type UsageSearch = z.infer<typeof usageSearchSchema>;
 
 export function monthOf(search: UsageSearch): string {

@@ -93,7 +93,7 @@ function PurseLeafHeads() {
 				Spend
 			</TableHead>
 			<TableHead scope="col" numeric>
-				Avg per use
+				Avg per run
 			</TableHead>
 		</>
 	);
@@ -147,10 +147,11 @@ function EmptyRow({ columns }: { columns: number }) {
 }
 
 const TOKEN_COLUMNS: TrailingHead[] = [
-	{ label: "Input tokens" },
+	{ label: "New input" },
 	{ label: "Cache reads" },
 	{ label: "Cache writes" },
-	{ label: "Output tokens" },
+	{ label: "Output" },
+	{ label: "Reasoning within output" },
 	{ label: "Calls" },
 ];
 
@@ -179,7 +180,7 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 	const rows = report?.byJobType;
 	const hasUnpriced = rows?.some((row) => row.unpricedEventCount > 0) === true;
 	const trailing: TrailingHead[] = [
-		{ label: "Uses" },
+		{ label: "Runs" },
 		...(hasUnpriced ? [UNPRICED_RUNS] : []),
 		...TOKEN_COLUMNS,
 	];
@@ -200,14 +201,15 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 					cacheReadTokens: sumBy(rows, (row) => row.cacheReadTokens),
 					cacheWriteTokens: sumBy(rows, (row) => row.cacheWriteTokens),
 					outputTokens: sumBy(rows, (row) => row.outputTokens),
+					reasoningTokens: sumBy(rows, (row) => row.reasoningTokens),
 					calls: sumBy(rows, (row) => row.totalCalls),
 				};
 	const digits = averageColumnDigits(total == null ? rowFigures : [...rowFigures, total]);
 
 	return (
 		<Table bordered aria-busy={rows == null || undefined}>
-			<TableCaption className="sr-only">AI spend by use</TableCaption>
-			<PurseHeaderRows purses={purses} leading="Use" trailing={trailing} />
+			<TableCaption className="sr-only">AI spend by run type</TableCaption>
+			<PurseHeaderRows purses={purses} leading="Run type" trailing={trailing} />
 			{rows == null ? (
 				<TableSkeleton rows={3} columns={skeletonColumns(purses, 2, trailing)} />
 			) : (
@@ -225,6 +227,7 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 							<TableCell numeric>{formatOptionalNumber(row.cacheReadTokens)}</TableCell>
 							<TableCell numeric>{formatOptionalNumber(row.cacheWriteTokens)}</TableCell>
 							<TableCell numeric>{formatOptionalNumber(row.outputTokens)}</TableCell>
+							<TableCell numeric>{formatNumber(row.reasoningTokens)}</TableCell>
 							<TableCell numeric>{formatNumber(row.totalCalls)}</TableCell>
 						</TableRow>
 					))}
@@ -256,6 +259,9 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 							{formatOptionalNumber(total.outputTokens)}
 						</TableCell>
 						<TableCell numeric className={TOTAL_CELL}>
+							{formatNumber(total.reasoningTokens)}
+						</TableCell>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatNumber(total.calls)}
 						</TableCell>
 					</TableRow>
@@ -285,7 +291,7 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 	const cumulative =
 		report === undefined ? [] : purses.filter((purse) => dailySpendMatchesTotal(report, purse));
 	const hasUnpriced = rows?.some((row) => row.unpricedEventCount > 0) === true;
-	const trailing: TrailingHead[] = [{ label: "Uses" }, ...(hasUnpriced ? [UNPRICED_RUNS] : [])];
+	const trailing: TrailingHead[] = [{ label: "Runs" }, ...(hasUnpriced ? [UNPRICED_RUNS] : [])];
 	const total =
 		report == null || rows == null || rows.length < 2
 			? null

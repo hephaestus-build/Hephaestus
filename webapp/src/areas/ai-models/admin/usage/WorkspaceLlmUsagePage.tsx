@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { UsageExplorer, type UsageExplorerProps } from "./UsageExplorer";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
@@ -17,6 +18,7 @@ export type UsageView = PanelState<{ report: WorkspaceLlmUsageReport }>;
 
 export interface WorkspaceLlmUsagePageProps {
 	month: string;
+	resources?: Omit<UsageExplorerProps, "month">;
 	isCurrentMonth: boolean;
 	canGoNext: boolean;
 	workspaceSlug: string;
@@ -29,6 +31,7 @@ export interface WorkspaceLlmUsagePageProps {
 
 export function WorkspaceLlmUsagePage({
 	month,
+	resources,
 	isCurrentMonth,
 	canGoNext,
 	workspaceSlug,
@@ -39,26 +42,26 @@ export function WorkspaceLlmUsagePage({
 }: WorkspaceLlmUsagePageProps) {
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["workspace-ai-usage"]}
-				description="Track model spend and usage for this workspace."
-				actions={
-					<MonthNavigator
-						month={month}
-						canGoNext={canGoNext}
-						renderMonthLink={(nextMonth, props) => (
-							<Link
-								{...props}
-								to="/w/$workspaceSlug/models/usage"
-								params={{ workspaceSlug }}
-								search={(search) => ({ ...search, month: nextMonth })}
-								resetScroll={false}
-							/>
-						)}
-					/>
-				}
-			/>
-
+			<PageHeader title={PAGE_LABELS["workspace-ai-usage"]} />
+			{resources && (
+				<UsageExplorer key={month + (resources.range ?? "")} month={month} {...resources} />
+			)}
+			<div className="flex items-center justify-between gap-2">
+				<h2 className="text-lg font-semibold">Monthly budget</h2>
+				<MonthNavigator
+					month={month}
+					canGoNext={canGoNext}
+					renderMonthLink={(nextMonth, props) => (
+						<Link
+							{...props}
+							to="/w/$workspaceSlug/models/usage"
+							params={{ workspaceSlug }}
+							search={(search) => ({ ...search, month: nextMonth })}
+							resetScroll={false}
+						/>
+					)}
+				/>
+			</div>
 			{view.status === "error" && (
 				<QueryErrorAlert
 					error={view.error}

@@ -252,7 +252,7 @@ export function AdminInstanceLlmUsageTable({
 				),
 				columnHelper.accessor("events", {
 					id: "runs",
-					header: "Uses",
+					header: "Runs",
 					cell: ({ getValue }) => formatNumber(getValue()),
 					enableGlobalFilter: false,
 					sortDescFirst: true,
@@ -532,7 +532,7 @@ function WorkspaceUsageDetails({
 					{detailsExpired && <ExpiredDetailsNote hasTables={hasTables} />}
 					{hasTables && (
 						<>
-							<Section level={3} title="By use">
+							<Section level={3} title="By run type">
 								<LlmUsageByJobTypeTable report={report} purses={purses} />
 							</Section>
 							<Section level={3} title="By day">

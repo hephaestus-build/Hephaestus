@@ -176,6 +176,7 @@ function detailReportFor(row: AdminWorkspaceLlmUsage): WorkspaceLlmUsageReport {
 				outputTokens: events * 600,
 				cacheReadTokens: events * 500,
 				cacheWriteTokens: events * 100,
+				reasoningTokens: 10,
 				totalCalls: events * 3,
 			},
 		],
@@ -418,7 +419,7 @@ export const Expanded = meta.story({
 		await expect(panel.getByText("Usage details")).toBeVisible();
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual(["By use", "By day"]);
+		).toStrictEqual(["By run type", "By day"]);
 		await expect(element.closest("table")).toBeNull();
 
 		// A filter can remove the trigger while the report stays open.
@@ -507,12 +508,12 @@ export const ExpandedWithUnavailableCost = meta.story({
 	play: async ({ canvas }) => {
 		const panel = within(await expandedPanelFor(canvas, nearingItsOwnProviderCap.displayName));
 		const alert = panel.getByRole("note");
-		await expect(alert).toHaveTextContent("7 uses have unavailable cost");
+		await expect(alert).toHaveTextContent("7 runs have unavailable cost");
 		await expect(alert).toHaveTextContent(
 			`${nearingItsOwnProviderCap.displayName}’s admins set rates for its own models.`,
 		);
-		const runTypes = within(panel.getByRole("table", { name: "AI spend by use" }));
-		const row = runTypes.getByRole("row", { name: /^Practice review/u });
+		const runTypes = within(panel.getByRole("table", { name: "AI spend by run type" }));
+		const row = runTypes.getByRole("row", { name: /^Reviews/u });
 		await expect(within(row).getByText("$13.48")).toBeVisible();
 		await expect(within(row).getByText("$21.40")).toBeVisible();
 		await expect(within(row).getByText("74")).toBeVisible();

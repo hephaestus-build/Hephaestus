@@ -1,5 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withSettingsTab } from "@/stories/workspace-settings";
+import { resourceReport, resources } from "./resource-fixtures";
 
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { withStandardPage } from "@/stories/decorators";
@@ -37,7 +39,13 @@ export const Ready = meta.story({
 		).toBeVisible();
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toStrictEqual(["Spend this month", "Confirmed spend over time", "By use", "By day"]);
+		).toStrictEqual([
+			"Monthly budget",
+			"Spend this month",
+			"Confirmed spend over time",
+			"By run type",
+			"By day",
+		]);
 		canvas.getByRole("region", { name: "Spend this month" });
 	},
 });
@@ -45,7 +53,7 @@ export const Ready = meta.story({
 export const Loading = meta.story({
 	args: { view: { status: "loading" } },
 	play: async ({ canvas }) => {
-		const table = await canvas.findByRole("table", { name: "AI spend by use" });
+		const table = await canvas.findByRole("table", { name: "AI spend by run type" });
 		await expect(table.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
 		// The skeleton must not claim the landmarks the report will own.
 		await expect(canvas.queryByRole("region", { name: /spend/u })).toBeNull();
@@ -106,5 +114,16 @@ export const MobileReflow = meta.story({
 	play: async ({ canvasElement }) => {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace(canvasElement);
+	},
+});
+
+export const Resources = meta.story({
+	decorators: [withSettingsTab("workspace-ai-usage", "acme")],
+	args: { resources, view: { status: "ready", report: resourceReport } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "AI spend by purpose" })).toBeVisible();
+		await expect(
+			canvas.getByRole("columnheader", { name: "Reasoning within output" }),
+		).toBeVisible();
 	},
 });

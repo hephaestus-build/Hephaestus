@@ -13,8 +13,9 @@ import { formatNumber } from "@/lib/numbers";
 export type LlmJobType = LlmUsageByJobType["jobType"];
 
 const JOB_TYPE_LABELS: Record<LlmJobType, string> = {
-	PRACTICE_REVIEW: "Practice review",
-	CONVERSATION_TURN: "Conversation answer",
+	PRACTICE_REVIEW: "Reviews",
+	CALIBRATION: "Calibration",
+	CONVERSATION_TURN: "Mentoring",
 	MODEL_CAPABILITY_PROBE: "Model tool-choice test",
 	REPORT_DRAFT: "Product feedback draft",
 };
@@ -254,17 +255,14 @@ export interface BudgetProjection {
 /** One busy afternoon would project a wildly wrong month, so a projection needs some month behind it. */
 const MIN_DAYS_ELAPSED_TO_PROJECT = 3;
 
-/**
- * Straight-line burn-rate projection for a capped month: `spend / daysElapsed * daysInMonth`.
- * `null` means "say nothing" — the denominator is garbage, not a guess worth showing.
- */
+/** Project spend from elapsed UTC days. Only a budget with a cap has a date when calls could pause. */
 export function projectBudget(
 	spendUsd: number,
 	capUsd: number | undefined,
 	month: string,
 	now: Date,
 ): BudgetProjection | null {
-	if (capUsd == null || capUsd <= 0 || spendUsd <= 0) {
+	if ((capUsd != null && capUsd <= 0) || spendUsd <= 0) {
 		return null;
 	}
 	if (now.toISOString().slice(0, 7) !== month) {
@@ -281,7 +279,7 @@ export function projectBudget(
 	const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
 	const dailyRate = spendUsd / daysElapsed;
 	const projectedMonthEndUsd = dailyRate * daysInMonth;
-	if (projectedMonthEndUsd < capUsd) {
+	if (capUsd == null || projectedMonthEndUsd < capUsd) {
 		return { projectedMonthEndUsd, reachedOn: null };
 	}
 	const dayReached = Math.min(Math.max(Math.ceil(capUsd / dailyRate), daysElapsed), daysInMonth);
@@ -296,11 +294,13 @@ export function workspaceBudgetProjection(
 	purse: Purse,
 	now: Date,
 ): BudgetProjection | null {
-	const { spendUsd, capUsd, paused, verdict } = purseCap(report, purse);
+	const { spendUsd, capUsd, paused, verdict, choice } = purseCap(report, purse);
 	if (
 		paused ||
 		verdict !== "WITHIN" ||
-		(capUsd ?? 0) <= spendUsd ||
+		choice === undefined ||
+		choice === "NOT_CHOSEN" ||
+		(capUsd !== undefined && capUsd <= spendUsd) ||
 		report.unpricedEventCount !== 0 ||
 		unmeasuredOf(report, purse).calls !== 0 ||
 		!dailySpendMatchesTotal(report, purse) ||

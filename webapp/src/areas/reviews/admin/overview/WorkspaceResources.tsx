@@ -14,30 +14,12 @@ import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
 import { ActivityRow } from "./ActivityRow";
-import { groupsOf } from "./resource-groups";
+import { groupsOf, resourcePurpose as group } from "./resource-groups";
 import { byDate, type Timeline } from "./review-timeline";
 
 export type UsageState = PanelState<{ usage: PeriodUsage }>;
 
 const groups = ["Reviews", "Mentoring", "Calibration", "Other"] as const;
-function group(operation: string) {
-	switch (operation) {
-		case "REVIEW": {
-			return "Reviews";
-		}
-		case "TURN":
-		case "FEEDBACK":
-		case "MENTORING": {
-			return "Mentoring";
-		}
-		case "CALIBRATION": {
-			return "Calibration";
-		}
-		default: {
-			return "Other";
-		}
-	}
-}
 function sum<T>(rows: T[], read: (row: T) => number) {
 	return rows.reduce((acc, row) => acc + read(row), 0);
 }

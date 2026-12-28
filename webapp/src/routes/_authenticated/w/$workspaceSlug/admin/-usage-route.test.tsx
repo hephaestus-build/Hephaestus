@@ -62,6 +62,27 @@ async function renderUsageRoute() {
 const capField = () => screen.getByLabelText(/Monthly cap/iu);
 
 beforeEach(() => {
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/llm/usage/breakdown", () =>
+			HttpResponse.json({
+				from: "2026-07-01T00:00:00Z",
+				to: "2026-07-02T00:00:00Z",
+				partialHistory: false,
+				models: [],
+				totals: [],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/overview/mentoring", () =>
+			HttpResponse.json({
+				asOf: "2026-07-02T00:00:00Z",
+				days: [],
+				testDays: [],
+				turns: 0,
+				knownParticipants: 0,
+				active: [],
+			}),
+		),
+	);
 	server.use(...new ConversationFake("acme").handlers());
 	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])));
 });
@@ -72,6 +93,78 @@ beforeEach(() => {
  * instance budget.
  */
 describe("workspace AI usage route", () => {
+	it("leaves review details out of an instance admin's elevated view", async () => {
+		mockUsageRoute();
+		let requests = 0;
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/me", () =>
+				HttpResponse.json({ ...ownMembership("ADMIN"), elevatedViaInstanceAdmin: true }),
+			),
+			http.get("*/workspaces/:workspaceSlug/llm/usage/breakdown", () => {
+				requests += 1;
+				return new HttpResponse(null, { status: 403 });
+			}),
+		);
+		renderRouteAt("/w/acme/models/usage");
+		await expect(
+			screen.findByRole("button", { name: "Change provider cap" }, ROUTE_RENDER_WAIT),
+		).resolves.toBeDefined();
+		expect(screen.queryByRole("region", { name: "Resources" })).toBeNull();
+		expect(requests).toBe(0);
+	});
+	it("keeps the all-time range from Overview separate from the monthly budget", async () => {
+		mockUsageRoute();
+		const requests: string[] = [];
+		const reviewId = "00000000-0000-4000-8000-000000000057";
+		const day = "2026-07-01T00:00:00Z";
+		server.use(
+			http.get(`*/workspaces/acme/practices/reviews/${reviewId}`, () =>
+				HttpResponse.json({
+					id: reviewId,
+					item: { title: "Fix the monthly total" },
+					createdAt: day,
+					orderedAt: day,
+				}),
+			),
+			http.get("*/workspaces/:workspaceSlug/llm/usage/breakdown", ({ request }) => {
+				requests.push(new URL(request.url).search);
+				return HttpResponse.json({
+					from: "2026-07-01T00:00:00Z",
+					to: "2026-07-02T00:00:00Z",
+					partialHistory: false,
+					models: ["A", "B"].map((model) => ({
+						day,
+						model,
+						reviewId,
+						operation: "REVIEW",
+						funding: "INSTANCE",
+						confirmedUsd: 0.25,
+						unmeasured: 0,
+						inputTokens: 250,
+						outputTokens: 20,
+						cacheReadTokens: 80,
+						cacheWriteTokens: 1,
+						reasoningTokens: 12,
+					})),
+					totals: [{ funding: "INSTANCE", confirmedUsd: 0.5, unmeasured: 0 }],
+				});
+			}),
+		);
+		renderRouteAt("/w/acme/models/usage?range=all");
+		const review = await screen.findByRole(
+			"link",
+			{ name: "Fix the monthly total" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(review.getAttribute("href")).toContain(`reviewId=${reviewId}`);
+		expect(review.closest("li")?.textContent).toContain("$0.50");
+		expect(screen.getByRole("button", { name: "Show 1 review for Reviews" }).textContent).toBe("1");
+		expect(screen.getByRole("combobox", { name: "Period" }).textContent).toContain("All time");
+		expect(requests).toStrictEqual(["?allTime=true"]);
+		await expect(
+			screen.findByRole("button", { name: "Change provider cap" }),
+		).resolves.toBeDefined();
+	});
 	it("does not re-show a dismissed rejection when the cap dialog is reopened", async () => {
 		const changeCap = await renderUsageRoute();
 
@@ -178,6 +271,7 @@ describe("workspace AI usage route, the report", () => {
 						outputTokens: 4000,
 						cacheReadTokens: 0,
 						cacheWriteTokens: 0,
+						reasoningTokens: 10,
 						totalCalls: 60,
 						events: 5,
 					},
@@ -187,9 +281,12 @@ describe("workspace AI usage route, the report", () => {
 		);
 		renderRouteAt("/w/acme/models/usage?month=2026-07");
 
-		const use = await screen.findByText("Practice review", undefined, ROUTE_RENDER_WAIT);
+		const row = await screen.findByRole("row", { name: /^Reviews/u }, ROUTE_RENDER_WAIT);
 		expect(requestedMonths).toContain("2026-07");
-		expect(use.closest("table")?.querySelector("caption")?.textContent).toBe("AI spend by use");
+		expect(row.closest("table")?.querySelector("caption")?.textContent).toBe(
+			"AI spend by run type",
+		);
+		expect(row.textContent).toContain("90,000");
 	});
 
 	it("says the report could not load, and offers a retry", async () => {

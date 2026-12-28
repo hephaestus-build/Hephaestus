@@ -323,7 +323,9 @@ function OverviewDetails(
 						overview={overview}
 						previous={previous}
 						usage={periodUsage}
-						budget={<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} view={budget} />}
+						budget={
+							<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} range={range} view={budget} />
+						}
 						previousActivity={before ? previousActivity.data : undefined}
 						previousUsage={before ? previousUsage.data : undefined}
 						mentoring={mentoring}
