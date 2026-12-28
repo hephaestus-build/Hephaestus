@@ -1,15 +1,6 @@
-import {
-	captureFailure,
-	readRecordJson,
-	type ReadingContext,
-} from "../../lib/core/practice-script.ts";
+import { captureFailure, readRecordJson, type RecordReader } from "../../lib/core/record.ts";
 import type { WithEvidence } from "../../lib/work.ts";
-import {
-	boardKindSchema,
-	boardRecordSchema,
-	stagedBoardSchema,
-	type StagedBoard,
-} from "./records.ts";
+import { stagedBoardSchema, type StagedBoard } from "./records.ts";
 
 /** The record that the server stages beside the snapshot's text, for scripts only: a citation names the text. */
 const BOARD = "board.json";
@@ -96,7 +87,7 @@ interface TableParts {
 const position = (row: number, column: number) => `${row}/${column}`;
 
 const invalid = (reason: string) =>
-	captureFailure("unavailable", `the board of this version is not valid: ${reason}`);
+	captureFailure(`the board of this version is not valid: ${reason}`);
 
 /** A cell at its position in its table. Each check reads the declared size, and nothing loops over it. */
 function place(cell: BoardCell, table: TableParts | undefined): PlacedCell {
@@ -239,12 +230,12 @@ function deepFreeze<T>(value: T, seen = new Set<unknown>()): T {
 }
 
 export async function readBoard(
-	evidence: Pick<ReadingContext["evidence"], "record">,
+	evidence: RecordReader,
 	pathOf: (name: string) => string = (name) => name,
 ): Promise<Board> {
 	const json = await readRecordJson(evidence, BOARD);
 	if (json === null) {
-		throw captureFailure("unavailable", "the board of this version was not captured");
+		throw captureFailure("the board of this version was not captured");
 	}
 	const parsed = stagedBoardSchema.safeParse(json);
 	if (!parsed.success) {
@@ -253,7 +244,7 @@ export async function readBoard(
 	// The board holds the text's elements, so a script that reads it reads the source: the text's read says so.
 	const text = await evidence.record(parsed.data.text);
 	if (text.status === "ABSENT") {
-		throw captureFailure("unavailable", "the text of this version's board was not captured");
+		throw captureFailure("the text of this version's board was not captured");
 	}
 	const lines = text.text.split("\n");
 	const outside = parsed.data.elements.find((element) => element.lastLine > lines.length);
@@ -272,50 +263,4 @@ export async function readBoard(
 			},
 		})),
 	);
-}
-
-/**
- * The board view of a submitted or captured version, as typed records. Another kind stops the script with an error: a
- * script states what it can review. A citation names the lines of an element in the snapshot's text, never the
- * records.
- */
-export function team<C extends Pick<ReadingContext, "kind" | "item" | "evidence">>(ctx: C) {
-	const kind = boardKindSchema.safeParse(ctx.kind);
-	if (!kind.success) {
-		throw new Error("the script uses the wrong domain kit");
-	}
-	const item = boardRecordSchema.safeParse(ctx.item);
-	if (!item.success) {
-		const at = item.error.issues[0]?.path.join(".") ?? "";
-		throw captureFailure("unavailable", `the record of this ${kind.data} is not valid at ${at}`);
-	}
-	let board: Promise<Board> | undefined;
-	const read = async () => (board ??= readBoard(ctx.evidence));
-	const field = async <K extends keyof Board>(key: K): Promise<Board[K]> => {
-		const loaded = await read();
-		return loaded[key];
-	};
-	return {
-		...ctx,
-		kind: kind.data,
-		item: item.data,
-		/** Every element, in board order. */
-		elements: async (): Promise<readonly BoardElement[]> => field("elements"),
-		/** The elements that no other element holds, each with what it holds. */
-		tree: async (): Promise<readonly BoardTreeNode[]> => field("tree"),
-		/** The table with this id by row and column, or null when the board holds no such table. */
-		table: async (id: string): Promise<BoardTableView | null> => {
-			const tables = await field("tables");
-			return tables.get(id) ?? null;
-		},
-		/** Every connector with its two ends. */
-		connectors: async (): Promise<readonly BoardConnection[]> => field("connections"),
-		/** What the capture left out of the board, by code: a script that finds nothing does not know it is absent. */
-		limitations: async (): Promise<StagedBoard["limitations"]> => field("limitations"),
-		/** A citation of the element's lines in the snapshot's text. */
-		cite: async (element: Pick<BoardElement, "firstLine" | "lastLine">) => {
-			const text = await field("text");
-			return ctx.evidence.citeRecord(text, element.firstLine, element.lastLine);
-		},
-	};
 }

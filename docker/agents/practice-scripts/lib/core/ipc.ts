@@ -1,210 +1,128 @@
-/**
- * The messages between the program host and the child process of a workflow package. The host
- * trusts its own messages. It parses every message a child sends, because the child runs untrusted
- * code. Every request carries a call id; the host answers each once.
- */
 import { z } from "zod";
 
-import type { GrepMatch } from "../../kits/scm/grep.ts";
-import type { DiffFile } from "../../kits/scm/types.ts";
-import {
-	REASONS,
-	CANDIDATE_LIMITS,
-	type Candidate,
-	type Citation,
-	type PracticeInputs,
-} from "./contract.ts";
-import type { UnratedReason } from "./practice-script.ts";
+import type { Failure } from "../../host/contract.ts";
+import type { Evidence } from "../result.ts";
+import type { CapturedRecord } from "../work.ts";
+import type { Json, Practice } from "../workflow.ts";
 
-/** The trees and the change of the reviewed work, as the host pinned them. Null without a captured tree. */
-export interface JobFiles {
-	head: { commit: string };
-	change: { base: string; head: string; files: Map<string, DiffFile> } | null;
-}
-
-/** The immutable data of one practice's execution. */
-export interface ProgramJob {
-	inputs: PracticeInputs;
-	files: JobFiles | null;
-	/** Epoch milliseconds at which the practice's execution ends. */
-	deadline: number;
-}
-
-/** One practice that a run of a workflow package answers. The key is the host's and tells nothing about the work. */
-export interface Assignment {
-	readonly key: string;
-	/** The key of the practice in the package. */
-	readonly practice: string;
-}
-
-/** One run of a workflow package. Its process gets all of it, so it holds no id of a person, workspace or version. */
-export interface WorkflowJob {
-	scope:
-		| { kind: "ITEM"; version: string; baseVersion?: string }
-		| { kind: "SCAN"; version: string; commit?: string; item: { path?: string } };
-	origin: PracticeInputs["review"]["origin"];
-	event: PracticeInputs["review"]["event"];
-	/** The code files of the package, by their path in it. The process loads them from here, never from a folder. */
-	code: Readonly<Record<string, string>>;
-	/** The file of a child workflow, and what `workflow.ts` gave it. */
-	child?: { file: string; input: unknown };
-	kind: PracticeInputs["kind"];
-	item: PracticeInputs["item"];
-	files: JobFiles | null;
-	assignments: readonly Assignment[];
-	/** Epoch milliseconds at which the run ends. */
-	deadline: number;
-}
-
-export interface ReadValues {
-	read:
-		| { status: "FOUND"; text: string; truncated: boolean }
-		| { status: "BINARY" }
-		| { status: "ABSENT" };
-	list: { paths: string[]; truncated: boolean };
-	grep: { matches: GrepMatch[]; truncated: boolean };
-	record: { status: "FOUND"; text: string } | { status: "ABSENT" };
-	cite: Citation;
-}
-export type ReadValue = ReadValues[keyof ReadValues];
-
-/** Why the host stopped the program: its deadline, the attempt's budget, or a cancellation. */
-export type AbortReason = "deadline" | "budget" | "cancelled";
-
-/** What the program of a child workflow returned: any JSON value, also null. */
-export interface ChildAnswer {
-	answer: unknown;
-}
-
-export type HostMessage =
-	| { kind: "exit" }
-	| { kind: "read-result"; id: number; value: ReadValue }
-	| { kind: "read-failed"; id: number; reason: UnratedReason; message: string }
-	| { kind: "abort"; reason: AbortReason }
-	| { kind: "workflow"; job: WorkflowJob }
-	/** The read step is open: the program can read the work. */
-	| { kind: "step-ready"; id: number }
-	| { kind: "step-done"; id: number; value?: Candidate | ChildAnswer }
-	| { kind: "step-failed"; id: number; reason: UnratedReason; message: string };
-
-/** The longest log line a child may send. */
 export const MAX_LOG_CHARS = 2000;
 export const MAX_IPC_MESSAGE_BYTES = 524_288;
+export const json = z.json();
 
-const callId = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const lineNumber = z.int().min(1).max(2_147_483_647);
-const shortText = z.string().min(1).max(CANDIDATE_LIMITS.pathChars);
+const id = z.int().nonnegative();
+const text = z.string().min(1);
+const title = text.max(200);
+const failure = z.strictObject({
+	reason: z.enum([
+		"NOT_CAPTURED",
+		"NO_ACCESS",
+		"MODEL_FAILED",
+		"TIME",
+		"BUDGET",
+		"LIMIT",
+		"WORKFLOW_FAILED",
+	]),
+	message: z.string(),
+	at: z.string().optional(),
+});
 
-const readRequestSchema = z.union([
+const request = z.discriminatedUnion("op", [
 	z.strictObject({
-		op: z.literal("read"),
-		path: shortText,
-		offsetLine: lineNumber.optional(),
-		maxLines: lineNumber.optional(),
+		op: z.literal("agent"),
+		prompt: text,
+		label: title.optional(),
+		phase: title.optional(),
+		model: z.enum(["quick", "strong"]).optional(),
+		effort: z.enum(["low", "medium", "high"]).optional(),
+		parts: z.array(text).max(1000),
+		data: json.optional(),
+		schema: json.optional(),
+		result: z.boolean(),
+		tools: z.boolean(),
 	}),
-	z.strictObject({ op: z.literal("list"), glob: shortText.optional() }),
+	z.strictObject({
+		op: z.literal("workflow"),
+		name: text.max(100),
+		phase: title.optional(),
+		args: json.optional(),
+	}),
+	z.strictObject({ op: z.literal("record"), name: text.max(4096) }),
+	z.strictObject({ op: z.literal("file"), path: text.max(4096) }),
 	z.strictObject({
 		op: z.literal("grep"),
-		pattern: shortText,
-		glob: shortText.optional(),
-		maxResults: z.int().positive().max(1000).optional(),
-		fixedString: z.boolean().optional(),
-	}),
-	z.strictObject({ op: z.literal("record"), name: shortText }),
-	z.strictObject({
-		op: z.literal("cite"),
-		source: z.literal("tree"),
-		path: shortText,
-		startLine: lineNumber,
-		endLine: lineNumber.optional(),
+		pattern: text.max(4096),
+		flags: z.string().regex(/^[dgimsuvy]*$/u),
 	}),
 	z.strictObject({
-		op: z.literal("cite"),
-		source: z.literal("change"),
-		path: shortText,
-		side: z.enum(["OLD", "NEW"]),
-		startLine: lineNumber,
-		endLine: lineNumber.optional(),
+		op: z.literal("parts"),
+		sources: z.array(text).optional(),
+		atMost: z.int().nonnegative().optional(),
 	}),
 	z.strictObject({
-		op: z.literal("cite"),
-		source: z.literal("record"),
-		name: shortText,
-		startLine: lineNumber,
-		endLine: lineNumber.optional(),
+		op: z.literal("save"),
+		practice: text,
+		result: json.optional(),
+		failure: failure.optional(),
 	}),
 ]);
+export type Request = z.infer<typeof request>;
+export type AgentRequest = Extract<Request, { op: "agent" }>;
 
-/** A governed read of the reviewed work, answered from its pinned captures. */
-export type ReadRequest = z.infer<typeof readRequestSchema>;
-
-const stepName = z.string().min(1).max(64);
-const assignmentKey = z.string().min(1).max(64);
-const failureReason = z.enum([...REASONS, "cancelled"]);
-/** A failure as the program reports it. The host decides which reason counts. */
-const programFailure = z.strictObject({ reason: failureReason, message: z.string() });
-
+export const metaSchema = z.object({
+	name: title,
+	description: z.string().optional(),
+	phases: z.array(z.object({ title, detail: z.string().optional() })).max(100),
+	models: z
+		.array(z.enum(["quick", "strong"]))
+		.max(2)
+		.optional(),
+});
 export const workflowMessageSchema = z.discriminatedUnion("kind", [
-	/** The package is loaded, and its program starts. */
-	z.strictObject({ kind: z.literal("started") }),
-	z.strictObject({
-		kind: z.literal("workflow"),
-		id: callId,
-		step: stepName,
-		file: z.string(),
-		input: z.unknown().optional(),
-	}),
-	z.strictObject({ kind: z.literal("read-step"), id: callId, step: stepName }),
-	z.strictObject({ kind: z.literal("read"), id: callId, request: readRequestSchema }),
-	z.strictObject({
-		kind: z.literal("read-done"),
-		id: callId,
-		failure: programFailure.optional(),
-	}),
-	/** The options are parsed with the review input's own schema when the host answers the request. */
-	z.strictObject({
-		kind: z.literal("review"),
-		id: callId,
-		step: stepName,
-		prompt: z.string().optional(),
-		key: assignmentKey,
-		options: z.unknown(),
-	}),
-	z.strictObject({
-		kind: z.literal("decide"),
-		id: callId,
-		step: stepName,
-		key: assignmentKey,
-		value: z.unknown(),
-	}),
-	z.strictObject({ kind: z.literal("each"), id: callId, key: assignmentKey }),
-	z.strictObject({
-		kind: z.literal("each-done"),
-		id: callId,
-		failure: programFailure.optional(),
-	}),
+	z.strictObject({ kind: z.literal("started"), meta: metaSchema }),
+	z.strictObject({ kind: z.literal("request"), id, request, at: z.string().optional() }),
+	z.strictObject({ kind: z.literal("check"), id, reason: z.string().optional() }),
+	z.strictObject({ kind: z.literal("mark"), path: text }),
+	z.strictObject({ kind: z.literal("phase"), title }),
 	z.strictObject({ kind: z.literal("log"), text: z.string().max(MAX_LOG_CHARS) }),
-	/** The host uses the value only of a child workflow. */
-	z.strictObject({ kind: z.literal("result"), value: z.unknown().optional() }),
-	z.strictObject({
-		kind: z.literal("failed"),
-		message: z.string(),
-		reason: failureReason.optional(),
-	}),
+	z.strictObject({ kind: z.literal("result"), value: json }),
+	z.strictObject({ kind: z.literal("failed"), failure }),
 ]);
 export type WorkflowMessage = z.infer<typeof workflowMessageSchema>;
 
-/** The JSON value of a message as it came from a program's process, or why the host does not read it. */
+export interface WorkflowJob {
+	code: Readonly<Record<string, string>>;
+	file: string;
+	args: Json;
+	root: boolean;
+	kind: string;
+	name: string;
+	about: Practice["about"];
+	budget: number | null;
+	spent: number;
+	primary: CapturedRecord | null;
+	item: Json;
+	itemEvidence?: Evidence;
+	diff: CapturedRecord | null;
+}
+
+export type HostMessage =
+	| { kind: "workflow"; job: WorkflowJob }
+	| { kind: "exit" }
+	| { kind: "reply"; id: number; value: unknown; spent: number }
+	| { kind: "rejected"; id: number; failure: Failure }
+	| { kind: "check"; id: number; request: number; value: Json };
+
 export function messageValue(raw: unknown): { value: unknown } | { error: string } {
 	if (typeof raw !== "string") {
-		return { error: "the program's process must send JSON text" };
+		return { error: "The workflow must send JSON text." };
 	}
 	if (Buffer.byteLength(raw) > MAX_IPC_MESSAGE_BYTES) {
-		return { error: `the program sent a message larger than ${MAX_IPC_MESSAGE_BYTES} bytes` };
+		return { error: `The workflow sent a message larger than ${MAX_IPC_MESSAGE_BYTES} bytes.` };
 	}
 	try {
-		return { value: JSON.parse(raw) };
+		const value: unknown = JSON.parse(raw);
+		return { value };
 	} catch {
-		return { error: "the program sent a message that is not JSON" };
+		return { error: "The workflow sent a message that is not JSON." };
 	}
 }

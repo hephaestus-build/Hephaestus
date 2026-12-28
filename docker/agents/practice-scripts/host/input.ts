@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+import type { ReviewInput } from "./contract.ts";
+
+const text = z.string().min(1);
+const name = text.max(100);
+const model = z.enum(["quick", "strong"]);
+const file = z.string().regex(/^(?:[\w-]+\/)*[\w.-]+\.ts$/u);
+const workflowPackage = z
+	.object({
+		digest: z.string().regex(/^[0-9a-f]{64}$/u),
+		files: z.record(file, z.string()),
+	})
+	.refine(
+		({ files }) => Object.hasOwn(files, "workflow.ts"),
+		"The package needs a workflow.ts entry.",
+	);
+
+export const reviewInputSchema: z.ZodType<ReviewInput> = z.object({
+	kind: text,
+	name: text,
+	item: z.json(),
+	scope: z.enum(["ITEM", "SCAN"]),
+	practices: z.array(
+		z.object({
+			key: text,
+			slug: name,
+			name: text,
+			criteria: text,
+			limits: z.array(z.string()),
+			about: z.object({ name: text, role: text }).nullable(),
+			workflow: name,
+			sources: z.array(z.object({ kind: text, required: z.boolean() })),
+			models: z.array(model),
+		}),
+	),
+	workflows: z.record(name, workflowPackage),
+	review: workflowPackage,
+	deadline: z.int().positive(),
+	budget: z.int().nonnegative().nullable(),
+	limits: z.object({
+		agentsAtOnce: z.int().positive(),
+		calls: z.int().positive(),
+		modelCallsOfAgent: z.int().positive(),
+		answerBytes: z.int().positive(),
+	}),
+});

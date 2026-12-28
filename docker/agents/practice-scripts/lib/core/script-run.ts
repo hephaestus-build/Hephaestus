@@ -6,8 +6,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { AbortReason, HostMessage } from "./ipc.ts";
-import { UnratedError } from "./practice-script.ts";
+import type { HostMessage } from "./ipc.ts";
 
 const CHILD_HEAP_MB = 256;
 /** Time reserved to settle a program and its requests. */
@@ -201,20 +200,4 @@ export function readableRoots(inputs: readonly string[]): string[] {
 	return [install, ...dependencies, ...inputs]
 		.filter((dir) => dir !== "")
 		.map((dir) => path.resolve(dir));
-}
-
-export function abortReasonOf(signal: AbortSignal): AbortReason {
-	const reason: unknown = signal.reason;
-	return reason instanceof UnratedError &&
-		(reason.reason === "budget" || reason.reason === "cancelled")
-		? reason.reason
-		: "deadline";
-}
-
-/** Why a run that `signal` ended has no result. A program never hears `unavailable`: its abort stays a deadline. */
-export function stopReasonOf(signal: AbortSignal) {
-	const reason: unknown = signal.reason;
-	return reason instanceof UnratedError && reason.reason === "unavailable"
-		? "unavailable"
-		: abortReasonOf(signal);
 }

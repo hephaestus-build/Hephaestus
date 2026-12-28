@@ -1,3 +1,5 @@
+/* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
+/* oxlint-disable eslint/max-classes-per-file -- Both terminal errors belong to the host contract. */
 import type { Evidence, Result } from "../lib/result.ts";
 /**
  * What the host of the workflows needs from outside: a server and agents. The review sandbox gives it the gateway of the
@@ -9,11 +11,15 @@ import type { Effort, Json, ModelChoice, Practice } from "../lib/workflow.ts";
 export interface ReviewInput {
 	kind: string;
 	name: string;
+	/** The frozen record of the reviewed item. */
+	item: Json;
 	scope: "ITEM" | "SCAN";
 	/** The practices that have no result yet. */
 	practices: readonly ReviewPractice[];
-	/** The files of each workflow, by its name for `workflow()`. They are frozen with the review. */
+	/** The files of each workflow, by the practice workflow name, plus the default. They are frozen with the review. */
 	workflows: Readonly<Record<string, WorkflowPackage>>;
+	/** The shipped review.ts as workflow.ts, frozen with the review. */
+	review: WorkflowPackage;
 	/** Epoch milliseconds. */
 	deadline: number;
 	/** Tokens, null without a limit. */
@@ -65,7 +71,7 @@ export interface Failure {
 /** One `agent()` or `workflow()` call in the journal. The server keeps one row for each key in a review and copy. */
 export interface Call {
 	key: string;
-	/** The row of the workflow that made the call. Absent for `review.ts` itself. */
+	/** The parent workflow’s row id from begin(). Absent when review.ts makes the call. */
 	parent?: string;
 	kind: "AGENT" | "WORKFLOW";
 	/** A title of `meta`, so it holds no words of a person. */
@@ -75,8 +81,11 @@ export interface Call {
 	practice?: string;
 	model?: ModelChoice;
 }
-export type BegunCall = { id: string; answer?: { value: Json } };
-export type CallEnd = ({ answer: Json } | { failure: Failure }) & {
+export interface BegunCall {
+	id: string;
+	answer?: { value: Json; searched?: readonly string[] };
+}
+export type CallEnd = ({ answer: Json; searched?: readonly string[] } | { failure: Failure }) & {
 	/** Answers that the agent had to correct. */
 	refused?: readonly { answer: Json; reason: string }[];
 };
@@ -109,6 +118,12 @@ export class AttemptEndedError extends Error {
 /** A provider or the server stays away. The attempt ends and another one goes on later. No workflow sees it. */
 export class AwayError extends Error {
 	override name = "AwayError";
+	override readonly cause: "PROVIDER_UNAVAILABLE" | "SERVER_UNAVAILABLE" | "BUDGET";
+
+	constructor(cause: AwayError["cause"], message: string = cause) {
+		super(message);
+		this.cause = cause;
+	}
 }
 
 /** What an agent gets. The host built the prompt; the runner of the agent adds nothing to it. */
