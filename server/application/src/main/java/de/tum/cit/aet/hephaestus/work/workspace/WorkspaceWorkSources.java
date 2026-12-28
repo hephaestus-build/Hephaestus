@@ -11,10 +11,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Docume
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSetupDTO.WorkSourceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.SourceState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -62,17 +64,35 @@ public class WorkspaceWorkSources {
     /** An administrator sees the submission policy. No submission or personal choice enters this read. */
     public WorkspaceSetupDTO setup(long workspaceId) {
         var sources = new ArrayList<WorkSourceDTO>();
-        scm.findActive(workspaceId).ifPresent(connection -> sources.add(repositories(workspaceId, connection)));
-        teams.findActive(workspaceId).ifPresent(team -> sources.add(channels(team)));
-        documents.findActive(workspaceId).forEach(server -> sources.add(collections(server)));
-        var active = sources.stream().map(WorkSourceDTO::provider).collect(Collectors.toSet());
-        connections.recordedKinds(workspaceId).stream()
-                .filter(kind -> !active.contains(kind))
-                .sorted()
-                .forEach(kind -> sources.add(new WorkSourceDTO(kind, false, false, false, null, false, false)));
+        var recorded = connections.sourceStates(workspaceId);
+        scm.findActive(workspaceId)
+                .ifPresent(connection -> sources.add(
+                        repositories(workspaceId, connection, recorded.get(connection.kind()) == SourceState.ACTIVE)));
+        teams.findActive(workspaceId)
+                .ifPresent(
+                        team -> sources.add(channels(team, recorded.get(IntegrationKind.SLACK) == SourceState.ACTIVE)));
+        documents
+                .findActive(workspaceId)
+                .forEach(server ->
+                        sources.add(collections(server, recorded.get(IntegrationKind.OUTLINE) == SourceState.ACTIVE)));
+        var found = sources.stream().map(WorkSourceDTO::provider).collect(Collectors.toSet());
+        recorded.forEach((kind, state) -> {
+            if (found.contains(kind)) return;
+            boolean active = state != SourceState.DISCONNECTED;
+            sources.add(new WorkSourceDTO(kind, active, false, false, null, active, false));
+        });
         if (takesBoards(workspaceId))
             sources.add(new WorkSourceDTO(IntegrationKind.FIGMA, true, true, true, null, false, true));
         return new WorkspaceSetupDTO(sources.stream().noneMatch(WorkSourceDTO::ready), List.copyOf(sources));
+    }
+
+    private boolean readableToken(long workspaceId, IntegrationKind kind) {
+        try {
+            return scm.hasToken(workspaceId, kind);
+        } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
+            // The connection records the problem. Other sources can still be ready.
+            return false;
+        }
     }
 
     private boolean takesBoards(long workspaceId) {
@@ -83,7 +103,7 @@ public class WorkspaceWorkSources {
                 .isPresent();
     }
 
-    private WorkSourceDTO repositories(long id, ActiveConnection connection) {
+    private WorkSourceDTO repositories(long id, ActiveConnection connection, boolean running) {
         var all = scope.modes(id).orElseThrow().repositories() == ReviewScopeMode.ALL;
         var targets = all
                 ? Set.<Long>of()
@@ -93,11 +113,11 @@ public class WorkspaceWorkSources {
         var selected = monitors.monitors(id).stream()
                 .filter(row -> all || targets.contains(row.getId()))
                 .toList();
-        boolean usable = connection.problems().stream().noneMatch(ConnectionProblemType::stopsSync)
+        boolean usable = running
                 && scm.findForRequests(id)
                         .filter(current -> current.fencingToken().equals(connection.fencingToken()))
                         .isPresent()
-                && (connection.authMode() == AuthMode.INSTALLATION_APP || scm.hasToken(id, connection.kind()));
+                && (connection.authMode() == AuthMode.INSTALLATION_APP || readableToken(id, connection.kind()));
         boolean failed = selected.stream().anyMatch(row -> row.getSyncErrorSummary() != null);
         var read = selected.stream()
                 .filter(row -> row.getIssuesSyncedAt() != null && row.getPullRequestsSyncedAt() != null)
@@ -112,23 +132,25 @@ public class WorkspaceWorkSources {
                 usable && read.stream().anyMatch(row -> row.getUnavailableSince() == null));
     }
 
-    private WorkSourceDTO collections(DocumentServer server) {
+    private WorkSourceDTO collections(DocumentServer server, boolean running) {
         var selected =
                 collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId()).stream()
                         .filter(OutlineCollection::isEnabled)
                         .toList();
-        boolean usable = requests.filter(reader -> reader.findActive(server.workspaceId())
-                        .filter(grant -> grant.connectionId() == server.connectionId())
-                        .filter(reader::isUsable)
-                        .isPresent())
-                .isPresent();
+        boolean usable = running
+                && readableToken(server.workspaceId(), IntegrationKind.OUTLINE)
+                && requests.filter(reader -> reader.findActive(server.workspaceId())
+                                .filter(grant -> grant.connectionId() == server.connectionId())
+                                .filter(reader::isCurrent)
+                                .isPresent())
+                        .isPresent();
         boolean read = selected.stream().anyMatch(row -> row.getDocumentsSyncedAt() != null);
         boolean failed = selected.stream().anyMatch(row -> row.getLastSyncError() != null);
         return new WorkSourceDTO(
                 IntegrationKind.OUTLINE, true, usable, !selected.isEmpty(), read, failed || !usable, usable && read);
     }
 
-    private WorkSourceDTO channels(MessageTeam team) {
+    private WorkSourceDTO channels(MessageTeam team, boolean running) {
         var provider = states.stream()
                 .filter(state -> state.kind() == IntegrationKind.SLACK)
                 .findFirst();
@@ -136,7 +158,9 @@ public class WorkspaceWorkSources {
                 .flatMap(state -> state.resources(team.ref(), team.connection().connectionId()).stream())
                 .toList();
         var active = rows.stream().filter(row -> "ACTIVE".equals(row.state())).toList();
-        boolean usable = provider.isPresent()
+        boolean usable = running
+                && provider.isPresent()
+                && readableToken(team.workspaceId(), IntegrationKind.SLACK)
                 && teams.findUse(team.workspaceId())
                         .allowed()
                         .filter(team::equals)

@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Wor
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -75,10 +75,18 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     @Override
-    public Set<IntegrationKind> recordedKinds(long workspaceId) {
-        return connections.findViewsByWorkspaceId(workspaceId).stream()
-                .map(view -> view.kind())
-                .collect(Collectors.toUnmodifiableSet());
+    public Map<IntegrationKind, SourceState> sourceStates(long workspaceId) {
+        var result = new EnumMap<IntegrationKind, SourceState>(IntegrationKind.class);
+        for (var row : connections.findSummaryRows(workspaceId, tools.readableKinds())) {
+            if (row.state() == ConnectionState.DISCONNECTED) {
+                result.putIfAbsent(row.kind(), SourceState.DISCONNECTED);
+            } else {
+                boolean stopped = row.problems().stream()
+                        .anyMatch(problem -> problem.type().stopsSync());
+                result.put(row.kind(), stopped ? SourceState.STOPPED : SourceState.ACTIVE);
+            }
+        }
+        return result;
     }
 
     @Override

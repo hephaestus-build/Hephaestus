@@ -128,6 +128,19 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(List.of(false))
                 .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready")
                 .isEqualTo(List.of(true));
+        var refused = sourceConnections
+                .findActive(workspace.getId(), IntegrationKind.OUTLINE)
+                .orElseThrow();
+        ConnectionFixtures.report(refused, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
+        sourceConnections.saveAndFlush(refused);
+        readSetup(workspace)
+                .expectBody()
+                .jsonPath("$.open")
+                .isEqualTo(true)
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].firstRead")
+                .isEqualTo(List.of(true))
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].usable")
+                .isEqualTo(List.of(false));
     }
 
     @Test
