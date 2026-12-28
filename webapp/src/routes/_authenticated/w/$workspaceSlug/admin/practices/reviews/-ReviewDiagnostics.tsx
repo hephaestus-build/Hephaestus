@@ -3,9 +3,10 @@ import { lazy, Suspense, useState } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const DiagnosticReads = lazy(async () => ({
-	default: (await import("./-ReviewDiagnosticReads")).DiagnosticReads,
-}));
+const DiagnosticReads = lazy(async () => {
+	const { DiagnosticReads } = await import("./-ReviewDiagnosticReads");
+	return { default: DiagnosticReads };
+});
 
 export function ReviewDiagnostics({ delivery = false }: { delivery?: boolean }) {
 	const [open, setOpen] = useState(!delivery);

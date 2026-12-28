@@ -158,6 +158,10 @@ function reviewStatus(reviews: NonNullable<WorkspaceOverview["reviews"]>) {
 	return reviews.onRequest === true ? "On request" : "Off";
 }
 
+function rowIssue(failed: boolean, inactive?: "stopped" | "setup") {
+	return failed ? "problem" : inactive;
+}
+
 function overviewRows(
 	{ reviews, feedback, models, integrations, silentMode }: WorkspaceOverview,
 	member: boolean,
@@ -176,11 +180,10 @@ function overviewRows(
 			label: "Reviews",
 			page: "all-reviews",
 			icon: pageIcons["practice-reviews"],
-			issue: reviews?.faults.length
-				? "problem"
-				: reviews?.automatic === false && reviews.onRequest === false
-					? "stopped"
-					: undefined,
+			issue: rowIssue(
+				(reviews?.faults.length ?? 0) > 0,
+				reviews?.automatic === false && reviews.onRequest === false ? "stopped" : undefined,
+			),
 			value: reviews && reviewStatus(reviews),
 		},
 		{
@@ -199,37 +202,32 @@ function overviewRows(
 			label: "Chat",
 			page: member ? "ask-hephaestus" : "workspace-ai-models",
 			icon: pageIcons["ask-hephaestus"],
-			issue:
-				models?.chatUnavailable === true
-					? "problem"
-					: models?.chatReady === false
-						? "setup"
-						: undefined,
+			issue: rowIssue(
+				models?.chatUnavailable === true,
+				models?.chatReady === false ? "setup" : undefined,
+			),
 			value: models && chatStatus(models),
 		},
 		{
 			label: PAGE_LABELS.integrations,
 			page: "integrations",
 			icon: pageIcons.integrations,
-			issue: integrations?.faults.length
-				? "problem"
-				: integrations?.connected.length === 0
-					? "setup"
-					: undefined,
+			issue: rowIssue(
+				(integrations?.faults.length ?? 0) > 0,
+				integrations?.connected.length === 0 ? "setup" : undefined,
+			),
 			value: connectionStatus === "" ? "None connected" : connectionStatus,
 		},
 		{
 			label: PAGE_LABELS["workspace-ai-models"],
 			page: "workspace-ai-models",
 			icon: pageIcons["workspace-ai-models"],
-			issue:
+			issue: rowIssue(
 				models?.budgetReached === true ||
-				models?.unpricedUsage === true ||
-				models?.reviewUnavailable === true
-					? "problem"
-					: models?.reviewNeedsBudget === true || models?.reviewReady === false
-						? "setup"
-						: undefined,
+					models?.unpricedUsage === true ||
+					models?.reviewUnavailable === true,
+				models?.reviewNeedsBudget === true || models?.reviewReady === false ? "setup" : undefined,
+			),
 			value: models && modelStatus(models),
 		},
 	] as const;

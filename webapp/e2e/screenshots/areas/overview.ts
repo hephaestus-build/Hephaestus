@@ -153,7 +153,9 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			canAdminister ? HttpResponse.json(true) : new HttpResponse(null, { status: 403 }),
 		),
 		http.get(list, ({ request }) => {
-			if (!canAdminister) return new HttpResponse(null, { status: 403 });
+			if (!canAdminister) {
+				return new HttpResponse(null, { status: 403 });
+			}
 			const query = new URL(request.url).searchParams;
 			const filtered = reviewList(query);
 			const page = Number(query.get("page") ?? 0);
@@ -180,7 +182,9 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				: new HttpResponse(null, { status: 403 }),
 		),
 		http.get(`${list}/overview`, ({ request }) => {
-			if (!canAdminister) return new HttpResponse(null, { status: 403 });
+			if (!canAdminister) {
+				return new HttpResponse(null, { status: 403 });
+			}
 			const query = new URL(request.url).searchParams;
 			const from = query.get("from") ?? daysAgo(30);
 			const to = query.get("to") ?? NOW.toISOString();
@@ -206,7 +210,9 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			} satisfies Wire<ReviewOverview>);
 		}),
 		http.get(`${list}/timing`, ({ request }) => {
-			if (!canAdminister) return new HttpResponse(null, { status: 403 });
+			if (!canAdminister) {
+				return new HttpResponse(null, { status: 403 });
+			}
 			const query = new URL(request.url).searchParams;
 			const stage = { count: reviewList(query).length, medianSeconds: 360, p90Seconds: 360 };
 			const unmeasured = { count: 0, medianSeconds: null, p90Seconds: null };
