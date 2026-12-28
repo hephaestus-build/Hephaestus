@@ -120,9 +120,9 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldRefuseInstanceReadsToASignedInMember() {
+    void shouldRefuseInstanceReadsToAWorkspaceAdmin() {
         Workspace workspace = ownedWorkspace("refused-instance-detail");
-        persistUser("mentor");
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
         for (String path : List.of(
                 "/admin/overview",
                 "/admin/workspaces/health",
