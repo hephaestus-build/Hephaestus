@@ -5,6 +5,7 @@ import {
 	FileTextIcon,
 	MessageSquareTextIcon,
 	MessagesSquareIcon,
+	PresentationIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
@@ -27,6 +28,7 @@ export const ITEM_KIND = {
 	file: "scm.file",
 	thread: "chat.thread",
 	document: "docs.document",
+	teamBoard: "team.board",
 } as const;
 
 export type KnownItemKind = (typeof ITEM_KIND)[keyof typeof ITEM_KIND];
@@ -63,6 +65,7 @@ const ITEM_KIND_NOUNS: Record<KnownItemKind, Noun> = {
 	[ITEM_KIND.file]: { one: "file", many: "files" },
 	[ITEM_KIND.thread]: { one: "conversation", many: "conversations" },
 	[ITEM_KIND.document]: { one: "document", many: "documents" },
+	[ITEM_KIND.teamBoard]: { one: "team board", many: "team boards" },
 };
 
 const PROVIDER_NOUNS: Partial<Record<KnownItemKind, Partial<Record<ItemProvider, Noun>>>> = {
@@ -153,6 +156,7 @@ const ITEM_KIND_ICONS: Record<KnownItemKind, ItemKindIcon> = {
 	[ITEM_KIND.file]: FileCode2Icon,
 	[ITEM_KIND.thread]: MessagesSquareIcon,
 	[ITEM_KIND.document]: FileTextIcon,
+	[ITEM_KIND.teamBoard]: PresentationIcon,
 };
 
 /** Unknown kinds get a neutral icon; they must not borrow another kind's meaning. */

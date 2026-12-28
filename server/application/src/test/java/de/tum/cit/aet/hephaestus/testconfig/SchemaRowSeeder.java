@@ -49,7 +49,7 @@ public final class SchemaRowSeeder {
             if (supplied || optional) {
                 continue;
             }
-            values.put(name, dummyFor(dataType, name, (Integer) column.get("character_maximum_length")));
+            values.put(name, dummyFor(table, dataType, name, (Integer) column.get("character_maximum_length")));
         }
 
         String placeholders = values.keySet().stream()
@@ -66,7 +66,19 @@ public final class SchemaRowSeeder {
     }
 
     /** Type-appropriate dummy for a NOT NULL column the caller does not otherwise care about. */
-    private static Object dummyFor(String dataType, String columnName, @Nullable Integer maximumLength) {
+    private static Object dummyFor(String table, String dataType, String columnName, @Nullable Integer maximumLength) {
+        // These text columns store event, passkey, and erasure objects. Their indexes do not require unique JSON.
+        switch (table + "." + columnName) {
+            case "event_publication.serialized_event",
+                    "passkey_challenge.options_json",
+                    "passkey_credential.record_json",
+                    "person_data_request.completed_json",
+                    "person_data_request.counts_json" -> {
+                return "{}";
+            }
+            default -> {}
+        }
+
         return switch (dataType) {
             case "uuid" -> UUID.randomUUID();
             case "bigint", "integer", "smallint" -> 1L;
