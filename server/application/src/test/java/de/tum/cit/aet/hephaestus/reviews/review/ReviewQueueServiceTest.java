@@ -39,7 +39,14 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private final ReviewContentStates states = mock(ReviewContentStates.class);
     private final TeamReaders readers = mock(TeamReaders.class);
     private final ReviewQueueService service = new ReviewQueueService(
-            runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states, readers);
+            runtime,
+            references,
+            Clock.fixed(now, ZoneOffset.UTC),
+            progress,
+            reviews,
+            states,
+            readers,
+            mock(ReviewSummaryQueryService.class));
 
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {

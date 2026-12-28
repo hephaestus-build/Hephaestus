@@ -225,11 +225,11 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 
 describe("repositories by name", () => {
 	it.each([
-		["GitHub", "GITHUB"],
-		["GitLab", "GITLAB"],
+		["GitHub", "GITHUB", "Search repositories"],
+		["GitLab", "GITLAB", "Search projects"],
 	] as const)(
 		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind) => {
+		async (label, kind, searchName) => {
 			mockWorkspace({ role: "ADMIN", providerType: kind });
 			serveRepositoryLedger(kind, label);
 			const user = userEvent.setup();
@@ -253,7 +253,7 @@ describe("repositories by name", () => {
 				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
 				const search = await screen.findByRole(
 					"searchbox",
-					{ name: "Search repositories" },
+					{ name: searchName },
 					ROUTE_RENDER_WAIT,
 				);
 				expect(search).toHaveProperty("value", repository);
@@ -263,7 +263,7 @@ describe("repositories by name", () => {
 
 			await act(async () => router.history.back());
 			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
-			const search = screen.getByRole("searchbox", { name: "Search repositories" });
+			const search = screen.getByRole("searchbox", { name: searchName });
 			expect(search).toHaveProperty("value", "acme/api");
 			await screen.findByRole("cell", { name: "acme/api" });
 			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();

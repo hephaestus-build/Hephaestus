@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,22 +57,28 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveTrialsOutOfTheOverviewAndTimingWindow(
+    void shouldCountOnlyTheReadersTrialsInReviewFiguresAndExcludeThemFromTiming(
             @Autowired ReviewOverviewRepository overview, @Autowired ReviewTimingRepository timing) {
         long workspace = scenario.workspace().getId();
         var from = Instant.now().minus(Duration.ofDays(1));
         var to = Instant.now().plus(Duration.ofDays(1));
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        long otherReader = Long.MAX_VALUE;
         completed(ReviewOrigin.TRIAL, "8.00");
-        assertThat(overview.first(workspace, "{}")).isEmpty();
+        assertThat(overview.first(workspace, otherReader, "{}")).isEmpty();
+        assertThat(overview.first(workspace, requester, "{}")).isPresent();
         var live = completed(ReviewOrigin.EVENT, "0.40");
         review(ReviewOrigin.TRIAL);
 
-        assertThat(overview.statuses(workspace, from, to, "{}"))
+        assertThat(overview.statuses(workspace, otherReader, from, to, "{}"))
                 .extracting(ReviewOverviewRepository.StatusCount::getCount)
                 .containsExactly(1);
-        assertThat(overview.buckets(workspace, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}"))
+        assertThat(overview.buckets(workspace, otherReader, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}"))
                 .extracting(ReviewOverviewRepository.BucketCount::getReviews)
                 .containsExactly(1);
+        assertThat(overview.buckets(workspace, requester, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}"))
+                .extracting(ReviewOverviewRepository.BucketCount::getReviews)
+                .containsExactly(3);
         assertThat(timing.window(workspace, from, to, "{}", null, null))
                 .extracting(ReviewTimingRepository.CursorRow::getId)
                 .containsExactly(live);

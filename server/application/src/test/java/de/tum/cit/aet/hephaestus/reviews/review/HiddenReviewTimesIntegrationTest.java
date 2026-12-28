@@ -446,6 +446,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(time(byReview(outside.get("head"), twin.getId()), "since")).isEqualTo(LATER_AT);
         assertThat(time(outside, "oldestWaitingSince")).isEqualTo(LATER_AT);
         assertThat(outside.get("waiting").asLong()).isEqualTo(2);
+        assertThat(body("/practices/reviews?queueState=WAITING")
+                        .get("totalElements")
+                        .asLong())
+                .isEqualTo(2);
 
         joinTeam();
         var member = body("/practices/reviews/queue");

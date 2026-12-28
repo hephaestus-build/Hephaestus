@@ -39,9 +39,7 @@ export function WorkspacePracticeCounts({
 	const columns = [
 		{ ...practice, label: "Practice", className: "@2xl:min-w-56 @2xl:w-2/5" },
 		{ ...results, label: "Results" },
-		...otherColumns.filter(
-			({ label }) => label !== "Open" && (feedbackSupported || label !== "Feedback delivered"),
-		),
+		...otherColumns.filter(({ label }) => feedbackSupported || label !== "Feedback delivered"),
 	];
 	const ariaLabel = "Practices by priority";
 	if (state.status !== "ready" || (state.stale && state.overview.practices.length === 0)) {
@@ -135,6 +133,7 @@ function PracticeSummaryRow({
 				{...rowCounts(counts)}
 				met={shownFigure(counts.results?.met ?? null)}
 				showFeedback={feedbackSupported}
+				compactOutcomes={counts.results !== null}
 				className="@2xl:align-middle!"
 				links={links && scope && { ...links, scope }}
 			/>

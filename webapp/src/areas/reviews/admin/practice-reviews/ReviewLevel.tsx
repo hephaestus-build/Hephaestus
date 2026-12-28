@@ -418,7 +418,7 @@ function CountLink({
 }
 
 /**
- * The review's results by outcome, each opening the Observations tab at exactly those observations. Problems
+ * The review's results by outcome, each opening the Results tab at exactly those results. Problems
  * sit under Not met results and are not counted here: the link opens them without a figure the sheet
  * does not hold.
  */

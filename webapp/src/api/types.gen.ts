@@ -6080,6 +6080,11 @@ export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
+export type OverviewCommentDelivery = {
+	failed?: boolean;
+	unconfirmed?: boolean;
+};
+
 export type OverviewFeedbackPause = {
 	at: Date;
 	by?: string;
@@ -6112,11 +6117,6 @@ export type OverviewModelState = {
 
 export type OverviewPracticeUpdates = {
 	name?: string;
-	total?: number;
-};
-
-export type OverviewReviewActivity = {
-	latest?: Date;
 	total?: number;
 };
 
@@ -8765,7 +8765,7 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Review and result counts are exact. The small-count floor applies to feedback.
  */
 export type ReviewBucket = {
 	feedback: null | number;
@@ -9213,7 +9213,7 @@ export type ReviewOn = {
 export type ReviewOrigin = string;
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
+ * Exact review and result counts for one window. Results leave out personal reviews. The small-count floor applies to feedback.
  */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
@@ -9226,7 +9226,7 @@ export type ReviewOverview = {
 	reviews: ReviewStatusCounts;
 	to: Date;
 	/**
-	 * Review requests by kind of work. Empty if any part is withheld.
+	 * Review requests by kind of work, as listed in All reviews.
 	 */
 	workKinds: {
 		[key: string]: number;
@@ -9247,7 +9247,7 @@ export type ReviewOverviewFeedbackCounts = {
 };
 
 /**
- * Observations by outcome. A count read from 1 to 4 reviews is null
+ * Exact counts of readable results by outcome.
  */
 export type ReviewOverviewResultCounts = {
 	couldNotDetermine: null | number;
@@ -9300,7 +9300,7 @@ export type ReviewPractice = {
 };
 
 /**
- * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice's counts, without personal results. Result counts are exact. Feedback from 1 to 4 reviews is withheld, as is a breakdown that could reveal it.
  */
 export type ReviewPracticeCounts = {
 	feedback: ReviewOverviewFeedbackCounts | null;
@@ -9426,12 +9426,12 @@ export type ReviewQueue = {
 	finishedLastHour: number;
 	finishedPerHourLastDay: number;
 	/**
-	 * The jobs that have waited longest, among the reviews that the reader may read. A job of a team review that the reader may not read counts in running, waiting and heldForBudget, but is not here.
+	 * The jobs that have waited longest, among the reviews with timestamps visible to the reader.
 	 */
 	head: Array<ReviewQueueItem>;
 	heldForBudget: number;
 	/**
-	 * When the job that has waited longest became available. A waiting job of a team review that the reader may not read counts in waiting, but not here.
+	 * When the job that has waited longest became available. Only jobs of reviews with timestamps visible to the reader contribute.
 	 */
 	oldestWaitingSince: Date | null;
 	running: number;
@@ -9677,7 +9677,7 @@ export type ReviewStage =
 export type ReviewStatus = string;
 
 /**
- * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ * Reviews by status, from the rows in All reviews.
  */
 export type ReviewStatusCounts = {
 	cancelled: null | number;
@@ -13080,15 +13080,13 @@ export type WorkspaceOperationalStatus = {
 
 export type WorkspaceOverview = {
 	checkedAt: Date;
-	commentDeliveryFailed?: boolean;
+	commentDelivery?: OverviewCommentDelivery;
 	feedback?: OverviewFeedbackState;
-	feedbackSent?: number;
 	firstReviewAvailable?: boolean;
 	integrations?: OverviewIntegrationState;
 	models?: OverviewModelState;
 	practiceUpdates?: OverviewPracticeUpdates;
 	practicesChosen?: boolean;
-	reviewActivity?: OverviewReviewActivity;
 	reviews?: OverviewReviewState;
 	silentMode?: boolean;
 };
@@ -30048,6 +30046,7 @@ export type ListReviewsData = {
 		to?: Date;
 		sort?: ReviewListSort;
 		queueState?: ReviewQueueState;
+		itemKind?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews";
 };

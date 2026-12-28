@@ -278,6 +278,10 @@ describe("workspace failed events route", () => {
 });
 
 describe("integrations overview", () => {
+	beforeEach(() => {
+		server.use(http.get("*/workspaces/acme/notices", () => HttpResponse.json([])));
+	});
+
 	it("leads to the failed events only while the workspace has one", async () => {
 		const served = serveEvents(WORKSPACE_API, { first: { content: [event] } });
 		renderRouteAt(OVERVIEW_PAGE);

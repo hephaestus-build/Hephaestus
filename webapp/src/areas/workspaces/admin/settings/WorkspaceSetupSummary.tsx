@@ -33,6 +33,8 @@ export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts
 export interface WorkspaceSetupSummaryProps {
 	workspaceSlug: string;
 	state: WorkspaceSetupSummaryState;
+	preferenceKey?: string;
+	overview?: boolean;
 }
 
 /** The page that changes each fact. */
@@ -81,7 +83,12 @@ function rowLink(
 }
 
 /** Links each setup step to its settings. The server state determines which steps are complete. */
-export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
+export function WorkspaceSetupSummary({
+	workspaceSlug,
+	state,
+	preferenceKey,
+	overview = false,
+}: WorkspaceSetupSummaryProps) {
 	const id = "setup-summary";
 	const linked = useLocation({ select: ({ hash }) => hash === id });
 	const navigate = useNavigate();
@@ -89,13 +96,14 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 	const sourceKind = state.status === "ready" ? state.facts.source?.kind : undefined;
 	const complete = facts.length > 0 && facts.every(({ status }) => status === "done");
 	const [open, onOpenChange] = useSectionOpen(
-		state.status === "ready" ? `setup-details:${workspaceSlug}` : undefined,
+		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
 		{ defaultOpen: !complete },
 	);
+	const overviewTitle = complete ? "Workspace setup complete" : "Set up this workspace";
 	return (
 		<Section
 			size="lg"
-			title="Setup summary"
+			title={overview ? overviewTitle : "Setup summary"}
 			id={id}
 			fold={{
 				open: linked || open,
@@ -165,9 +173,11 @@ function SetupRow({
 					</InlineLink>
 				</ItemTitle>
 				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
-				{row.id === "firstReview" && isScmProvider(sourceKind) && (
-					<RecentWorkNote workspaceSlug={workspaceSlug} />
-				)}
+				{row.id === "firstReview" &&
+					row.status === "to-do" &&
+					(sourceKind === undefined || isScmProvider(sourceKind)) && (
+						<RecentWorkNote workspaceSlug={workspaceSlug} />
+					)}
 			</ItemContent>
 			<ItemActions>
 				<StatusBadge id={statusId} def={WORKSPACE_SETUP_STATUS_DEFS[row.status]} />

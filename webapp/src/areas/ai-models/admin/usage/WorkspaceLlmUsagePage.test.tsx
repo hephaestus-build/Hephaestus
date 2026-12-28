@@ -5,7 +5,7 @@ import type { LlmBudgetChoice, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { renderWithRouter } from "@/test/router-harness";
 
-import { eurRate, usageReport, withOwnProvider } from "./fixtures";
+import { eurRate, usageReport, withMonthTotals, withOwnProvider } from "./fixtures";
 import { WorkspaceLlmUsagePage, type WorkspaceLlmUsagePageProps } from "./WorkspaceLlmUsagePage";
 
 const pricedReport = withOwnProvider(usageReport("2026-07"));
@@ -230,32 +230,33 @@ describe("WorkspaceLlmUsagePage", () => {
 	});
 
 	describe("approaching a cap", () => {
-		it.each<[string, Partial<WorkspaceLlmUsageReport>, Date, string | null]>([
+		const nearCap = withMonthTotals(pricedReport, { ownProviderTotalCostUsd: 8.4 });
+		it.each<[string, WorkspaceLlmUsageReport, Date, string | null]>([
 			[
 				"warns at 80% with the date the pace reaches the cap",
-				{ ownProviderTotalCostUsd: 8.4 },
+				nearCap,
 				new Date("2026-07-10T12:00:00.000Z"),
 				"You’ve used 84% of your provider cap$8.40 of $10. At this pace, the cap is reached around 12 July.",
 			],
 			[
 				"keeps the warning but withholds a projection the month is too young to support",
-				{ ownProviderTotalCostUsd: 8.4 },
+				nearCap,
 				new Date("2026-07-02T12:00:00.000Z"),
 				"You’ve used 84% of your provider cap$8.40 of $10.",
 			],
-			["stays quiet below the threshold", {}, new Date("2026-07-10T12:00:00.000Z"), null],
+			["stays quiet below the threshold", pricedReport, new Date("2026-07-10T12:00:00.000Z"), null],
 			[
 				"says nothing about a cap that is already paused, which the banner covers",
 				{
-					ownProviderTotalCostUsd: 10,
+					...withMonthTotals(pricedReport, { ownProviderTotalCostUsd: 10 }),
 					ownProviderPaused: true,
 					ownProviderBudgetVerdict: "EXHAUSTED",
 				},
 				new Date("2026-07-10T12:00:00.000Z"),
 				null,
 			],
-		])("%s", async (_name, patch, now, pace) => {
-			await renderPage({ ...pricedReport, ...patch }, { now });
+		])("%s", async (_name, report, now, pace) => {
+			await renderPage(report, { now });
 
 			expect(paceNote()).toBe(pace);
 		});
@@ -392,11 +393,12 @@ describe("WorkspaceLlmUsagePage", () => {
 		it("converts the projected month-end figure in the same breath as the spend it follows", async () => {
 			await renderPage(
 				{
-					...pricedReport,
+					...withMonthTotals(pricedReport, {
+						instanceTotalCostUsd: 43.9,
+						ownProviderTotalCostUsd: 0,
+					}),
 					instanceMonthlyBudgetUsd: 50,
-					instanceTotalCostUsd: 43.9,
 					ownProviderMonthlyBudgetUsd: undefined,
-					ownProviderTotalCostUsd: 0,
 					fx: eurRate,
 				},
 				{ now: new Date("2026-07-28T12:00:00.000Z") },

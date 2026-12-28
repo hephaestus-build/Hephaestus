@@ -67,9 +67,11 @@ public final class TeamAudience {
      * Native SQL on review alias {@code q}: {@link #REVIEW_LISTED_AT} is in {@code [:from, :to)}. The plain bounds on
      * {@code created_at} follow from it, because a day starts at or before its time, so they drop no hidden review.
      */
-    public static final String REVIEW_LISTED_IN_WINDOW = "q.created_at>=:from"
-            + " AND q.created_at<CAST(:to AS timestamptz)+interval '1 day'"
-            + " AND " + REVIEW_LISTED_AT + ">=:from AND " + REVIEW_LISTED_AT + "<:to";
+    static final String REVIEW_LISTED_FROM = "q.created_at>=:from AND " + REVIEW_LISTED_AT + ">=:from";
+
+    static final String REVIEW_LISTED_BEFORE =
+            "q.created_at<CAST(:to AS timestamptz)+interval '1 day' AND " + REVIEW_LISTED_AT + "<:to";
+    static final String REVIEW_LISTED_IN_WINDOW = REVIEW_LISTED_FROM + " AND " + REVIEW_LISTED_BEFORE;
 
     /** Native SQL on result alias {@code r}: it is not the result of a team's review or of a private review. */
     public static final String RESULT = "NOT EXISTS (SELECT 1 FROM review team_audience_review"

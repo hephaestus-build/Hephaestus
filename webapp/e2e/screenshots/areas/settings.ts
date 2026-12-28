@@ -1324,10 +1324,6 @@ function seminarHandlers(
 				integrations: { connected: ["OUTLINE"], faults: [] },
 				practicesChosen: seminarCourse.practices.length > 0,
 				firstReviewAvailable: seminarFinishedReviews.length > 0,
-				reviewActivity: {
-					total: seminarCourse.reviews.filter(({ createdAt }) => createdAt >= daysAgo(30)).length,
-					latest: new Date(seminarCourse.reviews[0]?.createdAt ?? NOW),
-				},
 				models: {
 					reviewReady: true,
 					chatReady: true,

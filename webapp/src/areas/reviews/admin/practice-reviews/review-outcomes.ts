@@ -259,7 +259,7 @@ export function scopeSearch(
 	return {
 		from: scope.from,
 		to: scope.to,
-		utcDates: scope.utcDates,
+		...(scope.utcDates === undefined ? {} : { utcDates: scope.utcDates }),
 		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};
 }

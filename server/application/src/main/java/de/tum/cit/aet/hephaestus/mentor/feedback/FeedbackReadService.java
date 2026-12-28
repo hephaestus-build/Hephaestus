@@ -58,12 +58,7 @@ public class FeedbackReadService {
         return listRead.count(workspaceId, filter, teamContent.read(workspaceId));
     }
 
-    public long countSent(long workspaceId, Instant since, Instant until) {
-        var content = teamContent.read(workspaceId);
-        return queries.countSent(workspaceId, since, until, content.teamsParameter(), content.endedReviewsParameter());
-    }
-
-    public boolean hasUnresolvedCommentDelivery(long workspaceId) {
+    public boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
         return count(
                         workspaceId,
                         new FeedbackQueryFilter(
@@ -73,14 +68,14 @@ public class FeedbackReadService {
                                 null,
                                 null,
                                 List.of(FeedbackDestination.ON_WORK),
-                                List.of(FeedbackState.FAILED, FeedbackState.UNCONFIRMED),
+                                List.of(state),
                                 null,
                                 null,
                                 false,
                                 null,
                                 null,
-                                null,
-                                null))
+                                since,
+                                until))
                 > 0;
     }
 

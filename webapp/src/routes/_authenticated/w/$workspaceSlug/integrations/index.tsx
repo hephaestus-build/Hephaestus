@@ -165,7 +165,8 @@ function IntegrationsOverview() {
 					{...checkFailure}
 				/>
 			)}
-			{(attention === true || !checked || needsAttention.length > 0) && (
+			{(attention === true ||
+				(catalogQuery.isSuccess && (!checked || needsAttention.length > 0))) && (
 				<Toggle
 					ref={filterRef}
 					className="w-fit"
