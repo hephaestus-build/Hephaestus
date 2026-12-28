@@ -4,9 +4,10 @@
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-light.png#gh-light-mode-only">
   </h1>
   <!-- Description from docs/contributor/practice-feedback-language.mdx. -->
-  <p><strong>Hephaestus is a personal AI mentor that helps you learn from your work and choose what to practice next.</strong></p>
-  <p>You can start a conversation with Hephaestus about what you want to learn or what it noticed in your work.</p>
-  <p>Open source · Technical University of Munich</p>
+  <p>AI should expand what people are capable of, not just what they can get done.</p>
+  <p><strong>Hephaestus is an open-source AI mentor built to make mentoring available to more people.</strong></p>
+  <p>You can talk with Hephaestus about the skills you want to develop. It can use examples from your work to explain what you’re doing well and where you can improve.</p>
+  <p>Technical University of Munich · <a href="./FOUNDATIONS.md">Foundations</a></p>
 
   <p>
     <a href="https://docs.hephaestus.build/next/user/ask-hephaestus#try-something-out"><strong>What can I ask?</strong></a> ·
@@ -20,29 +21,25 @@
     <a href="https://scorecard.dev/viewer/?uri=github.com/hephaestus-build/Hephaestus"><img alt="Hephaestus OpenSSF Scorecard report" height="20" src="https://img.shields.io/ossf-scorecard/github.com/hephaestus-build/Hephaestus?label=OpenSSF%20Scorecard&amp;style=flat"></a>
     <a href="./LICENSE"><img alt="MIT license" height="20" src="https://img.shields.io/github/license/hephaestus-build/Hephaestus?style=flat"></a>
   </p>
-  <p><a href="./FOUNDATIONS.md"><strong>Foundations</strong></a>: the purpose of Hephaestus and the principles behind it.</p>
 </div>
 
-## How Hephaestus gets to know you
+## How it works
 
-In [Ask Hephaestus](https://docs.hephaestus.build/next/user/ask-hephaestus), you can weigh a decision or rehearse a conversation.
-Hephaestus can use earlier messages, recent work, and feedback in that workspace.
-You can choose one workspace where private answers in the app also use [your personal goal](https://docs.hephaestus.build/next/user/our-work#your-goal).
+You can return to the same conversation in [Ask Hephaestus](https://docs.hephaestus.build/next/user/ask-hephaestus).
+Hephaestus can draw on your earlier messages, recent work, and feedback.
+You choose whether it uses [your personal goal](https://docs.hephaestus.build/next/user/our-work#your-goal) in private answers.
 
-A practice is a way of working your team agrees on, such as explaining why you made a decision.
-Practice reviews can show what went well and suggest a change.
-You can ask why, disagree with the feedback, or compare later examples of the same practice.
-[See an example of feedback](https://docs.hephaestus.build/user/practice-feedback-example).
+Hephaestus reviews your work against the practices your team has agreed on.
+For example, it can check whether you included a test with a bug fix.
 
-A workspace admin can test and revise practices and publish a [mentoring plan](https://docs.hephaestus.build/next/user/your-mentoring-plans).
-You can adapt your milestones.
+Your team can give you a [mentoring plan](https://docs.hephaestus.build/next/user/your-mentoring-plans).
+You decide which milestones to keep and when you’ve reached them.
 
-Feedback describes your work without scores, grades, or ranks.
-AI can make mistakes. Check the evidence before you act on feedback.
+Hephaestus supports your growth. It does not score, grade, or rank you.
+AI can make mistakes. Check the feedback against your work.
 
-Each member chooses which AI may answer their questions to Hephaestus: **In-house**, **Cloud**, or **No AI**.
-**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that their organization declares a cloud provider runs.
-Hephaestus does not review the work of a member who chose **No AI**.
+You choose which AI may answer your questions.
+If you choose **No AI**, Hephaestus skips reviews of your work.
 See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 
 ## Ways to use it
