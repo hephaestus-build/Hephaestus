@@ -98,34 +98,11 @@
 		},
 		{
 			"module": "Practices",
-			"contract": "PracticeMeanings",
-			"kind": "call",
-			"calls": [
-				"keys(workspaceId: long, practiceIds: Set<Long>): MeaningKeys",
-				"withCurrentMeaning(workspaceId: long, versionIds: Set<Long>): Set<Long>"
-			]
-		},
-		{
-			"module": "Practices",
 			"contract": "PracticeTrials",
 			"kind": "port",
 			"calls": [
 				"trialTags(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
 				"tried(workspaceId: long, versionIds: Set<Long>, readerId: long): Map<Long, PracticeTrials.Tried>"
-			]
-		},
-		{
-			"module": "Practices",
-			"contract": "PracticeVersions",
-			"kind": "call",
-			"calls": [
-				"hasGroup(workspaceId: long, slug: String): boolean",
-				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
-				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
-				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
-				"scannedKinds(workspaceId: long, versionIds: Set<Long>): Map<Long, Optional<String>>",
-				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
-				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
 			]
 		},
 		{
@@ -144,10 +121,15 @@
 			"calls": [
 				"bundleMatches(workspaceId: long, practiceIds: Set<Long>, versionIds: Set<Long>): BundleMatch",
 				"bySlug(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
-				"facts(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
+				"groups(workspaceId: long): List<PresentPractice.Group>",
+				"inUse(workspaceId: long): List<PresentPractice>",
 				"list(workspaceId: long): List<CatalogPractice>",
+				"meaningKeysAt(workspaceId: long, practiceIds: Set<Long>, at: Instant): Map<Long, Long>",
+				"meanings(workspaceId: long, practiceIds: Set<Long>): MeaningKeys",
+				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"questionChangedAt(workspaceId: long, versions: Set<VersionAt>): Map<VersionAt, Instant>",
+				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
 				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
 			]
@@ -553,6 +535,8 @@
 				"group: PresentPractice.Group?",
 				"inUse: boolean",
 				"state: String",
+				"kind: String",
+				"stopped: boolean",
 				"feedbackMode: String?",
 				"stoppedAt: Instant?",
 				"current: VersionFacts"
@@ -561,7 +545,15 @@
 		{
 			"module": "Practices",
 			"value": "PresentPractice.Group",
-			"parts": ["slug: String", "name: String", "position: int"]
+			"parts": [
+				"slug: String",
+				"name: String",
+				"position: int",
+				"description: String?",
+				"icon: String?",
+				"color: String?",
+				"shown: boolean"
+			]
 		},
 		{
 			"module": "Practices",
@@ -588,6 +580,10 @@
 				"number: int",
 				"title: String?",
 				"meaningKey: long",
+				"currentMeaningKey: Long?",
+				"reviewedByHephaestus: boolean",
+				"readable: boolean",
+				"scannedKind: String?",
 				"about: String?",
 				"whyItMatters: String?",
 				"whatGoodLooksLike: String?",
