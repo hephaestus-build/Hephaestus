@@ -1,3 +1,4 @@
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { SilentMode } from "@/api/types.gen";
@@ -17,14 +18,22 @@ const engaged: SilentMode = {
 const meta = preview.meta({
 	component: SilentModeBanner,
 	parameters: { layout: "padded" },
-	args: { silentMode: engaged },
+	args: { silentMode: engaged, readerId: "7" },
 });
 
 export const Engaged = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText(/silent mode is on/iu, { exact: false });
 		canvas.getByText(/incident #42/iu, { exact: false });
+		canvas.getByText(/turned on by another instance admin/iu, { exact: false });
 		canvas.getByRole("link", { name: /manage/iu });
+	},
+});
+
+export const TurnedOnByYou = meta.story({
+	args: { readerId: "42" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/turned on by you/iu)).toBeVisible();
 	},
 });
 

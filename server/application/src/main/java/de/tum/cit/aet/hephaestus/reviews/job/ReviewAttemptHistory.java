@@ -35,7 +35,7 @@ public class ReviewAttemptHistory {
     private final AgentRuns runs;
 
     /**
-     * The newest runs of the workspace since {@code since}, with only the columns a run's history shows. A team review's
+     * The newest runs of the workspace since {@code since}, with only the columns a run's history shows. A board review's
      * run is nobody's own attempt, so it is left out here, before the page is cut: it cannot push out a person's run.
      */
     @Transactional(readOnly = true)

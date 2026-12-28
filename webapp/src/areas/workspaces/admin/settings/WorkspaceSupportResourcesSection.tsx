@@ -33,7 +33,7 @@ export function WorkspaceSupportResourcesSection({
 			className="max-w-2xl"
 			description={
 				state.status === "saved"
-					? "Members see the instance’s support resources in User settings → Who runs this server. They cannot see this saved text."
+					? "Members see the instance’s support resources in Your settings → Who runs this server. They cannot see this saved text."
 					: undefined
 			}
 		>

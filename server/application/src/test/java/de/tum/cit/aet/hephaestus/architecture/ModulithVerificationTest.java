@@ -82,16 +82,25 @@ class ModulithVerificationTest {
 
     static void verify() {
         var hidden = Verdict.HIDDEN;
-        LegacyBoundaryBaseline.assertMatches(
-                "hidden-types", hidden.stream().map(HiddenType::line).collect(Collectors.toSet()));
-        var listed = hidden.stream().map(HiddenType::message).collect(Collectors.toSet());
+        var exceptions = LegacyBoundaryBaseline.listed("foreign-uses");
+        var listed = hidden.stream()
+                .filter(use -> exceptions.contains(use.line()))
+                .map(HiddenType::message)
+                .collect(Collectors.toSet());
         assertThat(Verdict.VIOLATIONS)
-                .as("Only a type in hidden-types.txt may stay outside the interfaces of its closed module")
+                .as("Only a type in foreign-uses.txt may stay outside the interfaces of its closed module")
                 .allMatch(message -> listed.contains(message.lines().findFirst().orElse("")));
     }
 
+    static Set<String> hiddenUses() {
+        return Verdict.HIDDEN.stream().map(HiddenType::line).collect(Collectors.toSet());
+    }
+
     /** A use of a type that its closed module does not expose. */
-    private record HiddenType(String module, String line, String target, String owner) {
+    private record HiddenType(String module, String target, String owner) {
+        String line() {
+            return module + " -> " + target;
+        }
 
         String message() {
             return "Module '%s' depends on non-exposed type %s within module '%s'!".formatted(module, target, owner);
@@ -100,7 +109,7 @@ class ModulithVerificationTest {
 
     /**
      * Modulith also reports what a class inherits from an interface of the other module, with that interface as the
-     * source. The inheriting class has its own line.
+     * source. Only the dependency from the module itself identifies the caller.
      */
     private static Set<HiddenType> hiddenTypes() {
         var hidden = new HashSet<HiddenType>();
@@ -112,7 +121,6 @@ class ModulithVerificationTest {
                     .filter(dependency -> module.contains(dependency.getSourceType()))
                     .forEach(dependency -> hidden.add(new HiddenType(
                             name,
-                            LegacyBoundaryBaseline.counted(dependency.getSourceType(), dependency.getTargetType()),
                             dependency.getTargetType().getName(),
                             dependency.getTargetModule().getIdentifier().toString())));
         }

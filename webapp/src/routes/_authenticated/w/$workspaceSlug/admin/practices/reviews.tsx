@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
+	Link,
 	Outlet,
 	stripSearchParams,
 	useMatchRoute,
@@ -7,6 +9,10 @@ import {
 } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
+import {
+	getFeedbackSettingsOptions,
+	getPracticeSettingsOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
 import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
@@ -26,7 +32,8 @@ import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { PageBack, workspaceSettingsBackParent } from "@/components/patterns/details/PageBack";
+import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSearchState } from "@/lib/search-params";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
@@ -42,7 +49,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	component: ReviewsLayoutRoute,
 });
 
-/** The tabs, the tracked record above them, and the sheets and the trace over them. */
+/** The tabs, the tracked record below them, and the sheets and the trace over them. */
 function ReviewsLayoutRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const { detail } = Route.useSearch();
@@ -59,6 +66,12 @@ function ReviewsLayoutRoute() {
 	const onOverview =
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", params: { workspaceSlug } }) !==
 		false;
+	const onFeedback =
+		matchRoute({
+			to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
+			params: { workspaceSlug },
+			includeSearch: false,
+		}) !== false;
 	const openOverTrace = (record: RecordRef) => {
 		const [trace, over] = stack;
 		if (trace?.kind !== "trace") {
@@ -82,8 +95,9 @@ function ReviewsLayoutRoute() {
 		<>
 			<PracticeReviewsLayout
 				workspaceSlug={workspaceSlug}
-				back={<PageBack parent={workspaceSettingsBackParent(workspaceSlug)} />}
+				entry={onFeedback ? "sent-feedback" : "practice-reviews"}
 				counts={counts}
+				description={onFeedback && <SendingStatus workspaceSlug={workspaceSlug} />}
 				selection={
 					selected.picked &&
 					selected.selection && (
@@ -110,5 +124,36 @@ function ReviewsLayoutRoute() {
 				onOpenOverTrace={openOverTrace}
 			/>
 		</>
+	);
+}
+
+/** Keeps two lines, loading or not, so the list below stays in place. */
+function SendingStatus({ workspaceSlug }: { workspaceSlug: string }) {
+	const path = { workspaceSlug };
+	const practices = useQuery(getPracticeSettingsOptions({ path }));
+	const feedback = useQuery(getFeedbackSettingsOptions({ path }));
+	const loaded = practices.data !== undefined && feedback.data !== undefined;
+	// The list does not depend on this sentence, so a failed read only leaves it out.
+	if (!loaded && !practices.isPending && !feedback.isPending) {
+		return null;
+	}
+	return (
+		<div className="min-h-10">
+			{loaded ? (
+				<FeedbackSendingStatus
+					deliveryStatus={feedback.data.deliveryStatus}
+					settings={practices.data}
+					settingsLink={
+						<Link
+							to="/w/$workspaceSlug/admin/practices/review"
+							params={{ workspaceSlug }}
+							search={{}}
+						/>
+					}
+				/>
+			) : (
+				<Skeleton className="h-10 w-full" />
+			)}
+		</div>
 	);
 }

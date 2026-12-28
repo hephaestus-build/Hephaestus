@@ -21,11 +21,6 @@
  *            next model request holds none of a removed thread anchor's text. "No AI" and a leave
  *            stop the answer that their person waits for, and a deleted account leaves no text behind.
  *            `turn-roll turn-removal` runs both on one install
- *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
- *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
- *            With --live-journey, --live-base-url, --live-key-file and --live-model, --live-passes LIVE passes follow,
- *            each on a fresh release of the same images: the workspaces' model becomes that gateway's, through a
- *            forwarder that records each request.
  *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
  *   sandbox-icmp  the host firewall's sandbox ICMP table, loaded into each node of the k3d cluster
  *   render   the manifests of those values for synthetic images, with backups on and with an external
@@ -46,7 +41,6 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createWriteStream } from "node:fs";
 import {
 	access,
 	chmod,
@@ -56,10 +50,9 @@ import {
 	readFile,
 	rename,
 	rm,
-	stat,
 	writeFile,
 } from "node:fs/promises";
-import { BlockList, connect, createServer, isIP } from "node:net";
+import { BlockList, connect, isIP } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -71,7 +64,6 @@ import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
 import { ROLL_BRIEF, ROLL_ECHO, ROLL_HOLD, rollOutput } from "./lib/capacity-replay.ts";
 import {
-	bindLiveModel,
 	bindReplayModel,
 	releaseSilentMode,
 	syntheticApi,
@@ -99,7 +91,6 @@ import {
 import { parseResolvedImages } from "./resolve-release-images.ts";
 import { isolationGate, type Target } from "./sandbox-isolation.ts";
 import { FAKE_INSTALL_CODE, FAKE_MEMBER, FAKE_TEAM } from "./slack-fake.ts";
-import { liveUpstream } from "./team-proof-live-proxy.ts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const CHART = path.join(ROOT, "deploy", "chart", "hephaestus");
@@ -1908,10 +1899,6 @@ export async function backupDrill(
 
 /** The fake model provider's namespace: the capacity fixture renders only `capacity-bench-*` names. */
 const ROLL_PROVIDER = "capacity-bench-turn-roll";
-/** The fake model provider's Service. docs/admin/private-network.mdx § Admit a model endpoint on a private network. */
-const REPLAY_HOST = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
-/** The team proof's recording forwarder to the live gateway (scripts/team-proof-live-proxy.ts), beside the fake. */
-const LIVE_HOST = `live.${ROLL_PROVIDER}.svc.cluster.local`;
 /** The synthetic workspace and admin that `scripts/capacity-bench/seed-identities.sql` links. */
 const ROLL_WORKSPACE = "capacity-bench-course";
 /** That workspace's id and slug, as `scripts/capacity-bench/seed-identities.sql` seeds it. */
@@ -1992,23 +1979,14 @@ export function forwardedPort(text: string): number | undefined {
 	return port === undefined ? undefined : Number(port);
 }
 
-/** A local port to `port` of the Pod, or of a `kind/name` resource such as `deployment/replay`, until `stop`. */
+/** A local port to `port` of the Pod, until `stop`. */
 export async function portForward(
 	pod: string,
 	port: number,
-	namespaceName = NAMESPACE,
 ): Promise<{ port: number; stop: () => void }> {
 	const child = spawn(
 		"kubectl",
-		[
-			"-n",
-			namespaceName,
-			"port-forward",
-			"--address",
-			"127.0.0.1",
-			pod.includes("/") ? pod : `pod/${pod}`,
-			`:${port}`,
-		],
+		["-n", NAMESPACE, "port-forward", "--address", "127.0.0.1", `pod/${pod}`, `:${port}`],
 		{ stdio: ["ignore", "pipe", "inherit"] },
 	);
 	const stop = () => {
@@ -2256,9 +2234,9 @@ async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<st
  * The Slack Web API that the servers of the drill call, and the member's Slack identity (`scripts/slack-fake.ts`).
  * The fake is the Service `slack` of the provider's namespace, on the port that `networkPolicy.modelEndpoints` opens.
  */
-export const SLACK_API_BASE = `http://slack.${ROLL_PROVIDER}.svc.cluster.local:8080`;
+const SLACK_API_BASE = `http://slack.${ROLL_PROVIDER}.svc.cluster.local:8080`;
 const SLACK_DM = "D0TURNROLL";
-export const SLACK_API_BASE_ENV = "SLACK_API_BASE_URL";
+const SLACK_API_BASE_ENV = "SLACK_API_BASE_URL";
 /** What the fake model says once the drill released it and no `bash` result is left to repeat. */
 const SLACK_ANSWER = "The commands printed";
 
@@ -2287,13 +2265,9 @@ async function slackReceived(
 }
 
 /** Installs Slack in the workspace through the server's OAuth callback, and links the member's Slack identity. */
-async function installSlack(
-	base: string,
-	token: string,
-	workspace: { id: number; slug: string } = ROLL_WORKSPACE_REF,
-): Promise<void> {
+async function installSlack(base: string, token: string): Promise<void> {
 	const started = asRecord(
-		await syntheticApi(base, token)("POST", `/workspaces/${workspace.slug}/connections`, {
+		await syntheticApi(base, token)("POST", `/workspaces/${ROLL_WORKSPACE}/connections`, {
 			kind: "SLACK",
 		}),
 		"install",
@@ -2307,7 +2281,7 @@ async function installSlack(
 	);
 	const callbackBody = await callback.text();
 	const installed = await psql(
-		`SELECT state FROM connection WHERE workspace_id = ${workspace.id} AND kind = 'SLACK'`,
+		`SELECT state FROM connection WHERE workspace_id = ${ROLL_WORKSPACE_REF.id} AND kind = 'SLACK'`,
 	);
 	const connection = installed.trim();
 	report([
@@ -2501,23 +2475,8 @@ async function rollRestart(
 /** What both turn drills start from: the sign-in server's API, the synthetic admin's token and the Slack secret. */
 interface TurnDrill {
 	base: string;
-	/** The sign-in server's Pod. */
-	signIn: string;
 	token: string;
 	slackSigningSecret: string;
-}
-
-/** What a drill adds to the turn drills' release: the model's scripted replies, and server settings. */
-interface TurnDrillOptions {
-	/** The fake provider answers from this script (scripts/lib/capacity-script.ts) instead of roll mode. */
-	script?: string;
-	/**
-	 * Server variables for settings that the chart has no value for. They are set before the sign-in server starts,
-	 * which copies the Deployment's environment, so both servers decide alike.
-	 */
-	serverEnv?: Readonly<Record<string, string>>;
-	/** Also serve the recording forwarder to this gateway, and admit it as a model host. */
-	liveUpstream?: string;
 }
 
 /** Starts the sign-in Pod `name` from the release's server Deployment and waits until it is ready. */
@@ -2569,7 +2528,6 @@ async function withTurnDrill(
 	extra: readonly string[],
 	profiles: readonly string[],
 	body: (drill: TurnDrill) => Promise<void>,
-	options: TurnDrillOptions = {},
 ): Promise<void> {
 	const replay = path.join(work, `${name}-replay.json`);
 	const manifest = path.join(work, `${name}-provider.json`);
@@ -2591,12 +2549,10 @@ async function withTurnDrill(
 		"--out",
 		manifest,
 		"--tool-mode",
-		options.script === undefined ? "roll" : "script",
-		...(options.script === undefined ? [] : ["--script", options.script]),
+		"roll",
 		"--client",
 		NAMESPACE,
 		"--slack",
-		...(options.liveUpstream === undefined ? [] : ["--live-upstream", options.liveUpstream]),
 	]);
 	// A provider of an earlier drill holds its release.
 	await kubectl(["delete", "namespace", ROLL_PROVIDER, "--ignore-not-found", "--wait=true"]);
@@ -2620,20 +2576,19 @@ async function withTurnDrill(
 			}),
 		);
 		// docs/admin/private-network.mdx § Admit a model endpoint on a private network, with the Pod network as that network.
-		const host = REPLAY_HOST;
+		const host = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
 		const settings = [
 			...extra,
 			...(await layer(work, name, {
 				config: {
-					llmPrivateHosts: [host, ...(options.liveUpstream === undefined ? [] : [LIVE_HOST])],
+					llmPrivateHosts: [host],
 					llmPrivateHostsAllowHttp: true,
 					slack: { enabled: true, clientId: "turn-roll-slack-client" },
 				},
-				// Both fakes, and the team proof's forwarder, serve on 8080 in the Pod network.
+				// Both fakes serve on 8080, in the Pod network.
 				networkPolicy: { modelEndpoints: [{ cidr: podCidr, ports: [8080] }] },
 			})),
 		];
-		const fakes = ["replay", "slack", ...(options.liveUpstream === undefined ? [] : ["live"])];
 		const deployment = `deployment/${RELEASE}-server`;
 		const installed = await kubectl([
 			"-n",
@@ -2646,7 +2601,7 @@ async function withTurnDrill(
 		]);
 		// On a first install the sign-in server starts beside the release's own, and all of them wait for the schema.
 		// Otherwise the Deployment holds the settings of an earlier run until this one has changed it.
-		const early = installed.trim() === "" && options.serverEnv === undefined;
+		const early = installed.trim() === "";
 		// The install takes longer, and no server calls a fake before the first request below.
 		await Promise.all([
 			install(work, settings, profiles),
@@ -2657,13 +2612,10 @@ async function withTurnDrill(
 						),
 					]
 				: []),
-			...fakes.map(async (fake) =>
+			...["replay", "slack"].map(async (fake) =>
 				kubectl(["-n", ROLL_PROVIDER, "rollout", "status", `deployment/${fake}`, "--timeout=5m"]),
 			),
 		]);
-		if (options.serverEnv !== undefined) {
-			await rollRestart(`${RELEASE}-server`, options.serverEnv);
-		}
 		if (!early) {
 			await startSignIn(signIn);
 		}
@@ -2682,7 +2634,6 @@ async function withTurnDrill(
 		);
 		await body({
 			base,
-			signIn,
 			token,
 			slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
 		});
@@ -2696,10 +2647,9 @@ async function withTurnDrill(
 
 /**
  * Uninstalls the release and deletes its sandboxes; `prepare`'s namespaces, Secrets and values stay, so `install` can run
- * the same images again. Without `keepData`, the database volume goes too, and the sandbox namespace is made again, as
- * `prepare` makes it: the next install starts on an empty database.
+ * the same images again on the same database.
  */
-async function removeRelease({ keepData }: { keepData: boolean }): Promise<void> {
+async function removeRelease(): Promise<void> {
 	// Keep the database available until the server's drain has ended.
 	const server = await kubectl([
 		"-n",
@@ -2745,714 +2695,6 @@ async function removeRelease({ keepData }: { keepData: boolean }): Promise<void>
 		"--wait",
 		"--timeout=5m",
 	]);
-	if (!keepData) {
-		await kubectl([
-			"-n",
-			NAMESPACE,
-			"delete",
-			"pvc",
-			`data-${RELEASE}-postgresql-0`,
-			"--ignore-not-found",
-			"--wait=true",
-			"--timeout=5m",
-		]);
-		await namespace(SANDBOXES);
-	}
-}
-
-/** A free local port, for a forward that keeps its port across restarts. */
-async function freeLocalPort(): Promise<number> {
-	const server = createServer();
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	const address = server.address();
-	server.close();
-	if (address === null || typeof address === "string") {
-		throw new Error("no free local port");
-	}
-	return address.port;
-}
-
-/** Waits until something listens on the local port, for up to a minute. */
-async function listening(port: number): Promise<void> {
-	for (let attempt = 0; attempt < 300; attempt += 1) {
-		const socket = connect(port, "127.0.0.1");
-		const opened = await Promise.race([
-			once(socket, "connect")
-				.then(() => true)
-				.catch(() => false),
-			once(socket, "error").then(() => false),
-		]);
-		socket.destroy();
-		if (opened) {
-			return;
-		}
-		await sleep(200);
-	}
-	throw new Error(`nothing listens on local port ${port}`);
-}
-
-/**
- * A kubectl process that the drill starts again whenever it ends, on the same local port, until `stop`. A port
- * forward ends on a broken stream and never reconnects, and the team proof's journey runs for more than an hour.
- */
-function lasting(args: readonly string[]): () => void {
-	let stopped = false;
-	let child = spawn("kubectl", args, { stdio: ["ignore", "ignore", "inherit"] });
-	const restart = () => {
-		if (!stopped) {
-			setTimeout(() => {
-				if (!stopped) {
-					child = spawn("kubectl", args, { stdio: ["ignore", "ignore", "inherit"] });
-					child.once("exit", restart);
-				}
-			}, 1000);
-		}
-	};
-	child.once("exit", restart);
-	return () => {
-		stopped = true;
-		child.kill("SIGTERM");
-	};
-}
-
-/** A lasting forward to `port` of `target` (a Pod, or `kind/name`), as a local base URL. */
-async function lastingForward(
-	stops: (() => void)[],
-	target: string,
-	port: number,
-	namespaceName = NAMESPACE,
-): Promise<string> {
-	const local = await freeLocalPort();
-	const resource = target.includes("/") ? target : `pod/${target}`;
-	stops.push(
-		lasting([
-			"-n",
-			namespaceName,
-			"port-forward",
-			"--address",
-			"127.0.0.1",
-			resource,
-			`${local}:${port}`,
-		]),
-	);
-	await listening(local);
-	return `http://127.0.0.1:${local}`;
-}
-
-/**
- * Follows the log of every Pod of the release and of its sandboxes into `store`, one file per Pod, from the time the
- * Pod appears; an ended Pod keeps its file. A follow that fails, such as one of a container that has not started,
- * is tried again at the next look.
- */
-function collectLogs(store: string): () => void {
-	const followed = new Map<string, ReturnType<typeof spawn>>();
-	let stopped = false;
-	const look = async () => {
-		for (const namespaceName of [NAMESPACE, SANDBOXES]) {
-			const names = await kubectl(["-n", namespaceName, "get", "pods", "-o", "name"]).catch(
-				() => "",
-			);
-			for (const name of names.split("\n").filter((line) => line.startsWith("pod/"))) {
-				const key = `${namespaceName}_${name.slice("pod/".length)}`;
-				if (stopped || followed.has(key)) {
-					continue;
-				}
-				const child = spawn(
-					"kubectl",
-					["-n", namespaceName, "logs", "-f", "--all-containers", "--prefix", name],
-					{
-						stdio: ["ignore", "pipe", "ignore"],
-					},
-				);
-				child.stdout.pipe(createWriteStream(path.join(store, `${key}.log`)));
-				child.once("exit", (code) => {
-					if (code !== 0) {
-						followed.delete(key);
-					}
-				});
-				followed.set(key, child);
-			}
-		}
-	};
-	const timer = setInterval(() => {
-		void look();
-	}, 2000);
-	void look();
-	return () => {
-		stopped = true;
-		clearInterval(timer);
-		for (const child of followed.values()) {
-			child.kill("SIGTERM");
-		}
-	};
-}
-
-/** The checks that each evidence path of the journey answers before the journey starts. */
-export function evidenceChecks(
-	sql: string,
-	metrics: ReadonlyMap<string, string>,
-	logFiles: number,
-): RollCheck[] {
-	return [
-		{
-			claim: "TEAM_PROOF_SQL answers a read-only query",
-			failure: sql.trim() === '[{"one":1}]' ? undefined : `it answered ${sql.trim().slice(0, 80)}`,
-		},
-		...[...metrics].map(([url, body]) => ({
-			claim: `TEAM_PROOF_METRICS serves ${url}`,
-			// The Prometheus text format writes `# HELP` only for a meter with a description, and `# TYPE` for every one.
-			failure: /^# TYPE /mu.test(body) ? undefined : `no Prometheus text: ${body.slice(0, 120)}`,
-		})),
-		{
-			claim: "TEAM_PROOF_LOGS holds a log for each Pod so far",
-			failure: logFiles > 0 ? undefined : "no Pod log was collected",
-		},
-	];
-}
-
-/**
- * The #5411 proof's workspaces (scripts/team-proof/seed-workspaces.sql). Only lf-proof may use team AI (A7): the seed
- * turns the team mentor on for it alone and refuses a database where another workspace has it on.
- */
-export const PROOF_WORKSPACE = { id: 987_100, slug: "lf-proof" } as const;
-export const REFUSED_WORKSPACE = { id: 987_101, slug: "lf-refused" } as const;
-/**
- * The course staff of the proof: an owner of both workspaces without instance administration. An instance admin's
- * workspace administration needs a passkey sign-in (`instanceAdminRequired`), which no synthetic account has; a
- * workspace owner's does not.
- */
-export const PROOF_STAFF = "capacity-bench-001";
-/** A and B of the proof's cast: current members of lf-proof whom the staff can add to a team project. */
-export const PROOF_MEMBERS = ["capacity-bench-002", "capacity-bench-003"] as const;
-
-/** Row 9 means something only if every server calls the Slack fake: a silent fake proves nothing otherwise. */
-export function slackFakeChecks(pods: readonly unknown[]): RollCheck[] {
-	return pods.map((pod) => {
-		const record = asRecord(pod, "server Pod");
-		const name = asString(asRecord(record.metadata, "server Pod metadata").name, "server Pod name");
-		const [container] = asArray(
-			asRecord(record.spec, "server Pod spec").containers,
-			"server containers",
-		);
-		const base = asArray(asRecord(container, "server container").env ?? [], "server env")
-			.map((variable) => asRecord(variable, "server env variable"))
-			.find((variable) => variable.name === SLACK_API_BASE_ENV)?.value;
-		return {
-			claim: `${name} calls the Slack fake`,
-			failure:
-				base === SLACK_API_BASE
-					? undefined
-					: `its ${SLACK_API_BASE_ENV} is ${typeof base === "string" ? base : "unset"}`,
-		};
-	});
-}
-
-/** The Slack Web API methods that only read; any other call that the fake received is a write. */
-const SLACK_READS = new Set([
-	"auth.test",
-	"conversations.history",
-	"conversations.info",
-	"conversations.members",
-	"conversations.replies",
-	"team.info",
-	"users.info",
-	"users.list",
-]);
-
-/** Row 9 of the team proof: the release, which points at the Slack fake, wrote nothing to Slack during the run. */
-export function slackWriteChecks(calls: readonly ReceivedCall[]): RollCheck[] {
-	const writes = calls.filter((call) => !SLACK_READS.has(call.method));
-	return [
-		{
-			claim: "the Slack fake received no write during the run (row 9)",
-			failure: writes.length === 0 ? undefined : writes.map((call) => call.method).join(", "),
-		},
-	];
-}
-
-/** The fake provider's account of the script: every turn used, and no request that the script did not answer. */
-export function scriptChecks(state: unknown): RollCheck[] {
-	const root = asRecord(state, "script state");
-	const unused = asArray(root.unused, "unused turns");
-	const { unscripted } = root;
-	return [
-		{
-			claim: "the model answered only from the script",
-			failure: unscripted === 0 ? undefined : `${String(unscripted)} request(s) matched no turn`,
-		},
-		{
-			claim: "the run used every scripted turn",
-			failure: unused.length === 0 ? undefined : `unused: ${unused.map(String).join(", ")}`,
-		},
-	];
-}
-
-/** The team proof's LIVE passes through a real model gateway (TEAM-PROOF.md § Harness, "Live passes"). */
-export interface LivePass {
-	journey: string;
-	/** How many times the live journey runs, one after another, on the same release. */
-	passes: number;
-	/** The gateway's OpenAI-compatible base URL, ending in `/v1`. */
-	baseUrl: string;
-	/** A file that holds only the gateway's key; the drill reads it and never prints it. */
-	keyFile: string;
-	model: string;
-}
-
-/** The LIVE passes of the team-proof options: all four, or none for a REPLAY-only run; `--live-passes` is optional. */
-export function livePass(values: {
-	"live-journey"?: string | undefined;
-	"live-base-url"?: string | undefined;
-	"live-key-file"?: string | undefined;
-	"live-model"?: string | undefined;
-	"live-passes"?: string | undefined;
-}): LivePass | undefined {
-	const {
-		"live-journey": journey,
-		"live-base-url": baseUrl,
-		"live-key-file": keyFile,
-		"live-model": model,
-		"live-passes": count = "1",
-	} = values;
-	if (
-		[journey, baseUrl, keyFile, model, values["live-passes"]].every((value) => value === undefined)
-	) {
-		return undefined;
-	}
-	if (
-		journey === undefined ||
-		baseUrl === undefined ||
-		keyFile === undefined ||
-		model === undefined ||
-		journey.trim() === "" ||
-		keyFile === ""
-	) {
-		throw new Error(
-			"a live pass needs --live-journey, --live-base-url, --live-key-file and --live-model together",
-		);
-	}
-	liveUpstream(baseUrl);
-	if (!/^[\w.:/@-]+$/u.test(model)) {
-		throw new Error("--live-model must be the gateway's model id");
-	}
-	const passes = Number(count);
-	if (!/^[1-9]\d*$/u.test(count) || passes > 20) {
-		throw new Error("--live-passes must be 1..20");
-	}
-	return { journey, passes, baseUrl, keyFile: path.resolve(keyFile), model };
-}
-
-/** The gateway's key, from a file that only its owner can read. No error names it. */
-export async function readLiveKey(file: string): Promise<string> {
-	const { mode } = await stat(file);
-	// The low six bits of the mode are the group's and the others' permissions.
-	if (mode % 0o100 !== 0) {
-		throw new Error("--live-key-file must be readable by its owner only (mode 0600)");
-	}
-	const text = await readFile(file, "utf8");
-	const key = text.trim();
-	if (key === "" || /\s/u.test(key)) {
-		throw new Error("--live-key-file must hold one key on one line");
-	}
-	return key;
-}
-
-/**
- * One pass's journey environment: every pass gets the same, apart from the pass, the model route it reads and, for a
- * LIVE pass, its index from 1.
- */
-export function journeyEnv(
-	shared: Readonly<Record<string, string>>,
-	model: string,
-	liveIndex?: number,
-): Record<string, string> {
-	return {
-		...shared,
-		TEAM_PROOF_MODEL: model,
-		...(liveIndex === undefined
-			? { TEAM_PROOF_PASS: "REPLAY" }
-			: { TEAM_PROOF_PASS: "LIVE", TEAM_PROOF_PASS_INDEX: String(liveIndex) }),
-	};
-}
-
-/**
- * One LIVE pass's checks after its journey: model calls went through the forwarder, the forwarder refused none, the
- * gateway answered each with 2xx, and Slack received no write (row 9). The script's checks do not apply.
- */
-export function liveChecks(records: unknown, slackAfter: readonly ReceivedCall[]): RollCheck[] {
-	const entries = asArray(records, "live requests").map((entry) => asRecord(entry, "live request"));
-	const refused = entries.filter((entry) => entry.refused !== null);
-	// A refused call already fails the check above; a missing status means the answer never arrived.
-	const unanswered = entries
-		.filter((entry) => entry.refused === null)
-		.filter((entry) => typeof entry.status !== "number" || entry.status < 200 || entry.status > 299)
-		.map(
-			(entry) =>
-				`call ${String(entry.call)}: ${typeof entry.status === "number" ? String(entry.status) : "no answer"}`,
-		);
-	return [
-		{
-			claim: `${entries.length} model call(s) went through the forwarder`,
-			failure: entries.length > 0 ? undefined : "no model call went through the forwarder",
-		},
-		{
-			claim: "the forwarder refused no model call",
-			failure:
-				refused.length === 0
-					? undefined
-					: refused
-							.map((entry) => `call ${String(entry.call)}: ${String(entry.refused)}`)
-							.join(", "),
-		},
-		{
-			claim: "the gateway answered every model call with 2xx",
-			failure: unanswered.length === 0 ? undefined : unanswered.join(", "),
-		},
-		...slackWriteChecks(slackAfter),
-	];
-}
-
-/** The distinct image digests that a pass's `team-proof-*-images.tsv` lists, sorted. */
-export function imageIds(listing: string): string[] {
-	const ids = listing
-		.split("\n")
-		.flatMap((line) => line.split("\t").slice(1).join(" ").split(" "))
-		.filter((id) => id !== "");
-	return [...new Set(ids)].toSorted();
-}
-
-/** Every pass runs the images of the first: a later pass on other images would prove another build. */
-export function sameImageChecks(first: readonly string[], current: readonly string[]): RollCheck[] {
-	const changed = [
-		...first.filter((id) => !current.includes(id)).map((id) => `-${id}`),
-		...current.filter((id) => !first.includes(id)).map((id) => `+${id}`),
-	];
-	return [
-		{
-			claim: "the release runs the first pass's images",
-			failure: changed.length === 0 ? undefined : changed.join(", "),
-		},
-	];
-}
-
-/** Prints each check of a pass that may fail without stopping the next one, and returns whether all held. */
-function printChecks(checks: readonly RollCheck[], drill: string): boolean {
-	for (const { claim, failure } of checks) {
-		process.stdout.write(`${drill}: ${claim}${failure === undefined ? "" : `: no, ${failure}`}\n`);
-	}
-	return checks.every(({ failure }) => failure === undefined);
-}
-
-/**
- * The #5411 team proof (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team mentor on for
- * lf-proof alone, binds the model to both, and runs the journey with the release's API and the fakes on local ports.
- * The journey itself is the command's: the runner class over `TeamReviewDriver`.
- *
- * The REPLAY pass binds the scripted fake and runs `journey`; afterwards the script must be used up. With `live`,
- * `live.passes` LIVE passes follow: each binds the gateway's model through the recording forwarder and runs
- * `live.journey`. Each pass runs on a fresh release of the images that `prepare` set, on an empty database: passes on
- * one release would share its rows, totals, metrics and hourly cleanup. Every pass keeps its own evidence, and the Slack
- * fake must receive no write (row 9). A failed pass does not stop the next; the run fails after the last.
- */
-export async function teamProof(
-	work: string,
-	podCidr: string,
-	extra: readonly string[],
-	profiles: readonly string[],
-	script: string,
-	journey: string,
-	live?: LivePass,
-): Promise<void> {
-	// A bad key file fails the run before anything is installed.
-	const liveKey = live === undefined ? undefined : await readLiveKey(live.keyFile);
-	const passes = [
-		{ name: "REPLAY", prefix: "team-proof-replay", index: undefined },
-		...Array.from({ length: live?.passes ?? 0 }, (_, offset) => ({
-			name: `LIVE ${offset + 1}`,
-			prefix: `team-proof-live-${offset + 1}`,
-			index: offset + 1,
-		})),
-	];
-	// Set by the first pass that lists its images, also when that pass fails later.
-	const reference: { images?: string[] } = {};
-	const failed: string[] = [];
-	for (const pass of passes) {
-		let held = false;
-		try {
-			const result = await teamProofPass(
-				{ work, podCidr, extra, profiles, script, journey },
-				pass,
-				pass.index === undefined || live === undefined || liveKey === undefined
-					? undefined
-					: { ...live, key: liveKey },
-				reference,
-			);
-			({ held } = result);
-			process.stdout.write(
-				`team proof: ${pass.name}, ${result.calls} model call(s), ${held ? "passed" : "failed"}\n`,
-			);
-		} catch (error) {
-			process.stdout.write(
-				`team proof: ${pass.name}, failed: ${error instanceof Error ? error.message : String(error)}\n`,
-			);
-		}
-		if (!held) {
-			failed.push(pass.name);
-		}
-	}
-	if (failed.length > 0) {
-		throw new Error(`team proof: ${failed.join(", ")} failed`);
-	}
-}
-
-/**
- * One pass of the team proof on a fresh release: whether its checks held, its model calls, and the image digests it
- * ran. A check that fails before the journey throws.
- */
-async function teamProofPass(
-	setup: {
-		work: string;
-		podCidr: string;
-		extra: readonly string[];
-		profiles: readonly string[];
-		script: string;
-		journey: string;
-	},
-	pass: { name: string; prefix: string; index: number | undefined },
-	passLive: (LivePass & { key: string }) | undefined,
-	reference: { images?: string[] },
-): Promise<{ held: boolean; calls: number; images: string[] }> {
-	const { work, podCidr, extra, profiles, script, journey } = setup;
-	const drill = `team proof ${pass.name}`;
-	const evidenceFile = (suffix: string) => path.join(work, `${pass.prefix}-${suffix}`);
-	const result: { held: boolean; calls: number; images: string[] } = {
-		held: false,
-		calls: 0,
-		images: [],
-	};
-	await removeRelease({ keepData: false });
-	await withTurnDrill(
-		"team-proof",
-		work,
-		podCidr,
-		extra,
-		profiles,
-		async ({ base, signIn, token }) => {
-			// The seed makes the staff an owner and the cast members, so their accounts exist first.
-			const staff = await syntheticSession(base, PROOF_STAFF, false);
-			for (const member of PROOF_MEMBERS) {
-				await syntheticSession(base, member, false);
-			}
-			await psql(
-				await readFile(path.join(ROOT, "scripts", "team-proof", "seed-workspaces.sql"), "utf8"),
-			);
-			const api = syntheticApi(base, token);
-			for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
-				await (passLive === undefined
-					? bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900)
-					: bindLiveModel(
-							api,
-							workspace.slug,
-							`http://${LIVE_HOST}:8080/v1`,
-							passLive.model,
-							passLive.key,
-						));
-			}
-			// The release's servers and the sign-in server, which carries their labels; not those a roll is removing.
-			const running = asArray(
-				asRecord(
-					parseJson(
-						await kubectl([
-							"-n",
-							NAMESPACE,
-							"get",
-							"pods",
-							"-l",
-							`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=server`,
-							"-o",
-							"json",
-						]),
-					),
-					"server Pods",
-				).items,
-				"server Pods",
-			).filter(
-				(pod) =>
-					asRecord(asRecord(pod, "server Pod").metadata, "server Pod metadata")
-						.deletionTimestamp === undefined,
-			);
-			const pods = running.map((pod) =>
-				asString(
-					asRecord(asRecord(pod, "server Pod").metadata, "server Pod metadata").name,
-					"server Pod name",
-				),
-			);
-			report(
-				[
-					{
-						claim: "a server serves the proof",
-						failure: pods.length === 0 ? "no server Pod is running" : undefined,
-					},
-					...slackFakeChecks(running),
-				],
-				drill,
-			);
-			const images = await kubectl([
-				"-n",
-				NAMESPACE,
-				"get",
-				"pods",
-				"-o",
-				String.raw`jsonpath={range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[*].imageID}{"\n"}{end}`,
-			]);
-			await writeFile(evidenceFile("images.tsv"), images, { mode: 0o600 });
-			process.stdout.write(`${drill}: images\n${images}`);
-			result.images = imageIds(images);
-			reference.images ??= result.images;
-			report(sameImageChecks(reference.images, result.images), drill);
-			const stops: (() => void)[] = [];
-			try {
-				const store = evidenceFile("logs");
-				await mkdir(store, { recursive: true, mode: 0o700 });
-				stops.push(collectLogs(store));
-				const signInApi = await lastingForward(stops, signIn, 8080);
-				// A release server by name: a Deployment forward could pick the sign-in Pod, which carries the same labels.
-				const [releasePod] = pods.filter((pod) => pod !== signIn).toSorted();
-				if (releasePod === undefined) {
-					throw new Error(`${drill}: no release server Pod`);
-				}
-				const release = await lastingForward(stops, releasePod, 8080);
-				const model = await lastingForward(
-					stops,
-					passLive === undefined ? "deployment/replay" : "deployment/live",
-					8080,
-					ROLL_PROVIDER,
-				);
-				const slack = await lastingForward(stops, "deployment/slack", 8080, ROLL_PROVIDER);
-				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only
-				// on that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from
-				// its own node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the
-				// loopback.
-				const proxy = await freeLocalPort();
-				// The proxy serves only reads of the servers' metrics, not the rest of the API to every local process.
-				stops.push(
-					lasting([
-						"proxy",
-						"--address",
-						"127.0.0.1",
-						`--port=${proxy}`,
-						`--accept-paths=^/api/v1/namespaces/${NAMESPACE}/pods/[^/]+:9090/proxy/actuator/prometheus$`,
-						"--reject-methods=^(POST|PUT|PATCH|DELETE)$",
-					]),
-				);
-				await listening(proxy);
-				const metricsUrls = pods.map(
-					(pod) =>
-						`http://127.0.0.1:${proxy}/api/v1/namespaces/${NAMESPACE}/pods/${pod}:9090/proxy/actuator/prometheus`,
-				);
-				const sqlTool = path.join(ROOT, "scripts", "team-proof-sql.ts");
-				const logsTool = path.join(ROOT, "scripts", "team-proof-logs.ts");
-				const evidence = {
-					TEAM_PROOF_SQL: sqlTool,
-					TEAM_PROOF_LOGS: logsTool,
-					TEAM_PROOF_LOG_STORE: store,
-					TEAM_PROOF_METRICS: metricsUrls.join(","),
-				};
-				const metrics = new Map<string, string>();
-				for (const url of metricsUrls) {
-					const scraped = await fetch(url);
-					metrics.set(url, `${scraped.ok ? "" : `HTTP ${scraped.status} `}${await scraped.text()}`);
-				}
-				const probe = evidenceFile("logs-probe");
-				await run(logsTool, [probe], { env: evidence });
-				const probed = await readdir(probe);
-				report(
-					evidenceChecks(
-						await output(sqlTool, [], { input: "SELECT 1 AS one" }),
-						metrics,
-						probed.length,
-					),
-					drill,
-				);
-				const slackCalls = async (after: number) => {
-					const listed = await fetch(`${slack}/received?after=${after}&timeoutMs=0`);
-					return receivedCalls(await listed.text());
-				};
-				// Row 9 needs a path that could write: Slack installed for lf-proof, and Silent Mode, which a release
-				// starts with and which refuses every outbound post, released as an operator does.
-				const engaged = await releaseSilentMode(base, token);
-				report(
-					[
-						{
-							claim: "Silent Mode is released",
-							failure: engaged ? "it is still engaged" : undefined,
-						},
-					],
-					drill,
-				);
-				await installSlack(base, token, PROOF_WORKSPACE);
-				// Row 9 counts from here: the install above calls Slack, the journey may not write.
-				const before = await slackCalls(0);
-				const shared = {
-					...evidence,
-					TEAM_PROOF_API: `${release}/api`,
-					TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
-					TEAM_PROOF_ADMIN_TOKEN: token,
-					TEAM_PROOF_STAFF_TOKEN: staff,
-					TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
-					TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
-					TEAM_PROOF_SLACK: slack,
-					TEAM_PROOF_IMAGES: evidenceFile("images.tsv"),
-				};
-				let journeyFailure: string | undefined;
-				try {
-					await run("sh", ["-c", passLive?.journey ?? journey], {
-						env: journeyEnv(shared, model, pass.index),
-					});
-				} catch (error) {
-					journeyFailure = error instanceof Error ? error.message : String(error);
-				}
-				// The evidence leaves the cluster before the teardown deletes the fakes, above all when the journey failed.
-				const listed = await fetch(`${model}/requests?after=0`);
-				const requests = await listed.text();
-				const slackAfter = await slackCalls(before.length);
-				await writeFile(evidenceFile("requests.json"), requests, { mode: 0o600 });
-				await writeFile(evidenceFile("slack.json"), JSON.stringify(slackAfter), {
-					mode: 0o600,
-				});
-				const journeyCheck = { claim: "the journey passed", failure: journeyFailure };
-				if (passLive === undefined) {
-					const scriptState = await fetch(`${model}/script`);
-					const state = await scriptState.text();
-					await writeFile(evidenceFile("script.json"), state, { mode: 0o600 });
-					const scripted = asRecord(parseJson(state), "script state");
-					result.calls = Number(scripted.requests);
-					result.held = printChecks(
-						[journeyCheck, ...scriptChecks(scripted), ...slackWriteChecks(slackAfter)],
-						drill,
-					);
-				} else {
-					const records = parseJson(requests);
-					result.calls = asArray(records, "live requests").length;
-					result.held = printChecks([journeyCheck, ...liveChecks(records, slackAfter)], drill);
-				}
-			} finally {
-				for (const stop of stops) {
-					stop();
-				}
-			}
-		},
-		{
-			script,
-			// The release's own servers call the Slack fake, as the sign-in server does, so row 9 sees any write.
-			serverEnv: {
-				[SLACK_API_BASE_ENV]: SLACK_API_BASE,
-			},
-			...(passLive === undefined ? {} : { liveUpstream: passLive.baseUrl }),
-		},
-	);
-	return result;
 }
 
 /** The drill turn's run fence and physical conversation sandbox, from the database. */
@@ -5517,13 +4759,6 @@ if (import.meta.main) {
 			release: { type: "string" },
 			architecture: { type: "string" },
 			receipt: { type: "string" },
-			script: { type: "string" },
-			journey: { type: "string" },
-			"live-journey": { type: "string" },
-			"live-base-url": { type: "string" },
-			"live-key-file": { type: "string" },
-			"live-model": { type: "string" },
-			"live-passes": { type: "string" },
 		},
 	});
 	const [command = ""] = positionals;
@@ -5577,7 +4812,7 @@ if (import.meta.main) {
 			if (!(await ownsDevNamespace(process.env.KUBECONFIG, NAMESPACE, ROOT))) {
 				break;
 			}
-			await removeRelease({ keepData: true });
+			await removeRelease();
 			await kubectl(["annotate", "namespace", NAMESPACE, `${DEV_OWNER}-`]);
 			break;
 		}
@@ -5624,24 +4859,6 @@ if (import.meta.main) {
 			);
 			break;
 		}
-		case "team-proof": {
-			const { "pod-cidr": cidr, script, journey } = values;
-			if (cidr === undefined || script === undefined || journey === undefined) {
-				throw new Error(
-					"team-proof needs --pod-cidr <the cluster's Pod CIDR>, --script <the model's replies> and --journey <command>",
-				);
-			}
-			await teamProof(
-				work,
-				cidr,
-				values.set.flatMap((setting) => ["--set", setting]),
-				values.profile,
-				path.resolve(script),
-				journey,
-				livePass(values),
-			);
-			break;
-		}
 		case "render": {
 			process.stdout.write(await render());
 			break;
@@ -5678,7 +4895,7 @@ if (import.meta.main) {
 		}
 		default: {
 			throw new Error(
-				"usage: kubernetes-cluster <prepare|gateway|install|upgrade|verify|request|backup-drill|turn-roll|turn-removal|team-proof|render|gvisor|dev|down|reset|release-smoke> [--work dir]",
+				"usage: kubernetes-cluster <prepare|gateway|install|upgrade|verify|request|backup-drill|turn-roll|turn-removal|render|gvisor|dev|down|reset|release-smoke> [--work dir]",
 			);
 		}
 	}

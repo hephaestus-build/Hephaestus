@@ -131,7 +131,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 			return "Answer the research question to continue.";
 		}
 		return asksAboutResearch
-			? "You can change your research answer later in User settings."
+			? "You can change your research answer later in Your settings."
 			: undefined;
 	}
 

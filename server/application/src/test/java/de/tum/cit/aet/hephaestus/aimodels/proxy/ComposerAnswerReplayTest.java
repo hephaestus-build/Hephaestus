@@ -61,13 +61,13 @@ class ComposerAnswerReplayTest extends BaseUnitTest {
     void shouldRefuseTheReplayWhenTheProxyRefusesTheCall() throws Exception {
         when(proxy.replayRefusal())
                 .thenReturn(ResponseEntity.status(HttpStatus.CONFLICT)
-                        .header(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.TEAM_AI_NOT_PERMITTED.name())
+                        .header(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.BOARD_REVIEWS_OFF.name())
                         .body(ProxyAttempt.ATTEMPT_ENDED));
 
         var response = resend();
 
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
+        assertThat(response.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("BOARD_REVIEWS_OFF");
         assertThat(response.getContentAsString()).doesNotContain("Done.");
         verify(proxy, never()).proxy(any(), any(), any(), any(), any());
     }

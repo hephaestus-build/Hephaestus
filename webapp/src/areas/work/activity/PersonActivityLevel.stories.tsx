@@ -33,7 +33,7 @@ const meta = preview.meta({
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	args: {
-		path: { behind: [{ label: "Workspace activity", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Work", depth: 0 }], onClose: fn() },
 		login: ada.login,
 		user: ada,
 		providerType: "GITHUB",

@@ -26,14 +26,9 @@ public enum ConfigAuditEntityType {
      * A Mentoring Plan. A row says how many people the plan names and whether it has a contact, never who.
      */
     MENTORING_PLAN,
-    /**
-     * A project team that a workspace admin created or removed, whose members they changed, or whose review setup they
-     * offered or withdrew.
-     */
+    /** A project team of an earlier release. This value and the next two only name entries that the log keeps. */
     TEAM_PROJECT,
-    /** A workspace's default project end, which ends the time its project teams' submitted work is kept. */
     TEAM_WORK_RETENTION,
-    /** One team project's work end, inside the workspace's default project end. Its entity is the team project. */
     TEAM_PROJECT_WORK_END,
     /** Whether a GitLab workspace follows every project of its group or only the ones it monitors. */
     PROJECT_SELECTION,

@@ -93,7 +93,7 @@ public class ScanReportItemsService {
                                 .toList())
                 .stream()
                 .collect(Collectors.toMap(Result::getId, Function.identity()));
-        var claims = results.findCurrentWithoutPersonFor(workspaceId, ids, review.getId());
+        var claims = results.findCurrentWithoutPerson(workspaceId, ids);
         var proofRows = new ArrayList<>(resultsById.values());
         proofRows.addAll(claims);
         var permitted = eligibility.permitted(review, proofRows);

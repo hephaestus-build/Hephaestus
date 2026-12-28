@@ -78,9 +78,9 @@ export function dataPages({
 				group: "Practices",
 				keywords: ["practice"],
 				link: linkOptions({
-					to: "/w/$workspaceSlug/practice-profile",
+					to: "/w/$workspaceSlug/practices",
 					params,
-					search: detailSearch(practice.level),
+					search: { view: "yours", ...detailSearch(practice.level) },
 				}),
 			});
 		}

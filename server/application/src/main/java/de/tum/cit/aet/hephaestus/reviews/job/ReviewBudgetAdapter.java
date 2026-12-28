@@ -28,7 +28,7 @@ public class ReviewBudgetAdapter implements ReviewBudget {
     }
 
     // An item review waits in the queue for the choice. A scan has a deadline, so a batch must not start one after the
-    // other while nobody has chosen the budget of the model that serves team work.
+    // other while nobody has chosen the budget of the model that serves boards.
     private boolean scanBudgetChosen(long workspaceId) {
         return models.route(workspaceId, RunModelUse.PRACTICE_REVIEW, null)
                 .map(route -> budgets.verdict(workspaceId, route) == LlmBudgetBlockReason.NONE)

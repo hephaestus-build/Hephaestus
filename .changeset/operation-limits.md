@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-More operations now have a request limit: those that need no sign-in, call a connected provider or an AI provider, start reviews or other background work, or build a file. A request above a limit gets status 429 and says when to try again. `auth_ratelimit_blocked_total` counts each refused request by `bucket`. A review that a person requests from the team page now counts toward the same limit as the other review requests from the app and from an editor, and a question about team work counts toward the limit for questions to Hephaestus.
+More operations now have a request limit: those that need no sign-in, call a connected provider or an AI provider, start reviews or other background work, or build a file. A request above a limit gets status 429 and says when to try again. `auth_ratelimit_blocked_total` counts each refused request by `bucket`.
 
 The new limits are fixed, and the chart has no value that changes them:
 

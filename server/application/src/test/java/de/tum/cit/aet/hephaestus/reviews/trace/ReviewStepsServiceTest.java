@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
@@ -47,11 +46,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
-                reviews,
-                mock(ReviewContentStates.class),
-                steps,
-                mock(ResultSourceAuthorization.class),
-                mock(OwnItemTraceQueryService.class));
+                reviews, steps, mock(ResultSourceAuthorization.class), mock(OwnItemTraceQueryService.class));
 
         assertThat(service.ofReview(1L, id, 2L))
                 .isEqualTo(new ReviewStepsDTO(id, ReviewContentState.HIDDEN, List.of()));
@@ -131,11 +126,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
 
     private static ReviewStepsService own(ReviewStepQuery steps, OwnItemTraceQueryService own) {
         return new ReviewStepsService(
-                mock(ReviewSummaryQueryService.class),
-                mock(ReviewContentStates.class),
-                steps,
-                mock(ResultSourceAuthorization.class),
-                own);
+                mock(ReviewSummaryQueryService.class), steps, mock(ResultSourceAuthorization.class), own);
     }
 
     private static FollowedItemTraceDTO page(

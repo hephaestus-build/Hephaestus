@@ -5,7 +5,11 @@ import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-worksp
 import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { listWorkspaceNoticesOptions, updateStatusMutation } from "@/api/@tanstack/react-query.gen";
+import {
+	getWorkspaceOptions,
+	listWorkspaceNoticesOptions,
+	updateStatusMutation,
+} from "@/api/@tanstack/react-query.gen";
 import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
@@ -23,11 +27,11 @@ import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspa
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
-import { PageBack } from "@/components/patterns/details/PageBack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -46,26 +50,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 });
 
 const HEADING_ID = "workspace-settings-heading";
-
-/**
- * An instance operator who administers the workspace without membership returns to the instance list.
- * Every page of a suspended workspace leads its member admins back here, so they get no parent.
- */
-function SettingsHeader({ suspended = false }: { suspended?: boolean }) {
-	const { workspaceSlug } = Route.useParams();
-	const { administrationWorkspaceSlug } = useWorkspaceAccess();
-	let back: ReactNode;
-	if (administrationWorkspaceSlug !== undefined) {
-		back = <PageBack parent={{ path: "/admin/workspaces", name: "Workspaces" }} />;
-	} else if (!suspended) {
-		back = (
-			<PageBack
-				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }}
-			/>
-		);
-	}
-	return <WorkspaceSettingsHeader back={back} headingId={HEADING_ID} />;
-}
 
 function AdminSettings() {
 	const {
@@ -119,7 +103,7 @@ function SuspendedSettings({
 	});
 	return (
 		<PageLayout>
-			<SettingsHeader suspended />
+			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
@@ -142,6 +126,11 @@ function SuspendedSettings({
 
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
+	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
+	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
+		success: "Board reviews setting saved.",
+		error: "We could not save the board reviews setting.",
+	});
 	const noticesQuery = useQuery(
 		listWorkspaceNoticesOptions({ path: { workspaceSlug: routeSlug } }),
 	);
@@ -210,6 +199,16 @@ function ActiveSettings() {
 				}
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
+				boardReviews={panelState(workspaceDetails, ({ boardReviewsEnabled }) => ({
+					status: "ready" as const,
+					enabled: boardReviewsEnabled,
+					pending: saveBoardReviews.isPending,
+					onChange: (enabled) =>
+						saveBoardReviews.mutate({
+							path: { workspaceSlug },
+							body: { boardReviewsEnabled: enabled },
+						}),
+				}))}
 				publicActivity={{
 					workspaceName: workspace.displayName,
 					providerType: toScmProviderType(workspace.providerType),
@@ -224,7 +223,7 @@ function ActiveSettings() {
 
 	return (
 		<PageLayout>
-			<SettingsHeader />
+			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			{settings}
 		</PageLayout>
 	);

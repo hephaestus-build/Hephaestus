@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
         name = "mentor_attempt_basis_edge",
         indexes = {
             @Index(name = "idx_mentor_attempt_basis_edge_basis", columnList = "account_id, owner_kind, attempt_id"),
-            @Index(name = "idx_mentor_attempt_basis_edge_team", columnList = "team_id, workspace_id, attempt_id")
+            @Index(name = "idx_mentor_attempt_basis_edge_board", columnList = "board_id, workspace_id, attempt_id")
         })
 @IdClass(MentorAttemptBasisEdge.Key.class)
 @Getter
@@ -40,17 +40,17 @@ public class MentorAttemptBasisEdge {
     @Id
     private int ordinal;
 
-    /** The attempt's account. Only a team's review attempt has none. */
+    /** The attempt's account. Only a board's review attempt has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private OwnerKind ownerKind;
 
-    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
-    private @Nullable UUID teamId;
+    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
+    private @Nullable Long boardId;
 
-    /** The team's workspace, which a team's row always names. */
+    /** The board's workspace, which a board's row always names. */
     private @Nullable Long workspaceId;
 
     @Enumerated(EnumType.STRING)
@@ -65,13 +65,6 @@ public class MentorAttemptBasisEdge {
     private @Nullable String refRevision;
 
     private @Nullable Instant refAt;
-
-    /**
-     * Whether the edge is subject to the team packet's boundary: a thread message, the question, a summary and its
-     * coverage, or the previous review and its rows. A current decision, current guidance and the current review are
-     * not. The commit requires every bounded edge at or after the boundary.
-     */
-    private boolean bounded;
 
     @Getter
     @EqualsAndHashCode

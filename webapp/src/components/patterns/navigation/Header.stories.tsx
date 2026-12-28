@@ -176,22 +176,23 @@ export const AccountMenu = meta.story({
 			"href",
 			"/w/demo-workspace/mentoring-plans",
 		);
-		const settings = menu.getByRole("menuitem", { name: "User settings" });
+		const settings = menu.getByRole("menuitem", { name: "Your settings" });
 		await expectSettledVisible(settings);
 		await expect(settings).toHaveAttribute("href", "/settings?chromeWorkspace=demo-workspace");
 		await expect(menu.getByRole("menuitem", { name: "Personal goal" })).toHaveAttribute(
 			"href",
 			"/our-work?chromeWorkspace=demo-workspace",
 		);
-		await expect(menu.getByRole("menuitem", { name: "Feedback you sent" })).toHaveAttribute(
+		await expect(menu.getByRole("menuitem", { name: "Product feedback you sent" })).toHaveAttribute(
 			"href",
 			"/product-feedback?chromeWorkspace=demo-workspace",
 		);
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-			"Mentoring plans",
+			"Your settings",
 			"Personal goal",
-			"Feedback you sent",
-			"User settings",
+			"Mentoring plans",
+			"Product feedback you sent",
+			"Theme",
 			"Sign out",
 		]);
 		// Escape gives focus back to the button that opened the menu.
@@ -199,6 +200,29 @@ export const AccountMenu = meta.story({
 		await waitFor(async () => expect(account).not.toHaveFocus());
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(account).toHaveFocus());
+	},
+});
+
+/** An instance admin enters the administration here, with the number of reports that wait. */
+export const AccountMenuInstanceAdmin = meta.story({
+	args: { session: "signed-in", isAppAdmin: true, waitingReports: 3 },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
+		const administration = within(await screen.findByRole("menu")).getByRole("menuitem", {
+			name: /Instance administration\s*, 3 reports waiting/u,
+		});
+		await expectSettledVisible(administration);
+		await expect(administration).toHaveAttribute("href", "/admin?chromeWorkspace=demo-workspace");
+	},
+});
+
+export const ThemeInMenu = meta.story({
+	args: { session: "signed-in" },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
+		await userEvent.click(within(await screen.findByRole("menu")).getByText("Theme"));
+		await expectSettledVisible(await screen.findByRole("menuitemradio", { name: "Dark" }));
+		await expect(screen.getAllByRole("menuitemradio", { checked: true })).toHaveLength(1);
 	},
 });
 
@@ -219,10 +243,11 @@ export const GetStartedInMenu = meta.story({
 		await expectSettledVisible(getStarted);
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
 			"Get started",
-			"Mentoring plans",
+			"Your settings",
 			"Personal goal",
-			"Feedback you sent",
-			"User settings",
+			"Mentoring plans",
+			"Product feedback you sent",
+			"Theme",
 			"Sign out",
 		]);
 		await expect(getStarted).toHaveAttribute("href", "/w/acme/onboarding#get-started");

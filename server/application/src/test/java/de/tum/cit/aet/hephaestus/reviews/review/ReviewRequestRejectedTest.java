@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,7 +60,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(
             value = ReviewRequestRejected.Reason.class,
-            names = {"ITEM_INELIGIBLE", "REF_UNSUPPORTED", "SETUP_UNSUPPORTED", "MEMBER_AI_DECLINED"})
+            names = {"ITEM_INELIGIBLE", "REF_UNSUPPORTED", "MEMBER_AI_DECLINED"})
     void shouldNameTheRefusalOfEveryRequestThatAnswers422(ReviewRequestRejected.Reason reason) {
         var rejected = new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
 
@@ -81,12 +80,6 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** The team AI rule's text has one more home, the review job's cancellation: both must read alike. */
-    @Test
-    void shouldWordTheTeamAiRefusalAsTheCancelledJobDoes() {
-        assertThat(ReviewRefusal.TEAM_AI_NOT_PERMITTED.label().text()).isEqualTo(TeamAiPermission.NOT_PERMITTED);
-    }
-
     @Test
     void shouldNameWhereToResumeWhenTheBudgetIsSpentAndCarryNoRetryWindow() {
         var rejected = ReviewRequestRejected.budgetUnavailable();
@@ -95,7 +88,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(rejected.getBody().getDetail())
                 .isEqualTo("This workspace’s monthly AI budget does not allow another review now. A workspace admin"
-                        + " can see why, and how to resume, under AI usage.");
+                        + " can see why, and how to resume, under AI models → Usage and budget.");
         // A rate-limit 429 says when to try again; a spent budget is not a wait the client can count down.
         assertThat(rejected.getBody().getProperties()).isNullOrEmpty();
         assertThat(rejected.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER))

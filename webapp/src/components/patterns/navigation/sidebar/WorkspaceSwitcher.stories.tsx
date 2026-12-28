@@ -261,6 +261,30 @@ export const PhoneLongNames = meta.story({
 	},
 });
 
+/** A suspended workspace stays in the list and says so. */
+export const Suspended = meta.story({
+	args: {
+		workspaces: [
+			meta.input.args.activeWorkspace,
+			{
+				...meta.input.args.activeWorkspace,
+				id: 99,
+				workspaceSlug: "tidal",
+				displayName: "Tidal Works",
+				accountLogin: "tidal-works",
+				status: "SUSPENDED",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button"));
+		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {
+			name: /^Tidal Works.*Suspended/u,
+		});
+		await expectSettledVisible(item);
+	},
+});
+
 export const NoWorkspacesRegular = meta.story({
 	args: {
 		workspaces: [],

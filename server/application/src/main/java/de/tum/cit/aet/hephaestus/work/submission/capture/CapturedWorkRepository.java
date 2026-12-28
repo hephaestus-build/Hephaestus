@@ -10,8 +10,8 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * One member's captured work. The owner row policy shows a transaction only the rows of the account that it binds, and
- * each statement names the workspace and the account too.
+ * The boards of a workspace, and the versions that one member sent. The owner row policy of a version shows a transaction
+ * only the rows of the account that it binds, and each statement on versions names the account too.
  */
 interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
 
@@ -31,30 +31,21 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     /** Two captures of one source at once make one row: the second waits for the first and then inserts nothing. */
     @Modifying
     @NativeQuery("""
-            INSERT INTO captured_work (workspace_id, account_id, kind, source_key, created_at)
-            VALUES (:workspaceId, :accountId, :kind, :sourceKey, clock_timestamp())
+            INSERT INTO captured_work (workspace_id, kind, source_key, created_at)
+            VALUES (:workspaceId, :kind, :sourceKey, clock_timestamp())
             ON CONFLICT ON CONSTRAINT uk_captured_work_source DO NOTHING
             """)
     int insertWork(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("kind") String kind,
-            @Param("sourceKey") UUID sourceKey);
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceKey") UUID sourceKey);
 
-    /**
-     * The work of the source, locked until the caller's transaction ends. Empty when its expiry or its owner deleted it
-     * just now.
-     */
+    /** The board, locked until the caller's transaction ends. Empty when its expiry deleted it just now. */
     @NativeQuery("""
             SELECT id FROM captured_work
-            WHERE workspace_id = :workspaceId AND account_id = :accountId AND kind = :kind AND source_key = :sourceKey
+            WHERE workspace_id = :workspaceId AND kind = :kind AND source_key = :sourceKey
             FOR UPDATE
             """)
     Optional<Long> lockWork(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("kind") String kind,
-            @Param("sourceKey") UUID sourceKey);
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceKey") UUID sourceKey);
 
     @NativeQuery("""
             SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.extent,
@@ -90,18 +81,19 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("versionId") UUID versionId);
 
     @NativeQuery("""
-            SELECT w.id FROM captured_work w
-            WHERE w.workspace_id = :workspaceId AND w.account_id = :accountId AND w.kind = :kind
-              AND w.source_key = :sourceKey
-              AND EXISTS (SELECT 1 FROM captured_version v
-                          WHERE v.work_id = w.id AND v.workspace_id = w.workspace_id
-                            AND v.expires_at > clock_timestamp())
+            SELECT id FROM captured_work
+            WHERE workspace_id = :workspaceId AND kind = :kind AND source_key = :sourceKey
             """)
-    Optional<Long> findWorkWithSource(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("kind") String kind,
-            @Param("sourceKey") UUID sourceKey);
+    Optional<Long> findWork(
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceKey") UUID sourceKey);
+
+    /** Empty also for a board of another workspace. */
+    @NativeQuery("SELECT id FROM captured_work WHERE workspace_id = :workspaceId AND id = :workId FOR KEY SHARE")
+    Optional<Long> hold(@Param("workspaceId") long workspaceId, @Param("workId") long workId);
+
+    @NativeQuery(
+            "SELECT id FROM captured_work WHERE workspace_id = :workspaceId AND id = :workId FOR KEY SHARE SKIP LOCKED")
+    Optional<Long> tryHold(@Param("workspaceId") long workspaceId, @Param("workId") long workId);
 
     /** The bytes of the version, and what reads them. */
     interface Document {
@@ -127,7 +119,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("versionId") UUID versionId);
 
     /**
-     * Deletes every version of the work. The order of its locks is that of a workspace purge, which locks by id too.
+     * Deletes every version of the board that the account sent. The order of its locks is that of a workspace purge, which locks by id too.
      */
     @Modifying
     @NativeQuery("""
@@ -141,14 +133,6 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             WHERE v.id = mine.id AND v.workspace_id = :workspaceId AND v.account_id = :accountId
             """)
     int deleteVersions(
-            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("workId") long workId);
-
-    @Modifying
-    @NativeQuery("""
-            DELETE FROM captured_work
-            WHERE workspace_id = :workspaceId AND account_id = :accountId AND id = :workId
-            """)
-    int deleteWork(
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("workId") long workId);
 
     @SuppressWarnings("ArrayRecordComponent") // The parameters of one insert, never compared.
