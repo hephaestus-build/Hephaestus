@@ -311,8 +311,8 @@ export function PracticeReleasePackageWarning({
 		<Alert variant="warning">
 			<AlertTitle>
 				{changes.after == null
-					? "Accepting removes the workflow package from this practice"
-					: "Accepting changes the workflow package"}
+					? "The proposed version removes the workflow package"
+					: "The proposed version changes the workflow package"}
 			</AlertTitle>
 			<AlertDescription>
 				<PracticePackageChanges changes={changes} />

@@ -76,7 +76,7 @@ export const Waiting = meta.story({
 });
 
 async function expectLockedUpdate(canvas: StoryContext["canvas"]) {
-	for (const name of ["Accept selected fields", "Decline this update"]) {
+	for (const name of ["Save selected changes", "Decline this update"]) {
 		const button = canvas.getByRole("button", { name });
 		await expect(button).toBeDisabled();
 		await expect(button).not.toHaveAttribute("aria-busy", "true");

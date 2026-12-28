@@ -929,9 +929,9 @@ describe("instance catalog routes", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			choose();
-			expect(screen.queryAllByText("Accepting changes the workflow package")).toHaveLength(
-				warnings,
-			);
+			expect(
+				screen.queryAllByText("The proposed version changes the workflow package"),
+			).toHaveLength(warnings);
 			expect(screen.queryAllByText(/hand-off · names-issue/u)).toHaveLength(warnings);
 			fireEvent.click(within(radioGroup).getByRole("radio", { name: "Proposed" }));
 			fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));

@@ -71,7 +71,7 @@ function AddPracticeRoute() {
 	});
 	const path = { workspaceSlug };
 	const changeMode = (next: true | undefined) => {
-		void navigate({ search: { write: next }, replace: true });
+		void navigate({ search: { write: next }, replace: true, resetScroll: false });
 	};
 	const refresh = useRefreshPractices(workspaceSlug);
 	const catalog = useQuery({
@@ -122,10 +122,10 @@ function AddPracticeRoute() {
 		(query) => query.isError,
 	);
 	const retry = () => {
-		if (write !== true) {
-			void catalog.refetch();
-		} else {
+		if (write === true) {
 			void options.refetch();
+		} else {
+			void catalog.refetch();
 			void groups.refetch();
 		}
 	};
@@ -144,7 +144,7 @@ function AddPracticeRoute() {
 				actions={
 					<>
 						<Button
-							variant={write !== true ? "default" : "outline"}
+							variant={write === true ? "outline" : "default"}
 							onClick={() => changeMode(undefined)}
 						>
 							From the catalog
