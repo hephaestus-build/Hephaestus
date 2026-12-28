@@ -70,7 +70,7 @@ Earlier observations and feedback can still quote the record.
 - **[Product feedback](./product-feedback).** A report includes the app version and, when available, the kind of page you used.
 - **Security and cost records.** These include sign-ins with IP address and browser, settings changes, review diagnostics and AI usage.
 
-The app uses cookies and browser storage for sign-in, security, preferences and recent pages you opened from **Search**.
+The app uses essential cookies and browser storage for sign-in, security, preferences and recent pages you opened from **Search**.
 The server keeps diagnostic logs.
 When your browser loads an avatar from GitHub or GitLab, that host receives your IP address.
 
@@ -124,6 +124,7 @@ They cannot see your AI choice or whether you turned off **Comments on your work
 When you disagree or mark a point as not applicable, Hephaestus leaves it out of later feedback on the same work.
 This applies to comments, your **Practices** page and conversation.
 Feedback already in preparation can still reach you. You can still ask about that point.
+
 The feedback screens group several reasons for withholding feedback, including your response and your settings.
 A fix or another review can also explain why a comment leaves something out.
 Someone who knows the work can still guess why feedback or reviews stopped.
@@ -170,6 +171,7 @@ The privacy notice should explain who has access and why.
 
 When a workspace admin turns on **Post on the work**, feedback can appear on GitHub or GitLab.
 Everyone who can see that work can read those comments.
+Anyone can also read a [public GitHub issue from product feedback](./product-feedback#what-a-public-issue-contains) you allowed Hephaestus to publish.
 
 A [public activity page](./public-activity) shows work from public repositories.
 If you have an account, you appear only if you choose to show.
@@ -283,7 +285,7 @@ A disagreement is not erasure.
 Turning off comments, leaving a workspace, or never signing in does not stop processing.
 To object to processing, or to ask for access, correction, restriction, or erasure, contact your instance’s privacy contact.
 You can do this without an account.
-Your instance’s notice also explains how to complain to a supervisory authority.
+Your instance’s notice should also explain how to complain to a supervisory authority.
 
 ## How can I delete a conversation? [#your-conversation]
 
@@ -320,7 +322,7 @@ Hephaestus can build on it later, until you delete it in the same way.
 
 ### Can I show an answer to an admin? [#get-help-with-an-answer]
 
-No admin can open your conversation in Hephaestus, and you cannot share it with one.
+You cannot share a conversation with an admin through Hephaestus.
 When Hephaestus did not answer as you expected, describe the problem to your instance admin.
 Copy only the text that you want them to read.
 An answer can quote work, messages or documents that the admin cannot open on GitHub, GitLab, Slack or Outline.
@@ -331,7 +333,7 @@ Hephaestus deletes each share 90 days after it ended.
 ## How do I get a copy? [#get-a-copy-of-your-data]
 
 [Export data in your settings](./user-settings#export-your-data) gives you your account data and your goal.
-It also gives you your conversations and the feedback delivered to you.
+It also gives you your conversations, the feedback delivered to you and your responses.
 It includes each board that you sent for a review, with the observations of its reviews.
 It also includes what you changed in a Mentoring Plan for yourself.
 
@@ -359,7 +361,7 @@ It shows the records from that preview that still belong to you, as they are whe
 
 Some records also hold another person’s content, such as a commit message that someone else wrote.
 For such a record, the download shows that the record exists, without that content.
-The download also leaves out tool results and summaries in your conversations, because they can hold other people’s data.
+It also omits conversation summaries, technical records and tool results because they can hold other people’s data.
 The privacy contact answers a request for those outside Hephaestus.
 [Who can see what](#who-can-see-what) says what an instance admin can export.
 
@@ -370,7 +372,7 @@ For anything else, such as another identity or posted feedback, send a request t
 You can do this with or without an account.
 
 1. Send your workspace, the provider, and your user ID there. For Slack, add the Slack workspace ID.
-2. Add links to the affected work and to any posted feedback that you want removed. Without your user ID, add a link to your profile.
+2. Add links to the affected work and to any posted feedback that you want removed. If you do not know your user ID, add a link to your profile.
 3. Ask for the scope, the status, and any legal exceptions.
 
 Do not send passwords, tokens, or identity documents.
@@ -421,14 +423,25 @@ The default is 400 days.
 
 ### How long do copies of project work stay?
 
-- **GitHub and GitLab work.** Hephaestus keeps a copy while a workspace monitors the repository. GitHub can report changes and deletions within seconds. Hephaestus checks for deleted GitLab issues, merge requests and comments at a later sync. A change or a deletion can also arrive late or not at all. To have a copy removed, [request wider erasure](#delete-your-account-or-request-wider-erasure).
-  When GitHub reports a deleted comment, Hephaestus deletes the stored comment. For GitLab, a later sync does this, once GitLab confirms that the comment is gone.
-  The event that brought the comment goes when [its own period](../admin/data-retention#provider-events) ends. Observations and feedback can still quote the comment.
+Hephaestus keeps copies of GitHub and GitLab work while a workspace monitors the repository.
+GitHub can report changes and deletions within seconds.
+When GitHub reports a deleted comment, Hephaestus deletes the stored comment.
+GitLab sends no deletion event for issues, merge requests or comments.
+Hephaestus removes a deleted comment when a later sync confirms it’s gone.
+
+A change or deletion can arrive late or never reach Hephaestus.
+You can [ask for wider erasure](#delete-your-account-or-request-wider-erasure) to remove a copy.
+The event that brought the comment has [its own retention period](../admin/data-retention#provider-events).
+Observations and feedback can still quote the comment.
+
 - **Slack channel threads.** The period starts at the latest message and defaults to 30 days. An active thread can hold older messages.
 - **Outline documents.** Hephaestus keeps them while the collection and connection stay active.
   When it detects a deletion, it removes text and authors. [Titles can stay longer](../admin/data-retention#documents-deleted-in-outline).
 - **Boards.** Hephaestus keeps each copy for 90 days unless you select **Delete what I sent** in the plugin.
-  After somebody [starts the board fresh](./practice-reviews#who-reads-the-feedback), the plugin no longer reaches earlier copies, and they go after 90 days. Nobody can read the observations of their reviews after that, and Hephaestus soon deletes them too. A technical record of a review run can hold text of the board. It stays on the server for up to 24 hours after the run, also when you delete the board.
+  If someone [starts the board fresh](./practice-reviews#who-reads-the-feedback), the plugin loses access to earlier copies.
+  Those copies still expire after 90 days.
+  Once a copy expires or you delete it, nobody can read its observations. Hephaestus then deletes them.
+  A review record can contain board text for up to 24 hours after the run, even after deletion.
 
 ### What about my account and reports?
 
