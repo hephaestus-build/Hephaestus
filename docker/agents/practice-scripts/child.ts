@@ -462,7 +462,7 @@ try {
 					model: options?.model,
 					effort: options?.effort,
 					parts: handles,
-					data: options?.data === undefined ? undefined : asJson(options.data),
+					data: options?.data,
 					schema:
 						schema === undefined ? undefined : asJson(z.toJSONSchema(schema, { io: "input" })),
 					tools: options?.tools ?? true,

@@ -1,5 +1,7 @@
-import { z } from "zod";
+import type { z } from "zod";
 
+import { jsonData } from "./helpers.ts";
+import type { Result } from "./result.ts";
 import { runtime } from "./runtime.ts";
 import type {
 	AgentOptions,
@@ -13,7 +15,7 @@ import type {
 } from "./workflow.ts";
 
 export { ROLES, SOURCES } from "./workflow.ts";
-export { batches, decideEach } from "./helpers.ts";
+export { batches, decideEach, perPerson } from "./helpers.ts";
 export { z } from "zod";
 export { evidence, problem, result, SEVERITIES } from "./result.ts";
 export type { Evidence, Problem, Result } from "./result.ts";
@@ -31,9 +33,18 @@ export async function agent(
 	options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
 ) {
 	try {
-		return await runtime().agent(prompt, options);
+		if (options === undefined) {
+			return await runtime().agent(prompt);
+		}
+		const { data, ...rest } = options;
+		return await runtime().agent(prompt, {
+			...rest,
+			data: data === undefined ? undefined : jsonData(data),
+		});
 	} catch (error) {
-		if (error instanceof Error && options?.label) labels.set(error, options.label);
+		if (error instanceof Error && options?.label !== undefined) {
+			labels.set(error, options.label);
+		}
 		throw error;
 	}
 }
@@ -47,7 +58,7 @@ export function workflow(
 	name: string,
 	input?: WorkflowInput,
 	options?: CallOptions,
-): Promise<import("./result.ts").Result[]>;
+): Promise<Result[]>;
 export async function workflow(
 	name: string,
 	input?: WorkflowInput,
@@ -56,7 +67,9 @@ export async function workflow(
 	try {
 		return await runtime().workflow(name, input, options);
 	} catch (error) {
-		if (error instanceof Error) labels.set(error, options?.label ?? name);
+		if (error instanceof Error) {
+			labels.set(error, options?.label ?? name);
+		}
 		throw error;
 	}
 }

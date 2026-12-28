@@ -100,8 +100,8 @@ export interface AgentOptions {
 	effort?: Effort;
 	/** The host adds the text with its line numbers, marked as captured work. */
 	work?: Part | readonly Part[];
-	/** Answers of other agents, or facts. Marked as data too, so quoted words never stand in the task. */
-	data?: Json;
+	/** Answers or facts sent as JSON in a marked data block. */
+	data?: unknown;
 	/** Default true: read, grep, find, ls and bash on all the captured work of the review. */
 	tools?: boolean;
 }

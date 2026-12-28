@@ -1,11 +1,55 @@
 import { z } from "zod";
 import { agent } from "./index.ts";
+import type { Result } from "./result.ts";
 import { runtime } from "./runtime.ts";
-import type { AgentOptions, Json } from "./workflow.ts";
-const characters = new TextEncoder();
-const jsonBytes = (value: Json) => characters.encode(JSON.stringify(value)).length;
+import type { AgentOptions, Person, Practice } from "./workflow.ts";
 
-function pack<T extends Json>(items: readonly T[], max: number): T[][] {
+const characters = new TextEncoder();
+function dataText(value: unknown): string {
+	try {
+		const text = JSON.stringify(value, (_key, member: unknown) => {
+			if (
+				typeof member === "function" ||
+				typeof member === "symbol" ||
+				(typeof member === "number" && !Number.isFinite(member))
+			) {
+				throw new Error("Use JSON values.");
+			}
+			return member;
+		});
+		return z.string().parse(text);
+	} catch (error) {
+		throw new Error("Agent data must be representable as JSON.", { cause: error });
+	}
+}
+
+export function jsonData(value: unknown) {
+	return z.json().parse(JSON.parse(dataText(value)));
+}
+
+const jsonBytes = (value: unknown) => characters.encode(dataText(value)).length;
+
+export async function perPerson(
+	practices: readonly Practice[],
+	check: (practice: Practice, person: Person | null) => Promise<Result>,
+): Promise<Result[]> {
+	const results = await Promise.all(
+		practices.flatMap((practice) =>
+			(practice.people.length === 0 ? [null] : practice.people).map(async (person) => {
+				const id = person?.id ?? null;
+				try {
+					return { ...(await check(practice, person)), practice: practice.key, person: id };
+				} catch (error) {
+					runtime().failed(`${practice.key}: ${id ?? "work"}`, error);
+					return null;
+				}
+			}),
+		),
+	);
+	return results.filter((result) => result !== null);
+}
+
+function pack<T>(items: readonly T[], max: number): T[][] {
 	const groups: T[][] = [];
 	let group: T[] = [];
 	let size = 2;
@@ -44,12 +88,10 @@ function dataRoom(beside: { prompt: string; schema?: z.ZodType; work?: AgentOpti
 	);
 }
 
-export const batches = <T extends Json>(
-	items: readonly T[],
-	beside: Parameters<typeof dataRoom>[0],
-) => pack(items, dataRoom(beside));
+export const batches = <T>(items: readonly T[], beside: Parameters<typeof dataRoom>[0]) =>
+	pack(items, dataRoom(beside));
 
-export const decideEach = async <T extends Json, S extends z.ZodType>(
+export const decideEach = async <T, S extends z.ZodType>(
 	prompt: string,
 	items: readonly T[],
 	options: AgentOptions & { schema: S },
@@ -101,5 +143,6 @@ export const decideEach = async <T extends Json, S extends z.ZodType>(
 			return { item, verdict };
 		});
 	};
-	return (await Promise.all(groups.map(run))).flat();
+	const verdicts = await Promise.all(groups.map(run));
+	return verdicts.flat();
 };

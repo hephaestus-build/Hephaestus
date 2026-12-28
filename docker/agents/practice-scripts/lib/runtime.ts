@@ -5,7 +5,11 @@ import type { AgentOptions, Budget, WorkflowInput, Check, Part, Work } from "./w
 interface Runtime {
 	agent: (
 		prompt: string,
-		options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
+		options?: AgentOptions & {
+			data?: z.output<ReturnType<typeof z.json>>;
+			schema?: z.ZodType;
+			check?: Check<never>;
+		},
 	) => Promise<unknown>;
 	workflow: (
 		name: string,
