@@ -22,7 +22,6 @@ import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-orig
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { dayAfterInstant, dayStartInstant, fromDayParam } from "@/lib/date-range-search";
-import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { practiceReviewsSearchSchema } from "./review-levels";
@@ -95,7 +94,7 @@ const scope = {
 	problemId: uuidParam,
 	feedbackId: uuidParam,
 	selectedPractice: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
-	itemKind: z.enum(ITEM_KIND_VALUES).optional().catch(undefined),
+	itemKind: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
 	itemId: positiveIdParam,
 	// Only `true`: the record above was picked with a crosshair, not filtered by (`review-selection.ts`).
 	selected: z.literal(true).optional().catch(undefined),

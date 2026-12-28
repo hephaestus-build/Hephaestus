@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { storyLineage } from "@/areas/reviews/admin/practice-reviews/lineage-fixtures";
 
-import { WORKSPACE, minutesAgo, orbitCourse, story } from "#screenshot-story";
+import { WORKSPACE, minutesAgo, orbitCourse, seminarCourse, story } from "#screenshot-story";
 import type {
 	CursorPageDtoMyReview,
 	FollowedItemTrace,
@@ -32,7 +32,7 @@ import {
 	EMPTY_COUNTS,
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import type { Wire } from "@/lib/dates";
-import { courseResults, courseReviews, handlers as courseHandlers } from "./overview";
+import { courseResults, courseReviews, handlers as courseHandlers, seminar } from "./overview";
 
 export const paging = {
 	...story.work.paging,
@@ -738,5 +738,213 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 				: unknown();
 		}),
 		...courseHandlers(role, instanceAdmin),
+		...seminarHandlers(role, instanceAdmin),
+	];
+}
+
+const documentEvidence = {
+	openQuestions: [],
+	inapplicability: null,
+	search: null,
+	citations: [
+		{
+			sourceKind: "docs.document.core",
+			path: "Method → Sources",
+			sourcePath: null,
+			startLine: null,
+			endLine: null,
+			side: null,
+			commit: null,
+			quote:
+				"The study includes sources from the two public archives. Interview notes stay in a separate collection.",
+			verification: null,
+		},
+	],
+};
+
+function seminarReview(id: string | readonly string[] | undefined) {
+	return seminar.courseReviews.find((entry) => entry.id === id);
+}
+
+const seminarPeople = new Map(Object.entries(story.people));
+function ownSeminarReviews(request: Request, instanceAdmin: boolean): Wire<ProfileReview>[] {
+	const actor =
+		/\bas\d+=(?<actor>\w+)\b/u.exec(request.headers.get("cookie") ?? "")?.groups?.actor ?? "alex";
+	const person = seminarPeople.get(actor);
+	if (instanceAdmin || person === undefined) {
+		return [];
+	}
+	const allowed = new Set(
+		seminarCourse.reviews.filter((entry) => entry.person.id === person.id).map(({ id }) => id),
+	);
+	return seminar.courseReviews
+		.filter((entry) => allowed.has(entry.id))
+		.map((entry) => ({
+			review: asReviewRef(entry),
+			results: seminar.courseResults
+				.filter((found) => found.reviewId === entry.id)
+				.map((stored) => ({
+					...stored,
+					acceptedAt: stored.acceptedAt ?? undefined,
+					capturedAt: stored.capturedAt ?? undefined,
+					summary: stored.summary ?? undefined,
+					markedIncorrectAt: stored.markedIncorrectAt ?? undefined,
+					severity: stored.severity ?? undefined,
+					unverifiableReason: stored.unverifiableReason ?? undefined,
+				})),
+			feedback: [],
+			positionOnWork: 1,
+			totalOnWork: 1,
+		}));
+}
+
+function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boolean) {
+	const canAdminister = role !== "MEMBER" || instanceAdmin;
+	const prefix = `*/workspaces/${seminarCourse.slug}/practices`;
+	const ownPath = `*/workspaces/${seminarCourse.slug}/my-reviews`;
+	return [
+		...courseHandlers(role, instanceAdmin, seminarCourse),
+		http.get(ownPath, ({ request }) =>
+			HttpResponse.json({
+				content: ownSeminarReviews(request, instanceAdmin).map(({ review: entry }) => ({
+					reviewId: entry.id,
+					itemId: entry.item.id,
+					label: entry.item.title ?? entry.item.label,
+					status: entry.status,
+					createdAt: entry.createdAt,
+				})),
+			}),
+		),
+		http.get(`${ownPath}/:reviewId`, ({ request, params }) => {
+			const entry = ownSeminarReviews(request, instanceAdmin).find(
+				({ review: owned }) => owned.id === params.reviewId,
+			);
+			return entry === undefined
+				? unknown()
+				: HttpResponse.json({
+						item: entry.review.item,
+						review: entry.review,
+						results: entry.results,
+						events: [],
+						live: {
+							status: entry.review.status,
+							stopping: false,
+							practices: entry.results.map((stored) => ({
+								slug: stored.practiceSlug,
+								name: stored.practiceName,
+								status: "DONE",
+							})),
+						},
+					});
+		}),
+		http.get(`${ownPath}/:reviewId/steps`, ({ request, params }) =>
+			ownSeminarReviews(request, instanceAdmin).some(
+				({ review: owned }) => owned.id === params.reviewId,
+			)
+				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
+				: unknown(),
+		),
+		http.get(`${prefix}/results/:resultId`, ({ request, params }) => {
+			const stored = ownSeminarReviews(request, instanceAdmin)
+				.flatMap(({ results }) => results)
+				.find(({ id }) => id === params.resultId);
+			return stored === undefined
+				? unknown()
+				: HttpResponse.json({
+						...ownResult,
+						...stored,
+						practiceVersionNumber: 1,
+						evidence: documentEvidence,
+						explanation: stored.summary,
+						feedback: [],
+					});
+		}),
+		http.get(`${prefix}/items/:itemId`, ({ request, params }) => {
+			const reviews = ownSeminarReviews(request, instanceAdmin).filter(
+				({ review: owned }) => owned.item.id === params.itemId,
+			);
+			const item = reviews[0]?.review.item;
+			if (item === undefined) {
+				return unknown();
+			}
+			return HttpResponse.json({
+				item,
+				reviews: {
+					content: reviews,
+					page: 0,
+					size: 20,
+					totalPages: 1,
+					totalElements: reviews.length,
+				},
+			});
+		}),
+		http.get(`${prefix}/feedback/practice-page`, () => HttpResponse.json([])),
+		http.get(`${prefix}/definition-options`, () =>
+			HttpResponse.json({
+				...mockDefinitionOptions,
+				itemTypes: mockDefinitionOptions.itemTypes.filter(({ kind }) => kind === "docs.document"),
+			}),
+		),
+		http.get(`${prefix}/reviews/:reviewId`, ({ params }) => {
+			const entry = seminarReview(params.reviewId);
+			return canAdminister && entry !== undefined
+				? HttpResponse.json(reviewDetail(entry))
+				: unknown();
+		}),
+		http.get(`${prefix}/reviews/:reviewId/trace`, ({ params }) => {
+			const entry = seminarReview(params.reviewId);
+			if (!canAdminister || entry === undefined) {
+				return unknown();
+			}
+			const trace = reviewTraceOf(reviewDetail(entry));
+			const results = seminar.courseResults.filter((found) => found.reviewId === entry.id);
+			return HttpResponse.json({
+				...trace,
+				content: {
+					...trace.content,
+					results: {
+						total: results.length,
+						shown: results.map((stored) => ({
+							...stored,
+							evidenceHidden: false,
+							places: [],
+							anchors: [],
+						})),
+					},
+					feedback: { loaded: true, onWork: [], onPracticePage: [] },
+				},
+			});
+		}),
+		http.get(`${prefix}/reviews/results/:resultId`, ({ params }) => {
+			const stored = seminar.courseResults.find(({ id }) => id === params.resultId);
+			return canAdminister && stored !== undefined
+				? HttpResponse.json({
+						...resultDetail(),
+						...stored,
+						explanation: stored.summary,
+						problems: [],
+						example: null,
+						marks: [],
+						evidence: documentEvidence,
+					})
+				: unknown();
+		}),
+		http.get(`${prefix}/reviews/:reviewId/steps`, ({ params }) =>
+			canAdminister && seminarReview(params.reviewId) !== undefined
+				? HttpResponse.json({ reviewId: params.reviewId, contentState: "SHOWN", steps: [] })
+				: unknown(),
+		),
+		http.get(`${prefix}/reviews/:reviewId/coverage`, () => unknown()),
+		http.get(`${prefix}/items/:itemId/trace`, ({ params }) => {
+			const entries = seminar.courseReviews.filter(({ item }) => item.id === params.itemId);
+			return canAdminister && entries[0] !== undefined
+				? HttpResponse.json({
+						item: entries[0].item,
+						reviews: entries.map(asReviewRef),
+						events: [],
+						practices: [],
+					})
+				: unknown();
+		}),
 	];
 }

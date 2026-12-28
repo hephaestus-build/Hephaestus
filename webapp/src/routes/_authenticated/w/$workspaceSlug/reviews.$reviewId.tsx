@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
 import type { FollowedItemTrace, ItemRef, ReviewDetail, ReviewTraceContent } from "@/api/types.gen";
@@ -42,13 +42,13 @@ import { ItemGroup } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { durationBetween, formatCalendarDate } from "@/lib/dates";
+import { reviewedWorkVersion, workFeedbackDestinationNote } from "@/lib/item-kinds";
 import { pageHead } from "@/lib/page-title";
 import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
-import { RepositoryReviewReport } from "./-RepositoryReviewReport";
 import {
 	OwnReviewFeedback,
 	TraceEntryRead,
@@ -119,16 +119,12 @@ function ReviewRoute() {
 	const cancel = active && detail !== undefined ? <ReviewActions {...reads.cancel} /> : undefined;
 	if (detail?.kind === "SCAN") {
 		return (
-			<>
-				<RepositoryReviewReport {...path} search={search} />
-				<CaseActions
-					path={path}
-					needsPasskey={false}
-					canDraw={staff}
-					drawer={drawer}
-					accepted={undefined}
-				/>
-			</>
+			<Navigate
+				to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
+				params={path}
+				search={search}
+				replace
+			/>
 		);
 	}
 	return (
@@ -181,7 +177,7 @@ function ReviewRoute() {
 				/>
 			)}
 			workflow={<CaseWorkflow path={path} own={own} review={technicalReview} reads={reads} />}
-			feedback={<CaseFeedback path={path} own={own} trace={trace ?? undefined} />}
+			feedback={<CaseFeedback path={path} own={own} item={item} trace={trace ?? undefined} />}
 			changes={
 				item && (
 					<ReviewChanges
@@ -410,16 +406,23 @@ function CasePractices({
 function CaseFeedback({
 	path,
 	own,
+	item,
 	trace,
 }: {
 	path: { workspaceSlug: string; reviewId: string };
 	own: FollowedItemTrace | undefined;
+	item: ItemRef | undefined;
 	trace: ReviewTraceContent | undefined;
 }) {
+	const destinationNote = item === undefined ? undefined : workFeedbackDestinationNote(item);
 	if (own !== undefined) {
 		return (
 			<div className="space-y-3">
-				<OwnReviewFeedback review={own.review} />
+				{destinationNote === undefined ? (
+					<OwnReviewFeedback review={own.review} />
+				) : (
+					<p>{destinationNote}</p>
+				)}
 				<InlineLink
 					render={
 						<Link
@@ -433,7 +436,11 @@ function CaseFeedback({
 			</div>
 		);
 	}
-	return <StaffReviewFeedback {...path} trace={trace} />;
+	return destinationNote === undefined ? (
+		<StaffReviewFeedback {...path} trace={trace} />
+	) : (
+		<p>{destinationNote}</p>
+	);
 }
 
 function ReviewChanges({
@@ -492,8 +499,8 @@ function ReviewChanges({
 							</InlineLink>
 						)}
 						<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
-						{review.itemVersion !== undefined && (
-							<span>Version {shortVersion(review.itemVersion)}</span>
+						{reviewedWorkVersion(review.item, review.itemVersion) !== undefined && (
+							<span>Version {reviewedWorkVersion(review.item, review.itemVersion)}</span>
 						)}
 						{results !== undefined && results.length > 0 && (
 							<span>
@@ -520,7 +527,7 @@ function planProgress(done: number, planned: number) {
 function reviewVersion(item: ItemRef, version: string | undefined | null) {
 	return {
 		source: item.container,
-		reviewedVersion: version == null ? undefined : shortVersion(version),
+		reviewedVersion: reviewedWorkVersion(item, version),
 	};
 }
 
@@ -531,6 +538,9 @@ function elapsed(created: Date, completed: Date | null | undefined) {
 function staffVersion(review: ReviewDetail, version: ReviewDetail["reviewedVersion"]) {
 	if (version != null && "commit" in version) {
 		return [version.ref, shortVersion(version.commit)].filter(Boolean).join(" · ");
+	}
+	if (version != null && "number" in version) {
+		return String(version.number);
 	}
 	return reviewVersion(review.item, review.itemVersion).reviewedVersion;
 }

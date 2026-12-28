@@ -1,4 +1,3 @@
-import type { KnownItemKind } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
 export type ReviewTab = "overview" | "reviews" | "results" | "problems" | "feedback";
@@ -13,7 +12,7 @@ export interface ReviewScope {
 	practiceSlug?: string[];
 	from?: string;
 	to?: string;
-	itemKind?: KnownItemKind;
+	itemKind?: string;
 	itemId?: string;
 	reviewId?: string;
 	resultId?: string;

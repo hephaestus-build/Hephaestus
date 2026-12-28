@@ -7,6 +7,7 @@ import { recordLevel, traceLevel } from "@/areas/reviews/admin/practice-reviews/
 import { practiceReviewsSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { itemEvent } from "@/areas/reviews/admin/practice-reviews/WorkLevel";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { reviewedWorkVersion } from "@/lib/item-kinds";
 import { PracticeReviewDrawer } from "./admin/practices/reviews/-PracticeReviewDrawer";
 import { useReviewRecordDrawer } from "./admin/practices/reviews/-use-review-record-drawer";
 
@@ -24,7 +25,6 @@ import type {
 	ReviewRef,
 } from "@/api/types.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
-import { shortVersion } from "@/areas/reviews/admin/practice-reviews/report/report-display";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
@@ -390,13 +390,14 @@ function WorkReviews({
 
 function reviewSummary(review: ReviewRef, own: ProfileReview | undefined) {
 	const results = own?.results ?? [];
+	const version = reviewedWorkVersion(review.item, review.itemVersion);
 	const problems = results.reduce((count, result) => count + result.problems.length, 0);
 	const sent = own?.feedback.filter(({ state }) => state === "DELIVERED").length ?? 0;
 	return [
 		definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label,
 		problems > 0 ? `${problems} ${problems === 1 ? "problem" : "problems"}` : undefined,
 		sent > 0 ? `${sent} feedback delivered` : undefined,
-		review.itemVersion === undefined ? undefined : `Version ${shortVersion(review.itemVersion)}`,
+		version === undefined ? undefined : `Version ${version}`,
 	]
 		.filter(Boolean)
 		.join(" · ");

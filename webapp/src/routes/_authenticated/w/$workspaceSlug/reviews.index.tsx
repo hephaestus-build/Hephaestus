@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
@@ -11,10 +11,14 @@ import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/Revie
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { InlineLink } from "@/components/ui/inline-link";
+import { supportsRepositoryReviews } from "@/lib/item-kinds";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 
-import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getWorkspaceOverviewOptions,
+	listReviewsInfiniteOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	ACTIVE_REVIEW_POLL_MS,
@@ -95,6 +99,9 @@ function ReviewsRoute() {
 
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
 	const repositoryReview = useReviewRepository(workspaceSlug);
+	const overview = useQuery(getWorkspaceOverviewOptions({ path: { workspaceSlug } }));
+	const sources = overview.data?.integrations?.connected;
+	const hasRepositorySource = sources === undefined || sources.some(supportsRepositoryReviews);
 	const record = useScopeRecordFilter(workspaceSlug, search);
 	const requested = repositoryReview.startedReviewId ?? review.accepted?.reviewId;
 	const scope = carriedScope(search);
@@ -134,9 +141,11 @@ function ReviewsRoute() {
 						>
 							Review past work
 						</DropdownMenuItem>
-						<DropdownMenuItem onSelect={repositoryReview.onOpen}>
-							Review repository
-						</DropdownMenuItem>
+						{hasRepositorySource && (
+							<DropdownMenuItem onSelect={repositoryReview.onOpen}>
+								Review repository
+							</DropdownMenuItem>
+						)}
 					</DropdownMenuContent>
 				</DropdownMenu>
 			}

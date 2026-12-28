@@ -56,14 +56,36 @@ export const Board = meta.story({
 	args: {
 		work: reviewedWork(studioCourse.work[0].item),
 		summary: "The first screen gives readers a way into the library.",
-		citations: [{ ...citation, sourceKind: "design.board.core", quote: "Find a book" }],
+		anchors: [
+			{
+				elementId: "help",
+				label: "Getting help",
+				snapshotId: null,
+				versionId: "capture-1",
+				versionNumber: 1,
+			},
+		],
+		citations: [
+			{
+				...citation,
+				sourceKind: "design.board.core",
+				path: "Arrival → Getting help",
+				quote: "Find a book",
+			},
+		],
 	},
 });
 
 export const Document = meta.story({
 	args: {
 		work: reviewedWork(seminarCourse.work[0].item),
-		citations: [{ ...citation, quote: "The study compares noise at the start of the school day." }],
+		citations: [
+			{
+				...citation,
+				path: "Method → Observations",
+				quote: "The study compares noise at the start of the school day.",
+			},
+		],
 	},
 });
 

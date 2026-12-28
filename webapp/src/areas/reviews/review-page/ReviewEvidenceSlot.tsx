@@ -39,7 +39,10 @@ export function ReviewEvidenceSlot({
 		return <p className="text-muted-foreground">The quoted evidence is unavailable to you.</p>;
 	}
 	const code = citations.filter(isNumberedPassage);
-	const other = citations.filter((citation) => !isNumberedPassage(citation));
+	const quoted = citations.filter(
+		(citation) => !isNumberedPassage(citation) && citation.quote !== null,
+	);
+	const unread = citations.filter(({ quote }) => quote === null);
 	const Icon = itemKindIcon(work.kind);
 	return (
 		<div className="min-w-0 space-y-3">
@@ -74,7 +77,22 @@ export function ReviewEvidenceSlot({
 			{code.map((citation, index) => (
 				<CodePassage key={`${citation.path}:${citation.startLine}:${index}`} citation={citation} />
 			))}
-			{other.length > 0 && <ResultEvidence citations={other} />}
+			{quoted.length > 0 && (
+				<ol aria-label="Recorded passages" className="space-y-3">
+					{quoted.map((citation, index) => (
+						<li
+							key={`${citation.sourceKind}:${citation.path ?? ""}:${index}`}
+							className="space-y-1"
+						>
+							{hasText(citation.path) && <p className="text-sm font-medium">{citation.path}</p>}
+							<blockquote className="rounded-e-md border-s-2 border-brand bg-marked/20 p-3 whitespace-pre-wrap">
+								{citation.quote}
+							</blockquote>
+						</li>
+					))}
+				</ol>
+			)}
+			{unread.length > 0 && <ResultEvidence citations={unread} />}
 		</div>
 	);
 }

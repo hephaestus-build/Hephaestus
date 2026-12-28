@@ -29,7 +29,6 @@ import { isActiveReview } from "@/components/practice-vocabulary/review-status-d
 import { useRetryView } from "@/hooks/use-retry-view";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import { problemIsRetryable } from "@/lib/problem-detail";
-import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import {
 	type PagedListState,
 	infiniteListState,
@@ -77,7 +76,7 @@ export function useReviewReport(
 	filters: ReviewReportFilters,
 ): ReviewReportData {
 	const path = { workspaceSlug, reviewId };
-	const reviewOptions = getReviewOptions({ path, ...inlinePasskey });
+	const reviewOptions = getReviewOptions({ path });
 	const reviewQuery = useQuery({
 		...reviewOptions,
 		refetchInterval: (query) =>
@@ -88,7 +87,7 @@ export function useReviewReport(
 	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
 	// A report that the reader may not read answers as unknown, so only a review whose content shows asks for it.
 	const shown = reviewQuery.data?.contentState === "SHOWN";
-	const reportOptions = getReviewReportOptions({ path, ...inlinePasskey });
+	const reportOptions = getReviewReportOptions({ path });
 	const reportQuery = useQuery({
 		...reportOptions,
 		enabled: shown,
@@ -103,7 +102,6 @@ export function useReviewReport(
 
 	const problemsOptions = listReviewReportProblemsInfiniteOptions({
 		path,
-		...inlinePasskey,
 		query: { size: REPORT_PAGE_SIZE, baselineState: filters.baseline },
 	});
 	const problemsQuery = useInfiniteQuery({
@@ -116,7 +114,6 @@ export function useReviewReport(
 	useQueryReadRefusal(problemsOptions.queryKey, problemsQuery.isError, problemsQuery.error);
 	const itemsOptions = listReviewReportItemsInfiniteOptions({
 		path,
-		...inlinePasskey,
 		query: { size: REPORT_PAGE_SIZE, status: filters.fileStatus },
 	});
 	const itemsQuery = useInfiniteQuery({
@@ -137,7 +134,6 @@ export function useReviewReport(
 		mutationFn: async () => {
 			const { data, response } = await exportReviewSarif({
 				path,
-				...inlinePasskey,
 				// Automatic parsing treats SARIF's +json media type as JSON; downloads require a Blob.
 				parseAs: "blob",
 				throwOnError: true,

@@ -26,7 +26,6 @@ import { LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -80,7 +79,6 @@ export interface SarifExport {
 }
 
 export interface ReviewReportPageProps {
-	embedded?: boolean;
 	workspaceSlug: string;
 	reviewId: string;
 	state: ReviewReportState;
@@ -106,7 +104,6 @@ const TAB_LABELS: Record<ReportTab, string> = {
 };
 
 export function ReviewReportPage({
-	embedded = false,
 	state,
 	workspaceSlug,
 	reviewId,
@@ -136,22 +133,7 @@ export function ReviewReportPage({
 			)}
 		</>
 	);
-	if (embedded) {
-		return (
-			<Section
-				id="repository-report"
-				title="Repository report"
-				description={review !== undefined && <ReportMetadata review={review} report={report} />}
-				actions={
-					report === undefined ? undefined : (
-						<ExportSarif report={report} exportSarif={exportSarif} />
-					)
-				}
-			>
-				{content}
-			</Section>
-		);
-	}
+
 	return (
 		<PageLayout>
 			<PageHeader
