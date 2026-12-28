@@ -204,6 +204,30 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldListOnlyTheReadersDocumentReview() {
+        var ownDocument = historyItem(scenario.account(), "docs.document", scenario.item());
+        var otherDocument = historyItem(data.member(scenario.workspace().getId()), "docs.document", scenario.item());
+        var at = Instant.now();
+        var ownResult = data.result(ownDocument, ResultOutcome.MET, at);
+        data.result(otherDocument, ResultOutcome.NOT_MET, at.plusSeconds(1));
+
+        get("/practice-profile/reviews?size=5")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].review.id")
+                .isEqualTo(ownResult.getReviewId().toString())
+                .jsonPath("$.content[0].review.item.kind")
+                .isEqualTo("docs.document")
+                .jsonPath("$.content[0].results.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].results[0].outcome")
+                .isEqualTo("MET");
+    }
+
+    @Test
     void shouldShowOnlyTheReadersObservationAfterTheReviewEndsAndUntilOff() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         var other = data.member(scenario.workspace().getId());

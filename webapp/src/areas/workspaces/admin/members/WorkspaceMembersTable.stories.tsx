@@ -63,6 +63,29 @@ export const Default = meta.story({
 	},
 });
 
+export const PaginatedRoster = meta.story({
+	args: {
+		rowCount: 300,
+		view: { q: "", team: "all", sort: "name", desc: false, page: 14, size: 10 },
+	},
+	decorators: [
+		(Story) => (
+			<div className="mx-auto w-full max-w-[48rem] px-4">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const pagination = canvas.getByRole("navigation", { name: "pagination" });
+		const controls = within(pagination).getAllByRole("listitem");
+		const rows = new Set(
+			controls.map((control) => Math.round(control.getBoundingClientRect().top)),
+		);
+		await expect(controls.length).toBeGreaterThan(5);
+		await expect(rows.size).toBe(1);
+	},
+});
+
 export const MultiProviderAccount = meta.story({
 	args: { members: workspaceMemberRows([multiProviderMember]), rowCount: 1 },
 	play: async ({ canvas, userEvent }) => {

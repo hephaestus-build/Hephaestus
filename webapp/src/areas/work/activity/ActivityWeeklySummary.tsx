@@ -2,11 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import {
-	type DateSpan,
-	deltaPhrase,
-	utcBucketLabel,
-} from "@/components/patterns/metrics/time-buckets";
+import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { FOCUS_RING } from "@/components/ui/focus";
 import {
 	Table,
@@ -106,7 +102,7 @@ export function ActivityWeeklySummary({
 					<>
 						{state.previous && (
 							<div>
-								{deltaPhrase(total, def.headline.count(state.previous.tally), state.previous.name)}
+								{comparison(total, def.headline.count(state.previous.tally), state.previous.name)}
 							</div>
 						)}
 						{actions.length > 0 && (
@@ -132,7 +128,7 @@ export function ActivityWeeklySummary({
 			),
 			description:
 				state.previous &&
-				deltaPhrase(
+				comparison(
 					state.overview.tally.contributions,
 					state.previous.tally.contributions,
 					state.previous.name,
@@ -142,6 +138,12 @@ export function ActivityWeeklySummary({
 		});
 	}
 	return <WeeklyWorkSeries series={series} span={state.span} week={week} />;
+}
+
+function comparison(current: number, previous: number, label: string) {
+	const change = current - previous;
+	const period = label.replace(/^the previous (.+)$/u, "the $1 before");
+	return `${change > 0 ? "+" : ""}${formatNumber(change)} against ${period}`;
 }
 
 function weeklyCounts(
@@ -190,6 +192,7 @@ export function WeeklyWorkSeries({
 									className="flex h-12 items-stretch gap-0.5"
 									role="group"
 									aria-label={`${label} by week`}
+									title={`Scale 0–${formatNumber(peak)}`}
 								>
 									{counts.map(({ start, count }) => {
 										const date = new Date(start);
@@ -219,10 +222,11 @@ export function WeeklyWorkSeries({
 										);
 									})}
 								</div>
-								<div className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
-									<div>Scale 0–{formatNumber(peak)}</div>
-									{description}
-								</div>
+								{description !== undefined && (
+									<div className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
+										{description}
+									</div>
+								)}
 							</div>
 						);
 					})}
@@ -236,9 +240,12 @@ export function WeeklyWorkSeries({
 					<TableHeader>
 						<TableRow variant="static">
 							<TableHead className="sticky left-0 z-10 bg-card">Week (UTC)</TableHead>
-							{series.map(({ label }) => (
+							{series.map(({ label, counts }) => (
 								<TableHead key={label} numeric>
 									{label}
+									<span className="block text-xs font-normal text-muted-foreground">
+										Scale 0–{formatNumber(Math.max(0, ...counts.map(({ count }) => count ?? 0)))}
+									</span>
 								</TableHead>
 							))}
 						</TableRow>

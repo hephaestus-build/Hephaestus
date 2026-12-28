@@ -77,15 +77,16 @@ function workRow(
 	days: number,
 	kinds: readonly ActivityKind[],
 	state: "OPEN" | "MERGED" | "CLOSED" = "OPEN",
+	id = number,
 ): Wire<ActivityWork> {
 	const repository = repositories[repositoryIndex];
 	const issue = kinds.includes("ISSUE_OPENED");
 	const type = issue ? "ISSUE" : "PULL_REQUEST";
 	const author = providerPerson(person);
 	return {
-		id: `work:${number}`,
+		id: `work:${id}`,
 		work: {
-			id: number,
+			id,
 			number,
 			title,
 			author,
@@ -168,16 +169,19 @@ const issueSubjects = [
 /** Use the course's teams and repositories for the work leading up to its shared pull requests. */
 function courseHistory(): Wire<ActivityWork>[] {
 	const history: Wire<ActivityWork>[] = [];
-	let nextChangeNumber = 200;
-	for (let week = 0; week < 12; week += 1) {
+	const current = [0, 0, 0, 13, 19, 9, 17, 5, 23, 12, 14, 8, 4];
+	const previous = [10, 4, 17, 12, 21, 6, 12, 19, 10, 8, 16, 5, 7];
+	const nextChangeNumber = repositories.map(() => 200);
+	for (const [week, changes] of [...current, ...previous].entries()) {
 		for (const [index, person] of orbitCourse.people.entries()) {
 			const teamIndex = orbitCourse.teams.findIndex((team) =>
 				team.people.some(({ id }) => id === person.id),
 			);
 			const repo = (teamIndex === -1 ? week : teamIndex) % repositories.length;
-			const day = week * 7 + (week === 0 ? 1 : ((index + week) % 4) + 2);
+			const day = week * 7 + ((index * 2 + week) % 5) + 1;
 			const sequence = week * orbitCourse.people.length + index;
-			if ((index + 2 * week) % 3 !== 0) {
+			const spot = (index * 11 + week * 7) % orbitCourse.people.length;
+			if (spot < Math.floor(changes / 2) + (week % 4) + 2) {
 				history.push(
 					workRow(
 						1000 + sequence,
@@ -190,26 +194,33 @@ function courseHistory(): Wire<ActivityWork>[] {
 					),
 				);
 			}
-			if (week < 3 || (index + week) % 5 === 0) {
+			if (spot >= changes) {
 				continue;
 			}
+			const number = nextChangeNumber[repo] ?? 200;
+			nextChangeNumber[repo] = number - 1;
 			const work = workRow(
-				nextChangeNumber,
+				number,
 				changeSubjects[(index + week) % changeSubjects.length] ?? "Check recorded work",
 				person,
 				repo,
 				day,
-				[opened, merged],
-				"MERGED",
+				spot % 7 === 0 ? [opened, "PULL_REQUEST_CLOSED"] : [opened, merged],
+				spot % 7 === 0 ? "CLOSED" : "MERGED",
+				2000 + sequence,
 			);
-			nextChangeNumber -= 1;
 			const peers = orbitCourse.teams[teamIndex]?.people ?? orbitCourse.people;
 			const reviewer = peers
 				.filter(({ id }) => id !== person.id)
 				.at((index + week) % (peers.length - 1));
 			history.push(work);
-			if (reviewer !== undefined) {
-				history.push(reviewedBy(work, reviewer));
+			if (reviewer !== undefined && spot % 9 !== 0) {
+				const reviewed = reviewedBy(work, reviewer);
+				history.push({
+					...reviewed,
+					actions:
+						spot % 5 === 0 ? [{ kind: "REVIEW_CHANGES_REQUESTED", count: 1 }] : reviewed.actions,
+				});
 			}
 		}
 	}
@@ -242,15 +253,6 @@ const sourceWork = [
 		comment,
 	]),
 	workRow(259, "Track jobs that retry without a delay", story.people.alex, 0, 5, [issue, comment]),
-	workRow(
-		3,
-		"Record how long the client waits",
-		story.people.alex,
-		0,
-		110,
-		[opened, merged],
-		"MERGED",
-	),
 ];
 
 const newestFirst = (a: Wire<ActivityWork>, b: Wire<ActivityWork>) =>

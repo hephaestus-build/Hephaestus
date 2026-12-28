@@ -34,6 +34,9 @@ function serveTeam() {
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 		http.get("*/workspaces/acme/teams", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/people", () =>
+			HttpResponse.json({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 }),
+		),
 		http.get("*/workspaces/acme/conversation", () => notFound()),
 		http.get("*/workspaces/acme/team-projects/mine", () =>
 			HttpResponse.json(held_.inTeam ? [{ id: TEAM, name: "Wayfinding" }] : []),
@@ -102,7 +105,7 @@ describe("the page of a team project", () => {
 			reply: () =>
 				HttpResponse.json({ status: 503, type: problemType("journal-pending") }, { status: 503 }),
 		},
-	])("leaves the team and opens Teams without it: $answer", async ({ reply }) => {
+	])("leaves the team and opens People: $answer", async ({ reply }) => {
 		const user = userEvent.setup();
 		const held = serveTeam();
 		server.use(

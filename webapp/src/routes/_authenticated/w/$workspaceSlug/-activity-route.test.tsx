@@ -1341,9 +1341,11 @@ describe("Workspace activity", () => {
 		);
 		const section = heading.closest("section");
 		assert(section);
-		await user.click(within(section).getByText(/#21.*Pull request 21/u));
-		await within(section).findByRole("link", { name: "Bob" });
-		const [opened, approved] = within(section).getAllByRole("listitem");
+		const chart = await within(section).findByRole("group", { name: "Shared work timeline" });
+		await within(chart).findByText("Approved · Bob");
+		await user.click(within(chart).getByText("Events for #21"));
+		const log = within(chart).getByRole("list", { name: "Events for #21" });
+		const [opened, approved] = within(log).getAllByRole("listitem");
 		expect(opened).toHaveTextContent("Ada");
 		expect(approved).toHaveTextContent("Bob");
 		expect(
@@ -1353,14 +1355,43 @@ describe("Workspace activity", () => {
 		).toStrictEqual([{ range: "90d", team: "5", repo: "acme/api", page: "0" }]);
 	});
 
-	it("explains Work history when the workspace has no code host", async () => {
+	it("shows only the reader's reviews when the workspace has no code host", async () => {
 		const seminar = workspaceListItem("acme", {
 			providerType: undefined,
 			displayName: "Thesis Seminar",
 		});
-		server.use(http.get("*/workspaces", () => HttpResponse.json([seminar])));
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([seminar])),
+			http.get("*/workspaces/acme/practice-profile/reviews", ({ request }) => {
+				record(request);
+				return HttpResponse.json({
+					content: [
+						{
+							review: {
+								id: "10000000-0000-4000-8000-000000003001",
+								item: {
+									id: "4001",
+									label: "Method: comparing two archives",
+									kind: "docs.document",
+								},
+								status: "COMPLETE",
+								createdAt: "2026-09-25T09:00:00Z",
+							},
+							feedback: [],
+							results: [{ outcome: "MET", problems: [], recordedAt: "2026-09-25T09:00:00Z" }],
+						},
+					],
+					totalPages: 1,
+				});
+			}),
+		);
 		renderRouteAtWithRouter("/w/acme/work?view=workspace");
-		await screen.findByText(/Work history is available for changes/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Reviews of your work" }, ROUTE_RENDER_WAIT);
+		const review = await screen.findByRole("link", { name: "Method: comparing two archives" });
+		expect(review.getAttribute("href")).toContain("/w/acme/my-reviews?review=");
+		expect(screen.queryByRole("tab", { name: "Workspace" })).toBeNull();
+		expect(screen.getByRole("list", { name: "Practice outcomes" })).toBeVisible();
+		expect(readsOf("/practice-profile/reviews")).toHaveLength(1);
 		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 		expect(readsOf("/activity/people")).toHaveLength(0);

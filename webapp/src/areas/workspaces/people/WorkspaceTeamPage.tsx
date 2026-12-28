@@ -31,7 +31,7 @@ interface WorkspaceTeamPageProps {
 	workspaceSlug: string;
 	state: PanelState<{ team: TeamInfo; subteams: readonly TeamInfo[] }>;
 	settings?: TeamSettings;
-	recentWork?: ReactNode;
+	activity?: ReactNode;
 	activityRepositories?: ReadonlySet<number>;
 }
 
@@ -39,7 +39,7 @@ export function WorkspaceTeamPage({
 	workspaceSlug,
 	state,
 	settings,
-	recentWork,
+	activity,
 	activityRepositories,
 }: WorkspaceTeamPageProps) {
 	const team = state.status === "ready" ? state.team : undefined;
@@ -186,7 +186,7 @@ export function WorkspaceTeamPage({
 							</ItemGroup>
 						)}
 					</Section>
-					{recentWork != null && <Section title="Recent work">{recentWork}</Section>}
+					{activity}
 				</>
 			)}
 		</PageLayout>

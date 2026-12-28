@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Suspense } from "react";
 
 import { getOpenWorkOptions, getOwnActivityOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
@@ -10,12 +11,11 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { TabView } from "@/components/patterns/page/TabView";
 import { workspaceIdentity } from "@/lib/account-name";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
+import { lazyComponent } from "@/lib/lazy-component";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
 import { hasScmActivity } from "@/lib/provider/provider-terms";
@@ -24,6 +24,8 @@ import { carriedSearchParams } from "@/lib/search-params";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";
+
+const workReviews = lazyComponent(async () => (await import("./-WorkReviews")).WorkReviews);
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
 async function hasOpenWork(
@@ -92,6 +94,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	loader: async ({ context, deps }) => {
 		if (hasScmActivity(context.workspace?.providerType)) {
 			await loadTab(deps.view);
+		} else {
+			await workReviews.preload();
 		}
 	},
 	head: ({ match }) => ({
@@ -108,15 +112,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 function Work() {
 	const { view = "yours" } = Route.useSearch();
 	const { workspace } = Route.useRouteContext();
+	const { workspaceSlug } = Route.useParams();
 	if (!hasScmActivity(workspace?.providerType)) {
+		const Reviews = workReviews.current();
 		return (
-			<PageLayout>
-				<PageHeader title="Work" />
-				<p className="text-sm text-muted-foreground">
-					Work history is available for changes, reviews, comments, and issues from a connected code
-					host.
-				</p>
-			</PageLayout>
+			<Suspense fallback={null}>
+				<Reviews workspaceSlug={workspaceSlug} />
+			</Suspense>
 		);
 	}
 	return <TabView key={view} tab={workTabs[view]} />;

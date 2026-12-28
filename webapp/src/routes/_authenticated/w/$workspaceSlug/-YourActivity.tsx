@@ -1,5 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { entryLabel } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
@@ -19,7 +20,6 @@ import {
 	parseActivityStack,
 	SELF_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
-import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
@@ -47,6 +47,9 @@ import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
+const ActivityDetailDrawer = lazy(async () => ({
+	default: (await import("@/areas/work/activity/ActivityDetailDrawer")).ActivityDetailDrawer,
+}));
 
 const REQUEST_REVIEW_MUTATION_KEY = ["activityRequestReview"];
 
@@ -287,14 +290,18 @@ export function YourActivity() {
 				overview={overview}
 				timeline={timeline}
 			/>
-			<ActivityDetailDrawer
-				stack={login === undefined ? [] : detailStack}
-				onClose={stackControls.close}
-				pageLabel={entryLabel("activity")}
-				providerType={providerType}
-				period={period}
-				owner={{ login, overview, workLog: timeline, categoryWorkLog }}
-			/>
+			{login !== undefined && detailStack.length > 0 && (
+				<Suspense fallback={null}>
+					<ActivityDetailDrawer
+						stack={detailStack}
+						onClose={stackControls.close}
+						pageLabel={entryLabel("activity")}
+						providerType={providerType}
+						period={period}
+						owner={{ login, overview, workLog: timeline, categoryWorkLog }}
+					/>
+				</Suspense>
+			)}
 		</>
 	);
 }

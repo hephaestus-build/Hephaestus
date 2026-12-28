@@ -1,30 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 
 import {
 	addLabelToTeamMutation,
 	getActivityFacetsOptions,
-	getActivityWorkOptions,
 	getAllTeamsOptions,
 	getWorkspaceTeamOptions,
 	removeLabelFromTeamMutation,
 	updateRepositoryVisibilityMutation,
 	updateTeamVisibilityMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { ActivityWorkLog } from "@/areas/work/activity/ActivityWorkLog";
+import {
+	activityPeriodSearchSchema,
+	activityWeekSearch,
+} from "@/areas/work/activity/activity-search";
 import { WorkspaceTeamPage } from "@/areas/workspaces/people/WorkspaceTeamPage";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
+import { hasScmActivity } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+const TeamActivity = lazy(async () => ({
+	default: (await import("./-TeamActivity")).TeamActivity,
+}));
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/teams/$teamId")({
 	head: pageHead("Team"),
+	validateSearch: activityPeriodSearchSchema.extend({ week: activityWeekSearch }),
 	beforeLoad: ({ params }) => {
 		const teamId = Number(params.teamId);
 		if (!Number.isSafeInteger(teamId) || teamId <= 0) {
@@ -51,13 +59,8 @@ function Team() {
 		enabled: access.isAdmin && access.role !== undefined,
 	});
 	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
-	const workOptions = getActivityWorkOptions({
-		path: { workspaceSlug },
-		query: { team: String(teamId), range: "30d", size: 4 },
-	});
-	const showRecentWork = team.data?.hidden === false && access.role !== undefined;
-	const recentWork = useQuery({ ...workOptions, enabled: showRecentWork });
-	useQueryReadRefusal(workOptions.queryKey, recentWork.isError, recentWork.error);
+	const providerType = access.chromeWorkspace?.providerType;
+	const showRecentWork = !team.isError && team.data?.hidden === false && access.role !== undefined;
 	const client = useQueryClient();
 	const onSuccess = async () => {
 		await invalidateWorkspaceReads(
@@ -107,26 +110,15 @@ function Team() {
 					? []
 					: (teams.data?.filter((item) => item.parentId === teamId) ?? []),
 			}))}
-			recentWork={
-				showRecentWork ? (
-					<ActivityWorkLog
-						state={panelState(recentWork, ({ content }) => ({
-							status: "ready" as const,
-							items: content,
-							stale: false,
-							hasMore: false,
-							isLoadingMore: false,
-							onLoadMore: () => undefined,
-						}))}
-						subject={{ people: "several" }}
-						personLink={(person) => (
-							<Link
-								to="/w/$workspaceSlug/people/$personId"
-								params={{ workspaceSlug, personId: `scm-${person.id}` }}
-							/>
-						)}
-						providerType={toScmProviderType(access.chromeWorkspace?.providerType)}
-					/>
+			activity={
+				showRecentWork && hasScmActivity(providerType) ? (
+					<Suspense fallback={<p role="status">Loading team work…</p>}>
+						<TeamActivity
+							workspaceSlug={workspaceSlug}
+							teamId={teamId}
+							providerType={providerType}
+						/>
+					</Suspense>
 				) : undefined
 			}
 			settings={

@@ -69,9 +69,9 @@ const meta = preview.meta({
 
 export const SelectWeek = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const buttons = within(canvas.getByRole("group", { name: "Reviews by week" })).getAllByRole(
-			"button",
-		);
+		const buttons = within(
+			await canvas.findByRole("group", { name: "Reviews by week" }),
+		).getAllByRole("button");
 		for (const button of buttons.slice(0, 1)) {
 			await userEvent.click(button);
 		}

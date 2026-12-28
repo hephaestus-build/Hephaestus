@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { lazy, Suspense } from "react";
 
 import { getWorkspaceTeamOptions } from "@/api/@tanstack/react-query.gen";
 import type { ActivityTeam } from "@/api/types.gen";
-import { selectedActivityWeek } from "@/areas/work/activity/activity-buckets";
 import { ACTIVITY_CATEGORY_DEFS } from "@/areas/work/activity/activity-kind-defs";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import {
@@ -14,38 +13,28 @@ import {
 	type WorkSearch,
 	WORKSPACE_ACTIVITY_LEVEL_KINDS,
 } from "@/areas/work/activity/activity-search";
-import {
-	ActivityWeeklySummary,
-	type ActivityWeekPicker,
-} from "@/areas/work/activity/ActivityWeeklySummary";
-import { ActivityWorkLog } from "@/areas/work/activity/ActivityWorkLog";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
-import { WorkEventSequence } from "@/areas/work/activity/WorkEventSequence";
 import { WorkspaceActivityPage } from "@/areas/work/activity/WorkspaceActivityPage";
+import { WorkspaceWeeklyActivity } from "@/areas/work/activity/WorkspaceWeeklyActivity";
 import {
 	useActivityFacets,
 	useActivityPeople,
 	useActivityWork,
 	useWorkspaceSyncing,
-	type ActivityScope,
 } from "@/areas/work/hooks/use-activity";
-import { useWorkspaceSummary } from "@/areas/work/hooks/use-workspace-summary";
 import { PeopleLink } from "@/components/patterns/details/PeopleLink";
-import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
-import { Section } from "@/components/patterns/page/Section";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { formatNumber } from "@/lib/numbers";
-import {
-	projectActivityLabel,
-	type ProviderType,
-	toScmProviderType,
-} from "@/lib/provider/provider-terms";
+import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
+const WorkspaceWorkHandoffs = lazy(async () => ({
+	default: (await import("@/areas/work/activity/WorkEventSequence")).WorkspaceWorkHandoffs,
+}));
 
 export function WorkspaceActivity() {
 	const { workspaceSlug } = Route.useParams();
@@ -160,10 +149,22 @@ export function WorkspaceActivity() {
 			weeklySummary={
 				peopleEnabled &&
 				(facets.data?.repositories.length ?? 0) > 0 && (
-					<WorkspaceWeeklyWork
+					<WorkspaceWeeklyActivity
 						scope={scope}
 						providerType={providerType}
-						search={search}
+						categoryLink={(activityCategory, label) => (
+							<InlineLink
+								render={
+									<Link
+										params={{ workspaceSlug }}
+										to="/w/$workspaceSlug/work"
+										search={{ ...search, list: "timeline", activityCategory, week: undefined }}
+									/>
+								}
+							>
+								{label}
+							</InlineLink>
+						)}
 						week={{ day: search.week, onChange: (day) => setView({ week: day }) }}
 						personLink={personLink}
 					/>
@@ -183,90 +184,17 @@ export function WorkspaceActivity() {
 					</div>
 				)
 			}
-			workEvents={(item) => (
-				<WorkEventSequence
-					item={item}
-					scope={scope}
-					providerType={providerType}
-					personLink={personLink}
-				/>
-			)}
-		/>
-	);
-}
-
-function WorkspaceWeeklyWork({
-	scope,
-	providerType,
-	search,
-	week,
-	personLink,
-}: {
-	scope: ActivityScope;
-	providerType: ProviderType;
-	search: WorkSearch;
-	week: ActivityWeekPicker;
-	personLink: (person: { id: number | string }) => ReactElement;
-}) {
-	const summary = useWorkspaceSummary(scope, true);
-	const selection = selectedActivityWeek(summary, week.day);
-	const log = useActivityWork(
-		{
-			...scope,
-			workspace: true,
-			copy: { title: "Work", providerType, people: true },
-			enabled: selection !== undefined,
-		},
-		selection?.span,
-	);
-	if (
-		summary.status === "ready" &&
-		Object.values(summary.overview.tally).every((count) => count === 0)
-	) {
-		return null;
-	}
-	return (
-		<>
-			<Section size="lg" title={`${projectActivityLabel(providerType)} by week`}>
-				<ActivityWeeklySummary
-					state={summary}
-					week={week}
-					providerType={providerType}
-					categoryLink={(activityCategory, label) => (
-						<InlineLink
-							className="w-fit"
-							render={
-								<Link
-									params={{ workspaceSlug: scope.workspaceSlug }}
-									to="/w/$workspaceSlug/work"
-									search={{ ...search, list: "timeline", activityCategory, week: undefined }}
-								/>
-							}
-						>
-							<span className="inline-flex items-center gap-2 font-medium">{label}</span>
-						</InlineLink>
-					)}
-				/>
-			</Section>
-			{selection && (
-				<Section
-					size="lg"
-					title={`Work for ${utcBucketLabel(selection.start, "WEEK", selection.span)}`}
-					actions={
-						<Button size="sm" variant="outline" onClick={() => week.onChange(undefined)}>
-							Clear week
-						</Button>
-					}
-				>
-					<ActivityWorkLog
-						state={log}
+			workEvents={(items) => (
+				<Suspense fallback={<p role="status">Loading shared work…</p>}>
+					<WorkspaceWorkHandoffs
+						items={items}
+						scope={scope}
 						providerType={providerType}
 						personLink={personLink}
-						subject={{ people: "several" }}
 					/>
-				</Section>
+				</Suspense>
 			)}
-		</>
+		/>
 	);
 }
 

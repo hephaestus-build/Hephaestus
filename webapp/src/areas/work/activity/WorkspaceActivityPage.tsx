@@ -67,7 +67,7 @@ export interface WorkspaceActivityPageProps {
 	timeline: ActivityWorkLogState;
 	weeklySummary?: ReactNode;
 	scopedTimelineNotice?: ReactNode;
-	workEvents?: (item: ActivityWorkLogItem) => ReactNode;
+	workEvents?: (items: readonly ActivityWorkLogItem[]) => ReactNode;
 }
 
 /**
@@ -165,17 +165,9 @@ export function WorkspaceActivityPage({
 							/>
 						)}
 						{view === "people" && timeline.status === "ready" && shared.length > 0 && (
-							<Section
-								size="lg"
-								title="Who worked together?"
-								description="Open a piece of work to see its recorded events. A merge or close counts for the author."
-							>
+							<Section size="lg" title="Who worked together?">
 								{workEvents ? (
-									<ul className="space-y-2">
-										{shared.map((item) => (
-											<li key={item.id}>{workEvents(item)}</li>
-										))}
-									</ul>
+									workEvents(shared)
 								) : (
 									<ActivityWorkLog
 										state={{ ...timeline, items: shared }}

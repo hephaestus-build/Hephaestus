@@ -4,6 +4,8 @@ import { daysAgo, NOW, seminarCourse, story, studioCourse, WORKSPACE } from "#sc
 import type {
 	ActivityWork,
 	ActivityWorkList,
+	FollowedItemTrace,
+	MyReview,
 	OpenWork,
 	ProfileReview,
 	TeamInfo,
@@ -176,11 +178,51 @@ function courseDirectoryHandlers() {
 			formerMember: false,
 			teams: [],
 		}));
+		const items = new Map(
+			course.work.map(({ item }, index) => [item.id, { ...item, id: String(4000 + index) }]),
+		);
+		const ownedReviews = (cookies: Readonly<Record<string, string>>) => {
+			const personId = reader(cookies).id;
+			return course.reviews.flatMap((source): Wire<ProfileReview>[] => {
+				const item = items.get(source.item.id);
+				if (item === undefined || source.person.id !== personId) return [];
+				return [
+					{
+						positionOnWork: 1,
+						totalOnWork: 1,
+						feedback: [],
+						review: {
+							item,
+							id: source.id,
+							status: source.status,
+							kind: "PRACTICE",
+							origin: source.origin,
+							createdAt: source.createdAt,
+							completedAt: source.completedAt ?? undefined,
+						},
+						results: course.observations
+							.filter((result) => result.reviewId === source.id)
+							.map((result) => ({
+								item,
+								currentness: "CURRENT",
+								id: result.id,
+								origin: source.origin,
+								outcome: result.outcome,
+								practiceName: result.practice.name,
+								practiceSlug: result.practice.slug,
+								problems: [],
+								reviewId: source.id,
+								recordedAt: result.recordedAt,
+							})),
+					},
+				];
+			});
+		};
 		return [
 			http.get(`${url}/members`, () =>
 				HttpResponse.json({
 					content: people.map((person) =>
-						ownMembership("MEMBER", {
+						ownMembership(person.id === String(story.people.theo.id) ? "OWNER" : "MEMBER", {
 							account: {
 								id: person.id,
 								displayName: person.name,
@@ -195,6 +237,54 @@ function courseDirectoryHandlers() {
 					totalPages: 1,
 				}),
 			),
+			http.get(`${url}/practice-profile/reviews`, ({ cookies, request }) => {
+				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
+				const rows = ownedReviews(cookies).filter(({ results }) => results.length > 0);
+				return HttpResponse.json({
+					content: rows.slice(0, size),
+					page: 0,
+					size,
+					totalElements: rows.length,
+					totalPages: Math.ceil(rows.length / size),
+				});
+			}),
+			http.get(`${url}/my-reviews`, ({ cookies, request }) => {
+				const size = Number(new URL(request.url).searchParams.get("size") ?? 20);
+				const content: Wire<MyReview>[] = ownedReviews(cookies).map(({ review }) => ({
+					itemId: review.item.id,
+					label: review.item.label,
+					createdAt: review.createdAt,
+					reviewId: review.id,
+					status: review.status,
+				}));
+				return HttpResponse.json({ content: content.slice(0, size) });
+			}),
+			http.get(`${url}/practices/items/:itemId/own-trace`, ({ cookies, params, request }) => {
+				const reviewId = new URL(request.url).searchParams.get("reviewId");
+				const entry = ownedReviews(cookies).find(
+					({ review }) => review.id === reviewId && review.item.id === params.itemId,
+				);
+				if (entry === undefined) {
+					return new HttpResponse(null, { status: 404 });
+				}
+				const { review, results } = entry;
+				return HttpResponse.json({
+					events: [],
+					item: review.item,
+					live: { status: review.status, stopping: false, practices: [] },
+					review,
+					results,
+				} satisfies Wire<FollowedItemTrace>);
+			}),
+			http.get(`${url}/my-reviews/:reviewId/steps`, ({ cookies, params }) => {
+				const review = course.reviews.find(
+					(candidate) =>
+						candidate.id === params.reviewId && candidate.person.id === reader(cookies).id,
+				);
+				return review === undefined
+					? new HttpResponse(null, { status: 404 })
+					: HttpResponse.json({ reviewId: review.id, contentState: "SHOWN", steps: [] });
+			}),
 			http.get(`${url}/teams`, () => HttpResponse.json([])),
 			http.get(`${url}/people`, () =>
 				HttpResponse.json({

@@ -32,7 +32,12 @@ const meta = preview.meta({
 export const Team = meta.story();
 export const RecentWork = meta.story({
 	args: {
-		recentWork: <p>Keep sampling stable when a worker restarts</p>,
+		activity: (
+			<>
+				<h2>Recent work</h2>
+				<p>Keep sampling stable when a worker restarts</p>
+			</>
+		),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Recent work" })).toBeVisible();

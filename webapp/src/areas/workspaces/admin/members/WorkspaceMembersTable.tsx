@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
 	type ColumnVisibilityState,
 	createColumnHelper,
+	FlexRender,
 	functionalUpdate,
 	type SortingState,
 	useTable,
@@ -63,6 +64,7 @@ import {
 } from "@/components/ui/select";
 import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasText } from "@/lib/text";
@@ -475,7 +477,7 @@ export function WorkspaceMembersTable({
 				id: "name",
 				header: "Name",
 				enableHiding: false,
-				meta: { className: "sticky left-0 z-10 bg-card" },
+				meta: { className: "member-name sticky left-0 z-10 bg-card" },
 				cell: ({ row }) =>
 					workspaceSlug === undefined ? (
 						<span className="font-medium">{row.original.name}</span>
@@ -731,12 +733,58 @@ export function WorkspaceMembersTable({
 	const emptyMessage = rowCount > 0 ? "Choose another page." : noMatchesMessage;
 
 	let body: ReactElement | ReactElement[];
+	const compact = useMediaQuery("(width < 40rem)");
 	const { rows } = table.getRowModel();
-	const renderRow = (row: (typeof rows)[number]) => (
-		<TableRow key={row.id}>
-			<DataTableCells cells={row.getVisibleCells()} />
-		</TableRow>
-	);
+	const renderRow = (row: (typeof rows)[number]) => {
+		const cells = row.getVisibleCells();
+		if (!compact)
+			return (
+				<TableRow key={row.id}>
+					<DataTableCells cells={cells} />
+				</TableRow>
+			);
+		const content = (id: string) => {
+			const cell = cells.find(({ column }) => column.id === id);
+			return cell === undefined ? undefined : <FlexRender cell={cell} />;
+		};
+		const primary = ["choose", "name", "teams", "role", "visibility", "actions"];
+		const details = cells.filter(({ column }) => !primary.includes(column.id));
+		return (
+			<TableRow key={row.id}>
+				<TableCell className="min-w-0 whitespace-normal">
+					<div className="flex items-start gap-2">
+						{content("choose")}
+						<div className="min-w-0 flex-1 space-y-2">
+							{content("name")}
+							{content("teams")}
+							{content("role")}
+							{details.length > 0 && (
+								<details className="text-xs text-muted-foreground">
+									<summary className="w-fit cursor-pointer">Member details</summary>
+									<dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+										{details.map((cell) => (
+											<Fragment key={cell.id}>
+												<dt className="first-letter:uppercase">
+													{cell.column.id === "review scope"
+														? "Included in reviews"
+														: cell.column.id}
+												</dt>
+												<dd className="min-w-0 wrap-anywhere">
+													<FlexRender cell={cell} />
+												</dd>
+											</Fragment>
+										))}
+									</dl>
+								</details>
+							)}
+						</div>
+						{content("visibility")}
+						{content("actions")}
+					</div>
+				</TableCell>
+			</TableRow>
+		);
+	};
 	if (grouped === true && workspaceSlug !== undefined && sortedTeams.length > 0) {
 		const groups = sortedTeams.filter(
 			(team) => view.team === "all" || view.team === String(team.id),
@@ -970,14 +1018,21 @@ export function WorkspaceMembersTable({
 				onClose={() => setConfirmation(null)}
 			/>
 
-			<Table bordered aria-label="Workspace members" aria-busy={loading || updating || undefined}>
+			<Table
+				bordered
+				aria-label="Workspace members"
+				aria-busy={loading || updating || undefined}
+				className="max-sm:[&_th:not(.member-name)]:hidden"
+			>
 				<DataTableHeader table={table} />
 				{loading ? (
 					// A page of placeholder rows under the real header, one cell per visible column.
 					<TableSkeleton
-						columns={table
-							.getVisibleLeafColumns()
-							.map((column) => SKELETON_WIDTHS[column.id] ?? null)}
+						columns={
+							compact
+								? ["w-36"]
+								: table.getVisibleLeafColumns().map((column) => SKELETON_WIDTHS[column.id] ?? null)
+						}
 						rows={view.size}
 					/>
 				) : (
@@ -988,7 +1043,7 @@ export function WorkspaceMembersTable({
 			</Table>
 
 			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">
+				<div role="status" className="order-2 text-sm text-muted-foreground sm:order-1">
 					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
 					{!loading && (
 						<span>
@@ -1003,7 +1058,7 @@ export function WorkspaceMembersTable({
 						</span>
 					)}
 				</div>
-				<div className="order-1 flex flex-col items-center gap-4 sm:order-2 sm:flex-row sm:gap-6">
+				<div className="order-1 flex w-full min-w-0 flex-col items-center gap-4 sm:order-2 sm:w-auto sm:flex-1 sm:flex-row sm:justify-end sm:gap-6">
 					<div className="flex items-center gap-2">
 						<Label
 							id="member-rows-per-page-label"

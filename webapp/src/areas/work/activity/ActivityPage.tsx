@@ -1,5 +1,5 @@
 import { HistoryIcon, UserRoundXIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import { lazy, Suspense, type ReactElement } from "react";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -14,10 +14,15 @@ import type { ActivityOverviewState } from "./activity-buckets";
 import type { ActivityPeriod } from "./activity-period";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import type { ActivityRepositoryTableProps } from "./ActivityRepositoryTable";
-import { ActivityWeeklySummary, type ActivityWeekPicker } from "./ActivityWeeklySummary";
+import { ActivityTiles } from "./ActivityTiles";
+import type { ActivityWeekPicker } from "./ActivityWeeklySummary";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
 import { PersonActivitySections, memberRepositoryState } from "./PersonActivitySections";
+
+const ActivityWeeklySummary = lazy(async () => ({
+	default: (await import("./ActivityWeeklySummary")).ActivityWeeklySummary,
+}));
 
 /** Whose activity the page reads: the account's login in this workspace, once the membership says. */
 export type ActivityAccount =
@@ -163,7 +168,13 @@ export function ActivityPage({
 							/>
 						}
 						summary={
-							<ActivityWeeklySummary state={overview} providerType={providerType} week={week} />
+							overview.status === "ready" && !overview.stale ? (
+								<Suspense fallback={<p role="status">Loading weekly activity…</p>}>
+									<ActivityWeeklySummary state={overview} providerType={providerType} week={week} />
+								</Suspense>
+							) : (
+								<ActivityTiles state={overview} providerType={providerType} />
+							)
 						}
 						repositories={memberRepositoryState(overview)}
 						repositoryLink={repositoryLink}
