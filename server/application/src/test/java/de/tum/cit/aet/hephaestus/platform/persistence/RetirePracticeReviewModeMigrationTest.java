@@ -84,7 +84,7 @@ class RetirePracticeReviewModeMigrationTest {
         assertThatThrownBy(() -> execute(database, migration))
                 .hasMessageContaining(
                         "A proposal for practice native-practice in workspace native-results has questions")
-                .hasMessageContaining("dismiss the proposal or save it without questions");
+                .hasMessageContaining("dismiss the proposal. You can first save a new one without questions.");
         execute(database, "UPDATE practice_version SET dismissed_at=now() WHERE workspace_id=978001 AND id=978008;");
         var versionsAfterDismissal = PracticeMigrationFixture.column(database, VERSIONS);
         assertThatThrownBy(() -> readBase(database, CATALOG_BASE)).hasMessageContaining("Unknown field: questions");

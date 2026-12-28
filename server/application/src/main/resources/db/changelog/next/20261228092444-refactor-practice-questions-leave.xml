@@ -33,7 +33,7 @@ BEGIN
     ORDER BY name, proposal LIMIT 1;
     IF FOUND THEN
         IF waiting_proposal THEN
-            RAISE EXCEPTION 'A proposal for % has questions. Before you upgrade, dismiss the proposal or save it without questions. If you need them in order, use a workflow.', affected_practice;
+            RAISE EXCEPTION 'A proposal for % has questions. Before you upgrade, dismiss the proposal. You can first save a new one without questions. If you need them in order, use a workflow.', affected_practice;
         END IF;
         RAISE EXCEPTION '% has questions. Before you upgrade, remove the questions. If you need them in order, use a workflow.', affected_practice;
     END IF;

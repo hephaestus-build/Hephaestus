@@ -181,7 +181,6 @@ export function definitionOfDraft(
 		script: null,
 		scan: draft.scan,
 		lineNotes: draft.lineNotes,
-		// Null when absent: the server stores a definition without questions in its old form.
 		guidance: {
 			whyItMatters: reviewTextOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),
