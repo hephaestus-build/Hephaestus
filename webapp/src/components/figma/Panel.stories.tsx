@@ -42,6 +42,9 @@ type State =
 	| "empty"
 	| "error"
 	| "delete"
+	| "copy"
+	| "fresh"
+	| "noPractice"
 	| keyof typeof reviews;
 
 const badges = [
@@ -133,6 +136,8 @@ const shownReviews: Partial<Record<State, Review[]>> = {
 	...reviews,
 	error: reviews.feedback,
 	delete: reviews.feedback,
+	fresh: reviews.feedback,
+	noPractice: reviews.feedback,
 };
 
 /** Render the plugin document without starting its Figma bridge or its sign-in flow. */
@@ -198,6 +203,11 @@ function panel(state: State, dark = false) {
 	);
 }
 
+const messages: Partial<Record<State, string>> = {
+	error: "We could not read the feedback on this board just now. We will try again.",
+	noPractice: "This workspace has no practice that gives feedback on a board.",
+};
+
 const noActions: Parameters<typeof reviewRenderer>[1] = {
 	show: (_nodes, report) => report("shown"),
 	showReview: () => undefined,
@@ -221,13 +231,13 @@ function drawReview(root: Document, state: State, actions = noActions) {
 		],
 		canSubmit,
 		locked: false,
-		message:
-			state === "error"
-				? "We could not read the feedback on this board just now. We will try again."
-				: "",
+		message: messages[state] ?? "",
 		retry: false,
 		checkAgain: ["error", "running"].includes(state),
 		deletion: state === "delete" ? "asked" : remaining,
+		fresh: state === "fresh" ? "asked" : remaining,
+		copyOf: state === "copy" ? "Bike share" : undefined,
+		form: state !== "copy" && state !== "noPractice",
 		announcement: "",
 		reviews: shown,
 	});
@@ -432,4 +442,26 @@ export const BadgeTones = meta.story({
 			{panel("badges", true)}
 		</div>
 	),
+});
+/** The file has another name than when its board got its first review: nothing shows before the answer. */
+export const CopiedFile = meta.story({
+	render: () => panel("copy"),
+	play: async ({ canvas }) => {
+		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-copy");
+		await expect(root.getElementById("review-copy")).toHaveTextContent(
+			"Is this a copy of “Bike share”?",
+		);
+		await expect(root.getElementById("review-form")).not.toBeVisible();
+		await expect(root.getElementById("reviews")).not.toBeVisible();
+	},
+});
+export const StartFresh = meta.story({ render: () => panel("fresh") });
+/** Without a practice for boards only the sentence stays, and earlier feedback still shows. */
+export const NoPractice = meta.story({
+	render: () => panel("noPractice"),
+	play: async ({ canvas }) => {
+		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-list article");
+		await expect(root.getElementById("review-form")).not.toBeVisible();
+		await expect(root.getElementById("reviews")).toBeVisible();
+	},
 });

@@ -111,7 +111,7 @@
 			#preview-status,
 			#session-status,
 			#selection,
-			#review-delete-question {
+			.question {
 				color: var(--muted-foreground);
 				font-size: 12px;
 			}
@@ -289,7 +289,7 @@
 				margin: 0;
 				padding: 4px 0;
 			}
-			#review-delete-question {
+			.question {
 				display: grid;
 				gap: 8px;
 			}
@@ -399,10 +399,20 @@
 		</section>
 		<section id="review" hidden>
 			<p id="review-no-workspaces" hidden>You have no workspace in Hephaestus.</p>
+			<label id="review-workspace-field">Workspace<select id="review-workspace"></select></label>
 			<p id="review-message" role="status" tabindex="-1"></p>
 			<ui-button><button id="review-retry" hidden>Try again</button></ui-button>
+			<div id="review-copy" class="question" hidden>
+				<p id="review-copy-text"></p>
+				<button id="review-copy-fresh" type="button">Yes, start fresh</button>
+				<button id="review-copy-renamed" type="button">No, it was renamed</button>
+			</div>
+			<section id="reviews" hidden>
+				<h2>Feedback</h2>
+				<div id="review-list"></div>
+			</section>
+			<ui-button><button id="review-check" hidden>Check again</button></ui-button>
 			<div id="review-form">
-				<label id="review-workspace-field">Workspace<select id="review-workspace"></select></label>
 				<p id="selection" role="status"></p>
 				<section id="preview" hidden>
 					<h2 id="preview-heading"></h2>
@@ -429,16 +439,17 @@
 				>
 			</div>
 			<p id="review-announcement" class="sr-only" role="status"></p>
-			<section id="reviews" hidden>
-				<h2>Feedback</h2>
-				<div id="review-list"></div>
-			</section>
-			<ui-button><button id="review-check" hidden>Check again</button></ui-button>
 			<button id="review-delete" type="button" hidden>Delete what I sent</button>
-			<div id="review-delete-question" hidden>
+			<div id="review-delete-question" class="question" hidden>
 				<p>Delete what you sent from this board? Its feedback goes for everybody.</p>
 				<ui-button><button id="review-delete-confirm">Delete</button></ui-button>
 				<button id="review-delete-keep" type="button">Keep</button>
+			</div>
+			<button id="review-fresh" type="button" hidden>Start fresh for this board</button>
+			<div id="review-fresh-question" class="question" hidden>
+				<p>Start fresh? The feedback so far no longer shows on this board.</p>
+				<button id="review-fresh-confirm" type="button">Start fresh</button>
+				<button id="review-fresh-keep" type="button">Keep</button>
 			</div>
 		</section>
 		<section id="relaunch" hidden>

@@ -38,6 +38,9 @@ await test("parseUiMessage: accepts exactly the node of a review, and exactly a 
 	const board = { type: "board", key: "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88" };
 	assert.deepStrictEqual(parseUiMessage(reviewed), reviewed);
 	assert.deepStrictEqual(parseUiMessage(board), board);
+	const start = { ...board, type: "start-board" };
+	assert.deepStrictEqual(parseUiMessage(start), start);
+	assert.deepStrictEqual(parseUiMessage({ type: "keep-board" }), { type: "keep-board" });
 	for (const bad of [
 		{ ...reviewed, node: "" },
 		{ ...reviewed, node: "x".repeat(129) },
@@ -48,6 +51,8 @@ await test("parseUiMessage: accepts exactly the node of a review, and exactly a 
 		{ ...board, key: undefined },
 		{ ...board, page: "0:1" },
 		{ type: "board" },
+		{ type: "start-board" },
+		{ ...board, type: "keep-board" },
 	]) {
 		assert.equal(parseUiMessage(bad), undefined);
 	}

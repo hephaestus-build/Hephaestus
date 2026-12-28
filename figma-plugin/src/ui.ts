@@ -3,7 +3,7 @@ import "@ui-sdk/web/button";
 import type { UiButtonElement } from "@ui-sdk/web";
 
 import { isHostFrame } from "./bridge.ts";
-import { DEFAULT_SIZE, type MainMessage, type PreviewRequest } from "./messages.ts";
+import { DEFAULT_SIZE, type MainMessage, type PreviewRequest, type UiMessage } from "./messages.ts";
 import { previewOf, selectionLabel, WHOLE_TABLE_NOTE, type PreviewRow } from "./preview.ts";
 import { createReviewFlow, newRequestKey } from "./review-flow.ts";
 import {
@@ -117,6 +117,13 @@ const flow = createReviewFlow({
 	session,
 	render: review,
 	claimBoard,
+	markBoard: (as) => {
+		const message: UiMessage =
+			as === "fresh"
+				? { type: "start-board", key: newRequestKey(globalThis.crypto) }
+				: { type: "keep-board" };
+		parent.postMessage({ pluginMessage: message }, "*");
+	},
 	reviewed: (node) => {
 		parent.postMessage({ pluginMessage: { type: "reviewed", node } }, "*");
 	},
@@ -146,14 +153,25 @@ byId("review-workspace", HTMLSelectElement).addEventListener("change", (event) =
 		flow.chooseWorkspace(event.target.value);
 	}
 });
-byId("review-delete", HTMLButtonElement).addEventListener("click", () => {
-	flow.askDelete(true);
-	byId("review-delete-keep", HTMLButtonElement).focus();
-});
-byId("review-delete-keep", HTMLButtonElement).addEventListener("click", () => {
-	flow.askDelete(false);
-	byId("review-delete", HTMLButtonElement).focus();
-});
+for (const act of ["delete", "fresh"] as const) {
+	const offer = byId(`review-${act}`, HTMLButtonElement);
+	const keep = byId(`review-${act}-keep`, HTMLButtonElement);
+	offer.addEventListener("click", () => {
+		flow.askAgain(act);
+		keep.focus();
+	});
+	keep.addEventListener("click", () => {
+		flow.askAgain(undefined);
+		offer.focus();
+	});
+}
+for (const [id, as] of [
+	["review-fresh-confirm", "fresh"],
+	["review-copy-fresh", "fresh"],
+	["review-copy-renamed", "renamed"],
+] as const) {
+	byId(id, HTMLButtonElement).addEventListener("click", () => flow.answerBoard(as));
+}
 
 function fill(list: HTMLUListElement, texts: readonly string[]) {
 	list.replaceChildren(

@@ -7,8 +7,10 @@ import {
 	claimBoardKey,
 	hasReviewRelaunch,
 	inspectNode,
-	readBoardKey,
+	keepBoard,
+	readBoard,
 	removeReviewRelaunch,
+	startBoard,
 } from "./node-capabilities.ts";
 
 /** A node as Figma gives it for some FigJam tables and their cells: none of the relaunch or plugin-data methods. */
@@ -130,22 +132,24 @@ function page(id: string, shared = new Map<string, string>()) {
 const first = "0f6c2a4e-8b1d-4c3f-9e7a-5d2b1c0a9f88";
 const second = "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d";
 
+const FILE = "Riverside Loop · journey map";
+
 await test("board key: a page keeps the first key it gets", () => {
 	const board = page("0:1");
-	assert.equal(readBoardKey(board), undefined);
-	assert.equal(claimBoardKey(board, first), first);
-	assert.equal(claimBoardKey(board, second), first);
-	assert.equal(readBoardKey(board), first);
+	assert.equal(readBoard(board, FILE), undefined);
+	assert.equal(claimBoardKey(board, FILE, first), first);
+	assert.equal(claimBoardKey(board, FILE, second), first);
+	assert.deepEqual(readBoard(board, FILE), { key: first });
 	assert.equal(board.shared.size, 1);
 });
 
 await test("board key: a duplicate of the page does not read the feedback of the original", () => {
 	const board = page("0:1");
-	claimBoardKey(board, first);
+	claimBoardKey(board, FILE, first);
 	const duplicate = page("7:1", new Map(board.shared));
-	assert.equal(readBoardKey(duplicate), undefined);
-	assert.equal(claimBoardKey(duplicate, second), second);
-	assert.equal(readBoardKey(board), first);
+	assert.equal(readBoard(duplicate, FILE), undefined);
+	assert.equal(claimBoardKey(duplicate, FILE, second), second);
+	assert.deepEqual(readBoard(board, FILE), { key: first });
 });
 
 await test("board key: a page that refuses, or a value of another shape, has none", () => {
@@ -157,8 +161,23 @@ await test("board key: a page that refuses, or a value of another shape, has non
 			throw new Error("refused");
 		},
 	};
-	assert.equal(claimBoardKey(refusing, first), undefined);
-	assert.equal(claimBoardKey({ type: "PAGE", id: "0:1" }, first), undefined);
-	const foreign = page("0:1", new Map([["hephaestus/board", "workspace/autumn 0:1"]]));
-	assert.equal(readBoardKey(foreign), undefined);
+	assert.equal(claimBoardKey(refusing, FILE, first), undefined);
+	assert.equal(claimBoardKey({ type: "PAGE", id: "0:1" }, FILE, first), undefined);
+	const foreign = page("0:1", new Map([["hephaestus/board", `workspace/autumn 0:1 ${FILE}`]]));
+	assert.equal(readBoard(foreign, FILE), undefined);
+});
+
+await test("board key: a file with another name gives no key until a person says what it is", () => {
+	const board = page("0:1");
+	claimBoardKey(board, FILE, first);
+	const copy = page("0:1", new Map(board.shared));
+	const name = `${FILE} (Copy)`;
+	assert.deepEqual(readBoard(copy, name), { copyOf: FILE });
+	assert.equal(claimBoardKey(copy, name, second), undefined);
+	assert.deepEqual(readBoard(copy, name), { copyOf: FILE });
+	startBoard(copy, name, second);
+	assert.deepEqual(readBoard(copy, name), { key: second });
+	assert.deepEqual(readBoard(board, FILE), { key: first });
+	keepBoard(board, "Riverside Loop 2027");
+	assert.deepEqual(readBoard(board, "Riverside Loop 2027"), { key: first });
 });

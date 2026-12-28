@@ -165,7 +165,7 @@ await test("the built plugin gives the board its key once, and tells it with eac
 	assert.deepEqual(last(host, "board"), { type: "board", key: BOARD });
 	host.select([node(host, tableInSection().id)]);
 	await host.fire("noop");
-	assert.equal(last(host, "selection").board, BOARD);
+	assert.deepEqual(last(host, "selection").board, { key: BOARD });
 	noneMissing(host);
 });
 

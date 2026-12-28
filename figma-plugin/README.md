@@ -117,8 +117,10 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
 - The key says which board is open. It is not enough to read feedback: Hephaestus also asks for a sign-in and a current membership of the workspace that reviewed the board.
   Any plugin can read shared plugin data. The key names no workspace, person, review or feedback.
 - The plugin stores the page ID beside the key. A duplicate of a page has another ID, so the plugin gives it a new key.
-  A duplicate of a file keeps the page IDs. The plugin cannot notice it, so both files show the same reviews.
-  If two members start the first review of a page at the same moment, the last key that Figma keeps wins.
+- A duplicate of a file keeps the page IDs. Figma gives `figma.fileKey` only to private plugins, so the plugin also stores the file's name beside the key.
+  If the name is different, the main thread sends the panel the stored name and not the key. The panel shows no review and takes no request until a person answers.
+  A duplicate with the same name stays unnoticed. **Start fresh for this board** gives it a new key. The server never gets the file's name.
+- If two members start the first review of a page at the same moment, the last key that Figma keeps wins.
 - After a review starts, the plugin writes the **Review with Hephaestus** relaunch button on the section, frame or table that it was for.
   The button holds only its command and the fixed text "Opens Hephaestus on the selected work". A refusal by Figma leaves the review as it is.
 - The file holds no workspace, person, review, status or feedback.

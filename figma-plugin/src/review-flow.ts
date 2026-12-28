@@ -8,6 +8,7 @@ import type {
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, HostSession, Problem } from "./host-session.ts";
 import { isolated } from "./isolated.ts";
+import type { StoredBoard } from "./messages.ts";
 import type { PageExtent } from "./previewer.ts";
 
 const BOARD_KIND = "design.board";
@@ -65,6 +66,12 @@ export interface ReviewView {
 	checkAgain: boolean;
 	/** "Delete what I sent" shows once the board has a review, and asks the member again before it deletes. */
 	deletion: "none" | "offered" | "asked";
+	/** "Start fresh for this board" shows once the board has a review, and asks the member again. */
+	fresh: "none" | "offered" | "asked";
+	/** The name that the file had when its board got the key. The member must say first whether this is a copy. */
+	copyOf: string | undefined;
+	/** The selection, the practices and "Get feedback" show only where a review can start. */
+	form: boolean;
 	/** What a screen reader hears when the status of the newest review changes. */
 	announcement: string;
 	reviews: ReviewCard[];
@@ -84,6 +91,8 @@ interface Options {
 	render: (view: ReviewView) => void;
 	/** Gives the open board its key, and answers the key that the board holds, or undefined if Figma refused. */
 	claimBoard: () => Promise<string | undefined>;
+	/** Gives the open board a new key, or keeps its key under the file's name of now. The board is read again then. */
+	markBoard: (as: "fresh" | "renamed") => void;
 	/** Hephaestus started a review of work from this node, so the node can offer the way back to the panel. */
 	reviewed: (node: string) => void;
 	/** Reads the member's workspaces again, as the panel does after it connects. */
@@ -258,6 +267,7 @@ export function createReviewFlow({
 	session,
 	render,
 	claimBoard,
+	markBoard,
 	reviewed,
 	reloadWorkspaces,
 	now,
@@ -271,7 +281,13 @@ export function createReviewFlow({
 	const pickedMeanwhile = () => picked;
 	/** The key that the open board holds. A board without one was never sent. */
 	let board: string | undefined;
+	/** The file has another name than when its board got the key. Nothing of that key is known here. */
+	let copyOf: string | undefined;
+	/** The member said what the board is, and Figma has not answered yet. */
+	let marking = false;
 	let practices: readonly HostPracticeChoice[] = [];
+	/** The workspace answered that it has no practice for a board. */
+	let noPractice = false;
 	const chosen = new Set<number>();
 	let preview: PreviewToSend | undefined;
 	/** What came of the member's own act. */
@@ -284,7 +300,8 @@ export function createReviewFlow({
 		| { kind: "review"; versionId: string; practiceIds: number[]; root: string | undefined }
 		| { kind: "practices" }
 		| undefined;
-	let deleting = false;
+	/** The question that waits for the member's second word. */
+	let asked: "delete" | "fresh" | undefined;
 	let reviews: readonly HostBoardReviewSummary[] = [];
 	const details = new Map<string, HostBoardReview>();
 	const opened = new Set<string>();
@@ -324,6 +341,10 @@ export function createReviewFlow({
 		let blocked = "";
 		if (workspace !== undefined && !takesBoards) {
 			blocked = "This workspace takes no boards.";
+		} else if (noPractice) {
+			blocked = workspace?.managesPractices
+				? "This workspace has no practice that gives feedback on a board. Add one in Practice setup, or change its feedback mode."
+				: "This workspace has no practice that gives feedback on a board.";
 		}
 		return {
 			visible: workspaces !== undefined,
@@ -339,26 +360,32 @@ export function createReviewFlow({
 			})),
 			canSubmit:
 				takesBoards &&
+				copyOf === undefined &&
 				preview !== undefined &&
 				!preview.tooLarge &&
 				chosen.size > 0 &&
 				chosen.size <= MAX_PRACTICES &&
 				!busy,
 			locked: busy,
-			message: [message, reading, blocked].filter((text) => text !== "").join(" "),
+			message: [message, reading, copyOf === undefined ? blocked : ""]
+				.filter((text) => text !== "")
+				.join(" "),
 			retry: retry !== undefined && !busy,
 			checkAgain: paused,
-			deletion: offeredDeletion(),
+			deletion: offered("delete"),
+			fresh: offered("fresh"),
+			copyOf: copyOf === undefined ? undefined : isolated(copyOf),
+			form: copyOf === undefined && blocked === "",
 			announcement: reviews[0]?.statusText ?? "",
 			reviews: cards(),
 		};
 	}
 
-	function offeredDeletion() {
+	function offered(act: "delete" | "fresh") {
 		if (busy || reviews.length === 0) {
 			return "none" as const;
 		}
-		return deleting ? ("asked" as const) : ("offered" as const);
+		return asked === act ? ("asked" as const) : ("offered" as const);
 	}
 
 	function emit() {
@@ -374,7 +401,7 @@ export function createReviewFlow({
 		details.clear();
 		opened.clear();
 		paused = false;
-		deleting = false;
+		asked = undefined;
 		message = "";
 		reading = "";
 		if (retry?.kind === "review") {
@@ -388,6 +415,7 @@ export function createReviewFlow({
 		leaveBoard();
 		workspace = undefined;
 		practices = [];
+		noPractice = false;
 		chosen.clear();
 		retry = undefined;
 	}
@@ -411,11 +439,7 @@ export function createReviewFlow({
 			for (const { practiceId } of practices.slice(0, MAX_PRACTICES)) {
 				chosen.add(practiceId);
 			}
-			if (practices.length === 0 && from.boardReviews) {
-				message = from.managesPractices
-					? "This workspace has no practice that gives feedback on a board. Add one in Practice setup, or change its feedback mode."
-					: "This workspace has no practice that gives feedback on a board.";
-			}
+			noPractice = practices.length === 0;
 		} else if (answer.problem.slug === "unknown-workspace") {
 			workspaceGone(from);
 			return;
@@ -628,7 +652,7 @@ export function createReviewFlow({
 		const { signal } = approved;
 		busy = true;
 		retry = undefined;
-		deleting = false;
+		asked = undefined;
 		message = "Sending your board…";
 		emit();
 		const key = board ?? (await claimBoard());
@@ -714,13 +738,22 @@ export function createReviewFlow({
 			void findWorkspace();
 		},
 
-		/** The key that the open board holds, or `undefined` for a board that was never sent. */
-		setBoard(next: string | undefined) {
-			if (next === board) {
+		/** The open board, or `undefined` for one that was never sent. */
+		setBoard(open: StoredBoard) {
+			const next = open !== undefined && "key" in open ? open.key : undefined;
+			const name = open !== undefined && "copyOf" in open ? open.copyOf : undefined;
+			const refused = marking;
+			marking = false;
+			if (next === board && name === copyOf) {
+				if (refused) {
+					message = "Figma did not let Hephaestus mark this board.";
+					emit();
+				}
 				return;
 			}
 			leaveBoard();
 			board = next;
+			copyOf = name;
 			emit();
 			if (workspaces !== undefined) {
 				void findWorkspace();
@@ -796,21 +829,34 @@ export function createReviewFlow({
 			emit();
 		},
 
-		askDelete(asked: boolean) {
-			deleting = asked;
+		/** Asks the member again before the act, or takes the question back. */
+		askAgain(act: "delete" | "fresh" | undefined) {
+			asked = act;
 			emit();
+		},
+
+		/** The member's answer about a file with another name, or the second word on "Start fresh for this board". */
+		answerBoard(as: "fresh" | "renamed") {
+			if (busy || (copyOf === undefined && !(as === "fresh" && asked === "fresh"))) {
+				return;
+			}
+			asked = undefined;
+			marking = true;
+			message = "";
+			emit();
+			markBoard(as);
 		},
 
 		/** Deletes what this member sent from the board, with the reviews and the feedback of it. */
 		async deleteSent() {
 			const from = workspace;
 			const key = board;
-			if (busy || !deleting || from === undefined || key === undefined) {
+			if (busy || asked !== "delete" || from === undefined || key === undefined) {
 				return;
 			}
 			const own = here.signal;
 			busy = true;
-			deleting = false;
+			asked = undefined;
 			retry = undefined;
 			message = "Deleting…";
 			emit();

@@ -1917,6 +1917,9 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 			/* These tests read the view. */
 		},
 		claimBoard: async () => boardKey,
+		markBoard() {
+			/* These tests open no copy. */
+		},
 		reviewed() {
 			/* These tests do not read the file's relaunch button. */
 		},

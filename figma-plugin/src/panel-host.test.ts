@@ -56,6 +56,7 @@ Object.assign(globalThis, {
 		editorType: "figjam",
 		command: "",
 		currentPage: page,
+		root: { name: "Riverside Loop" },
 		clientStorage: { getAsync: async () => undefined, setAsync: async () => undefined },
 		showUI: () => {
 			shown += 1;
@@ -206,13 +207,13 @@ await test("the panel hears the key of the open board, also after a change of th
 	uiEvents.emit("message", { type: "board", key: "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d" });
 	assert.deepEqual(posted.at(-1), { type: "board", key: boardKey });
 	figmaEvents.emit("selectionchange");
-	assert.equal(boardOf(), boardKey);
+	assert.deepEqual(boardOf(), { key: boardKey });
 	Object.assign(figma, { currentPage: { ...pageData("0:2"), selection: [] } });
 	figmaEvents.emit("currentpagechange");
 	assert.equal(boardOf(), undefined);
 	Object.assign(figma, { currentPage: page });
 	figmaEvents.emit("currentpagechange");
-	assert.equal(boardOf(), boardKey);
+	assert.deepEqual(boardOf(), { key: boardKey });
 	figmaEvents.emit("close");
 	await panel;
 	assert.equal(figmaEvents.count("currentpagechange"), 0);
@@ -255,4 +256,26 @@ await test("in a Figma Design file the panel hears at once that the plugin reads
 		Object.assign(figma, { editorType: "figjam" });
 		page.selection = [];
 	}
+});
+
+await test("a copied file tells the panel only the name of the original, until a person answers", async () => {
+	const panel = openPanel({ relaunch: true });
+	uiEvents.emit("message", { type: "board", key: boardKey });
+	posted.length = 0;
+	Object.assign(figma, { root: { name: "Riverside Loop (Copy)" } });
+	figmaEvents.emit("selectionchange");
+	const copy = { copyOf: "Riverside Loop" };
+	assert.deepEqual(boardOf(), copy);
+	uiEvents.emit("message", { type: "board", key: "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d" });
+	figmaEvents.emit("selectionchange");
+	assert.deepEqual(boardOf(), copy);
+	assert.equal(JSON.stringify(posted).includes(boardKey), false);
+	uiEvents.emit("message", { type: "keep-board" });
+	assert.deepEqual(boardOf(), { key: boardKey });
+	const key = "6a1d3b5c-2e4f-4a8b-9c0d-1e2f3a4b5c6d";
+	uiEvents.emit("message", { type: "start-board", key });
+	assert.deepEqual(boardOf(), { key });
+	figmaEvents.emit("close");
+	await panel;
+	Object.assign(figma, { root: { name: "Riverside Loop" } });
 });

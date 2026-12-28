@@ -1,4 +1,4 @@
-import { isBoardKey } from "./messages.ts";
+import { isBoardKey, type StoredBoard } from "./messages.ts";
 
 /**
  * The relaunch and plugin-data methods of a Figma node. Some FigJam table nodes and their cells have none of them, and
@@ -44,6 +44,7 @@ export const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE
 /**
  * Where a page keeps its board key. Shared data, because the widget runs under its own plugin id and reads it too. Any
  * plugin can read it, and the key is random: it names no person, workspace, review or content.
+ * The page ID and the name of the file stand beside it, so that a copy can be told from the original.
  */
 export const SHARED_NAMESPACE = "hephaestus";
 export const BOARD_KEY = "board";
@@ -51,30 +52,55 @@ export const BOARD_KEY = "board";
 type Page = CapabilityNode & { readonly id: string };
 
 /**
- * The page's board key, or undefined where it has none. Figma copies the data of a page that somebody duplicates, but
- * gives the copy another id, so a key that was stored for another page counts as none.
+ * The page's board, or undefined where it has none. Figma copies the data of a page that somebody duplicates, but gives
+ * the copy another ID, so a key that was stored for another page counts as none. A duplicate of the whole file keeps the
+ * page IDs, and Figma gives the file's key only to private plugins. Its name is the only sign: under another name, the
+ * page gives no key until a person says whether the file is a copy.
  */
-export function readBoardKey(page: Page): string | undefined {
+export function readBoard(page: Page, fileName: string): StoredBoard {
+	const stored = storedBoard(page);
+	if (stored === undefined) {
+		return undefined;
+	}
+	return stored.fileName === fileName ? { key: stored.key } : { copyOf: stored.fileName };
+}
+
+function storedBoard(page: Page) {
 	try {
-		const [key, pageId] = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY).split(" ") ?? [];
-		return pageId === page.id && isBoardKey(key) ? key : undefined;
+		const value = page.getSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY) ?? "";
+		const [, key, pageId, fileName] = /^(\S+) (\S+) (.*)$/su.exec(value) ?? [];
+		return pageId === page.id && isBoardKey(key) && fileName !== undefined
+			? { key, fileName }
+			: undefined;
 	} catch {
 		return undefined;
 	}
 }
 
-/** Gives the page the key unless it holds one, and answers the key that it holds now: none if Figma refused. */
-export function claimBoardKey(page: Page, key: string): string | undefined {
-	const held = readBoardKey(page);
-	if (held !== undefined) {
-		return held;
-	}
+/** Gives the page this key in place of any other. If Figma refuses, the page keeps what it holds. */
+export function startBoard(page: Page, fileName: string, key: string) {
 	try {
-		page.setSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY, `${key} ${page.id}`);
+		page.setSharedPluginData?.(SHARED_NAMESPACE, BOARD_KEY, `${key} ${page.id} ${fileName}`);
 	} catch {
-		// The read below answers whether the page has a key.
+		// Each caller reads the page again.
 	}
-	return readBoardKey(page);
+}
+
+/** The file has another name and is no copy: the page keeps its key under the name of now. */
+export function keepBoard(page: Page, fileName: string) {
+	const stored = storedBoard(page);
+	if (stored !== undefined) {
+		startBoard(page, fileName, stored.key);
+	}
+}
+
+/** Gives the page the key unless it holds one, and answers the key that it gives now: none if Figma refused. */
+export function claimBoardKey(page: Page, fileName: string, key: string): string | undefined {
+	if (readBoard(page, fileName) === undefined) {
+		startBoard(page, fileName, key);
+	}
+	const held = readBoard(page, fileName);
+	return held !== undefined && "key" in held ? held.key : undefined;
 }
 
 /** The one relaunch command that the plugin gives a node. Its button is named in `manifest.json`. */

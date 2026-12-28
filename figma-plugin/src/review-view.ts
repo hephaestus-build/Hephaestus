@@ -147,6 +147,10 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		list: byId("review-list", dom.HTMLElement, root),
 		remove: byId("review-delete", dom.HTMLButtonElement, root),
 		removeQuestion: byId("review-delete-question", dom.HTMLElement, root),
+		fresh: byId("review-fresh", dom.HTMLButtonElement, root),
+		freshQuestion: byId("review-fresh-question", dom.HTMLElement, root),
+		copy: byId("review-copy", dom.HTMLElement, root),
+		copyText: byId("review-copy-text", dom.HTMLElement, root),
 	};
 	const { message, list } = controls;
 	const drawn = new Map<string, string>();
@@ -292,7 +296,7 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		const none = view.workspaces.every(({ value }) => value === "");
 		controls.section.hidden = !view.visible;
 		controls.noWorkspaces.hidden = !none;
-		controls.form.hidden = none;
+		setHidden(controls.form, none || !view.form);
 		if (changed("workspaces", view.workspaces)) {
 			controls.workspace.replaceChildren(
 				...optionElements(view.workspaces, () => root.createElement("option")),
@@ -303,7 +307,7 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		}
 		controls.workspace.disabled = view.locked;
 		// With one workspace there is nothing to choose.
-		controls.workspaceField.hidden = view.workspaces.length === 1;
+		controls.workspaceField.hidden = none || view.workspaces.length === 1;
 		drawPractices(view);
 		controls.submit.toggleAttribute("disabled", !view.canSubmit);
 		if (message.textContent !== view.message) {
@@ -318,5 +322,11 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		drawReviews(view.reviews);
 		setHidden(controls.remove, view.deletion !== "offered");
 		setHidden(controls.removeQuestion, view.deletion !== "asked");
+		setHidden(controls.fresh, view.fresh !== "offered");
+		setHidden(controls.freshQuestion, view.fresh !== "asked");
+		if (view.copyOf !== undefined) {
+			controls.copyText.textContent = `Is this a copy of “${view.copyOf}”?`;
+		}
+		setHidden(controls.copy, view.copyOf === undefined);
 	};
 }

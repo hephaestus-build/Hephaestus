@@ -3,8 +3,10 @@ import {
 	addReviewRelaunch,
 	claimBoardKey,
 	hasReviewRelaunch,
-	readBoardKey,
+	keepBoard,
+	readBoard,
 	removeReviewRelaunch,
+	startBoard,
 	TAGGABLE,
 } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
@@ -51,7 +53,7 @@ let withRelaunch = false;
 export function sendSelection() {
 	const { nodes: selection } = readSelection();
 	const [only] = selection;
-	const board = readBoardKey(figma.currentPage);
+	const board = readBoard(figma.currentPage, figma.root.name);
 	send({
 		type: "selection",
 		...(board === undefined ? {} : { board }),
@@ -221,8 +223,18 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 			return;
 		}
 		if (message.type === "board") {
-			const key = claimBoardKey(figma.currentPage, message.key);
+			const key = claimBoardKey(figma.currentPage, figma.root.name, message.key);
 			send({ type: "board", ...(key === undefined ? {} : { key }) });
+			return;
+		}
+		if (message.type === "start-board") {
+			startBoard(figma.currentPage, figma.root.name, message.key);
+			sendSelection();
+			return;
+		}
+		if (message.type === "keep-board") {
+			keepBoard(figma.currentPage, figma.root.name);
+			sendSelection();
 			return;
 		}
 		const read = readSelection();

@@ -1,6 +1,9 @@
 import type { PageExtent, PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
+/** What a page says about its board: its key, or the name of the file that the key was stored in, if that is another. */
+export type StoredBoard = { readonly key: string } | { readonly copyOf: string } | undefined;
+
 export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
 
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
@@ -11,8 +14,8 @@ export type MainMessage =
 			summary: SelectionSummary;
 			/** Exactly one node is selected and it carries the plugin's relaunch button. */
 			relaunch: boolean;
-			/** The key of the open board, if it was sent before. */
-			board?: string;
+			/** The open board, if it was sent before. */
+			board?: StoredBoard;
 	  }
 	/** The key that the open board holds now. Without one, Figma refused to store it. */
 	| { type: "board"; key?: string }
@@ -57,6 +60,10 @@ export type UiMessage =
 	| { type: "reviewed"; node: string }
 	/** Gives the open board this key, unless it holds one. The panel makes it: the main thread has no Web Crypto. */
 	| { type: "board"; key: string }
+	/** Gives the open board this key in place of the one it holds. */
+	| { type: "start-board"; key: string }
+	/** The open file has another name now, and it is no copy. */
+	| { type: "keep-board" }
 	| { type: "remove-relaunch" }
 	| PreviewRequest
 	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
@@ -157,6 +164,9 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 	if (value.type === "remove-relaunch") {
 		return keys === 1 ? { type: "remove-relaunch" } : undefined;
 	}
+	if (value.type === "keep-board") {
+		return keys === 1 ? { type: "keep-board" } : undefined;
+	}
 	return parseRecord(value, keys);
 }
 
@@ -183,12 +193,12 @@ function parseRecord(value: object, keys: number): UiMessage | undefined {
 	}
 	if (
 		"type" in value &&
-		value.type === "board" &&
+		(value.type === "board" || value.type === "start-board") &&
 		keys === 2 &&
 		"key" in value &&
 		isBoardKey(value.key)
 	) {
-		return { type: "board", key: value.key };
+		return { type: value.type, key: value.key };
 	}
 	return undefined;
 }
