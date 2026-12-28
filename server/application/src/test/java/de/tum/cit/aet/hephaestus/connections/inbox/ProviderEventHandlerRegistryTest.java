@@ -94,7 +94,7 @@ class ProviderEventHandlerRegistryTest extends BaseUnitTest {
 
         @Override
         public Answer handle(Event delivery, EventSteps attempt) {
-            // no-op — only key() is exercised in this suite
+            // This test suite uses the handler only to register its tool and event name.
             return new Answer.Done();
         }
     }

@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -24,6 +26,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
@@ -53,13 +56,15 @@ public final class StoredEventHandling {
         };
     }
 
-    /** Dispatches an event whose handler needs the stored sender but has no real writes. */
-    public static void dispatchWithoutStore(EventHandler handler, ProviderEvent event) {
-        var inbox = new ProviderEventDispatch(
-                mock(ProviderEventStore.class),
-                new PassThroughTransactionTemplate(),
-                ProviderEventConsumerPropertiesFixture.defaults());
-        dispatch(inbox, 1, 1, event, handler);
+    /** Dispatches a delivery without recording its steps or settling a row. */
+    public static void dispatchWithoutStore(
+            EventHandler handler, ProviderEvent event, TransactionTemplate transactions) {
+        // An unstored delivery has no real row that the handler can refer to or erase.
+        long eventId = -1;
+        var store = mock(ProviderEventStore.class);
+        lenient().when(store.claimStep(eq(eventId), eq(1), anyString())).thenReturn(true);
+        var inbox = new ProviderEventDispatch(store, transactions, ProviderEventConsumerPropertiesFixture.defaults());
+        dispatch(inbox, eventId, 1, event, handler);
     }
 
     /** Does {@code work} as the handling of a {@link #leased} event. Returns whether it erased that event. */

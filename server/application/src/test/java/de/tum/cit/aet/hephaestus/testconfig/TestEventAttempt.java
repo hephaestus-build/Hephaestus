@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Objects;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Runs handler writes without recording their steps. Tests of retries dispatch a stored event. */
@@ -42,13 +43,22 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
 
     /** Dispatches a delivery for tests that exercise the stored sender. */
     public static void handle(EventHandler handler, ProviderEvent event) {
-        configure(handler, new PassThroughTransactionTemplate());
-        StoredEventHandling.dispatchWithoutStore(handler, event);
+        handle(handler, event, new PassThroughTransactionTemplate(), JsonMapper.shared());
+    }
+
+    static void handle(
+            EventHandler handler, ProviderEvent event, TransactionTemplate transactions, ObjectMapper mapper) {
+        configure(handler, transactions, mapper);
+        StoredEventHandling.dispatchWithoutStore(handler, event, transactions);
     }
 
     public static void configure(EventHandler handler, TransactionTemplate transactions) {
+        configure(handler, transactions, JsonMapper.shared());
+    }
+
+    private static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
         if (ReflectionTestUtils.getField(handler, "eventMapper") == null) {
-            ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", JsonMapper.shared(), transactions);
+            ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", mapper, transactions);
         }
     }
 

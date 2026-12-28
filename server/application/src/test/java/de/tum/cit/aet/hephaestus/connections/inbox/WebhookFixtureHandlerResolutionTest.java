@@ -61,9 +61,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>Ground truth without a Spring context.</b> The set of registered keys is read straight from the
  * production handler classes: every concrete {@link EventHandler} under the kind's package
- * is reflectively constructed with null collaborators (their constructors only assign fields; the
- * {@code EventTypeKey} is built from compile-time literals in the {@code super(...)} call) and its
- * {@link EventHandler#eventName()} recorded. No database, no beans — but zero drift from reality.
+ * is reflectively constructed with null collaborators. The test reads its tool and event name.
  *
  * <p><b>"Claims to handle".</b> A fixture is only required to resolve when its event token is the suffix
  * of some registered key — i.e. the system genuinely handles that event type on <em>some</em> tier.
@@ -540,9 +538,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     }
 
     /**
-     * Construct a handler purely to read {@link EventHandler#eventName()}. Handler constructors
-     * only assign their collaborators to fields, and {@code key()} returns a constant, so null collaborators
-     * are safe here.
+     * Construct a handler to read its tool and event name. Neither method calls a collaborator.
      */
     private static EventHandler instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
         Constructor<?> ctor = Arrays.stream(clazz.getDeclaredConstructors())

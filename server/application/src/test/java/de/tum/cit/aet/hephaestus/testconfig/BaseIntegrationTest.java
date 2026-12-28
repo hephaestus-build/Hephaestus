@@ -28,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -82,6 +83,9 @@ public abstract class BaseIntegrationTest {
     @Autowired
     private TransactionTemplate eventTransactions;
 
+    @Autowired
+    private ObjectMapper eventMapper;
+
     /** Handles {@code payload} as the first attempt of an event that arrived now. No event is stored. */
     protected <T> void handle(EventHandler handler, T payload) {
         handle(handler, payload, Instant.now());
@@ -93,7 +97,7 @@ public abstract class BaseIntegrationTest {
 
     /** Handles {@code event} as its first attempt, but does not store it. */
     protected void handle(EventHandler handler, ProviderEvent event) {
-        TestEventAttempt.handle(handler, event);
+        TestEventAttempt.handle(handler, event, eventTransactions, eventMapper);
     }
 
     @BeforeEach

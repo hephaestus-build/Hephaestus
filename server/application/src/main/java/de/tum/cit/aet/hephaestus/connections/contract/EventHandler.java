@@ -7,8 +7,8 @@ public interface EventHandler {
     String eventName();
 
     /**
-     * Runs without a transaction, so a handler can ask the provider first. Each write claims a step in its own
-     * transaction.
+     * Runs without a transaction, so a handler can ask the provider first. A step claim shares the transaction
+     * of the writes it tracks.
      *
      * <p>What this method throws decides about the event: the inbox tries it again or keeps it for a replay. So a handler
      * does not swallow a failure.

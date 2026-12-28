@@ -51,10 +51,6 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubRepositoryEventDTO> {
-    // Org tier, not repository tier — see the class javadoc. Must stay in lockstep with GitHubSubjectKeyDeriver's
-    // org-scoping of the `repository` event: registering this on `repository.` again makes every repository lifecycle
-    // event resolve no handler and be ACK-dropped silently (WebhookFixtureHandlerResolutionTest guards exactly that).
-
     private static final Logger log = LoggerFactory.getLogger(GitHubRepositoryEventHandler.class);
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
@@ -88,6 +84,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
 
     @Override
     public String eventName() {
+        // The subject deriver routes repository lifecycle events to the organization tier.
         return "organization.repository";
     }
 
