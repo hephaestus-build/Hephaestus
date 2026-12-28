@@ -6,7 +6,7 @@ page_type: feature
 
 Connect Slack so that members can talk with Hephaestus in direct messages, and choose the channels that Hephaestus reads.
 Connect Outline so that Hephaestus can use your design documents and decision records in its answers in the app, and can review the documents themselves.
-Workspace admins and owners do these tasks on **Integrations**, under **Admin** in the sidebar.
+Workspace admins and owners do these tasks in **Settings → Integrations**.
 
 ## What connects to a workspace
 
@@ -23,7 +23,7 @@ This table lists where Hephaestus reads work, and the Chrome extension.
 
 FigJam: pilot in preparation.
 
-Workspace admins see their connections on **Integrations**, under **Admin**.
+Workspace admins see their connections in **Settings → Integrations**.
 
 <Screenshot
   src="integrations/overview"
@@ -35,17 +35,11 @@ Workspace admins see their connections on **Integrations**, under **Admin**.
 Open **Overview** to see which connections need attention, even if email is off.
 Select a connection problem to open the tool in **Integrations**.
 
-In **Settings**, under **Connection notices**, select an open problem to go to the tool in **Integrations**.
-If there is no notice, the section does not appear.
-Hephaestus shows one notice per tool and problem, with open problems first.
-When the problem ends, the notice shows when Hephaestus saw the recovery.
+Open **Settings → Integrations** to see each problem with the service it affects.
+Select the service name to check the connection and the resources it reads.
+**Resolved connection problems** shows when a problem started and when Hephaestus saw the recovery.
 If the problem returns, it replaces the previous notice.
-
 When you disconnect a tool, Hephaestus removes its notices.
-
-For the latest notice for each tool and cause, open **Integrations → Connection notices**.
-Each notice shows when it opened and, if it closed, when it closed.
-You can also open this section from **Settings → General**.
 
 If Slack removes the app, the Slack notice stays while you can still reconnect to keep your data.
 You can ask for earlier deletion or let the time to reconnect expire.
@@ -99,7 +93,7 @@ Members can connect their Outline account in [Your settings](./user-settings#con
 
 ## Connect Slack
 
-1. Under **Admin**, open **Integrations**, then **Slack**.
+1. Open **Settings → Integrations**, then **Slack**.
 2. Select **Connect Slack workspace**.
 3. In Slack, allow the Hephaestus app.
 
@@ -168,7 +162,7 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 ## Connect Outline
 
 1. In Outline, create an API key for a dedicated bot user under **Settings → API keys**.
-2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
+2. In Hephaestus, open **Settings → Integrations**, then **Outline**.
 3. Enter the address of your Outline in **Server URL**.
 4. Enter the key in **API key**.
 5. Select **Connect Outline**.
@@ -200,7 +194,7 @@ The **Outline** page shows when the key expires, and says so when Outline no lon
 Replace the key on the connection you have. Do not use **Disconnect Outline**, which erases the mirror.
 
 1. In Outline, create an API key in the same Outline workspace under **Settings → API keys**.
-2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
+2. In Hephaestus, open **Settings → Integrations**, then **Outline**.
 3. Enter the key in **Replace API key**, then select **Replace key**.
    If Hephaestus asks you to confirm access, sign in again and repeat this step.
 4. Check that the page shows **Outline accepts this key**.
@@ -273,7 +267,7 @@ After you connect again, set up what the disconnect erased:
 
 To disconnect GitHub, GitLab, Slack or Outline:
 
-1. Under **Admin**, open **Integrations**, then the integration.
+1. Open **Settings → Integrations**, then the integration.
 2. Select its disconnect button, for example **Disconnect GitHub…**.
 3. Read what is erased, what stays and what you still do. Then confirm, for example with **Disconnect GitHub**.
 

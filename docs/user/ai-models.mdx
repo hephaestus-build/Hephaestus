@@ -5,7 +5,7 @@ page_type: feature
 ---
 
 Practice reviews and conversations with Hephaestus run on AI models.
-Workspace admins and owners choose the models on **AI models** and follow the spend on its **Usage and budget** tab, under **Admin** in the sidebar.
+Workspace admins and owners open **Settings** to choose **AI models** and check **Usage and budget**.
 Workspace owners also set up **Member onboarding**.
 
 ## Shared models and your own provider
@@ -72,7 +72,7 @@ Hephaestus never substitutes a model from another tier.
 
 ## Assign models
 
-1. Under **Admin**, open **AI models**.
+1. Open **Settings → AI models**.
 2. Under **Reviews and conversations**, select **Practice reviews** or **Ask Hephaestus**.
 3. Under **In-house**, **Cloud**, or **Not declared**, choose the **Model**.
    Only **Practice reviews** use a **Not declared** model.
@@ -83,6 +83,10 @@ The assignment no longer shows **Not ready**.
 A ready **Ask Hephaestus** assignment lets members ask questions if their AI choice allows it.
 If the only ready assignment is **Not declared**, no member can get an answer.
 If you turn off every **Ask Hephaestus** assignment, Hephaestus cannot answer anyone in the workspace.
+
+**Last 7 days** shows the calls, failures, average time, and spend recorded for each model.
+When you choose a different model, **Cost for the same tokens** applies its rates to the tokens the current model used.
+The new model can use a different number of tokens.
 
 To stop using a model for one assignment, select **Clear assignment**.
 
@@ -123,7 +127,7 @@ The message goes away. If the provider refuses the new key too, the message come
 
 ## Set a cap on your own provider
 
-1. Under **Admin**, open **AI models**, then the **Usage and budget** tab.
+1. Open **Settings → Usage and budget**.
 2. Select **Choose provider cap**, or **Change provider cap**.
 3. Enter the **Monthly cap (USD)**.
 4. Select **Save cap**.
@@ -156,7 +160,16 @@ Raising the limit does not resume it. Work resumes when the month ends or the li
 
 ## Read AI usage
 
-The **Usage and budget** tab shows one month.
+Open **Resources** from **Overview** to keep the same period on **Usage and budget**.
+Choose a measure and group it by purpose, model, practice, or kind of work.
+The review count opens the list of reviews behind that figure.
+
+**Tokens** includes new input, cache reads, cache writes, and output.
+Reasoning tokens are part of output.
+**Run time** groups runs by purpose. A run can use more than one model.
+
+**Monthly budget** uses calendar months in UTC.
+You can change the month while you check a different period in **Resources**.
 **Spend this month** has one tile for **Shared models** and one for **Own provider**.
 
 Each tile shows the spend and, when one is set, the budget or cap, such as `of $25`.
@@ -182,8 +195,7 @@ It divides confirmed spend by the days elapsed, including today, to get the dail
 If that pace would reach the limit, the chart shows the first day it would happen.
 It omits the date when spend is incomplete or when the estimate stays below the limit.
 
-**By use** shows the spend and **Avg per use** of each purse.
-A use is one review attempt or one conversation answer.
+**By run type** shows the spend and **Avg per run** for shared models and your provider.
 **By day** shows the spend of each purse for each day and the confirmed total to date where all daily amounts are available.
 
 ## Set up member onboarding
@@ -191,7 +203,7 @@ A use is one review attempt or one conversation answer.
 Workspace owners can ask members to choose their AI and connect required accounts on their first visit.
 
 1. Assign a review model, and the **Ask Hephaestus** tiers that your members need.
-2. Under **Admin**, open **Settings**, then the **Member onboarding** tab.
+2. Open **Settings → General → First visit**.
 3. Optional: under **Required account links**, select the Slack or Outline accounts that members must connect.
 4. Turn on **Ask members to set up on their first visit**.
 5. Select **Save onboarding settings**.

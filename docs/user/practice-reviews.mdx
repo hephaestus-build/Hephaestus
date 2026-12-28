@@ -6,7 +6,7 @@ page_type: feature
 
 Practice reviews check your workspace's work against its [practices](./practices.mdx) and record observations.
 The feedback mode decides whether Hephaestus gives feedback. The **Post on the work** switch decides whether a copy also appears on the work.
-Workspace admins and owners use **Reviews**, under **Admin** in the sidebar. Its **Settings** tab holds the review settings.
+Workspace admins and owners use **Reviews**, under **Admin** in the sidebar. To change the review settings, open **Settings → Reviews and feedback**.
 
 ## Reviews, observations, and feedback
 
@@ -19,7 +19,7 @@ If Hephaestus cannot capture a source that a practice needs, it records no obser
 The practice is withheld for that work, with a reason.
 A withheld practice says nothing about the work.
 
-**Reviews** has five tabs: **Overview**, **All reviews**, **Results**, **Problems**, and **Settings**.
+**Reviews** has four tabs: **Overview**, **All reviews**, **Results**, and **Problems**.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
 **Results** and **Problems** show findings from operational reviews, such as repository reviews.
@@ -192,7 +192,7 @@ You can set a different mode for one group or one practice.
 
 ## Choose the feedback mode
 
-1. Under **Admin**, open **Reviews**, then the **Settings** tab.
+1. Open **Settings → Reviews and feedback**.
 2. In **Feedback mode**, choose the **Workspace default**.
 3. Optional: choose a different mode for a group or a practice in its row.
    The row then says **Set here**.
@@ -213,7 +213,7 @@ Before you turn them on, tell the members of the workspace:
 - **No AI** stops new reviews and feedback about them.
 
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
-2. Under **Reviews**, on the **Settings** tab, open **Automated review**.
+2. Under **Settings → Reviews and feedback**, open **Automated review**.
 3. Turn on **Start practice reviews**.
 4. Choose how reviews start: **Start from work activity**, **Start requested reviews**, or both.
 5. Under **Review scope**, choose the repositories and the people whose work Hephaestus reviews.
@@ -227,7 +227,7 @@ Once practice reviews are on again, the next event on the work or the next reque
 If you take a repository, a branch or a person out of the scope, unsent feedback about their work stops. Automatic reviews of that work that still wait stop too.
 Other reviews and feedback go on.
 
-The banner at the top of the **Settings** tab says **Reviews can start** when a review can run.
+The banner at the top of **Reviews and feedback** says **Reviews can start** when a review can run.
 No review runs for a developer who chose **No AI**.
 No review runs for a developer who chose **In-house** when the review model is not **In-house**.
 **Review scope** does not show what a developer chose.
@@ -442,7 +442,7 @@ The reviews show no observations from then on, and a cleanup that runs every hou
 
 ### No review ran
 
-Read the banner at the top of the **Settings** tab of **Reviews**:
+Read the banner at the top of **Settings → Reviews and feedback**:
 
 - **Reviews are off**: turn on **Start practice reviews**.
 - **No review model is ready**. Only practices that need no model can run. Assign a review model in **AI models**.
