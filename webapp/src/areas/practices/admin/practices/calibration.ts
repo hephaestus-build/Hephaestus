@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ComparisonTest, SavedCase } from "@/api/types.gen";
+import type { ComparisonTest, SavedCase, ResultOutcome } from "@/api/types.gen";
 
 export type Versions<T> = [T] | [T, T];
 
@@ -17,6 +17,7 @@ export interface VersionTest extends Pick<
 	title: string;
 	name: string;
 	steps?: ReactNode;
+	repeatedOutcomes?: ResultOutcome[];
 	onCancel?: () => void;
 	cancelling?: boolean;
 }
@@ -24,6 +25,10 @@ export interface VersionTest extends Pick<
 export interface Comparison {
 	saved: SavedCase;
 	tests: VersionTest[];
+	workTitle?: string;
+	expected?: ResultOutcome;
+	verdict?: "better" | "worse" | "same";
+	onExpect?: (outcome: ResultOutcome | undefined) => void;
 }
 
 export function caseLimitation(code: string) {

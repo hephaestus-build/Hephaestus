@@ -202,14 +202,15 @@ it("previews a group's sending changes and undoes each practice's earlier settin
 		await screen.findByRole("menuitem", { name: "Change sending for all 3 practices" }),
 	);
 	await user.click(screen.getByRole("radio", { name: "On request" }));
-	expect(screen.getByRole("list", { name: "Practices that will change" }).textContent).toContain(
-		"Workspace default → On request",
-	);
+	expect(
+		(await screen.findByRole("list", { name: "Practices that will change" })).textContent,
+	).toContain("Workspace default → On request");
 	await user.click(screen.getByRole("button", { name: "Apply sending changes" }));
 	await user.click(await screen.findByRole("button", { name: "Undo sending changes" }));
 	await waitFor(() => expect(changes).toHaveLength(2));
 	const applied = zChangePracticeSendingRequest.parse(changes[0]);
 	const reverted = zChangePracticeSendingRequest.parse(changes[1]);
+	expect(reverted.settingsEtag).toBe(applied.settingsEtag);
 	expect(reverted.changes).toStrictEqual(
 		applied.changes.map((change) => ({ ...change, expected: change.next, next: change.expected })),
 	);

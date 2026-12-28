@@ -1063,10 +1063,16 @@ function PracticeAdminPanel({
 	const change = usePracticeChange(workspaceSlug);
 	const current = admin.currentVersion;
 	const candidate = workflow?.candidate ?? (admin.state === "DRAFT" ? current : undefined);
-	const target =
-		reads.versions.data?.find(({ id }) => id === search.version) ?? candidate ?? current;
-
 	if (tab === "tests") {
+		const target =
+			search.version === undefined
+				? (candidate ?? current)
+				: [current, candidate, ...(reads.versions.data ?? [])].find(
+						(version) => version?.id === search.version,
+					);
+		if (!target) {
+			return <MissingTestVersion reads={reads} go={go} />;
+		}
 		return (
 			<PracticeTestsPanel
 				workspaceSlug={workspaceSlug}
@@ -1252,6 +1258,25 @@ function PracticeCatalogOrigin({
 	);
 }
 
+function MissingTestVersion({ reads, go }: { reads: PracticeReads; go: GoToTab }) {
+	if (!reads.versions.isSuccess) {
+		return (
+			<PracticePartState
+				state={queryLoadState(reads.versions)}
+				title="We could not load versions"
+			/>
+		);
+	}
+	return (
+		<div className="space-y-3">
+			<p>The selected versions are unavailable for this test.</p>
+			<Button variant="outline" onClick={() => void go("tests")}>
+				Back to tests
+			</Button>
+		</div>
+	);
+}
+
 function PracticeTestsPanel({
 	workspaceSlug,
 	slug,
@@ -1284,13 +1309,8 @@ function PracticeTestsPanel({
 			search.baseline === undefined || search.baseline === current.id
 				? current
 				: reads.versions.data?.find(({ id }) => id === search.baseline);
-		if (baseline === undefined) {
-			return (
-				<PracticePartState
-					state={queryLoadState(reads.versions)}
-					title="We could not load the baseline version"
-				/>
-			);
+		if (!baseline || (search.compare === true && baseline.id === target.id)) {
+			return <MissingTestVersion reads={reads} go={go} />;
 		}
 		return (
 			<>
@@ -1303,6 +1323,7 @@ function PracticeTestsPanel({
 					Back to tests
 				</Button>
 				<Calibration
+					key={[slug, baseline.id, target.id, search.compare].join("-")}
 					workspaceSlug={workspaceSlug}
 					comparison={{
 						id: search.comparisonId,
@@ -1453,8 +1474,31 @@ function PracticeVersionsPanel({
 						<p className="text-sm text-muted-foreground">{status.blockedReason}</p>
 					)}
 					<div className="flex flex-wrap gap-2">
+						<Button
+							variant={
+								status.state === "DRAFT" && status.testState === "NOT_TESTED"
+									? "default"
+									: "outline"
+							}
+							onClick={() => {
+								void go("tests", { version: candidate.id, startTest: true });
+							}}
+						>
+							Test workflow
+						</Button>
+						{candidate.id !== current.id && admin.state !== "DRAFT" && (
+							<Button
+								variant="outline"
+								onClick={() => {
+									void go("tests", { version: candidate.id, startTest: true, compare: true });
+								}}
+							>
+								Compare versions
+							</Button>
+						)}
 						{status.state === "DRAFT" ? (
 							<Button
+								variant={status.testState === "NOT_TESTED" ? "outline" : "default"}
 								pending={change.isPending}
 								disabled={
 									status.blockedReason !== undefined ||
@@ -1475,24 +1519,6 @@ function PracticeVersionsPanel({
 								onClick={() => putInUse(candidate)}
 							>
 								Use this version
-							</Button>
-						)}
-						<Button
-							variant="outline"
-							onClick={() => {
-								void go("tests", { version: candidate.id, startTest: true });
-							}}
-						>
-							Test version
-						</Button>
-						{candidate.id !== current.id && admin.state !== "DRAFT" && (
-							<Button
-								variant="outline"
-								onClick={() => {
-									void go("tests", { version: candidate.id, startTest: true, compare: true });
-								}}
-							>
-								Test both versions
 							</Button>
 						)}
 						{admin.state !== "DRAFT" && (

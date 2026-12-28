@@ -176,8 +176,8 @@ export const StoppedAtBudget = meta.story({
 		}),
 	},
 	play: async () => {
-		await expectSettledVisible(await screen.findByRole("table"));
-		await expect(screen.getAllByText("Stopped at the budget")).toHaveLength(2);
+		await expectSettledVisible(await screen.findByText("Stopped at the budget"));
+		await expect(screen.getByText("The next model call would exceed the budget.")).toBeVisible();
 		await expect(screen.getByText("The author describes the test.")).toBeVisible();
 	},
 });

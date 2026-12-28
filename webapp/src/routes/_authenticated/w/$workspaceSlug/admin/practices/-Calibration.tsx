@@ -60,7 +60,6 @@ function testView(
 	{ reason, ...test }: ComparisonTest,
 	cancel: (id: string) => void,
 	cancelling: string | undefined,
-	inDrawer: boolean,
 ): VersionTest {
 	const { reviewId, state } = test;
 	const open = state === "queued" || state === "running";
@@ -69,10 +68,7 @@ function testView(
 		title,
 		name,
 		reason: reason === undefined ? undefined : reasonText(reason),
-		steps:
-			state === "queued" || !inDrawer ? undefined : (
-				<CalibrationSteps path={{ workspaceSlug, reviewId }} />
-			),
+		steps: state === "queued" ? undefined : <CalibrationSteps path={{ workspaceSlug, reviewId }} />,
 		onCancel: open ? () => cancel(reviewId) : undefined,
 		cancelling: cancelling === reviewId,
 	};
@@ -97,7 +93,7 @@ export function Calibration({
 	path?: LevelPath;
 	comparison?: CalibrationAddress;
 }) {
-	const state = useCalibration(workspaceSlug, versions, path !== undefined, comparison);
+	const state = useCalibration(workspaceSlug, versions, comparison);
 	return (
 		<WorkspaceCalibrationLevel
 			action={versions.length === 1 ? "Test workflow" : "Compare versions"}
@@ -123,7 +119,6 @@ function casePending(pending: Pending): WorkspaceSavedCasesProps["pending"] {
 function useCalibration(
 	workspaceSlug: string,
 	versions: WorkspaceSavedCasesProps["versions"],
-	inDrawer: boolean,
 	address: CalibrationAddress | undefined,
 ): State {
 	const path = { workspaceSlug };
@@ -225,7 +220,7 @@ function useCalibration(
 			typeof pending === "object" && "cancel" in pending ? pending.cancel : undefined;
 		const tests = versions.flatMap((version) => {
 			const test = data.tests.find((row) => row.practiceVersionId === version.versionId);
-			return test ? [testView(workspaceSlug, version, test, cancel, cancelling, inDrawer)] : [];
+			return test ? [testView(workspaceSlug, version, test, cancel, cancelling)] : [];
 		});
 		if (tests.length !== versions.length) {
 			return missing;

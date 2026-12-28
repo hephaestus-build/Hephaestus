@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { getFeedbackModeRollupOptions } from "@/api/@tanstack/react-query.gen";
+import { getPracticeSettingsOptions } from "@/api/@tanstack/react-query.gen";
 import { changePracticeSending } from "@/api/sdk.gen";
 import type { ChangePracticeSendingRequest, Practice } from "@/api/types.gen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
@@ -73,25 +73,32 @@ function modeOf(settings: Change["expected"], fallback: FeedbackMode | undefined
 export function usePracticeSendingBatch(workspaceSlug: string) {
 	const refresh = useRefreshPractices(workspaceSlug);
 	const [subject, setSubject] = useState<readonly Practice[] | null>(null);
-	const [undo, setUndo] = useState<Change[]>([]);
+	const [undo, setUndo] = useState<ChangePracticeSendingRequest | null>(null);
 	const [choice, setChoice] = useState<Choice>("workspace");
 	const defaults = useQuery({
-		...getFeedbackModeRollupOptions({ path: { workspaceSlug }, ...inlinePasskey }),
+		...getPracticeSettingsOptions({ path: { workspaceSlug }, ...inlinePasskey }),
 		enabled: subject !== null,
 	});
 	const mutation = useMutation({
-		mutationFn: async ({ changes }: { changes: Change[]; applying: boolean }) =>
+		mutationFn: async ({ body }: { body: ChangePracticeSendingRequest; applying: boolean }) =>
 			changePracticeSending({
 				path: { workspaceSlug },
-				body: { changes },
+				body,
 				...inlinePasskey,
 				throwOnError: true,
 			}),
-		onSuccess: async (_answer, { changes, applying }) => {
+		onSuccess: async (_answer, { body, applying }) => {
 			setUndo(
 				applying
-					? changes.map((change) => ({ ...change, expected: change.next, next: change.expected }))
-					: [],
+					? {
+							settingsEtag: body.settingsEtag,
+							changes: body.changes.map((change) => ({
+								...change,
+								expected: change.next,
+								next: change.expected,
+							})),
+						}
+					: null,
 			);
 			await refresh();
 		},
@@ -105,15 +112,16 @@ export function usePracticeSendingBatch(workspaceSlug: string) {
 			setSubject(practices);
 		},
 		pending: mutation.isPending,
-		undo: undo.length > 0 && (
+		undo: undo !== null && (
 			<div className="flex flex-wrap items-center gap-2 text-sm" role="status">
 				<p>
-					Changed sending for {undo.length} {undo.length === 1 ? "practice" : "practices"}.
+					Changed sending for {undo.changes.length}{" "}
+					{undo.changes.length === 1 ? "practice" : "practices"}.
 				</p>
 				<Button
 					variant="outline"
 					pending={mutation.isPending}
-					onClick={() => mutation.mutate({ changes: undo, applying: false })}
+					onClick={() => mutation.mutate({ body: undo, applying: false })}
 				>
 					Undo sending changes
 				</Button>
@@ -139,7 +147,13 @@ export function usePracticeSendingBatch(workspaceSlug: string) {
 						{choice !== "workspace" && (
 							<p className="text-sm text-muted-foreground">{FEEDBACK_MODE_DESCRIPTIONS[choice]}</p>
 						)}
-						{changes.length === 0 ? (
+						{defaults.isError ? (
+							<Button variant="outline" onClick={() => void defaults.refetch()}>
+								Retry loading workspace settings
+							</Button>
+						) : defaults.isPending ? (
+							<p role="status">Loading workspace settings…</p>
+						) : changes.length === 0 ? (
 							<p className="text-sm">No practices would change.</p>
 						) : (
 							<ul
@@ -150,19 +164,27 @@ export function usePracticeSendingBatch(workspaceSlug: string) {
 									<li key={practice.id}>
 										<strong>{practice.currentVersion.name ?? practice.slug}</strong> ·{" "}
 										{modeOf(change.expected, practice.feedbackMode.effective)} →{" "}
-										{modeOf(change.next, defaults.data?.defaultMode)}
+										{modeOf(change.next, defaults.data?.defaultFeedbackMode)}
 									</li>
 								))}
 							</ul>
 						)}
 					</div>
 				)}
-				detailsPending={changes.length === 0 || mutation.isPending}
+				detailsPending={!defaults.isSuccess || changes.length === 0 || mutation.isPending}
 				confirmLabel="Apply sending changes"
 				confirmVariant="default"
-				onConfirm={() =>
-					mutation.mutate({ changes: changes.map(({ change }) => change), applying: true })
-				}
+				onConfirm={() => {
+					if (defaults.isSuccess) {
+						mutation.mutate({
+							body: {
+								settingsEtag: defaults.data.etag,
+								changes: changes.map(({ change }) => change),
+							},
+							applying: true,
+						});
+					}
+				}}
 				onClose={() => setSubject(null)}
 			/>
 		),
