@@ -38,6 +38,7 @@ export interface PracticeProfilePageProps {
 	 * the failed load cannot make.
 	 */
 	failedHeader: ReactNode;
+	practiceGroups?: ReactNode;
 	/** The groups a card's group name can open. */
 	groups: GroupRef[];
 	/** The developer's practice feedback, open and resolved alike; the tabs split it by state. */
@@ -146,6 +147,7 @@ function feedbackCardsByTab(
 export function PracticeProfilePage({
 	header,
 	failedHeader,
+	practiceGroups,
 	groups,
 	feedbackCards,
 	copyOnlyCards = NO_COPY_ONLY_CARDS,
@@ -193,6 +195,7 @@ export function PracticeProfilePage({
 		<PageLayout>
 			{header}
 			{!isLoading && !showFirstRun && aiChoiceNotice}
+			{practiceGroups}
 			<Section size="lg" title="Recurring feedback" info={CARDS_INFO}>
 				<Tabs
 					value={feedbackTab}

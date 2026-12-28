@@ -44,26 +44,22 @@ import { usePracticeCatalogReset } from "@/areas/practices/hooks/use-practice-ca
 import { PracticeGuidance } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticePage } from "@/areas/practices/practice-guidance/PracticePage";
 import { PracticeReviewPeriods } from "@/areas/reviews/admin/practice-reviews/PracticeReviewPeriods";
-import { observationLinkFilter } from "@/areas/reviews/practice-profile/observation-filter";
 import { practiceTimeframe } from "@/areas/reviews/practice-profile/practice-level-slots";
 import { REVIEW_TIMEFRAMES } from "@/areas/reviews/practice-profile/practice-profile-search";
 import {
 	SplitLegend,
 	WorkspaceSplitBar,
 } from "@/areas/reviews/practices-across-the-workspace/WorkspaceSplitBar";
+import { PRACTICE_GROUP_STANDING_DEFS } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
-import {
-	practiceGroupLevel,
-	practiceLevel,
-} from "@/components/practice-vocabulary/practice-profile-address";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -94,12 +90,22 @@ import { InlineAdminPasskey } from "@/routes/-InlineAdminPasskey";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { loadedPages, pageContents } from "@/runtime/tanstack-query/list-pages";
+import {
+	PersonalPracticeHistory,
+	PRACTICE_FEEDBACK_VIEWS,
+	SelectedPracticeResults,
+	type PracticeFeedbackView,
+} from "./-PersonalPracticeHistory";
 import { PracticeCatalogUpdate } from "./-PracticeCatalogUpdate";
 import {
 	useOwnPracticeTest,
 	usePracticeEditorReads,
 	usePracticePageReads,
 	usePracticeReviewPeriods,
+	useOwnPracticeResults,
+	useOwnPracticeStanding,
 } from "./-workspace-practices-reads";
 import { Calibration } from "./admin/practices/-Calibration";
 import { useRefreshPractices } from "./admin/practices/-refresh-practices";
@@ -128,8 +134,17 @@ const practiceSearch = z.object({
 		.catch(undefined),
 	feedbackSince: z.enum(REVIEW_TIMEFRAMES).optional().catch(undefined),
 	feedbackCard: z.uuid().optional().catch(undefined),
+	feedbackView: z.enum(PRACTICE_FEEDBACK_VIEWS).optional().catch(undefined),
+	historyResult: z.uuid().optional().catch(undefined),
+	historyAgainst: z.uuid().optional().catch(undefined),
 	editGuide: z.boolean().optional().catch(undefined),
 	compare: z.boolean().optional().catch(undefined),
+	comparisonId: z.uuid().optional().catch(undefined),
+	baseline: z
+		.string()
+		.regex(/^[1-9][0-9]{0,18}$/u)
+		.optional()
+		.catch(undefined),
 	startTest: z.boolean().optional().catch(undefined),
 	testPage: z.number().int().min(0).optional().catch(undefined),
 	trial: z.uuid().optional().catch(undefined),
@@ -527,7 +542,9 @@ function PracticeFeedbackPanel({
 	member: MemberPracticePage | undefined;
 }) {
 	const navigate = Route.useNavigate();
-	const { feedbackSince, feedbackCard } = Route.useSearch();
+	const { feedbackSince, feedbackCard, feedbackView, historyResult, historyAgainst } =
+		Route.useSearch();
+	const view = feedbackCard === undefined ? (feedbackView ?? "history") : "feedback";
 	const now = useNow();
 	const group = member?.practice.group;
 	const feedback = usePracticePageFeedback({
@@ -535,64 +552,108 @@ function PracticeFeedbackPanel({
 		practiceId,
 		groups: group ? [group] : [],
 	});
-	const timeframe = practiceTimeframe(now, feedbackSince, (value) => {
+	const history = useOwnPracticeResults(workspaceSlug, practiceSlug);
+	const ownStanding = useOwnPracticeStanding(workspaceSlug, practiceSlug);
+	const setSearch = (fields: TabSearch) => {
 		void navigate({
-			search: (previous) => ({ ...previous, feedbackSince: value }),
+			search: (previous) => ({ ...previous, ...fields }),
 			replace: true,
 			resetScroll: false,
 		});
+	};
+	const timeframe = practiceTimeframe(now, feedbackSince, (value) => {
+		setSearch({ feedbackSince: value, historyResult: undefined, historyAgainst: undefined });
 	});
 	const shown = withinTimeframe(
 		feedbackCardsOf(feedback.cards, practiceSlug),
 		timeframe.since,
 		feedbackCard,
 	);
+	const results = pageContents(loadedPages(history.data)).filter(
+		(result) =>
+			result.practiceSlug === practiceSlug &&
+			(timeframe.since === undefined || result.recordedAt >= timeframe.since),
+	);
+	const select = (id: string, next: PracticeFeedbackView = view) => {
+		setSearch({
+			feedbackCard: undefined,
+			feedbackView: next,
+			historyResult: id,
+			historyAgainst: undefined,
+		});
+	};
 	return (
 		<Section title="Your feedback" description="Only you">
-			{feedback.state.status === "ready" ? (
-				<>
-					{timeframe.control}
-					<PracticeFeedbackSection
-						feedback={shown}
-						ratingProps={feedback.ratingProps}
-						renderCopy={(feedbackId) => (
-							<OwnFeedbackCopy
-								workspaceSlug={workspaceSlug}
-								feedbackId={feedbackId}
-								practiceId={practiceId}
+			{ownStanding && (
+				<div className="flex flex-wrap items-center gap-2 text-sm">
+					<span>Your standing</span>
+					<StatusBadge def={definitionFor(PRACTICE_GROUP_STANDING_DEFS, ownStanding.standing)} />
+					{ownStanding.basis && <StandingBasisNote basis={ownStanding.basis} />}
+				</div>
+			)}
+			{timeframe.control}
+			<Tabs
+				value={view}
+				onValueChange={(next) =>
+					setSearch({ feedbackCard: undefined, feedbackView: next ?? undefined })
+				}
+			>
+				<TabsList aria-label="Your practice history">
+					<TabsTrigger value="history">History</TabsTrigger>
+					<TabsTrigger value="feedback">Feedback</TabsTrigger>
+					<TabsTrigger value="observations">Observations</TabsTrigger>
+				</TabsList>
+				<TabsContent value={view}>
+					<PersonalPracticeHistory
+						view={view}
+						state={queryLoadState(history)}
+						results={results}
+						feedback={feedback.historyFeedback}
+						selected={historyResult}
+						onSelect={select}
+						more={
+							history.hasNextPage && (
+								<Button
+									variant="outline"
+									pending={history.isFetchingNextPage}
+									onClick={() => {
+										void history.fetchNextPage();
+									}}
+								>
+									Load earlier reviews
+								</Button>
+							)
+						}
+					>
+						{historyResult !== undefined && (
+							<SelectedPracticeResults
+								{...{ workspaceSlug, practiceId, practiceSlug, results }}
+								firstId={historyResult}
+								secondId={historyAgainst}
+								onCompare={(id) => setSearch({ historyAgainst: id })}
 							/>
 						)}
-						markedFeedbackId={feedbackCard}
-						onFeedbackArrivalShown={() => {
-							void navigate({
-								search: (previous) => ({ ...previous, feedbackCard: undefined }),
-								replace: true,
-								resetScroll: false,
-							});
-						}}
-						onShowAllTime={shown.hiddenByTime ? timeframe.onShowAllTime : undefined}
-						onOpenObservation={(_slug, work) => {
-							const filter = observationLinkFilter({ id: work.observationId, item: work.ref });
-							void navigate({
-								to: "/w/$workspaceSlug/practices",
-								params: { workspaceSlug },
-								search: {
-									view: "yours",
-									detail: [
-										...(group ? [detailStackKey(practiceGroupLevel(group.slug))] : []),
-										detailStackKey(practiceLevel(practiceSlug)),
-									],
-									practiceTab: "results",
-									observation: filter.observationId,
-									observationWork: filter.workId,
-								},
-							});
-						}}
-					/>
-				</>
-			) : (
-				<PracticePartState state={feedback.state} title="We could not load your feedback" />
-			)}
+					</PersonalPracticeHistory>
+					{view === "feedback" && feedback.state.status === "ready" && (
+						<PracticeFeedbackSection
+							feedback={shown}
+							ratingProps={feedback.ratingProps}
+							renderCopy={(feedbackId) => (
+								<OwnFeedbackCopy {...{ workspaceSlug, feedbackId, practiceId }} />
+							)}
+							markedFeedbackId={feedbackCard}
+							onFeedbackArrivalShown={() =>
+								setSearch({ feedbackCard: undefined, feedbackView: "feedback" })
+							}
+							onShowAllTime={shown.hiddenByTime ? timeframe.onShowAllTime : undefined}
+							onOpenObservation={(_slug, work) => select(work.observationId, "observations")}
+						/>
+					)}
+					{view === "feedback" && feedback.state.status !== "ready" && (
+						<PracticePartState state={feedback.state} title="We could not load your feedback" />
+					)}
+				</TabsContent>
+			</Tabs>
 		</Section>
 	);
 }
@@ -1096,6 +1157,18 @@ function PracticeTestsPanel({
 			name,
 		});
 		const selection = selectionOf(target);
+		const baseline =
+			search.baseline === undefined || search.baseline === current.id
+				? current
+				: reads.versions.data?.find(({ id }) => id === search.baseline);
+		if (baseline === undefined) {
+			return (
+				<PracticePartState
+					state={queryLoadState(reads.versions)}
+					title="We could not load the baseline version"
+				/>
+			);
+		}
 		return (
 			<>
 				<Button
@@ -1108,9 +1181,21 @@ function PracticeTestsPanel({
 				</Button>
 				<Calibration
 					workspaceSlug={workspaceSlug}
+					comparison={{
+						id: search.comparisonId,
+						onChange: (comparisonId) => {
+							void go("tests", {
+								startTest: true,
+								compare: search.compare,
+								comparisonId,
+								version: target.id,
+								baseline: baseline.id,
+							});
+						},
+					}}
 					versions={
-						search.compare === true && target.id !== current.id
-							? [selectionOf(current), selection]
+						search.compare === true && target.id !== baseline.id
+							? [selectionOf(baseline), selection]
 							: [selection]
 					}
 				/>

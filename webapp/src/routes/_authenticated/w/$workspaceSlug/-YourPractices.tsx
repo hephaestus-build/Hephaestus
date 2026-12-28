@@ -238,29 +238,37 @@ export function YourPractices() {
 			levelSearch,
 		);
 	};
-	const openPractice = async (practiceSlug: string, practiceTab?: PracticeTab) => {
+	const openPractice = async (
+		practiceSlug: string,
+		practiceTab?: PracticeTab,
+		resultId?: string,
+	) => {
 		const practice = practicePages.data?.find(({ slug }) => slug === practiceSlug);
-		if (practice === undefined || practiceTab !== "guide") {
-			pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
+		if (practice === undefined) {
+			pushPractice(
+				practiceSlug,
+				practiceTab === undefined ? undefined : { practiceTab, observation: resultId },
+			);
 			return;
 		}
+		const guide = practiceTab === "guide";
 		await navigate({
 			to: "/w/$workspaceSlug/practices/$practiceId/{-$practiceTab}",
 			params: {
 				workspaceSlug,
 				practiceId: practice.id,
-				practiceTab: undefined,
+				practiceTab: guide ? undefined : "feedback",
 			},
-			search: { returnTo: href },
+			search: {
+				returnTo: href,
+				feedbackView: practiceTab === "results" ? "observations" : "feedback",
+				historyResult: resultId,
+			},
 		});
 	};
-	// A card's piece of work opens the observation that recorded it, as a review row's "Open
-	// observation" does. The own result read checks it again when it opens.
-	const openObservation = (practiceSlug: string, work: WorkObservation) =>
-		pushPractice(practiceSlug, {
-			practiceTab: "results",
-			...observationLinkSearch({ id: work.observationId, item: work.ref }),
-		});
+	const openObservation = (practiceSlug: string, work: WorkObservation) => {
+		void openPractice(practiceSlug, "results", work.observationId);
+	};
 
 	// The copy of a card on the work is the card owner's alone, and this page lists only their own
 	// feedback. The read says so too: any card that is not theirs answers 404. A card draws
@@ -290,6 +298,24 @@ export function YourPractices() {
 			? reviews.list.reviews.find((entry) => entry.review.id === openReviewId)
 			: undefined;
 
+	const allGroups = (
+		<AllPracticeGroupsTable
+			unassigned={practiceStandings.filter((practice) => !hasText(practice.groupSlug))}
+			groups={sortPracticeGroups(groups, groupStandings, search.dir)}
+			standings={groupStandings}
+			practicesByGroup={practicesByGroup}
+			sentences={composed.groupSentences}
+			sort={search.dir}
+			onSortChange={(dir) => setView({ dir })}
+			onOpenGroup={openGroup}
+			openGroupSlug={openLevelId(detailStack, "practice-group")}
+			onOpenPractice={(slug) => {
+				void openPractice(slug);
+			}}
+			state={page}
+			emptyGroups={emptyGroups}
+		/>
+	);
 	const pageProps = {
 		header: (
 			<PracticeProfilePageHeader
@@ -305,6 +331,7 @@ export function YourPractices() {
 			<PageHeader title={PRACTICE_PROFILE_TITLE} description={PRACTICE_PROFILE_INTRO} />
 		),
 		groups,
+		practiceGroups: page.status === "ready" ? allGroups : undefined,
 		feedbackCards: feedback.cards,
 		copyOnlyCards: feedback.copyOnlyCards,
 		removalProps: feedback.removalProps,
@@ -369,24 +396,7 @@ export function YourPractices() {
 			<PracticeGroupDetailDrawer
 				detail={detail}
 				detailStack={detailStack}
-				allPracticeGroups={
-					<AllPracticeGroupsTable
-						unassigned={practiceStandings.filter((practice) => !hasText(practice.groupSlug))}
-						groups={sortPracticeGroups(groups, groupStandings, search.dir)}
-						standings={groupStandings}
-						practicesByGroup={practicesByGroup}
-						sentences={composed.groupSentences}
-						sort={search.dir}
-						onSortChange={(dir) => setView({ dir })}
-						onOpenGroup={openGroup}
-						openGroupSlug={openLevelId(detailStack, "practice-group")}
-						onOpenPractice={(slug) => {
-							void openPractice(slug);
-						}}
-						state={page}
-						emptyGroups={emptyGroups}
-					/>
-				}
+				allPracticeGroups={allGroups}
 				groupLevel={(level) => <PracticeGroupDetailLevel {...level} />}
 				onClose={stackControls.close}
 				groups={groups}

@@ -25,6 +25,7 @@ interface WorkspacePracticeRowProps {
 	yourStanding?: Standing;
 	/** Workspace standing as admitted by the server's small-count policy. */
 	split?: WorkspaceSplit;
+	quietSplit?: boolean;
 	state?: ReactNode;
 	actions?: ReactNode;
 	selection?: { checked: boolean; onChange: (checked: boolean) => void };
@@ -38,6 +39,7 @@ export function WorkspacePracticeRow({
 	metadata,
 	yourStanding,
 	split,
+	quietSplit,
 	state,
 	actions,
 	selection,
@@ -62,11 +64,7 @@ export function WorkspacePracticeRow({
 			</ItemContent>
 			{!selection && split && (
 				<div className="order-last min-w-0 basis-full sm:order-none sm:basis-1/4">
-					{split.people === null || split.people < 5 ? (
-						<p className="text-xs text-muted-foreground">Fewer than 5 people</p>
-					) : (
-						<WorkspaceSplitBar split={split} yourStanding={yourStanding} />
-					)}
+					<WorkspaceSplitBar split={split} yourStanding={yourStanding} quiet={quietSplit} />
 				</div>
 			)}
 			{(rendersContent(state) || rendersContent(actions)) && (

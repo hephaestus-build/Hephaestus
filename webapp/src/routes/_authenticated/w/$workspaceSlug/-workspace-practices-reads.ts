@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
 	getAdminPracticePageOptions,
@@ -6,6 +6,8 @@ import {
 	getFeedbackModeRollupOptions,
 	getFeedbackSettingsOptions,
 	getMemberPracticePageOptions,
+	getOwnResultOptions,
+	getOwnPracticeStandingsOptions,
 	getPracticePageFilesOptions,
 	getPracticeTrialOptions,
 	getPracticeWorkflowOptions,
@@ -14,6 +16,7 @@ import {
 	getReviewOverviewOptions,
 	listMemberPracticesOptions,
 	listPracticeTestsOptions,
+	listOwnResultsInfiniteOptions,
 	listAdminPracticePagesOptions,
 	listPracticeGroupsOptions,
 	listPracticeProposalsOptions,
@@ -24,6 +27,7 @@ import type { AcrossWorkspaceWindow } from "@/areas/reviews/practices-across-the
 import { isProblemType } from "@/lib/problem-detail";
 import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
+import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const WORKSPACE_STALE_MS = 5 * 60 * 1000;
@@ -184,4 +188,31 @@ export function usePracticeReviewPeriods(
 interface ReviewPeriod {
 	from: Date;
 	to: Date;
+}
+
+export function useOwnPracticeResults(workspaceSlug: string, practiceSlug: string) {
+	const options = listOwnResultsInfiniteOptions({
+		path: { workspaceSlug },
+		query: { practiceSlug, sort: "NEWEST", size: 25 },
+	});
+	const results = useInfiniteQuery({ ...options, ...offsetPageParams });
+	useQueryReadRefusal(options.queryKey, results.isError, results.error);
+	return results;
+}
+
+export function useOwnPracticeResult(workspaceSlug: string, resultId: string | undefined) {
+	const options = getOwnResultOptions({ path: { workspaceSlug, resultId: resultId ?? "" } });
+	const result = useQuery({ ...options, enabled: resultId !== undefined });
+	useQueryReadRefusal(options.queryKey, result.isError, result.error);
+	return result;
+}
+
+export function useOwnPracticeStanding(workspaceSlug: string, practiceSlug: string) {
+	const options = getOwnPracticeStandingsOptions({ path: { workspaceSlug } });
+	const standings = useQuery({
+		...options,
+		select: (rows) => rows.find(({ slug }) => slug === practiceSlug),
+	});
+	useQueryReadRefusal(options.queryKey, standings.isError, standings.error);
+	return standings.isSuccess ? standings.data : undefined;
 }

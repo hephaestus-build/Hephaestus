@@ -10,7 +10,7 @@ import {
 	OctagonPause,
 	TriangleAlert,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { PracticeQuestionAnswer, SavedCase, TrialCitation } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -19,11 +19,21 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import { Toggle } from "@/components/ui/toggle";
 import { durationText, formatDateTime } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
@@ -247,12 +257,64 @@ const testStatus = {
 } satisfies StatusDefs<string>;
 
 function Report({ report: { saved, tests } }: { report: Comparison }) {
+	const [selected, setSelected] = useState<string>();
+	const changed =
+		tests.every(({ outcome }) => outcome !== undefined) &&
+		new Set(tests.map(({ outcome }) => outcome?.outcome)).size > 1;
+	const focused = tests.find(({ reviewId }) => reviewId === selected);
+	const detailed =
+		focused === undefined ? tests : [focused, ...tests.filter((test) => test !== focused)];
 	return (
 		<>
 			<p>These results describe this saved work only.</p>
 			<SavedWork saved={saved} limitations={saved.limitations} />
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead scope="col">Saved work</TableHead>
+						{tests.map(({ reviewId, title }) => (
+							<TableHead key={reviewId} scope="col">
+								{title}
+							</TableHead>
+						))}
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					<TableRow>
+						<TableCell>
+							<p>Work {saved.itemId}</p>
+							{changed && <p className="text-xs text-muted-foreground">Outcome changed</p>}
+						</TableCell>
+						{tests.map(({ cost, elapsedSeconds, outcome, reviewId, state, title }) => (
+							<TableCell key={reviewId}>
+								<div className="flex flex-col items-start gap-1">
+									<StatusBadge
+										def={
+											outcome
+												? definitionFor(OUTCOME_DEFS, outcome.outcome)
+												: definitionFor(testStatus, state)
+										}
+									/>
+									{elapsedSeconds !== undefined && (
+										<span className="text-xs">{durationText(elapsedSeconds)}</span>
+									)}
+									{cost !== undefined && <span className="text-xs">{formatCostUsd(cost)}</span>}
+									<Toggle
+										variant="outline"
+										size="sm"
+										pressed={selected === reviewId}
+										onPressedChange={(pressed) => setSelected(pressed ? reviewId : undefined)}
+									>
+										Read {title}
+									</Toggle>
+								</div>
+							</TableCell>
+						))}
+					</TableRow>
+				</TableBody>
+			</Table>
 			<SideBySide>
-				{tests.map((test) => (
+				{detailed.map((test) => (
 					<VersionResult key={test.reviewId} test={test} />
 				))}
 			</SideBySide>

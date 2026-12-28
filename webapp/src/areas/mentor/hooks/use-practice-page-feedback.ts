@@ -5,7 +5,12 @@ import {
 	getOwnFeedbackResponseOptions,
 	getOwnPracticePageFeedbackOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
+import type {
+	FeedbackResponse,
+	FeedbackResponseRequest,
+	GroupRef,
+	PracticePageFeedback,
+} from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
@@ -35,6 +40,7 @@ export interface PracticePageFeedbackRequest {
 export interface PracticePageFeedbackCards {
 	/** The cards that show the words of their feedback. */
 	cards: PracticeFeedbackCardEntry[];
+	historyFeedback: readonly PracticePageFeedback[];
 	/** The cards whose words the page cannot show: only their work and their copy on the work. */
 	copyOnlyCards: CopyOnlyFeedbackCardEntry[];
 	/** How a card that shows only its copy is answered: a disagreement with the feedback on the work. */
@@ -215,6 +221,7 @@ export function usePracticePageFeedback({
 	};
 
 	return {
+		historyFeedback: feedbackQuery.isError ? [] : feedback,
 		cards: feedback.map((item) => toFeedbackCard(item, groups)),
 		copyOnlyCards: pageCards.flatMap((card) =>
 			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],

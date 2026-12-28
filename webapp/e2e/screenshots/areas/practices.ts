@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { z } from "zod";
 
-import { daysAgo, story, WORKSPACE } from "#screenshot-story";
+import { daysAgo, orbitCourse, story, WORKSPACE } from "#screenshot-story";
 import type {
 	CatalogPracticePreview,
 	CatalogPracticeSummary,
@@ -16,6 +16,9 @@ import type {
 	PracticesAcrossWorkspace,
 	PracticesAcrossWorkspaceTiles,
 	ReviewOverview,
+	ResultList,
+	ResultDetail,
+	WorkspaceSplit,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import {
@@ -33,7 +36,10 @@ import {
 } from "@/mocks/fixtures/practice";
 
 const ws = `*/workspaces/${WORKSPACE}`;
-const group = practiceGroup({ slug: "review-ready-work", name: "Packaging work for review" });
+const groups = Object.values(orbitCourse.groups).map((definition, position) =>
+	practiceGroup({ ...definition, id: String(position + 1), position }),
+);
+const group = practiceGroup({ ...orbitCourse.groups.packaging });
 const guidance = {
 	whyItMatters: "Reviewers need a way to confirm that the change works.",
 	whatGoodLooksLike: "Give reviewers the steps they need to check your change.",
@@ -67,42 +73,88 @@ const newPractice = {
 			name: story.feedback.tests.practice.name,
 			guidance: { ...guidance, whatGoodLooksLike: "Test new behavior in the same change." },
 		}),
-		position: 2,
+		groupSlug: orbitCourse.groups.testing.slug,
+		position: 0,
 		feedbackMode: chosenFeedbackMode("OFF"),
 	}),
 	sendingDecided: false,
 };
-const stopped = mockPracticeOf({
-	id: "226",
-	slug: "link-the-reported-problem",
-	definition: definitionOf({ name: "Link the reported problem" }),
-	state: "STOPPED",
-	position: 3,
-});
-const practices = [verify, waiting, newPractice, stopped];
+const remaining = orbitCourse.practices.filter(
+	({ slug }) => ![verify.slug, waiting.slug, newPractice.slug].includes(slug),
+);
+const offPracticeIds = new Map<string, string>([
+	["name-the-test-behaviour", "226"],
+	["show-what-changed-after-review", "228"],
+]);
+const practices = [
+	verify,
+	waiting,
+	newPractice,
+	...remaining.map((source, position) =>
+		mockPracticeOf({
+			id: offPracticeIds.get(source.slug) ?? String(230 + position),
+			slug: source.slug,
+			groupSlug: source.group.slug,
+			definition: definitionOf({
+				name: source.name,
+				guidance: { ...guidance, whatGoodLooksLike: source.problem },
+			}),
+			position: position + 2,
+			state: source.active ? "ACTIVE" : "STOPPED",
+			feedbackMode: chosenFeedbackMode(source.active ? "AUTOMATIC" : "OFF"),
+		}),
+	),
+];
 const release = buildRelease(waiting);
-const split = { people: 7, noneYet: null, parts: [] };
-const overview = {
-	groups: [
-		{
-			groupSlug: group.slug,
-			groupName: group.name,
-			groupIcon: group.icon,
-			groupColor: group.color,
-			practices: [verify, waiting].map((practice) => ({
-				practiceSlug: practice.slug,
-				practiceName: practice.currentVersion.name ?? practice.slug,
-				split,
-				yourBasis: null,
-				yourStanding: null,
-			})),
-			split,
-			yourBasis: null,
-			yourStanding: null,
-		},
+const fullSplit = {
+	people: orbitCourse.people.length - 1,
+	noneYet: 0,
+	parts: [
+		{ standing: "DEVELOPING", people: 6 },
+		{ standing: "MIXED", people: 8 },
+		{ standing: "STRENGTH", people: 10 },
 	],
+} satisfies WorkspaceSplit;
+const testsSplit = {
+	people: 18,
+	noneYet: 0,
+	parts: [
+		{ standing: "DEVELOPING", people: 7 },
+		{ standing: "MIXED", people: 5 },
+		{ standing: "STRENGTH", people: 6 },
+	],
+} satisfies WorkspaceSplit;
+const withheld = { people: null, noneYet: null, parts: [] } satisfies WorkspaceSplit;
+const groupSplits = new Map<string, WorkspaceSplit>([
+	[group.slug, fullSplit],
+	[orbitCourse.groups.testing.slug, testsSplit],
+]);
+const overview = {
+	groups: groups.map((row) => {
+		const split = groupSplits.get(row.slug) ?? withheld;
+		return {
+			groupSlug: row.slug,
+			groupName: row.name,
+			groupIcon: row.icon,
+			groupColor: row.color,
+			split,
+			yourBasis: split.people === null ? null : "CURRENT_REVIEWS",
+			yourStanding: split.people === null ? null : "DEVELOPING",
+			practices: practices
+				.filter(({ groupSlug, state }) => groupSlug === row.slug && state !== "STOPPED")
+				.map((practice) => ({
+					practiceSlug: practice.slug,
+					practiceName: practice.currentVersion.name ?? practice.slug,
+					split: practice.slug === newPractice.slug ? withheld : split,
+					yourBasis:
+						practice.slug === newPractice.slug || split.people === null ? null : "CURRENT_REVIEWS",
+					yourStanding:
+						practice.slug === newPractice.slug || split.people === null ? null : "DEVELOPING",
+				})),
+		};
+	}),
 	includesEarlierReviews: false,
-	openFeedback: { yours: 2, middle: null },
+	openFeedback: { yours: 2, middle: { low: 0, high: 3 } },
 } satisfies PracticesAcrossWorkspace;
 const tests = {
 	content: [
@@ -112,7 +164,7 @@ const tests = {
 	page: 0,
 	size: 25,
 	totalPages: 1,
-	totalElements: 1,
+	totalElements: 2,
 } satisfies Wire<OffsetPageDtoPracticeTestSummary>;
 
 function buildRelease(practice: Practice): PracticeReleaseProposal {
@@ -149,7 +201,7 @@ function memberPage(practice: Practice): Page | undefined {
 		name: definition.name,
 		description: definition.guidance.whatGoodLooksLike,
 		kind: practice.kind,
-		group,
+		group: groups.find(({ slug }) => slug === practice.groupSlug) ?? null,
 		version: practice.currentVersion.number,
 		reviewedBy: definition.reviewedBy.by,
 		sendsFeedback: practice.feedbackMode.effective === "AUTOMATIC",
@@ -277,6 +329,58 @@ function reviewPeriod(request: Request): Wire<ReviewOverview> {
 	};
 }
 
+const alexReviews = new Map(
+	orbitCourse.reviews
+		.filter(({ person }) => person.id === story.people.alex.id)
+		.map((review) => [review.id, review]),
+);
+const personalResults = orbitCourse.observations.flatMap((observation) => {
+	const review = alexReviews.get(observation.reviewId);
+	const practice = practices.find(({ slug }) => slug === observation.practice.slug);
+	if (review === undefined || practice === undefined || observation.recordedAt === null) {
+		return [];
+	}
+	const row = {
+		id: observation.id,
+		item: review.item,
+		reviewId: review.id,
+		practiceSlug: practice.slug,
+		practiceName: observation.practice.name,
+		outcome: observation.outcome,
+		recordedAt: observation.recordedAt,
+		currentness: "CURRENT",
+		origin: review.origin,
+		problems: [],
+		summary: observation.problem?.summary,
+	} satisfies Wire<ResultList>;
+	return [
+		{
+			row,
+			detail: {
+				...row,
+				acceptedAt: observation.recordedAt,
+				capturedAt: observation.recordedAt,
+				coverage: null,
+				endReason: null,
+				endedAt: null,
+				evidence: null,
+				example: null,
+				explanation: observation.problem?.summary ?? null,
+				feedback: [],
+				itemVersion: review.id,
+				markedIncorrectAt: observation.markedIncorrectAt,
+				markedIncorrectReason: null,
+				notRead: null,
+				practiceVersionId: practice.currentVersion.id,
+				practiceVersionNumber: practice.currentVersion.number,
+				severity: null,
+				summary: observation.problem?.summary ?? null,
+				unverifiableReason: null,
+			} satisfies Wire<ResultDetail>,
+		},
+	];
+});
+
 const missing = () => HttpResponse.json({ status: 404, title: "Not found" }, { status: 404 });
 const forbidden = () => HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 });
 
@@ -326,8 +430,30 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			const page = practice && memberPage(practice);
 			return page ? HttpResponse.json(page) : missing();
 		}),
+		http.get(`${ws}/practices/results`, ({ request }) => {
+			if (instanceAdmin) {
+				return missing();
+			}
+			const slug = new URL(request.url).searchParams.get("practiceSlug");
+			const content = admin
+				? []
+				: personalResults.flatMap(({ row }) => (row.practiceSlug === slug ? [row] : []));
+			return HttpResponse.json({
+				content,
+				page: 0,
+				size: 25,
+				totalElements: content.length,
+				totalPages: content.length === 0 ? 0 : 1,
+			});
+		}),
+		http.get(`${ws}/practices/results/:id`, ({ params }) => {
+			const found = admin
+				? undefined
+				: personalResults.find(({ detail }) => detail.id === params.id);
+			return found ? HttpResponse.json(found.detail) : missing();
+		}),
 		http.get(`${ws}/practices/workspace-overview`, () => HttpResponse.json(overview)),
-		http.get(`${ws}/practice-groups`, () => (admin ? HttpResponse.json([group]) : forbidden())),
+		http.get(`${ws}/practice-groups`, () => (admin ? HttpResponse.json(groups) : forbidden())),
 		http.get(`${ws}/practices/releases`, () =>
 			admin ? HttpResponse.json([release]) : forbidden(),
 		),
@@ -350,7 +476,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			const window = tileWindow.safeParse(new URL(request.url).searchParams.get("window"));
 			const tiles = {
 				window: window.success ? window.data : "DAYS_30",
-				peopleWithAStandingInWindow: 7,
+				peopleWithAStandingInWindow: orbitCourse.people.length - 1,
 				yourPractices: 2,
 				includesEarlierReviews: false,
 				reviewedWork: { yours: 4, middle: { low: 2, high: 6 } },

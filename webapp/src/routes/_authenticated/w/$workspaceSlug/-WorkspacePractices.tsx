@@ -10,7 +10,13 @@ import {
 import { useState } from "react";
 
 import { setPracticeFeedbackMode, setPracticeState } from "@/api/sdk.gen";
-import type { MemberPractice, Practice, PracticeGroup, PracticeProposal } from "@/api/types.gen";
+import type {
+	MemberPractice,
+	Practice,
+	PracticeGroup,
+	PracticeProposal,
+	WorkspaceGroupSplit,
+} from "@/api/types.gen";
 import { WorkspaceCatalogOriginBadge } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
 import { PRACTICE_TRIAL_STATE_DEFS } from "@/areas/practices/vocabulary/practice-trial-state-defs";
@@ -18,8 +24,10 @@ import {
 	type PracticeListGroup,
 	WorkspacePracticeList,
 } from "@/areas/reviews/practices-across-the-workspace/WorkspacePracticeList";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditList } from "@/components/patterns/results/EditList";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
@@ -228,13 +236,21 @@ function practiceGroups(
 		});
 		entries.set(slug, entry);
 	}
-	const grouped = Array.from(entries.entries(), ([slug, group]) => ({
-		...group,
-		split: standings.get(slug)?.split,
-	}));
+	const grouped = Array.from(entries.entries(), ([slug, group]) =>
+		withGroupStanding(group, standings.get(slug)),
+	);
 	const position = (entry: PracticeListGroup) =>
 		groupBySlug.get(entry.group?.slug ?? "")?.position ?? (entry.group === null ? Infinity : 0);
 	return grouped.sort((a, b) => position(a) - position(b));
+}
+
+function withGroupStanding(group: PracticeListGroup, standing: WorkspaceGroupSplit | undefined) {
+	return {
+		...group,
+		split: standing?.split,
+		yourStanding: standing?.yourStanding ?? undefined,
+		yourBasis: standing?.yourBasis ?? undefined,
+	};
 }
 
 function PracticeManagementFacts({
@@ -432,9 +448,6 @@ export function WorkspacePractices() {
 							</SelectTrigger>
 							<SelectContent aria-label="Work types" />
 						</Select>
-						{canReadOwn && !editing && (
-							<InlineLink href="#workspace-comparison">Compare groups</InlineLink>
-						)}
 						{useAdminRows && (
 							<Toggle
 								variant="outline"
@@ -561,6 +574,38 @@ export function WorkspacePractices() {
 					) : undefined
 				}
 				comparison={canReadOwn && !editing ? <WorkspacePracticeComparison /> : undefined}
+				standingError={
+					reads.standings.isError && (
+						<QueryErrorAlert
+							title="We could not load workspace standings"
+							error={reads.standings.error}
+							pending={reads.standings.isFetching}
+							onRetry={() => {
+								void reads.standings.refetch();
+							}}
+						/>
+					)
+				}
+				groupDetails={
+					canReadOwn && !editing
+						? (slug) => (
+								<InlineLink
+									render={
+										<Link
+											to="."
+											resetScroll={false}
+											search={(previous) => ({
+												...previous,
+												detail: [detailStackKey({ kind: "practice-group", id: slug })],
+											})}
+										/>
+									}
+								>
+									Open group details
+								</InlineLink>
+							)
+						: undefined
+				}
 			/>
 
 			{editing && ordering && groupControls.order}
