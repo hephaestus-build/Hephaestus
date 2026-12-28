@@ -8,7 +8,7 @@ import { z } from "zod";
 import { parseDiff } from "../kits/scm/diff-parser.ts";
 import { spawnedLines } from "../kits/scm/grep.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "../kits/scm/sources.ts";
-import type { Evidence } from "../lib/result.ts";
+import type { EvidenceQuote } from "../lib/result.ts";
 import { primaryRecord, type CapturedRecord, type WorkFile, type WorkMatch } from "../lib/work.ts";
 import { SOURCES, type Json, type Source } from "../lib/workflow.ts";
 import type { CheckedEvidence, ReviewPractice, SourcesRead } from "./contract.ts";
@@ -161,9 +161,28 @@ export async function openCapture(folder: string) {
 		}
 		return new TextDecoder("utf-8", { fatal: true }).decode(data);
 	}
+	let patchFiles: Promise<ReturnType<typeof parseDiff>> | undefined;
+	async function addedLines(entry: TextEntry) {
+		if (
+			entry.source !== DIFF_SOURCE ||
+			entry.side !== "NEW" ||
+			!entry.stagedPath.startsWith("context/citable/new/")
+		)
+			return;
+		patchFiles ??= (async () => {
+			const patch = all.find(
+				(candidate) =>
+					candidate.source === DIFF_SOURCE &&
+					["change.json#/diff", "diff.patch"].includes(contextName(candidate.path)),
+			);
+			return parseDiff(patch === undefined ? "" : await read(patch));
+		})();
+		const files = await patchFiles;
+		return files.get(entry.path)?.addedLines;
+	}
 	async function checkEvidence(
 		practice: ReviewPractice,
-		evidence: Evidence,
+		evidence: EvidenceQuote,
 	): Promise<CheckedEvidence> {
 		const allowed = new Set<string>(practice.sources.map(({ kind }) => kind));
 		const matches = [];
@@ -177,6 +196,7 @@ export async function openCapture(folder: string) {
 				continue;
 			}
 			const text = await read(entry);
+			const added = await addedLines(entry);
 			for (
 				let offset = text.indexOf(evidence.quote);
 				offset !== -1;
@@ -185,10 +205,9 @@ export async function openCapture(folder: string) {
 				const line = text.slice(0, offset).split("\n").length;
 				matches.push({
 					...evidence,
-					changed:
-						entry.source === DIFF_SOURCE &&
-						!entry.path.includes("#/") &&
-						entry.stagedPath.startsWith("context/citable/"),
+					added: [...(added?.keys() ?? [])].some(
+						(row) => row >= line && row < line + evidence.quote.split("\n").length,
+					),
 					source: entry.source,
 					path: entry.path,
 					line,
@@ -483,7 +502,7 @@ export async function openCapture(folder: string) {
 							path: entry.path,
 							text,
 							number: data.line_number,
-							evidence: { path: entry.path, line: data.line_number, quote: text, changed: false },
+							evidence: { path: entry.path, line: data.line_number, quote: text, added: false },
 							mine: false,
 						});
 						return matches.length <= MAX_SEARCH_MATCHES;
@@ -521,7 +540,7 @@ export async function openCapture(folder: string) {
 							: {
 									path: witness.path,
 									line: 1,
-									changed: false,
+									added: false,
 									quote: witnessText?.split("\n").find((line) => line.trim() !== "") ?? "",
 								},
 					diff: patch === undefined || diffText === undefined ? null : serve(patch, diffText),
@@ -569,7 +588,7 @@ export async function openCapture(folder: string) {
 					number: index + 1,
 					text: line,
 					mine: false,
-					evidence: { path: entry.path, line: index + 1, quote: line, changed: false },
+					evidence: { path: entry.path, line: index + 1, quote: line, added: false },
 				}));
 				if (Buffer.byteLength(JSON.stringify(lines)) > MAX_PROGRAM_READ_BYTES) {
 					throw new Error(`${path} is too large for a program read. Use work.parts().`);
@@ -638,12 +657,13 @@ export async function openCapture(folder: string) {
 						plannedFiles.set(piece.path, keys);
 					}
 				}
-				return planned.map(({ id, title, sources: partSources, paths, characters }) => ({
+				return planned.map(({ id, title, sources: partSources, paths, characters, pieces }) => ({
 					id,
 					title,
 					sources: partSources,
 					paths,
 					characters,
+					bytes: pieces.reduce((sum, piece) => sum + Buffer.byteLength(piece.text) + 2, 0),
 				}));
 			},
 			resolveParts(ids: readonly string[]) {

@@ -59,17 +59,23 @@ function post(message: WorkflowMessage) {
 	send?.(wire);
 }
 
-let spent = 0;
 let nextId = 0;
 interface Invocation {
 	session?: string;
 	branch?: string;
 	group: { next: number };
+	cost: { value: number };
+	open: { active: boolean };
 	meta?: z.infer<typeof metaSchema>;
 	agents: Set<Promise<unknown>>;
 }
 const invocation = new AsyncLocalStorage<Invocation>();
-const initial: Invocation = { group: { next: 0 }, agents: new Set() };
+const initial: Invocation = {
+	group: { next: 0 },
+	cost: { value: 0 },
+	open: { active: false },
+	agents: new Set(),
+};
 let notRead: Error | undefined;
 const current = () => invocation.getStore() ?? initial;
 const asJson = (value: unknown) => json.parse(JSON.parse(serialize(value ?? null)));
@@ -102,7 +108,6 @@ child.on("message", (message: HostMessage) => {
 			return;
 		}
 		case "reply": {
-			spent = message.spent;
 			break;
 		}
 		case "rejected": {
@@ -113,6 +118,12 @@ child.on("message", (message: HostMessage) => {
 	pending.delete(message.id);
 	waiter?.(message);
 });
+
+function enter(context: Invocation) {
+	if (context.open.active)
+		throw new Error("Two calls are open in the same branch. Put them into parallel().");
+	context.open.active = true;
+}
 
 async function request<T>(
 	value: Request,
@@ -253,8 +264,7 @@ if (message.kind !== "workflow") {
 	throw new Error("The host did not send a workflow.");
 }
 const { job } = message;
-spent = job.spent;
-const parts = new WeakMap<object, string>();
+const parts = new WeakMap<Part, { id: string; bytes: number }>();
 const port: WorkPort = {
 	primary: job.primary,
 	item: job.item,
@@ -272,10 +282,14 @@ const port: WorkPort = {
 			rule === undefined
 				? undefined
 				: (await request<string[]>({ op: "paths", sources })).filter((path) => rule(path));
-		const found = await request<(Part & { id: string })[]>({ op: "parts", sources, files: paths });
-		return found.map(({ id, ...part }) => {
+		const found = await request<(Part & { id: string; bytes: number })[]>({
+			op: "parts",
+			sources,
+			files: paths,
+		});
+		return found.map(({ id, bytes: size, ...part }) => {
 			const value = Object.freeze(part);
-			parts.set(value, id);
+			parts.set(value, { id, bytes: size });
 			return value;
 		});
 	},
@@ -312,62 +326,85 @@ try {
 		work,
 		budget: {
 			total: job.budget,
-			spent: () => spent,
-			remaining: () => (job.budget === null ? Infinity : Math.max(0, job.budget - spent)),
+			spent: () => current().cost.value,
+			remaining: () =>
+				job.budget === null ? Infinity : Math.max(0, job.budget - current().cost.value),
 		},
 		notRead: (error) => {
 			notRead = error;
+			post({ kind: "failed", failure: workflowFailure(error) });
 		},
+		dataBytes: job.dataBytes,
+		workBytes: (part) => parts.get(part)?.bytes ?? part.characters,
 		branch: () => {
 			const parent = current();
 			parent.group.next += 1;
 			const group = parent.group.next;
-			return async (index, run) =>
-				invocation.run(
-					{
-						...parent,
-						branch: [parent.branch, `${group}.${index + 1}`].filter(Boolean).join("/"),
-						group: { next: 0 },
-					},
-					run,
-				);
+			const before = parent.cost.value;
+			const costs: { value: number }[] = [];
+			return {
+				run: async (index, run) => {
+					const cost = { value: before };
+					costs.push(cost);
+					return invocation.run(
+						{
+							...parent,
+							branch: [parent.branch, `${group}.${index + 1}`].filter(Boolean).join("/"),
+							group: { next: 0 },
+							cost,
+							open: { active: false },
+						},
+						run,
+					);
+				},
+				join() {
+					parent.cost.value += costs.reduce((sum, child) => sum + child.value - before, 0);
+				},
+			};
 		},
 		log: (text) => post({ kind: "log", text, session: current().session }),
-		workflow: async <T>(
+		workflow: async <S extends z.ZodType = typeof result>(
 			name: string,
 			args?: Json,
-			options?: { label?: string; phase?: string },
+			options?: { label?: string; phase?: string; schema?: S },
 		) => {
-			if (job.root || job.run === true || current().session !== undefined) {
+			const parent = current();
+			if (job.root || job.run === true || parent.session !== undefined)
 				throw new Error("A practice may call a workflow one level deep.");
-			}
-			if (!/^[\w-]+$/u.test(name)) {
-				throw new Error(`Invalid workflow name ${name}.`);
-			}
+			if (!/^[\w-]+$/u.test(name)) throw new Error(`Invalid workflow name ${name}.`);
 			const file = `workflows/${name}/workflow.ts`;
-			if (!Object.hasOwn(job.code, file)) {
-				throw new Error(`The package has no workflow ${name}.`);
-			}
-			const session = await request<string>({
-				op: "workflow",
-				name,
-				args: args === undefined ? undefined : asJson(args),
-				...options,
-			});
-			let value: Json;
+			if (!Object.hasOwn(job.code, file)) throw new Error(`The package has no workflow ${name}.`);
+			enter(parent);
+			const before = parent.cost.value;
+			const cost = { value: before };
 			try {
-				value = await invoke(file, asJson({ practice: job.practice, args }), {
-					session,
-					group: { next: 0 },
-					agents: new Set(),
+				const session = await request<string>({
+					op: "workflow",
+					name,
+					args: args === undefined ? undefined : asJson(args),
+					label: options?.label,
+					phase: options?.phase,
 				});
-			} catch (error) {
-				await request({ op: "workflow-end", session, failure: workflowFailure(error) });
-				throw error;
+				try {
+					const value = await invoke(file, asJson({ practice: job.practice, args }), {
+						session,
+						group: { next: 0 },
+						cost,
+						open: { active: false },
+						agents: new Set(),
+					});
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The default overload uses the result schema.
+					const answer = (options?.schema ?? result).parse(value) as z.output<S>;
+					await request({ op: "workflow-end", session, result: asJson(value) });
+					return answer;
+				} catch (error) {
+					await request({ op: "workflow-end", session, failure: workflowFailure(error) });
+					throw error;
+				}
+			} finally {
+				parent.cost.value += cost.value - before;
+				parent.open.active = false;
 			}
-			await request({ op: "workflow-end", session, result: asJson(value) });
-			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- A workflow returns the JSON chosen by its caller.
-			return value as T;
 		},
 		agent: async (prompt, options) => {
 			const context = current();
@@ -379,13 +416,14 @@ try {
 			const shape = schema ?? z.string();
 			const selected = options?.work ?? [];
 			const handles = ("title" in selected ? [selected] : selected).map((part) => {
-				const id = parts.get(part);
+				const id = parts.get(part)?.id;
 				if (id === undefined) {
 					throw new Error("Use a part returned by work.parts().");
 				}
 				return id;
 			});
-			const pendingAnswer = request<Json>(
+			enter(context);
+			const pendingAnswer = request<{ value: Json; tokens: number }>(
 				{
 					op: "agent",
 					prompt,
@@ -419,9 +457,12 @@ try {
 			);
 			context.agents.add(pendingAnswer);
 			try {
-				return shape.parse(await pendingAnswer);
+				const answer = await pendingAnswer;
+				context.cost.value += answer.tokens;
+				return shape.parse(answer.value);
 			} finally {
 				context.agents.delete(pendingAnswer);
+				context.open.active = false;
 			}
 		},
 	});

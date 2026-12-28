@@ -232,10 +232,10 @@ function deepFreeze<T>(value: T, seen = new Set<unknown>()): T {
 export async function readBoard(
 	evidence: RecordReader,
 	pathOf: (name: string) => string = (name) => name,
-): Promise<Board> {
+): Promise<Board | null> {
 	const json = await readRecordJson(evidence, BOARD);
 	if (json === null) {
-		throw captureFailure("the board of this version was not captured");
+		return null;
 	}
 	const parsed = stagedBoardSchema.safeParse(json);
 	if (!parsed.success) {
@@ -244,7 +244,7 @@ export async function readBoard(
 	// The board holds the text's elements, so a script that reads it reads the source: the text's read says so.
 	const text = await evidence.record(parsed.data.text);
 	if (text.status === "ABSENT") {
-		throw captureFailure("the text of this version's board was not captured");
+		return null;
 	}
 	const lines = text.text.split("\n");
 	const outside = parsed.data.elements.find((element) => element.lastLine > lines.length);
@@ -259,7 +259,7 @@ export async function readBoard(
 			evidence: {
 				path: pathOf(parsed.data.text),
 				line: element.firstLine,
-				changed: false,
+				added: false,
 				quote: lines.slice(element.firstLine - 1, element.lastLine).join("\n"),
 			},
 		})),

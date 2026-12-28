@@ -99,7 +99,7 @@ function quote(
 				.split("\n")[0]
 				?.trim();
 			if (snippet !== undefined && snippet !== "") {
-				locationQuote = { path: record.path, line: row, quote: snippet, changed: false };
+				locationQuote = { path: record.path, line: row, quote: snippet, added: false };
 			}
 		}
 	}
@@ -115,7 +115,7 @@ function quote(
 		path: record.path,
 		line: index || 1,
 		quote: (lines[index - 1] ?? record.text).trim(),
-		changed: false,
+		added: false,
 	};
 }
 
@@ -123,7 +123,7 @@ function linesOf(record: CapturedRecord): WorkLine[] {
 	return record.text.split("\n").map((text, index) => ({
 		number: index + 1,
 		text,
-		evidence: { path: record.path, line: index + 1, quote: text, changed: false },
+		evidence: { path: record.path, line: index + 1, quote: text, added: false },
 		mine: false,
 	}));
 }
@@ -160,7 +160,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 			...value,
 			evidence:
 				captured === null
-					? (port.itemEvidence ?? { path: "", line: 1, quote: "", changed: false })
+					? (port.itemEvidence ?? { path: "", line: 1, quote: "", added: false })
 					: quote(captured),
 			mine: writer !== undefined && mine(value[writer]),
 		};
@@ -218,7 +218,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 				path: port.diff?.path ?? path,
 				line: file.heading,
 				quote: file.header,
-				changed: false,
+				added: false,
 			},
 		}));
 		return { files, paths };
@@ -255,36 +255,31 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 				}
 				const files = [...captured.files].filter(([path]) => rule?.(path) ?? true);
 				port.markChange(files.map(([path]) => path));
-				return new Map(
-					files.map(([path, changed]) => {
-						const lines = (values: Map<number, string>, removed?: true) =>
-							new Map(
-								[...values].map(([number, text]) => [
+				return files.map(([path, changed]) => {
+					const lines = (values: Map<number, string>, removed?: true) =>
+						new Map(
+							[...values].map(([number, text]) => [
+								number,
+								{
 									number,
-									{
-										number,
-										text,
-										mine: patchMine(),
-										evidence: {
-											path,
-											line: number,
-											quote: text,
-											changed: true,
-											...(removed === true ? { removed } : {}),
-										},
+									text,
+									mine: patchMine(),
+									evidence: {
+										path,
+										line: number,
+										quote: text,
+										added: removed !== true,
+										...(removed === true ? { removed } : {}),
 									},
-								]),
-							);
-						return [
-							path,
-							{
-								...changed,
-								addedLines: lines(changed.addedLines),
-								removedLines: lines(changed.removedLines, true),
-							},
-						];
-					}),
-				);
+								},
+							]),
+						);
+					return {
+						...changed,
+						addedLines: lines(changed.addedLines),
+						removedLines: lines(changed.removedLines),
+					};
+				});
 			},
 		},
 		file,
@@ -415,7 +410,7 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 									path: `${captured.path}#/messages/${index}/text`,
 									line: 1,
 									quote: item.text,
-									changed: false,
+									added: false,
 								},
 							}
 						: raw;
@@ -433,7 +428,9 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 		connections: async () => boardField("connections"),
 		limitations: async () => boardField("limitations"),
 		async linkedTo(evidence: Evidence) {
-			const { connections } = await loadBoard();
+			const view = await loadBoard();
+			if (view === null) return null;
+			const { connections } = view;
 			const linked = new Set<Board["elements"][number]>();
 			for (const { from, to } of connections) {
 				if (from.end !== "element" || to.end !== "element") {
@@ -449,7 +446,9 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 			return [...linked];
 		},
 		async sameSection(evidence: Evidence) {
-			const { elements } = await loadBoard();
+			const view = await loadBoard();
+			if (view === null) return null;
+			const { elements } = view;
 			const found = elements.find((item) => atElement(item, evidence));
 			if (found === undefined) {
 				return [];
@@ -467,11 +466,11 @@ function viewOf(port: WorkPort, about: Practice["person"]) {
 		},
 	};
 
-	async function boardField<K extends keyof Board>(key: K): Promise<Board[K]> {
+	async function boardField<K extends keyof Board>(key: K): Promise<Board[K] | null> {
 		const view = await loadBoard();
-		return view[key];
+		return view === null ? null : view[key];
 	}
-	let loaded: Promise<Board> | undefined;
+	let loaded: Promise<Board | null> | undefined;
 	const loadBoard = async () =>
 		(loaded ??= read(async (reader, captured) =>
 			readBoard(reader, (name) => captured.get(name)?.path ?? name),

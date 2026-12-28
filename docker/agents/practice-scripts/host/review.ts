@@ -1,5 +1,6 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { addAbortListener } from "node:events";
+import { extname } from "node:path";
 
 import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
@@ -14,6 +15,7 @@ import {
 	type AgentTask,
 	type Call,
 	type CallEnd,
+	type Failure,
 	type ReviewPractice,
 	type RunReview,
 	type WorkflowPackage,
@@ -56,25 +58,26 @@ export const runReview: RunReview = async (input, outside) => {
 	const runQueued = agentQueue(Math.min(32, Math.max(1, input.limits.agentsAtOnce)));
 	const ordinal = new Map<string, number>();
 	const practices = new Map(input.practices.map((practice) => [practice.key, practice]));
+	const trialFailures = new Map<string, Failure>();
 	const handled = new Map<string, { scope: Scope; result?: Json }>();
 	let calls = 0;
-	let spent = 0;
-	const practiceSpent = new Map<string, number>();
-	const addTokens = (practice: string, tokens: number) => {
-		spent += tokens;
-		practiceSpent.set(practice, (practiceSpent.get(practice) ?? 0) + tokens);
-	};
+	const dataBytes = Math.max(1000, sizes.prompt - 4096);
 
-	function key(parent: Call | undefined, identity: Json) {
+	function identify(
+		practice: string,
+		parent: Call | undefined,
+		branch: string | undefined,
+		identity: Json,
+	) {
 		signal.throwIfAborted();
 		if ((calls += 1) > Math.min(input.limits.calls, MAX_CALLS)) {
 			throw errorWith({ reason: "LIMIT", message: "The review reached its call limit." });
 		}
-		const inputHash = hash(canonicalJson(identity));
-		const base = canonicalJson([parent?.key ?? "", inputHash]);
+		const inputDigest = hash(canonicalJson([practice, identity]));
+		const base = canonicalJson([inputDigest, parent?.key ?? "", branch ?? ""]);
 		const count = ordinal.get(base) ?? 0;
 		ordinal.set(base, count + 1);
-		return hash(canonicalJson([parent?.key ?? "", inputHash, count]));
+		return { input: inputDigest, key: hash(canonicalJson([base, count])) };
 	}
 
 	async function end(
@@ -109,15 +112,27 @@ export const runReview: RunReview = async (input, outside) => {
 		const modelSpec = (model === "quick" ? input.models.quick : null) ?? input.models.strong;
 		const effort = nearestEffort(request.effort ?? "medium", modelSpec.efforts);
 		const parts = scope.resolveParts(request.parts);
-		const call: Call = {
-			key: key(parent, [
+		const trace = {
+			...promptFor(
 				request.prompt,
-				request.data ?? null,
-				request.parts,
-				request.schema ?? null,
-				model,
-				effort,
+				parts,
+				request.data,
+				practice.person,
+				request.schema !== undefined,
+				await scope.gaps(),
+				sizes.prompt -
+					(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema))),
+			),
+			schema: request.schema,
+		};
+		const call: Call = {
+			...identify(practice.key, parent, message.branch, [
+				trace.system,
+				trace.prompt,
 				request.tools,
+				request.schema ?? null,
+				modelSpec.id,
+				effort,
 			]),
 			parent: parentId,
 			kind: "AGENT",
@@ -125,11 +140,19 @@ export const runReview: RunReview = async (input, outside) => {
 			label: request.label,
 			branch: message.branch,
 			effort: effort ?? undefined,
-			asked: { prompt: request.prompt, data: request.data, parts },
 			practice: practice.key,
 			model,
+			asked: {
+				prompt: request.prompt,
+				data: request.data,
+				parts: parts.map(({ title, sources, paths, characters }) => ({
+					title,
+					sources,
+					paths,
+					characters,
+				})),
+			},
 		};
-		let trace: Pick<AgentTask, "prompt" | "system" | "schema"> | undefined;
 		const journal = await server.begin(call);
 		let searched = new Set<string>();
 		let tokens = 0;
@@ -183,37 +206,20 @@ export const runReview: RunReview = async (input, outside) => {
 			}
 		};
 		try {
-			trace = {
-				...promptFor(
-					request.prompt,
-					parts,
-					request.data,
-					practice.person,
-					request.schema !== undefined,
-					await scope.gaps(),
-					sizes.prompt,
-				),
-				schema: request.schema,
-			};
-			const task = trace;
 			if (journal.answer !== undefined) {
 				searched = new Set(journal.answer.searched);
 				const checked = await validate(journal.answer.value);
 				if ("accepted" in checked) {
 					scope.observeParts(parts, [...searched]);
-					addTokens(practice.key, journal.answer.tokens);
-					return checked.accepted;
+					return { value: checked.accepted, tokens: journal.answer.tokens };
 				}
 				searched.clear();
 			}
 			const value = await runQueued(message.signal, async () => {
-				if (input.budget !== null && spent >= input.budget) {
-					throw new AwayError("BUDGET");
-				}
 				await server.start(journal.id);
 				const output = await abortable(message.signal, async () =>
 					outside.runAgent({
-						...task,
+						...trace,
 						call: journal.id,
 						practice: practice.key,
 						model,
@@ -260,8 +266,7 @@ export const runReview: RunReview = async (input, outside) => {
 				throw new Error("The server returned no stored answer.");
 			}
 			scope.observeParts(parts, stored.searched ?? []);
-			addTokens(practice.key, stored.tokens);
-			return stored.value;
+			return stored;
 		} catch (error) {
 			if (endsAttempt(error)) {
 				stop(error);
@@ -363,7 +368,10 @@ export const runReview: RunReview = async (input, outside) => {
 						throw new Error(`The package has no workflow ${request.name}.`);
 					}
 					const call: Call = {
-						key: key(frame.call, [pack.digest, file, request.args ?? null]),
+						...identify(frame.practice.key, frame.call, message.branch, [
+							request.name,
+							request.args ?? null,
+						]),
 						parent: frame.id,
 						kind: "WORKFLOW",
 						practice: frame.practice.key,
@@ -432,15 +440,11 @@ export const runReview: RunReview = async (input, outside) => {
 					item: initial?.itemEvidence === undefined ? null : input.item,
 					itemEvidence: initial?.itemEvidence,
 					diff: initial?.diff ?? null,
-					budget:
-						frame === undefined || input.budget === null
-							? null
-							: Math.floor(input.budget / input.practices.length),
-					spent: frame === undefined ? 0 : (practiceSpent.get(frame.practice.key) ?? 0),
+					budget: frame?.practice.budget ?? null,
+					dataBytes,
 				},
 				{
 					signal: programSignal,
-					spent: () => (frame === undefined ? 0 : (practiceSpent.get(frame.practice.key) ?? 0)),
 					log: (text, session) => {
 						if (!tool) {
 							log(session === undefined ? frame : sessions.get(session), text);
@@ -467,6 +471,8 @@ export const runReview: RunReview = async (input, outside) => {
 		phase?: string,
 		label?: string,
 	) {
+		const rejected = trialFailures.get(practice.workflow);
+		if (rejected !== undefined) throw errorWith(rejected);
 		const frozen = Object.hasOwn(input.workflows, practice.workflow)
 			? input.workflows[practice.workflow]
 			: undefined;
@@ -477,7 +483,7 @@ export const runReview: RunReview = async (input, outside) => {
 		const scope = work.scope(practice, input.kind, input.item, sizes.part);
 		handled.set(practice.key, { scope });
 		const call: Call = {
-			key: key(undefined, [frozen.digest, practice.key]),
+			...identify(practice.key, undefined, practice.key, [practice.workflow]),
 			kind: "WORKFLOW",
 			practice: practice.key,
 			phase,
@@ -501,6 +507,25 @@ export const runReview: RunReview = async (input, outside) => {
 			throw errorWith(failure);
 		}
 	}
+	async function checkTrial() {
+		if (!input.trial) return;
+		const module: unknown = await import(`./type-check${extname(import.meta.filename)}`);
+		if (
+			typeof module !== "object" ||
+			module === null ||
+			!("checkTypes" in module) ||
+			typeof module.checkTypes !== "function"
+		) {
+			throw new Error("The workflow type checker is unavailable.");
+		}
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- This module is loaded only during a trial.
+		const checkTypes = module.checkTypes as (files: WorkflowPackage) => Failure | undefined;
+		for (const [name, files] of Object.entries(input.workflows)) {
+			const failure = checkTypes(files);
+			if (failure !== undefined) trialFailures.set(name, failure);
+		}
+	}
+
 	const toolQueue = agentQueue(2);
 	async function runTool(
 		code: string,
@@ -520,11 +545,11 @@ export const runReview: RunReview = async (input, outside) => {
 			const pack: WorkflowPackage = {
 				digest: "",
 				files: {
-					"workflow.ts": `export default async ({ work }) => { ${code}\n};\nexport const meta = { name: "Run", phases: [], models: [] };`,
+					"workflow.ts": `export default async ({ work }) => {\n${code}\n};\nexport const meta = { name: "Run", phases: [], models: [] };`,
 				},
 			};
 			const frame: Frame = {
-				call: { key: "", kind: "WORKFLOW" },
+				call: { input: "", key: "", kind: "WORKFLOW" },
 				id: "",
 				scope,
 				practice,
@@ -541,13 +566,21 @@ export const runReview: RunReview = async (input, outside) => {
 				return { value };
 			} catch (error) {
 				const failure = workflowFailure(error, "workflow.ts:1:1");
-				return { error: `${failure.at ?? "workflow.ts:1:1"}: ${failure.message}` };
+				const where = failure.at?.replace(
+					/:(?<line>\d+):(?<column>\d+)$/u,
+					(_match, line: string, column: string) => `:${Math.max(1, Number(line) - 1)}:${column}`,
+				);
+				const message = /(?:'import'|'export')/u.test(failure.message)
+					? "Do not use import or export in a run program. Work is already in scope."
+					: failure.message;
+				return { error: `${where ?? "workflow.ts:1:1"}: ${message}` };
 			}
 		});
 	}
 
 	try {
 		await capture;
+		await checkTrial();
 		await program(input.review, json.parse({ practices: input.practices }), signal);
 		signal.throwIfAborted();
 		await server.finish();

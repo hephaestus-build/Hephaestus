@@ -40,7 +40,6 @@ export interface ProgramRequest {
 
 interface ProgramActions {
 	signal: AbortSignal;
-	spent: () => number;
 	mark: (path: string) => void;
 	log: (line: string, session?: string) => void;
 	markChange: (paths: readonly string[]) => void;
@@ -117,7 +116,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					message: "The host response exceeds the workflow message limit.",
 				});
 			}
-			process.send({ kind: "reply", id, value, spent: actions.spent() });
+			process.send({ kind: "reply", id, value });
 		} catch (error) {
 			if (endsAttempt(error) || (job.root && request.op === "save")) {
 				fail(error);

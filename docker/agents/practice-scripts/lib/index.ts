@@ -1,8 +1,11 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 import { runtime } from "./runtime.ts";
 import type {
 	AgentOptions,
+	Batches,
+	DecideEach,
+	Json,
 	Budget,
 	CallWorkflow,
 	Check,
@@ -18,11 +21,11 @@ export type { Evidence, Problem, Result } from "./result.ts";
 export type * from "./workflow.ts";
 export type { WorkFile, WorkLine, WorkMatch, WorkViews, WithEvidence } from "./work.ts";
 
-export function agent(prompt: string, options?: AgentOptions): Promise<string>;
 export function agent<S extends z.ZodType>(
 	prompt: string,
 	options: AgentOptions & { schema: S; check?: Check<z.output<S>> },
 ): Promise<z.output<S>>;
+export function agent(prompt: string, options?: AgentOptions): Promise<string>;
 export async function agent(
 	prompt: string,
 	options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
@@ -52,7 +55,10 @@ export const budget: Budget = {
 
 export const parallel: Parallel = async (thunks) => {
 	const branch = runtime().branch();
-	const outcomes = await Promise.allSettled(thunks.map(async (run, index) => branch(index, run)));
+	const outcomes = await Promise.allSettled(
+		thunks.map(async (run, index) => branch.run(index, run)),
+	);
+	branch.join();
 	return outcomes.map((outcome) => {
 		if (outcome.status === "rejected") {
 			throw outcome.reason;
@@ -109,3 +115,92 @@ export function notRead(why: string): never {
 	runtime().notRead(error);
 	throw error;
 }
+
+const characters = new TextEncoder();
+const jsonBytes = (value: Json) => characters.encode(JSON.stringify(value)).length;
+
+function pack<T extends Json>(items: readonly T[], max: number): T[][] {
+	const groups: T[][] = [];
+	let group: T[] = [];
+	let size = 2;
+	for (const item of items) {
+		const sizeOfItem = jsonBytes(item) + 24;
+		if (sizeOfItem + 2 > max)
+			throw new Error(`One item needs ${sizeOfItem} bytes, above the data limit of ${max} bytes.`);
+		if (size + sizeOfItem > max) {
+			groups.push(group);
+			group = [];
+			size = 2;
+		}
+		group.push(item);
+		size += sizeOfItem;
+	}
+	if (group.length > 0) groups.push(group);
+	return groups;
+}
+
+function dataRoom(beside: { prompt: string; schema?: z.ZodType; work?: AgentOptions["work"] }) {
+	const { prompt, schema } = beside;
+	const work = beside.work ?? [];
+	const parts = "title" in work ? [work] : work;
+	const schemaBytes =
+		schema === undefined
+			? 0
+			: characters.encode(JSON.stringify(z.toJSONSchema(schema, { io: "input" }))).length;
+	return (
+		runtime().dataBytes -
+		characters.encode(prompt).length -
+		schemaBytes -
+		parts.reduce((sum, part) => sum + runtime().workBytes(part), 0)
+	);
+}
+
+export const batches: Batches = (items, beside) => pack(items, dataRoom(beside));
+
+export const decideEach: DecideEach = async <T extends Json, S extends z.ZodType>(
+	prompt: string,
+	items: readonly T[],
+	options: AgentOptions & { schema: S },
+) => {
+	if (items.length === 0) return [];
+	const { schema, data, work } = options;
+	const numbered = items.map((item, index) => ({ number: index + 1, item }));
+	type Verdicts = { verdicts: { number: number; verdict: z.output<S> }[] };
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Each verdict is parsed by the supplied schema.
+	const answer = z.object({
+		verdicts: z.array(z.object({ number: z.int().positive(), verdict: schema })),
+	}) as unknown as z.ZodType<Verdicts>;
+	const instruction = `${prompt}\nGive one verdict for each numbered item. Keep the numbers as given.`;
+	const groups = pack(
+		numbered,
+		dataRoom({ prompt: instruction, schema: answer, work }) - jsonBytes(data ?? null),
+	);
+	const run = async (group: (typeof numbered)[number][]) => {
+		const requested = new Set(group.map(({ number }) => number));
+		const { verdicts } = await agent(instruction, {
+			...options,
+			schema: answer,
+			data: { items: group, context: data ?? null },
+			check: (value) => {
+				const seen = new Set(value.verdicts.map(({ number }) => number));
+				if (
+					value.verdicts.length !== requested.size ||
+					seen.size !== requested.size ||
+					[...seen].some((number) => !requested.has(number))
+				) {
+					return `Give exactly one verdict for each of these numbers: ${[...requested].join(", ")}.`;
+				}
+				return undefined;
+			},
+		});
+		const byNumber = new Map(verdicts.map(({ number, verdict }) => [number, verdict]));
+		return group.map(({ item, number }) => {
+			// Each requested number was checked before the answer was accepted.
+			const verdict = byNumber.get(number);
+			if (verdict === undefined) throw new Error(`No verdict for item ${number}.`);
+			return { item, verdict };
+		});
+	};
+	if (groups.length === 1 && groups[0] !== undefined) return run(groups[0]);
+	return (await parallel(groups.map((group) => async () => run(group)))).flat();
+};

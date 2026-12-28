@@ -1,18 +1,21 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
-import { evidence, result, type Evidence } from "../lib/result.ts";
+import { errorWith } from "../lib/core/workflow-failure.ts";
+import { quote, result, type EvidenceQuote } from "../lib/result.ts";
 import type { Json, Practice } from "../lib/workflow.ts";
 import type { Server } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
 function block(name: string, value: string): string {
-	let tag: string;
+	let round = 0;
+	let mark: string;
 	do {
-		tag = `${name}-${randomUUID()}`;
-	} while (value.includes(tag));
-	return `<${tag}>\n${value}\n</${tag}>`;
+		mark = createHash("sha256").update(value).update(String(round)).digest("hex").slice(0, 24);
+		round += 1;
+	} while (value.includes(mark));
+	return `<${name} ${mark}>\n${value}\n</${name} ${mark}>`;
 }
 
 export function promptFor(
@@ -24,19 +27,24 @@ export function promptFor(
 	gaps: readonly string[],
 	maxBytes: number,
 ) {
-	const person = about === null ? "" : block("review-person", JSON.stringify(about));
+	const person = about === null ? "" : JSON.stringify({ person: about });
 	const material = parts.map(({ pieces }) => pieces.map(({ text }) => text).join("\n")).join("\n");
-	const workBlock = material === "" ? "" : block("captured-work", material);
-	const dataBlock = data === undefined ? "" : block("prior-data", JSON.stringify(data));
+	const workBlock = material === "" ? "" : block("work", material);
+	const dataText = data === undefined ? "" : JSON.stringify(data);
+	const dataMaterial = [person, dataText].filter(Boolean).join("\n");
+	const gapText = gaps.join("\n");
+	const dataBlock = [dataMaterial, gapText].filter(Boolean).join("\n");
+	const markedData = dataBlock === "" ? "" : block("data", dataBlock);
 	const taskBytes = Buffer.byteLength(prompt);
 	const personBytes = Buffer.byteLength(person);
 	const workBytes = Buffer.byteLength(workBlock);
-	const dataBytes = Buffer.byteLength(dataBlock);
-	const total = taskBytes + personBytes + workBytes + dataBytes;
+	const dataBytes = Buffer.byteLength(dataText);
+	const total = taskBytes + workBytes + Buffer.byteLength(markedData);
 	if (total > maxBytes) {
-		throw new Error(
-			`The prompt uses ${total} bytes. The limit is ${maxBytes}. Task: ${taskBytes}, person: ${personBytes}, work: ${workBytes}, data: ${dataBytes}.`,
-		);
+		throw errorWith({
+			reason: "LIMIT",
+			message: `The prompt uses ${total} bytes. The limit is ${maxBytes}. Task: ${taskBytes}, person: ${personBytes}, work: ${workBytes}, data: ${dataBytes}.`,
+		});
 	}
 	const system = `You review captured work for Hephaestus.
 Read the task and the captured work that is relevant to it.
@@ -51,20 +59,10 @@ For a change, cite the source file and its line from the hunk.
 If the change removes a quoted line, set removed to true.
 When the task is about a person, use evidence from that person's own work.
 If the answer is refused, correct all reasons you can verify.`;
+	const finish = schema ? "Finish by calling the answer tool." : "Finish with your answer in text.";
 	return {
-		system,
-		prompt: [
-			prompt,
-			person,
-			gaps.length === 0
-				? ""
-				: `Hephaestus could not read all of the work. Never call something missing that can be in these gaps:\n${gaps.map((gap) => `- ${gap}`).join("\n")}`,
-			workBlock,
-			dataBlock,
-			schema ? "Finish by calling the answer tool." : "Finish with your answer in text.",
-		]
-			.filter(Boolean)
-			.join("\n\n"),
+		system: `${system}\n${finish}`,
+		prompt: [workBlock, markedData, prompt].filter(Boolean).join("\n\n"),
 	};
 }
 
@@ -73,14 +71,14 @@ export async function verifyEvidence(
 	practice: string,
 	value: Json,
 ): Promise<{ accepted: Json } | { refused: string }> {
-	const values: Evidence[] = [];
+	const values: EvidenceQuote[] = [];
 	type EvidenceAt =
 		| { index: number }
 		| { object: Map<string, EvidenceAt> }
 		| { array: EvidenceAt[] }
 		| { value: Json };
 	function collect(item: Json): EvidenceAt {
-		const parsed = evidence.safeParse(item);
+		const parsed = quote.safeParse(item);
 		if (parsed.success) {
 			values.push(parsed.data);
 			return { index: values.length - 1 };
@@ -117,8 +115,8 @@ export async function verifyEvidence(
 			if (check === undefined || !("place" in check)) {
 				throw new Error("The server returned no evidence place.");
 			}
-			const { path, line, quote, removed, changed } = check.place;
-			return { path, line, quote, changed, ...(removed ? { removed } : {}) };
+			const { path, line, quote: text, removed, added } = check.place;
+			return { path, line, quote: text, added, ...(removed ? { removed } : {}) };
 		}
 		if ("object" in node) {
 			return Object.fromEntries([...node.object].map(([key, child]) => [key, rewrite(child)]));

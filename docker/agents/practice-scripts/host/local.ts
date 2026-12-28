@@ -22,9 +22,6 @@ export async function localServer(input: ReviewInput, folder: string) {
 	function notRead(key: string, value: Result, read: SourcesRead): string | undefined {
 		const absence =
 			value.outcome === "NOT_MET" && value.problems.some(({ missing }) => missing !== undefined);
-		if (value.outcome === "NOT_MET" && !absence) {
-			return;
-		}
 		const sources = getPractice(key).sources.filter(({ kind, required }) => {
 			if (kind === "scm.repository.tree" && input.scope !== "SCAN") {
 				return absence && required && !read[kind]?.searched?.length;

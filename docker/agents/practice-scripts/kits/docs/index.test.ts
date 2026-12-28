@@ -45,7 +45,7 @@ void test("the docs kit gives each captured line its evidence", async () => {
 	assert.deepEqual(lines?.[1]?.evidence, {
 		path: "context/document.md",
 		line: 2,
-		changed: false,
+		added: false,
 		quote: "Run the checks first.",
 	});
 });

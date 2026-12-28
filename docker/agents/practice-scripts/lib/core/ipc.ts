@@ -32,7 +32,7 @@ const request = z.discriminatedUnion("op", [
 		op: z.literal("agent"),
 		prompt: text,
 		label: title.optional(),
-		phase: title.optional(),
+		phase: title.max(128).optional(),
 		model: z.enum(["quick", "strong"]).optional(),
 		effort: z.enum(["low", "medium", "high"]).optional(),
 		parts: z.array(text).max(1000),
@@ -44,14 +44,14 @@ const request = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("workflow"),
 		name: text.max(100),
-		phase: title.optional(),
+		phase: title.max(128).optional(),
 		label: title.optional(),
 		args: json.optional(),
 	}),
 	z.strictObject({
 		op: z.literal("review"),
 		practice: text,
-		phase: title.optional(),
+		phase: title.max(128).optional(),
 		label: title.optional(),
 	}),
 	z.strictObject({
@@ -86,7 +86,7 @@ export type AgentRequest = Extract<Request, { op: "agent" }>;
 
 export const metaSchema = z.object({
 	name: title,
-	phases: z.array(z.object({ title, detail: z.string().optional() })).max(100),
+	phases: z.array(z.object({ title: title.max(128), detail: z.string().optional() })).max(100),
 	models: z.tuple([]).optional(),
 });
 const answerCheck = z.strictObject({
@@ -105,6 +105,7 @@ export const workflowMessageSchema = z.discriminatedUnion("kind", [
 		session: text.optional(),
 		branch: z
 			.string()
+			.max(255)
 			.regex(/^\d+\.\d+(?:\/\d+\.\d+)*$/u)
 			.optional(),
 		meta: metaSchema.optional(),
@@ -133,7 +134,7 @@ export interface WorkflowJob {
 	practice?: Practice;
 	run?: boolean;
 	budget: number | null;
-	spent: number;
+	dataBytes: number;
 	primary: CapturedRecord | null;
 	item: Json;
 	itemEvidence?: Evidence;
@@ -143,7 +144,7 @@ export interface WorkflowJob {
 export type HostMessage =
 	| { kind: "workflow"; job: WorkflowJob }
 	| { kind: "exit" }
-	| { kind: "reply"; id: number; value: unknown; spent: number }
+	| { kind: "reply"; id: number; value: unknown }
 	| { kind: "rejected"; id: number; failure: Failure }
 	| { kind: "check"; id: number; request: number; value: Json; normalized: boolean };
 

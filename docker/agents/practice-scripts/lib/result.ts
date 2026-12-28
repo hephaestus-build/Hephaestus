@@ -4,32 +4,35 @@ import { z } from "zod";
 const words = z.string().trim().min(1);
 
 /**
- * A place in the captured work. A model sees only the input: it may omit the line and cannot say `changed`. The server
+ * A place in the captured work. A model sees only the input: it may omit the line and cannot say `added`. The server
  * looks for the quote, and `agent()` returns the server's place. In any schema, an object with a `path` and a `quote` is
  * evidence. The object is not strict, because a place of the server comes back in a result; the server asks again.
  */
-export const evidence = z
-	.object({
-		path: words.describe("The path of the text, as the work or a tool names it"),
-		line: z.int().positive().optional().describe("The number of the first line of the quote"),
-		quote: words.describe("Copied exactly. One element of a board for each quote"),
-		removed: z.literal(true).optional().describe("The change removes this line"),
-	})
-	.loose()
-	.transform(({ path, quote, line, removed, changed }) => ({
-		path,
-		quote,
-		line: line ?? 1,
-		...(removed === true ? { removed } : {}),
-		/** The change adds or removes a line of the quote. Only the server sets it. */
-		changed: changed === true,
-	}));
+export const quote = z.object({
+	path: words.describe("The path of the text, as the work or a tool names it"),
+	line: z.int().positive().optional().describe("The number of the first line of the quote"),
+	quote: words.describe("Copied exactly. One element of a board for each quote"),
+	removed: z.literal(true).optional().describe("The change removes this line"),
+});
+export type EvidenceQuote = z.infer<typeof quote>;
+
+export const evidence = quote.loose().transform(({ path, quote: text, line, removed, added }) => ({
+	path,
+	quote: text,
+	line: line ?? 1,
+	...(removed === true ? { removed } : {}),
+	/** The change adds a line of the quote. Only the server sets it. */
+	added: added === true,
+}));
 export type Evidence = z.infer<typeof evidence>;
 
 export const SEVERITIES = ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
 
+const SUBJECT =
+	"The first quote is what the sentence is about, written by the person of the review. The others are context";
+
 export const problem = z.strictObject({
-	evidence: z.array(evidence).min(1),
+	evidence: z.array(evidence).min(1).describe(SUBJECT),
 	what: words.describe("What is seen, in one sentence"),
 	why: words
 		.optional()
@@ -43,7 +46,9 @@ export const problem = z.strictObject({
 		),
 	missing: words
 		.optional()
-		.describe("What is not there, if the problem is that something is missing"),
+		.describe(
+			"What is not there, if the problem is that something is missing. Always name it here then",
+		),
 });
 export type Problem = z.infer<typeof problem>;
 
@@ -54,8 +59,8 @@ export const result = z.discriminatedUnion("outcome", [
 	z.strictObject({
 		reason,
 		outcome: z.literal("MET"),
-		evidence: z.array(evidence).min(1),
-		example: z.strictObject({ evidence, note: words }).optional(),
+		evidence: z.array(evidence).min(1).describe(SUBJECT),
+		example: z.strictObject({ evidence: evidence.describe(SUBJECT), note: words }).optional(),
 	}),
 	z.strictObject({ reason, outcome: z.literal("NOT_MET"), problems: z.array(problem).min(1) }),
 	z.strictObject({

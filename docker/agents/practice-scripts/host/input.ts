@@ -26,6 +26,7 @@ export const reviewInputSchema: z.ZodType<ReviewInput> = z.object({
 	name: text,
 	item: z.json(),
 	scope: z.enum(["ITEM", "SCAN"]),
+	trial: z.boolean(),
 	practices: z.array(
 		z.object({
 			key: text,
@@ -33,6 +34,7 @@ export const reviewInputSchema: z.ZodType<ReviewInput> = z.object({
 			text,
 			person: z.object({ name: text, role: text }).nullable(),
 			workflow: name,
+			budget: z.int().nonnegative().nullable(),
 			sources: z.array(z.object({ kind: z.enum(SOURCES), required: z.boolean() })),
 			models: z.array(model),
 		}),
@@ -40,7 +42,6 @@ export const reviewInputSchema: z.ZodType<ReviewInput> = z.object({
 	workflows: z.record(name, workflowPackage),
 	review: workflowPackage,
 	deadline: z.int().positive(),
-	budget: z.int().nonnegative().nullable(),
 	models: z.object({ strong: model, quick: model.nullable() }),
 	limits: z.object({
 		agentsAtOnce: z.int().positive(),
