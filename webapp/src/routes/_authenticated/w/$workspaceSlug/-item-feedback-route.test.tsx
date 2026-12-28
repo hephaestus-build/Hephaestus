@@ -585,7 +585,7 @@ describe("the page a comment on the work links to", () => {
 	it.each([
 		{
 			name: "saves a disagreement before removing a copy",
-			response: null,
+			response: {},
 			answers: [[FEEDBACK_ID, { resolution: "DISAGREE" }]],
 		},
 		{
@@ -610,7 +610,7 @@ describe("the page a comment on the work links to", () => {
 		};
 		server.use(
 			http.get(`*/workspaces/acme/practices/feedback/${row.feedback.id}/response`, () =>
-				HttpResponse.json(response ?? {}),
+				HttpResponse.json(response),
 			),
 			http.post(
 				READ_PATH.replace(":feedbackId", row.feedback.id),

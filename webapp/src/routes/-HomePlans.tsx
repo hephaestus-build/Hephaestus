@@ -38,7 +38,9 @@ export function useSeenPlans(rows: readonly HomePlan[]) {
 	useEffect(() => {
 		const publications = rows.filter(({ plan }) => {
 			const key = publicationKey(plan);
-			if (!plan.homeNew || displayed.current.has(key)) return false;
+			if (!plan.homeNew || displayed.current.has(key)) {
+				return false;
+			}
 			displayed.current.add(key);
 			return true;
 		});

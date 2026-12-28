@@ -67,7 +67,11 @@ export const Default = meta.story({
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
 		);
-		await expect(breakdowns[0]).toStrictEqual(["2Needs attention", "1Mixed feedback", "2Going well"]);
+		await expect(breakdowns[0]).toStrictEqual([
+			"2Needs attention",
+			"1Mixed feedback",
+			"2Going well",
+		]);
 		// A group with no event shows its name and nothing beneath it.
 		await expect(canvas.queryByText("Nothing new since the latest review.")).toBeNull();
 		await expect(canvas.getByText("Acting on review feedback").closest("td")?.textContent).toBe(

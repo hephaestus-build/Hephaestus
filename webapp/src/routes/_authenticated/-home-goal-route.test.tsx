@@ -79,9 +79,7 @@ it.each([
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.queryByText(empty)).toBeNull();
-	if (list === "feedback") {
-		expect(screen.queryByText("All 0")).toBeNull();
-	}
+	expect(screen.queryByText("All 0")).toBeNull();
 	await userEvent.click(retry);
 	await screen.findByText(empty, undefined, ROUTE_RENDER_WAIT);
 });
@@ -103,17 +101,18 @@ it("marks each displayed plan version once, even when the first write fails", as
 				unavailable: [],
 			}),
 		),
-		http.post(
-			`*/workspaces/garden/mentoring-plans/${OWN_PLAN.id}/versions/:version/seen`,
-			({ params }) => {
-				writes.push(String(params.version));
-				return new HttpResponse(null, { status: params.version === "1" ? 503 : 204 });
-			},
-		),
+		http.post(`*/workspaces/garden/mentoring-plans/${OWN_PLAN.id}/versions/1/seen`, () => {
+			writes.push("1");
+			return new HttpResponse(null, { status: 503 });
+		}),
+		http.post(`*/workspaces/garden/mentoring-plans/${OWN_PLAN.id}/versions/2/seen`, () => {
+			writes.push("2");
+			return new HttpResponse(null, { status: 204 });
+		}),
 	);
 	const client = renderRouteAt("/home/plans");
 	await waitFor(() => expect(writes).toStrictEqual(["1"]), ROUTE_RENDER_WAIT);
-	const refresh = () => client.invalidateQueries({ queryKey: listMyHomePlansQueryKey() });
+	const refresh = async () => client.invalidateQueries({ queryKey: listMyHomePlansQueryKey() });
 	name = "New garden";
 	await act(refresh);
 	await screen.findByText(name);
