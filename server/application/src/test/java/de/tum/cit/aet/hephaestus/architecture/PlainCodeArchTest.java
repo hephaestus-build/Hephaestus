@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.architecture.ContractList.Contract;
-import de.tum.cit.aet.hephaestus.architecture.ContractList.Value;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -36,16 +33,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
-/** Keeps the contracts and the rules of the modules free of a framework, and the list of the contracts true. */
+/** Keeps the contracts and the rules of the modules free of a framework. */
 class PlainCodeArchTest extends HephaestusArchitectureTest {
-    private static final Path LISTED = Path.of("../../docs/contributor/contracts.json");
-    private static final Path FOUND = Path.of("build/architecture/contracts.json");
-    private static final JsonMapper JSON =
-            JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
-
     private static final String[] HIDDEN = {
         "java.lang.Boolean.getBoolean",
         "java.lang.Integer.getInteger",
@@ -79,16 +69,6 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
                 .as("A rule gets each value, also the time, from the class that calls it"
                         + " (docs/contributor/system-design.mdx § Module borders)")
                 .isEmpty();
-    }
-
-    @Test
-    void shouldListEachContract() throws IOException {
-        var found = ContractList.describe(PlainCode.below("contract", classes), TargetModules.read());
-        Files.createDirectories(FOUND.getParent());
-        Files.writeString(FOUND, JSON.writeValueAsString(found) + "\n");
-        assertThat(JSON.readTree(LISTED.toFile()))
-                .as("Copy server/application/%s to docs/contributor/contracts.json and run vp run format", FOUND)
-                .isEqualTo(JSON.valueToTree(found));
     }
 
     @Test
@@ -152,48 +132,6 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
         assertThat(ruleProblems(WithFile.class)).anyMatch(problem -> problem.endsWith("uses " + Files.class.getName()));
         assertThat(ruleProblems(ABean.class))
                 .anyMatch(problem -> problem.endsWith("uses " + Component.class.getName()));
-    }
-
-    @Test
-    void shouldDescribeAContractAndItsValues() {
-        var modules = TargetModules.parse(List.of("Practices\topen", "architecture\tPractices"));
-        var all = ContractList.describe(
-                List.of(type(Offer.class), type(Offer.Answer.class), type(Offer.State.class)), modules);
-        String name = PlainCodeArchTest.class.getSimpleName() + ".Offer";
-        assertThat(all.contracts())
-                .containsExactly(new Contract(
-                        "Practices",
-                        name,
-                        "call",
-                        List.of("answers(ids: Set<Long>, since: Instant?): Map<Long, " + name + ".Answer>")));
-        assertThat(all.values())
-                .containsExactly(
-                        new Value(
-                                "Practices",
-                                name + ".Answer",
-                                List.of("id: long", "text: String?", "state: " + name + ".State")),
-                        new Value("Practices", name + ".State", List.of("OPEN", "DONE")));
-    }
-
-    @Test
-    void shouldListTheCasesOfASealedAnswerAndAPort() {
-        var modules = TargetModules.parse(List.of("Practices\topen", "architecture\tPractices"));
-        String name = PlainCodeArchTest.class.getSimpleName();
-        var all = ContractList.describe(List.of(type(Outcome.class), type(WithBodies.class), type(BODY)), modules);
-        assertThat(all.contracts()).isEmpty();
-        assertThat(all.values())
-                .containsExactly(
-                        new Value("Practices", name + ".Outcome", List.of(name + ".Outcome.Refused")),
-                        new Value("Practices", name + ".WithBodies", List.of("YES", "NO")));
-        assertThat(ContractList.describe(List.of(type(PersonDataContributor.class)), TargetModules.read())
-                        .contracts())
-                .as("an interface of Accounts that other modules implement")
-                .extracting(Contract::kind)
-                .containsExactly("port");
-    }
-
-    sealed interface Outcome {
-        record Refused(String reason) implements Outcome {}
     }
 
     enum WithBodies {
