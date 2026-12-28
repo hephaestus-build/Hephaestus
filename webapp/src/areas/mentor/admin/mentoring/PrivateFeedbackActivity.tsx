@@ -48,9 +48,9 @@ export function PrivateFeedbackActivity({ current }: { current: MentoringFeedbac
 	const withheld = stages.length < current.stages.length;
 	return (
 		<Section
-			title="Private feedback delivery"
+			title="Private feedback delivery · Last complete week"
 			id="private-delivery"
-			description={`Last complete week · ${period} (UTC). Covers practice pages and conversations.`}
+			description={`${period} (UTC). Covers practice pages and conversations.`}
 		>
 			{stages.length > 0 && (
 				<Table aria-label="Private feedback in the last complete week" className="table-fixed">

@@ -91,9 +91,9 @@ export function DeliveryBreakdown({
 
 	return (
 		<Section
-			title="Delivery breakdown"
+			title={`Delivery breakdown · ${REVIEW_RANGE_DEFS[range].label}`}
 			id="delivery-breakdown"
-			description={`${REVIEW_RANGE_DEFS[range].label} · UTC. Feedback on the work by place and reason.`}
+			description="Feedback on the work by place and reason. Dates use UTC."
 		>
 			<RangeControls
 				options={REVIEW_RANGE_OPTIONS}

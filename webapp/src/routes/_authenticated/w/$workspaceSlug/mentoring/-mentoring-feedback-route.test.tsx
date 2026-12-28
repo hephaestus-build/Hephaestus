@@ -294,8 +294,8 @@ it.each([
 		await screen.findByText(notice, undefined, ROUTE_RENDER_WAIT);
 		await screen.findByRole("table", { name: "Daily reviews and results" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("heading", { name: "Comments on the work" })).toBeNull();
-		expect(screen.queryByRole("heading", { name: "Delivery breakdown" })).toBeNull();
-		expect(screen.queryByRole("heading", { name: "Private feedback delivery" }) !== null).toBe(
+		expect(screen.queryByRole("heading", { name: /^Delivery breakdown/u })).toBeNull();
+		expect(screen.queryByRole("heading", { name: /^Private feedback delivery/u }) !== null).toBe(
 			sendsPrivate,
 		);
 	},

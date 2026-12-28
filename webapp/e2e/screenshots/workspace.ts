@@ -47,8 +47,8 @@ import { NOW, WORKSPACE, daysAgo, minutesAgo, orbitWorkspace, story } from "#scr
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;
 
-// The shared fixture's avatar is a real person's picture.
-const { avatarUrl: _realAvatar, ...sharedUser } = currentUser;
+// The shared fixture and its GitHub account point to real people's pictures.
+const { avatarUrl: _realAvatar, gitProviderId: _realProviderId, ...sharedUser } = currentUser;
 const reader: CurrentUserView = {
 	...sharedUser,
 	id: alex.id,
@@ -58,7 +58,6 @@ const reader: CurrentUserView = {
 	profileUrl: `https://github.com/${alex.login}`,
 	appRole: "USER",
 	roles: ["ROLE_USER"],
-	gitProviderId: "1001",
 	linkedProviders: [{ type: "GITHUB", serverUrl: "https://github.com" }],
 };
 

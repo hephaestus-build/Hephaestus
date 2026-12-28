@@ -418,8 +418,8 @@ export function MentoringActivity({
 	});
 	return (
 		<Section
-			title={publicDelivery ? "From reviews to comments" : "Review activity"}
-			description={`Last complete week · ${periodLabel(summary.current)} (UTC)`}
+			title={`${publicDelivery ? "From reviews to comments" : "Review activity"} · Last complete week`}
+			description={`${periodLabel(summary.current)} (UTC)`}
 		>
 			{overview.status === "loading" && <Skeleton className="h-52 w-full" />}
 			{overview.status === "error" && (
