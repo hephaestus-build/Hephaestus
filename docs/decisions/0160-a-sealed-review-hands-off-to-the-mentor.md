@@ -48,7 +48,7 @@ A work comment must still reach authors who have no Hephaestus account. Since th
 
 - Exactly one producer writes the feedback of a sealed review, also while a flag changes.
 - A work comment never reads private data (ADR 0121).
-- Advice is private to its owner and never copies evidence.
+- Advice never copies evidence.
 - Silence is a valid outcome and is recorded with its reason.
 - Every step of the cutover can roll back, and no review gets a second send.
 
@@ -143,10 +143,9 @@ The product says "Advice from Hephaestus". The code uses `PracticeAdvice`.
    - An older revision never replaces a hidden latest revision.
    - An erasure of the developer deletes their advice, also advice written after the request was previewed.
    - Advice never keeps an observation alive.
-6. **Only the owner reads advice.**
+6. **The owner and the workspace admins read advice** ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1).
    - The developer reads their advice on their own Practice profile. The endpoint takes no person parameter.
-   - No admin view, View as user or other member shows advice text.
-   - The admin's person-data page lists each advice store and shows no row count (ADR 0197, amendment of 2026-12-24).
+   - No other member reads advice text.
    - The work-place composer, shared work and Slack DM prompts never receive advice.
    - Another person's data export never contains the developer's advice.
    - The developer's own data delivery contains their advice. Only the developer downloads it.
@@ -187,7 +186,7 @@ Not enforced. The mentor's units RV1 to RV3 add these checks beside the code, an
 - A write against a newer revision is refused. A retry for the same review writes one revision.
 - After an erased citation, the mentor can still revise or retire the entry.
 - The developer's erasure deletes advice written after the preview.
-- An admin, View as user and another member get no advice text. A `TEAM` read returns nothing.
+- Another member gets no advice text. A `TEAM` read returns nothing.
 - Another person's data export contains no advice canary.
 - The work-place composer's provider request contains no advice canary.
 

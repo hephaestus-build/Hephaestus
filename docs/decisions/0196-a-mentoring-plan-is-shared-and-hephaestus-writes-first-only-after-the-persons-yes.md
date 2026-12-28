@@ -7,7 +7,7 @@
 
 **Amends:** [ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md) decisions 8, 9 and 15 and its update of 2026-11-26, [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) decisions 3, 4, 9 and 16, [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) decisions 6, 7 and 14, [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) decision 4, [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (COMMITMENTS)
 
-**Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)
+**Builds on:** [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md), [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md)
 
 ## Context
 
@@ -59,7 +59,7 @@ The real constraint is trust. A message that nobody asked for costs more than a 
 
 10\. A person can also make a plan for themself. Only that person reads it.
 
-11\. No staff page shows a person's answers, changes, reasons or messages, also not as a count.
+11\. No admin page shows a person's answers, changes, reasons or messages ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
 
 ### When Hephaestus writes first
 

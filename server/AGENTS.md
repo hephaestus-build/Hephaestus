@@ -149,7 +149,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
   Authorization is declared, never assumed: `@RequireAtLeastWorkspaceAdmin`, `@RequireWorkspaceOwner`,
   `@RequireWorkspaceAdminMembership` for staff reads of review records,
   `@PreAuthorize("hasAuthority('app_admin')")` for instance-admin routes.
-  No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
+  A conversation with the Mentor is private (ADR 0202 rule 2): `StaffRoutesReturnNoPrivateContentTest` enforces it,
   and `docs/contributor/instance-admin.mdx` § Private content explains it. Admin mutations declare
   `@Audited` or `@AuditExempt` — an ArchUnit rule enforces it.
 - Express lifecycle transitions as HTTP methods (`PATCH /workspaces/{slug}/status`), not RPC verbs.

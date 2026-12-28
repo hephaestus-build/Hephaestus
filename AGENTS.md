@@ -8,7 +8,7 @@ It does not apply to your messages to the maintainer: write those in plain, comp
 Hephaestus is an open-source AI mentor for learning through real project work. First use case: software engineering.
 It checks work in GitHub, GitLab, and Slack against the practices that the team values.
 It says what to improve and why: on the work, on a private practice page, or in a private conversation.
-It is never a performance instrument (ADR 0125).
+It is never a performance instrument (ADR 0202 rule 3).
 See the [product statement](docs/contributor/practice-feedback-language.mdx#tagline-and-lead).
 
 ## What we will not compromise on

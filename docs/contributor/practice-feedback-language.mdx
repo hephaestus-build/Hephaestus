@@ -128,7 +128,7 @@ Keep “AI” in the phrase “your AI mentor” and in the product headline.
 Hephaestus adds to reviewers and human mentors.
 
 Every first-contact surface says that Hephaestus is software and can be wrong ([ADR 0124](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md), Consequences).
-"Never a performance instrument" ([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)) is part of the category.
+"Never a performance instrument" ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 3) is part of the category.
 Product text states it in positive form: feedback serves the person whose work it describes.
 State only the access rules of the current release, as [Privacy](/user/privacy#who-can-see-what) gives them.
 
@@ -174,8 +174,6 @@ The same gate runs the product copy rule in [Vale](./simplified-technical-englis
 It checks docs, UI text, and server strings.
 For agreed contact, write check-in instead of “nudge”.
 For unsolicited contact, write unprompted update.
-“View as user” and “Per-person results for admins” are removed ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
-Use these names only on a page that says that they are gone.
 
 *Habit* is retired for a practice or a repeated pattern in someone's work.
 *Leaderboard*, *league*, *league points*, *XP*, *level*, *score*, *rank*, *position* and *streak* are retired for activity.
@@ -375,7 +373,7 @@ Hephaestus never sends an open question as feedback.
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback in an earlier release: withdraw or restore. Nothing records a new one. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
+| **Disagreement** | A response that says the feedback is wrong. It can carry a note. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed in an earlier release because its words were wrong. It stays withdrawn. The words that replace a comment after an incorrect mark also say that the feedback was withdrawn. | deleted, retracted, invalidated |
 
 ### Destinations
@@ -406,9 +404,7 @@ The next review, the standings, the trends and the list of profile changes do no
 
 With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
 A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.
-Staff see at most that a comment is no longer on the work.
 
-No staff surface shows a disagreement, its note or its existence (ADR 0197).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -559,8 +555,7 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Help style** | **Give me a hint first** or **Just tell me** |  | ADR 0132 |
 | **Help mode** | The person's choice for help on one practice: the default, where Hephaestus picks the form of support in each turn, or stepped back. Only the person's act sets it. The UI shows it in words. | level, tier, ladder | ADR 0130, ADR 0173 |
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
-| **Who runs this server** | The Settings entry that names the instance operator and links its statement | data controller (in UI) | ADR 0125 |
-| **Monthly practice outcome** | The one value for each practice that workspace admins see each month, from observations on the work, over at least 5 people | team score, usage report | ADR 0125 |
+| **Who runs this server** | The Settings entry that names the instance operator and links its statement | data controller (in UI) | — |
 | **Slack detail level** | **Full** or **Notice** for what Slack shows. Neither level is built. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states what **Full** also lets a Slack answer read. | Slack privacy mode | ADR 0123 |
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |
 | **Experiment enrollment** | A person's own choice to take part in one delivery experiment, apart from research use. **Enroll** and **Withdraw** change it. | study consent | ADR 0149 |

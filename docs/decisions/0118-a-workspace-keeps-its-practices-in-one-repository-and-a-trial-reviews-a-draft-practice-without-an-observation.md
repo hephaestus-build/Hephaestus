@@ -92,7 +92,7 @@ However, standing still counts observations of practices in feedback mode Off.
 
 - An observation sealed in Off neither counts nor hides a live observation in standing ([ADR 0085, update of 2026-11-16](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)).
 - A later change of the mode does not change the classification of an earlier observation.
-- Admin views show an observation of a practice in Off as they show any other. Since December 2026, they leave out the observations of personal reviews ([ADR 0125, amendment of 2026-12-06](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 5).
+- Admin views show an observation of a practice in Off as they show any other.
 
 ### Trials
 
@@ -261,13 +261,8 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
   A trial of a team item reads one submitted version.
-  Only the admin who started it reads what it found (the coordinator, 2026-12-11).
-  [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07, clarifies this: the admin reads it only while they belong to the team.
+  An admin reads what it found only while they belong to the team ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), amendment of 2026-12-07).
   The team AI rule must permit it too.
-- **Only the admin who started a trial learns that it exists.**
-  To another admin, the trial reads as unknown in the trial detail, the review list and detail, coverage, lineage, item history, feedback checks, and the review queue.
-  This includes the MCP tools `list_reviews`, `get_review`, `get_review_queue`, and `get_review_health` (the coordinator, 2026-12-11).
-  Queue totals and stall detection count all jobs in the workspace. The queue head and the oldest wait in the queue and health reports use only reviews that the reader can see.
 - **A case trial runs only on a synthetic case.**
   A synthetic case is invented work that names no person.
   A labeled case about real work (decision 12) cannot run as a case trial.
@@ -405,10 +400,7 @@ Thus, in the app and the client, a corrected word in the guidance made a tried p
   If trials of one question ended differently, the last of these answers in this order counts.
 - **Each answer except `ANSWERED` is a warning.** It stops nobody.
   This replaces `tried` in the tools and in the web API with `trialState`.
-- **Each workspace admin sees the answer.** Only the admin who started a trial gets its ID and reads what it found.
-  This changes "Only the admin who started a trial learns that it exists" in the amendment of 2026-12-09.
-  Another admin can now conclude that a trial exists, but the answer names no ID, no item and no admin who started it.
-  An admin who left a team also sees the answer. They can conclude that their own trial gave no accepted answer, but they learn nothing about the work.
+- **Each workspace admin sees the answer** ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1).
 
 `TriedQuestionsTest` checks the rule.
 `PracticeTrialControllerIntegrationTest` changes each field of the question, one at a time, and fails when a trial still counts.

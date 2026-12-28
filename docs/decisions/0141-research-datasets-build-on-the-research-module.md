@@ -4,12 +4,11 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) (accepted, Felix 12-05 call: no default second approval, rerun, provenance and receipt). The [amendment of 2026-12-19](#amendment-of-2026-12-19-a-dataset-shows-no-disagreement) applies ADR 0164 to datasets.
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) (accepted, Felix 12-05 call: no default second approval, rerun, provenance and receipt). The [amendment of 2026-12-19](#amendment-of-2026-12-19-a-dataset-shows-no-disagreement) leaves disagreements out of datasets.
 
 **Builds on:**
 
 - [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md): module ownership.
-- ADR 0125 (proposed in #4863): the disclosure rule.
 - ADR 0127 (proposed in #4863): the research definer function.
 - ADR 0140 (proposed in #4867): privacy facts and the journal bucket.
 
@@ -47,7 +46,7 @@ The real constraint is to add these sources without a second research system and
 2. **Differential privacy on each export.** It destroys the event-level sequences that the research questions need.
 3. **Consent of the subject only,** as main checks today. A row that concerns two people discloses the one who did not consent.
 4. **Drop every row that concerns a person without consent.** A review row drops out whenever its reviewer did not consent, so the subject's own data is lost.
-5. **A minimum of 5 participants.** At 5, a small team can often identify one person from the rest. A staff count of 5 shows no person's rows. A dataset holds rows for each person, so it needs more.
+5. **A minimum of 5 participants.** At 5, a small team can often identify one person from the rest. A dataset holds rows for each person, so it needs more.
 6. **One stored key for every dataset.** A leak of that key links every dataset to people, also datasets of finished experiments.
 7. **Main's program, with its rules extended and new sources (chosen).**
 
@@ -66,7 +65,6 @@ Option 7.
    - Its recipient must be the research organization named in the consent of every subject in it.
    - Every other recipient needs the floor of 20.
    - The floor counts the subjects in the final dataset, after every filter.
-   - The steward's counts of [ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md) follow the disclosure rule of ADR 0125 (proposed in #4863), not this floor.
 3. **A row enters when its subject consents.** The subject is the person whose work or use the row describes.
    - The fields of any other person without covering consent are redacted, and the row stays, unless decision 11 drops it. An example is a reviewer who did not consent.
    - In a study dataset, a row's subject needs both: enrollment in that experiment, and research consent that names the recipient.
@@ -95,7 +93,7 @@ Option 7.
    - ADR 0140 (proposed in #4867) owns what the receipt journals, also the links that later removal checks need.
 8. **An export reads through one research definer function, in two phases.** ADR 0127 (proposed in #4863) names the function as its fourth exception.
    - Build: a system job with no human reader calls the function and builds the dataset into sealed staging. It computes the content hash.
-   - The function checks the consent of each row's subject, redacts every other person and applies the disclosure rule.
+   - The function checks the consent of each row's subject, redacts every other person and applies the minimum of decision 2.
    - Approve: an instance admin and a research steward both bind their approval to that hash and the recipient.
    - The research steward is the instance role of ADR 0149.
    - A study dataset needs its own experiment's steward. The steward approves from the schema, the recipient and the counts, never from rows.
@@ -104,8 +102,8 @@ Option 7.
 9. **No new research table for releases.** Main's `research_disclosure`, `research_disclosure_subject` and `consent_decision` stay.
 10. **1.x adds** isolated evaluation, shadow evaluation and instance quality signals. They are additions to this module. The steward and period locks are 1.0, in ADR 0149.
 11. **A dataset reveals only its safe fields.**
-    - A release follows the disclosure rule of ADR 0125 (proposed in #4863). The definer function enforces it before the first byte.
-    - Figures for a whole review require every developer's consent and must meet ADR 0125 decision 14.
+    - The definer function enforces this decision before the first byte.
+    - Figures for a whole review require every developer's consent.
       Schema 3 omits those figures. A participant's sequence can include review dates, status and practice outcomes.
       Schema 3 gives all reviews the same limitation, `REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED`.
       The label depends on no developer's choice.
@@ -120,7 +118,6 @@ Option 7.
 ### What this changes in other ADRs
 
 - ADR 0127 (proposed in #4863) gets the research definer function. Decision 8 names its checks and the recipient's grant.
-- ADR 0125 (proposed in #4863) points to decision 2 for the recipient rule. Decision 11 applies its disclosure rule.
 - [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) lists the narrower behavior of `releaseResearchDataset` as a change before 1.0 when this ADR is accepted. The admin no longer downloads a dataset.
 
 ## Consequences
@@ -168,11 +165,10 @@ Not enforced. The implementing issues add the checks below, and review of each i
   - A study dataset of a delivery experiment keeps the steward of [ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md). That experiment's protocol requires the steward, and this amendment does not change experiment consent.
 - **Decision 1.** The admin can download the dataset or hand it to the recipient. A grant for one recipient alone is not required.
 - **Decision 8, last bullet.** The authorized admin who runs an export receives its dataset, under the safe fields of decision 11. No other staff role calls the function or reads the bytes.
-- **ADR 0125 decision 13** changes the same way: that admin receives the released dataset. No other staff role and no product surface sees the sequences.
 - **The ADR 0096 line** in § What this changes no longer applies: the admin downloads a released dataset.
 - **Decision 10.** The steward and the dual approval are not 1.0 scope for ordinary exports.
-- **Research stays apart from support and quality work.** A researcher has no account role and no read path in Hephaestus beyond a released dataset. These never permit research use: a support share, a flag, a product feedback report and a quality case.
-- **Evaluation cases.** A support share permits support reading only. An evaluation case from a real conversation needs its own permission for that one case. The candidate rule: the case is a synthetic rewrite and keeps no production text.
+- **Research stays apart from support and quality work.** A researcher has no account role and no read path in Hephaestus beyond a released dataset. These never permit research use: a flag, a product feedback report and a quality case.
+- **Evaluation cases.** An evaluation case from a real conversation needs its own permission for that one case. The candidate rule: the case is a synthetic rewrite and keeps no production text.
 - **The checks stay.** Every release keeps the floor of decision 2, the consent and removal checks, and the safe fields of decision 11.
 - **No basis is declared here.** Hephaestus records the basis that the institution names. It never declares a legal basis, authorizes real data use or changes the consent of an experiment.
 
@@ -180,19 +176,16 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 ## Amendment of 2026-12-19: a dataset shows no disagreement
 
-**Status of this amendment:** It applies the accepted ADR 0164 and ADR 0125 decision 1 to datasets. It changes no decision of this record.
-
-A private disagreement is owner-only, its existence included ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private), amendment of 2026-12-05).
 The research consent names "your responses to that feedback", but not disagreements.
-One person can be both admin and researcher, so a dataset must keep the same promise as a staff read.
+A dataset can leave the workspace, so it holds only what its participants allowed.
 
 - **A `DISAGREE` resolution reads as no resolution.**
   A response enters the dataset only when its exported resolution or rating changes.
   With no earlier answer, a Disagree, its edits and its retraction add no row.
   After an earlier answer, a Disagree adds one row that clears this answer. A person can also clear an answer without a Disagree.
-- **A stop reason reads as staff read it** (ADR 0125 decision 1).
+- **A stop reason does not name an answer.**
   An answer or a personal setting that held feedback back reads as `NOT_SENT_AGAIN`, with reasons that no person caused.
-- **A practice reason reads as staff read it.**
+- **A practice reason does not name a personal setting.**
   A practice that a personal setting held back reads as `ROLE_UNAVAILABLE`, also when that person is not a participant.
 - **Known limit:** the dataset shows "Not applicable" answers, so its reader can rule out that one cause of a `NOT_SENT_AGAIN`.
 - **The dataset names the rule** in its limitations, as `DISAGREEMENTS_EXCLUDED`.

@@ -11,7 +11,7 @@ The [amendment of 2026-12-07 to ADR 0118](0118-a-workspace-keeps-its-practices-i
 
 **Builds on:** [ADR 0055](0055-practice-scripts-use-one-result-contract.md), [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
-**Relates to:** [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), ADR 0086
+**Relates to:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), ADR 0086
 
 ## Context
 

@@ -5,6 +5,7 @@
 The [last revision before this cleanup](https://github.com/hephaestus-build/Hephaestus/tree/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions) contains the removed records.
 Its commit is `98725d8322e5a28e0f53a53ece1312fec810f5c2`.
 Use the number to find a decision in that revision.
+ADR 0051, 0125 and 0197 are in the [revision before ADR 0202](https://github.com/hephaestus-build/Hephaestus/tree/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions).
 The [author guide](#how-we-write-adrs) explains how to change a record.
 
 ### Decisions in force
@@ -39,7 +40,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md) A practice review cites only bytes that the server captured, admission verifies each citation once, and Hephaestus keeps the verdict, not the bytes.
 - [0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md) The signed Helm chart is the only supported deployment, and one host runs it on k3s.
 - [0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md) CI builds each image once, a release signs one lock that names it, and hosts pull that lock.
-- [0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) Members see activity, a workspace can publish its public work, and private practice feedback has one reader.
+- [0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) Members see activity, and a workspace can publish its public work.
 - [0094](0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md) A provider mirror changes only on a definitive provider answer, and a tombstone is never an erasure.
 - [0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) Each provider has one adapter behind neutral contracts.
 - [0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) Stop the previous release for the 1.0 upgrade. The upgrade floor is 1.0.0-rc.31.
@@ -60,7 +61,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md) A copy on the work that misses its deadline is withheld.
 - [0123](0123-slack-is-a-channel-into-the-one-conversation.md) Slack is a channel into the one conversation.
 - [0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) Hephaestus gives practice feedback with a conversation, and practices are the unit.
-- [0125](0125-hephaestus-is-never-a-performance-instrument.md) Hephaestus is never a performance instrument.
 - [0126](0126-a-person-has-one-relationship-and-a-personal-space.md) Personal records belong to the account. Sponsorship requires an explicit choice.
 - [0127](0127-every-record-and-route-resolves-to-concrete-readers.md) Every record and route resolves to concrete readers.
 - [0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md) A derived record keeps its basis, and revocation travels by generation.
@@ -91,7 +91,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0167](0167-a-project-has-one-reviews-workflow.md) A project has one Reviews workflow.
 - [0170](0170-a-browser-assistant-fills-in-a-page-and-only-the-person-presses-a-control-that-saves.md) A browser assistant can fill in the person's page, and only the person presses a control that saves.
 - [0171](0171-ui-sdk-replaces-base-ui.md) UI SDK replaces Base UI.
-- [0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) Admin tools limit performance figures to aggregates.
+- [0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) An admin's MCP client reads how Hephaestus performs, and explains one review only with consent.
 - [0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md) Check new and overdue findings on a change. Check the full release against the release policy.
 - [0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md) An editor host pairs in one click: the member approves the request by its id and picks the code the host shows.
 - [0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) AI processing is authorized for each purpose under the tightest rule.
@@ -107,11 +107,11 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0194](0194-a-workspace-has-one-source-control-tool-at-a-time.md) A workspace has one source-control tool at a time.
 - [0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) One starting schema at 1.0.0-rc.31 replaces the released changelogs before it.
 - [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes.
-- [0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) No staff route returns a person's private content, and a conversation cannot be shared with an admin.
 - [0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) Each rule has one owner in the ten-module design. The borders close in stages.
 - [0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) Practices are edited in Hephaestus, and no repository edits them.
 - [0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) A workspace is a path on the instance host and has no host of its own.
 - [0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) The overview shows the work first and gives nobody a position.
+- [0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) Admins see what Hephaestus does, and only a conversation with the Mentor is private.
 
 ### Not built yet
 
@@ -141,7 +141,6 @@ Later decisions replaced these designs. Check the point below before you remove 
 
 - [0022](0022-observation-presence-assessment-and-schema-cleanup.md) A committed secret and the effect of a person’s answer on later feedback.
 - [0044](0044-email-is-a-notification-transport.md) Redaction of unsubscribe links in reverse proxy logs.
-- [0051](0051-practices-across-the-workspace-counts-developers.md) Review of the audience for workspace practice figures.
 - [0052](0052-activity-sorts-by-contributions-and-can-be-public.md) Notice and privacy assessment for a public audience.
 - [0068](0068-reviews-and-heph-run-on-one-agent-runtime.md) Attempt signing keys, rotation and revocation.
 - [0102](0102-sync-status-hints-use-postgresql-notifications.md) Why each PostgreSQL listener keeps its own connection, and why no broker returns.
@@ -198,6 +197,7 @@ An ADR records a decision. It is not a changelog. A bug fix after the fact goes 
 | A name, a path or a link is stale, or the prose breaks the [writing standard](../contributor/simplified-technical-english.mdx) | **Correct** it in place. Add no update block. Git history records the change. Do not change what was decided. |
 | One rule or one consequence of the decision changed | **Update.** Append `## Update — YYYY-MM-DD: <what changed>` with the reason. Never rewrite the text above it. If another ADR made the change, add it to `**Amended by:**`. |
 | The Decision no longer holds as written, or the ADR would get its third update | **Supersede.** Write a new ADR that states what is true now. Cite each ADR that it replaces. List their rejected options under "Already priced and declined", with links. Set the status of each old ADR to `Superseded by NNNN`, and change nothing else in it. |
+| A new ADR makes a part of another ADR wrong | **Cut** the wrong sentences there, with their updates and amendments, and link the new ADR. Do not add an amendment on top. |
 | The decision no longer applies, and nothing replaces it | **Deprecate.** Set the status to `Deprecated` and append one update with the reason. |
 
 A new ADR can change an old decision.
