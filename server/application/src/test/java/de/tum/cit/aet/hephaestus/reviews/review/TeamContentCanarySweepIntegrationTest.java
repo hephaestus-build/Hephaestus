@@ -320,7 +320,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "/user/exports/{id}",
                     "ExportStatusDTO: an export's status and times; the download is probed apart."),
-            Map.entry("/user/features", "FeatureFlagsDTO: two flags."),
             Map.entry(
                     "/user/host-pairings/{pairingId}",
                     "HostPairingRequestDTO: the host kind, the device label, the times and three codes."),

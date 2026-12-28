@@ -4,6 +4,12 @@ import { z } from "zod";
  * The config record that the server writes into `index.html` (ADR 0100; server `core.webapp.WebAppConfig`). The
  * development server serves the page without one, so every value has a default for a run on this origin.
  */
+declare const __DEV_FLAGS__: {
+	browserFaultReports: boolean;
+	pageExperienceMetrics: boolean;
+	pageTools: boolean;
+};
+
 const configRecord = z.object({
 	version: z.string(),
 	clientUrl: z.string(),
@@ -11,7 +17,9 @@ const configRecord = z.object({
 	xsrfCookieName: z.string(),
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
-	browserFaultReports: z.boolean(),
+	browserFaultReports: z.boolean().optional(),
+	pageExperienceMetrics: z.boolean().optional(),
+	pageTools: z.boolean().optional(),
 	publicUsage: z.boolean(),
 });
 
@@ -57,7 +65,13 @@ const environment = {
 	},
 
 	/** The operator's switch for browser fault reports. Anonymous pages read it here, not from the reader's flags. */
-	browserFaultReports: record?.browserFaultReports ?? false,
+	browserFaultReports: record
+		? (record.browserFaultReports ?? false)
+		: __DEV_FLAGS__.browserFaultReports,
+	pageExperienceMetrics: record
+		? (record.pageExperienceMetrics ?? false)
+		: __DEV_FLAGS__.pageExperienceMetrics,
+	pageTools: record ? (record.pageTools ?? false) : __DEV_FLAGS__.pageTools,
 
 	/** Whether Hephaestus in numbers was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,

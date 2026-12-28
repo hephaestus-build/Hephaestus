@@ -244,10 +244,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     Optional<Workspace> findPublicActivityWorkspace(@Param("slug") String slug);
 
-    boolean existsByKind(WorkspaceKind kind);
-
-    Optional<Workspace> findFirstByKindOrderByIdAsc(WorkspaceKind kind);
-
     List<Workspace> findAllByKind(WorkspaceKind kind);
 
     List<Workspace> findByStatusAndKind(Workspace.WorkspaceStatus status, WorkspaceKind kind);

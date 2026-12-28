@@ -43,12 +43,6 @@ public enum AuthMode {
      * This mode is intended for <b>local development</b> where setting up
      * a full App with webhooks is impractical.
      * <p>
-     * Configure via:
-     * <ul>
-     *   <li>{@code hephaestus.workspace.init-default: true}</li>
-     *   <li>{@code hephaestus.workspace.default.token: <your-PAT>}</li>
-     * </ul>
-     * <p>
      * <b>Not recommended for production.</b> Use {@link #INSTALLATION_APP} instead.
      */
     ACCESS_TOKEN,

@@ -14,7 +14,6 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { authClient } from "@/runtime/auth/auth-client";
 import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { deferred, nextFrame } from "@/test/async";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
@@ -67,7 +66,6 @@ function serveUnverifiedAdministrator(held?: { workspaceSlug: string; until: Pro
 				workspaceListItem("tutors", { id: 2, practicesEnabled: true }),
 			]),
 		),
-		http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),

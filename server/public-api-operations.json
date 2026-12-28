@@ -559,10 +559,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/features",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user/host-pairings/{pairingId}",
 		"access": "internal"
 	},

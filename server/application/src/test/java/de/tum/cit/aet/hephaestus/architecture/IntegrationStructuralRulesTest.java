@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvisioningService;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
@@ -91,7 +90,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         .flatMap(type -> type.getAccessesFromSelf().stream())
                         .filter(IntegrationStructuralRulesTest::createsWorkspace)
                         .map(JavaAccess::getDescription))
-                .as("Connections starts the workspace. Work supplies its people and repositories.")
+                .as("Connections starts the workspace. Work supplies its repositories.")
                 .isEmpty();
     }
 
@@ -99,7 +98,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         JavaClass target = access.getTargetOwner();
         String name = access.getName();
         if (target.isEquivalentTo(Workspace.class)) return name.equals("<init>") || name.equals("create");
-        if (target.isAssignableTo(WorkspaceProvisioningService.class)) return name.startsWith("start");
         return name.startsWith("create")
                 && (target.isAssignableTo(NewWorkspaces.class)
                         || target.isAssignableTo(WorkspaceCreationService.class)

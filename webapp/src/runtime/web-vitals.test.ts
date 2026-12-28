@@ -1,12 +1,12 @@
-import { noop, QueryClient } from "@tanstack/react-query";
+import { noop } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WebVitalsReport } from "@/api/types.gen";
 import { zWebVitalsReport } from "@/api/zod.gen";
+import environment from "@/environment";
 import { server } from "@/mocks/server";
-import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 
 import { deferred } from "@/test/async";
 import { journeyPageOf, landmarkOf, reportVisitVitals } from "./web-vitals";
@@ -65,11 +65,9 @@ const PROFILE = [
 
 /** Answers the reader's flags with the operator's switch, and collects the reports the server receives. */
 function receive({ switchedOn = true } = {}) {
+	environment.pageExperienceMetrics = switchedOn;
 	const sent: WebVitalsReport[] = [];
 	server.use(
-		http.get("*/user/features", () =>
-			HttpResponse.json(mockFeatureFlags({ PAGE_EXPERIENCE_METRICS: switchedOn })),
-		),
 		http.post("*/web-vitals", async ({ request }) => {
 			sent.push(zWebVitalsReport.parse(await request.json()));
 			return new HttpResponse(null, { status: 204 });
@@ -81,10 +79,8 @@ function receive({ switchedOn = true } = {}) {
 /** Starts the reporter, as `main.tsx` does, and resolves the landing page. */
 async function land(...routeIds: string[]) {
 	const stub = routerAt(...routeIds);
-	const queryClient = new QueryClient();
-	reportVisitVitals(stub.router, queryClient);
+	reportVisitVitals(stub.router);
 	stub.resolve();
-	await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
 	return stub;
 }
 
@@ -278,7 +274,7 @@ describe("reportVisitVitals", () => {
 	it("sends a visit the reader left before it could measure the next time they leave", async () => {
 		const sent = receive();
 		const { router, resolve } = routerAt(...PROFILE);
-		reportVisitVitals(router, new QueryClient());
+		reportVisitVitals(router);
 		await hide();
 		resolve();
 		await vi.waitFor(() => expect(reports.size).toBe(4));
@@ -294,12 +290,10 @@ describe("reportVisitVitals", () => {
 	it("measures nothing for a page that came back from the back-forward cache before it loaded", async () => {
 		const sent = receive();
 		const { router, resolve } = routerAt(...PROFILE);
-		const queryClient = new QueryClient();
-		reportVisitVitals(router, queryClient);
+		reportVisitVitals(router);
 		await hide();
 		dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
 		resolve();
-		await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
 		await hide();
 
 		expect(reports.size).toBe(0);

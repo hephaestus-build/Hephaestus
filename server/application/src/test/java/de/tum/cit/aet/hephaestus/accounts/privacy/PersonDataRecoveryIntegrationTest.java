@@ -341,10 +341,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A kind with no writer has no step, and a fact of it stops recovery before any step runs. */
+    /** An unsupported fact stops recovery before any step runs. */
     @ParameterizedTest
     @ValueSource(strings = {"SCOPE_ERASED", "GROWTH_DELETED"})
-    void shouldStopBeforeAnyStepWhenAReplayedFactHasNoStep(String kind, CapturedOutput output) throws Exception {
+    void shouldStopBeforeAnyStepWhenTheManifestNamesAnUnsupportedKind(String kind, CapturedOutput output)
+            throws Exception {
         Workspace purged = workspace("recovery-step-missing");
         String refs = kind.equals("SCOPE_ERASED")
                 ? "{\"workspaceId\":%d,\"scopeId\":7}".formatted(purged.getId())
@@ -354,9 +355,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}},
                  {"kind":"%s","refs":%s}]}
                 """.formatted(purged.getId(), kind, refs)));
-        assertThat(output).contains("JOURNAL_STEP_MISSING");
+        assertThat(output).contains("MANIFEST_INVALID");
         assertThat(beans.getBean(WorkspaceRepository.class).findById(Objects.requireNonNull(purged.getId())))
-                .as("no step ran before the missing one was found")
+                .as("no step ran before the unsupported kind was found")
                 .isPresent();
     }
 

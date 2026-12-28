@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiSettings;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
@@ -62,7 +63,7 @@ public class WebAppIndex {
             WebAppRelease release,
             @Value("${spring.application.version}") String version,
             @Value("${hephaestus.webapp.url}") String clientUrl,
-            @Value("${hephaestus.features.flags.browser-fault-reports:false}") boolean browserFaultReports)
+            FeatureProperties features)
             throws IOException {
         this.publicUsage = publicUsage;
         Resource index = resources.getResource(properties.location() + "index.html");
@@ -86,7 +87,9 @@ public class WebAppIndex {
                 auth.csrfCookieName(),
                 release.environment(),
                 release.commit(),
-                browserFaultReports,
+                features.isEnabled("browser-fault-reports"),
+                features.isEnabled("page-experience-metrics"),
+                features.isEnabled("page-tools"),
                 false);
         String template = withFullPictureAddress(index.getContentAsString(StandardCharsets.UTF_8), clientUrl);
         requireNoncePlaceholder(template);

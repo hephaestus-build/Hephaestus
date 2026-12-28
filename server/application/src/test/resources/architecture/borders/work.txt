@@ -1,6 +1,4 @@
 # debt: shrink-only
-Connections BootstrapOwner x1
-Connections BootstrapPeople x1
 Connections ConnectableTool x1
 Connections ConnectionLocks x18
 Connections ConnectionState x4

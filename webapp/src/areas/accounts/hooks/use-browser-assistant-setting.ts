@@ -1,5 +1,6 @@
 import type { AccountAiChoice } from "@/api/types.gen";
 import type { BrowserAssistantSectionProps } from "@/areas/accounts/settings/BrowserAssistantSection";
+import environment from "@/environment";
 import {
 	aiChoiceAllowsBrowserAssistant,
 	setBrowserAssistantGrant,
@@ -7,7 +8,6 @@ import {
 } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
 
 /**
  * The Browser assistant setting, or undefined where it does not apply (ADR 0170 decision 7): while
@@ -16,11 +16,10 @@ import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
 export function useBrowserAssistantSetting(
 	aiChoice: AccountAiChoice | undefined,
 ): BrowserAssistantSectionProps | undefined {
-	const { flags } = useFeatureFlags();
 	const accountId = useAuth().getUserId();
 	const granted = useBrowserAssistantGrant(accountId);
 	if (
-		flags?.PAGE_TOOLS !== true ||
+		environment.pageTools !== true ||
 		accountId === undefined ||
 		!aiChoiceAllowsBrowserAssistant(aiChoice?.choice) ||
 		!browserHasModelContext()

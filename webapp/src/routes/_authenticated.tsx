@@ -2,11 +2,11 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { lazy } from "react";
 
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
+import environment from "@/environment";
 import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser, startGateReads } from "@/runtime/auth/guard";
-import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
 
 import { BrowserPageTools } from "./_authenticated/-BrowserPageTools";
 
@@ -54,9 +54,8 @@ function AuthenticatedLayout() {
  * and the browser has WebMCP. Turning the grant off, also in another tab, unmounts them at once.
  */
 function BrowserPageToolsGate() {
-	const { flags } = useFeatureFlags();
 	const granted = useBrowserAssistantGrant(useAuth().getUserId());
-	if (flags?.PAGE_TOOLS !== true || !granted || !browserHasModelContext()) {
+	if (environment.pageTools !== true || !granted || !browserHasModelContext()) {
 		return null;
 	}
 	return <BrowserPageTools />;
