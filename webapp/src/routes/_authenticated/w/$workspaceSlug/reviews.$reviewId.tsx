@@ -192,6 +192,7 @@ function ReviewRoute() {
 					own={own}
 					detail={detail}
 					trace={trace ?? undefined}
+					traceState={reads.trace}
 					author={reads.author?.name}
 					reviewId={path.reviewId}
 					steps={reads.steps}
@@ -409,6 +410,7 @@ interface CasePracticesProps {
 	own: FollowedItemTrace | undefined;
 	detail: ReviewDetail | undefined;
 	trace: ReviewTraceContent | undefined;
+	traceState: ReturnType<typeof useReviewPageReads>["trace"];
 	selected: string | undefined;
 	selectedPlace: string | undefined;
 	context: ReviewCaseContext | undefined;
@@ -423,6 +425,7 @@ function CasePractices({
 	own,
 	detail,
 	trace,
+	traceState,
 	selected,
 	selectedPlace,
 	context,
@@ -453,15 +456,24 @@ function CasePractices({
 	if (withheld !== undefined) {
 		return <p>{withheld}</p>;
 	}
+	if (trace === undefined) {
+		if (traceState?.status === "loading") {
+			return <Skeleton className="h-28 w-full" aria-label="Loading evidence" aria-busy="true" />;
+		}
+		if (traceState?.status === "error") {
+			return <QueryErrorAlert {...traceState} title="We could not load the evidence" />;
+		}
+		return <p>Evidence is unavailable.</p>;
+	}
 	return (
 		<ReviewCaseEvidence
 			key={`${selected ?? ""}:${outcome ?? ""}:${selectedPlace ?? ""}`}
 			practices={detail.practices}
 			stopReason={detail.stopReason}
-			results={caseResults(detail.practices, trace?.results.shown ?? [], context)}
+			results={caseResults(detail.practices, trace.results.shown, context)}
 			context={context}
 			selectedPlace={selectedPlace}
-			total={trace?.results.total}
+			total={trace.results.total}
 			outcome={outcome}
 			selected={selected}
 			workspaceSlug={workspaceSlug}
@@ -492,7 +504,7 @@ function CasePractices({
 				);
 			}}
 			renderFeedback={(result) =>
-				trace?.feedback.onWork.some((piece) => piece.resultIds.includes(result.id)) === true && (
+				trace.feedback.onWork.some((piece) => piece.resultIds.includes(result.id)) && (
 					<InlineLink
 						render={
 							<Link

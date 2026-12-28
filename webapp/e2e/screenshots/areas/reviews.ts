@@ -937,11 +937,7 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			admin && (params.reviewId === caseId || params.reviewId === partialCase?.id)
 				? HttpResponse.json({
 						contentState: "SHOWN",
-						fileCount: new Set(
-							courseResults
-								.filter((recorded) => recorded.reviewId === params.reviewId)
-								.flatMap((recorded) => courseCitations(recorded).map(({ path }) => path)),
-						).size,
+						fileCount: params.reviewId === caseId ? 4 : 1,
 						files: [],
 						practices: [],
 						excluded: null,
@@ -1078,6 +1074,19 @@ const documentEvidence = {
 	],
 };
 
+function documentProblems(stored: Pick<ResultList, "id" | "problems">) {
+	return stored.problems.map((problem, position) => ({
+		...problem,
+		basis: null,
+		key: null,
+		citations: documentEvidence.citations,
+		position,
+		resultId: stored.id,
+		explanation: problem.summary,
+		nextStep: "Explain which sources are included and why.",
+	}));
+}
+
 function seminarReview(id: string | readonly string[] | undefined) {
 	return seminar.courseReviews.find((entry) => entry.id === id);
 }
@@ -1183,7 +1192,10 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 						...stored,
 						practiceVersionNumber: 1,
 						evidence: documentEvidence,
-						explanation: stored.summary,
+						problems: documentProblems(stored),
+						explanation:
+							stored.summary ??
+							"The method names the archives, but the passage does not give a rule for including sources.",
 						feedback: [],
 					});
 		}),
@@ -1260,7 +1272,7 @@ function seminarHandlers(role: WorkspaceMembership["role"], instanceAdmin: boole
 						explanation:
 							stored.summary ??
 							"The method names the archives, but the passage does not give a rule for including sources.",
-						problems: [],
+						problems: documentProblems(stored),
 						example: null,
 						marks: [],
 						feedback: [],

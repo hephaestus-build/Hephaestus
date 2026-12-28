@@ -57,11 +57,7 @@ interface ReviewCaseEvidenceProps {
 }
 
 function placeLabel(place: EvidencePlace) {
-	return (
-		citationLocation(place) ??
-		(place.sourceKind === "docs.document.core" ? place.path : null) ??
-		evidenceSourceDef(place.sourceKind).label
-	);
+	return citationLocation(place) ?? place.path ?? evidenceSourceDef(place.sourceKind).label;
 }
 
 function resultPriority(result: CaseResult) {
@@ -358,10 +354,11 @@ export function OwnCaseEvidence({
 
 function withoutResult(code: ReviewPracticeStatus) {
 	const status = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, code);
+	const unanswered = code === "DONE" || code === "FAILED" || code === "WITHHELD";
 	return {
 		...status,
-		icon: code === "DONE" ? CircleDashedIcon : status.icon,
-		label: code === "DONE" ? "No result" : status.label,
+		icon: unanswered ? CircleDashedIcon : status.icon,
+		label: unanswered ? "No result" : status.label,
 		badgeVariant: "warning" as const,
 	};
 }
