@@ -17,7 +17,7 @@
 		"astro": "7.5.2",
 		"fumadocs-core": "16.20.6",
 		"fumadocs-ui": "npm:@fumadocs/base-ui@16.20.6",
-		"mermaid": "12.2.0",
+		"mermaid": "12.4.1",
 		"react": "catalog:",
 		"react-dom": "catalog:",
 		"satteri": "0.11.7",
