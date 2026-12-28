@@ -2,301 +2,313 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
-			"growthBytes": 3782,
+			"growthBytes": 3839,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"growthBytes": 3972,
+			"growthBytes": 4125,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
-			"growthBytes": 3964,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
-			"growthBytes": 4130,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
-			"growthBytes": 4079,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
-			"growthBytes": 3595,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
-			"growthBytes": 3718,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
-			"growthBytes": 3821,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
 			"growthBytes": 4004,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
+			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
+			"growthBytes": 4136,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"growthBytes": 4103,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
+			"growthBytes": 3605,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
+			"growthBytes": 3769,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.usage.tsx?tsr-split=component",
+			"growthBytes": 3877,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
+			"growthBytes": 4011,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"growthBytes": 3751,
+			"growthBytes": 3761,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/verify-passkey.tsx?tsr-split=component",
-			"growthBytes": 3280,
+			"growthBytes": 3282,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-practices-tabs.ts",
-			"growthBytes": 5877,
+			"growthBytes": 5989,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-work-tabs.ts",
-			"growthBytes": 4766,
+			"growthBytes": 4873,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 243773,
+			"growthBytes": 243794,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 84959,
+			"growthBytes": 84978,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 216286,
+			"growthBytes": 216309,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 235990,
+			"growthBytes": 236293,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
-			"growthBytes": 2401,
+			"growthBytes": 2453,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
-			"growthBytes": 3370,
+			"growthBytes": 4017,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
-			"growthBytes": 3367,
+			"growthBytes": 4020,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
-			"growthBytes": 3334,
+			"growthBytes": 3994,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
-			"growthBytes": 3561,
+			"growthBytes": 3585,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
-			"growthBytes": 4070,
+			"growthBytes": 4093,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
-			"growthBytes": 3641,
+			"growthBytes": 3648,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"growthBytes": 5558,
+			"growthBytes": 5689,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/releases.tsx?tsr-split=component",
+			"growthBytes": 3790,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
-			"growthBytes": 5828,
+			"growthBytes": 5867,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 3444,
+			"growthBytes": 3701,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 3462,
+			"growthBytes": 3783,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 3496,
+			"growthBytes": 3520,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
-			"growthBytes": 2731,
+			"growthBytes": 3347,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/usage.tsx?tsr-split=component",
-			"growthBytes": 3860,
+			"growthBytes": 3896,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 3845,
+			"growthBytes": 3835,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 3632,
+			"growthBytes": 3641,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
-			"growthBytes": 3691,
+			"growthBytes": 3703,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/mentoring-plans.tsx?tsr-split=component",
-			"growthBytes": 3624,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
-			"growthBytes": 3736,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
-			"growthBytes": 15594,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=component",
-			"growthBytes": 6378,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
-			"growthBytes": 3292,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/index.tsx?tsr-split=component",
-			"growthBytes": 3610,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage.tsx?tsr-split=component",
-			"growthBytes": 1344,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
-			"growthBytes": 3793,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId.tsx?tsr-split=component",
-			"growthBytes": 3607,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/work.tsx?tsr-split=component",
-			"growthBytes": 5263,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 3418,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/consent.tsx?tsr-split=component",
-			"growthBytes": 3629,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
-			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
-		},
-		{
-			"load": "src/routes/example.tsx?tsr-split=component",
 			"growthBytes": 3634,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
+			"growthBytes": 3933,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
+			"growthBytes": 3738,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 15598,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=component",
+			"growthBytes": 6489,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
+			"growthBytes": 3285,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/index.tsx?tsr-split=component",
+			"growthBytes": 3637,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage.tsx?tsr-split=component",
+			"growthBytes": 1346,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"growthBytes": 3807,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/versions/$versionId.tsx?tsr-split=component",
+			"growthBytes": 3603,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/work.tsx?tsr-split=component",
+			"growthBytes": 5371,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/-GlobalConversationPanel.tsx",
+			"growthBytes": 3405,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/consent.tsx?tsr-split=component",
+			"growthBytes": 3640,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 3641,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
+			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
+		},
+		{
 			"load": "src/routes/index.tsx?tsr-split=component",
-			"growthBytes": 1150,
+			"growthBytes": 1157,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/usage.tsx?tsr-split=component",
-			"growthBytes": 3638,
+			"growthBytes": 3647,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 3491,
+			"growthBytes": 3527,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8241",
 			"reason": "Each tab of Work and Practices is one of the earlier pages under a new file name, and loads only when it opens. The other pages load navigation code that the entry no longer holds."
 		}
