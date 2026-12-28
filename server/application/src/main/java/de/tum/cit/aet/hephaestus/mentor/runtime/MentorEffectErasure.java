@@ -26,6 +26,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -40,14 +42,20 @@ public class MentorEffectErasure implements MentorEffectRetractions, EffectOutco
     private static final Set<String> NO_CONNECTION = Set.of("NO_CONNECTION", "NOT_CONFIGURED", "CREDENTIAL_UNREADABLE");
 
     private final MentorEffects effects;
+    private final MentorErasureLocks locks;
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
     private final TransactionTemplate reads;
     private final Clock clock;
 
     MentorEffectErasure(
-            MentorEffects effects, OwnerScope owners, PlatformTransactionManager transactions, Clock clock) {
+            MentorEffects effects,
+            MentorErasureLocks locks,
+            OwnerScope owners,
+            PlatformTransactionManager transactions,
+            Clock clock) {
         this.effects = effects;
+        this.locks = locks;
         this.clock = clock;
         this.owners = owners;
         this.transactions = new TransactionTemplate(transactions);
@@ -55,6 +63,12 @@ public class MentorEffectErasure implements MentorEffectRetractions, EffectOutco
         this.reads = new TransactionTemplate(transactions);
         this.reads.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.reads.setReadOnly(true);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockRows(long accountId) {
+        locks.lockAll(accountId);
     }
 
     @Override

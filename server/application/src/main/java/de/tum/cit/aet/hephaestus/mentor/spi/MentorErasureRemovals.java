@@ -10,6 +10,12 @@ import java.util.function.Consumer;
  */
 public interface MentorErasureRemovals {
     /**
+     * Locks the person's mentor rows in the order of every mentor eraser (transactions.mdx § 6), before a store deletes
+     * any of them. It runs in the erasure step's transaction, under the person's binding.
+     */
+    void lockRows(long accountId);
+
+    /**
      * Writes phase 1 as {@link MentorEffectRetractions#retractForErasure} does. It hands {@code record} what
      * {@link #personal} reads, inside the transaction that writes the person's own retracts, before it commits.
      */

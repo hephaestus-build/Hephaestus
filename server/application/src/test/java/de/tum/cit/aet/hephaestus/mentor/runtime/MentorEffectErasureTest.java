@@ -32,6 +32,7 @@ class MentorEffectErasureTest {
         var effects = mock(MentorEffects.class);
         var erasure = new MentorEffectErasure(
                 effects,
+                mock(MentorErasureLocks.class),
                 mock(OwnerScope.class),
                 mock(PlatformTransactionManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));

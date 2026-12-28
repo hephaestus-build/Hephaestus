@@ -71,7 +71,6 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final MentorErasureRemovals removals;
-    private final MentorErasureLocks locks;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -194,7 +193,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             Long account = frozenScope.accountId();
-            if (account != null) locks.lockAll(account);
+            if (account != null) removals.lockRows(account);
             return super.erase(selection, frozenScope);
         }
     }
