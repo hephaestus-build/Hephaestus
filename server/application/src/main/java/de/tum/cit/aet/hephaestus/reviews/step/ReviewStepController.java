@@ -251,7 +251,9 @@ public class ReviewStepController {
         for (var entry : value.properties()) {
             var source = entry.getValue();
             String state = required(source, "state");
-            if (!Set.of("WHOLE", "PART").contains(state)) throw refused("Give the read state of each opened source.");
+            boolean diffListed = state.equals("LISTED") && entry.getKey().equals("scm.pull-request.diff");
+            if (!diffListed && !Set.of("WHOLE", "PART").contains(state))
+                throw refused("Give the read state of each opened source.");
             var one = kept.putObject(ReviewStepContent.masked(entry.getKey())).put("state", state);
             if (source.has("leftOut")) one.put("leftOut", ReviewStepContent.masked(required(source, "leftOut")));
             if (source.has("gaps")) one.set("gaps", words(source.path("gaps"), "capture gaps"));

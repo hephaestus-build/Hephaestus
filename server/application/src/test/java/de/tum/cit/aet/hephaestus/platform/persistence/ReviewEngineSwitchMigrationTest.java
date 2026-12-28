@@ -158,12 +158,15 @@ class ReviewEngineSwitchMigrationTest {
                 .containsExactly("c".repeat(64), "d".repeat(64));
         PracticeMigrationFixture.execute(owner, """
                 BEGIN;
-                UPDATE review_job SET status='TIMED_OUT', completed_at=now(), attempt=1 WHERE id=%s;
-                UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='DEADLINE',ended_at=now(),
-                    attempt=1,lease_epoch=2 WHERE id=(SELECT run_id FROM review_job WHERE id=%s);
-                UPDATE review_step SET job_attempt=1,lease_epoch=2 WHERE job_id=%s AND call_key=repeat('c',64);
+                UPDATE agent_run SET state='LEASED', lease_epoch=1, leased_until=now()+interval '1 hour', started_at=now()
+                    WHERE id=(SELECT run_id FROM review_job WHERE id=%s);
+                UPDATE review_job SET status='RUNNING', started_at=now(), attempt=1 WHERE id=%s;
+                UPDATE review_step SET job_attempt=1,lease_epoch=1 WHERE job_id=%s AND call_key=repeat('c',64);
+                UPDATE review_job SET status='TIMED_OUT', completed_at=now() WHERE id=%s;
+                UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='DEADLINE',ended_at=now(),attempt=1
+                    WHERE id=(SELECT run_id FROM review_job WHERE id=%s);
                 COMMIT;
-                """.formatted(KEPT_JOB, KEPT_JOB, KEPT_JOB));
+                """.formatted(KEPT_JOB, KEPT_JOB, KEPT_JOB, KEPT_JOB, KEPT_JOB));
         assertCanCloseWithoutWorkspaceBinding(db);
         assertThat(PracticeMigrationFixture.column(
                         owner, "SELECT reason FROM review_step WHERE job_id=" + KEPT_JOB + " ORDER BY call_key"))
