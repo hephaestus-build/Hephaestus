@@ -142,12 +142,6 @@ public class CompositionAdmissions {
         return answer(job, () -> {}, null);
     }
 
-    /** Starts a practice of the attempt. Reviews decides the start; the admission controller reaches it here. */
-
-    /** Checks one result before staging. Reviews checks it; the admission controller reaches it here. */
-
-    /** Stages one completed practice. Reviews verifies and stages it; the admission controller reaches it here. */
-
     /**
      * Seals the retained set once through {@link ResultAdmissionService#seal}, then answers it. {@code beforeAnswer}
      * runs after the seal, and again once the answer's private read holds its locks, before it reads the

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
@@ -39,7 +38,8 @@ public class ReviewInputFiles {
     private final AttemptInputs copies;
     private final ObjectMapper mapper;
 
-    public Map<String, byte[]> build(ReviewJob job, PreparedJobInputs inputs, Instant deadline, int sessions) {
+    public Map<String, byte[]> build(
+            ReviewJob job, PreparedJobInputs inputs, Instant deadline, int sessions, int contextTokens) {
         var readiness = Objects.requireNonNull(inputs.automatedReviewReadinessReport());
         var open = assignments.open(job).stream()
                 .filter(assignment -> readiness.decisions().stream()
@@ -71,7 +71,6 @@ public class ReviewInputFiles {
             if (!usesDefault) {
                 if (packages.containsKey(name)) name = "practice-" + version;
                 packages.put(name, new Package(workflow.digest(), workflow.files()));
-                addCallees(packages, workflow);
             }
             var value = practices.addObject();
             value.put("key", assignment.practiceSlug())
@@ -108,7 +107,8 @@ public class ReviewInputFiles {
                 .put("agentsAtOnce", sessions == 0 ? limit.agentsAtOnce() : Math.min(sessions, limit.agentsAtOnce()))
                 .put("calls", limit.calls())
                 .put("modelCallsOfAgent", limit.modelCallsOfAgent())
-                .put("answerBytes", limit.answerBytes());
+                .put("answerBytes", limit.answerBytes())
+                .put("contextTokens", contextTokens);
         root.set("review", mapper.valueToTree(review()));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
@@ -127,21 +127,6 @@ public class ReviewInputFiles {
                         workflows.defaultWorkflow().digest(),
                         "practice",
                         content.digest());
-    }
-
-    private static void addCallees(Map<String, Package> packages, WorkflowContentDTO workflow) {
-        var called = new TreeMap<String, Map<String, String>>();
-        workflow.files().forEach((path, text) -> {
-            String[] parts = path.split("/", 3);
-            if (parts.length == 3 && parts[0].equals("workflows"))
-                called.computeIfAbsent(parts[1], key -> new TreeMap<>()).put(parts[2], text);
-        });
-        called.forEach((name, files) -> {
-            var callee = new Package(digest(files), files);
-            var prior = packages.putIfAbsent(name, callee);
-            if (prior != null && !prior.digest().equals(callee.digest()))
-                throw new IllegalStateException("The review has two frozen workflows with the same name " + name);
-        });
     }
 
     private static Package review() {

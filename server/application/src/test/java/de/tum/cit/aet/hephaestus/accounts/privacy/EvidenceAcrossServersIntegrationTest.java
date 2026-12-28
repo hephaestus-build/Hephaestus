@@ -51,7 +51,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
@@ -263,18 +262,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             var identity = new AdmissionIdentity(
                     recorded.getId(), recorded.getWorkspaceId(), recorded.getAttempt(), recorded.getRunId());
 
-            // Staging always reads the folder, so it builds it first. Another review id then refuses the request.
-            var staging = new Replica("stage", recorded);
-            assertThatThrownBy(() -> staging.admission.stage(
-                            identity,
-                            new AdmissionRequestDTO(
-                                    SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                                    UUID.randomUUID(),
-                                    recorded.getId(),
-                                    recorded.getAttempt(),
-                                    List.of(),
-                                    List.of(),
-                                    null)))
+            // Reading an answer builds the missing folder before the transaction that verifies the request.
+            var staging = new Replica("answer", recorded);
+            assertThatThrownBy(() -> staging.admission.readAnswer(identity, _ -> {
+                        throw new StaleAttemptException();
+                    }))
                     .isInstanceOf(StaleAttemptException.class);
             assertThat(staging.builds).containsExactly(BUILT_WITHOUT_LOCKS);
             assertThat(staging.server.folder(recorded)).isDirectory();

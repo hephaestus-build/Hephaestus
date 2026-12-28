@@ -62,25 +62,17 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
@@ -101,7 +93,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -200,8 +191,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mapper,
                 new PracticeCatalogInjector(mapper),
                 jobs,
-                producers,
-                mock(ReviewStepQuery.class));
+                producers);
         service = new ResultAdmissionService(
                 jobs, proof, assignments, receipts, mapper, manager, writeGuard, staging, runs);
         answers = new CompositionAdmissions(
@@ -236,45 +226,26 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSyncAndCheckThePracticeSourcesWithNoLockBeforeTheLockedStart() {
-        when(assignments.startCurrentness(job, "review-ready-work")).thenReturn(PracticeStartCheck.current());
-        when(assignments.start(job, "review-ready-work", PracticeStartCheck.current()))
-                .thenReturn(true);
+    void shouldCheckAndSaveOnceWhenTheHostRepeatsTheSameAnswer() {
+        var assignment = sealable();
+        var body = mapper.createObjectNode().put("result", "first");
+        String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(body));
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(receipts.vouchesForLiveAttempt(identity())).thenReturn(true);
+        var checked = new AtomicInteger();
+        var attempt = identity();
+        service.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
+            checked.incrementAndGet();
+            return new ResultAdmissionService.PracticeEnd(null, ReviewStopReason.WORKFLOW_FAILED, "Fix the workflow.");
+        });
+        when(stagingStore.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id()))
+                .thenReturn(Optional.of(new PracticeStagingStore.StagedPractice(
+                        assignment.id(), job.getAttempt(), digest, null, mapper.createObjectNode(), null, null)));
 
-        var started = service.start(identity(), new PracticeStartRequestDTO("review-ready-work"));
-
-        assertThat(started.current()).isTrue();
-        var order = inOrder(assignments, manager);
-        order.verify(assignments).syncSources(job, "review-ready-work");
-        order.verify(assignments).startCurrentness(job, "review-ready-work");
-        order.verify(manager).getTransaction(any());
-        order.verify(assignments).start(job, "review-ready-work", PracticeStartCheck.current());
-    }
-
-    @Test
-    void shouldRefuseAStaleAttemptBeforeSyncingOrCheckingItsSources() {
-        job.setRunId(UUID.randomUUID());
-
-        assertThatThrownBy(() -> service.start(identity(), new PracticeStartRequestDTO("review-ready-work")))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-
-        verify(assignments, never()).syncSources(any(), any());
-        verify(assignments, never()).startCurrentness(any(), any());
-    }
-
-    @Test
-    void shouldStillCheckThePracticeWhenItsSourcesCannotBeSynced() {
-        doThrow(new IllegalStateException("The provider cannot be reached"))
-                .when(assignments)
-                .syncSources(job, "review-ready-work");
-        var unverifiable = new PracticeStartCheck(Currentness.UNVERIFIABLE, "OCCASION_EVIDENCE_UNAVAILABLE");
-        when(assignments.startCurrentness(job, "review-ready-work")).thenReturn(unverifiable);
-        when(assignments.start(job, "review-ready-work", unverifiable)).thenReturn(false);
-
-        var started = service.start(identity(), new PracticeStartRequestDTO("review-ready-work"));
-
-        assertThat(started.current()).isFalse();
-        verify(assignments).start(job, "review-ready-work", unverifiable);
+        service.saveAnswer(attempt, assignment.practiceSlug(), body, () -> {}, (owned, pinned) -> {
+            throw new AssertionError("A repeat must not check or save a second answer");
+        });
+        assertThat(checked.get()).isOne();
     }
 
     @Test
@@ -758,90 +729,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     private void submittedVersionEnded() {
         when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
-    }
-
-    private AdmissionRequestDTO checked(String summary) {
-        return new AdmissionRequestDTO(
-                SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                job.getReviewId(),
-                job.getId(),
-                0,
-                List.of(new SubmittedResultDTO(
-                        "clear-names",
-                        "2",
-                        "docs:one",
-                        mapper.createObjectNode().put("summary", summary),
-                        List.of(),
-                        null)),
-                List.of(),
-                null);
-    }
-
-    @Test
-    void shouldAnswerWhatACorrectionCanRepairAndLockAndStoreNothing() {
-        var request = checked("Every interactive element has a visible text label");
-        when(output.check(eq(job), any()))
-                .thenReturn(List.of(
-                        new ReviewOutputService.Refused(
-                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9"),
-                        new ReviewOutputService.Refused(
-                                CandidateRefusal.QUOTE_UNVERIFIED, "The cited lines do not hold the quote")));
-
-        var first = service.check(identity(), request);
-
-        assertThat(first.refusals())
-                .extracting(ResultCheckResponseDTO.Refusal::reason)
-                .containsExactly("citation_element_unresolved", "quote_unverified");
-        assertThat(service.check(identity(), request))
-                .as("a runner that lost the answer asks again")
-                .isEqualTo(first);
-        assertThat(Objects.requireNonNull(job.getCapture()).isEmpty()).isTrue();
-        verifyNoInteractions(stagingStore, members);
-        verify(jobs, never()).findByIdAndWorkspaceIdForUpdate(any(), anyLong());
-        verify(jobs, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void shouldRefuseTheCheckOfAnAttemptThatLostItsJobOrAdmittedItsResults() {
-        var request = checked("The Borrow button has a visible text label");
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admitted");
-        assertThatThrownBy(() -> service.check(identity(), request)).isInstanceOf(AdmissionConflictException.class);
-
-        job.setRunId(UUID.randomUUID());
-        assertThatThrownBy(() -> service.check(identity(), request))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
-        verifyNoInteractions(output);
-    }
-
-    @Test
-    void shouldAnswerNoRefusalForAResultWhoseSubmittedVersionEnded() {
-        submittedVersionEnded();
-
-        assertThat(service.check(identity(), checked("The Borrow button has a visible text label"))
-                        .refusals())
-                .isEmpty();
-        verifyNoInteractions(output);
-    }
-
-    @Test
-    void shouldStoreNothingWhenAPracticeIsStagedAfterItsSubmittedVersionEnded() {
-        submittedVersionEnded();
-        var request = new AdmissionRequestDTO(
-                SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                job.getReviewId(),
-                job.getId(),
-                0,
-                List.of(),
-                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)),
-                null);
-
-        var first = service.stage(identity(), request);
-
-        assertThat(service.stage(identity(), request)).isEqualTo(first);
-        assertThat(first.practiceSlug()).isEqualTo("clear-names");
-        verifyNoInteractions(stagingStore, output);
-        verify(jobs, never()).saveAndFlush(any());
     }
 
     @ParameterizedTest

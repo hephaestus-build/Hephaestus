@@ -15,11 +15,13 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.Admissio
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import jakarta.validation.Valid;
 import java.io.UncheckedIOException;
 import java.util.List;
@@ -54,6 +56,7 @@ public class ReviewAnswersController {
     private final AttemptServerErrors errors;
     private final ReviewRunKind runs;
     private final ReviewAttemptCustody custody;
+    private final ReviewPermission permission;
 
     @PostMapping("/evidence")
     @ReadsContext
@@ -92,6 +95,16 @@ public class ReviewAnswersController {
 
     private void requireAuthority(SandboxRun run) {
         authority.check(run.fence(), AuthorityBoundary.CONTEXT_READ);
+        switch (permission.askHeld(run.fence().run())) {
+            case ReviewPermission.May _ -> {}
+            case ReviewPermission.Later(var reason) -> {
+                if (reason == WaitReason.BUSY)
+                    throw new ResponseStatusException(
+                            HttpStatus.SERVICE_UNAVAILABLE, "Try again when the review is ready.");
+                throw new StaleRunException(run.fence());
+            }
+            case ReviewPermission.Never _ -> throw new StaleRunException(run.fence());
+        }
     }
 
     private <T> @Nullable T checked(
@@ -116,7 +129,7 @@ public class ReviewAnswersController {
         } catch (CheckoutUnverifiedException unverified) {
             if (identity != null) captures.fail(identity, unverified);
             throw new StaleRunException(run.fence());
-        } catch (StaleRunException ended) {
+        } catch (StaleRunException | ResponseStatusException ended) {
             throw ended;
         } catch (RuntimeException unexpected) {
             if (request != null && identity != null) errors.record(identity, request, unexpected);

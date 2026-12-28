@@ -62,8 +62,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -390,14 +388,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 Clock.systemUTC(),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 catalogs,
-                new AttemptCopies(
-                        files,
-                        keptCopies,
-                        new ReadyPracticeInputs(
-                                new PracticeCatalogInjector(mapper),
-                                new PracticeScriptInputs(mapper),
-                                new WorkflowInputs(workflows, mapper)),
-                        mapper));
+                new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(new PracticeCatalogInjector(mapper))),
+                mock(ResultAdmissionService.class));
     }
 
     /**
@@ -709,18 +701,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         try (var prepared = handler.prepareInputs(job)) {
             var report = Objects.requireNonNull(prepared.automatedReviewReadinessReport());
             assertThat(report.decisions()).noneMatch(report::runs);
-            new ReviewJobOutput(
-                            assignments,
-                            reads,
-                            mapper,
-                            new ReviewOutputService(
-                                    mock(CandidateEvidenceVerifier.class),
-                                    store,
-                                    mapper,
-                                    catalogs,
-                                    members,
-                                    descriptors))
-                    .seal(job, List.of());
+            new ReviewJobOutput(assignments, reads, mapper, store).seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                         job.getWorkspaceId(), job.getReviewId()))
@@ -800,12 +781,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                             AppliesWhenCheck.Result.NOT_FOUND,
                             inlineCommentPresent ? AppliesWhenCheck.Result.FOUND : AppliesWhenCheck.Result.NOT_FOUND);
             if (!inlineCommentPresent) {
-                var output = new ReviewJobOutput(
-                        assignments,
-                        reads,
-                        mapper,
-                        new ReviewOutputService(
-                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
+                var output = new ReviewJobOutput(assignments, reads, mapper, store);
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -882,12 +858,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             assertThat(job.getCapture()).isNotNull();
             assertThat(Objects.requireNonNull(job.getCapture()).path("index").isEmpty())
                     .isTrue();
-            var output = new ReviewJobOutput(
-                    assignments,
-                    reads,
-                    mapper,
-                    new ReviewOutputService(
-                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
+            var output = new ReviewJobOutput(assignments, reads, mapper, store);
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }

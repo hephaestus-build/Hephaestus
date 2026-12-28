@@ -233,6 +233,24 @@ public class ReviewAttemptResults {
                 result);
     }
 
+    boolean invalidCapture(ReviewJob job, AgentRunFence fence) {
+        var failure = PreparationFailure.of(
+                PreparationFailure.Stage.WORKSPACE,
+                new JobPreparationException(
+                        JobPreparationException.Reason.WORKSPACE_RENDERING_FAILED,
+                        "The sandbox could not open the captured work."));
+        jobRepository.recordPreparationFailure(
+                job.getId(),
+                job.getWorkspaceId(),
+                job.getAttempt(),
+                fence.runId(),
+                failure.diagnosis(job.getAttempt()));
+        boolean ended =
+                terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), failure.message()) != 0;
+        if (ended) jobTelemetry.preparationFailed(job, failure, ReviewJobStatus.FAILED.name());
+        return ended;
+    }
+
     boolean waitForAvailability(ReviewJob job, AgentRunFence fence, String cause) {
         if (outages.withinWindow(job)) {
             var hold = cause.equals("BUDGET") ? AgentRunHold.BUDGET : null;

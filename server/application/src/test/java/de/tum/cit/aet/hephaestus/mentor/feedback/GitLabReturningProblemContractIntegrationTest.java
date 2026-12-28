@@ -38,22 +38,23 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewAnswerFixtures.PracticeAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -620,7 +621,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 null);
     }
 
-    private SubmittedResultDTO notMet(Claimed review) {
+    private PracticeAnswer notMet(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"NOT_MET","summary":"The export handler drops the failure cause",
              "explanation":"The merge request's export handler returns without the failure cause, so an operator cannot trace a failed export.",
@@ -636,7 +637,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return submitted(review, (ObjectNode) candidate);
     }
 
-    private SubmittedResultDTO met(Claimed review) {
+    private PracticeAnswer met(Claimed review) {
         var candidate = mapper.readTree("""
             {"outcome":"MET","summary":"The export handler keeps the failure cause",
              "explanation":"The merge request's export handler rethrows the failure with its cause.",
@@ -647,7 +648,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         return submitted(review, (ObjectNode) candidate);
     }
 
-    private SubmittedResultDTO submitted(Claimed review, ObjectNode candidate) {
+    private PracticeAnswer submitted(Claimed review, ObjectNode candidate) {
         var receipts = List.of(receipt(review));
         candidate
                 .putObject("coverage")
@@ -657,16 +658,12 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 .put("failedReads", 0)
                 .put("complete", true)
                 .set("receipts", mapper.valueToTree(receipts));
-        return new SubmittedResultDTO(
-                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts, null);
+        return ReviewAnswerFixtures.result(review.practiceSlug(), candidate);
     }
 
-    private AdmissionResponseDTO admitStaged(Claimed review, SubmittedResultDTO result) {
+    private AdmissionResponseDTO admitStaged(Claimed review, PracticeAnswer result) {
         var identity = review.identity();
-        admission.stage(
-                identity,
-                new AdmissionRequestDTO(
-                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of(), null));
+        saveAnswers(identity, ReviewAnswerFixtures.answers(List.of(result), List.of()));
         return compositionAdmissions.admit(
                 identity,
                 new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -703,5 +700,12 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
 
     private void silence(boolean engaged) {
         SilentModeRows.set(jdbc, engaged);
+    }
+
+    @Autowired
+    private ReviewAnswers workflowAnswers;
+
+    private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
+        ReviewAnswerFixtures.save(workflowAnswers, identity, answers);
     }
 }

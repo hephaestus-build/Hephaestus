@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
+import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
@@ -54,9 +55,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -70,7 +71,6 @@ public class ReviewAnswers {
     private static final String REVIEW_THREADS = "context/review_threads.json";
     private static final SourceKind DIFF = new SourceKind("scm.pull-request.diff");
     private static final SourceKind TREE = new SourceKind("scm.repository.tree");
-    private static final Pattern WORD = Pattern.compile("\\S+", Pattern.UNICODE_CHARACTER_CLASS);
     private final Map<ItemKind, CitationVerifier> verifiers;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
@@ -129,7 +129,7 @@ public class ReviewAnswers {
                 .refused();
     }
 
-    void save(AdmissionIdentity identity, String practice, Answer.End end, Runnable requireAuthority) {
+    public void save(AdmissionIdentity identity, String practice, Answer.End end, Runnable requireAuthority) {
         if ((end.failure() == null) == (end.result() == null) || (end.read() == null) != (end.result() == null))
             throw refuse("Give a result with its reads or give one failure.");
         admission.saveAnswer(identity, practice, mapper.valueToTree(end), requireAuthority, (job, assignment) -> {
@@ -137,7 +137,7 @@ public class ReviewAnswers {
                 var failure = end.failure();
                 return new ResultAdmissionService.PracticeEnd(
                         null,
-                        stop(failure.reason()),
+                        stop(job, assignment, failure.reason()),
                         masked(failure.at() == null ? failure.message() : failure.at() + " " + failure.message()));
             }
             var verdict = assess(
@@ -155,10 +155,24 @@ public class ReviewAnswers {
         admission.finishAnswers(identity, requireAuthority, complete);
     }
 
-    private static ReviewStopReason stop(Answer.FailureReason reason) {
+    private static ReviewStopReason stop(
+            ReviewJob job, ReviewAssignmentSnapshot assignment, Answer.FailureReason reason) {
         return switch (reason) {
             case NOT_CAPTURED -> ReviewStopReason.EVIDENCE_NOT_READ;
-            case NO_ACCESS -> ReviewStopReason.READINESS_REFUSED;
+            case NO_ACCESS -> {
+                var capture = job.getCapture();
+                if (capture != null
+                        && !capture.path("unreadIssues").isEmpty()
+                        && assignment
+                                .practice()
+                                .definition()
+                                .reads(assignment.practice().level())
+                                .sources()
+                                .stream()
+                                .anyMatch(read -> read.source().value().equals("scm.linked-work-items")))
+                    yield ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+                yield ReviewStopReason.READINESS_REFUSED;
+            }
             case MODEL_FAILED -> ReviewStopReason.MODEL_UNAVAILABLE;
             case TIME -> ReviewStopReason.TIMED_OUT;
             case BUDGET -> ReviewStopReason.BUDGET;
@@ -399,43 +413,48 @@ public class ReviewAnswers {
                 }
             }
 
-            var matches = new ArrayList<EvidenceCitation>();
-            boolean leftOut = false;
+            var matches = new ArrayList<EvidenceCitation>(2);
+            var onLine = new ArrayList<EvidenceCitation>(2);
+            var leftOut = new AtomicBoolean();
             for (var text : texts.values()) {
                 var body = files.readText(text.stagedPath(), text.sha256()).orElse(null);
                 if (body == null) continue;
                 var source = new SourceKind(text.source());
                 String witness = sourcePath(source, text);
                 if (witness.isEmpty()) continue;
-                for (var match : locations(body, quote)) {
+                var contract = catalogs.requireSource(source).citation();
+                var citationSide = contract.side() == CitationRequirement.FORBIDDEN ? null : side;
+                locations(body, quote, match -> {
                     if (evidence.leftWordsOut(source) && touchesLeftOutWords(body, match.start(), match.end())) {
-                        leftOut = true;
-                        continue;
+                        leftOut.set(true);
+                        return;
                     }
+                    boolean preferred = value.line() != null && value.line().intValue() == match.firstLine();
+                    if (matches.size() >= 2 && (!preferred || onLine.size() >= 2)) return;
                     String exact = body.substring(match.start(), match.end());
-                    var contract = catalogs.requireSource(source).citation();
-                    var citationSide = contract.side() == CitationRequirement.FORBIDDEN ? null : side;
-                    matches.add(new EvidenceCitation(
+                    if (!StorableText.isStorable(exact)) return;
+                    var citation = new EvidenceCitation(
                             source,
                             witness,
                             path,
                             citationSide,
                             text.commit(),
-                            lineAt(body, match.start()),
-                            lineAt(body, match.end() - 1),
+                            match.firstLine(),
+                            match.lastLine(),
                             exact,
                             new CitationProof(
                                     CitationVerificationStatus.VERIFIED,
                                     text.sha256(),
                                     CanonicalDigest.sha256Hex(exact)),
-                            null));
-                }
+                            null);
+                    if (matches.size() < 2) matches.add(citation);
+                    if (preferred && onLine.size() < 2) onLine.add(citation);
+                });
             }
-            if (matches.size() > 1 && value.line() != null)
-                matches.removeIf(match -> match.startLine() != value.line().intValue());
-            if (matches.size() != 1) {
+            var selected = matches.size() > 1 && value.line() != null ? onLine : matches;
+            if (selected.size() != 1) {
                 errors.add(
-                        leftOut && matches.isEmpty()
+                        leftOut.get() && selected.isEmpty()
                                 ? "Quote words that are available to review in " + path + "."
                                 : matches.size() > 1
                                         ? "Give the line or a longer unique quote in " + path + "."
@@ -443,13 +462,17 @@ public class ReviewAnswers {
                                                 + path + ".");
                 return null;
             }
-            var citation = matches.getFirst();
+            var citation = selected.getFirst();
             if (verifier != null) {
                 var domain = verifier.verify(domainCheck(List.of(citation)));
                 if (!domain.refusals().isEmpty()) {
                     domain.refusals()
                             .forEach(refusal ->
                                     errors.add("Choose another place for this quote (" + refusal.message() + ")."));
+                    return null;
+                }
+                if (side == CitationSide.OLD && !verifier.hasChangedLine(domainCheck(List.of(citation)))) {
+                    errors.add("Mark a quote as removed only when it includes a line removed by this change.");
                     return null;
                 }
                 var anchor = domain.anchors().get(0);
@@ -521,31 +544,36 @@ public class ReviewAnswers {
             if (item.equals("chat.thread")
                     && !authored(citations, THREAD, "/messages/\\d+", "accountId", person.toString()))
                 errors.add("Quote a turn written by the participant under review.");
-            if (item.equals("scm.pull_request_review")
-                    && !authored(
-                            citations,
-                            REVIEW_THREADS,
-                            "/(?:reviewDecisions/\\d+|threads/\\d+/comments/\\d+)",
-                            "authorId",
-                            null)) errors.add("Quote a review or comment written by the reviewer under review.");
+            if (item.equals("scm.pull_request_review")) {
+                var capturedThreads = readRecord(REVIEW_THREADS);
+                String author = capturedThreads == null
+                        ? ""
+                        : mapper.readTree(capturedThreads)
+                                .path("reviewRecipient")
+                                .path("authorId")
+                                .asString("");
+                boolean own = !author.isEmpty()
+                        && (authored(citations, REVIEW_THREADS, "/reviewDecisions/\\d+", "authorId", author)
+                                || authored(citations, "context/comments.json", "/\\d+", "author_id", author)
+                                || authored(
+                                        citations,
+                                        "context/general_comments.json",
+                                        "/comments/\\d+",
+                                        "authorId",
+                                        author));
+                if (!own) errors.add("Quote a review or comment written by the reviewer under review.");
+            }
         }
 
         private boolean authored(
-                List<EvidenceCitation> citations,
-                String record,
-                String entries,
-                String owner,
-                @Nullable String person) {
+                List<EvidenceCitation> citations, String record, String entries, String owner, String author) {
+            var body = readRecord(record);
+            return body != null && AuthoredEvidence.contains(mapper, body, record, entries, owner, author, citations);
+        }
+
+        private @Nullable String readRecord(String record) {
             var proof = evidence.files().get(record);
-            if (proof == null) return false;
-            var body = files.readText(record, proof.sha256()).orElse(null);
-            if (body == null) return false;
-            var root = mapper.readTree(body);
-            String author = person != null
-                    ? person
-                    : root.path("reviewRecipient").path(owner).asString("");
-            if (author.isEmpty()) return false;
-            return AuthoredEvidence.contains(mapper, body, record, entries, owner, author, citations);
+            return proof == null ? null : files.readText(record, proof.sha256()).orElse(null);
         }
     }
 
@@ -571,31 +599,47 @@ public class ReviewAnswers {
         return null;
     }
 
-    private record Match(int start, int end) {}
+    private record Match(int start, int end, int firstLine, int lastLine) {}
 
-    private static List<Match> locations(String text, String quote) {
-        var matches = new ArrayList<Match>();
-        if (quote.isEmpty()) return matches;
-        // A run of white space can differ in a tool's rendering of the same captured text.
-        var tokens = WORD.matcher(quote)
-                .results()
-                .map(match -> Pattern.quote(match.group()))
-                .toList();
-        if (tokens.isEmpty()) return matches;
-        var pattern = Pattern.compile(String.join("\\s+", tokens), Pattern.UNICODE_CHARACTER_CLASS);
-        var matcher = pattern.matcher(text);
-        int next = 0;
-        while (matcher.find(next)) {
-            matches.add(new Match(matcher.start(), matcher.end()));
-            next = matcher.start() + 1;
+    /** A quote keeps its own coordinates even when a tool rendered its whitespace differently. */
+    private static void locations(String text, String quote, Consumer<Match> found) {
+        var rendered = new StringBuilder(text.length());
+        var offsets = new int[text.length()];
+        normalize(text, rendered, offsets);
+        var phrase = new StringBuilder(quote.length());
+        normalize(quote, phrase, null);
+        if (phrase.isEmpty()) return;
+        String needle = phrase.toString();
+        int line = 1;
+        int offset = 0;
+        for (int at = rendered.indexOf(needle); at >= 0; at = rendered.indexOf(needle, at + 1)) {
+            int start = offsets[at];
+            int end = offsets[at + needle.length() - 1] + 1;
+            while (offset < start) if (text.charAt(offset++) == '\n') line++;
+            int last = line;
+            for (int i = start; i < end; i++) if (text.charAt(i) == '\n') last++;
+            found.accept(new Match(start, end, line, last));
         }
-        return matches;
     }
 
-    private static int lineAt(String text, int offset) {
-        int line = 1;
-        for (int index = 0; index < offset; index++) if (text.charAt(index) == '\n') line++;
-        return line;
+    private static void normalize(String value, StringBuilder normalized, int @Nullable [] offsets) {
+        boolean space = false;
+        int spaceAt = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char next = value.charAt(i);
+            if (Character.isWhitespace(next) || Character.isSpaceChar(next)) {
+                if (!space) spaceAt = i;
+                space = true;
+                continue;
+            }
+            if (space && !normalized.isEmpty()) {
+                if (offsets != null) offsets[normalized.length()] = spaceAt;
+                normalized.append(' ');
+            }
+            if (offsets != null) offsets[normalized.length()] = i;
+            normalized.append(next);
+            space = false;
+        }
     }
 
     private static boolean touchesLeftOutWords(String text, int start, int end) {
@@ -616,6 +660,7 @@ public class ReviewAnswers {
     }
 
     private static String masked(String value) {
+        if (!StorableText.isStorable(value)) throw refuse("Remove invalid text characters from the answer.");
         return CredentialForm.withoutValues(value.strip());
     }
 

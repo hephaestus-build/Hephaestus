@@ -87,7 +87,10 @@ public class ResultAdmissionService {
         receipts.ensureAttemptFolder(identity);
         return Objects.requireNonNull(transactions.execute(status -> {
             var open = open(identity, false);
-            if (open.ended() || isAdmitted(open.job()) || !receipts.vouchesForLiveAttempt(identity))
+            if (open.ended()
+                    || isAdmitted(open.job())
+                    || !receipts.vouchesForLiveAttempt(identity)
+                    || receipts.writerRefusesAi(identity.jobId(), identity.workspaceId(), identity.attempt()))
                 throw new StaleAttemptException();
             return read.apply(open.job());
         }));
@@ -109,7 +112,9 @@ public class ResultAdmissionService {
             var opened = open(identity, false);
             var job = opened.job();
             requireAuthority.run();
-            if (opened.ended() || receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+            if (opened.ended()
+                    || !receipts.vouchesForLiveAttempt(identity)
+                    || receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 throw new StaleAttemptException();
             var assignment = assignments.admissible(job).stream()
                     .filter(value -> value.practiceSlug().equals(practice))
@@ -321,7 +326,6 @@ public class ResultAdmissionService {
             var job = opened.job();
             if (opened.ended() || isAdmitted(job) || (!missing && !staging.copyLost(job))) return false;
             staging.restart(job);
-            jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
             job.setCapture(null);
             jobs.saveAndFlush(job);
             return true;

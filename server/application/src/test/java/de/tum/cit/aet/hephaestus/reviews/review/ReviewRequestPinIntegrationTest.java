@@ -34,12 +34,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
-import de.tum.cit.aet.hephaestus.reviews.handler.WorkflowInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -435,60 +433,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();
-    }
-
-    @Test
-    void shouldStoreWhichPracticesOnePackageChecksAndStageItForTheirRun(
-            @Autowired ReviewSnapshotQuery snapshots,
-            @Autowired ReviewAssignmentQuery members,
-            @Autowired WorkflowInputs inputs) {
-        var review = itemReview();
-        recordFingerprintReads(review.ref());
-        var second = practiceVersions.create(new PracticeVersionService.NewPractice(
-                review.workspace(),
-                "says-how-to-verify",
-                review.practice().getKind(),
-                review.definition(),
-                null,
-                0,
-                review.request().requestedById(),
-                PracticeState.ACTIVE,
-                null));
-        var reviewAgent = List.of("review-agent");
-        long workflow = workflowPackage(
-                review.workspace(), review.practice(), Map.of("names-issue", reviewAgent, "verify", reviewAgent));
-        practiceVersions.appendWithWorkflow(
-                review.practice(), review.definition(), new WorkflowPin(workflow, "names-issue"), null);
-        practiceVersions.appendWithWorkflow(second, review.definition(), new WorkflowPin(workflow, "verify"), null);
-
-        var id = service.request(ReviewRequest.builder()
-                .workspaceId(review.workspace())
-                .itemId(review.ref().itemId())
-                .kind(ReviewKind.ITEM)
-                .origin(ReviewOrigin.REQUEST)
-                .requestedById(review.request().requestedById())
-                .practiceIds(List.of(review.practice().getId(), second.getId()))
-                .build());
-
-        var stored = snapshots.find(review.workspace(), id).orElseThrow();
-        var both = List.of(review.practice().getId(), second.getId());
-        assertThat(stored.invocations()).containsExactly(new WorkflowInvocation(workflow, both));
-        var staged = new HashMap<String, byte[]>();
-        inputs.stage(
-                staged,
-                UUID.randomUUID(),
-                stored,
-                List.copyOf(
-                        members.findForItem(review.workspace(), id, review.ref().itemId(), both)
-                                .values()));
-        assertThat(staged)
-                .containsOnlyKeys(
-                        "inputs/workflows/0/workflow.json",
-                        "inputs/workflows/0/workflow.ts",
-                        "inputs/workflows/0/run.json");
-        assertThat(json.readTree(staged.get("inputs/workflows/0/run.json")).path("assignments"))
-                .extracting(open -> open.path("practice").asString())
-                .containsExactlyInAnyOrder("names-issue", "verify");
     }
 
     @Test

@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -112,24 +110,6 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
                         new SealResultsRequestDTO(3, UUID.randomUUID(), jwt.id(), 0), JobTokens.signedIn(jwt)))
                 .isInstanceOf(AuthorityRefusedException.class);
         verify(answers).admit(any(), any(), any());
-        verifyNoInteractions(serverErrors);
-    }
-
-    @Test
-    void shouldRecordNoServerErrorWhenACheckFails() {
-        var answers = mock(CompositionAdmissions.class);
-        var serverErrors = mock(AttemptServerErrors.class);
-        var jwt = reviewToken(UUID.randomUUID());
-        var failure = new IllegalStateException("The check failed");
-        when(answers.check(any(), any())).thenThrow(failure);
-        var controller = new ResultAdmissionController(
-                answers, mock(AttemptCaptureFailures.class), serverErrors, mock(AgentRunAuthority.class));
-
-        // The runner keeps its result when a check fails, so the failure is no terminal error of the attempt.
-        assertThatThrownBy(() -> controller.checkResult(
-                        new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of(), null),
-                        JobTokens.signedIn(jwt)))
-                .isSameAs(failure);
         verifyNoInteractions(serverErrors);
     }
 

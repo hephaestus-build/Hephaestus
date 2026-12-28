@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -565,7 +566,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 telemetry,
                 files,
                 beans.getBean(AgentRunAuthority.class),
-                beans.getBean(RunModelAdmission.class));
+                beans.getBean(RunModelAdmission.class),
+                mock(ReviewInputFiles.class));
         var terminal = SandboxReviewClaims.terminal(beans);
         var results = new ReviewAttemptResults(
                 jobs,

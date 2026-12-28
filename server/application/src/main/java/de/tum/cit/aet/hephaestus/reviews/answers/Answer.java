@@ -11,17 +11,17 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-final class Answer {
+public final class Answer {
     private Answer() {}
 
-    record Evidence(
+    public record Evidence(
             @NotBlank String path,
             @Positive @Nullable Integer line,
             @NotBlank String quote,
             @Nullable Boolean removed) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Place(
+    public record Place(
             String path,
             int line,
             int endLine,
@@ -31,27 +31,28 @@ final class Answer {
             @Nullable String label) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record CheckedEvidence(@Nullable Place place, @Nullable String refused) {}
+    public record CheckedEvidence(
+            @Nullable Place place, @Nullable String refused) {}
 
-    record EvidenceRequest(@NotBlank String practice, List<@NotNull @Valid Evidence> values) {}
+    public record EvidenceRequest(@NotBlank String practice, List<@NotNull @Valid Evidence> values) {}
 
-    enum Read {
+    public enum Read {
         WHOLE,
         PART,
         NONE
     }
 
-    record Check(
+    public record Check(
             @NotBlank String practice,
             @NotNull @Valid Result result,
             @NotNull Map<String, @NotNull Read> read) {}
 
-    record End(
+    public record End(
             @Valid @Nullable Result result,
             @Nullable Map<String, @NotNull Read> read,
             @Valid @Nullable Failure failure) {}
 
-    enum FailureReason {
+    public enum FailureReason {
         NOT_CAPTURED,
         NO_ACCESS,
         MODEL_FAILED,
@@ -61,12 +62,12 @@ final class Answer {
         WORKFLOW_FAILED
     }
 
-    record Failure(
+    public record Failure(
             @NotNull FailureReason reason,
             @NotBlank String message,
             @Nullable String at) {}
 
-    record Result(
+    public record Result(
             @NotNull ResultOutcome outcome,
             @NotBlank String reason,
             @Nullable List<@NotNull @Valid Evidence> evidence,
@@ -86,12 +87,12 @@ final class Answer {
         }
     }
 
-    record Example(
+    public record Example(
             @NotNull @Valid Evidence evidence, @NotBlank String note) {}
 
-    record Open(@NotBlank String question, @NotBlank String settledBy) {}
+    public record Open(@NotBlank String question, @NotBlank String settledBy) {}
 
-    record Problem(
+    public record Problem(
             @NotBlank String what,
             @NotBlank String why,
             @NotNull Severity severity,

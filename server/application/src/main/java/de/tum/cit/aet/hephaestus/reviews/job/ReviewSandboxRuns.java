@@ -231,6 +231,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         if (job == null) return true;
         var attempt = ReviewAttemptMeasurements.identity(run, job);
         try {
+            if (outcome == Outcome.HANDED_ON && "NOT_CAPTURED".equals(cause)) return results.invalidCapture(job, fence);
             if (outcome == Outcome.HANDED_ON
                     && cause != null
                     && switch (cause) {

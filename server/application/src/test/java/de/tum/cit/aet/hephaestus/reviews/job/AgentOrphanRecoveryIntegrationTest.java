@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
@@ -1657,7 +1658,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
                         context.getBean(AgentRunAuthority.class),
-                        context.getBean(RunModelAdmission.class)),
+                        context.getBean(RunModelAdmission.class),
+                        mock(ReviewInputFiles.class)),
                 terminal,
                 reviewRuns,
                 context.getBean(ProviderOutages.class),
