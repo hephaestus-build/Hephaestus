@@ -67,6 +67,7 @@ import { Route as AuthenticatedWWorkspaceSlugAdminIndexRouteImport } from './rou
 import { Route as AuthenticatedWWorkspaceSlugAdminAuditRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/audit'
 import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/integrations'
 import { Route as AuthenticatedWWorkspaceSlugAdminMembersRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/members'
+import { Route as AuthenticatedWWorkspaceSlugAdminMentoringConversationsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/mentoring-conversations'
 import { Route as AuthenticatedWWorkspaceSlugAdminModelsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/models'
 import { Route as AuthenticatedWWorkspaceSlugAdminOnboardingRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/onboarding'
 import { Route as AuthenticatedWWorkspaceSlugAdminPracticesRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/practices'
@@ -416,6 +417,12 @@ const AuthenticatedWWorkspaceSlugAdminMembersRoute =
     path: '/members',
     getParentRoute: () => AuthenticatedWWorkspaceSlugAdminRouteRoute,
   } as any)
+const AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute =
+  AuthenticatedWWorkspaceSlugAdminMentoringConversationsRouteImport.update({
+    id: '/mentoring-conversations',
+    path: '/mentoring-conversations',
+    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminRouteRoute,
+  } as any)
 const AuthenticatedWWorkspaceSlugAdminModelsRoute =
   AuthenticatedWWorkspaceSlugAdminModelsRouteImport.update({
     id: '/models',
@@ -620,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/admin/audit': typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   '/w/$workspaceSlug/admin/integrations': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren
   '/w/$workspaceSlug/admin/members': typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
+  '/w/$workspaceSlug/admin/mentoring-conversations': typeof AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute
   '/w/$workspaceSlug/admin/models': typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   '/w/$workspaceSlug/admin/onboarding': typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
   '/w/$workspaceSlug/admin/practices': typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren
@@ -698,6 +706,7 @@ export interface FileRoutesByTo {
   '/workspaces/new': typeof AuthenticatedWorkspacesNewIndexRoute
   '/w/$workspaceSlug/admin/audit': typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   '/w/$workspaceSlug/admin/members': typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
+  '/w/$workspaceSlug/admin/mentoring-conversations': typeof AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute
   '/w/$workspaceSlug/admin/models': typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   '/w/$workspaceSlug/admin/onboarding': typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
   '/w/$workspaceSlug/admin/settings': typeof AuthenticatedWWorkspaceSlugAdminSettingsRoute
@@ -781,6 +790,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/admin/audit': typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   '/_authenticated/w/$workspaceSlug/admin/integrations': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren
   '/_authenticated/w/$workspaceSlug/admin/members': typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
+  '/_authenticated/w/$workspaceSlug/admin/mentoring-conversations': typeof AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute
   '/_authenticated/w/$workspaceSlug/admin/models': typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   '/_authenticated/w/$workspaceSlug/admin/onboarding': typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
   '/_authenticated/w/$workspaceSlug/admin/practices': typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren
@@ -866,6 +876,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/admin/audit'
     | '/w/$workspaceSlug/admin/integrations'
     | '/w/$workspaceSlug/admin/members'
+    | '/w/$workspaceSlug/admin/mentoring-conversations'
     | '/w/$workspaceSlug/admin/models'
     | '/w/$workspaceSlug/admin/onboarding'
     | '/w/$workspaceSlug/admin/practices'
@@ -944,6 +955,7 @@ export interface FileRouteTypes {
     | '/workspaces/new'
     | '/w/$workspaceSlug/admin/audit'
     | '/w/$workspaceSlug/admin/members'
+    | '/w/$workspaceSlug/admin/mentoring-conversations'
     | '/w/$workspaceSlug/admin/models'
     | '/w/$workspaceSlug/admin/onboarding'
     | '/w/$workspaceSlug/admin/settings'
@@ -1026,6 +1038,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/admin/audit'
     | '/_authenticated/w/$workspaceSlug/admin/integrations'
     | '/_authenticated/w/$workspaceSlug/admin/members'
+    | '/_authenticated/w/$workspaceSlug/admin/mentoring-conversations'
     | '/_authenticated/w/$workspaceSlug/admin/models'
     | '/_authenticated/w/$workspaceSlug/admin/onboarding'
     | '/_authenticated/w/$workspaceSlug/admin/practices'
@@ -1480,6 +1493,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminMembersRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceSlugAdminRouteRoute
     }
+    '/_authenticated/w/$workspaceSlug/admin/mentoring-conversations': {
+      id: '/_authenticated/w/$workspaceSlug/admin/mentoring-conversations'
+      path: '/mentoring-conversations'
+      fullPath: '/w/$workspaceSlug/admin/mentoring-conversations'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminMentoringConversationsRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminRouteRoute
+    }
     '/_authenticated/w/$workspaceSlug/admin/models': {
       id: '/_authenticated/w/$workspaceSlug/admin/models'
       path: '/models'
@@ -1791,6 +1811,7 @@ interface AuthenticatedWWorkspaceSlugAdminRouteRouteChildren {
   AuthenticatedWWorkspaceSlugAdminAuditRoute: typeof AuthenticatedWWorkspaceSlugAdminAuditRoute
   AuthenticatedWWorkspaceSlugAdminIntegrationsRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren
   AuthenticatedWWorkspaceSlugAdminMembersRoute: typeof AuthenticatedWWorkspaceSlugAdminMembersRoute
+  AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute: typeof AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute
   AuthenticatedWWorkspaceSlugAdminModelsRoute: typeof AuthenticatedWWorkspaceSlugAdminModelsRoute
   AuthenticatedWWorkspaceSlugAdminOnboardingRoute: typeof AuthenticatedWWorkspaceSlugAdminOnboardingRoute
   AuthenticatedWWorkspaceSlugAdminPracticesRoute: typeof AuthenticatedWWorkspaceSlugAdminPracticesRouteWithChildren
@@ -1810,6 +1831,8 @@ const AuthenticatedWWorkspaceSlugAdminRouteRouteChildren: AuthenticatedWWorkspac
       AuthenticatedWWorkspaceSlugAdminIntegrationsRouteWithChildren,
     AuthenticatedWWorkspaceSlugAdminMembersRoute:
       AuthenticatedWWorkspaceSlugAdminMembersRoute,
+    AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute:
+      AuthenticatedWWorkspaceSlugAdminMentoringConversationsRoute,
     AuthenticatedWWorkspaceSlugAdminModelsRoute:
       AuthenticatedWWorkspaceSlugAdminModelsRoute,
     AuthenticatedWWorkspaceSlugAdminOnboardingRoute:

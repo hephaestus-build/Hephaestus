@@ -68,7 +68,7 @@ export function PlanDraftForm({
 				}
 			}}
 		>
-			<Section title="What the plan is about">
+			<Section title="Plan details">
 				<FieldGroup>
 					<Field invalid={problems.has("name")}>
 						<FieldLabel>Name</FieldLabel>
@@ -80,7 +80,7 @@ export function PlanDraftForm({
 						<PlanFieldProblem>{problems.get("name")}</PlanFieldProblem>
 					</Field>
 					<Field invalid={problems.has("goal")}>
-						<FieldLabel>What people work toward</FieldLabel>
+						<FieldLabel>Goal</FieldLabel>
 						<Textarea
 							id={`${id}-goal`}
 							value={form.goal}
@@ -116,12 +116,12 @@ export function PlanDraftForm({
 							zones={TIME_ZONES}
 							onChange={(timeZone) => set({ timeZone })}
 						/>
-						<FieldDescription>Every time in this plan is in this time zone.</FieldDescription>
+						<FieldDescription>All dates and times use this time zone.</FieldDescription>
 						<PlanFieldProblem>{problems.get("timeZone")}</PlanFieldProblem>
 					</Field>
 				</FieldGroup>
 			</Section>
-			<Section title="Milestones" description="What people reach on the way, and by when.">
+			<Section title="Milestones">
 				<PlanMilestonesFields
 					id={id}
 					milestones={form.milestones}
@@ -139,8 +139,8 @@ export function PlanDraftForm({
 				/>
 			</Section>
 			<Section
-				title="Moments · not sent yet"
-				description="Good times to help, around a milestone or each week. Hephaestus does not write at these moments yet, and a plan works without them."
+				title="Moments (preview only)"
+				description="Schedule moments around milestones or weekly. They’re optional. Hephaestus doesn’t send messages at these times yet."
 			>
 				<PlanMomentsFields
 					id={id}
@@ -165,17 +165,15 @@ export function PlanDraftForm({
 				<AlertRegion>
 					{changedElsewhere && (
 						<Alert variant="warning">
-							<AlertTitle>Somebody changed this plan while you edited it</AlertTitle>
+							<AlertTitle>Someone else changed this plan</AlertTitle>
 							<AlertDescription>
-								The form shows the plan as it is now, with your own changes on top. Nothing of yours
-								is saved yet. Check the form, then save the draft again.
+								The form shows your unsaved edits over the latest plan. Review the changes, then
+								save the draft again.
 							</AlertDescription>
 						</Alert>
 					)}
 				</AlertRegion>
-				{saveError != null && (
-					<QueryErrorAlert title="We could not save the draft" error={saveError} />
-				)}
+				{saveError != null && <QueryErrorAlert title="Couldn’t save the draft" error={saveError} />}
 				<div className="flex flex-wrap items-center gap-3">
 					<Button
 						type="submit"
@@ -183,7 +181,7 @@ export function PlanDraftForm({
 						disabled={disabled}
 						focusableWhenDisabled
 						aria-describedby={statusId}
-						data-agent-confirm="Saves the draft of this plan. It changes nothing for the people of the plan."
+						data-agent-confirm="Saves your draft without changing the plan members see."
 					>
 						{pending ? "Saving…" : "Save draft"}
 					</Button>
@@ -199,7 +197,7 @@ export function PlanDraftForm({
 					<p id={statusId} aria-live="polite" className="text-sm text-muted-foreground">
 						{changed
 							? "You have unsaved changes. Save the draft to check it."
-							: "The draft is saved. You can save it with problems and finish it later."}
+							: "Draft saved. You can fix the remaining problems later."}
 					</p>
 				</div>
 			</div>

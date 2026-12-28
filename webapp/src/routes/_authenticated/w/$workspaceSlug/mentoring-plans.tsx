@@ -62,7 +62,7 @@ function outcomeText({ name, status, date }: PersonalMilestone): string {
 	return {
 		OPEN: `“${name}” is planned for ${dateText(date)}`,
 		DONE: `“${name}” is done`,
-		LEFT_OUT: `“${name}” is left out`,
+		LEFT_OUT: `“${name}” skipped`,
 	}[status];
 }
 
@@ -130,7 +130,7 @@ function OwnMentoringPlansRoute() {
 		if (isGone(error)) {
 			void queryClient.invalidateQueries({ queryKey: plansKey });
 		}
-		toast.error("We could not save your change", { description: problemDetailOf(error) });
+		toast.error("Couldn’t save your change", { description: problemDetailOf(error) });
 	};
 	const change = useMutation({ ...save, onError: reportRefusal });
 	const move = useMutation({
@@ -153,10 +153,10 @@ function OwnMentoringPlansRoute() {
 		...leaveMentoringPlanContactMutation(),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: plansKey });
-			toast.success("Your name is off the plan");
+			toast.success("You’re no longer the plan contact");
 		},
 		onError: (error) =>
-			toast.error("We could not take your name off", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t take your name off", { description: problemDetailOf(error) }),
 	});
 
 	const pendingWrites = useMutationState<

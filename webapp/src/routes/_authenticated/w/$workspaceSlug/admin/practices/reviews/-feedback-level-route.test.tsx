@@ -6,6 +6,7 @@ import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vit
 import {
 	awaitingApprovalFeedbackDetail,
 	feedbackDetail,
+	resultDetail,
 	uncertainWriteFeedbackDetail,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { DELIVERY_POLL_MS } from "@/areas/reviews/hooks/use-feedback-controller";
@@ -59,7 +60,16 @@ describe("what feedback is based on", () => {
 		assert(basis.problemId !== null);
 		const { summary } = basis.result;
 		assert(summary !== null);
+		const read = vi.fn(() =>
+			HttpResponse.json({
+				...resultDetail(basis.resultId),
+				evidenceHidden: true,
+				evidence: null,
+				problems: [],
+			}),
+		);
 		server.use(
+			http.get(`*/workspaces/:workspaceSlug/practices/reviews/results/${basis.resultId}`, read),
 			...feedbackCountHandlers(),
 			http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", () =>
 				HttpResponse.json(detail),
@@ -78,6 +88,10 @@ describe("what feedback is based on", () => {
 		expect(first.textContent).toContain(
 			`${basis.result.practiceName} · One problem of this observation`,
 		);
+		expect(read).not.toHaveBeenCalled();
+		await userEvent.click(within(first).getByRole("button", { name: `Evidence for ${summary}` }));
+		await within(first).findByText(/Quoted evidence is hidden/u, undefined, ROUTE_RENDER_WAIT);
+		expect(read).toHaveBeenCalledOnce();
 		// Each basis opens in the feedback's place: its result, and the problem it rests on.
 		const problemLink = within(first).getByRole("link", {
 			name: `One problem of this observation: ${summary}`,
@@ -170,6 +184,7 @@ describe("checking delivery of an unconfirmed comment", () => {
 		renderRouteAtWithRouter(UNKNOWN_LEVEL);
 
 		await screen.findByText(UNKNOWN_NOW, undefined, ROUTE_RENDER_WAIT);
+		await userEvent.click(screen.getByRole("button", { name: "State and history" }));
 		await userEvent.click(screen.getByRole("button", { name: "Check delivery" }));
 		await screen.findByText("Checking whether the comment appeared");
 		await screen.findByText("This posts nothing.");

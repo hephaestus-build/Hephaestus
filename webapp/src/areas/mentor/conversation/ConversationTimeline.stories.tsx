@@ -152,7 +152,7 @@ const BUSY_COMPOSER = (
 		label="Message Hephaestus"
 		placeholder="Message Hephaestus"
 		onSend={fn()}
-		stop={{ label: "Stop answer", onStop: stopRunning }}
+		stop={{ label: "Stop response", onStop: stopRunning }}
 	/>
 );
 
@@ -276,7 +276,7 @@ const retryLoad = fn();
 export const LoadError = meta.story({
 	args: { state: { status: "error", onRetry: retryLoad } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load these messages");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load these messages");
 		await expect(canvas.queryByRole("textbox", { name: "Message Hephaestus" })).toBeNull();
 		await expect(canvas.getByText(DISCLOSURE)).toBeVisible();
 		await userEvent.click(await canvas.findByRole("button", { name: "Retry" }));
@@ -306,7 +306,7 @@ export const Thinking = meta.story({
 		);
 		await expect(within(log).queryByRole("button", { name: /^Stop/u })).toBeNull();
 		await expect(canvas.getAllByRole("button", { name: /^Stop/u })).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("button", { name: "Stop answer" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Stop response" }));
 		await expect(stopRunning).toHaveBeenCalledOnce();
 	},
 });
@@ -325,7 +325,7 @@ export const ThinkingWithoutComposer = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		const stop = within(canvas.getByRole("log")).getByRole("button", {
-			name: /^Stop answer \(Ada Lovelace, /u,
+			name: /^Stop response \(Ada Lovelace, /u,
 		});
 		await expectTargetSize(stop);
 		await userEvent.click(stop);
@@ -351,9 +351,9 @@ export const QueuedFollowUp = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Next in queue")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /^Stop queued message \(/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Cancel queued message \(/u }));
 		await expect(args.actions.onStop).toHaveBeenCalledWith(FOLLOW_UP.turnId);
-		await userEvent.click(canvas.getByRole("button", { name: "Stop answer" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Stop response" }));
 		await expect(stopRunning).toHaveBeenCalledOnce();
 		await expect(args.actions.onStop).toHaveBeenCalledOnce();
 	},
@@ -392,14 +392,14 @@ export const FollowUpsQueued = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Next in queue")).toHaveLength(1);
 		await expect(canvas.getAllByText("Queued")).toHaveLength(1);
-		const stops = canvas.getAllByRole("button", { name: /^Stop queued message \(/u });
+		const stops = canvas.getAllByRole("button", { name: /^Cancel queued message \(/u });
 		const names = stops.map((button) => button.getAttribute("aria-label"));
 		await expect(new Set(names).size).toBe(2);
 	},
 });
 
 const WAITING_FOR_CAPACITY =
-	"Hephaestus is answering other questions. Yours starts when one finishes.";
+	"Your question is queued. Hephaestus will answer when capacity is available.";
 
 /**
  * While Hephaestus answers other questions, the conversation and the live region both explain
@@ -925,14 +925,14 @@ function Streams(props: ConversationTimelineProps) {
 
 /**
  * The view never follows the stream: a reader further up keeps their place while Hephaestus writes, and
- * Jump to latest shows until they are at the end again.
+ * Jump to latest message shows until they are at the end again.
  */
 export const StreamingKeepsPlace = meta.story({
 	render: (args) => <Streams {...args} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Your conversation" });
-		const jump = canvas.getByRole("button", { name: "Jump to latest" });
+		const jump = canvas.getByRole("button", { name: "Jump to latest message" });
 		await canvas.findByText("Writing…", { selector: "span" });
 		// The reader scrolls up, as a wheel does, which the scroller reads as leaving the end.
 		viewport.scrollTop = 0;
@@ -962,7 +962,7 @@ const FROM_SLACK = entry({
 
 /**
  * A question that arrives from Slack or another tab never moves a reader who scrolled up; only the
- * developer's own send from here scrolls near the top. Jump to latest shows the way down.
+ * developer's own send from here scrolls near the top. Jump to latest message shows the way down.
  */
 export const RemoteQuestionKeepsPlace = meta.story({
 	render: (args) => (
@@ -984,7 +984,7 @@ export const RemoteQuestionKeepsPlace = meta.story({
 		await nextFrame();
 		await expect(viewport.scrollTop).toBe(0);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("button", { name: "Jump to latest" })).toHaveAttribute(
+			await expect(canvas.getByRole("button", { name: "Jump to latest message" })).toHaveAttribute(
 				"data-visible",
 			);
 		});
@@ -1004,7 +1004,7 @@ function jumpWithMotionPreference(reduceMotion: boolean) {
 }
 
 /**
- * Clicks Jump to latest and returns what the click started: the `scrollTo` behaviors, and the scroll
+ * Clicks Jump to latest message and returns what the click started: the `scrollTo` behaviors, and the scroll
  * offset of each frame that followed, until the view held still at the end.
  */
 async function jumpToLatest({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) {
@@ -1012,7 +1012,7 @@ async function jumpToLatest({ canvas, userEvent }: Pick<StoryContext, "canvas" |
 	await waitFor(async () => {
 		await expect(viewport).toBeVisible();
 	});
-	const jump = canvas.getByRole("button", { name: "Jump to latest" });
+	const jump = canvas.getByRole("button", { name: "Jump to latest message" });
 	await waitFor(async () => {
 		await expect(jump).toHaveAttribute("data-visible");
 	});
@@ -1033,7 +1033,7 @@ async function jumpToLatest({ canvas, userEvent }: Pick<StoryContext, "canvas" |
 const distanceFromEnd = (viewport: HTMLElement) =>
 	viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
 
-/** Jump to latest glides to the end for a reader who has not asked for reduced motion. */
+/** Jump to latest message glides to the end for a reader who has not asked for reduced motion. */
 export const JumpToLatestGlides = meta.story({
 	beforeEach: jumpWithMotionPreference(false),
 	decorators: SHORT_VIEW,
@@ -1047,7 +1047,7 @@ export const JumpToLatestGlides = meta.story({
 	},
 });
 
-/** Under reduced motion, Jump to latest lands at the end at once, with no glide (SC 2.3.3). */
+/** Under reduced motion, Jump to latest message lands at the end at once, with no glide (SC 2.3.3). */
 export const JumpToLatestUnderReducedMotion = meta.story({
 	beforeEach: jumpWithMotionPreference(true),
 	decorators: SHORT_VIEW,
@@ -1074,10 +1074,13 @@ export const ComposerGrowth = meta.story({
 		await waitFor(async () => {
 			await expect(viewport).toBeVisible();
 		});
-		const jump = canvas.getByRole("button", { name: "Jump to latest" });
+		const jump = canvas.getByRole("button", { name: "Jump to latest message" });
 		await userEvent.click(jump);
 		await waitFor(async () => {
-			await expect(atEnd(), "distance from the end after Jump to latest").toBeLessThanOrEqual(1);
+			await expect(
+				atEnd(),
+				"distance from the end after Jump to latest message",
+			).toBeLessThanOrEqual(1);
 			// The view follows a growing composer only once the scroller knows it is at the end, which it
 			// learns after the scroll lands. The jump button reads the same state.
 			await expect(jump).not.toHaveAttribute("data-visible");
@@ -1240,7 +1243,9 @@ export const NotFullyDeliveredToSlack = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		const line = canvas.getByText("Not fully delivered to Slack. The full answer is here.");
+		const line = canvas.getByText(
+			"Slack received only part of the answer or none of it. Read the full answer here.",
+		);
 		await expect(line).toBeVisible();
 		await expect(rowOf(line)).toHaveTextContent(/Here is one way to shape it/u);
 		// It never claims the answer is only here: part of it, the feedback too, may be in Slack.
@@ -1392,7 +1397,7 @@ export const LinkedMessageNotFound = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			await canvas.findByText("We could not find that message. It may have been deleted."),
+			await canvas.findByText("Couldn’t find that message. It may have been deleted."),
 		).toBeVisible();
 	},
 });
@@ -1408,7 +1413,7 @@ export const DeleteMessage = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Delete this message?" });
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			"Hephaestus deletes this message and any later answers that used it. It cancels any pending answer to this message. Your replies stay in the thread. Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old. You cannot undo this.",
+			"Hephaestus deletes this message and any later answers that used it. It cancels any pending answer to this message. Your replies stay in the thread. Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old. You can’t undo this.",
 		);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
 		await expect(args.actions.onDelete).toHaveBeenCalledWith(SLACK_QUESTION);

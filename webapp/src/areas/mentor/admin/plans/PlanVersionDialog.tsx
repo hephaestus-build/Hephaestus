@@ -43,19 +43,14 @@ export function PlanVersionDialog({ version, state, onClose }: PlanVersionDialog
 				</DialogHeader>
 				<DialogBody>
 					{state.status === "loading" && (
-						<div
-							role="region"
-							aria-label="Loading the version"
-							aria-busy="true"
-							className="space-y-3"
-						>
+						<div role="region" aria-label="Loading version…" aria-busy="true" className="space-y-3">
 							<Skeleton className="h-6 w-1/2" />
 							<Skeleton className="h-24 w-full" />
 						</div>
 					)}
 					{state.status === "error" && (
 						<QueryErrorAlert
-							title="We could not load this version"
+							title="Couldn’t load this version"
 							error={state.error}
 							pending={state.pending}
 							onRetry={state.onRetry}

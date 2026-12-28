@@ -189,17 +189,19 @@ export interface TechnicalFact {
 export function SheetTechnical({
 	facts,
 	foldKey,
+	size = "lg",
 	children,
 }: {
 	facts: readonly TechnicalFact[];
 	/** Where the fold is kept (`levelFoldKey`); identifiers are what an admin folds away first. */
 	foldKey: string;
+	size?: "sm" | "lg";
 	children?: ReactNode;
 }) {
 	return (
 		<Section
 			level={3}
-			size="lg"
+			size={size}
 			title={SHEET_SECTIONS.technical}
 			foldKey={foldKey}
 			className="min-w-0"

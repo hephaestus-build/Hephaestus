@@ -4,6 +4,7 @@
  * show what a new workspace adopts.
  */
 import { HttpResponse, http } from "msw";
+import { handlers as mentoringHandlers } from "./areas/mentoring";
 import { handlers as overviewHandlers } from "./areas/overview";
 import { focusedCourses, previewWorkspaces } from "./areas/workspace-list";
 
@@ -838,6 +839,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	let { getStartedHidden } = onboarding;
 	const canAdminister = instanceAdmin || role === "ADMIN" || role === "OWNER";
 	return [
+		...mentoringHandlers(role, instanceAdmin),
 		...overviewHandlers(role, instanceAdmin),
 		...courseWorkspaceHandlers(role, canAdminister),
 		http.get("*/user", () =>

@@ -75,8 +75,8 @@ function MoveContent({
 				<DialogHeader>
 					<DialogTitle className="wrap-anywhere">Move “{name}”</DialogTitle>
 					<DialogDescription>
-						Move this milestone for yourself. If the plan’s date changes, your date moves by the
-						same amount.
+						Only your date changes. If the plan date changes later, your date shifts by the same
+						number of days.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">
@@ -96,9 +96,7 @@ function MoveContent({
 							<FieldError match>Enter a whole number of days from 1 to {MOST_DAYS}.</FieldError>
 						)}
 					</Field>
-					{error != null && (
-						<QueryErrorAlert title="We could not move the milestone" error={error} />
-					)}
+					{error != null && <QueryErrorAlert title="Couldn’t move the milestone" error={error} />}
 				</DialogBody>
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>

@@ -33,6 +33,7 @@ import type {
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
+import { courseMentoring } from "./mentoring";
 import { previewWorkspaces } from "./workspace-list";
 
 type OverviewCourse = typeof orbitCourse | typeof studioCourse;
@@ -410,6 +411,12 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		return { results: results.filter(includes), problems: problems.filter(includes) };
 	}
 
+	const mentoring = courseMentoring(
+		course.slug,
+		results,
+		feedback,
+		new Map(course.reviews.map((review) => [review.id, review.person.id])),
+	);
 	function feedbackList(query: URLSearchParams) {
 		const practice = practiceFilter(query);
 		const resultIds = new Set(
@@ -426,6 +433,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 		const matching = feedback
 			.filter(
 				({ resultId, row }) =>
+					mentoring.matches(row.id, query.get("assessment")) &&
 					resultIds.has(resultId) &&
 					inWindow(row.createdAt, query) &&
 					(selectedResult === null || selectedResult === resultId) &&
@@ -704,6 +712,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			http.get(list, emptyPage),
 			http.get(`${list}/results`, emptyPage),
 			http.get(`${list}/problems`, emptyPage),
+			...courseMentoring(harbourCourse.slug, [], [], new Map()).reads(() => []),
 			http.get(`${list}/feedback`, emptyPage),
 			http.get(`${list}/tab-counts`, () =>
 				HttpResponse.json({ reviews: 0, results: 0, problems: 0, feedback: 0 }),
@@ -921,6 +930,7 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					)
 				: new HttpResponse(null, { status: 403 });
 		}),
+		...(canAdminister ? mentoring.reads(feedbackList) : []),
 		http.get(`${list}/feedback`, ({ request }) => {
 			const query = new URL(request.url).searchParams;
 			return canAdminister

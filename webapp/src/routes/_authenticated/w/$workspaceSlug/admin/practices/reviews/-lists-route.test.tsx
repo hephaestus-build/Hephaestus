@@ -313,6 +313,8 @@ describe("practice review list routes", () => {
 		await screen.findByText("No feedback listed", undefined, ROUTE_RENDER_WAIT);
 
 		expect(feedbackUrls.at(-1)?.searchParams.get("sort")).toBeNull();
+		expect(feedbackUrls.at(-1)?.searchParams.has("from")).toBe(false);
+		expect(feedbackUrls.at(-1)?.searchParams.has("to")).toBe(false);
 	});
 
 	/**
@@ -497,6 +499,42 @@ describe("practice review list routes", () => {
 			expect(screen.queryByText(/Feedback from personal reviews stays off this list/u)).toBeNull();
 		},
 	);
+
+	it("opens the feedback behind the next review without dropping dates or the practice", async () => {
+		const { feedbackUrls } = recordRequests();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/practices", () =>
+				HttpResponse.json([
+					{
+						practiceName: "Explain the change",
+						practiceSlug: "explain",
+						week: "2026-10-12",
+						pieces: 4,
+						delivered: 4,
+						withheld: 0,
+						met: 2,
+						notMet: 1,
+					},
+				]),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter(
+			"/w/acme/admin/practices/reviews/feedback?from=2026-10-13&to=2026-10-17&utcDates=true",
+		);
+		const link = await screen.findByRole(
+			"link",
+			{ name: "2 of 3 met at the next review for Explain the change" },
+			ROUTE_RENDER_WAIT,
+		);
+		await user.click(link);
+		await waitFor(() => expect(values(feedbackUrls.at(-1), "assessment")).toStrictEqual(["MET"]));
+		const url = feedbackUrls.at(-1);
+		expect(values(url, "practiceSlug")).toStrictEqual(["explain"]);
+		expect(values(url, "state")).toStrictEqual(["DELIVERED"]);
+		expect(url?.searchParams.get("from")).toContain("2026-10-13");
+		expect(url?.searchParams.get("to")).toContain("2026-10-18");
+	});
 
 	it("sends the location filter to the feedback endpoint", async () => {
 		const { feedbackUrls, locationCountUrls } = recordRequests();

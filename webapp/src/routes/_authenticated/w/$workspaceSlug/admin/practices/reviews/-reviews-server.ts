@@ -464,11 +464,26 @@ export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedbac
 }
 
 /**
- * The counts the feedback list's own filter selects, by location and by reason. A test that answers
+ * The fixed paths under feedback, including its counts and comment receipts. A test that answers
  * `feedback/:feedbackId` itself puts these before it, since that path would take them too.
  */
 export function feedbackCountHandlers(rows: readonly ReviewFeedback[] = reviewFeedback) {
 	return [
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/practices", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/comments", ({ request }) =>
+			offsetPage([], new URL(request.url)),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/delivery-summary", () =>
+			HttpResponse.json({
+				from: "2026-09-07T00:00:00Z",
+				to: "2026-09-14T00:00:00Z",
+				openFailures: [],
+				postedByDay: [],
+				publicOutcomes: [],
+			}),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", ({ request }) =>
 			HttpResponse.json(locationCounts(filterFeedback(rows, new URL(request.url)))),
 		),

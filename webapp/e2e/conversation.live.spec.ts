@@ -149,7 +149,7 @@ test("Hephaestus answers a question and then a reply in its thread", async ({ pa
 	await page.getByRole("textbox", { name: "Message Hephaestus" }).fill(question);
 	await page.getByRole("button", { name: "Send message" }).click();
 	await expect(answers).toHaveCount(before + 1, { timeout: ANSWER_TIMEOUT });
-	await expect(page.getByRole("button", { name: "Stop answer", exact: true })).toBeHidden();
+	await expect(page.getByRole("button", { name: "Stop response", exact: true })).toBeHidden();
 
 	const asked = conversation.locator("[data-message-id]").filter({ hasText: question });
 	await asked.hover();
@@ -166,7 +166,7 @@ test("a developer stops Hephaestus while it answers", async ({ page }) => {
 	const question = `Write a 400-word essay about code review. ${crypto.randomUUID().slice(0, 8)}`;
 	await page.getByRole("textbox", { name: "Message Hephaestus" }).fill(question);
 	await page.getByRole("button", { name: "Send message" }).click();
-	const stop = page.getByRole("button", { name: "Stop answer", exact: true });
+	const stop = page.getByRole("button", { name: "Stop response", exact: true });
 	await expect(stop).toBeVisible();
 	await stop.click();
 	// The conversation outlives the test, so the state is read on this question alone.

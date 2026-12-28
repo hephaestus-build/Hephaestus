@@ -7,7 +7,7 @@ import {
 	type RecordTableColumn,
 	RecordTimeCell,
 } from "@/areas/reviews/practice-trace/RecordTable";
-import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";
+
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
@@ -22,6 +22,7 @@ import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
+import { ReviewItemLabel } from "./ReviewItem";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
@@ -47,15 +48,15 @@ const LIST_LABEL = "Feedback";
 export const FEEDBACK_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Composed", className: "w-24 whitespace-nowrap" },
 	{ label: "Destination", className: "w-36" },
-	{ label: "Work" },
-	{ label: "Developer", className: "w-44" },
+	{ label: "Feedback and work" },
+	{ label: "For", className: "w-44" },
 	{ label: "Delivery", className: "w-56" },
 	rowActionsColumn(),
 	ROW_OPEN_COLUMN,
 ];
 
 const FEEDBACK_WORDS: RecordResultsWords = {
-	errorTitle: "We could not load feedback",
+	errorTitle: "Couldn’t load feedback",
 	icon: MessageSquareTextIcon,
 	emptyTitle: "No feedback listed",
 	filteredTitle: "No feedback matches these filters",
@@ -111,6 +112,13 @@ export function FeedbackRow({ feedback }: FeedbackRowProps) {
 			: `${delivery.label}, ${withdrawal.label.toLowerCase()}`;
 	const location = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location);
 	const LocationIcon = location.icon;
+	const line =
+		feedback.textHidden || feedback.destination === "CONVERSATION"
+			? undefined
+			: feedback.bodyPreview
+					?.split(/\r?\n/u)
+					.map((part) => part.trim())
+					.find((part) => part !== "" && !part.startsWith("<!--"));
 	return (
 		<PracticeTableRow
 			link={{
@@ -137,11 +145,24 @@ export function FeedbackRow({ feedback }: FeedbackRowProps) {
 					<span className="min-w-0 break-words">{location.label}</span>
 				</span>
 			</TableCell>
-			{feedback.item === null ? (
-				<TableCell className="align-top text-xs text-muted-foreground">No reviewed work</TableCell>
-			) : (
-				<ReviewItemCell item={feedback.item} linked={false} />
-			)}
+			<TableCell className="align-top whitespace-normal">
+				<span className="flex min-w-0 flex-col gap-1">
+					{line !== undefined && (
+						<span data-agent-hidden className="line-clamp-2 text-sm wrap-anywhere">
+							{line}
+						</span>
+					)}
+					{feedback.item?.title !== undefined && (
+						<span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
+							{feedback.item.title}
+						</span>
+					)}
+					<ReviewItemLabel
+						className="text-xs text-muted-foreground"
+						item={feedback.item ?? undefined}
+					/>
+				</span>
+			</TableCell>
 			<TableCell className="align-top whitespace-normal">
 				<FeedbackPerson person={feedback.person} />
 			</TableCell>

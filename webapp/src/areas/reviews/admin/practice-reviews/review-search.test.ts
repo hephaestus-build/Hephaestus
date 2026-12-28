@@ -41,6 +41,10 @@ describe("practice review search", () => {
 			state: ["DELIVERED", "made-up"],
 			destination: ["ON_WORK", "IN_CHAT", "CONVERSATION"],
 			location: "made-up",
+			assessment: "unknown",
+			commentReason: "x".repeat(81),
+			postedFrom: "2026-10-19",
+			postedTo: "2026-10-05",
 			from: "not-a-date",
 			page: -4,
 		});
@@ -53,6 +57,10 @@ describe("practice review search", () => {
 
 		expect(feedback).toMatchObject({ state: ["DELIVERED"], destination: ["ON_WORK"] });
 		expect(feedback.location).toBeUndefined();
+		expect(feedback.assessment).toBeUndefined();
+		expect(feedback.commentReason).toBeUndefined();
+		expect(feedback.postedFrom).toBeUndefined();
+		expect(feedback.postedTo).toBeUndefined();
 		expect(feedback.from).toBeUndefined();
 		// The lists have no pages, so a `page` in the URL is dropped.
 		expect("page" in feedback).toBe(false);

@@ -53,7 +53,7 @@ it("says why a queued turn waits only when the server says it waits for a free H
 		vi.advanceTimersByTime(1000);
 	});
 	expect(result.current).toBe(
-		"Hephaestus is answering other questions. Yours starts when one finishes.",
+		"Your question is queued. Hephaestus will answer when capacity is available.",
 	);
 
 	rerender(QUEUED);
@@ -90,7 +90,8 @@ it("shows the stage the host names for the tool in flight", () => {
 	expect(result.current).toBe("Reading your pull requests and issues…");
 });
 
-const leaveNote = () => screen.queryByText(/You can leave\. The answer stays here\./u);
+const leaveNote = () =>
+	screen.queryByText(/You can leave this page and read the answer here later\./u);
 
 it("counts the wait and says the developer can leave from 10 s, and not before", () => {
 	const asked = new Date("2026-10-12T09:00:00Z");
@@ -109,12 +110,16 @@ it("counts the wait and says the developer can leave from 10 s, and not before",
 	act(() => {
 		vi.advanceTimersByTime(1000);
 	});
-	expect(leaveNote()?.textContent).toBe(" 10 s · You can leave. The answer stays here.");
+	expect(leaveNote()?.textContent).toBe(
+		" 10 s · You can leave this page and read the answer here later.",
+	);
 
 	act(() => {
 		vi.advanceTimersByTime(2000);
 	});
-	expect(leaveNote()?.textContent).toBe(" 12 s · You can leave. The answer stays here.");
+	expect(leaveNote()?.textContent).toBe(
+		" 12 s · You can leave this page and read the answer here later.",
+	);
 });
 
 it("never tells a developer who asked in Slack to leave the app", () => {

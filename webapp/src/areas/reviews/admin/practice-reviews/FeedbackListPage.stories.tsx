@@ -135,11 +135,13 @@ export const Default = meta.story({
 		await expect(table.getAllByText("In Hephaestus").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
 		// The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends
-		// inside a fenced code block. The row previews no text at all, so none of it reaches the list.
+		// inside a fenced code block. The row shows only the first line.
 		await expect(canvas.getAllByRole("link", { name: /^Open feedback /u }).length).toBeGreaterThan(
 			0,
 		);
-		await expect(canvas.queryByText(/2 issues to tighten in this change/u)).not.toBeInTheDocument();
+		await expect(canvas.getAllByText(/2 issues to tighten in this change/u).length).toBeGreaterThan(
+			0,
+		);
 		await expect(canvas.queryByText(/```java/u)).not.toBeInTheDocument();
 	},
 });
@@ -157,8 +159,7 @@ export const FilteredByPractice = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		const note =
-			"Feedback from personal reviews stays off this list while you filter by practice or group.";
+		const note = "Filtering by practice or group excludes feedback from personal reviews.";
 		await expect(await canvas.findByText(note)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Clear scope" }));
 		await waitFor(async () => expect(canvas.queryByText(note)).toBeNull());
@@ -271,7 +272,7 @@ export const LoadFailed = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	args: { feedback: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await canvas.findByText("We could not load feedback");
+		await canvas.findByText("Couldn’t load feedback");
 	},
 });
 

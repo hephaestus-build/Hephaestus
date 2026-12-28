@@ -77,11 +77,11 @@ export function PlanAudienceDialog({ plan, onClose, ...rest }: PlanAudienceDialo
 
 function audienceText({ audience, people }: Pick<MentoringPlan, "audience" | "people">): string {
 	if (audience === "WORKSPACE") {
-		return "The plan is for the whole workspace now.";
+		return "The plan now applies to the whole workspace.";
 	}
 	return people.length === 1
-		? "The plan is for 1 named person now."
-		: `The plan is for ${people.length} named people now.`;
+		? "The plan now applies to one member."
+		: `The plan now applies to ${people.length} members.`;
 }
 
 function AudienceContent({
@@ -126,11 +126,11 @@ function AudienceContent({
 		<DialogContent data-agent-hidden showCloseButton={!pending} className="sm:max-w-lg">
 			<DialogForm onSubmit={submit}>
 				<DialogHeader>
-					<DialogTitle>Change who the plan is for</DialogTitle>
+					<DialogTitle>Edit plan audience</DialogTitle>
 					<DialogDescription>
 						{plan.status === "PUBLISHED"
-							? "The plan is published, so your change counts at once."
-							: "Your change is saved at once. It counts for people when the plan is published."}
+							? "This plan is published. Changes take effect immediately."
+							: "Changes are saved immediately and take effect when you publish the plan."}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">
@@ -141,12 +141,12 @@ function AudienceContent({
 								id={`${id}-workspace`}
 								value="WORKSPACE"
 								title="The whole workspace"
-								description="Every member, also those who join later."
+								description="Includes people who join later."
 							/>
 							<AudienceOption
 								id={`${id}-named`}
 								value="NAMED_PEOPLE"
-								title="Named people"
+								title="Selected members"
 								description="Only the members that you choose."
 							/>
 						</RadioGroup>
@@ -154,11 +154,11 @@ function AudienceContent({
 					{named && (
 						<>
 							{members.status === "loading" && (
-								<Skeleton role="status" aria-label="Loading members" className="h-8 w-full" />
+								<Skeleton role="status" aria-label="Loading members…" className="h-8 w-full" />
 							)}
 							{members.status === "error" && (
 								<QueryErrorAlert
-									title="We could not load the members"
+									title="Couldn’t load the members"
 									retrySubject="members"
 									error={members.error}
 									pending={members.pending}
@@ -193,7 +193,7 @@ function AudienceContent({
 								/>
 							)}
 							{chosen.length > 0 && (
-								<ul aria-label="Chosen people" className="flex flex-wrap gap-2">
+								<ul aria-label="Selected members" className="flex flex-wrap gap-2">
 									{chosen.map((accountId) => {
 										const name = labelOf(accountId);
 										return (
@@ -213,7 +213,7 @@ function AudienceContent({
 							)}
 							<p aria-live="polite" className="text-sm text-muted-foreground">
 								{tooMany &&
-									`One plan can name at most ${MOST_PEOPLE} people. You chose ${chosen.length}.`}
+									`Select up to ${MOST_PEOPLE} members. You’ve selected ${chosen.length}.`}
 								{nobody && "Choose at least one person, or withdraw the plan first."}
 							</p>
 						</>
@@ -221,15 +221,15 @@ function AudienceContent({
 					<AlertRegion>
 						{changedElsewhere && (
 							<Alert variant="warning">
-								<AlertTitle>Somebody changed this plan while you chose</AlertTitle>
+								<AlertTitle>Someone else changed this plan</AlertTitle>
 								<AlertDescription>
-									{audienceText(plan)} Your choice here is not saved yet. Check it, then save again.
+									{audienceText(plan)} Your selection hasn’t been saved. Review it and save again.
 								</AlertDescription>
 							</Alert>
 						)}
 					</AlertRegion>
 					{error != null && (
-						<QueryErrorAlert title="We could not save who the plan is for" error={error} />
+						<QueryErrorAlert title="Couldn’t save who the plan is for" error={error} />
 					)}
 				</DialogBody>
 				<DialogFooter>
@@ -237,7 +237,7 @@ function AudienceContent({
 						Cancel
 					</DialogClose>
 					<Button type="submit" pending={pending} disabled={tooMany || nobody}>
-						{pending ? "Saving…" : "Save people"}
+						{pending ? "Saving…" : "Save audience"}
 					</Button>
 				</DialogFooter>
 			</DialogForm>

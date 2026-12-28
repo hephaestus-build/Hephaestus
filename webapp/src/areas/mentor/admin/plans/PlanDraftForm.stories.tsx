@@ -93,6 +93,6 @@ export const Saving = meta.story({ args: { changed: true, pending: true } });
 export const SaveFailed = meta.story({
 	args: { changed: true, saveError: { status: 500 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not save the draft")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t save the draft")).toBeVisible();
 	},
 });

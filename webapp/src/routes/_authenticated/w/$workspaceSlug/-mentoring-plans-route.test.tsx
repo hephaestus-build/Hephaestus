@@ -74,13 +74,13 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(ownPlanWith({ daysLater: 3, date: "2027-01-25" }));
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Mark as done (First demo)"));
+		await user.click(await button("Mark done (First demo)"));
 
 		await screen.findByText("“First demo” is done");
 		// The button of the milestone keeps the focus under its new name.
-		expect(document.activeElement).toBe(await button("Mark as not done (First demo)"));
+		expect(document.activeElement).toBe(await button("Undo (First demo)"));
 		await user.click(screen.getByRole("button", { name: "Undo" }));
-		await button("Mark as done (First demo)");
+		await button("Mark done (First demo)");
 		expect(held.changes).toStrictEqual([
 			["first-demo", { status: "DONE", daysLater: 3 }],
 			["first-demo", { status: "OPEN", daysLater: 3 }],
@@ -91,12 +91,12 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(OWN_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Leave out (First demo)"));
+		await user.click(await button("Skip (First demo)"));
 
-		const bringBack = await button("Bring back (First demo)");
+		const bringBack = await button("Reopen (First demo)");
 		await waitFor(() => expect(document.activeElement).toBe(bringBack.closest("li")));
 		await user.click(bringBack);
-		await button("Leave out (First demo)");
+		await button("Skip (First demo)");
 		expect(held.changes.map(([, { status }]) => status)).toStrictEqual(["LEFT_OUT", "OPEN"]);
 	});
 
@@ -123,11 +123,11 @@ describe("a person's own Mentoring Plans", () => {
 		const held = serve(OWN_PLAN);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		const done = await button("Mark as done (First demo)");
+		const done = await button("Mark done (First demo)");
 		held.plans = [];
 		await user.click(done);
 
-		await screen.findByText("We could not save your change");
+		await screen.findByText("Couldn’t save your change");
 		await screen.findByRole("heading", { name: "No mentoring plans yet" });
 	});
 
@@ -141,7 +141,7 @@ describe("a person's own Mentoring Plans", () => {
 		held.plans = [];
 		await user.click(dialog.getByRole("button", { name: "Move milestone" }));
 
-		await screen.findByText("We could not save your change");
+		await screen.findByText("Couldn’t save your change");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
@@ -156,21 +156,21 @@ describe("a person's own Mentoring Plans", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Mark as done (First demo)"));
-		await user.click(await button("Mark as done (Final talk)"));
+		await user.click(await button("Mark done (First demo)"));
+		await user.click(await button("Mark done (Final talk)"));
 
-		const waiting = await button("Leave out (First demo)");
+		const waiting = await button("Skip (First demo)");
 		expect(waiting.getAttribute("aria-disabled")).toBe("true");
 		refusal.resolve();
-		await button("Mark as not done (Final talk)");
-		screen.getByText("We could not save your change");
+		await button("Undo (Final talk)");
+		screen.getByText("Couldn’t save your change");
 	});
 
 	it("offers no Undo that would give a milestone a new day on which it was done", async () => {
 		serve(ownPlanWith({ status: "DONE", doneAt: new Date("2027-01-20T10:00:00Z") }));
 		const user = userEvent.setup();
 		renderRouteAt(PAGE);
-		await user.click(await button("Mark as not done (First demo)"));
+		await user.click(await button("Undo (First demo)"));
 
 		await screen.findByText("“First demo” is planned for 22 January 2027");
 		expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();

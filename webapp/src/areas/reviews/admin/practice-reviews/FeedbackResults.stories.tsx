@@ -52,7 +52,15 @@ export const Default = meta.story({
 			within(canvas.getByRole("table", TABLE))
 				.getAllByRole("columnheader")
 				.map((head) => head.textContent),
-		).toEqual(["Composed", "Destination", "Work", "Developer", "Delivery", "Actions", "Open"]);
+		).toEqual([
+			"Composed",
+			"Destination",
+			"Feedback and work",
+			"For",
+			"Delivery",
+			"Actions",
+			"Open",
+		]);
 		await expect(canvas.getAllByText("Ready for conversation").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByText("Delivered in conversation").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByText("Failed to deliver").length).toBeGreaterThan(0);
@@ -66,7 +74,7 @@ export const Default = meta.story({
 		await expect(canvas.getAllByText("Already answered")).toHaveLength(2);
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 		await expect(canvas.getAllByTitle("The recipient already answered.")).toHaveLength(2);
-		// No text is previewed, private or not.
+		// The server withheld the words for these destinations.
 		await expect(canvas.queryByText(/Before this thread scrolls away/u)).toBeNull();
 		await expect(canvas.queryByText(PRIVATE_FEEDBACK_TEXT)).toBeNull();
 		const names = canvas
@@ -88,7 +96,7 @@ export const Default = meta.story({
 	},
 });
 
-/** A long note previews nothing in the row: its text is on its sheet. */
+/** A long note starts in the row. Its full text is on the sheet. */
 export const LongFeedback = meta.story({
 	args: {
 		state: {
@@ -99,7 +107,7 @@ export const LongFeedback = meta.story({
 	parameters: { chromatic: { viewports: [320, 1440] } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findAllByRole("link", { name: /^Open feedback /u })).toHaveLength(2);
-		await expect(canvas.queryByText(/2 issues to tighten/u)).not.toBeInTheDocument();
+		await expect(canvas.getAllByText(/2 issues to tighten/u).length).toBeGreaterThan(0);
 		await expect(canvas.queryByText(/```/u)).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
@@ -144,6 +152,7 @@ export const PostedWithCrLf = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Open feedback /u })).toBeVisible();
+		await expect(canvas.getByText("Keep the lookup focused.")).toBeVisible();
 		await expect(canvas.queryByText(/hephaestus:practice-review/u)).toBeNull();
 	},
 });
@@ -345,7 +354,7 @@ export const LoadFailed = meta.story({
 	},
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await canvas.findByText("We could not load feedback");
+		await canvas.findByText("Couldn’t load feedback");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalled();
 	},

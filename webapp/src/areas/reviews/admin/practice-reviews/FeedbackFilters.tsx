@@ -30,6 +30,7 @@ export function clearedFeedbackFacets(): Partial<FeedbackSearch> {
 		location: undefined,
 		withdrawn: undefined,
 		partlyDelivered: undefined,
+		assessment: undefined,
 	};
 }
 
@@ -45,7 +46,8 @@ function hasFeedbackFacet(search: FeedbackSearch): boolean {
 		(search.withheldFamily?.length ?? 0) > 0 ||
 		search.location !== undefined ||
 		search.withdrawn !== undefined ||
-		search.partlyDelivered !== undefined
+		search.partlyDelivered !== undefined ||
+		search.assessment !== undefined
 	);
 }
 
@@ -112,6 +114,13 @@ export function FeedbackFilters({
 			pills={[...state.pills, ...destination.pills, ...withheld.pills]}
 			referencePills={
 				<>
+					{search.assessment !== undefined && (
+						<ReferenceFilterPill
+							label="Next review"
+							value={{ MET: "Met", NOT_MET: "Not met", NONE: "No later review" }[search.assessment]}
+							onClear={() => onPatch({ assessment: undefined })}
+						/>
+					)}
 					{search.location !== undefined && (
 						<ReferenceFilterPill
 							label="Where"

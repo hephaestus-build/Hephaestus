@@ -92,17 +92,17 @@ export const ReturnToReply = meta.story({
  * while Hephaestus answers, and an icon, so a pointer that rests on it reads its name.
  */
 export const Busy = meta.story({
-	args: { stop: { label: "Stop answer", onStop: fn() } },
+	args: { stop: { label: "Stop response", onStop: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.type(
 			canvas.getByRole("textbox", { name: "Message Hephaestus" }),
 			"And one more{Enter}",
 		);
 		await expect(args.onSend).toHaveBeenCalledWith("And one more");
-		const stop = canvas.getByRole("button", { name: "Stop answer" });
+		const stop = canvas.getByRole("button", { name: "Stop response" });
 		await userEvent.hover(stop);
 		await expectSettledVisible(
-			await screen.findByText("Stop answer", { selector: "[data-slot=tooltip-content]" }),
+			await screen.findByText("Stop response", { selector: "[data-slot=tooltip-content]" }),
 		);
 		await userEvent.click(stop);
 		await expect(args.stop?.onStop).toHaveBeenCalledOnce();
@@ -112,13 +112,13 @@ export const Busy = meta.story({
 /** A send that moves focus to Stop keeps it there: the field does not take it back. */
 export const FocusStaysOnStop = meta.story({
 	args: {
-		stop: { label: "Stop answer", onStop: fn() },
-		onSend: fn(() => screen.getByRole("button", { name: "Stop answer" }).focus()),
+		stop: { label: "Stop response", onStop: fn() },
+		onSend: fn(() => screen.getByRole("button", { name: "Stop response" }).focus()),
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox"), "What can I try?");
 		await userEvent.click(canvas.getByRole("button", { name: "Send message" }));
-		await expect(canvas.getByRole("button", { name: "Stop answer" })).toHaveFocus();
+		await expect(canvas.getByRole("button", { name: "Stop response" })).toHaveFocus();
 	},
 });
 
@@ -127,7 +127,7 @@ function StoppableComposer(props: ConversationComposerProps) {
 	return (
 		<ConversationComposer
 			{...props}
-			stop={answering ? { label: "Stop answer", onStop: () => setAnswering(false) } : undefined}
+			stop={answering ? { label: "Stop response", onStop: () => setAnswering(false) } : undefined}
 		/>
 	);
 }
@@ -136,7 +136,7 @@ function StoppableComposer(props: ConversationComposerProps) {
 export const FocusLeavesStop = meta.story({
 	render: (args) => <StoppableComposer {...args} />,
 	play: async ({ canvas, userEvent }) => {
-		canvas.getByRole("button", { name: "Stop answer" }).focus();
+		canvas.getByRole("button", { name: "Stop response" }).focus();
 		await userEvent.keyboard("{Enter}");
 		await waitFor(async () => expect(canvas.getByRole("textbox")).toHaveFocus());
 	},
@@ -178,7 +178,7 @@ function keepsControlsApart(page: string) {
 		if (frame === undefined) {
 			throw new Error("Expected the field inside the composer's frame");
 		}
-		const [remove, ...rest] = [REMOVE_PAGE, "Stop answer", "Send message"].map((name) =>
+		const [remove, ...rest] = [REMOVE_PAGE, "Stop response", "Send message"].map((name) =>
 			canvas.getByRole("button", { name }).getBoundingClientRect(),
 		);
 		if (remove === undefined) {
@@ -199,7 +199,7 @@ function keepsControlsApart(page: string) {
 	};
 }
 
-const BUSY = { label: "Stop answer", onStop: fn() };
+const BUSY = { label: "Stop response", onStop: fn() };
 
 /**
  * A phone's panel while Hephaestus answers, asked from Workspace activity. The page, Stop and Send do not

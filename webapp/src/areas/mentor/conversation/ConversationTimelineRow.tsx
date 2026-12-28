@@ -77,7 +77,7 @@ function stateOfOutcome(outcome: TurnOutcome, actions: TimelineActions | undefin
 	const ask = actions?.ask;
 	return {
 		kind: "failed",
-		reason: outcome.error ?? "Hephaestus could not answer this message.",
+		reason: outcome.error ?? "Couldn’t answer this message.",
 		onTryAgain: ask && !question.deleted ? () => ask.onTryAgain(question) : undefined,
 	};
 }

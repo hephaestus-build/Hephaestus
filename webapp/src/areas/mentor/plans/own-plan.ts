@@ -9,7 +9,7 @@ export const OWN_MILESTONE_STATUS_DEFS = {
 		label: "Open",
 		icon: CircleDashedIcon,
 		badgeVariant: "outline",
-		description: "You have not reached this milestone yet.",
+		description: "You haven’t reached this milestone yet.",
 	},
 	DONE: {
 		label: "Done",
@@ -18,7 +18,7 @@ export const OWN_MILESTONE_STATUS_DEFS = {
 		description: "You marked this milestone as done.",
 	},
 	LEFT_OUT: {
-		label: "Left out",
+		label: "Skipped",
 		icon: CircleSlashIcon,
 		badgeVariant: "secondary",
 		description: "You left this milestone out for yourself.",

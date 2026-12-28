@@ -68,7 +68,7 @@ export function ReviewTabs({ workspaceSlug, entry, counts = NO_COUNTS }: ReviewT
 					>
 						{label}
 						{shown !== undefined && " "}
-						{list !== undefined && (
+						{list !== undefined && (shown !== undefined || entry === "practice-reviews") && (
 							<span
 								aria-hidden
 								title={fullCount}

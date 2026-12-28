@@ -298,6 +298,10 @@ export const FeedbackOfMentoring = meta.story({
 		const feedback = tabs.getByRole("link", { name: "Feedback, 1.23M" });
 		await expect(feedback).toHaveAttribute("aria-current", "page");
 		await expect(feedback).toHaveAccessibleDescription("1,234,567");
+		await expect(tabs.getByRole("link", { name: "Conversations" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/mentoring-conversations",
+		);
 		await expect(tabs.getByRole("link", { name: "Plans" })).toHaveAttribute(
 			"href",
 			"/w/demo/admin/mentoring-plans",

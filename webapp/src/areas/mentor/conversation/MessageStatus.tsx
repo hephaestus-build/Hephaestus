@@ -92,7 +92,7 @@ export function MessageStatus({ state, subject }: MessageStatusProps) {
 					icon={<ClockIcon />}
 					action={
 						state.onStop && (
-							<ActionButton onClick={state.onStop} label="Stop queued message" subject={subject}>
+							<ActionButton onClick={state.onStop} label="Cancel queued message" subject={subject}>
 								Stop
 							</ActionButton>
 						)
@@ -112,7 +112,7 @@ export function MessageStatus({ state, subject }: MessageStatusProps) {
 		case "notFullyInSlack": {
 			return (
 				<Line kind={state.kind} icon={<CircleAlertIcon />}>
-					Not fully delivered to Slack. The full answer is here.
+					Slack received only part of the answer or none of it. Read the full answer here.
 				</Line>
 			);
 		}
@@ -148,7 +148,7 @@ export function MessageStatus({ state, subject }: MessageStatusProps) {
 						)
 					}
 				>
-					Not sent. {state.reason}
+					Message not sent — {state.reason}
 				</Line>
 			);
 		}

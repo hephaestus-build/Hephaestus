@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -20,12 +20,17 @@ const meta = preview.meta({
 /** Four invented people, with how often Hephaestus would write and why it would stay silent. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
+		const person = canvas.getByRole("combobox", { name: "Example person" });
+		await expect(person).toHaveTextContent("Ana");
+		await userEvent.click(person);
+		await userEvent.click(await screen.findByRole("option", { name: "Milo" }));
+		await expect(person).toHaveTextContent("Milo");
 		await expect(
 			canvas.getByText(
-				"Hephaestus would write 5 times. It would stay silent once: milestone already done.",
+				"The preview includes a message 5 times. The preview skips a message once (milestone already done).",
 			),
 		).toBeVisible();
-		const trigger = canvas.getByRole("button", { name: "Each moment for Milo" });
+		const trigger = canvas.getByRole("button", { name: "Moments for Milo" });
 		await userEvent.click(trigger);
 		const moments = within(canvas.getByRole("list", { name: "Moments for Milo" })).getAllByRole(
 			"listitem",
@@ -34,9 +39,7 @@ export const Default = meta.story({
 		await expect(moments[0]).toHaveFocus();
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(moments[1]).toHaveFocus();
-		await expect(
-			canvas.getByText("Hephaestus would stay silent: milestone already done."),
-		).toBeVisible();
+		await expect(canvas.getByText("Skipped — milestone already done")).toBeVisible();
 		await expect(canvas.getByText("Tuesday, 19 January 2027 at 09:00")).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -63,14 +66,14 @@ export const NoMoments = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("No moment comes up.")).toHaveLength(4);
+		await expect(canvas.getByText("No scheduled moments")).toBeVisible();
 	},
 });
 
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("region", { name: "Loading the preview" })).toHaveAttribute(
+		await expect(canvas.getByRole("region", { name: "Loading preview…" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);

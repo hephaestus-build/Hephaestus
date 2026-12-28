@@ -402,7 +402,7 @@ export const Loading = meta.story({
 export const NotFound = meta.story({
 	args: { children: <ThreadGone /> },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not find this thread")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t find this thread")).toBeVisible();
 	},
 });
 

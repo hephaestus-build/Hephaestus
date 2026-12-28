@@ -1,11 +1,18 @@
 import { cn } from "cn";
 import { MessageSquareIcon, MessageSquareOffIcon, TriangleAlertIcon } from "lucide-react";
 
+import { useState } from "react";
 import type { MentoringPlanPreview } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import {
+	Select,
+	SelectTrigger,
+	SelectValue,
+	SelectContent,
+	requireSelection,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	Timeline,
@@ -43,24 +50,18 @@ export interface PlanPreviewProps {
 export function PlanPreview({ saved, state, outdated }: PlanPreviewProps) {
 	return (
 		<div className="space-y-4">
-			<p className="max-w-2xl text-sm text-muted-foreground">
-				Hephaestus does not write at the moments of a plan yet. The preview counts when it would,
-				for four invented people who are not members of this workspace.
-			</p>
 			{state.status === "problems" && (
-				<p className="text-sm">
-					There is no preview yet. It appears here after you save a draft without problems.
-				</p>
+				<p className="text-sm">Fix the problems in the draft and save it to see a preview.</p>
 			)}
 			{state.status === "loading" && (
-				<div role="region" aria-label="Loading the preview" aria-busy="true" className="space-y-3">
+				<div role="region" aria-label="Loading preview…" aria-busy="true" className="space-y-3">
 					<Skeleton className="h-24 w-full" />
 					<Skeleton className="h-24 w-full" />
 				</div>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the preview"
+					title="Couldn’t load the preview"
 					retrySubject="preview"
 					error={state.error}
 					pending={state.pending}
@@ -72,20 +73,11 @@ export function PlanPreview({ saved, state, outdated }: PlanPreviewProps) {
 					{outdated && (
 						<Alert variant="warning">
 							<TriangleAlertIcon aria-hidden />
-							<AlertTitle>
-								This preview shows the saved draft, without your unsaved changes.
-							</AlertTitle>
+							<AlertTitle>The preview uses the last saved draft.</AlertTitle>
 							<AlertDescription>Save the draft to update the preview.</AlertDescription>
 						</Alert>
 					)}
-					<Legend />
-					<ul className="space-y-3">
-						{state.timelines.map((timeline) => (
-							<li key={timeline.person}>
-								<PersonTimeline saved={saved} timeline={timeline} />
-							</li>
-						))}
-					</ul>
+					<ExampleSchedule saved={saved} timelines={state.timelines} />
 				</>
 			)}
 		</div>
@@ -100,10 +92,10 @@ function Legend() {
 	return (
 		<div aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
 			<span className="inline-flex items-center gap-1.5">
-				<span className={WRITES_MARK} /> Would write
+				<span className={WRITES_MARK} /> Simulated message
 			</span>
 			<span className="inline-flex items-center gap-1.5">
-				<span className={SILENT_MARK} /> Would stay silent
+				<span className={SILENT_MARK} /> Skipped
 			</span>
 			<span className="inline-flex items-center gap-1.5">
 				<span className={MILESTONE_MARK} /> Planned milestone
@@ -117,7 +109,7 @@ const times = (count: number) => (count === 1 ? "once" : `${count} times`);
 /** How often Hephaestus would write, and why it would stay silent otherwise. */
 function outcomeText(steps: readonly Step[]): string {
 	if (steps.length === 0) {
-		return "No moment comes up.";
+		return "No scheduled moments";
 	}
 	const reasons = new Map<string, number>();
 	for (const { silence } of steps) {
@@ -128,7 +120,7 @@ function outcomeText(steps: readonly Step[]): string {
 	const silent = [...reasons.values()].reduce((sum, count) => sum + count, 0);
 	const written = steps.length - silent;
 	const writes =
-		written === 0 ? "Hephaestus would not write." : `Hephaestus would write ${times(written)}.`;
+		written === 0 ? "No simulated messages." : `The preview includes a message ${times(written)}.`;
 	if (silent === 0) {
 		return writes;
 	}
@@ -136,34 +128,57 @@ function outcomeText(steps: readonly Step[]): string {
 		reasons.size === 1
 			? [...reasons.keys()].join("")
 			: andList.format([...reasons].map(([reason, count]) => `${reason} (${count})`));
-	return `${writes} It would stay silent ${times(silent)}: ${why}.`;
+	return `${writes} The preview skips a message ${times(silent)} (${why}).`;
 }
 
-function PersonTimeline({ saved, timeline }: { saved: PlanForm; timeline: PersonSchedule }) {
+function ExampleSchedule({
+	saved,
+	timelines,
+}: {
+	saved: PlanForm;
+	timelines: readonly PersonSchedule[];
+}) {
+	const [selected, setSelected] = useState<PersonSchedule["person"]>();
+	const timeline = timelines.find((item) => item.person === selected) ?? timelines[0];
+	if (!timeline) {
+		return <p className="text-sm text-muted-foreground">No examples available.</p>;
+	}
+	const options = timelines.map(({ person }) => ({
+		value: person,
+		label: INVENTED_PEOPLE[person].name,
+	}));
 	const { name, situation } = INVENTED_PEOPLE[timeline.person];
 	return (
-		<Card size="sm">
-			<CardHeader>
-				<CardTitle render={<h3>{name}</h3>} />
-				<CardDescription>{situation}</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-2">
-				<Track saved={saved} steps={timeline.steps} />
-				<p>{outcomeText(timeline.steps)}</p>
-				{timeline.steps.length > 0 && (
-					<Collapsible>
-						<CollapsibleSummary>Each moment for {name}</CollapsibleSummary>
-						<CollapsibleContent>
-							<Timeline aria-label={`Moments for ${name}`}>
-								{timeline.steps.map((step) => (
-									<StepRow key={`${step.moment} ${step.at.getTime()}`} saved={saved} step={step} />
-								))}
-							</Timeline>
-						</CollapsibleContent>
-					</Collapsible>
-				)}
-			</CardContent>
-		</Card>
+		<div className="space-y-3 text-sm">
+			<div className="flex flex-wrap items-center gap-3">
+				<Select
+					items={options}
+					value={timeline.person}
+					onValueChange={requireSelection(setSelected)}
+				>
+					<SelectTrigger aria-label="Example person">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent aria-label="Example person" />
+				</Select>
+				<p className="text-muted-foreground">{situation}</p>
+			</div>
+			<Legend />
+			<Track saved={saved} steps={timeline.steps} />
+			<p>{outcomeText(timeline.steps)}</p>
+			{timeline.steps.length > 0 && (
+				<Collapsible>
+					<CollapsibleSummary>Moments for {name}</CollapsibleSummary>
+					<CollapsibleContent>
+						<Timeline aria-label={`Moments for ${name}`}>
+							{timeline.steps.map((step) => (
+								<StepRow key={`${step.moment} ${step.at.getTime()}`} saved={saved} step={step} />
+							))}
+						</Timeline>
+					</CollapsibleContent>
+				</Collapsible>
+			)}
+		</div>
 	);
 }
 
@@ -177,9 +192,7 @@ function StepRow({ saved, step }: { saved: PlanForm; step: Step }) {
 			</TimelineMarker>
 			<TimelineConnector />
 			<TimelineTitle>
-				{step.silence == null
-					? "Hephaestus would write."
-					: `Hephaestus would stay silent: ${SILENCE_REASONS[step.silence]}.`}
+				{step.silence == null ? "Simulated message" : `Skipped — ${SILENCE_REASONS[step.silence]}`}
 			</TimelineTitle>
 			<TimelineTime dateTime={step.at.toISOString()}>
 				{formatZonedDayTime(step.at, saved.timeZone)}
