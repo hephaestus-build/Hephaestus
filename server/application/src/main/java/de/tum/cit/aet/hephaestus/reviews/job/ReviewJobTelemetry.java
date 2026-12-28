@@ -62,7 +62,7 @@ final class ReviewJobTelemetry {
                             "stopped",
                             "reason",
                             count.getReason().toLowerCase(Locale.ROOT))
-                    .increment(count.getCalls());
+                    .increment((double) count.getCalls());
         }
     }
 
