@@ -215,7 +215,8 @@ public class ReviewAnswers {
             errors.add("Give an example only for MET.");
 
         var whole = captured.sources.keySet().stream()
-                .filter(source -> read.get(source.value()) == Answer.Read.WHOLE && captured.whole(source))
+                .filter(source -> read.get(source.value()) == Answer.Read.WHOLE
+                        && captured.evidence.availableSources().contains(source))
                 .toList();
         boolean claimsAbsence = result.findings().stream().anyMatch(problem -> problem.missing() != null);
         var required = captured.sources.entrySet().stream()
@@ -262,7 +263,11 @@ public class ReviewAnswers {
                 citations,
                 missing.isEmpty()
                         ? null
-                        : new SearchWarrant(required, String.join(", ", missing), "Required sources", null),
+                        : new SearchWarrant(
+                                required,
+                                String.join(", ", missing),
+                                "Captured material from the required sources",
+                                null),
                 result.outcome() == ResultOutcome.DOES_NOT_APPLY
                         ? new InapplicabilityWarrant(required, "The practice applies", masked(result.reason()), null)
                         : null,
@@ -339,7 +344,7 @@ public class ReviewAnswers {
             for (var source : sources.keySet().stream()
                     .sorted(java.util.Comparator.comparing(SourceKind::value))
                     .toList()) {
-                if (!whole.contains(source)) {
+                if (!whole.contains(source) || !whole(source)) {
                     var reason = !evidence.availableSources().contains(source)
                             ? OmissionReason.UNAVAILABLE
                             : read.get(source.value()) == Answer.Read.PART || evidence.leftPartOut(source)
@@ -641,13 +646,10 @@ public class ReviewAnswers {
         return false;
     }
 
-    private static String summary(ResultOutcome outcome) {
-        return switch (outcome) {
-            case MET -> "The practice is met";
-            case NOT_MET -> "The practice is not met";
-            case DOES_NOT_APPLY -> "This practice does not apply";
-            case COULD_NOT_DETERMINE -> "Could not determine whether the practice is met";
-        };
+    private static String summary(String reason) {
+        if (reason.length() <= 160) return reason;
+        int end = Character.isHighSurrogate(reason.charAt(158)) ? 158 : 159;
+        return reason.substring(0, end) + "…";
     }
 
     private static String masked(String value) {

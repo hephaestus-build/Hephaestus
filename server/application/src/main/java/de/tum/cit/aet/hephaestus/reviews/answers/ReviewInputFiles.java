@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -92,7 +93,10 @@ public class ReviewInputFiles {
             value.set("models", mapper.valueToTree(meta.models()));
             var about = definition.about();
             if (about == null || assignment.developerId() == null) value.putNull("about");
-            else value.putObject("about").put("role", about.name()).put("name", about.name());
+            else
+                value.putObject("about")
+                        .put("role", about.name())
+                        .put("name", nameOf(record, inputs, assignment, about.name()));
             var sources = value.putArray("sources");
             for (var source : definition.reads(assignment.practice().level()).sources())
                 sources.addObject()
@@ -122,6 +126,24 @@ public class ReviewInputFiles {
         root.set("review", earlier == null ? mapper.valueToTree(review()) : earlier.path("review"));
         root.set("workflows", mapper.valueToTree(packages));
         return Map.of(FILE, mapper.writeValueAsBytes(root));
+    }
+
+    private String nameOf(JsonNode record, PreparedJobInputs inputs, ReviewAssignmentSnapshot practice, String role) {
+        if (role.equals("REVIEWER")) {
+            Path threads = inputs.filesOnDisk().get("context/review_threads.json");
+            if (threads != null)
+                return mapper.readTree(threads)
+                        .path("reviewRecipient")
+                        .path("author")
+                        .asString(role);
+        }
+        if (practice.item().kind().value().equals("chat.thread")) {
+            String account = String.valueOf(practice.developerId());
+            for (var message : record.path("messages"))
+                if (account.equals(message.path("accountId").asString()))
+                    return message.path("author").asString(role);
+        }
+        return role.equals("AUTHOR") ? record.path("author").asString(role) : role;
     }
 
     public void retainMetadata(ObjectNode capture, Map<String, byte[]> files) {

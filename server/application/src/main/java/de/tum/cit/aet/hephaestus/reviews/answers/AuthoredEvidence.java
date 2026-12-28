@@ -27,19 +27,23 @@ final class AuthoredEvidence {
                 if (parser.currentToken() != JsonToken.START_OBJECT) continue;
                 String pointer = parser.streamReadContext().pathAsPointer().toString();
                 if (!records.matcher(pointer).matches()) continue;
-                long first = parser.currentTokenLocation().getLineNr();
+                int first = Math.toIntExact(parser.currentTokenLocation().getCharOffset());
                 var record = mapper.readTree(parser);
-                long last = parser.currentTokenLocation().getLineNr();
+                int last = Math.toIntExact(parser.currentLocation().getCharOffset());
                 if (!author.equals(record.path(owner).asString(""))) continue;
                 if (named.stream()
-                        .anyMatch(citation -> (citation.path().equals(path)
-                                        && first <= citation.startLine()
-                                        && citation.endLine() <= last)
-                                || citation.path().equals(path + "#" + pointer + "/text")
-                                || citation.path().equals(path + "#" + pointer + "/body")
-                                || citation.path().equals(path + "#" + pointer + "/state"))) return true;
+                        .anyMatch(citation ->
+                                (citation.path().equals(path) && within(body, citation.quote(), first, last))
+                                        || citation.path().equals(path + "#" + pointer + "/text")
+                                        || citation.path().equals(path + "#" + pointer + "/body")
+                                        || citation.path().equals(path + "#" + pointer + "/state"))) return true;
             }
         }
         return false;
+    }
+
+    private static boolean within(String record, String quote, int first, int last) {
+        int start = record.indexOf(quote, first);
+        return start >= first && start + quote.length() <= last;
     }
 }

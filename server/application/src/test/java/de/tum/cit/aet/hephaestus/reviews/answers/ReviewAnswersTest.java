@@ -255,6 +255,60 @@ class ReviewAnswersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldLocateTheAuthorOfAQuoteWhenTwoTurnsAreOnTheSameJsonLine() throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("thread:1", null), 31L, THREAD);
+        String path = "context/conversation_thread.json";
+        register(
+                THREAD,
+                path,
+                path,
+                "{\"messages\":[{\"accountId\":\"31\",\"text\":\"My own words\"},"
+                        + "{\"accountId\":\"42\",\"text\":\"Their own words\"}]}");
+        var answers = captured(item.kind(), List.of());
+
+        assertThat(answers.assess(
+                                files,
+                                assignment,
+                                ReviewKind.ITEM,
+                                finding(path, 1, "Their own words", null, null),
+                                Map.of())
+                        .refused())
+                .contains("participant under review");
+        assertThat(answers.assess(
+                                files,
+                                assignment,
+                                ReviewKind.ITEM,
+                                finding(path, 1, "My own words", null, null),
+                                Map.of())
+                        .refused())
+                .isNull();
+    }
+
+    @Test
+    void shouldKeepAnAnswerWhenAllCapturedTextWasReadAndCaptureReportedAnOmission() throws IOException {
+        var assignment = document(DOC);
+        register(DOC, "doc.txt", "doc.txt", "Run the command.\n" + LeftOutWords.MARKER);
+        var answers = captured(assignment.item().kind(), List.of(LeftOutWords.LIMITATION));
+        var answer = new Answer.Result(
+                ResultOutcome.MET,
+                "The captured steps are present.",
+                List.of(new Answer.Evidence("doc.txt", null, "Run the command.", null)),
+                null,
+                null,
+                null);
+
+        var measured =
+                answers.assess(files, assignment, ReviewKind.ITEM, answer, Map.of(DOC.value(), Answer.Read.WHOLE));
+        assertThat(measured.refused()).isNull();
+        assertThat(Objects.requireNonNull(measured.candidate()).coverage())
+                .isInstanceOfSatisfying(HostCoverage.class, proof -> {
+                    assertThat(proof.complete()).isFalse();
+                    assertThat(proof.omitted()).hasSize(1);
+                });
+    }
+
+    @Test
     void shouldRejectAProblemAboutAReviewWrittenByAnotherReviewer() throws IOException {
         var item = new ItemRef(1, 2, new ItemKind("scm.pull_request_review"), 9L, null, null);
         var assignment = assignment(item, new ItemVersion("review:1", null), 31L, REVIEW_THREADS);

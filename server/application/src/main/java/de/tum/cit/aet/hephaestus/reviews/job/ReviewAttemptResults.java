@@ -253,28 +253,31 @@ public class ReviewAttemptResults {
 
     boolean waitForAvailability(ReviewJob job, AgentRunFence fence, String cause) {
         if (outages.withinWindow(job)) {
+            var outage = cause.equals("PROVIDER_UNAVAILABLE") ? outages.outageOf(fence) : null;
+            if (outage != null) return outages.awaitMeasurement(job, fence, outage);
             var hold = cause.equals("BUDGET") ? AgentRunHold.BUDGET : null;
             return reviewRuns.requeue(
                     job.getId(), fence, AgentRuns.Charge.FREE, AgentRuns.backoff(job.getAttempt() + 1), hold);
         }
-        if (cause.equals("PROVIDER_UNAVAILABLE"))
-            return terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null) != 0;
-        if (cause.equals("BUDGET")) {
-            return terminal.transition(
-                            job.getId(),
-                            fence,
-                            ReviewJobStatus.FAILED,
-                            Instant.now(),
-                            "The review window ended while it waited for the model budget.")
-                    != 0;
+        var stop = switch (cause) {
+            case "PROVIDER_UNAVAILABLE" -> ReviewStopReason.PROVIDER_UNAVAILABLE;
+            case "BUDGET" -> ReviewStopReason.BUDGET;
+            default -> ReviewStopReason.EXECUTION_FAILED;
+        };
+        if (admission.hasStaged(job)) {
+            admission.finishInterrupted(
+                    new ResultAdmissionService.AdmissionIdentity(
+                            job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
+                    stop);
+            reviewRuns.completeAnswers(preparation.owned(job.getId(), fence), fence);
+            return true;
         }
-        return terminal.transition(
-                        job.getId(),
-                        fence,
-                        ReviewJobStatus.FAILED,
-                        Instant.now(),
-                        "The review window ended while it waited for the server.")
-                != 0;
+        if (stop == ReviewStopReason.PROVIDER_UNAVAILABLE)
+            return terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null) != 0;
+        var error = stop == ReviewStopReason.BUDGET
+                ? "The review window ended while it waited for the model budget."
+                : "The review window ended while it waited for the server.";
+        return terminal.transition(job.getId(), fence, ReviewJobStatus.FAILED, Instant.now(), error) != 0;
     }
 
     /**
