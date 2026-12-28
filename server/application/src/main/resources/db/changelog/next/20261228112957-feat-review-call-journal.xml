@@ -50,9 +50,12 @@ CREATE INDEX idx_review_step_parent ON public.review_step (job_id, workspace_id,
     WHERE parent_id IS NOT NULL;
 
 -- An earlier attempt may have left calls open even though the last one ended for another reason.
+-- PL/pgSQL, because PostgreSQL refuses the triggers of an update inside an SQL function that returns a table.
 CREATE FUNCTION public.close_review_steps(p_workspace bigint, p_job uuid) RETURNS TABLE(kind varchar, reason varchar, calls bigint)
-    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    WITH closed AS (
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY WITH closed AS (
         UPDATE public.review_step s SET status='STOPPED', ended_at=j.completed_at,
             reason=CASE WHEN s.job_attempt <> j.attempt OR s.run_id <> j.run_id THEN 'INTERRUPTED'
                         WHEN j.status='TIMED_OUT' THEN 'TIME'
@@ -63,8 +66,8 @@ CREATE FUNCTION public.close_review_steps(p_workspace bigint, p_job uuid) RETURN
           AND s.status='RUNNING' AND j.status NOT IN ('QUEUED','RUNNING') AND j.completed_at IS NOT NULL
           AND coalesce(public.current_owner_workspace(), p_workspace) = p_workspace
         RETURNING s.kind, s.reason
-    ) SELECT c.kind, c.reason, count(*) FROM closed c GROUP BY c.kind, c.reason
-$$;
+    ) SELECT c.kind, c.reason, count(*) FROM closed c GROUP BY c.kind, c.reason;
+END $$;
 REVOKE ALL ON FUNCTION public.close_review_steps(bigint, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.close_review_steps(bigint, uuid) TO hephaestus_app;
 

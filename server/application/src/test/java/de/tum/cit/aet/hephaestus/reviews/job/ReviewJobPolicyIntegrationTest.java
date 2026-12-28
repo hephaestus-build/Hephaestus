@@ -1370,7 +1370,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var routing = mock(RunModelRoutes.class);
         when(routing.routeForPeople(anyLong(), any(), any())).thenReturn(Optional.of(route(binding)));
         var preferences = mock(MemberAiPreferences.class);
-        when(preferences.forDeveloper(1L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
+        when(preferences.forDeveloper(anyLong())).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var sources = mock(SourceSuppressions.class);
         var sourceReads = new AtomicInteger();
         when(sources.cause(anyLong(), any(), anyLong()))

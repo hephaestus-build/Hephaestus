@@ -37,7 +37,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** A page reads a running review again and again. Each read shows each reader only their own part. */
 class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
@@ -239,44 +238,39 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(readLive(staffPath(), admin).path("stopping").asBoolean()).isTrue();
     }
 
-    /**
-     * The head of a review and its practices follow one rule. A result that the review did not accept yet, and an end
-     * without a result, read alike on every way to the review.
-     */
+    /** The head of a review, its practices, its live state, its coverage and the MCP tools follow one rule. */
     @Test
-    void shouldSayOnlyThatTheResultOfAFinishedPracticeFollows() {
+    void shouldShowAPracticeAsEndedWhileTheReviewStillRuns() {
         change(practiceOfFirst, "RUNNING");
         change(practiceOfSecond, "RUNNING");
         end(practiceOfFirst, "JUDGED", null);
 
         var personal = read(staffPath(), admin);
-        assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("RESULT_PENDING", "RUNNING");
-        assertThat(statuses(personal.path("live").path("practices")))
-                .containsExactlyInAnyOrder("RESULT_PENDING", "RUNNING");
+        assertThat(statuses(personal.path("practices"))).containsExactlyInAnyOrder("DONE", "RUNNING");
+        assertThat(statuses(personal.path("live").path("practices"))).containsExactlyInAnyOrder("DONE", "RUNNING");
         assertThat(personal.path("progress").path("practicesEnded").asInt()).isOne();
         assertThat(personal.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
 
         end(practiceOfSecond, "WITHHELD", "SOURCES_MOVED");
-        saysOnlyThatTheResultFollows(read(staffPath(), admin));
+        saysBothEnded(read(staffPath(), admin));
 
         var rows = new TeamReviewRows(client);
         rows.teamMentoring(ws, true);
         var team = rows.team(ws, first);
         rows.join(ws, team, admin);
         rows.readBy(review.getId(), team);
-        saysOnlyThatTheResultFollows(read(staffPath(), admin));
+        saysBothEnded(read(staffPath(), admin));
         var member = read(teamPath(), first);
         assertThat(member.hasNonNull("progress")).isFalse();
         assertThat(member.path("practices")).isEmpty();
-        var livePractices = member.path("live").path("practices");
-        assertThat(statuses(livePractices)).containsExactly("RESULT_PENDING", "RESULT_PENDING");
-        alike(livePractices);
-        var coverage = read(staffPath() + "/coverage", admin).path("practices");
-        alike(coverage);
-        assertThat(coverage).allSatisfy(practice -> {
-            assertThat(practice.path("item").path("status").asString()).isEqualTo("LISTED");
-            assertThat(practice.path("item").path("reason").isNull()).isTrue();
-        });
+        assertThat(member.path("live").path("practices"))
+                .hasSize(2)
+                .allSatisfy(practice -> assertThat(practice.hasNonNull("reason"))
+                        .as("a member sees no reason while the review runs")
+                        .isFalse());
+        assertThat(read(staffPath() + "/coverage", admin).path("practices"))
+                .extracting(practice -> practice.path("item").path("status").asString())
+                .containsExactlyInAnyOrder("JUDGED", "WITHHELD");
 
         WorkspaceContextHolder.setContext(
                 WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(Membership.WorkspaceRole.ADMIN), null));
@@ -287,38 +281,20 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                         .build()));
         try {
             var got = call("get_review", Map.of("reviewId", review.getId().toString()));
-            assertThat(statuses(got.path("practices"))).containsExactly("RESULT_PENDING", "RESULT_PENDING");
-            alike(got.path("practices"));
-            assertThat(call("list_reviews", Map.of())
-                            .path("reviews")
-                            .get(0)
-                            .path("practiceCounts")
-                            .toString())
-                    .isEqualTo("{\"RESULT_PENDING\":2}");
+            assertThat(statuses(got.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
+            var counts = call("list_reviews", Map.of()).path("reviews").get(0).path("practiceCounts");
+            assertThat(counts.path("DONE").asInt()).isOne();
+            assertThat(counts.path("WITHHELD").asInt()).isOne();
         } finally {
             WorkspaceContextHolder.clearContext();
             SecurityContextHolder.clearContext();
         }
     }
 
-    private void saysOnlyThatTheResultFollows(JsonNode detail) {
+    private void saysBothEnded(JsonNode detail) {
         assertThat(detail.path("progress").path("practicesEnded").asInt()).isEqualTo(2);
-        for (var practices :
-                List.of(detail.path("practices"), detail.path("live").path("practices"))) {
-            assertThat(statuses(practices)).containsExactly("RESULT_PENDING", "RESULT_PENDING");
-            alike(practices);
-        }
-    }
-
-    /** The two practices differ in nothing but in which practice they are. */
-    private static void alike(JsonNode practices) {
-        var said = StreamSupport.stream(practices.spliterator(), false)
-                .map(practice -> ((ObjectNode) practice.deepCopy())
-                        .without(List.of(
-                                "slug", "name", "practiceSlug", "practiceName", "practiceVersionId", "number", "item")))
-                .toList();
-        assertThat(said).hasSize(2);
-        assertThat(said.get(0)).isEqualTo(said.get(1));
+        assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
+        assertThat(statuses(detail.path("live").path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
     }
 
     private static List<String> statuses(JsonNode practices) {

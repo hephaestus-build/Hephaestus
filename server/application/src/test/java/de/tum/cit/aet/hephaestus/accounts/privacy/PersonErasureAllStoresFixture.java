@@ -1762,7 +1762,7 @@ final class PersonErasureAllStoresFixture {
                     jdbc.execute("SET LOCAL session_replication_role=replica");
                     jdbc.update("""
                             INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                              || jsonb_build_object('id', ?::text, 'person_account_id', NULL, 'outcome', 'MET',
+                              || jsonb_build_object('id', ?::text, 'review_id', gen_random_uuid(), 'person_account_id', NULL, 'outcome', 'MET',
                                 'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
                                 'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
                                 'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*

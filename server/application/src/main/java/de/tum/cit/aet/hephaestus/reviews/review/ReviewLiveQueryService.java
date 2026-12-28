@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -225,9 +224,7 @@ public class ReviewLiveQueryService {
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
                     long listed = count == null ? 0 : count.getListed();
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
-                    // Every item of an ended practice is finished, whether a result waits for it or not.
-                    long pending =
-                            count == null || stage == ReviewPracticeStage.RESULT_PENDING ? 0 : count.getPending();
+                    long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
                             Objects.requireNonNull(slugs.get(row.getPracticeId())),
                             name(row, versions),
