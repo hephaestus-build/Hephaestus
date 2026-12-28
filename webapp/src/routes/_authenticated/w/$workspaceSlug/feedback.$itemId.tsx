@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
 	listMyHomeFeedbackOptions,
 	listOwnItemReviewsInfiniteOptions,
@@ -13,14 +13,18 @@ import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-hist
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";
 import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
-import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 
 const ITEM_ID = /^[1-9]\d{0,18}$/u;
+const HomeFeedbackList = lazy(async () => {
+	const cards = await import("@/routes/-HomeFeedbackList");
+	return { default: cards.HomeFeedbackList };
+});
 
 // Provider comments link here by workspace item id; a provider number cannot identify the item.
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/feedback/$itemId")({
@@ -72,12 +76,14 @@ function ItemFeedbackRoute() {
 			reviews={
 				<>
 					{rows.length > 0 && (
-						<HomeFeedbackList
-							rows={rows}
-							showWorkspace={false}
-							selected={selected}
-							onSelect={setSelected}
-						/>
+						<Suspense fallback={<Skeleton className="h-16 w-full" />}>
+							<HomeFeedbackList
+								rows={rows}
+								showWorkspace={false}
+								selected={selected}
+								onSelect={setSelected}
+							/>
+						</Suspense>
 					)}
 					<ReviewFeed
 						feed={feed}
