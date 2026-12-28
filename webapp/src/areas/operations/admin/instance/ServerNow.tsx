@@ -222,7 +222,10 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 											</span>
 											{open(flow)}
 										</TableCell>
-										<TableCell numeric className={wait?.delayed ? "text-warning" : undefined}>
+										<TableCell
+											numeric
+											className={wait?.delayed === true ? "text-warning" : undefined}
+										>
 											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
 												Longest wait
 											</span>
@@ -271,7 +274,9 @@ function SlowRuns({
 	const runs = flows
 		.flatMap((flow) =>
 			flow.longest.flatMap((run) => {
-				if (!run.delayed) return [];
+				if (!run.delayed) {
+					return [];
+				}
 				const limit = flow.stages.find((s) => s.stage === run.stage)?.slow;
 				return [{ flow, run, limit }];
 			}),
