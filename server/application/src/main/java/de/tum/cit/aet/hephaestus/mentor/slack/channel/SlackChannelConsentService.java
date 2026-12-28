@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -119,7 +119,7 @@ public class SlackChannelConsentService {
      * @return the registration outcome, carrying whether a new row was created (201) or an existing one returned (200)
      */
     public RegistrationOutcome register(
-            long workspaceId, String slackChannelId, @Nullable String channelName, EventAttempt attempt) {
+            long workspaceId, String slackChannelId, @Nullable String channelName, EventSteps attempt) {
         var existing = monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId);
         if (existing.isPresent()) {
             String resolvedName = resolveChannelName(workspaceId, slackChannelId, channelName);
@@ -171,7 +171,7 @@ public class SlackChannelConsentService {
 
     /** DB-only tail of a registration that found an existing row; must run inside the caller's transaction. */
     private RegistrationOutcome applyExistingRegistrationInTx(
-            long workspaceId, String slackChannelId, @Nullable String resolvedName, EventAttempt attempt) {
+            long workspaceId, String slackChannelId, @Nullable String resolvedName, EventSteps attempt) {
         SlackMonitoredChannel channel = channelLocks
                 .hold(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
@@ -255,7 +255,7 @@ public class SlackChannelConsentService {
                 monitoredChannelRepository.save(channel);
             }
             case REVOKED -> {
-                ingestService.eraseChannel(workspaceId, channelId, Instant.now(), EventAttempt.none());
+                ingestService.eraseChannel(workspaceId, channelId, Instant.now(), EventSteps.untracked());
                 announcements.cancel(workspaceId, channelId);
                 channel.setConsentState(ConsentState.REVOKED);
                 channel.setLastSyncError(null);
@@ -379,11 +379,7 @@ public class SlackChannelConsentService {
      * @param occurredAt when the channel became unavailable, or null when Slack names no time
      */
     public void pauseForPlatformEvent(
-            long workspaceId,
-            String slackChannelId,
-            @Nullable Instant occurredAt,
-            String reason,
-            EventAttempt attempt) {
+            long workspaceId, String slackChannelId, @Nullable Instant occurredAt, String reason, EventSteps attempt) {
         runInTx(() -> {
             var channel = channelLocks.hold(workspaceId, slackChannelId).orElse(null);
             if (!attempt.claim("slack.channel.pause." + workspaceId + "." + slackChannelId)) return;
@@ -408,7 +404,7 @@ public class SlackChannelConsentService {
      * deletion that finds no row waits for it and looks again.
      */
     public void revokeForPlatformEvent(
-            long workspaceId, String slackChannelId, Instant erasedAt, String reason, EventAttempt attempt) {
+            long workspaceId, String slackChannelId, Instant erasedAt, String reason, EventSteps attempt) {
         runInTx(() -> {
             SlackMonitoredChannel channel = channelLocks
                     .hold(workspaceId, slackChannelId)
@@ -435,7 +431,7 @@ public class SlackChannelConsentService {
      * name or a channel that is not allow-listed (the bulk update simply touches 0 rows).
      */
     public void renameChannel(
-            long workspaceId, String slackChannelId, @Nullable String channelName, EventAttempt attempt) {
+            long workspaceId, String slackChannelId, @Nullable String channelName, EventSteps attempt) {
         if (channelName == null || channelName.isBlank()) {
             return;
         }
