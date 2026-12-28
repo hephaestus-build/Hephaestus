@@ -1074,7 +1074,7 @@ const documentEvidence = {
 	],
 };
 
-function documentProblems(stored: Pick<ResultList, "id" | "problems">) {
+function documentProblems(stored: Wire<Pick<ResultList, "id" | "problems">>) {
 	return stored.problems.map((problem, position) => ({
 		...problem,
 		basis: null,
