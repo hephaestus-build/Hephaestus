@@ -1,6 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
+import { SettingGroup } from "@/components/patterns/forms/SettingGroup";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 import {
@@ -147,7 +148,7 @@ function IntegrationsOverview() {
 		);
 	} else {
 		catalog = (
-			<div className="divide-y border-y">
+			<SettingGroup title="Integrations" titleHidden className="border-b">
 				{cards.map(({ entry, notices, hasFailedEvent }) => (
 					<IntegrationOverviewCardContainer
 						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
@@ -163,7 +164,7 @@ function IntegrationsOverview() {
 						hasFailedEvent={hasFailedEvent}
 					/>
 				))}
-			</div>
+			</SettingGroup>
 		);
 	}
 

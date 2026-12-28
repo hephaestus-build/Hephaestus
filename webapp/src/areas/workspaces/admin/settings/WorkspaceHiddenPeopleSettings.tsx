@@ -45,6 +45,13 @@ export function WorkspaceHiddenPeopleSettings({
 	return (
 		<SettingGroup
 			title="Hidden people"
+			notice={
+				state.status === "ready" &&
+				state.refreshFailure !== undefined && (
+					<QueryErrorAlert title="Hidden people may be out of date" {...state.refreshFailure} />
+				)
+			}
+			list={state.status === "ready" && state.people.length > 0}
 			description={
 				<>
 					Hidden nonmembers stay out of Work and the public activity page until you show them again.
@@ -77,14 +84,12 @@ export function WorkspaceHiddenPeopleSettings({
 					pending={state.pending}
 				/>
 			)}
-			{state.status === "ready" && state.refreshFailure !== undefined && (
-				<QueryErrorAlert title="Hidden people may be out of date" {...state.refreshFailure} />
-			)}
+
 			{state.status === "ready" && state.people.length === 0 && (
-				<p className="py-3 text-sm text-muted-foreground">No hidden nonmembers.</p>
+				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
 			)}
 			{state.status === "ready" && state.people.length > 0 && (
-				<div role="list" className="divide-y">
+				<>
 					{state.people.map((person) => (
 						<SettingRow
 							role="listitem"
@@ -105,7 +110,7 @@ export function WorkspaceHiddenPeopleSettings({
 							</Button>
 						</SettingRow>
 					))}
-				</div>
+				</>
 			)}
 		</SettingGroup>
 	);

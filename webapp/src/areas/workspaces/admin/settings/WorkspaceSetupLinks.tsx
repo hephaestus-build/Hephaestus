@@ -48,7 +48,7 @@ export function WorkspaceSetupLinks({
 	const setupId = useId();
 	const recoverFocus = useFocusOnLeave(setupId);
 	return (
-		<div className="divide-y">
+		<>
 			<SettingRow label="Workspace setup" description={setupStatus(setup)}>
 				<InlineLink
 					id={setupId}
@@ -76,6 +76,6 @@ export function WorkspaceSetupLinks({
 					</Button>
 				</SettingRow>
 			)}
-		</div>
+		</>
 	);
 }

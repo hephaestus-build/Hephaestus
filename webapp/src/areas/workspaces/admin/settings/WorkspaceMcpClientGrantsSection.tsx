@@ -91,7 +91,7 @@ export function WorkspaceMcpClientGrantsSection({
 				/>
 			)}
 			{state.status === "ready" && grants.length === 0 && (
-				<p className="py-3 text-sm text-muted-foreground">No client is connected.</p>
+				<p className="text-sm text-muted-foreground">No client is connected.</p>
 			)}
 			{address !== undefined && (
 				<SettingRow
@@ -102,7 +102,7 @@ export function WorkspaceMcpClientGrantsSection({
 				</SettingRow>
 			)}
 			{state.status === "ready" && grants.length > 0 && (
-				<div role="list" className="divide-y">
+				<SettingGroup level={3} title="Clients" titleHidden list>
 					{grants.map((grant) => (
 						<SettingRow
 							role="listitem"
@@ -137,7 +137,7 @@ export function WorkspaceMcpClientGrantsSection({
 							</Button>
 						</SettingRow>
 					))}
-				</div>
+				</SettingGroup>
 			)}
 		</SettingGroup>
 	);

@@ -202,7 +202,7 @@ export function WorkspaceIntegrationOverviewCard({
 			</Collapsible>
 			{status?.activeJob && <WorkspaceActiveJobProgress job={status.activeJob} />}
 			{(problems.size > 0 || hasFailedEvent) && (
-				<div className="space-y-2 pb-3">
+				<div className="space-y-2 pt-3">
 					{[...problems.values()].map(({ problem, openedAt }) => (
 						<CardConnectionProblem
 							key={problem.type}
@@ -231,7 +231,7 @@ function ProviderActivity({
 	const { activity } = integrationDetail(entry.kind);
 	return (
 		<CollapsibleContent>
-			<div className="grid gap-3 pb-4 sm:grid-cols-3">
+			<div className="grid gap-3 pt-4 sm:grid-cols-3">
 				{activity !== undefined && (
 					<p className="text-muted-foreground sm:col-span-3">{activity}</p>
 				)}

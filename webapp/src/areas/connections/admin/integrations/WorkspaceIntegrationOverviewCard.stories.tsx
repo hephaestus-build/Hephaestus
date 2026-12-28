@@ -1,6 +1,7 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { seminarCourse, studioCourse } from "#screenshot-story";
+import { SettingGroup } from "@/components/patterns/forms/SettingGroup";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
@@ -752,7 +753,7 @@ export const Integrations = meta.story({
 	render: (args) => (
 		<PageLayout>
 			<PageHeader title="Integrations" />
-			<div className="divide-y border-y">
+			<SettingGroup title="Integrations" titleHidden className="border-b">
 				<WorkspaceIntegrationOverviewCard {...args} {...SlackTokenRefused.input.args} />
 				<WorkspaceIntegrationOverviewCard {...args} {...RecentActivity.input.args} />
 				<WorkspaceIntegrationOverviewCard {...args} {...DisconnectedGitLab.input.args} />
@@ -762,7 +763,7 @@ export const Integrations = meta.story({
 					{...StudioCourse.input.args}
 					workspaceSlug="demo"
 				/>
-			</div>
+			</SettingGroup>
 		</PageLayout>
 	),
 	play: async ({ canvas }) => {
