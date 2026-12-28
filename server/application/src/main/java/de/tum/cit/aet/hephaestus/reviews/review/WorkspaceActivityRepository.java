@@ -73,7 +73,8 @@ interface WorkspaceActivityRepository extends Repository<Review, UUID> {
         SELECT date_trunc('day',a.created_at,'UTC') AS day,
           CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION'
                WHEN a.kind IN ('TURN','ANSWER') THEN 'TURN'
-               WHEN a.kind IN ('REVIEW_COMPOSE','FEEDBACK') THEN 'FEEDBACK'
+               WHEN a.kind='FEEDBACK' THEN 'FEEDBACK'
+               WHEN a.kind='REVIEW_COMPOSE' THEN 'REVIEW'
                WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation,
           a.stop_reason AS outcome, a.state, COUNT(*) AS amount,
           COUNT(*) FILTER (WHERE a.lease_epoch>1) AS retried,

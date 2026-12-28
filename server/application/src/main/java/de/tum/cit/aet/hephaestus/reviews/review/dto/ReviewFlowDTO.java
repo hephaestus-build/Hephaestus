@@ -13,7 +13,6 @@ public record ReviewFlowDTO(
         @NonNull List<Stage> stages,
         @NonNull List<Hold> holds,
         @NonNull List<Active> active,
-        @NonNull Long timeouts,
         @Nullable Instant growingSince,
         @Nullable Long drainSeconds) {
     @Schema(name = "ReviewPaceVerdict")
@@ -37,7 +36,11 @@ public record ReviewFlowDTO(
             @NonNull Long finished,
             @NonNull Long failed,
             @NonNull Long other,
-            @NonNull Long open) {}
+            @NonNull Long open,
+            @NonNull Long timeouts,
+
+            @Schema(description = "Failures in this hour caused by a time limit.") @NonNull
+            Long failedTimeouts) {}
 
     @Schema(
             name = "ReviewFlowStageDTO",
@@ -48,14 +51,21 @@ public record ReviewFlowDTO(
             @NonNull Long amount,
             @Nullable Instant oldest,
             @Nullable Double median,
-            @Nullable Double p90) {}
+            @Nullable Double p90,
 
-    @Schema(name = "ReviewFlowHoldDTO")
+            @Schema(description = "Current count above the stage's usual 90th percentile. Absent without a baseline.")
+            @Nullable
+            Long aboveUsual) {}
+
+    @Schema(
+            name = "ReviewFlowHoldDTO",
+            description =
+                    "Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.")
     public record Hold(
             @NonNull String reason,
             @NonNull Long amount,
             @NonNull Instant oldest,
-            @NonNull Long recent) {}
+            @NonNull List<Long> hourly) {}
 
     @Schema(name = "ReviewFlowRunDTO")
     public record Active(

@@ -1,27 +1,27 @@
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
-	ArrowDownRightIcon,
+	ArrowRightIcon,
 	CircleAlertIcon,
 	CircleCheckIcon,
 	ClockIcon,
+	WorkflowIcon,
+	PackageOpenIcon,
 	ClipboardCheckIcon,
 	MessagesSquareIcon,
-	PackageOpenIcon,
 } from "lucide-react";
-import type { ReviewQueue, ReviewFlowHour } from "@/api/types.gen";
+import type { ReviewQueue, ReviewFlowHour, ReviewFlowHold, ReviewQueueItem } from "@/api/types.gen";
+import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewListLink } from "@/areas/reviews/admin/practice-reviews/ReviewListLink";
+import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { durationText } from "@/lib/dates";
 import { elapsedTime, labels, stageTime } from "./review-flow";
+import { delayLabel } from "./WorkspaceRunRow";
 
-const steps: Record<string, typeof ClockIcon> = {
-	WAITING: ClockIcon,
-	PREPARING: PackageOpenIcon,
-	REVIEW: ClipboardCheckIcon,
-	FEEDBACK: MessagesSquareIcon,
-};
-const headlines: Record<string, string> = {
+const headlines = {
 	IDLE: "No reviews in progress",
 	KEEPING_UP: "Keeping up",
 	RECOVERING: "Catching up",
@@ -41,168 +41,275 @@ const fixes = {
 } as const;
 const clock = (date: Date) =>
 	date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const arrow = <ArrowRightIcon aria-hidden className="ms-1 inline size-3.5" />;
 
-function Pace({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?: Date }) {
-	const max = Math.max(1, ...pace.flatMap((p) => [p.arrived, p.finished + p.failed + p.other]));
-	const peak = Math.max(1, ...pace.map((p) => p.open));
-	const total = (key: "arrived" | "finished" | "failed" | "other") =>
-		pace.reduce((n, p) => p[key] + n, 0);
-	const line = pace.map((p, i) => [i * 100 + 50, 30 - (28 * p.open) / peak].join(",")).join(" ");
-	return (
-		<div className="min-w-0">
-			<div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-				<span>Last 6 hours</span>
-				{(
-					[
-						["arrived", "Requested", "bg-foreground"],
-						["finished", "Finished", "bg-success"],
-						["failed", "Failed", "bg-destructive"],
-						["other", "Cancelled", "bg-muted-foreground"],
-					] as const
-				).map(([key, title, tone]) =>
-					(key === "failed" || key === "other") && total(key) === 0 ? null : (
-						<span key={key} className="inline-flex items-center gap-1">
-							<span className={`size-2 rounded-xs ${tone}`} />
-							{title}
-							<b className="ms-0.5 text-sm text-foreground">{total(key).toLocaleString()}</b>
-						</span>
-					),
-				)}
-			</div>
-			<div role="group" aria-label="Reviews by hour" className="relative mt-2 flex">
-				{pace.map((p) => (
-					<Tooltip key={p.start.toISOString()} toggleable type="description">
-						<TooltipTrigger
-							className="group min-w-0 flex-1"
-							aria-label={`${clock(p.start)} · ${p.arrived} requested, ${p.finished} finished, ${
-								p.failed
-							} failed, ${p.other} cancelled, ${p.open} open`}
-						>
-							<span className="flex w-full flex-col items-center rounded-xs group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring">
-								<span className="flex h-14 w-full items-end justify-center gap-1 border-b">
-									<span
-										className="h-(--bar-height) w-1/3 max-w-4 rounded-t-xs bg-foreground"
-										style={{ "--bar-height": `${(100 * p.arrived) / max}%` }}
-									/>
-									<span className="flex h-full w-1/3 max-w-4 flex-col justify-end">
-										<span
-											className="h-(--bar-height) bg-muted-foreground"
-											style={{ "--bar-height": `${(100 * p.other) / max}%` }}
-										/>
-										<span
-											className="h-(--bar-height) rounded-t-xs bg-destructive"
-											style={{ "--bar-height": `${(100 * p.failed) / max}%` }}
-										/>
-										<span
-											className="h-(--bar-height) bg-success"
-											style={{ "--bar-height": `${(100 * p.finished) / max}%` }}
-										/>
-									</span>
-								</span>
-								<span className="mt-10 text-xs font-medium">{p.open.toLocaleString()}</span>
-							</span>
-						</TooltipTrigger>
-						<TooltipContent>
-							<div className="font-medium">
-								{clock(p.start)} – {clock(new Date(p.start.getTime() + 3_600_000))}
-							</div>
-							<dl className="grid grid-cols-[1fr_auto] gap-x-4">
-								<dt>Requested</dt>
-								<dd>{p.arrived}</dd>
-								<dt>Finished, including partial</dt>
-								<dd>{p.finished}</dd>
-								<dt>Failed</dt>
-								<dd>{p.failed}</dd>
-								<dt>Cancelled</dt>
-								<dd>{p.other}</dd>
-								<dt>Open at end</dt>
-								<dd>{p.open}</dd>
-							</dl>
-						</TooltipContent>
-					</Tooltip>
-				))}
-				<svg
-					aria-hidden
-					className="pointer-events-none absolute top-15 h-8 w-full"
-					viewBox="0 0 600 32"
-					preserveAspectRatio="none"
-				>
-					<polygon points={`50,32 ${line} 550,32`} className="fill-foreground/5" />
-					<polyline
-						points={line}
-						fill="none"
-						className="stroke-foreground"
-						vectorEffect="non-scaling-stroke"
-						strokeWidth={1.5}
+function HourBars({
+	pace,
+	metric,
+	scale,
+	hold,
+}: {
+	pace: ReviewFlowHour[];
+	metric: "arrived" | "finished" | "open" | "held";
+	scale?: number;
+	hold?: ReviewFlowHold;
+}) {
+	const values = pace.map((hour, i) => (metric === "held" ? (hold?.hourly[i] ?? 0) : hour[metric]));
+	const max = scale ?? Math.max(1, ...values);
+	const name = {
+		arrived: "Requested",
+		finished: "Finished",
+		open: "Open reviews",
+		held: "Held changes",
+	}[metric];
+	const bars = (
+		<span
+			className={cn(
+				"flex h-10 w-full items-end gap-1 rounded-xs text-muted-foreground group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring",
+				metric === "finished" && "text-success",
+				metric === "held" && "text-warning",
+			)}
+			aria-hidden
+		>
+			{pace.map((hour, i) => {
+				const n = values[i] ?? 0;
+				return (
+					<span
+						key={hour.start.toISOString()}
+						className={cn(
+							"h-(--height) min-w-0 flex-1 rounded-t-xs bg-current",
+							n > 0 ? "min-h-px" : "min-h-0.5 bg-border",
+						)}
+						style={{ "--height": `${(100 * n) / max}%` }}
 					/>
-				</svg>
+				);
+			})}
+		</span>
+	);
+	if (values.every((n) => n === 0)) {
+		return <div className="w-full">{bars}</div>;
+	}
+	return (
+		<Tooltip toggleable type="description">
+			<TooltipTrigger aria-label={`${name} by hour`} className="group block w-full cursor-help">
+				{bars}
+			</TooltipTrigger>
+			<TooltipContent>
+				<div className="font-medium">{name} by hour</div>
+				<dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 tabular-nums">
+					{pace.map((h, i) => {
+						const end = clock(new Date(h.start.getTime() + 3_600_000));
+						return (
+							<div key={h.start.toISOString()} className="contents">
+								<dt>{metric === "open" ? end : `${clock(h.start)} – ${end}`}</dt>
+								<dd className="text-right font-medium">{values[i]?.toLocaleString()}</dd>
+							</div>
+						);
+					})}
+				</dl>
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
+function HeldChanges({
+	hold,
+	pace,
+	workspaceSlug,
+	asOf,
+}: {
+	hold: ReviewFlowHold;
+	pace: ReviewFlowHour[];
+	workspaceSlug: string;
+	asOf: Date;
+}) {
+	const { reason, amount, oldest, hourly } = hold;
+	const fix =
+		reason === "MODEL" || reason === "BUDGET" || reason === "PAUSED" ? fixes[reason] : undefined;
+	const recent = hourly.reduce((n, value) => n + value, 0);
+	return (
+		<div className="grid gap-x-10 gap-y-3 border-s-2 border-destructive ps-4 @3xl:grid-cols-[1.4fr_1fr]">
+			<div className="space-y-2">
+				<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+					<h3 className="font-semibold">{fix?.[0] ?? "Reviews on hold"}</h3>
+					{fix && (
+						<InlineLink tone="prose" render={<Link to={fix[2]} params={{ workspaceSlug }} />}>
+							{fix[1]}
+							{arrow}
+						</InlineLink>
+					)}
+				</div>
+				<div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+					<strong className="text-lg">
+						{amount.toLocaleString()} {amount === 1 ? "change" : "changes"} on hold
+					</strong>
+					<span>Oldest {elapsedTime(oldest, asOf)}</span>
+					<span>{recent.toLocaleString()} from the last 6 hours</span>
+				</div>
+				<p className="text-xs text-muted-foreground">
+					Older changes can expire while reviews are on hold.
+				</p>
 			</div>
-			<div className="mt-1 flex justify-between text-xs text-muted-foreground">
-				<span>Open after each hour</span>
-				{growingSince && <span>Rising since {clock(growingSince)}</span>}
-				<span>Now</span>
-			</div>
+			{recent > 0 && (
+				<div className="space-y-1 text-xs text-muted-foreground">
+					<div>Held changes by arrival time</div>
+					<HourBars pace={pace} hold={hold} metric="held" />
+					<div className="flex justify-between">
+						<span>6 hours ago</span>
+						<span>Now</span>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }
-export function ReviewFlow({
+
+function WorkLink({ item }: { item: ReviewQueueItem }) {
+	const Icon = reviewedWorkIcon(item.item.kind, item.item.provider ?? undefined);
+	return (
+		<InlineLink
+			tone="prose"
+			title={item.item.title ?? item.item.label}
+			render={<DetailStackLink entry={reviewLevel(item.reviewId)} single />}
+		>
+			<Icon aria-hidden className="me-1 inline size-3.5" />
+			{item.item.label}
+			{item.item.title != null && <span className="sr-only"> {item.item.title}</span>}
+		</InlineLink>
+	);
+}
+
+function traffic(pace: ReviewFlowHour[]) {
+	const total = (
+		key: "arrived" | "finished" | "failed" | "other" | "timeouts" | "failedTimeouts",
+	) => pace.reduce((n, p) => p[key] + n, 0);
+	const failed = total("failed");
+	const timeouts = total("timeouts");
+	const cancelled = total("other");
+	const requested = total("arrived");
+	const finished = total("finished");
+	const history = requested + finished + failed + cancelled + timeouts > 0;
+	return {
+		requested,
+		finished,
+		history,
+		failed,
+		timeouts,
+		cancelled,
+		failedTimeouts: total("failedTimeouts"),
+	};
+}
+
+function reviewStatus(queue: ReviewQueue, { failed, timeouts }: ReturnType<typeof traffic>) {
+	const { profile, asOf, heldForBudget, oldestWaitingSince: oldest } = queue;
+	const flow = profile?.flow;
+
+	const verdict = flow?.verdict ?? "ACTIVE";
+	const stalled = verdict === "STALLED";
+	const behind = verdict === "FALLING_BEHIND";
+	const high = flow?.stages.find((s) => s.name === "WAITING")?.p90;
+	const late = oldest != null && high != null && asOf.getTime() - oldest.getTime() > 1000 * high;
+	const slow = flow?.stages.find(
+		(s) =>
+			s.name !== "WAITING" &&
+			s.p90 != null &&
+			s.oldest != null &&
+			asOf.getTime() - s.oldest.getTime() > s.p90 * 1000,
+	);
+	const waitHead = queue.head.find(
+		(item) =>
+			item.status === "QUEUED" &&
+			!item.heldForBudget &&
+			oldest != null &&
+			item.since.getTime() === oldest.getTime(),
+	);
+	const delay = delayLabel(waitHead?.delayReason);
+	const affected = stalled || behind || late || slow !== undefined || delay != null;
+	const held = heldForBudget > 0;
+	let title = headlines[verdict];
+	if (held) {
+		title = "Reviews waiting for budget";
+	} else if (!stalled && !behind && verdict !== "RECOVERING") {
+		if (delay != null) {
+			title = delay;
+		} else if (late) {
+			title = "Longer wait than usual";
+		} else if (slow) {
+			title =
+				slow.name === "FEEDBACK"
+					? "Feedback is taking longer than usual"
+					: "Review is taking longer than usual";
+		} else if (timeouts > 0) {
+			title = "Recent timeouts";
+		} else if (failed > 0) {
+			title = "Recent review failures";
+		}
+	}
+	const warning = affected || timeouts > 0 || failed > 0 || held;
+	const healthy = verdict === "KEEPING_UP" || verdict === "RECOVERING";
+	let Status = healthy ? CircleCheckIcon : ClockIcon;
+	let tone = healthy ? "text-success" : "text-muted-foreground";
+	if (warning) {
+		Status = CircleAlertIcon;
+		tone = stalled || held ? "text-destructive" : "text-warning";
+	}
+	return { title, Status, tone, delay, waitHead };
+}
+
+const stageLayout =
+	"grid min-w-0 items-center gap-x-2 gap-y-1 @max-xl:grid-cols-[1fr_auto] @max-xl:border-b @max-xl:pb-2 @max-xl:[&>div:last-child]:col-span-2 @max-xl:[&>div:last-child]:empty:hidden @xl:py-1 @xl:flex @xl:flex-col @xl:items-stretch @xl:border-s @xl:px-3 @xl:first:border-0 @xl:first:ps-0 @xl:last:pe-0";
+const stepIcons = {
+	WAITING: ClockIcon,
+	PREPARING: PackageOpenIcon,
+	REVIEW: ClipboardCheckIcon,
+	FEEDBACK: MessagesSquareIcon,
+};
+const stepOrder = ["WAITING", "PREPARING", "REVIEW", "FEEDBACK"] as const;
+
+function ReviewStep({
+	name,
 	queue,
 	workspaceSlug,
+	delay,
 }: {
+	name: (typeof stepOrder)[number];
 	queue: ReviewQueue;
 	workspaceSlug: string;
+	delay: string | null;
 }) {
 	const flow = queue.profile?.flow;
-	if (!flow) {
-		return null;
-	}
-	const { pace, verdict, holds, stages, drainSeconds, timeouts } = flow;
-	const since = (date: Date) => elapsedTime(date, queue.asOf);
-	const issue = holds.length === 1 ? holds[0]?.reason : undefined;
-	const fix =
-		issue === "MODEL" || issue === "PAUSED" || issue === "BUDGET" ? fixes[issue] : undefined;
-	const blocked = verdict === "STALLED" || verdict === "BLOCKED";
-	const behind = verdict === "FALLING_BEHIND";
-	let Icon = blocked || behind ? CircleAlertIcon : CircleCheckIcon;
-	let color = behind ? "text-warning" : "text-success";
-	if (verdict === "ACTIVE" || verdict === "IDLE") {
-		Icon = ClockIcon;
-		color = "text-muted-foreground";
-	}
-	if (blocked) {
-		color = "text-destructive";
-	}
-	const showPace =
-		queue.running + queue.waiting > 0 ||
-		pace.some((p) => p.arrived + p.finished + p.failed + p.other > 0);
-	const peak = Math.max(1, queue.waiting, ...stages.map((s) => s.amount));
+	const stage = flow?.stages.find((s) => s.name === name);
+	const wait = name === "WAITING";
+	const amount = wait ? queue.waiting : stage?.amount;
+	const since = wait ? queue.oldestWaitingSince : stage?.oldest;
+	const over = stage?.aboveUsual ?? 0;
+	const stalled = wait && flow?.verdict === "STALLED";
+	const stopped = wait && (flow?.holds.length ?? 0) > 0;
+	const warning = over > 0 || (wait && (delay != null || flow?.verdict === "FALLING_BEHIND"));
+	const Icon = stepIcons[name];
+	const active = amount != null && amount > 0;
+	const tone = cn(
+		!active && "text-muted-foreground",
+		warning && "text-warning",
+		stalled && "text-destructive",
+	);
 	return (
-		<div className="@container space-y-4 text-sm tabular-nums">
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-				<h3 className="inline-flex items-center gap-2 font-semibold">
-					<Icon aria-hidden className={`size-4 ${color}`} />
-					{fix?.[0] ?? headlines[verdict]}
-				</h3>
-				{(verdict === "KEEPING_UP" || verdict === "RECOVERING" || (behind && timeouts < 3)) && (
-					<span className="text-xs text-muted-foreground">Last 2 hours</span>
-				)}
-				{timeouts >= 3 && (
-					<span className="font-medium text-warning">{timeouts} timeouts in 2 hours</span>
-				)}
-				{drainSeconds != null && (
-					<span className="inline-flex items-center gap-1 text-muted-foreground">
-						<ArrowDownRightIcon className="size-4" aria-hidden />
-						About {durationText(drainSeconds)} to clear at this pace
-					</span>
-				)}
-				{fix && (
-					<InlineLink tone="action" render={<Link to={fix[2]} params={{ workspaceSlug }} />}>
-						{fix[1]}
-					</InlineLink>
-				)}
-				{verdict === "STALLED" && (
+		<li
+			className={cn(
+				stageLayout,
+				(warning || stalled) && "rounded-sm bg-warning/5 @max-xl:p-2",
+				stalled && "bg-destructive/5",
+				stopped && "border-destructive @max-xl:border-t-2 @xl:border-s-2",
+			)}
+		>
+			<div className={cn("flex items-center gap-1.5 font-medium", tone)}>
+				<Icon aria-hidden className="size-4 shrink-0" />
+				{labels[name]}
+			</div>
+			<div className={cn("text-xl font-semibold tracking-tight", tone)}>
+				{wait && queue.waiting > 0 ? (
 					<InlineLink
-						tone="action"
+						tone="prose"
 						render={
 							<ReviewListLink
 								workspaceSlug={workspaceSlug}
@@ -210,106 +317,241 @@ export function ReviewFlow({
 							/>
 						}
 					>
-						Open waiting reviews
+						{queue.waiting.toLocaleString()}
+						<span className="sr-only"> waiting</span>
+						{arrow}
+					</InlineLink>
+				) : (
+					(amount?.toLocaleString() ?? "—")
+				)}
+			</div>
+			<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs @xl:flex-col">
+				{since && active && (
+					<span className={cn("font-medium", tone)}>
+						{elapsedTime(since, queue.asOf)} {wait ? "longest wait" : "longest"}
+					</span>
+				)}
+				{stage?.p90 != null && active && (
+					<span className="text-muted-foreground">90% within {stageTime(stage.p90)}</span>
+				)}
+				{over > 0 && (
+					<span className={cn("font-medium", tone)}>{over.toLocaleString()} longer than usual</span>
+				)}
+			</div>
+		</li>
+	);
+}
+
+function ReviewVolume({
+	pace,
+	metric,
+	total,
+	max,
+}: {
+	pace: ReviewFlowHour[];
+	metric: "arrived" | "finished";
+	total: number;
+	max: number;
+}) {
+	const incoming = metric === "arrived";
+	const Icon = incoming ? WorkflowIcon : CircleCheckIcon;
+	return (
+		<li className={cn(stageLayout, total === 0 && "text-muted-foreground")}>
+			<div className="flex items-center gap-1.5 font-medium">
+				<Icon
+					aria-hidden
+					className={cn("size-4 shrink-0", !incoming && total > 0 && "text-success")}
+				/>
+				{incoming ? "Requested" : "Finished"}
+			</div>
+			<div className="flex flex-wrap items-baseline justify-between gap-x-2">
+				<span className="text-xl font-semibold tracking-tight">
+					{pace.length > 0 ? total.toLocaleString() : "—"}
+				</span>
+				{pace.length > 0 && <span className="text-xs text-muted-foreground">Last 6 h</span>}
+			</div>
+			{pace.length > 0 && (
+				<div className="w-full">
+					<HourBars pace={pace} metric={metric} scale={max} />
+				</div>
+			)}
+		</li>
+	);
+}
+
+function RecentFailures({
+	totals,
+	workspaceSlug,
+}: {
+	totals: ReturnType<typeof traffic>;
+	workspaceSlug: string;
+}) {
+	const { failed, failedTimeouts, timeouts, cancelled } = totals;
+	if (failed + timeouts + cancelled === 0) {
+		return null;
+	}
+	return (
+		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs @3xl:ms-auto @3xl:max-w-64 @3xl:justify-end">
+			{failed > 0 && (
+				<InlineLink
+					tone="prose"
+					render={
+						<ReviewListLink
+							workspaceSlug={workspaceSlug}
+							destination={{ list: "reviews", search: { status: ["FAILED"], liveOnly: true } }}
+						/>
+					}
+				>
+					<span className="font-semibold text-destructive">{failed.toLocaleString()} failed</span>
+					<span className="sr-only"> · All failed reviews</span>
+					{arrow}
+				</InlineLink>
+			)}
+			{cancelled > 0 && <span>{cancelled.toLocaleString()} cancelled</span>}
+			<span className="text-muted-foreground">Last 6 hours</span>
+			{failedTimeouts > 0 && (
+				<span className="text-warning">
+					{failedTimeouts.toLocaleString()} of {failed.toLocaleString()} reached the time limit
+				</span>
+			)}
+			{timeouts > failedTimeouts && (
+				<span className="text-warning">
+					{(timeouts - failedTimeouts).toLocaleString()} {failedTimeouts > 0 ? "other " : ""}timed
+					out
+				</span>
+			)}
+		</div>
+	);
+}
+
+function Backlog({ pace, growingSince }: { pace: ReviewFlowHour[]; growingSince?: Date }) {
+	const open = pace.at(-1)?.open;
+	if (open == null || pace.every((h) => h.open === 0)) {
+		return null;
+	}
+	return (
+		<div className="flex items-center gap-4 text-xs">
+			<div className="min-w-32 space-y-1">
+				<div className="font-medium">
+					{open.toLocaleString()} open {open === 1 ? "review" : "reviews"}
+				</div>
+				<div className="text-muted-foreground">
+					{growingSince ? `Rising since ${clock(growingSince)}` : "End of each hour"}
+				</div>
+			</div>
+			<div className="w-36 max-w-full flex-1">
+				<HourBars pace={pace} metric="open" />
+			</div>
+		</div>
+	);
+}
+
+/** The ends count events in six hours. The four stages between them show current work. */
+export function ReviewFlow({
+	queue,
+	workspaceSlug,
+}: {
+	queue: ReviewQueue;
+	workspaceSlug: string;
+}) {
+	const { profile, asOf, running, heldForBudget } = queue;
+	const flow = profile?.flow;
+	const pace = flow?.pace ?? [];
+	const totals = traffic(pace);
+	const { title, Status, tone, delay, waitHead } = reviewStatus(queue, totals);
+	const next = profile?.next[0];
+	const max = Math.max(1, ...pace.flatMap((h) => [h.arrived, h.finished]));
+	const holds = flow?.holds ?? [];
+	const quiet =
+		queue.waiting + running + heldForBudget === 0 && !totals.history && holds.length === 0;
+	return (
+		<div className="@container space-y-3 text-sm tabular-nums">
+			{holds.map((hold) => (
+				<HeldChanges
+					key={hold.reason}
+					hold={hold}
+					asOf={asOf}
+					pace={pace}
+					workspaceSlug={workspaceSlug}
+				/>
+			))}
+			<div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
+				{holds.length === 0 && !quiet && (
+					<h3 className="inline-flex items-center gap-2 font-semibold">
+						<Status aria-hidden className={cn("size-4", tone)} />
+						{title}
+					</h3>
+				)}
+				{running > 0 && (
+					<InlineLink
+						className="ms-auto"
+						tone="prose"
+						render={
+							<ReviewListLink
+								workspaceSlug={workspaceSlug}
+								destination={{ list: "reviews", search: { queueState: "RUNNING" } }}
+							/>
+						}
+					>
+						{running.toLocaleString()} running{arrow}
 					</InlineLink>
 				)}
 			</div>
-			{holds.map((h) => (
-				<div key={h.reason} className="space-y-2">
-					{holds.length > 1 &&
-						(h.reason === "PAUSED" || h.reason === "MODEL" || h.reason === "BUDGET") && (
-							<div className="flex gap-3">
-								<strong>{fixes[h.reason][0]}</strong>
-								<InlineLink
-									tone="action"
-									render={<Link to={fixes[h.reason][2]} params={{ workspaceSlug }} />}
-								>
-									{fixes[h.reason][1]}
-								</InlineLink>
-							</div>
-						)}
-					<dl className="flex flex-wrap gap-x-6 gap-y-2">
-						{[
-							["Changes on hold", h.amount.toLocaleString()],
-							["From last 6 hours", h.recent.toLocaleString()],
-							["Oldest change", since(h.oldest)],
-						].map(([label, value]) => (
-							<div key={label}>
-								<dt className="text-xs text-muted-foreground">{label}</dt>
-								<dd className="text-xl font-semibold">{value}</dd>
-							</div>
-						))}
-					</dl>
-				</div>
-			))}
-			{holds.length > 0 && (
-				<p className="text-xs text-muted-foreground">
-					Older changes can expire while reviews are on hold.
-				</p>
-			)}
-			{showPace && (
-				<div className="grid items-start gap-x-10 gap-y-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-					<Pace
-						pace={pace}
-						growingSince={behind || verdict === "STALLED" ? flow.growingSince : undefined}
+			<ol
+				aria-label="Review stages"
+				className="grid gap-y-3 @xl:grid-cols-3 @5xl:grid-cols-[repeat(4,1fr)_minmax(11.5rem,1fr)_1fr]"
+			>
+				<ReviewVolume pace={pace} metric="arrived" total={totals.requested} max={max} />
+				{stepOrder.map((name) => (
+					<ReviewStep
+						key={name}
+						name={name}
+						queue={queue}
+						workspaceSlug={workspaceSlug}
+						delay={delay}
 					/>
-					<div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-2 @sm:gap-x-4">
-						<div className="contents text-xs text-muted-foreground">
-							<span>Stage</span>
-							<span className="text-right">Now</span>
-							<span className="text-right">Longest</span>
-							<Tooltip toggleable type="description">
-								<TooltipTrigger className="text-right">
-									<span className="underline decoration-dotted underline-offset-4">90% within</span>
-								</TooltipTrigger>
-								<TooltipContent>
-									Time for 9 in 10 successful first attempts over the last 30 days.
-								</TooltipContent>
-							</Tooltip>
-						</div>
-						{stages.map((s) => {
-							const Step = steps[s.name] ?? ClipboardCheckIcon;
-							const wait = s.name === "WAITING";
-							const amount = wait ? queue.waiting : s.amount;
-							const oldest = wait ? queue.oldestWaitingSince : s.oldest;
-							const over =
-								oldest != null &&
-								((wait && blocked) ||
-									(s.p90 != null && queue.asOf.getTime() - oldest.getTime() > 1000 * s.p90));
-							return (
-								<div
-									className="col-span-full grid grid-cols-subgrid items-center gap-y-1"
-									key={s.name}
-								>
-									<span className="flex items-center gap-2 wrap-anywhere">
-										<Step aria-hidden className="hidden size-4 text-muted-foreground @sm:block" />
-										{labels[s.name]}
-									</span>
-									<b className={over ? "text-right text-warning" : "text-right"}>
-										{amount.toLocaleString()}
-									</b>
-									<span className={over ? "text-right font-semibold text-warning" : "text-right"}>
-										{oldest ? since(oldest) : "—"}
-									</span>
-									<span className="text-right text-muted-foreground">
-										{s.p90 == null ? "—" : stageTime(s.p90)}
-									</span>
-									<span className="col-span-full h-1 rounded-full bg-muted">
-										<span
-											className={
-												over
-													? "block h-full w-(--share) rounded-full bg-warning"
-													: "block h-full w-(--share) rounded-full bg-muted-foreground"
-											}
-											style={{ "--share": `${(100 * amount) / peak}%` }}
-										/>
-									</span>
-								</div>
-							);
-						})}
-					</div>
-				</div>
-			)}
+				))}
+				<ReviewVolume pace={pace} metric="finished" total={totals.finished} max={max} />
+			</ol>
+			<div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs empty:hidden">
+				<Backlog pace={pace} growingSince={flow?.growingSince} />
+				{waitHead && (
+					<span>
+						Oldest <WorkLink item={waitHead} />
+					</span>
+				)}
+				{next && next.jobId !== waitHead?.jobId && (
+					<span>
+						Next up <WorkLink item={next} />
+					</span>
+				)}
+				{delay != null && delay !== title && <span className="text-warning">{delay}</span>}
+				{flow?.drainSeconds != null && (
+					<span>About {durationText(flow.drainSeconds)} to clear at this pace</span>
+				)}
+				{heldForBudget > 0 && (
+					<>
+						<InlineLink
+							tone="prose"
+							render={
+								<ReviewListLink
+									workspaceSlug={workspaceSlug}
+									destination={{ list: "reviews", search: { queueState: "HELD" } }}
+								/>
+							}
+						>
+							{heldForBudget.toLocaleString()} on hold{arrow}
+						</InlineLink>
+						<InlineLink
+							tone="prose"
+							render={<Link to="/w/$workspaceSlug/admin/usage" params={{ workspaceSlug }} />}
+						>
+							Check budget{arrow}
+						</InlineLink>
+					</>
+				)}
+				<RecentFailures totals={totals} workspaceSlug={workspaceSlug} />
+			</div>
 		</div>
 	);
 }

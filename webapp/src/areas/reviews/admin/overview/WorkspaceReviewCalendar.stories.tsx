@@ -143,8 +143,10 @@ export const Calibration = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 saved case")).toBeVisible();
 		await expect(canvas.getByText("1 version comparison")).toBeVisible();
-		await expect(canvas.getByText("3 tests")).toBeVisible();
-		await expect(canvas.getByRole("slider", { name: "Date for calibration" })).toHaveValue("29");
+		await expect(canvas.getByRole("heading", { name: "Calibration tests" })).toBeVisible();
+		await expect(canvas.getByRole("slider", { name: "Date for calibration tests" })).toHaveValue(
+			"29",
+		);
 		await expect(canvas.getByText("3 versions tested")).toBeVisible();
 		await expect(canvas.getByText("1 failed")).toBeVisible();
 		await expect(canvas.getByText("2 practices")).toBeVisible();

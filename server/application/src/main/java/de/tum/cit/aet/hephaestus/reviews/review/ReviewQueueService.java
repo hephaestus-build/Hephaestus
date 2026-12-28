@@ -152,8 +152,7 @@ public class ReviewQueueService {
         long waiting = count(workspaceId, readerAccountId, ReviewQueueState.WAITING);
         long held = count(workspaceId, readerAccountId, ReviewQueueState.HELD);
         if (flow != null) {
-            var distribution = reviews.queueGroups(
-                    workspaceId, readable.toArray(UUID[]::new), now, now.minusSeconds(60), now.minusSeconds(300));
+            var distribution = flow.distribution();
             oldest = distribution.stream()
                     .filter(group -> group.getState().equals("WAITING"))
                     .map(ReviewRepository.QueueGroup::getOldest)

@@ -41,12 +41,6 @@ export function ActivityRow({
 	align = "center",
 	children,
 }: ActivityRowProps) {
-	const title = (
-		<>
-			<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-			{label}
-		</>
-	);
 	const change = comparison && comparison.current - comparison.prior;
 	const Direction = change !== undefined && change > 0 ? TrendingUpIcon : TrendingDownIcon;
 	const format = formatValue ?? String;
@@ -64,13 +58,8 @@ export function ActivityRow({
 		>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:flex-col @4xl:items-start @4xl:gap-y-1">
 				<h3 className="flex items-center gap-2 font-semibold">
-					{link ? (
-						<InlineLink tone="action" render={link}>
-							{title}
-						</InlineLink>
-					) : (
-						title
-					)}
+					<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+					{link ? <InlineLink render={link}>{label}</InlineLink> : label}
 				</h3>
 				<div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
 					<span className="text-xl font-semibold tracking-tight">{value}</span>

@@ -110,16 +110,22 @@ Queued and running reviews and long waits show their exact counts.
 Open **Overview** in the workspace to see what Hephaestus is doing.
 If setup is incomplete, follow the link for each remaining step.
 
-- **Now** groups work by what is running, waiting or on hold.
-  Compare the requests in each of the last six hours with the reviews that finished, failed or were cancelled.
-  Finished includes reviews with partial results. The line shows how many reviews were open at the end of each hour.
-  If reviews cannot start, check how many changes are on hold. The oldest change can predate the hold.
-  Use the link beside the reason to check the model, budget or review settings.
-  Compare the longest time in each stage with the time that 90% of successful first attempts took.
+- **Now** shows which reviews need attention. Select a waiting, running or held count to open that list.
+  **Requested** and **Finished** cover the last six hours and use the same scale. Finished includes reviews with partial results.
+  The four stages between them show current work. A long wait or slow stage shows how many took longer than usual.
+  The failure count opens all failed reviews. The time limit count shows how many of the failures reached that limit.
+  The open review chart shows the number still open at the end of each hour.
+  Point to a chart or focus it to see each hour.
+  If reviews cannot start, the chart groups changes still on hold by their hour of arrival.
+  The oldest change can predate the hold. Use the link beside the reason to check the model, budget or review settings.
+  Compare a long wait or slow stage with the time that 90% of successful first attempts took.
   Hephaestus needs at least ten such attempts in the last 30 days to show that time.
-  The mark on a running job shows the median for its stage. The end of the bar shows the time for 90%.
-  Open the work to inspect a review. For a busy queue, open the list of running or waiting reviews.
-  **Next up** lists jobs that can start. Older reviews can still be waiting for a provider.
+  When up to five reviews run, compare the elapsed time for each with its usual duration.
+  With more reviews, the list shows slow runs and repeated attempts. Select the running count to see all of them.
+  Open the work to inspect a review. **Next up** names the next job that can start.
+  An older review can still be waiting for a provider.
+  Select **Mentoring** to see the participants, status and measured usage for active runs.
+  Select **Calibration** to inspect the tests in each active comparison.
   Calibration tests send no feedback and leave live results and standing unchanged.
 - **Activity** shows reviews and their results, Mentor runs and feedback delivery.
   Reviews count on the day Hephaestus creates them. Results count on the day Hephaestus records them.
@@ -129,15 +135,15 @@ If setup is incomplete, follow the link for each remaining step.
   Select a kind of work, review state or result to open the corresponding list.
   Select **not met** to see those results across all practices.
   Point to a failed or withheld count to see the reasons. Select the count to open the list.
-  **Mentoring** counts runs that follow reviews and runs that start with messages.
+  **Mentoring runs** can start after a review or when someone sends a message.
   The people count includes the participants Hephaestus could identify in those message exchanges.
   **Review feedback** shows what reached people on their work or in Hephaestus.
   Select a destination to see what Hephaestus delivered there or withheld.
   To inspect a date, point to a bar or focus the chart and use the arrow keys.
   Select a bar in **Reviews**, **Results** or **Review feedback** to open the list for those dates.
   Select the heading to open the list for the full period.
-- **Calibration** counts tests on the day someone requested them, even if they are still waiting.
-  It shows how many practices, versions and saved cases the tests covered.
+- **Calibration tests** count on the day someone requested them, even if they are still waiting.
+  Check how many practices, versions and saved cases the tests covered.
   If you compare two versions on one saved case, you see two tests, one comparison and one saved case.
   [Read the answer](./practices.mdx#test-a-workflow) to check whether a completed test found what you expected.
 - **Resources** shows how much each operation cost and how long it ran.
@@ -152,17 +158,19 @@ If setup is incomplete, follow the link for each remaining step.
 
 ### How to read the pace of reviews
 
-Hephaestus compares the last two hours.
+Hephaestus uses the last two hours to check whether the queue is growing or shrinking.
 If reviews have waited at least two hours and none finished in that time, open the waiting reviews.
-**Falling behind** means that reviews are waiting and the number open grew in both hours, or that at least three reviews timed out.
+**Falling behind** means that reviews are waiting and the number open grew in both hours.
+Timeouts alone do not tell you whether the queue is growing.
 
 **Catching up** means that reviews are waiting and more finished than arrived in each hour.
 The estimate assumes that requests and completions continue at the same rates.
 Hephaestus shows it only if at least ten reviews finished, none failed or were cancelled, and the estimate is at most 12 hours.
+Three or more timeouts in those two hours also hide the estimate.
 
 **Keeping up** means at least one review finished and completions matched or exceeded requests.
 None failed or were cancelled.
-A hold takes priority over these estimates.
+A hold, a long wait or a slow stage can take priority over the pace of reviews.
 
 ## Feedback mode
 

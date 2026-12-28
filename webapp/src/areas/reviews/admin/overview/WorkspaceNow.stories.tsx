@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 
@@ -17,7 +17,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "orbit",
-		queue: { status: "ready", queue: idleReviewQueue },
+		queue: { status: "ready", queue: loads.idle },
 		mentoring: {
 			status: "ready",
 			activity: {
@@ -33,7 +33,13 @@ const meta = preview.meta({
 	},
 });
 /** All three reads must succeed before the workspace can appear idle. */
-export const Idle = meta.story({});
+export const Idle = meta.story({
+	play: async ({ canvas }) => {
+		const steps = within(canvas.getByRole("list", { name: "Review stages" }));
+		await expect(steps.getAllByRole("listitem")).toHaveLength(6);
+		await expect(steps.getAllByText("0")).toHaveLength(6);
+	},
+});
 /** A live review, mentoring support and a test of a saved case. */
 export const InProgress = meta.story({
 	args: {
@@ -93,18 +99,70 @@ export const InProgress = meta.story({
 			],
 		},
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		await expect(canvas.getByText("1 of 2 tests completed")).toBeVisible();
 		await expect(canvas.queryByText(/GPT-4o/u)).toBeNull();
+		const mentoring = canvas.getByRole("button", { name: "Mentoring" });
+		await userEvent.click(mentoring);
+		const runs = within(await screen.findByRole("dialog", { name: "Mentoring runs" }));
+		await expect(runs.getByText("Lee Park")).toBeVisible();
+		await expect(runs.getByText("GPT-4o mini")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(mentoring).toHaveFocus());
+		await userEvent.click(canvas.getByRole("button", { name: "Calibration" }));
+		const tests = within(await screen.findByRole("dialog", { name: "Calibration tests" }));
+		await expect(tests.getAllByRole("listitem")).toHaveLength(2);
+		await expect(tests.getByText("Completed")).toBeVisible();
+		await expect(tests.getByText("Running")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
 	},
 });
-/** All four runs fit, with the next eligible review below them. */
+/** The summary stays short. Open Mentoring to inspect every run, including ones with no measured cost. */
+export const BusyMentoring = meta.story({
+	args: {
+		mentoring: {
+			status: "ready",
+			activity: {
+				asOf,
+				turns: 4,
+				knownParticipants: 4,
+				days: [],
+				testDays: [],
+				active: ["Ari Diaz", "Sam Lee", undefined, "Jo Chen", "Robin Brown"].map(
+					(participant, i) => ({
+						participant,
+						operation: participant == null ? "FEEDBACK" : "TURN",
+						state: i < 2 ? "LEASED" : "QUEUED",
+						attempt: 1,
+						since: new Date(asOf.getTime() - (5 - i) * 47_000),
+					}),
+				),
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("+3 more")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Mentoring" }));
+		const runs = within(await screen.findByRole("dialog", { name: "Mentoring runs" }));
+		await expect(runs.getAllByRole("listitem")).toHaveLength(5);
+		await expect(runs.getByText("After a review")).toBeVisible();
+		await expect(runs.getByText("Robin Brown")).toBeVisible();
+		await expect(runs.queryByText(/\$0/u)).toBeNull();
+		await userEvent.keyboard("{Escape}");
+	},
+});
+/** Up to five active runs show elapsed time and the usual duration for their stage. */
 export const KeepingUp = meta.story({
 	args: { queue: { status: "ready", queue: loads.healthy } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("list", { name: "running operations" }).children).toHaveLength(4);
-		await expect(canvas.getByText("Next up")).toBeVisible();
+		await expect(
+			within(canvas.getByRole("list", { name: "running operations" })).getAllByRole("listitem"),
+		).toHaveLength(4);
+		await expect(canvas.getByRole("link", { name: "4 running" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("queueState=RUNNING"),
+		);
 	},
 });
 /** A short wave with more reviews finishing than arriving. */
@@ -112,7 +170,7 @@ export const BusyQueue = meta.story({ args: { queue: { status: "ready", queue: l
 export const Stalled = meta.story({
 	args: { queue: { status: "ready", queue: loads.stalled } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Open waiting reviews" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "168 waiting" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("queueState=WAITING"),
 		);
@@ -122,6 +180,9 @@ export const ManyRunning = meta.story({
 	args: { queue: { status: "ready", queue: loads.parallel } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("60 running")).toBeVisible();
+		await expect(canvas.getByText("58")).toBeVisible();
+		await expect(canvas.getByText("Preparing work")).toBeVisible();
+		await expect(canvas.getByText("Preparing feedback")).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "running operations" })).toBeNull();
 	},
 });
@@ -129,6 +190,16 @@ export const RepeatedTimeouts = meta.story({
 	args: { queue: { status: "ready", queue: loads.pileup } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Try 4")).toBeVisible();
+		await expect(
+			within(canvas.getByRole("list", { name: "running operations" })).getByText(
+				"90% within 31 min",
+			),
+		).toBeVisible();
+		await expect(canvas.getByText("18 of 24 reached the time limit")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /All failed reviews/u })).toHaveAttribute(
+			"href",
+			expect.stringContaining("FAILED"),
+		);
 	},
 });
 export const NoModel = meta.story({ args: { queue: { status: "ready", queue: loads.noModel } } });
