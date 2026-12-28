@@ -36,7 +36,8 @@ public final class Answer {
     public record CheckedEvidence(
             @Nullable Place place, @Nullable String refused) {}
 
-    public record EvidenceRequest(@NotBlank String practice, List<@NotNull @Valid Evidence> values) {}
+    public record EvidenceRequest(
+            @NotBlank String practice, @NotNull List<@NotNull @Valid Evidence> values) {}
 
     public enum Read {
         WHOLE,

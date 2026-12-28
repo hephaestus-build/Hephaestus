@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -352,13 +353,16 @@ public class ReviewAnswers {
         HostCoverage coverage(List<SourceKind> whole, Map<String, Answer.Read> read) {
             var receipts = new ArrayList<ReadReceipt>();
             var omissions = new ArrayList<CoverageOmission>();
+            var sourcesRead = new LinkedHashMap<String, String>();
             for (var source : sources.keySet().stream()
-                    .sorted(java.util.Comparator.comparing(SourceKind::value))
+                    .sorted(Comparator.comparing(SourceKind::value))
                     .toList()) {
+                var measurement = read.get(source.value());
+                if (measurement != null) sourcesRead.put(source.value(), measurement.name());
                 if (!whole.contains(source) || !whole(source)) {
                     var reason = !evidence.availableSources().contains(source)
                             ? OmissionReason.UNAVAILABLE
-                            : read.get(source.value()) == Answer.Read.PART || evidence.leftPartOut(source)
+                            : measurement == Answer.Read.PART || evidence.leftPartOut(source)
                                     ? OmissionReason.TRUNCATED
                                     : OmissionReason.SELECTION;
                     omissions.add(new CoverageOmission(source.value(), 1, reason, null));
@@ -389,12 +393,7 @@ public class ReviewAnswers {
                     null,
                     null,
                     workflowDigests(files.capture(), assignment.practiceSlug()),
-                    sources.keySet().stream()
-                            .map(SourceKind::value)
-                            .filter(read::containsKey)
-                            .collect(Collectors.toMap(
-                                    Function.identity(),
-                                    source -> read.get(source).name())));
+                    sourcesRead);
         }
 
         @Nullable

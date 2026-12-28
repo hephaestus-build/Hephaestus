@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.answers;
 
+import com.google.common.base.Splitter;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -60,15 +61,15 @@ public class ReviewInputFiles {
         var record = copies.captured(job)
                 .map(CapturedInputs::item)
                 .orElseThrow(() -> new IllegalStateException("The capture has no record for the reviewed item"));
-        var packages = new LinkedHashMap<String, Package>();
+        var packages = new LinkedHashMap<String, FrozenWorkflow>();
         var earlier = fromCapture(mapper, job.getCapture());
         if (earlier != null)
             earlier.path("workflows")
                     .properties()
-                    .forEach(
-                            entry -> packages.put(entry.getKey(), mapper.treeToValue(entry.getValue(), Package.class)));
+                    .forEach(entry ->
+                            packages.put(entry.getKey(), mapper.treeToValue(entry.getValue(), FrozenWorkflow.class)));
         var standard = workflows.defaultWorkflow();
-        packages.putIfAbsent("default", new Package(standard.digest(), standard.files()));
+        packages.putIfAbsent("default", new FrozenWorkflow(standard.digest(), standard.files()));
 
         var root = mapper.createObjectNode();
         var practices = root.putArray("practices");
@@ -81,7 +82,7 @@ public class ReviewInputFiles {
             String name = usesDefault ? "default" : assignment.practiceSlug();
             if (!usesDefault) {
                 if (name.equals("default")) name = "practice-" + version;
-                packages.putIfAbsent(name, new Package(workflow.digest(), workflow.files()));
+                packages.putIfAbsent(name, new FrozenWorkflow(workflow.digest(), workflow.files()));
             }
             var value = practices.addObject();
             value.put("key", assignment.practiceSlug())
@@ -167,7 +168,8 @@ public class ReviewInputFiles {
         files.properties().stream()
                 .filter(entry -> entry.getKey().matches("workflows/[^/]+/workflow\\.ts"))
                 .forEach(entry -> meta.set(
-                        name + "/" + entry.getKey().split("/")[1],
+                        name + "/"
+                                + Splitter.on('/').splitToList(entry.getKey()).get(1),
                         mapper.valueToTree(workflows.meta(entry.getValue().asString()))));
     }
 
@@ -192,12 +194,12 @@ public class ReviewInputFiles {
                         content.digest());
     }
 
-    private static Package review() {
+    private static FrozenWorkflow review() {
         try {
             var files = Map.of(
                     "workflow.ts",
                     new ClassPathResource("workflows/review.ts").getContentAsString(StandardCharsets.UTF_8));
-            return new Package(digest(files), files);
+            return new FrozenWorkflow(digest(files), files);
         } catch (IOException missing) {
             throw new UncheckedIOException(missing);
         }
@@ -209,5 +211,5 @@ public class ReviewInputFiles {
         return ProvenanceDigest.rootDigestHex(bytes);
     }
 
-    private record Package(String digest, Map<String, String> files) {}
+    private record FrozenWorkflow(String digest, Map<String, String> files) {}
 }

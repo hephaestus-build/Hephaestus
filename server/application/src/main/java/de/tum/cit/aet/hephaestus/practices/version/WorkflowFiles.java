@@ -19,6 +19,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -76,7 +77,7 @@ class WorkflowFiles {
         var source = files.get(ENTRY);
         if (source == null) throw problem(ENTRY, "", 0, "Add workflow.ts.");
         var meta = meta(source);
-        var phases = meta.phases().stream().map(PhaseDTO::title).collect(java.util.stream.Collectors.toSet());
+        var phases = meta.phases().stream().map(PhaseDTO::title).collect(Collectors.toSet());
         var frozen = new TreeMap<String, String>();
         files.forEach((path, text) -> checkFile(path, text, files, phases, name -> {
             var dependency = resolve.apply(name);
