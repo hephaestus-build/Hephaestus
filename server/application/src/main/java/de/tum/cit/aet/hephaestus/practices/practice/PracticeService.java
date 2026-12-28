@@ -249,8 +249,6 @@ public class PracticeService {
             WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
-        var before = new PracticeUsageSnapshot(
-                practice.getFeedbackMode(), practice.isWorkCopyEnabled(), practice.isSendingDecided());
         var before = usageOf(practice);
         var after = new PracticeUsageSnapshot(
                 mode, mode == null || (workCopyEnabled != null ? workCopyEnabled : before.workCopyEnabled()), true);
