@@ -3650,6 +3650,11 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyCapabilitySchema = {
+	type: "string",
+	enum: ["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"],
+} as const;
+
 export const CopyEditStateSchema = {
 	type: "string",
 	enum: ["RUNNING", "PARTIAL"],
@@ -7602,6 +7607,9 @@ export const IntegrationCatalogEntrySchema = {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
+		scope: {
+			$ref: "#/components/schemas/ScopeWords",
+		},
 	},
 	required: ["credentialsStored", "displayName", "kind", "managedAtProvider", "nextAction"],
 } as const;
@@ -7850,6 +7858,11 @@ export const ItemTraceSchema = {
 		},
 	},
 	required: ["events", "item", "practices", "reviews"],
+} as const;
+
+export const ItemVersionSchemeSchema = {
+	type: "string",
+	enum: ["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"],
 } as const;
 
 export const JudgedScanReportItemSchema = {
@@ -21467,6 +21480,19 @@ export const ScopeEvidenceSchema = {
 	required: ["selectedPeople", "selectedRepositories"],
 } as const;
 
+export const ScopeWordsSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
 export const SearchWarrantSchema = {
 	type: "object",
 	properties: {
@@ -24028,6 +24054,22 @@ export const WorkAcrossWorkspacesSchema = {
 	required: ["unavailable", "workspaces"],
 } as const;
 
+export const WorkEventSchema = {
+	type: "object",
+	properties: {
+		key: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		versionScheme: {
+			$ref: "#/components/schemas/ItemVersionScheme",
+		},
+	},
+	required: ["key", "label", "versionScheme"],
+} as const;
+
 export const WorkInWorkspaceSchema = {
 	type: "object",
 	description: "A workspace of the caller that knows a piece of work",
@@ -24153,6 +24195,97 @@ export const WorkItemListSchema = {
 export const WorkItemTypeSchema = {
 	type: "string",
 	enum: ["PULL_REQUEST", "ISSUE"],
+} as const;
+
+export const WorkNounSchema = {
+	type: "object",
+	properties: {
+		many: {
+			type: "string",
+		},
+		one: {
+			type: "string",
+		},
+	},
+	required: ["many", "one"],
+} as const;
+
+export const WorkOptionSchema = {
+	type: "object",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvent",
+			},
+		},
+		kind: {
+			type: "string",
+		},
+		name: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyCapability",
+			},
+		},
+		part: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		roles: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AboutRole",
+			},
+		},
+	},
+	required: ["events", "kind", "name", "onWork", "part", "provider", "roles"],
+} as const;
+
+export const WorkOptionsSchema = {
+	type: "object",
+	properties: {
+		kinds: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkOption",
+			},
+		},
+	},
+	required: ["kinds"],
+} as const;
+
+export const WorkSourceSchema = {
+	type: "object",
+	properties: {
+		active: {
+			type: "boolean",
+		},
+		failed: {
+			type: "boolean",
+		},
+		firstRead: {
+			type: "boolean",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		ready: {
+			type: "boolean",
+		},
+		selected: {
+			type: "boolean",
+		},
+		usable: {
+			type: "boolean",
+		},
+	},
+	required: ["active", "failed", "provider", "ready", "selected", "usable"],
 } as const;
 
 export const WorkflowChoiceSchema = {
@@ -25252,7 +25385,13 @@ export const WorkspaceSetupSchema = {
 		open: {
 			type: "boolean",
 			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+				"Whether no source is ready. Only workspace admins and owners receive setup details.",
+		},
+		sources: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkSource",
+			},
 		},
 	},
 } as const;

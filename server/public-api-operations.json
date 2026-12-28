@@ -1202,6 +1202,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/work-options",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /admin/llm/connections/{id}",
 		"access": "internal"
 	},

@@ -319,12 +319,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/{practiceSlug}/guidance",
                     "PracticeGuidanceDTO: the practice definition's authored guide."),
             Map.entry(W + "/repositories", "Repository names."),
-            Map.entry(W + "/setup", "WorkspaceSetupDTO: one flag."),
+            Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
             Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
             Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
+            Map.entry(W + "/work-options", "WorkOptionsDTO: work vocabulary, events, roles and copy destinations."),
             Map.entry(
                     W + "/conversation",
                     "ConversationDTO: ids, sequence numbers and thread summaries, never entry text; the entries are"

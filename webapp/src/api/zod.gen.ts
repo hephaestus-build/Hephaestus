@@ -928,6 +928,8 @@ export const zConversationVoteRequest = z.object({
 	vote: zConversationEntryVote,
 });
 
+export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"]);
+
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
 export const zCreatePracticeGroupRequest = z.object({
@@ -2185,24 +2187,6 @@ export const zIntegrationNoActionReason = z.enum([
 	"PROBLEM",
 ]);
 
-/**
- * Integration kind availability + connection status for this workspace
- */
-export const zIntegrationCatalogEntry = z.object({
-	connectionEtag: z.string().optional(),
-	connectionId: z.int().optional(),
-	connectionState: zConnectionState.optional(),
-	credentialsStored: z.boolean(),
-	disconnectEffects: zDisconnectEffects.optional(),
-	displayName: z.string(),
-	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zIntegrationKind,
-	managedAtProvider: z.boolean(),
-	nextAction: zIntegrationNextAction,
-	noActionReason: zIntegrationNoActionReason.optional(),
-	problem: zConnectionProblem.optional(),
-});
-
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
 		explanation: z.string().optional(),
@@ -2255,6 +2239,8 @@ export const zItemFacts = z.object({
 	facts: z.array(zItemFact),
 	item: zItemRef,
 });
+
+export const zItemVersionScheme = z.enum(["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"]);
 
 /**
  * One named value for a label template
@@ -6555,6 +6541,30 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zScopeWords = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+/**
+ * Integration kind availability + connection status for this workspace
+ */
+export const zIntegrationCatalogEntry = z.object({
+	connectionEtag: z.string().optional(),
+	connectionId: z.int().optional(),
+	connectionState: zConnectionState.optional(),
+	credentialsStored: z.boolean(),
+	disconnectEffects: zDisconnectEffects.optional(),
+	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
+	nextAction: zIntegrationNextAction,
+	noActionReason: zIntegrationNoActionReason.optional(),
+	problem: zConnectionProblem.optional(),
+	scope: zScopeWords.optional(),
+});
+
 export const zSearchWarrant = z.object({
 	boundary: z.string().optional(),
 	consulted: z.array(z.string()).optional(),
@@ -8427,6 +8437,12 @@ export const zCursorPageDtoScanReportItem = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkEvent = z.object({
+	key: z.string(),
+	label: z.string(),
+	versionScheme: zItemVersionScheme,
+});
+
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
 
 /**
@@ -8502,6 +8518,35 @@ export const zPublicActivityWork = z.object({
 export const zCursorPageDtoPublicActivityWork = z.object({
 	content: z.array(zPublicActivityWork),
 	nextCursor: z.string().optional(),
+});
+
+export const zWorkNoun = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+export const zWorkOption = z.object({
+	events: z.array(zWorkEvent),
+	kind: z.string(),
+	name: zWorkNoun,
+	onWork: z.array(zCopyCapability),
+	part: zWorkNoun,
+	provider: zIntegrationKind,
+	roles: z.array(zAboutRole),
+});
+
+export const zWorkOptions = z.object({
+	kinds: z.array(zWorkOption),
+});
+
+export const zWorkSource = z.object({
+	active: z.boolean(),
+	failed: z.boolean(),
+	firstRead: z.boolean().optional(),
+	provider: zIntegrationKind,
+	ready: z.boolean(),
+	selected: z.boolean(),
+	usable: z.boolean(),
 });
 
 /**
@@ -9045,6 +9090,7 @@ export const zUpdateReviewSettingsRequest = z.object({
 
 export const zWorkspaceSetup = z.object({
 	open: z.boolean().optional(),
+	sources: z.array(zWorkSource).optional(),
 });
 
 /**

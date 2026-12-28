@@ -755,6 +755,9 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkOptionsData,
+	GetWorkOptionsErrors,
+	GetWorkOptionsResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspacePasskeyPolicyData,
@@ -12426,3 +12429,21 @@ export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * List work kinds, their terms and the events and copies each source supports
+ */
+export const getWorkOptions = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkOptionsData, ThrowOnError>,
+): RequestResult<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work-options",
+		...options,
+	});

@@ -125,6 +125,8 @@ tags:
   name: Teams
 - description: Page load and interaction timings from the browser
   name: Web vitals
+- description: Kinds of work available to this member
+  name: Work Options
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
@@ -22802,6 +22804,42 @@ paths:
       summary: List workspace users and the teams they belong to
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/work-options:
+    get:
+      operationId: getWorkOptions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkOptions"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List work kinds, their terms and the events and copies each source\
+        \ supports"
+      tags:
+      - Work Options
 components:
   schemas:
     AboutRole:
@@ -25899,6 +25937,13 @@ components:
           $ref: "#/components/schemas/ConversationEntryVote"
       required:
       - vote
+    CopyCapability:
+      type: string
+      enum:
+      - SUMMARY
+      - LINE_NOTE
+      - CONVERSATION
+      - PRACTICE_PAGE
     CopyEditState:
       type: string
       enum:
@@ -29243,6 +29288,8 @@ components:
           $ref: "#/components/schemas/ConnectionProblem"
           description: The problem that an admin acts on first; absent when nothing
             is wrong
+        scope:
+          $ref: "#/components/schemas/ScopeWords"
       required:
       - credentialsStored
       - displayName
@@ -29465,6 +29512,12 @@ components:
       - item
       - practices
       - reviews
+    ItemVersionScheme:
+      type: string
+      enum:
+      - HEAD_COMMIT
+      - CONTENT_DIGEST
+      - TERMINAL_STATE
     JudgedScanReportItem:
       type: object
       properties:
@@ -40616,6 +40669,16 @@ components:
       required:
       - selectedPeople
       - selectedRepositories
+    ScopeWords:
+      type: object
+      properties:
+        many:
+          type: string
+        one:
+          type: string
+      required:
+      - many
+      - one
     SearchWarrant:
       type: object
       properties:
@@ -42808,6 +42871,19 @@ components:
       required:
       - unavailable
       - workspaces
+    WorkEvent:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        versionScheme:
+          $ref: "#/components/schemas/ItemVersionScheme"
+      required:
+      - key
+      - label
+      - versionScheme
     WorkInWorkspace:
       type: object
       description: A workspace of the caller that knows a piece of work
@@ -42918,6 +42994,80 @@ components:
       enum:
       - PULL_REQUEST
       - ISSUE
+    WorkNoun:
+      type: object
+      properties:
+        many:
+          type: string
+        one:
+          type: string
+      required:
+      - many
+      - one
+    WorkOption:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkEvent"
+        kind:
+          type: string
+        name:
+          $ref: "#/components/schemas/WorkNoun"
+        onWork:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyCapability"
+        part:
+          $ref: "#/components/schemas/WorkNoun"
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutRole"
+      required:
+      - events
+      - kind
+      - name
+      - onWork
+      - part
+      - provider
+      - roles
+    WorkOptions:
+      type: object
+      properties:
+        kinds:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkOption"
+      required:
+      - kinds
+    WorkSource:
+      type: object
+      properties:
+        active:
+          type: boolean
+        failed:
+          type: boolean
+        firstRead:
+          type: boolean
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        ready:
+          type: boolean
+        selected:
+          type: boolean
+        usable:
+          type: boolean
+      required:
+      - active
+      - failed
+      - provider
+      - ready
+      - selected
+      - usable
     WorkflowChoice:
       type: object
       description: A workflow package of this workspace and the check in it that belongs
@@ -43847,9 +43997,12 @@ components:
       properties:
         open:
           type: boolean
-          description: Whether the workspace lacks an active GitHub or GitLab connection
-            or a repository in review scope. Present only for workspace admins and
-            owners.
+          description: Whether no source is ready. Only workspace admins and owners
+            receive setup details.
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkSource"
     WorkspaceSlackPreferences:
       type: object
       description: One workspace's Slack preferences of the signed-in person.

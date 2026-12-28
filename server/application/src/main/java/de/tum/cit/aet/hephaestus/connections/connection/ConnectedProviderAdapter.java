@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Wor
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,21 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     public Optional<Instant> findConnectedAt(long workspaceId) {
         return sources.findActive(workspaceId)
                 .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
+    }
+
+    @Override
+    public Map<IntegrationKind, SourceState> sourceStates(long workspaceId) {
+        var result = new EnumMap<IntegrationKind, SourceState>(IntegrationKind.class);
+        for (var row : connections.findSummaryRows(workspaceId, tools.readableKinds())) {
+            if (row.state() == ConnectionState.DISCONNECTED) {
+                result.putIfAbsent(row.kind(), SourceState.DISCONNECTED);
+            } else {
+                boolean stopped = row.problems().stream()
+                        .anyMatch(problem -> problem.type().stopsSync());
+                result.put(row.kind(), stopped ? SourceState.STOPPED : SourceState.ACTIVE);
+            }
+        }
+        return result;
     }
 
     @Override
