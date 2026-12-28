@@ -121,7 +121,6 @@ const boardGaps = z.object({
 });
 const gapWords = (code: string) => code.toLowerCase().replaceAll("_", " ");
 const EXTENTS = {
-	WHOLE_PAGE: "one whole page was sent. Other pages of the file were not sent.",
 	PART_OF_PAGE: "only a part of the page was sent. Nothing is known about the rest.",
 	NOT_KNOWN: "it is not known whether the whole page was sent.",
 } as const;
@@ -668,7 +667,9 @@ export async function openCapture(folder: string) {
 							: state.limitations.map(gapWords);
 					return [
 						...(lacks.length > 0 ? [`${source}: not captured: ${lacks.join(", ")}.`] : []),
-						...(state.extent === undefined ? [] : [`${source}: ${EXTENTS[state.extent]}`]),
+						...(state.extent === undefined || state.extent === "WHOLE_PAGE"
+							? []
+							: [`${source}: ${EXTENTS[state.extent]}`]),
 					];
 				});
 			},
