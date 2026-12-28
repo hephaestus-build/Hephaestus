@@ -473,13 +473,15 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         choose(sender, "CLOUD");
         var stored = submitted(sender, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(stored);
-        var identity = jdbc.queryForMap(
-                "SELECT provider_id, provider_user_key FROM identity WHERE account_id = ? LIMIT 1", sender.account());
+        String key = "sender-" + sender.account();
+        long provider = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via)"
+                        + " SELECT ?, id, ?, 'MANUAL' FROM identity_provider ORDER BY id LIMIT 1 RETURNING provider_id",
+                Long.class,
+                sender.account(),
+                key));
 
-        restrictions.erase(
-                ((Number) Objects.requireNonNull(identity.get("provider_id"))).longValue(),
-                (String) Objects.requireNonNull(identity.get("provider_user_key")),
-                "");
+        restrictions.erase(provider, key, "");
 
         assertThat(reviewsOfBoard(asker, source)).isEmpty();
         problem(get(asker, board(source, review)), HttpStatus.NOT_FOUND);
@@ -1008,13 +1010,18 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         });
     }
 
-    /** The asker's closed review of the version, with one observation. */
+    /** The asker's closed review of the version, with one observation. It ends that of an earlier version. */
     private UUID observed(HostCapturedVersionDTO version) {
         long item = rows.item(
                 course,
                 Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId())));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE result SET ended_at = now(), end_reason = 'WORK_CHANGED'"
+                                + " WHERE item_id = ? AND ended_at IS NULL",
+                        item);
         UUID result = rows.observation(
                 scenario, asker.account(), item, version.versionId(), "Name who returns the cups", Instant.now());
         return Objects.requireNonNull(
