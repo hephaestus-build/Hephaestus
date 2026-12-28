@@ -72,10 +72,14 @@ public class OwnItemTraceQueryService {
     }
 
     /** The trace with the progress of its review. It also opens for the person of a practice that has no result yet. */
+    public FollowedItemTraceDTO followed(long ws, UUID reviewId) {
+        return followed(ws, reviewQuery.require(ws, reviewId).getItemId(), reviewId);
+    }
+
     public FollowedItemTraceDTO followed(long ws, long itemId, UUID reviewId) {
-        var item = query.requireItem(ws, itemId);
         long account = developer.currentDeveloperIdElseThrow();
         var state = liveReviews.requireOwn(ws, itemId, reviewId, account);
+        var item = query.requireItem(ws, itemId);
         var live = state.live();
         var review = reviewQuery.require(ws, reviewId);
         if (!live.status().isTerminal() || state.practices().isEmpty()) {

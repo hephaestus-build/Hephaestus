@@ -97,6 +97,21 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void reviewAddressReturnsOnlyTheNamedPersonsPractices() {
+        String path = root() + "/my-reviews/" + review.getId();
+        assertThat(read(path, first)).isEqualTo(read(ownPath(), first));
+        assertThat(read(path, second)).isEqualTo(read(ownPath(), second));
+        refused(path, admin, HttpStatus.NOT_FOUND);
+        refused(staffPath(), first, HttpStatus.FORBIDDEN);
+        var foreign = data.inAnotherWorkspace(scenario);
+        var foreignAdmin = Objects.requireNonNull(foreign.account().getId());
+        refused(
+                "/workspaces/" + foreign.workspace().getWorkspaceSlug() + "/my-reviews/" + review.getId(),
+                foreignAdmin,
+                HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     void shouldShowAPersonOnlyThePracticesOfTheirOwnWorkBeforeAnyResult() {
         var list = root() + "/my-reviews";
         refused(list + "?size=101", first, HttpStatus.BAD_REQUEST);

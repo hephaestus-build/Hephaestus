@@ -299,6 +299,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.sql("UPDATE review_practice SET status='WITHHELD',reason='EXECUTION_FAILED' WHERE review_id=:review")
                 .param("review", personal.getReviewId())
                 .update();
+        fixtures.feedback(personal, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Posted feedback");
 
         var read = detail(personal);
 
@@ -306,6 +307,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(read.path("cost").path("priced").asBoolean()).isTrue();
         assertThat(read.get("usage").isNull()).isTrue();
         assertThat(read.get("runtime").isNull()).isTrue();
+        assertThat(read.get("results").isNull()).isTrue();
+        assertThat(read.get("feedbackAfterReview").isNull()).isTrue();
+        assertThat(read.get("sealedAt").isNull()).isTrue();
+        assertThat(read.get("feedback").path("delivered").asInt()).isZero();
         assertThat(read.path("status").asString()).isEqualTo("COMPLETE");
         assertThat(read.path("practices").path(0).path("reason").asString()).isEqualTo("EXECUTION_FAILED");
         get("/practices/reviews?reviewId=" + personal.getReviewId())

@@ -122,6 +122,7 @@ public class ReviewSummaryQueryService {
     private Map<UUID, FeedbackAfterReviewDTO> decisions(long workspaceId, Collection<Review> page, boolean own) {
         var ids = page.stream()
                 .filter(TeamAudience::shown)
+                .filter(review -> own || review.getAudience() != ReviewAudience.PERSONAL)
                 .filter(review -> review.getKind() == ReviewKind.ITEM
                         && review.getOrigin() != ReviewOrigin.TRIAL
                         && review.getStatus().isTerminal())
@@ -218,7 +219,7 @@ public class ReviewSummaryQueryService {
             boolean hidden = state == ReviewContentState.HIDDEN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             if (view != null) item = view.titled(review.getId(), item);
-            var feedback = shown && totals
+            var feedback = shown && totals && review.getAudience() != ReviewAudience.PERSONAL
                     ? reads.feedback.getOrDefault(review.getId(), ReviewFeedbackCountsDTO.NONE)
                     : ReviewFeedbackCountsDTO.NONE;
             summaries.put(
@@ -233,7 +234,11 @@ public class ReviewSummaryQueryService {
                             review.getStatus(),
                             hidden ? ReviewContentStates.day(review.getCreatedAt()) : review.getCreatedAt(),
                             hidden ? ReviewContentStates.dayOrNull(review.getCompletedAt()) : review.getCompletedAt(),
-                            hidden ? ReviewContentStates.dayOrNull(review.getSealedAt()) : review.getSealedAt(),
+                            review.getAudience() == ReviewAudience.PERSONAL
+                                    ? null
+                                    : hidden
+                                            ? ReviewContentStates.dayOrNull(review.getSealedAt())
+                                            : review.getSealedAt(),
                             shown ? event : null,
                             hidden ? null : review.getBatchId(),
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
