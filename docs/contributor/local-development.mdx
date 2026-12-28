@@ -264,6 +264,8 @@ To run the page that ships, build it with `vp run build:webapp` before you start
 
 The app has no Vite-level environment variables: the config sets no `envPrefix`, and nothing in `src/` reads `import.meta.env` beyond `DEV`.
 A `webapp/.env` file has no effect.
+The development server reads `BROWSER_FAULT_REPORTS`, `PAGE_EXPERIENCE_METRICS`, and `PAGE_TOOLS` from the shell or `server/.env`.
+Restart the development server and reload the page after you change a switch.
 
 ### Email
 
