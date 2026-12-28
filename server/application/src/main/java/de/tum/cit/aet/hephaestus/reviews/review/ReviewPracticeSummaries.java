@@ -102,7 +102,7 @@ class ReviewPracticeSummaries {
                                 stage,
                                 ReviewWithholdings.shownToStaff(
                                         review.getAudience(), a.shownReason(refusals.get(a.getPracticeId()))),
-                                itemCounts(review, stage, count),
+                                itemCounts(review, count),
                                 results.apply(a.getPracticeId()),
                                 a.getLevel());
                     })
@@ -118,23 +118,18 @@ class ReviewPracticeSummaries {
             Review review, ReviewPractice practice, ReviewItemRepository.@Nullable PracticeCounts stored) {
         if (stored == null || !review.getKind().checksOneItem() || !stored.getEnded())
             return ReviewPracticeStage.of(practice.getStatus(), false, false);
-        return ReviewPracticeStage.of(practice.getStatus(), true, stored.getPending() == 0 && stored.getReviewed() > 0);
+        return ReviewPracticeStage.of(practice.getStatus(), true, stored.getReviewed() > 0);
     }
 
     /**
-     * One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. While
-     * the practice's result is pending, a withheld pair would tell a practice without a result from one with a result.
-     */
-    static ReviewItemCountsDTO itemCounts(
-            Review review, ReviewPracticeStage stage, ReviewItemRepository.@Nullable PracticeCounts stored) {
+     * One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. */
+    static ReviewItemCountsDTO itemCounts(Review review, ReviewItemRepository.@Nullable PracticeCounts stored) {
         if (stored == null) return new ReviewItemCountsDTO(0, 0, 0, 0);
-        return stage == ReviewPracticeStage.RESULT_PENDING
-                ? new ReviewItemCountsDTO(Math.toIntExact(stored.getListed()), 0, 0, 0)
-                : new ReviewItemCountsDTO(
-                        Math.toIntExact(stored.getListed()),
-                        Math.toIntExact(stored.getReviewed()),
-                        Math.toIntExact(stored.getWithheld()),
-                        review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
+        return new ReviewItemCountsDTO(
+                Math.toIntExact(stored.getListed()),
+                Math.toIntExact(stored.getReviewed()),
+                Math.toIntExact(stored.getWithheld()),
+                review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
     }
 
     /** The name of the practice version that a review pinned. */

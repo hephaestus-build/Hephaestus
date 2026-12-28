@@ -175,7 +175,8 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT content->>'answer' FROM review_step WHERE id=?", String.class, agent.id()))
-                .isEqualTo("a private quote");
+                .as("the end of the review removes what its calls kept")
+                .isNull();
     }
 
     @Test

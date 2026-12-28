@@ -37,8 +37,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private static final String QUEUE = "get_review_queue";
     private static final String TIMING = "get_review_timing";
     private static final String HEALTH = "get_review_health";
-    private static final String STEPS = "list_review_steps";
-    private static final String STEP = "get_review_step";
+    private static final String STEPS = "list_review_calls";
+    private static final String STEP = "get_review_call";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -201,7 +201,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 "{\"label\":\"Judge\",\"answer\":\"%s\"}".formatted(words));
 
         JsonNode list = result(STEPS, "{\"reviewId\":\"%s\"}".formatted(review.getReviewId()));
-        JsonNode one = result(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(review.getReviewId(), step));
+        JsonNode one = result(STEP, "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(review.getReviewId(), step));
 
         assertThat(list.path("contentState").asString()).isEqualTo("SHOWN");
         assertThat(list.path("calls").path(1).path("id").asString()).isEqualTo(step.toString());
@@ -218,7 +218,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 List.of(foreign.getReviewId(), foreignStep),
                 List.of(foreign.getReviewId(), step),
                 List.of(review.getReviewId(), foreignStep)))
-            assertRefused(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(asked.getFirst(), asked.getLast()));
+            assertRefused(STEP, "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(asked.getFirst(), asked.getLast()));
     }
 
     @Test
@@ -231,7 +231,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(list.path("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(list.path("calls").isEmpty()).isTrue();
-        assertRefused(STEP, "{\"reviewId\":\"%s\",\"stepId\":\"%s\"}".formatted(review.getReviewId(), step));
+        assertRefused(STEP, "{\"reviewId\":\"%s\",\"callId\":\"%s\"}".formatted(review.getReviewId(), step));
     }
 
     @Test

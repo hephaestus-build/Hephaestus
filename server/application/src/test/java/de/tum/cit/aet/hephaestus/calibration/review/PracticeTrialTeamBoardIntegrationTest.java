@@ -925,30 +925,27 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 response.expectStatus()
                         .isOk()
                         .expectBody()
-                        .jsonPath(path.equals(list) ? "$.steps[0].id" : "$.step.id")
+                        .jsonPath(path.equals(list) ? "$.calls[0].id" : "$.id")
                         .isEqualTo(step.toString());
             else response.expectStatus().isNotFound().expectBody(Void.class);
         }
         try {
             TrialToolCalls.asAdmin(course, account);
             Map<String, Object> all = Map.of("reviewId", trial.toString());
-            Map<String, Object> one = Map.of("reviewId", trial.toString(), "stepId", step.toString());
+            Map<String, Object> one = Map.of("reviewId", trial.toString(), "callId", step.toString());
             if (allowed) {
-                assertThat(calls.call("list_review_steps", all)
+                assertThat(calls.call("list_review_calls", all)
                                 .path("calls")
                                 .path(0)
                                 .path("id")
                                 .asString())
                         .isEqualTo(step.toString());
-                assertThat(calls.call("get_review_step", one)
-                                .path("step")
-                                .path("id")
-                                .asString())
+                assertThat(calls.call("get_review_call", one).path("id").asString())
                         .isEqualTo(step.toString());
             } else {
-                assertThatThrownBy(() -> calls.call("list_review_steps", all))
+                assertThatThrownBy(() -> calls.call("list_review_calls", all))
                         .isInstanceOf(EntityNotFoundException.class);
-                assertThatThrownBy(() -> calls.call("get_review_step", one))
+                assertThatThrownBy(() -> calls.call("get_review_call", one))
                         .isInstanceOf(EntityNotFoundException.class);
             }
         } finally {

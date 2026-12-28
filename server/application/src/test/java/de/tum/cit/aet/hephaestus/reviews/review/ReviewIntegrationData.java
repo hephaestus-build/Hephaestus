@@ -898,7 +898,11 @@ public class ReviewIntegrationData {
 
     public void freeze(Review review, @Nullable Long person, Practice practice) {
         if (person == null) return;
-        var role = practice.getCurrentVersion().getDefinition().path("about").asString(null);
+        var role = jdbc.sql("SELECT definition->>'about' FROM practice_version WHERE id=:id")
+                .param("id", practice.getCurrentVersion().getId())
+                .query(String.class)
+                .optional()
+                .orElse(null);
         if (role != null) freeze(review.getWorkspaceId(), review.getId(), person, AboutRole.valueOf(role));
     }
 

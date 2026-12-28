@@ -554,7 +554,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void recordsOneResultAndAllocatedChildProofForItsExactAttempt() {
+    void recordsOneResultAndAllocatedChildProofForItsAttemptAndLaterOnes() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var receipt = admit(pending, ResultOutcome.NOT_MET);
         assertThat(receipt.resultIds()).hasSize(1);
@@ -566,6 +566,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(snapshots.getFirst().problems().getFirst().id()).isNotNull();
         assertThat(proof.forAttempt(
                         pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 2))
+                .as("a later attempt goes on with what an earlier one saved")
+                .isEqualTo(snapshots);
+        assertThat(proof.forAttempt(
+                        pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 0))
                 .isEmpty();
         assertThat(proof.forAttempt(
                         pending.review().getWorkspaceId(), pending.review().getId(), UUID.randomUUID(), 1))

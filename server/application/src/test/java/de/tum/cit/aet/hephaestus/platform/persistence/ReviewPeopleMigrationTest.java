@@ -48,7 +48,7 @@ class ReviewPeopleMigrationTest {
                 '00000000-0000-0000-0000-000000978031','RUNNING',now(),'upgrade','{}','{}');
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,run_id,lease_epoch,model_kind,
                 call_state,occurred_at,started_at)
-            VALUES('00000000-0000-0000-0000-000000978033',978001,'REVIEW','REVIEW',
+            VALUES('00000000-0000-0000-0000-000000978033',978001,'REVIEW','REVIEW_JOB',
                 '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978031',1,'CHAT','OPEN',now(),now());
             """);
         PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));

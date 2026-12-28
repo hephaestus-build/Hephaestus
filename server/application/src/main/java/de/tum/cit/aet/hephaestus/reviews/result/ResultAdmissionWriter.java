@@ -101,7 +101,11 @@ public class ResultAdmissionWriter {
                 rows.forEach(row -> admitted.add(row.getId()));
                 continue;
             }
-            if (member.getState() != ReviewItemState.LISTED) throw conflict("This practice has ended.");
+            if (member.getState() == ReviewItemState.WITHHELD) {
+                withheld.add(new WithheldItem(
+                        first.practiceId(), first.itemId(), Objects.requireNonNull(member.getReason())));
+                continue;
+            }
             for (var c : group) {
                 if (c != first) assignments.lock(ws, review, jobId, c);
                 var reason = assessment.reason(c.developerId());

@@ -236,7 +236,7 @@ class McpListToolSizeTest {
 
     @Test
     void shouldFitAPageOfStepsInTheBudgetAndPageThem() {
-        var rows = IntStream.range(0, ListReviewStepsTool.PAGE_SIZE + 3)
+        var rows = IntStream.range(0, ListReviewCallsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ReviewCallDTO(
                         UUID.randomUUID(),
                         "a".repeat(64),
@@ -264,10 +264,10 @@ class McpListToolSizeTest {
                 .toList();
         var found = new ReviewCallsDTO(UUID.randomUUID(), ReviewContentState.SHOWN, rows, List.of());
 
-        var first = ListReviewStepsTool.page(found, 0);
-        var last = ListReviewStepsTool.page(found, 1);
+        var first = ListReviewCallsTool.page(found, 0);
+        var last = ListReviewCallsTool.page(found, 1);
 
-        assertThat(first.calls()).hasSize(ListReviewStepsTool.PAGE_SIZE).allSatisfy(step -> {
+        assertThat(first.calls()).hasSize(ListReviewCallsTool.PAGE_SIZE).allSatisfy(step -> {
             assertThat(step.practiceSlugs()).containsExactly("s".repeat(64));
             assertThat(step.label()).isEqualTo("l".repeat(512));
         });
@@ -275,7 +275,7 @@ class McpListToolSizeTest {
         assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
         assertThat(last.calls()).hasSize(3);
         assertThat(last.hasMore()).isFalse();
-        assertThat(ListReviewStepsTool.page(found, Integer.MAX_VALUE).calls()).isEmpty();
+        assertThat(ListReviewCallsTool.page(found, Integer.MAX_VALUE).calls()).isEmpty();
     }
 
     @Test

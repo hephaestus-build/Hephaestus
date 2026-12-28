@@ -303,12 +303,6 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		badgeVariant: "secondary",
 		description: "Being reviewed now.",
 	},
-	RESULT_PENDING: {
-		label: "Finished",
-		icon: HourglassIcon,
-		badgeVariant: "secondary",
-		description: "Its result follows when the review accepts it.",
-	},
 	DONE: {
 		label: "Done",
 		icon: CircleCheckIcon,

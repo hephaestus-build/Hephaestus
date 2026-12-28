@@ -1171,11 +1171,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/calls/{callId}",
 		"access": "internal"
 	},
 	{
@@ -2272,7 +2272,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
 		"access": "internal"
 	},
 	{
