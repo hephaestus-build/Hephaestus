@@ -84,7 +84,8 @@ function serveInstallations(
 			HttpResponse.json([
 				{
 					...workspaceListItem("octo-org", { displayName: "Octo Org" }),
-					hasOwner: true, memberCount: 1,
+					hasOwner: true,
+					memberCount: 1,
 				} satisfies AdminWorkspaceView,
 			]),
 		),

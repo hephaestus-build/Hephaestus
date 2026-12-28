@@ -113,7 +113,7 @@ describe("commandList", () => {
 	});
 
 	it("adds the instance administration for an instance admin, keeping the workspace in view", () => {
-		const commands = commandList({ ...member, isAppAdmin: true });
+		const commands = commandList({ ...member, isAppAdmin: true, showResearch: false });
 		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",

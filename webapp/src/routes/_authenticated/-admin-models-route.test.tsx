@@ -134,6 +134,15 @@ async function openDialog(action: string) {
 }
 
 describe("instance AI models route", () => {
+	it("opens the provider of a linked model", async () => {
+		mockPage(
+			[connection(1, "First"), connection(2, "Second")],
+			[model(18, 1, "First model"), model(25, 2, "Model to repair")],
+		);
+		queryClient = renderRouteAt("/admin/settings/models#model-25");
+		await screen.findByText("Model to repair", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("First model")).toBeNull();
+	});
 	it("links the staged model setup in the admin guide", async () => {
 		mockPage();
 		renderRouteAt("/admin/settings/models");

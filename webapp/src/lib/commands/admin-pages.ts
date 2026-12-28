@@ -139,7 +139,7 @@ export function workspaceAdminEntries({
 }
 
 /** Instance administration. Its pages keep the workspace that the reader came from. */
-export function instanceEntries(chromeWorkspace?: string, showResearch = false): NavigationEntry[] {
+export function instanceEntries(chromeWorkspace?: string, showResearch = true): NavigationEntry[] {
 	const search = { chromeWorkspace };
 	const overview = linkOptions({ to: "/admin", search });
 	const workspaces = linkOptions({ to: "/admin/workspaces", search });

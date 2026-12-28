@@ -66,7 +66,7 @@ export function AdminAccounts({
 	const selected = groups.find((group) => group.value === search.group);
 	const users = selected ? matches.filter(selected.matches) : matches;
 	return (
-		<div className="grid min-w-0 gap-4">
+		<div className="grid min-w-0 grid-cols-1 gap-4">
 			<FilterToolbar
 				hasFilter={Boolean(search.q) || search.group !== undefined}
 				onReset={() => onSearchChange({})}

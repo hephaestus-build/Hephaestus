@@ -75,7 +75,7 @@ export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTable
 	// With no row shown, a search that reads on says so in the table's one row instead.
 	const loadingMore = state.status === "ready" && state.isLoadingMore && users.length > 0;
 	return (
-		<div className="space-y-4">
+		<div className="min-w-0 space-y-4">
 			{!loading && state.refreshFailure !== undefined && (
 				<QueryErrorAlert title="These users may be out of date" {...state.refreshFailure} />
 			)}

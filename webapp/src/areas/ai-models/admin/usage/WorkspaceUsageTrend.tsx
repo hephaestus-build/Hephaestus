@@ -8,19 +8,17 @@ import {
 	ChartTooltip,
 	ChartTooltipContent,
 } from "@/components/ui/chart";
-import { InlineLink } from "@/components/ui/inline-link";
+
 import { asDate } from "@/lib/dates";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 
 import {
 	addMonths,
-	breakdownSpend,
 	dailySpendMatchesTotal,
 	formatDayLabel,
 	formatMonthLabel,
 	purseCap,
 	spendOf,
-	unmeasuredOf,
 	workspaceBudgetProjection,
 } from "./usage-utils";
 
@@ -45,24 +43,15 @@ function dayAmounts(report: WorkspaceLlmUsageReport, purse: Purse) {
 	);
 }
 
-function confirmedThrough(report: WorkspaceLlmUsageReport, purse: Purse, lastDay: number) {
-	return breakdownSpend(
-		report.byDay.filter((row) => (asDate(row.day)?.getUTCDate() ?? Infinity) <= lastDay),
-		purse,
-	);
-}
-
 export default function WorkspaceUsageTrend({
 	report,
 	purse,
 	now,
-	previous,
 	daily = false,
 }: {
 	report: WorkspaceLlmUsageReport;
 	purse: Purse;
 	now: Date;
-	previous?: WorkspaceLlmUsageReport;
 	daily?: boolean;
 }) {
 	if (!dailySpendMatchesTotal(report, purse)) {
@@ -75,7 +64,6 @@ export default function WorkspaceUsageTrend({
 	const through = current ? now.getUTCDate() : lastDay;
 	const { spendUsd, capUsd } = purseCap(report, purse);
 	const cap = current && !daily ? capUsd : undefined;
-	const measured = report.unpricedEventCount === 0 && unmeasuredOf(report, purse).calls === 0;
 	const projection =
 		!daily && through < lastDay ? workspaceBudgetProjection(report, purse, now) : null;
 
@@ -94,27 +82,13 @@ export default function WorkspaceUsageTrend({
 		};
 	});
 
-	const comparable =
-		measured &&
-		previous !== undefined &&
-		previous.month === addMonths(month, -1) &&
-		dailySpendMatchesTotal(previous, purse) &&
-		previous.unpricedEventCount === 0 &&
-		unmeasuredOf(previous, purse).calls === 0 &&
-		(purse === "SHARED" || previous.ownProviderInUse);
-	const comparisonDay =
-		current && previous ? Math.min(through, daysInMonth(previous.month)) : through;
 	const heading = PURSE_DEFS[purse].label;
 	const scaleMax = daily
 		? Math.max(...amounts.values(), 0.01)
 		: Math.max(1, cap ?? 0, projection?.projectedMonthEndUsd ?? 0, spendUsd);
 	return (
 		<div className="min-w-0 space-y-2">
-			{daily ? (
-				<h4 className="font-medium">{heading}</h4>
-			) : (
-				<h3 className="font-medium">{heading}</h3>
-			)}
+			<h4 className="font-medium">{heading}</h4>
 			<p className="text-sm text-muted-foreground">
 				{formatCostUsd(spendUsd)} confirmed{cap === undefined ? "" : ` of ${formatCapUsd(cap)}`}.
 				{projection !== null && (
@@ -128,13 +102,6 @@ export default function WorkspaceUsageTrend({
 					</>
 				)}
 			</p>
-			{comparable && (
-				<p className="text-sm text-muted-foreground">
-					{current
-						? `${formatCostUsd(confirmedThrough(report, purse, comparisonDay))} this month through day ${comparisonDay}, compared with ${formatCostUsd(confirmedThrough(previous, purse, comparisonDay))} through the same day in ${formatMonthLabel(previous.month)}.`
-						: `${formatCostUsd(spendOf(previous, purse))} confirmed in ${formatMonthLabel(previous.month)}.`}
-				</p>
-			)}
 			<ChartContainer config={series} className="aspect-auto h-52 w-full overflow-hidden">
 				<LineChart
 					data={points}
@@ -189,15 +156,7 @@ export default function WorkspaceUsageTrend({
 					)}
 				</LineChart>
 			</ChartContainer>
-			<p className="text-xs text-muted-foreground">
-				Day of month (UTC) · USD
-				{!daily && (
-					<>
-						{" "}
-						· <InlineLink href="#daily-spend">Daily spend table</InlineLink>
-					</>
-				)}
-			</p>
+			<p className="text-xs text-muted-foreground">Day of month (UTC) · USD</p>
 			{projection !== null && (
 				<p className="text-xs text-muted-foreground">
 					The estimate divides confirmed spend by the days elapsed in UTC, including today. The date

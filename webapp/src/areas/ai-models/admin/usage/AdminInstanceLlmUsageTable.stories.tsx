@@ -554,9 +554,7 @@ export const NoProviderCapsSet = meta.story({
 });
 
 /**
- * Verdicts are computed from the workspace's *current* caps, so a finished month can only show a
- * neutral dash — and the budget editor goes with them, since saving one from here would change what
- * runs today.
+ * Only the current limit is known. A past month has neither a comparison nor an editor.
  */
 export const PastMonth = meta.story({
 	args: {
@@ -569,6 +567,8 @@ export const PastMonth = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("progressbar")).toBeNull();
+		await expect(canvas.queryByText(/% used/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /budget for/u })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Example Workspace" })).toHaveAttribute(
 			"href",

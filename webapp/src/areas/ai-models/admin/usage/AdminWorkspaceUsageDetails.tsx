@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import type { PanelState } from "@/lib/panel-state";
@@ -15,6 +16,7 @@ import { LlmUsageByDayTable, LlmUsageByJobTypeTable } from "./LlmUsageBreakdownT
 import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";
 import {
+	dailySpendMatchesTotal,
 	formatMonthLabel,
 	hasBreakdown,
 	hasExpiredDetails,
@@ -45,6 +47,7 @@ export function AdminWorkspaceUsageDetails({
 	isCurrentMonth,
 	monthControl,
 }: AdminWorkspaceUsageDetailsProps) {
+	const [view, setView] = useState<"daily" | "running">("daily");
 	const report = detail.status === "ready" ? detail.report : undefined;
 	const purses = pursesOf(report ?? workspace);
 	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
@@ -109,7 +112,23 @@ export function AdminWorkspaceUsageDetails({
 							<Section level={3} title="By use">
 								<LlmUsageByJobTypeTable report={report} purses={purses} />
 							</Section>
-							<Section level={3} title="By day">
+							<Section
+								level={3}
+								title="By day"
+								actions={
+									report && purses.some((purse) => dailySpendMatchesTotal(report, purse)) ? (
+										<FilterToggle
+											label="Spend"
+											options={[
+												{ value: "daily", label: "Daily" },
+												{ value: "running", label: "Month to date" },
+											]}
+											value={view}
+											onChange={setView}
+										/>
+									) : undefined
+								}
+							>
 								{report &&
 									purses.map((purse) => (
 										<WorkspaceUsageTrend
@@ -117,7 +136,7 @@ export function AdminWorkspaceUsageDetails({
 											report={report}
 											purse={purse}
 											now={now}
-											daily
+											daily={view === "daily"}
 										/>
 									))}
 								<Collapsible id="daily-spend">

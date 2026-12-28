@@ -23,6 +23,7 @@ import {
 import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
 import { AdminInstanceLlmUsageTable } from "@/areas/ai-models/admin/usage/AdminInstanceLlmUsageTable";
 import { AdminSetBudgetDialog } from "@/areas/ai-models/admin/usage/AdminSetBudgetDialog";
+import { InstallationSpend } from "@/areas/ai-models/admin/usage/InstallationSpend";
 import { MonthNavigator } from "@/areas/ai-models/admin/usage/MonthNavigator";
 import {
 	type AdminInstanceUsageView,
@@ -176,6 +177,9 @@ function AdminInstanceUsagePage() {
 				onEditSharedModelBudget={editBudgetFor}
 			/>
 
+			{listQuery.isSuccess && (
+				<InstallationSpend usage={listQuery.data.installation} isCurrentMonth={isCurrentMonth} />
+			)}
 			<NewWorkspaceBudgetSection />
 
 			<AdminSetBudgetDialog

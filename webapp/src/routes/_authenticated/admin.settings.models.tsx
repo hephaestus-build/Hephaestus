@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
@@ -136,6 +136,16 @@ interface ModelSave {
 const creatingOnConnection = (variables: unknown) =>
 	pathNumber(variables, "id") === undefined ? pathNumber(variables, "connectionId") : undefined;
 
+function providerForSelection(
+	connections: LlmConnection[],
+	models: LlmModel[],
+	selected: number | null,
+	hash: string,
+) {
+	const target = selected ?? models.find((model) => hash === `model-${model.id}`)?.connectionId;
+	return connections.find((connection) => connection.id === target) ?? connections[0];
+}
+
 function AdminLlmPage() {
 	const queryClient = useQueryClient();
 
@@ -157,8 +167,6 @@ function AdminLlmPage() {
 
 	const connectionsQuery = useQuery(adminListLlmConnectionsOptions());
 	const connections = connectionsQuery.data ?? [];
-	const selectedConnection =
-		connections.find((c) => c.id === selectedConnectionId) ?? connections[0];
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
@@ -175,6 +183,13 @@ function AdminLlmPage() {
 	});
 	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	const allModels = modelsQuery.data ?? [];
+	const hash = useLocation({ select: (location) => location.hash });
+	const selectedConnection = providerForSelection(
+		connections,
+		allModels,
+		selectedConnectionId,
+		hash,
+	);
 	const modelCounts: Record<number, number> = {};
 	for (const model of allModels) {
 		modelCounts[model.connectionId] = (modelCounts[model.connectionId] ?? 0) + 1;

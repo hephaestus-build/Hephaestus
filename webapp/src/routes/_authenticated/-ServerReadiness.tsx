@@ -96,9 +96,6 @@ export function useServerReadiness() {
 		<>
 			<div id="configuration" className="space-y-2">
 				<InstanceConfigurationReadinessCard state={readinessState} />
-				<p className="text-sm text-muted-foreground">
-					Use your monitoring to check server uptime and backups.
-				</p>
 			</div>
 			<div id="release">
 				<InstanceReleaseCard state={releaseState} />

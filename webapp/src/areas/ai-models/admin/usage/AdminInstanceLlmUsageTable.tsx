@@ -101,7 +101,7 @@ interface CapUsage {
 function capUsage(row: AdminWorkspaceLlmUsage, purse: Purse, isCurrentMonth: boolean): CapUsage {
 	const { capUsd: cap, spendUsd: spend, verdict, choice, ...live } = purseCap(row, purse);
 	const paused = isCurrentMonth && live.paused;
-	const percent = budgetUsedPercent(spend, cap);
+	const percent = isCurrentMonth ? budgetUsedPercent(spend, cap) : undefined;
 	const state = capState(percent, paused, isCurrentMonth);
 	const unchosen = unchosenState(choice);
 	const unpriced = isCurrentMonth && verdict === "UNVERIFIABLE";
@@ -275,7 +275,11 @@ export function AdminInstanceLlmUsageTable({
 								id: purse === "SHARED" ? "sharedCap" : "ownProviderCap",
 								header: () => (
 									<HelpHeader help={CAP_HELP[purse].help}>
-										<PurseLeaf purse={purse}>{CAP_HELP[purse].header}</PurseLeaf>
+										<PurseLeaf purse={purse}>
+											{isCurrentMonth
+												? CAP_HELP[purse].header
+												: `Current ${CAP_HELP[purse].header.toLowerCase()}`}
+										</PurseLeaf>
 									</HelpHeader>
 								),
 								cell: ({ row }) => (
@@ -532,7 +536,7 @@ interface CapCellProps {
 }
 
 function CapCell({ purse, usage, label, workspace, projection }: CapCellProps) {
-	const percent = usage.percent ?? 0;
+	const { percent } = usage;
 	return (
 		<div className="ml-auto flex min-w-34 flex-col items-end gap-1">
 			{usage.cap == null ? (
@@ -540,14 +544,18 @@ function CapCell({ purse, usage, label, workspace, projection }: CapCellProps) {
 			) : (
 				<>
 					<MoneyCell>{formatCapUsd(usage.cap)}</MoneyCell>
-					<CapMeter
-						percent={percent}
-						paused={usage.paused}
-						spendUsd={usage.spend}
-						capUsd={usage.cap}
-						label={`${label} used by ${workspace}`}
-					/>
-					<span className="text-xs text-muted-foreground">{Math.round(percent)}% used</span>
+					{percent !== undefined && (
+						<>
+							<CapMeter
+								percent={percent}
+								paused={usage.paused}
+								spendUsd={usage.spend}
+								capUsd={usage.cap}
+								label={`${label} used by ${workspace}`}
+							/>
+							<span className="text-xs text-muted-foreground">{Math.round(percent)}% used</span>
+						</>
+					)}
 					{projection && (
 						<span className="max-w-40 text-xs whitespace-normal text-muted-foreground">
 							{formatCostUsd(projection.projectedMonthEndUsd)} at this pace by month end

@@ -118,6 +118,7 @@ describe("instance AI usage route", () => {
 			http.get("*/admin/workspaces", () => HttpResponse.json([{ id: 1, workspaceSlug: "acme" }])),
 		);
 		await renderUsageRoute();
+		await screen.findByRole("progressbar", { name: "Installation budget used" });
 		const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Acme" });
 		expect(link.getAttribute("href")).toMatch(/^\/admin\/workspaces\/1\?.*#usage-details$/u);
 		expect(new URL(link.href).searchParams.get("month")).toBe(MONTH);

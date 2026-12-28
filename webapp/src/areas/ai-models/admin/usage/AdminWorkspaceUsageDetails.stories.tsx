@@ -25,6 +25,14 @@ const meta = preview.meta({
 	},
 });
 
+export const ProjectedSpend = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("radio", { name: "Month to date" }));
+		await expect(canvas.getByText(/at month end if the daily average continues/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("radio", { name: "Daily" }));
+		await expect(canvas.queryByText(/at month end if the daily average continues/u)).toBeNull();
+	},
+});
 export const ByUseAndDay = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "By use" })).toBeVisible();
