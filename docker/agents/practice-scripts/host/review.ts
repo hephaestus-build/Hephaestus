@@ -273,7 +273,11 @@ export const runReview: RunReview = async (input, outside) => {
 							did.push({ at: Date.now(), ...tool });
 						},
 						searchedWhole: (pattern) => {
-							if (request.tools && scope.sources.includes("scm.repository.tree")) {
+							if (
+								input.scope === "ITEM" &&
+								request.tools &&
+								scope.sources.includes("scm.repository.tree")
+							) {
 								searched.add(pattern);
 							}
 						},

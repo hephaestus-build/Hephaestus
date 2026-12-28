@@ -1810,3 +1810,32 @@ void test("a malformed answer reports the fault in the chosen outcome branch", a
 	});
 	assert.ok("result" in (scenario.local.results.get("P") ?? {}));
 });
+
+void test("a search in a scan does not count as a search of the repository", async (t) => {
+	const tree = "scm.repository.tree";
+	const file = { source: tree, path: "src/room.ts", text: "export const room = 1;\n" };
+	const scenario = await setup(
+		t,
+		workflowCode(
+			'await agent("Read", { work: await work.parts() });',
+			'return { outcome: "DOES_NOT_APPLY", reason: "The file takes no lock." };',
+		),
+		undefined,
+		(input) => {
+			Object.assign(input, { scope: "SCAN", kind: "scm.file", item: { path: file.path } });
+			Object.assign(input.practices[0] ?? {}, { sources: [{ kind: tree, required: true }] });
+		},
+		[file],
+	);
+	await scenario.run(async (task) => {
+		task.searchedWhole("lock");
+		return accept(task, "Read.");
+	});
+	const saved = scenario.local.results.get("P");
+	assert.ok(saved !== undefined && "read" in saved, JSON.stringify(saved));
+	assert.equal(saved.read[tree]?.state, "WHOLE");
+	assert.equal(saved.read[tree].searched, undefined);
+	for (const call of scenario.local.calls.values()) {
+		assert.deepEqual("searched" in call ? (call.searched ?? []) : [], []);
+	}
+});

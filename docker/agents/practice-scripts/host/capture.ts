@@ -839,7 +839,8 @@ export async function openCapture(folder: string) {
 						leftOut = `${changePaths.length} of ${availableToRead.length} files`;
 					}
 					const programRead = [...observations].some((entry) => readUnits.get(entry) === source);
-					const searched = source === TREE_SOURCE ? [...searches] : [];
+					// A scan sees only its own file, so a search there says nothing about the repository.
+					const searched = source === TREE_SOURCE && assigned === undefined ? [...searches] : [];
 					const readDiff = source === DIFF_SOURCE && readChange;
 					const listed = source === DIFF_SOURCE && listedChange && !cut && !readDiff;
 					if (
