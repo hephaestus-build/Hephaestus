@@ -27,7 +27,7 @@ final class LegacyBoundaryBaseline {
     private static final Path DIRECTORY = Path.of("src/test/resources/architecture");
     private static final String ADVICE =
             "Module-boundary violations. Use or add an interface of the owner instead of a line"
-                    + " (scripts/verticals/README.md § When a list refuses an entry)."
+                    + " (docs/contributor/system-design.mdx)."
                     + " Remove or lower the line of one you fixed";
 
     private LegacyBoundaryBaseline() {}

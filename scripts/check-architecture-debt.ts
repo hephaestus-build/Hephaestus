@@ -2,35 +2,21 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { debtBase } from "./lib/debt-ratchet.ts";
-import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
-import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
-import { canExpose, movedUses } from "./verticals/moved-uses.ts";
-import { repositoryPath } from "./verticals/paths.ts";
-import {
-	main,
-	packageName,
-	placed,
-	renamed,
-	type Sources,
-	withNestedNames,
-} from "./verticals/plan.ts";
 import {
 	BASELINE_DIRECTORY,
 	DEBT_MARKER,
 	isDebt,
 	isFrozen,
-	projectStores,
 	storeEntry,
-} from "./verticals/store.ts";
+} from "./lib/architecture-baselines.ts";
+import { debtBase } from "./lib/debt-ratchet.ts";
+import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
-export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
+export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-baselines.ts";
 
 interface Entry {
 	readonly count: number;
-	/** Whether the line writes its count. */
-	readonly counted: boolean;
 	readonly reason: string;
 	readonly line: number;
 }
@@ -46,12 +32,12 @@ function entries(name: string, source: string): Map<string, Entry> {
 			heading = isFrozen(name) && comment !== DEBT_MARKER ? comment.replace(/^#\s*/u, "") : "";
 			continue;
 		}
-		const { key, count, counted } = entry;
+		const { key, count } = entry;
 		const reason = entry.reason || heading;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
-		result.set(key, { count, counted, reason, line: index + 1 });
+		result.set(key, { count, reason, line: index + 1 });
 	}
 	return result;
 }
@@ -85,17 +71,11 @@ function hasDebtList(name: string, source: string, base?: string) {
 	return true;
 }
 
-export function baselineCount(
-	name: string,
-	source: string,
-	base?: string,
-	projected?: string,
-	exposed?: ReturnType<typeof movedUses>,
-): DebtCount[] {
+export function baselineCount(name: string, source: string, base?: string): DebtCount[] {
 	if (!hasDebtList(name, source, base)) {
 		return [];
 	}
-	const previous = entries(name, projected ?? base ?? "");
+	const previous = entries(name, base ?? "");
 	const frozen = base !== undefined && isFrozen(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
@@ -106,20 +86,11 @@ export function baselineCount(
 		if (old !== undefined && entry.count <= old.count) {
 			continue;
 		}
-		// A new count on a listed use is a new use. Only a use that the base has without a line can enter with a move.
-		const arrives = old === undefined && exposed?.(name, key, entry.count, entry.counted) === true;
-		if (arrives) {
-			if (entry.reason === "") {
-				problems.push(
-					`${name}:${String(entry.line)}: give the reason for ${key}, which this move exposes.`,
-				);
-			}
-		} else if (frozen) {
+
+		if (frozen) {
 			problems.push(
-				`${name}:${String(entry.line)}: this list can only shrink, so it cannot take ${key}. Use an interface that the owner publishes, or add one to the owner: scripts/verticals/README.md#when-a-list-refuses-an-entry.`,
+				`${name}:${String(entry.line)}: this list can only shrink, so it cannot take ${key}. Use an interface that the owner publishes, or add one to the owner: docs/contributor/system-design.mdx.`,
 			);
-		} else if (projected !== undefined) {
-			problems.push(`${name}:${String(entry.line)}: a package move cannot add or increase ${key}.`);
 		} else if (entry.reason === "") {
 			problems.push(
 				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
@@ -129,65 +100,7 @@ export function baselineCount(
 	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
 }
 
-// Compare both sides in the checkout's namespace. Only an old source that
-// disappeared and a new source at its mapped destination, with its new name, establish a rename.
-function movedSources(cwd: string, revision: string) {
-	const deleted = git(
-		["diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", revision, "--", main],
-		cwd,
-	);
-	const moved = new Map<string, string>();
-	for (const file of deleted.split("\0")) {
-		if (!file.endsWith(".java")) {
-			continue;
-		}
-		const relative = file.slice(main.length);
-		const target = main + renamed(placed("java", relative));
-		const current = path.join(cwd, target);
-		if (
-			!existsSync(path.join(cwd, file)) &&
-			existsSync(current) &&
-			readFileSync(current, "utf8")
-				.split(/\r?\n/u)
-				.includes(`package ${packageName(target)};`)
-		) {
-			moved.set(file, target);
-		}
-	}
-	const files: Sources = moved.size === 0 ? new Map() : sourceSnapshot(revision, cwd);
-	for (const [file, target] of moved) {
-		if (!files.has(target)) {
-			continue;
-		}
-		// Two packages can become one. The description that was there stays.
-		if (!target.endsWith("/package-info.java")) {
-			throw new Error(`Existing source cannot receive a rename: ${target}`);
-		}
-		moved.delete(file);
-	}
-	return { files, moved };
-}
-
-function withPresentNames(cwd: string, list: string) {
-	return withNestedNames(list, (file) => {
-		const now = path.join(cwd, main, file);
-		return existsSync(now) ? readFileSync(now, "utf8") : undefined;
-	});
-}
-
-function project(cwd: string, { files, moved }: ReturnType<typeof movedSources>) {
-	const lists = projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
-	return new Map([...lists].map(([file, list]) => [file, withPresentNames(cwd, list)]));
-}
-
-export function projectedBaselines(cwd: string, revision: string) {
-	return project(cwd, movedSources(cwd, revision));
-}
-
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
-	const change = revision === undefined ? undefined : movedSources(cwd, revision);
-	const moves = change !== undefined && change.moved.size > 0;
-	const projected = change === undefined ? undefined : project(cwd, change);
 	const listed =
 		revision === undefined
 			? new Set<string>()
@@ -196,39 +109,21 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	// A change can give a nested type its new name without moving a file, so the base list needs the names too.
 	const before = (name: string) =>
 		revision !== undefined && listed.has(name)
-			? withPresentNames(cwd, git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd))
+			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
 			: undefined;
-	const listedBefore = (name: string) =>
-		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name);
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
 	for (const name of listed.difference(new Set(current))) {
 		if (!name.endsWith(".txt")) {
 			continue;
 		}
-		const base = listedBefore(name);
+		const base = before(name);
 		if (base !== undefined && isDebt(base) && entries(name, base).size > 0) {
 			throw new Error(`${name}: restore the file, or empty the list in an earlier change.`);
 		}
 	}
-	const known = moves
-		? movedUses(
-				change.files,
-				change.moved,
-				listedBefore,
-				() =>
-					javaFiles(path.join(cwd, main)).map(
-						(file) => main + repositoryPath(path.relative(path.join(cwd, main), file)),
-					),
-				(file) => {
-					const now = path.join(cwd, file);
-					return existsSync(now) ? readFileSync(now, "utf8") : undefined;
-				},
-			)
-		: undefined;
 	const now = (name: string) => {
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -239,10 +134,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		.flatMap((name) => {
 			const source = now(name);
 			const base = revision === undefined ? source : before(name);
-			const exposed = canExpose(name) ? known : undefined;
-			const projection = projected?.get(`${BASELINE_DIRECTORY}/${name}`);
-			const moved = projection ?? (exposed ? base : undefined);
-			const counts = baselineCount(name, source, base, moved, exposed);
+			const counts = baselineCount(name, source, base);
 			const count = counts[0];
 			if (
 				base !== undefined &&
@@ -251,8 +143,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 				count.problems.length === 0
 			) {
 				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
-				// A package move exposes uses that were inside one module. Each still needs a reason.
-				if (count.total > allowed && exposed === undefined) {
+				if (count.total > allowed) {
 					throw new Error(`${name} grew from ${String(allowed)} to ${String(count.total)}`);
 				}
 			}
@@ -339,7 +230,7 @@ function metrics(lean: Leanness): Record<string, number> {
 }
 
 function sources(cwd: string): { relative: string; source: string }[] {
-	const root = path.join(cwd, main);
+	const root = path.join(cwd, "server/application/src/main/java/de/tum/cit/aet/hephaestus");
 	if (!existsSync(root)) {
 		throw new Error(`Missing Java source root ${root}`);
 	}
