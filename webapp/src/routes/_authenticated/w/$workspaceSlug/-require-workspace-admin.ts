@@ -3,7 +3,13 @@ import { redirect } from "@tanstack/react-router";
 
 import type { Workspace } from "@/api/types.gen";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import type { WorkspaceRouteAccess } from "@/lib/workspace-route-access";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
+
+export const workspaceAdminAccess = {
+	role: "ADMIN",
+	instanceAdmin: true,
+} satisfies WorkspaceRouteAccess;
 
 export async function requireWorkspaceAdmin({
 	context,

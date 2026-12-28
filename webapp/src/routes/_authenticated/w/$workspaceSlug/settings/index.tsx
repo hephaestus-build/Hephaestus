@@ -7,7 +7,10 @@ import { WorkspaceNameSettings } from "@/areas/workspaces/admin/settings/Workspa
 import { WorkspaceSuspendSettings } from "@/areas/workspaces/admin/settings/WorkspaceSuspendSettings";
 import { useWorkspaceFirstVisit } from "@/areas/workspaces/hooks/use-workspace-first-visit";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 import {
 	getWorkspaceQueryKey,
@@ -45,6 +48,7 @@ import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/settings/")({
+	staticData: { workspaceAccess: { ...workspaceAdminAccess, suspended: true } },
 	beforeLoad: requireWorkspaceAdmin,
 	head: workspaceAdminHead(PAGE_LABELS["workspace-settings"]),
 	// A write keeps the workspace it was made in: its callbacks, its pending state and an open

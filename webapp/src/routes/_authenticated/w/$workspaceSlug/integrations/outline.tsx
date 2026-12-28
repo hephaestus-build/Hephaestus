@@ -8,7 +8,10 @@ import {
 	useCredentialDraft,
 } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 import { ServiceFailedEvents } from "./-ServiceFailedEvents";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
@@ -28,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/outline")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	validateSearch: z.object({
 		cleanupConnection: z.number().int().positive().optional().catch(undefined),

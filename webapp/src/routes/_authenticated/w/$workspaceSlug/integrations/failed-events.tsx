@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 import { FailedEvents } from "@/areas/connections/admin/integrations/FailedEvents";
 import { useWorkspaceFailedEvents } from "@/areas/connections/hooks/use-failed-events";
@@ -11,6 +14,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/failed-events")(
 	{
+		staticData: { workspaceAccess: workspaceAdminAccess },
 		beforeLoad: requireWorkspaceAdmin,
 		head: workspaceAdminHead(PAGE_LABELS["failed-events"]),
 		// The events replayed on this page belong to one workspace.

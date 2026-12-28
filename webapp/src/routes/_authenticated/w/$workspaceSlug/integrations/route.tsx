@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 import { getIntegrationCatalogOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import { WorkspaceSyncFreshnessBanner } from "@/areas/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
@@ -9,6 +12,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	head: workspaceAdminHead(PAGE_LABELS.integrations),
 	component: IntegrationsSection,

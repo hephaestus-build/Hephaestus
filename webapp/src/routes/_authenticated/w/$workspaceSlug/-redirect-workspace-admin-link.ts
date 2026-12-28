@@ -1,5 +1,11 @@
 import { redirect, type ParsedLocation } from "@tanstack/react-router";
 
+declare module "@tanstack/react-router" {
+	interface StaticDataRouteOption {
+		redirectOnly?: true;
+	}
+}
+
 export function redirectWorkspaceAdminLink(
 	workspaceSlug: string,
 	destination: string,

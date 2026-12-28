@@ -49,7 +49,12 @@ export function WorkspaceNameSettings({
 				{error !== undefined && (
 					<QueryErrorAlert title="We could not save the workspace name" error={error} />
 				)}
-				<Button type="submit" pending={pending} disabled={!changed}>
+				<Button
+					type="submit"
+					pending={pending}
+					disabled={!changed}
+					data-agent-confirm="Changes this workspace’s display name."
+				>
 					{pending ? "Saving…" : "Save name"}
 				</Button>
 			</form>

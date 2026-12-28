@@ -4,7 +4,10 @@ import { type ReactNode, useId } from "react";
 import { z } from "zod";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 import {
 	getConnectionSyncStatusQueryKey,
@@ -31,6 +34,7 @@ import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	validateSearch: z.object({ attention: z.boolean().optional().catch(undefined) }),
 	head: workspaceAdminHead(PAGE_LABELS.integrations),

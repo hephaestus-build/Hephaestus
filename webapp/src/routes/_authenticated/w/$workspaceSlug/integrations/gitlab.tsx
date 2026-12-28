@@ -3,11 +3,15 @@ import { redirectWorkspaceAdminLink } from "@/routes/_authenticated/w/$workspace
 
 import { workspaceAdminHead } from "@/lib/page-title";
 
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 import { scmSearch, workspaceScmKind } from "./-scm-route-data";
 import { ScmIntegrationPage } from "./-ScmIntegrationPage";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/gitlab")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: async (options) => {
 		await requireWorkspaceAdmin(options);
 		const { params, location } = options;

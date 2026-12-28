@@ -4,6 +4,7 @@ import { redirectWorkspaceAdminLink } from "@/routes/_authenticated/w/$workspace
 import { workspaceScmKind } from "../../integrations/-scm-route-data";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
+	staticData: { redirectOnly: true },
 	beforeLoad: async (options) => {
 		const { params, location } = options;
 		const kind = await workspaceScmKind(options);

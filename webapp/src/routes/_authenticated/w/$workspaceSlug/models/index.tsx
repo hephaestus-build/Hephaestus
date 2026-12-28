@@ -11,7 +11,10 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import {
@@ -89,6 +92,7 @@ const modelsSearchSchema = z.object({
 });
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/models/")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	head: workspaceAdminHead(PAGE_LABELS["workspace-ai-models"]),
 	validateSearch: modelsSearchSchema,

@@ -3,7 +3,10 @@ import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 import {
 	getLlmUsageReportOptions,
@@ -27,6 +30,7 @@ import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/models/usage")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	head: workspaceAdminHead(PAGE_LABELS["workspace-ai-usage"]),
 	component: AdminUsageContainer,

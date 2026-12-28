@@ -4,6 +4,7 @@ import { redirectWorkspaceAdminLink } from "@/routes/_authenticated/w/$workspace
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/outline")(
 	{
+		staticData: { redirectOnly: true },
 		beforeLoad: ({ params, location }) =>
 			redirectWorkspaceAdminLink(params.workspaceSlug, "integrations/outline", location),
 	},

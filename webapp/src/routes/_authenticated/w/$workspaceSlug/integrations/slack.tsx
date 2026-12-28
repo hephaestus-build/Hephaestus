@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 import { ServiceFailedEvents } from "./-ServiceFailedEvents";
 
 import { useState } from "react";
@@ -24,6 +27,7 @@ import { useConnectResult } from "./-connect-result";
 import { connectResultSearch } from "./-connect-result-search";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/integrations/slack")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	head: workspaceAdminHead("Slack"),
 	validateSearch: z.object({

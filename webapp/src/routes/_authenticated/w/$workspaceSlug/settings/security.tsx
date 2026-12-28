@@ -9,9 +9,13 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { workspaceAdminHead } from "@/lib/page-title";
 
-import { requireWorkspaceAdmin } from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
+import {
+	requireWorkspaceAdmin,
+	workspaceAdminAccess,
+} from "@/routes/_authenticated/w/$workspaceSlug/-require-workspace-admin";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/settings/security")({
+	staticData: { workspaceAccess: workspaceAdminAccess },
 	beforeLoad: requireWorkspaceAdmin,
 	head: workspaceAdminHead(PAGE_LABELS["workspace-security"]),
 	remountDeps: ({ params }) => params.workspaceSlug,

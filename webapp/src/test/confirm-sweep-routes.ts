@@ -341,6 +341,14 @@ function pageIds(route: unknown): string[] {
 	if (!isRecord(route) || typeof route.id !== "string") {
 		return [];
 	}
+	const options = route.options;
+	if (
+		isRecord(options) &&
+		isRecord(options.staticData) &&
+		options.staticData.redirectOnly === true
+	) {
+		return [];
+	}
 	const { children } = route;
 	const nested = isRecord(children) || Array.isArray(children) ? Object.values(children) : [];
 	return nested.length === 0 ? [route.id] : nested.flatMap(pageIds);
