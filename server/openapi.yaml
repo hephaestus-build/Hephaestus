@@ -18566,6 +18566,42 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-catalog
+    patch:
+      operationId: changePracticeSending
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePracticeSendingRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change sending for selected practices
+      tags:
+      - practice-catalog
   /workspaces/{workspaceSlug}/practices/feedback/on-work:
     get:
       description: "Read-only metadata for up to 50 in-context pieces of feedback\
@@ -27061,6 +27097,35 @@ components:
       - kind
       - position
       - workflow
+    Change:
+      type: object
+      properties:
+        expected:
+          $ref: "#/components/schemas/Settings"
+        groupSlug:
+          type: string
+          maxLength: 200
+          minLength: 0
+        next:
+          $ref: "#/components/schemas/Settings"
+        practiceId:
+          type: string
+          pattern: "^[1-9][0-9]{0,18}$"
+      required:
+      - expected
+      - next
+      - practiceId
+    ChangePracticeSendingRequest:
+      type: object
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Change"
+          maxItems: 250
+          minItems: 1
+      required:
+      - changes
     ChangePracticeStateRequest:
       type: object
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
@@ -44427,6 +44492,18 @@ components:
             \ work."
       required:
       - defaultProjectEndsOn
+    Settings:
+      type: object
+      properties:
+        decided:
+          type: boolean
+        mode:
+          $ref: "#/components/schemas/FeedbackMode"
+        workCopyEnabled:
+          type: boolean
+      required:
+      - decided
+      - workCopyEnabled
     Severity:
       type: string
       enum:

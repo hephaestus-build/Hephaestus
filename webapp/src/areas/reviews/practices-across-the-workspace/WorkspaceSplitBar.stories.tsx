@@ -26,10 +26,10 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 developers in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet. You are in the Mixed feedback part.",
+			"28 people in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet. You are in the Mixed feedback part.",
 		);
 		await expect(canvas.getByText("You")).toBeVisible();
-		await expect(canvas.getByText("28 developers")).toBeVisible();
+		await expect(canvas.getByText("28 people")).toBeVisible();
 		// A range, not a point: the bracket is as wide as the part it stands over.
 		const bracket = canvasElement.querySelector<HTMLElement>('[data-slot="you-bracket"]');
 		const part = canvas.getByTitle("Mixed feedback: 7");
@@ -56,24 +56,24 @@ export const SpreadHidden = meta.story({
 	args: { split: totalOnly(28), yourStanding: "STRENGTH" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 developers in this workspace. Their split stays hidden to protect small counts.",
+			"28 people in this workspace. Their split stays hidden to protect small counts.",
 		);
 		await expect(
 			canvas.getByText("Their split stays hidden to protect small counts."),
 		).toBeVisible();
-		await expect(canvas.getByText("28 developers")).toBeVisible();
+		await expect(canvas.getByText("28 people")).toBeVisible();
 		// No part to stand over, so no bracket: the reader's own standing is on their Practice profile.
 		await expect(canvas.queryByText("You")).toBeNull();
 	},
 });
 
-/** Fewer than 5 developers in total: the server sends no cell and no total, so the track stays empty. */
+/** Fewer than 5 people in total: the server sends no cell and no total, so the track stays empty. */
 export const TooFewToSplit = meta.story({
 	args: { split: totalOnly(null), yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
 		await expect(
-			canvas.getByText("Fewer than 5 developers have a standing here, so the split stays hidden."),
+			canvas.getByText("Fewer than 5 people have a standing here, so the split stays hidden."),
 		).toBeVisible();
 	},
 });
@@ -84,7 +84,7 @@ export const ReaderNotCounted = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("You")).toBeNull();
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
-			"28 developers in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet.",
+			"28 people in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet.",
 		);
 	},
 });
@@ -94,7 +94,7 @@ export const NobodyYet = meta.story({
 	args: { split: split(0, 0, 0, 0), yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
-		await expect(canvas.getByText("No developer has a standing yet.")).toBeVisible();
+		await expect(canvas.getByText("No person has a standing yet.")).toBeVisible();
 	},
 });
 

@@ -6980,6 +6980,23 @@ export const zSetReviewScheduleEnabledRequest = z.object({
 	enabled: z.boolean().optional(),
 });
 
+export const zSettings = z.object({
+	decided: z.boolean(),
+	mode: zFeedbackMode.optional(),
+	workCopyEnabled: z.boolean(),
+});
+
+export const zChange = z.object({
+	expected: zSettings,
+	groupSlug: z.string().min(0).max(200).optional(),
+	next: zSettings,
+	practiceId: z.string().regex(/^[1-9][0-9]{0,18}$/),
+});
+
+export const zChangePracticeSendingRequest = z.object({
+	changes: z.array(zChange).min(1).max(250),
+});
+
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
 
 export const zJudgedScanReportItem = z.object({

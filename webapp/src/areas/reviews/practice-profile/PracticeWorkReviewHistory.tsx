@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import { formatDateTime, formatShortDay } from "@/lib/dates";
+import { itemName } from "@/lib/item-kinds";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -52,7 +53,7 @@ function eventsOf(results: readonly ResultList[], feedback: readonly PracticePag
 		}
 		const row = work.get(item.id);
 		row?.events.push({ id: card.id, at: card.readAt, kind: "feedback" });
-		if (card.response?.createdAt !== undefined) {
+		if (card.response?.createdAt !== undefined && card.response.resolution !== undefined) {
 			row?.events.push({ id: card.id, at: card.response.createdAt, kind: "answer" });
 		}
 	}
@@ -91,7 +92,7 @@ function WorkEventMark({
 		return (
 			<span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={at}>
 				<Icon aria-hidden className="size-4" />
-				{label} · <time dateTime={event.at.toISOString()}>{formatShortDay(event.at)}</time>
+				{label} · <time dateTime={event.at.toISOString()}>{at}</time>
 			</span>
 		);
 	}
@@ -102,7 +103,7 @@ function WorkEventMark({
 			size="sm"
 			onPressedChange={() => onSelect(event.id)}
 			pressed={selected === event.id}
-			aria-label={`${event.result.item.label} · ${at} · ${label}`}
+			aria-label={`${itemName(event.result.item)} · ${at} · ${label}`}
 		>
 			<Icon aria-hidden className={statusToneClass(badgeVariant)} />
 			<time dateTime={event.at.toISOString()}>{formatShortDay(event.at)}</time>
@@ -168,7 +169,7 @@ export function PracticeWorkReviewHistory({
 		<Section
 			id="practice-history"
 			title="Work reviewed for this practice"
-			description={rows.length > 0 ? count : undefined}
+			description={rows.length > 0 ? `${count}. In recorded order.` : undefined}
 			actions={
 				rows.length > 0 ? (
 					<Button variant="outline" size="sm" onClick={() => setTable(!table)}>
@@ -215,7 +216,7 @@ export function PracticeWorkReviewHistory({
 						{rows.map(({ item, events }) => (
 							<TableRow key={item.id}>
 								<TableCell>
-									{item.label} {item.title}
+									{itemName(item)} {item.title}
 								</TableCell>
 								<TableCell>
 									<WorkEventSequence {...{ events, selected, onSelect }} />
@@ -232,7 +233,7 @@ export function PracticeWorkReviewHistory({
 							className="grid items-start gap-2 py-3 sm:grid-cols-[minmax(10rem,1fr)_2fr]"
 						>
 							<p className="text-sm font-medium">
-								{item.label} {item.title}
+								{itemName(item)} {item.title}
 							</p>
 							<WorkEventSequence {...{ events, selected, onSelect }} />
 						</li>

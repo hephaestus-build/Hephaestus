@@ -29,7 +29,7 @@ const meta = preview.meta({
 
 export const RevisionsOnOneRow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("1 piece of work · 2 reviews shown")).toBeVisible();
+		await expect(canvas.getByText(/1 piece of work · 2 reviews shown/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /not met/iu }));
 		await expect(args.onSelect).toHaveBeenLastCalledWith("earlier");
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));

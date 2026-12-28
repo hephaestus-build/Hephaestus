@@ -22,6 +22,7 @@ import type {
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import {
+	zChangePracticeSendingRequest,
 	zPublishPracticeVersionsRequest,
 	zSavePracticeDraftRequest,
 	zUsePracticeVersionsRequest,
@@ -32,6 +33,7 @@ import {
 	catalogOrigin,
 	chosenFeedbackMode,
 	definitionOf,
+	inheritedFeedbackMode,
 	mockPracticeOf,
 } from "@/mocks/fixtures/practice";
 
@@ -47,10 +49,25 @@ const guidance = {
 	guide: { markdown: "Add the commands you ran and say what a reviewer should see.", figures: {} },
 	visual: null,
 };
+const verificationGuidance = {
+	...guidance,
+	visual: {
+		svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 212">\n  <text class="pv-fill-ink" x="0" y="16" font-size="16" font-weight="600">Check left out</text>\n  <rect class="pv-fill-surface pv-stroke-muted" x="0.75" y="32.75" width="302.5" height="150.5" rx="8" stroke-width="1.5"/>\n  <g transform="translate(16 48)"><circle class="pv-stroke-ink" cx="4" cy="3" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M4 5.5v5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="4" cy="13" r="2.5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="12" cy="13" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M12 10.5V6a3 3 0 0 0-3-3H7.5" fill="none" stroke-width="1.5" stroke-linecap="round"/></g>\n  <rect class="pv-fill-muted" x="44" y="51" width="160" height="10" rx="3"/>\n  <rect class="pv-fill-muted" x="16" y="80" width="232" height="6" rx="3"/>\n  <rect class="pv-fill-muted" x="16" y="92" width="168" height="6" rx="3"/>\n  <text class="pv-fill-muted" x="16" y="123" font-size="15">Fixed the login flow</text>\n  <text class="pv-fill-muted" x="0" y="208" font-size="15">Change waits</text>\n  <text class="pv-fill-ink" x="336" y="16" font-size="16" font-weight="600">Check spelled out</text>\n  <rect class="pv-fill-surface pv-stroke-muted" x="336.75" y="32.75" width="302.5" height="150.5" rx="8" stroke-width="1.5"/>\n  <g transform="translate(352 48)"><circle class="pv-stroke-ink" cx="4" cy="3" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M4 5.5v5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="4" cy="13" r="2.5" fill="none" stroke-width="1.5"/><circle class="pv-stroke-ink" cx="12" cy="13" r="2.5" fill="none" stroke-width="1.5"/><path class="pv-stroke-ink" d="M12 10.5V6a3 3 0 0 0-3-3H7.5" fill="none" stroke-width="1.5" stroke-linecap="round"/></g>\n  <rect class="pv-fill-muted" x="380" y="51" width="160" height="10" rx="3"/>\n  <rect class="pv-fill-muted" x="352" y="80" width="232" height="6" rx="3"/>\n  <rect class="pv-fill-muted" x="352" y="92" width="168" height="6" rx="3"/>\n  <text class="pv-fill-accent" x="352" y="123" font-size="15">Open login</text>\n  <text class="pv-fill-accent" x="352" y="143" font-size="15">Enter wrong password</text>\n  <text class="pv-fill-accent" x="352" y="163" font-size="15">Expect error message</text>\n  <text class="pv-fill-ink" x="336" y="208" font-size="15">Checked in minutes</text>\n</svg>',
+		alt: "Two records of verification. One says only that tests ran. The other gives the command, its output, and a repeatable check.",
+	},
+	guide: {
+		markdown:
+			"## How to do it\n\n- Write the check for the main effect of your change, the one that your title or issue names.\n- Say where to start, such as a screen, a command, a named test or a preview that you wrote. You do not need to repeat the setup steps that your README gives.\n- Say what to do there, such as run, select, enter or restart.\n- Say what the reviewer will see when it works. For example, instead of “Fixed the login flow”, write “Sign in with a wrong password. The form says that the password is wrong”.\n- If the check needs a key, a device or test data, say how to get it.\n\n## When it does not apply\n\n- The change is empty.\n- The change only fixes whitespace or formatting, or moves files without changing them.\n- The change only adds planning notes.\n- The change only adds a diagram and the README text that explains it.\n- The change only explains the design or a tool in the README, with no setup, run or deploy steps.\n- The change only adds or removes starter code, such as an unused “Hello World” view or Xcode’s placeholder text.\n\nIt still applies when the change adds setup, run or deploy steps, or changes settings, dependencies, tests or build scripts.\nIt also applies when starter code sits beside a real change.\n\n## Common mistakes\n\n- Thinking that you need a long, numbered test plan. One sentence that names where to look and what is there now can be enough. An example is “The settings screen now shows a dark mode switch”.\n- Writing “Testing: N/A” or leaving the heading empty. That tells the reviewer nothing. Instead, write the check, or name the issue whose acceptance criteria give it, such as with “Closes #12”.\n- Listing the parts that you added, such as “a service, a model and a view”. Instead, say what the reviewer will now see.\n- Leaving a check that names a button or a screen that the change does not have. Instead, update the check to match the button or screen that the change has.\n\n## Sources\n\n- [Merge request workflow](https://docs.gitlab.com/development/contributing/merge_request_workflow/), GitLab. Its definition of done asks for the steps or setup that reviewers need to see the change.\n- [Differential user guide: test plans](https://we.phorge.it/book/phorge/article/differential_test_plans/), Phorge, the maintained fork of the Phabricator code review tool. A test plan lists repeatable steps, with enough detail that someone new to the change can check how it behaves.\n- [Commit message style guide](https://fuchsia.dev/fuchsia-src/contribute/commit-message-style-guide), Fuchsia project at Google. A `Test:` line tells reviewers which tests ran, and complex test steps go in a linked issue.",
+		figures: {},
+	},
+};
 const verify = mockPracticeOf({
 	id: "214",
 	...story.feedback.verify.practice,
-	definition: definitionOf({ name: story.feedback.verify.practice.name, guidance }),
+	definition: definitionOf({
+		name: story.feedback.verify.practice.name,
+		guidance: verificationGuidance,
+	}),
 	version: { number: 7 },
 });
 const waiting = mockPracticeOf({
@@ -94,6 +111,7 @@ const practices = [
 		mockPracticeOf({
 			id: offPracticeIds.get(source.slug) ?? String(230 + position),
 			slug: source.slug,
+			kind: source.itemKind,
 			groupSlug: source.group.slug,
 			definition: definitionOf({
 				name: source.name,
@@ -292,40 +310,72 @@ const catalog = [
 	},
 ] satisfies CatalogPracticeSummary[];
 const tileWindow = z.enum(["DAYS_7", "DAYS_30", "DAYS_90", "ALL_TIME"]);
-const practiceMode = z.object({ feedbackMode: z.enum(["OFF", "AUTOMATIC"]).nullable() });
+const practiceMode = z.object({
+	feedbackMode: z.enum(["OFF", "ON_REQUEST", "AUTOMATIC"]).nullable(),
+});
+
+const admittedCount = (count: number) => (count === 0 || count >= 5 ? count : null);
 
 function reviewPeriod(request: Request): Wire<ReviewOverview> {
 	const params = new URL(request.url).searchParams;
 	const from = params.get("from") ?? daysAgo(7);
 	const to = params.get("to") ?? daysAgo(0);
-	const met = new Date(to).getTime() >= new Date(daysAgo(2)).getTime() ? 22 : 14;
-	const results = { met, notMet: 6, doesNotApply: 0, couldNotDetermine: 5 };
-	const feedback = {
-		delivered: 8,
-		withheld: 5,
-		ready: 0,
-		rejected: 0,
-		failed: 0,
-		replaced: 0,
-		unconfirmed: 0,
+	const since = new Date(from).getTime();
+	const until = new Date(to).getTime();
+	const belongs = (at: string | null) =>
+		at !== null && new Date(at).getTime() >= since && new Date(at).getTime() < until;
+	const reviews = orbitCourse.reviews.filter(({ createdAt }) => belongs(createdAt));
+	const observations = orbitCourse.observations.filter(({ recordedAt }) => belongs(recordedAt));
+	const outcomeCounts = (rows: typeof observations) => ({
+		met: admittedCount(rows.filter(({ outcome }) => outcome === "MET").length),
+		notMet: admittedCount(rows.filter(({ outcome }) => outcome === "NOT_MET").length),
+		doesNotApply: admittedCount(rows.filter(({ outcome }) => outcome === "DOES_NOT_APPLY").length),
+		couldNotDetermine: admittedCount(
+			rows.filter(({ outcome }) => outcome === "COULD_NOT_DETERMINE").length,
+		),
+	});
+	const feedbackCounts = (rows: typeof observations) => {
+		const ids = new Set(rows.map(({ id }) => id));
+		const pieces = orbitCourse.feedback.filter(({ resultId }) => ids.has(resultId));
+		return {
+			delivered: admittedCount(pieces.filter(({ state }) => state === "DELIVERED").length),
+			withheld: admittedCount(pieces.filter(({ state }) => state === "WITHHELD").length),
+			ready: admittedCount(pieces.filter(({ state }) => state === "READY").length),
+			rejected: 0,
+			failed: admittedCount(pieces.filter(({ state }) => state === "FAILED").length),
+			replaced: 0,
+			unconfirmed: admittedCount(pieces.filter(({ state }) => state === "UNCONFIRMED").length),
+		};
 	};
+	const marked = (rows: typeof observations) =>
+		admittedCount(rows.filter(({ markedIncorrectAt }) => markedIncorrectAt !== null).length);
 	return {
 		from,
 		to,
 		bucket: "DAY",
 		buckets: [],
-		reviews: { cancelled: 0, complete: 36, failed: 0, partial: 0, queued: 0, running: 0 },
-		results,
-		feedback,
-		resultsMarkedIncorrect: 5,
-		practices: [verify, waiting].map((practice) => ({
-			practiceSlug: practice.slug,
-			practiceName: practice.currentVersion.name ?? practice.slug,
-			group,
-			results,
-			feedback,
-			resultsMarkedIncorrect: 5,
-		})),
+		reviews: {
+			cancelled: reviews.filter(({ status }) => status === "CANCELLED").length,
+			complete: reviews.filter(({ status }) => status === "COMPLETE").length,
+			failed: reviews.filter(({ status }) => status === "FAILED").length,
+			partial: reviews.filter(({ status }) => status === "PARTIAL").length,
+			queued: reviews.filter(({ status }) => status === "QUEUED").length,
+			running: reviews.filter(({ status }) => status === "RUNNING").length,
+		},
+		results: outcomeCounts(observations),
+		feedback: feedbackCounts(observations),
+		resultsMarkedIncorrect: marked(observations),
+		practices: practices.map((practice) => {
+			const matching = observations.filter((row) => row.practice.slug === practice.slug);
+			return {
+				practiceSlug: practice.slug,
+				practiceName: practice.currentVersion.name ?? practice.slug,
+				group: groups.find(({ slug }) => slug === practice.groupSlug) ?? null,
+				results: outcomeCounts(matching),
+				feedback: feedbackCounts(matching),
+				resultsMarkedIncorrect: marked(matching),
+			};
+		}),
 	};
 }
 
@@ -337,7 +387,7 @@ const alexReviews = new Map(
 const personalResults = orbitCourse.observations.flatMap((observation) => {
 	const review = alexReviews.get(observation.reviewId);
 	const practice = practices.find(({ slug }) => slug === observation.practice.slug);
-	if (review === undefined || practice === undefined || observation.recordedAt === null) {
+	if (review === undefined || practice === undefined) {
 		return [];
 	}
 	const row = {
@@ -562,6 +612,26 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 			records.set(slug, updated);
 			candidates.delete(slug);
 			return HttpResponse.json([updated]);
+		}),
+		http.patch(`${ws}/practices/feedback-modes`, async ({ request }) => {
+			const answer = zChangePracticeSendingRequest.safeParse(await request.json());
+			if (!admin || !answer.success) {
+				return forbidden();
+			}
+			for (const { practiceId, next } of answer.data.changes) {
+				const current = all().find(({ id }) => id === practiceId);
+				if (!current) {
+					return missing();
+				}
+				const { mode, decided, workCopyEnabled } = next;
+				const feedbackMode = mode == null ? inheritedFeedbackMode() : chosenFeedbackMode(mode);
+				records.set(current.slug, {
+					...current,
+					sendingDecided: decided,
+					feedbackMode: { ...feedbackMode, workCopyEnabled },
+				});
+			}
+			return new HttpResponse(null, { status: 204 });
 		}),
 		http.patch(`${ws}/practices/:slug/feedback-mode`, async ({ params, request }) => {
 			const slug = String(params.slug);

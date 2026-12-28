@@ -1,0 +1,170 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { getFeedbackModeRollupOptions } from "@/api/@tanstack/react-query.gen";
+import { changePracticeSending } from "@/api/sdk.gen";
+import type { ChangePracticeSendingRequest, Practice } from "@/api/types.gen";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
+import {
+	FEEDBACK_MODE_DESCRIPTIONS,
+	FEEDBACK_MODE_LABELS,
+	FEEDBACK_MODE_ORDER,
+	type FeedbackMode,
+} from "@/lib/practice-feedback-mode";
+import { problemDetailOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
+import { inlinePasskey } from "@/runtime/auth/passkey-challenge";
+
+import { useRefreshPractices } from "./admin/practices/-refresh-practices";
+
+type Change = ChangePracticeSendingRequest["changes"][number];
+type Choice = FeedbackMode | "workspace";
+
+function settingsOf(practice: Practice): Change["expected"] {
+	return {
+		mode: practice.feedbackMode.override ?? undefined,
+		workCopyEnabled: practice.feedbackMode.workCopyEnabled,
+		decided: practice.sendingDecided,
+	};
+}
+
+function sendingChanges(practices: readonly Practice[], choice: Choice) {
+	return practices.flatMap((practice) => {
+		const expected = settingsOf(practice);
+		const next = {
+			mode: choice === "workspace" ? undefined : choice,
+			workCopyEnabled: choice === "workspace" || expected.workCopyEnabled,
+			decided: true,
+		};
+		if (
+			expected.mode === next.mode &&
+			expected.workCopyEnabled === next.workCopyEnabled &&
+			expected.decided
+		) {
+			return [];
+		}
+		return [
+			{
+				practice,
+				change: {
+					practiceId: practice.id,
+					groupSlug: practice.groupSlug ?? undefined,
+					expected,
+					next,
+				} satisfies Change,
+			},
+		];
+	});
+}
+
+function modeOf(settings: Change["expected"], fallback: FeedbackMode | undefined) {
+	if (!settings.decided) {
+		return "Not sending yet";
+	}
+	if (settings.mode != null) {
+		return FEEDBACK_MODE_LABELS[settings.mode];
+	}
+	return fallback === undefined
+		? "Workspace default"
+		: `${FEEDBACK_MODE_LABELS[fallback]} · Workspace default`;
+}
+
+export function usePracticeSendingBatch(workspaceSlug: string) {
+	const refresh = useRefreshPractices(workspaceSlug);
+	const [subject, setSubject] = useState<readonly Practice[] | null>(null);
+	const [undo, setUndo] = useState<Change[]>([]);
+	const [choice, setChoice] = useState<Choice>("workspace");
+	const defaults = useQuery({
+		...getFeedbackModeRollupOptions({ path: { workspaceSlug }, ...inlinePasskey }),
+		enabled: subject !== null,
+	});
+	const mutation = useMutation({
+		mutationFn: async ({ changes }: { changes: Change[]; applying: boolean }) =>
+			changePracticeSending({
+				path: { workspaceSlug },
+				body: { changes },
+				...inlinePasskey,
+				throwOnError: true,
+			}),
+		onSuccess: async (_answer, { changes, applying }) => {
+			setUndo(
+				applying
+					? changes.map((change) => ({ ...change, expected: change.next, next: change.expected }))
+					: [],
+			);
+			await refresh();
+		},
+		onError: (error) =>
+			toast.error("We could not change sending", { description: problemDetailOf(error) }),
+	});
+	const changes = sendingChanges(subject ?? [], choice);
+	return {
+		open: (practices: readonly Practice[]) => {
+			setChoice("workspace");
+			setSubject(practices);
+		},
+		pending: mutation.isPending,
+		undo: undo.length > 0 && (
+			<div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+				<p>
+					Changed sending for {undo.length} {undo.length === 1 ? "practice" : "practices"}.
+				</p>
+				<Button
+					variant="outline"
+					pending={mutation.isPending}
+					onClick={() => mutation.mutate({ changes: undo, applying: false })}
+				>
+					Undo sending changes
+				</Button>
+			</div>
+		),
+		dialog: (
+			<ConfirmDialog
+				subject={subject}
+				title={(practices) =>
+					`Change sending for all ${practices.length} ${practices.length === 1 ? "practice" : "practices"}?`
+				}
+				description="This changes the listed practices. Practices added later keep their setting or follow the workspace default."
+				details={() => (
+					<div className="space-y-3">
+						<RadioGroup value={choice} onValueChange={setChoice} aria-label="Sending mode">
+							<RadioGroupCard value="workspace">Workspace default</RadioGroupCard>
+							{FEEDBACK_MODE_ORDER.map((mode) => (
+								<RadioGroupCard key={mode} value={mode}>
+									{FEEDBACK_MODE_LABELS[mode]}
+								</RadioGroupCard>
+							))}
+						</RadioGroup>
+						{choice !== "workspace" && (
+							<p className="text-sm text-muted-foreground">{FEEDBACK_MODE_DESCRIPTIONS[choice]}</p>
+						)}
+						{changes.length === 0 ? (
+							<p className="text-sm">No practices would change.</p>
+						) : (
+							<ul
+								className="max-h-52 space-y-2 overflow-auto text-sm"
+								aria-label="Practices that will change"
+							>
+								{changes.map(({ practice, change }) => (
+									<li key={practice.id}>
+										<strong>{practice.currentVersion.name ?? practice.slug}</strong> ·{" "}
+										{modeOf(change.expected, practice.feedbackMode.effective)} →{" "}
+										{modeOf(change.next, defaults.data?.defaultMode)}
+									</li>
+								))}
+							</ul>
+						)}
+					</div>
+				)}
+				detailsPending={changes.length === 0 || mutation.isPending}
+				confirmLabel="Apply sending changes"
+				confirmVariant="default"
+				onConfirm={() =>
+					mutation.mutate({ changes: changes.map(({ change }) => change), applying: true })
+				}
+				onClose={() => setSubject(null)}
+			/>
+		),
+	};
+}

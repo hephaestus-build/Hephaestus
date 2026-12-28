@@ -5,6 +5,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import { handlers as practices } from "#screenshot/areas/practices";
 import { handlers as workspace } from "#screenshot/workspace";
+import { zChangePracticeSendingRequest } from "@/api/zod.gen";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -105,4 +106,51 @@ it("keeps the active version in use while an admin saves and publishes an edit",
 	expect(screen.getAllByText("In use · Version 7").length).toBeGreaterThan(0);
 	await user.click(useVersion);
 	await screen.findByText("In use · Version 8", undefined, ROUTE_RENDER_WAIT);
+});
+
+it("previews a group's sending changes and undoes each practice's earlier setting", async () => {
+	const changes: unknown[] = [];
+	server.use(
+		http.patch("*/workspaces/orbit/practices/feedback-modes", async ({ request }) => {
+			changes.push(await request.json());
+			return new HttpResponse(null, { status: 204 });
+		}),
+		...practices("ADMIN"),
+		...workspace("ADMIN"),
+	);
+	renderRouteAtWithRouter(list);
+	const user = userEvent.setup();
+	await user.click(
+		await screen.findByRole(
+			"button",
+			{ name: "Group actions for Packaging work for review" },
+			ROUTE_RENDER_WAIT,
+		),
+	);
+	await user.click(
+		await screen.findByRole("menuitem", { name: "Change sending for all 3 practices" }),
+	);
+	await user.click(screen.getByRole("radio", { name: "On request" }));
+	expect(screen.getByRole("list", { name: "Practices that will change" }).textContent).toContain(
+		"Workspace default → On request",
+	);
+	await user.click(screen.getByRole("button", { name: "Apply sending changes" }));
+	await user.click(await screen.findByRole("button", { name: "Undo sending changes" }));
+	await waitFor(() => expect(changes).toHaveLength(2));
+	const applied = zChangePracticeSendingRequest.parse(changes[0]);
+	const reverted = zChangePracticeSendingRequest.parse(changes[1]);
+	expect(reverted.changes).toStrictEqual(
+		applied.changes.map((change) => ({ ...change, expected: change.next, next: change.expected })),
+	);
+});
+
+it("retains a work kind this client does not recognize until the person clears it", async () => {
+	server.use(...practices("ADMIN"), ...workspace("ADMIN"));
+	const { router } = renderRouteAtWithRouter(`${list}&practiceKind=lab.protocol`);
+	await screen.findByText("No matching practices", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("combobox", { name: "Work type" }).textContent).toContain("Other work");
+	expect(router.state.location.search.practiceKind).toBe("lab.protocol");
+	await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+	await screen.findByRole("link", { name: "State how to verify the change" }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.search.practiceKind).toBeUndefined();
 });

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
-import { SendIcon } from "lucide-react";
+import { EllipsisIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
 
@@ -63,6 +63,12 @@ import { FeedbackSendingStatus } from "@/components/practice-vocabulary/Feedback
 import { REVIEWED_BY_LABELS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
 	Item,
@@ -78,7 +84,7 @@ import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { formatDate } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
-import { itemKindLabel } from "@/lib/item-kinds";
+import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
 import { pageTitle } from "@/lib/page-title";
 import { combinePanelStates, type LoadState, panelState, queryLoadState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
@@ -366,6 +372,7 @@ function PracticeGuidePanel({
 	const practiceSlug = admin?.slug ?? member?.practice.slug;
 	const reviewedBy = definition?.reviewedBy.by ?? member?.practice.reviewedBy;
 	const kind = admin?.kind ?? member?.practice.kind;
+	const WorkIcon = itemKindIcon(kind);
 	const standing = standings?.groups
 		.flatMap((group) => group.practices)
 		.find((practice) => practice.practiceSlug === practiceSlug);
@@ -394,7 +401,10 @@ function PracticeGuidePanel({
 					{kind !== undefined && (
 						<>
 							<dt className="text-muted-foreground">Work</dt>
-							<dd>{itemKindLabel(kind)}</dd>
+							<dd className="inline-flex items-center gap-2">
+								<WorkIcon aria-hidden className="size-4" />
+								{itemKindLabel(kind)}
+							</dd>
 						</>
 					)}
 					{reviewedBy !== undefined && (
@@ -798,6 +808,18 @@ function PracticeSending({
 				Sending <strong className="text-foreground">{practiceSendingLabel(admin)}</strong>
 			</span>
 			{actions}
+			{admin.state === "ACTIVE" && (
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={<Button variant="ghost" size="icon-sm" aria-label="Practice actions" />}
+					>
+						<EllipsisIcon aria-hidden />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent>
+						<DropdownMenuItem onSelect={() => setStop(true)}>Stop practice</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
 			{deliveryStatus !== undefined && defaults !== undefined && admin.state === "ACTIVE" && (
 				<span className="basis-full">
 					<FeedbackSendingStatus
@@ -811,11 +833,7 @@ function PracticeSending({
 					/>
 				</span>
 			)}
-			{admin.state === "ACTIVE" && (
-				<Button size="sm" variant="ghost" onClick={() => setStop(true)}>
-					Stop practice
-				</Button>
-			)}
+
 			<ConfirmDialog
 				subject={sending ? name : null}
 				title={(practice) => `Start sending for ${practice}?`}

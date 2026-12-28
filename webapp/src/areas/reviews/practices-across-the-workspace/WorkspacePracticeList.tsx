@@ -42,7 +42,7 @@ interface WorkspacePracticeListProps {
 	editing?: ReactNode;
 	comparison?: ReactNode;
 	standingError?: ReactNode;
-	groupDetails?: (slug: string) => ReactNode;
+	groupDetails?: (group: GroupRef) => ReactNode;
 }
 
 export function WorkspacePracticeList({
@@ -108,7 +108,7 @@ export function WorkspacePracticeList({
 			)}
 			{editing === undefined && hasBars && <SplitLegend scope="practice" />}
 			{groups.map(
-				({ group, rows, split, yourStanding, yourBasis, hidden, actions: groupActions }) => {
+				({ group, rows, split, yourStanding, yourBasis, hidden, actions: groupActions }, index) => {
 					const name = group?.name ?? "Ungrouped";
 					const visual = group ? getGroupVisual(group.icon, group.color) : undefined;
 					return (
@@ -129,9 +129,12 @@ export function WorkspacePracticeList({
 									{yourBasis && <StandingBasisNote basis={yourBasis} />}
 								</div>
 							)}
-							{group !== null && groupDetails?.(group.slug)}
+							{group !== null && groupDetails?.(group)}
 							{rows.length > 0 && (
-								<Collapsible defaultOpen>
+								<Collapsible
+									key={hasFilters ? "filtered" : "all"}
+									defaultOpen={index === 0 || hasFilters || editing !== undefined}
+								>
 									<CollapsibleSummary>Practices in {name}</CollapsibleSummary>
 									<CollapsibleContent>
 										<ItemGroup variant="outline" aria-label={name}>

@@ -39,7 +39,12 @@ export const PRACTICES_SEARCH_DEFAULTS = filterSchema.parse({});
 export const practicesSearchSchema = filterSchema.extend({
 	view: pageViewSchema,
 	practiceQuery: z.string().max(200).catch("").default(""),
-	practiceKind: z.string().max(100).optional().catch(undefined),
+	practiceKind: z
+		.string()
+		.max(100)
+		.regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/u)
+		.optional()
+		.catch(undefined),
 	practiceDecision: z.boolean().optional().catch(undefined),
 	// The practice row the workspace's group level marks, written by a switch from the reader's own.
 	practice: z.string().min(1).max(200).optional().catch(undefined),

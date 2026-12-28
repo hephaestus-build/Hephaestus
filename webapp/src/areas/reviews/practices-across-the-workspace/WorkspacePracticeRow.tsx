@@ -11,6 +11,7 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { itemKindIcon, itemKindLabel } from "@/lib/item-kinds";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -18,6 +19,7 @@ import { WorkspaceSplitBar } from "./WorkspaceSplitBar";
 
 interface WorkspacePracticeRowProps {
 	name: string;
+	kind?: string;
 	/** A link whose visible text is the practice name. */
 	link: ReactNode;
 	description?: string | null;
@@ -34,6 +36,7 @@ interface WorkspacePracticeRowProps {
 /** A practice in its workspace group, with optional management controls. */
 export function WorkspacePracticeRow({
 	name,
+	kind,
 	link,
 	description,
 	metadata,
@@ -44,6 +47,7 @@ export function WorkspacePracticeRow({
 	actions,
 	selection,
 }: WorkspacePracticeRowProps) {
+	const Icon = kind === undefined ? ClipboardCheckIcon : itemKindIcon(kind);
 	return (
 		<Item variant="row" role="listitem">
 			<ItemMedia variant="icon">
@@ -54,12 +58,15 @@ export function WorkspacePracticeRow({
 						onCheckedChange={(checked) => selection.onChange(checked)}
 					/>
 				) : (
-					<ClipboardCheckIcon aria-hidden />
+					<Icon aria-hidden />
 				)}
 			</ItemMedia>
 			<ItemContent>
 				<ItemTitle>{link}</ItemTitle>
 				{hasText(description) && <ItemDescription>{description}</ItemDescription>}
+				{kind !== undefined && (
+					<span className="text-xs text-muted-foreground">{itemKindLabel(kind)}</span>
+				)}
 				{metadata}
 			</ItemContent>
 			{!selection && split && (

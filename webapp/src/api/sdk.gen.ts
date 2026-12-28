@@ -106,6 +106,7 @@ export { bindPracticeGroup } from "./sdk/bindPracticeGroup.gen.js";
 export { callbackGet } from "./sdk/callbackGet.gen.js";
 export { cancelErasure } from "./sdk/cancelErasure.gen.js";
 export { cancelReview } from "./sdk/cancelReview.gen.js";
+export { changePracticeSending } from "./sdk/changePracticeSending.gen.js";
 export { checkPracticeFiles } from "./sdk/checkPracticeFiles.gen.js";
 export { checkResearchRemovals } from "./sdk/checkResearchRemovals.gen.js";
 export { claimGitHubInstallation } from "./sdk/claimGitHubInstallation.gen.js";

@@ -32,7 +32,7 @@ export const Member = meta.story({
 			"href",
 			"/w/orbit/practices/214",
 		);
-		await expect(canvas.getByRole("img")).toHaveAccessibleName(/^7 developers/u);
+		await expect(canvas.getByRole("img")).toHaveAccessibleName(/^7 people/u);
 		await expect(canvas.queryByText("You")).toBeNull();
 	},
 });
