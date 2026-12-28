@@ -26,14 +26,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-@Import(MonitoredPullRequestData.class)
 class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String QUEUE = "get_review_queue";

@@ -77,7 +77,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -96,7 +95,6 @@ import tools.jackson.databind.node.ObjectNode;
  * config audit row, and has a reverse. A grant without {@code practices:write} cannot call them.
  */
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-@Import(MonitoredPullRequestData.class)
 class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String TRY = "try_practice";
