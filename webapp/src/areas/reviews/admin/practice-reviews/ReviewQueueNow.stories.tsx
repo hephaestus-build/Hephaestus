@@ -101,6 +101,7 @@ export const Busy = meta.story({
 		await expect(levelsOpenedBy(oldest)).toEqual(["review:0c0c0c0c-0000-4000-8000-000000000003"]);
 		const rows = rowsOf(canvas);
 		await expect(rows).toHaveLength(3);
+		await expect(rows[0]?.parentElement?.tagName).toBe("TBODY");
 		// A small table: work, state and how long, each column lined up down the rows.
 		await expect(
 			within(canvas.getByRole("table", { name: "First in the queue" }))
