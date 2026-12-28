@@ -133,7 +133,10 @@
 			"contract": "PracticeWorkflows",
 			"kind": "call",
 			"calls": [
+				"defaultWorkflow(): WorkflowContentDTO",
 				"files(workspaceId: long, workflowId: long): Map<String, String>",
+				"forVersions(workspaceId: long, versionIds: Set<Long>): Map<Long, WorkflowContentDTO>",
+				"meta(workflowSource: String): WorkflowMetaDTO",
 				"pinned(workspaceId: long, versionIds: Set<Long>): Map<Long, PinnedWorkflow>"
 			]
 		},
@@ -151,12 +154,6 @@
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
 				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
 			]
-		},
-		{
-			"module": "Practices",
-			"contract": "ReviewDigests",
-			"kind": "call",
-			"calls": ["withSameDigest(workspaceId: long, versionId: long): Set<Long>"]
 		},
 		{
 			"module": "Practices",
@@ -512,11 +509,6 @@
 		},
 		{
 			"module": "Practices",
-			"value": "PinnedWorkflow.Step",
-			"parts": ["name: String", "label: String", "kind: String"]
-		},
-		{
-			"module": "Practices",
 			"value": "PinnedWorkflow.Workflow",
 			"parts": [
 				"id: long",
@@ -524,9 +516,7 @@
 				"version: int",
 				"name: String",
 				"digest: String",
-				"runsTogether: boolean",
-				"steps: List<PinnedWorkflow.Step>",
-				"modelPurposes: Map<String, List<String>>"
+				"content: WorkflowContentDTO"
 			]
 		},
 		{
@@ -671,6 +661,26 @@
 				"whyItMatters: String?",
 				"whatGoodLooksLike: String?"
 			]
+		},
+		{
+			"module": "Practices",
+			"value": "WorkflowContentDTO",
+			"parts": [
+				"name: String",
+				"digest: String",
+				"files: Map<String, String>",
+				"meta: WorkflowMetaDTO?"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "WorkflowMetaDTO",
+			"parts": ["name: String", "phases: List<WorkflowMetaDTO.PhaseDTO>", "models: List<String>"]
+		},
+		{
+			"module": "Practices",
+			"value": "WorkflowMetaDTO.PhaseDTO",
+			"parts": ["title: String", "detail: String?"]
 		},
 		{
 			"module": "Reviews",
