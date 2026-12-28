@@ -265,7 +265,7 @@ export function AdminWorkspacesTable({
 											})}
 										>
 											<Settings aria-hidden />
-											Admin
+											Administration
 										</Link>
 									</div>
 								)}

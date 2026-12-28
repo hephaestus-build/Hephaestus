@@ -77,7 +77,8 @@ export function ServerActivityPanel({ state, queue }: { state: ActivityState; qu
 				<QueryErrorAlert title="We could not load server activity" {...state} />
 			)}
 			{state.status === "loading" && (
-				<div aria-label="Loading server activity" aria-busy="true">
+				<div aria-busy="true">
+					<span className="sr-only">Loading server activity…</span>
 					<Skeleton className="h-52 w-full" aria-hidden />
 				</div>
 			)}
