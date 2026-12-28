@@ -269,7 +269,7 @@ public class PracticePageFeedbackService {
             case PRACTICE_PAGE ->
                 row.getState() == FeedbackState.READY
                         || row.getState() == FeedbackState.DELIVERED
-                        || row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null;
+                        || (row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null);
             case ON_WORK ->
                 row.getDeliveredAt() != null
                         && (FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState())
