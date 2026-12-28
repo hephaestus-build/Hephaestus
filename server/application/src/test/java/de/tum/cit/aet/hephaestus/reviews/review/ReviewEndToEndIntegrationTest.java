@@ -2071,6 +2071,64 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var report = comparisons.report(act, ws, started.comparisonId());
         assertThat(report.models()).containsOnlyKeys(trials);
         assertThat(report.usage()).containsOnlyKeys(trials);
+
+        var other = saved(work, work.item(), practice, owner);
+        var path = "/workspaces/" + work.workspace().getWorkspaceSlug()
+                + "/practice-trials/comparisons/matrix?practiceId=" + practice.getId()
+                + "&caseRefs=" + saved.caseRef() + "," + other.caseRef() + "&practiceVersionIds=";
+        String token = "mock-jwt-user-sub-" + owner;
+        var matrix = path + String.join(",", versions);
+        client.get()
+                .uri(matrix)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.rows[0].caseRef")
+                .isEqualTo(saved.caseRef().toString())
+                .jsonPath("$.rows[0].expected")
+                .doesNotExist()
+                .jsonPath("$.rows[0].tests.length()")
+                .isEqualTo(2)
+                .jsonPath("$.rows[0].tests[0].state")
+                .isEqualTo("finished")
+                .jsonPath("$.rows[0].tests[0].outcome.summary")
+                .exists()
+                .jsonPath("$.rows[1].caseRef")
+                .isEqualTo(other.caseRef().toString())
+                .jsonPath("$.rows[1].tests")
+                .isEmpty()
+                .jsonPath("$.totals[0].cost")
+                .doesNotExist();
+        var later = comparisons.start(
+                act, ws, UUID.randomUUID(), new ComparisonRequestDTO(saved.caseRef(), List.of(versions.getFirst())));
+        client.get()
+                .uri(matrix)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.rows[0].tests.length()")
+                .isEqualTo(2)
+                .jsonPath("$.rows[0].tests[?(@.state == 'queued')].reviewId")
+                .isEqualTo(List.of(later.reviewIds().getFirst().toString()));
+        for (String invalid : List.of("0,1", "1,1", "1", "bad,2", "1,2,3,4,5,6")) {
+            client.get()
+                    .uri(path + invalid)
+                    .headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
+        client.get()
+                .uri(matrix.replace(
+                        other.caseRef().toString(), UUID.randomUUID().toString()))
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     @Test
@@ -2108,7 +2166,32 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(trials).hasSize(1);
         var trial = trials.getFirst();
         assertThat(inputs.state(ws, trial)).isEqualTo(SavedTrialInputs.State.READY);
+        var history = "/workspaces/" + work.workspace().getWorkspaceSlug() + "/practice-trials?practiceId="
+                + practice.getId();
+        client.get()
+                .uri(history)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].ownTrialId")
+                .isEqualTo(trial.toString());
         assertThat(inputs.check(ws, trial)).isCloseTo(saved.expiresAt(), within(1, ChronoUnit.SECONDS));
+
+        var candidate = runtime.useModelProgram(ws, practice, "export {};\n");
+        var matrix = "/workspaces/" + work.workspace().getWorkspaceSlug()
+                + "/practice-trials/comparisons/matrix?practiceId=" + practice.getId()
+                + "&caseRefs=" + saved.caseRef() + "&practiceVersionIds=" + version + "," + candidate.getId();
+        client.get()
+                .uri(matrix)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.rows[0].tests[0].reviewId")
+                .isEqualTo(trial.toString());
 
         targets.recordRepositoryReaders(
                 targets.beginReadersProof(ws, monitor.getId(), monitor.getNativeId(), provider),
@@ -2117,6 +2200,23 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> comparisons.start(act, ws, UUID.randomUUID(), request))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(inputs.state(ws, trial)).isEqualTo(SavedTrialInputs.State.PAUSED);
+        client.get()
+                .uri(matrix)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        client.get()
+                .uri(history)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + owner))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].status")
+                .isEqualTo("QUEUED")
+                .jsonPath("$.content[0].ownTrialId")
+                .doesNotExist();
         assertThatThrownBy(() -> inputs.check(ws, trial))
                 .as("a later attempt gets no copy")
                 .isInstanceOf(ReviewSourceNotReadyException.class);

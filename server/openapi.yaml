@@ -16015,51 +16015,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-group
-  /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode:
-    patch:
-      operationId: setGroupFeedbackMode
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: groupSlug
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetFeedbackModeRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PracticeGroup"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - practice-group
   /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/reviews:
     get:
       operationId: listOwnGroupReviews
@@ -16125,6 +16080,197 @@ paths:
       summary: List your reviews in a practice group
       tags:
       - practice-group-detail
+  /workspaces/{workspaceSlug}/practice-pages:
+    get:
+      operationId: listMemberPractices
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberPractice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - practice-catalog
+  /workspaces/{workspaceSlug}/practice-pages/admin:
+    get:
+      operationId: listAdminPracticePages
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Practice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - practice-catalog
+  /workspaces/{workspaceSlug}/practice-pages/{practiceId}:
+    get:
+      operationId: getMemberPracticePage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Page"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - practice-catalog
+  /workspaces/{workspaceSlug}/practice-pages/{practiceId}/admin:
+    get:
+      operationId: getAdminPracticePage
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Practice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - practice-catalog
+  /workspaces/{workspaceSlug}/practice-pages/{practiceId}/files:
+    get:
+      operationId: getPracticePageFiles
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - practice-catalog
   /workspaces/{workspaceSlug}/practice-profile/overview:
     get:
       description: "Returns the practices met as a strength, every change to a standing,\
@@ -16378,6 +16524,56 @@ paths:
       tags:
       - Practice Settings
   /workspaces/{workspaceSlug}/practice-trials:
+    get:
+      operationId: listPracticeTests
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: practiceId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          minimum: 1
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          maximum: 10000
+          minimum: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOPracticeTestSummary"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Practice reviews
     post:
       description: "Runs the practice on the item as a review does, but records no\
         \ observation and sends no feedback. The trial counts against the workspace's\
@@ -16727,6 +16923,65 @@ paths:
       summary: Read the workspace’s running and queued comparison tests
       tags:
       - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/comparisons/matrix:
+    get:
+      operationId: getPracticeComparisonMatrix
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: practiceId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: caseRefs
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 25
+          minItems: 1
+      - in: query
+        name: practiceVersionIds
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+          maxItems: 5
+          minItems: 2
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeComparisonMatrix"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Compare the latest tests of each version on selected saved cases
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/comparisons/plan:
     post:
       operationId: planPracticeComparison
@@ -16998,6 +17253,42 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-catalog
+    patch:
+      operationId: changePracticeSending
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePracticeSendingRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change sending for selected practices
+      tags:
+      - practice-catalog
   /workspaces/{workspaceSlug}/practices/feedback/on-work:
     get:
       description: "Read-only metadata for up to 50 in-context pieces of feedback\
@@ -17060,6 +17351,13 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: practiceId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
       responses:
         "200":
           content:
@@ -18713,6 +19011,69 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Review a repository
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/by-practice:
+    get:
+      description: "Live work only. Results count by recording time, runs and feedback\
+        \ by creation time. Answers are the latest responses to that feedback. The\
+        \ range is widened to whole UTC days: from rounds down and to rounds up to\
+        \ a UTC midnight, and the response's from and to give the range counted."
+      operationId: getPracticeActivity
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Inclusive lower bound; defaults to seven days before to. A range
+          spans at most 400 days.
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: Exclusive upper bound; defaults to now
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: "True counts all of the workspace's practice reviews: from the\
+          \ UTC day of the first one's request, whatever from says, so the range may\
+          \ span more than 400 days. The response's from says where it started."
+        in: query
+        name: allTime
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeActivity"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Compare weekly results and checks by practice
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/feedback:
@@ -24861,6 +25222,40 @@ components:
       - kind
       - position
       - workflow
+    Change:
+      type: object
+      properties:
+        expected:
+          $ref: "#/components/schemas/Settings"
+        groupSlug:
+          type: string
+          maxLength: 200
+          minLength: 0
+        next:
+          $ref: "#/components/schemas/Settings"
+        practiceId:
+          type: string
+          pattern: "^[1-9][0-9]{0,18}$"
+      required:
+      - expected
+      - next
+      - practiceId
+    ChangePracticeSendingRequest:
+      type: object
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Change"
+          maxItems: 250
+          minItems: 1
+        settingsEtag:
+          type: string
+          maxLength: 64
+          minLength: 1
+      required:
+      - changes
+      - settingsEtag
     ChangePracticeStateRequest:
       type: object
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
@@ -24998,6 +25393,41 @@ components:
       - STANDARD_CHANGED
       - INCOMPLETE
       - MIXED
+    ComparisonCase:
+      type: object
+      properties:
+        caseRef:
+          type: string
+          format: uuid
+        expected:
+          $ref: "#/components/schemas/ResultOutcome"
+        tests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonTest"
+        workTitle:
+          type: string
+      required:
+      - caseRef
+      - tests
+    ComparisonFigures:
+      type: object
+      description: "Compare costs only when every selected case has a finished, priced\
+        \ test of both versions."
+      properties:
+        cost:
+          type: number
+          format: decimal
+        costDifferencePerReview:
+          type: number
+          format: decimal
+        practiceVersionId:
+          type: string
+        seconds:
+          type: integer
+          format: int64
+      required:
+      - practiceVersionId
     ComparisonPlan:
       type: object
       properties:
@@ -28055,7 +28485,6 @@ components:
       type: string
       enum:
       - PRACTICE
-      - GROUP
       - WORKSPACE
       - INSTANCE
     FeedbackOfResultsCopyState:
@@ -30872,6 +31301,43 @@ components:
         spentUsd:
           type: number
           format: decimal
+    MemberPractice:
+      type: object
+      properties:
+        description:
+          type:
+          - string
+          - "null"
+        group:
+          anyOf:
+          - $ref: "#/components/schemas/GroupRef"
+          - type: "null"
+        id:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+        kind:
+          type: string
+        name:
+          type: string
+        reviewedBy:
+          $ref: "#/components/schemas/ReviewedByKind"
+        sendsFeedback:
+          type: boolean
+        slug:
+          type: string
+        version:
+          type: integer
+          format: int32
+      required:
+      - description
+      - group
+      - id
+      - kind
+      - name
+      - reviewedBy
+      - sendsFeedback
+      - slug
+      - version
     MemberReviewReadiness:
       type: object
       description: "Whether and how the workspace reviews one member's work, from\
@@ -31555,6 +32021,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LlmModelPrice"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
+    OffsetPageDTOPracticeTestSummary:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeTestSummary"
         page:
           type: integer
           format: int32
@@ -32419,6 +32915,16 @@ components:
       - key
       - practiceKey
       - version
+    Page:
+      type: object
+      properties:
+        guidance:
+          $ref: "#/components/schemas/PracticeGuidance"
+        practice:
+          $ref: "#/components/schemas/MemberPractice"
+      required:
+      - guidance
+      - practice
     PasskeyCredential:
       type: object
       properties:
@@ -32962,6 +33468,8 @@ components:
         position:
           type: integer
           format: int32
+        sendingDecided:
+          type: boolean
         slug:
           type: string
         state:
@@ -32985,9 +33493,58 @@ components:
       - kind
       - portable
       - position
+      - sendingDecided
       - slug
       - state
       - updatedAt
+    PracticeActivity:
+      type: object
+      description: "Only live work. Weeks count results, runs count assignments, answers\
+        \ count pieces of feedback."
+      properties:
+        from:
+          type: string
+          format: date-time
+        practices:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeActivityRow"
+        to:
+          type: string
+          format: date-time
+      required:
+      - from
+      - practices
+      - to
+    PracticeActivityRow:
+      type: object
+      properties:
+        answered:
+          type: integer
+          format: int32
+        disagree:
+          type: integer
+          format: int32
+        doesNotFit:
+          type: integer
+          format: int32
+        practiceId:
+          type: string
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeRuns"
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeWeek"
+      required:
+      - answered
+      - disagree
+      - doesNotFit
+      - practiceId
+      - runs
+      - weeks
     PracticeComparison:
       type: object
       description: "One test of each version on the same saved work, in the order\
@@ -33010,6 +33567,22 @@ components:
       - saved
       - startedAt
       - tests
+    PracticeComparisonMatrix:
+      type: object
+      description: Rows follow the selected cases. A test is absent when that version
+        has not run on the saved copy.
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonCase"
+        totals:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonFigures"
+      required:
+      - rows
+      - totals
     PracticeConflict:
       type: object
       description: A practice that changed after the client read it
@@ -33337,8 +33910,6 @@ components:
         etag:
           type: string
           description: Strong entity tag to send in If-Match for deletion
-        feedbackMode:
-          $ref: "#/components/schemas/FeedbackModeAssignment"
         icon:
           type:
           - string
@@ -33366,7 +33937,6 @@ components:
       - createdAt
       - description
       - etag
-      - feedbackMode
       - icon
       - id
       - name
@@ -34158,6 +34728,38 @@ components:
       - recentReviewVolume
       - selectedPeople
       - selectedRepositories
+    PracticeRuns:
+      type: object
+      description: Whole reviews grouped by the number of practices they checked.
+        Time includes the wait. Cost is absent if a review has no usage or a call
+        has no final price.
+      properties:
+        costUsd:
+          type: string
+        failed:
+          type: integer
+          format: int32
+        medianSeconds:
+          type: integer
+          format: int64
+        practices:
+          type: integer
+          format: int32
+        timed:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int32
+        withheld:
+          type: integer
+          format: int32
+      required:
+      - failed
+      - practices
+      - timed
+      - total
+      - withheld
     PracticeSettings:
       type: object
       description: "What a workspace sets for all its practices: the default in force\
@@ -34165,8 +34767,7 @@ components:
       properties:
         defaultFeedbackMode:
           $ref: "#/components/schemas/FeedbackMode"
-          description: The default feedback mode when neither the practice nor its
-            group selects one.
+          description: The default feedback mode when the practice follows the workspace.
         defaultFeedbackModeOverride:
           anyOf:
           - $ref: "#/components/schemas/FeedbackMode"
@@ -34323,6 +34924,22 @@ components:
       - NOT_NEEDED
       - NOT_TESTED
       - TESTED
+    PracticeTestSummary:
+      type: object
+      properties:
+        costUsd:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        ownTrialId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+        version:
+          type: integer
+          format: int32
     PracticeTraceEntry:
       type: object
       properties:
@@ -34484,6 +35101,31 @@ components:
       required:
       - alt
       - svg
+    PracticeWeek:
+      type: object
+      description: Monday in UTC. Only results inside the requested period count.
+      properties:
+        couldNotDetermine:
+          type: integer
+          format: int32
+        doesNotApply:
+          type: integer
+          format: int32
+        met:
+          type: integer
+          format: int32
+        notMet:
+          type: integer
+          format: int32
+        start:
+          type: string
+          format: date-time
+      required:
+      - couldNotDetermine
+      - doesNotApply
+      - met
+      - notMet
+      - start
     PracticeWorkflow:
       type: object
       description: "What checks a practice now, and the change that waits for a publication\
@@ -41151,6 +41793,8 @@ components:
         noteEditedAt:
           type: string
           format: date-time
+        practiceId:
+          type: string
       required:
       - capturedAt
       - caseRef
@@ -41158,6 +41802,7 @@ components:
       - itemId
       - itemVersion
       - limitations
+      - practiceId
     ScanAvailability:
       type: object
       properties:
@@ -41657,6 +42302,18 @@ components:
       properties:
         enabled:
           type: boolean
+    Settings:
+      type: object
+      properties:
+        decided:
+          type: boolean
+        mode:
+          $ref: "#/components/schemas/FeedbackMode"
+        workCopyEnabled:
+          type: boolean
+      required:
+      - decided
+      - workCopyEnabled
     Severity:
       type: string
       enum:

@@ -257,6 +257,7 @@ export { bindPracticeGroupMutation } from "./react-query/bindPracticeGroup.gen.j
 export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackGet.gen.js";
 export { cancelErasureMutation } from "./react-query/cancelErasure.gen.js";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen.js";
+export { changePracticeSendingMutation } from "./react-query/changePracticeSending.gen.js";
 export { checkPracticeFilesMutation } from "./react-query/checkPracticeFiles.gen.js";
 export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemovals.gen.js";
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen.js";
@@ -371,6 +372,10 @@ export {
 	getActivityWorkListOptions,
 	getActivityWorkListQueryKey,
 } from "./react-query/getActivityWorkList.gen.js";
+export {
+	getAdminPracticePageOptions,
+	getAdminPracticePageQueryKey,
+} from "./react-query/getAdminPracticePage.gen.js";
 export { getAllTeamsOptions, getAllTeamsQueryKey } from "./react-query/getAllTeams.gen.js";
 export {
 	getCatalogGroupOptions,
@@ -477,6 +482,10 @@ export {
 	getMemberOnboardingSettingsQueryKey,
 } from "./react-query/getMemberOnboardingSettings.gen.js";
 export {
+	getMemberPracticePageOptions,
+	getMemberPracticePageQueryKey,
+} from "./react-query/getMemberPracticePage.gen.js";
+export {
 	getMentoringActivityOptions,
 	getMentoringActivityQueryKey,
 } from "./react-query/getMentoringActivity.gen.js";
@@ -567,9 +576,17 @@ export {
 } from "./react-query/getPersonalGoal.gen.js";
 export { getPracticeOptions, getPracticeQueryKey } from "./react-query/getPractice.gen.js";
 export {
+	getPracticeActivityOptions,
+	getPracticeActivityQueryKey,
+} from "./react-query/getPracticeActivity.gen.js";
+export {
 	getPracticeComparisonOptions,
 	getPracticeComparisonQueryKey,
 } from "./react-query/getPracticeComparison.gen.js";
+export {
+	getPracticeComparisonMatrixOptions,
+	getPracticeComparisonMatrixQueryKey,
+} from "./react-query/getPracticeComparisonMatrix.gen.js";
 export {
 	getPracticeDefinitionOptionsOptions,
 	getPracticeDefinitionOptionsQueryKey,
@@ -582,6 +599,10 @@ export {
 	getPracticeGuidanceOptions,
 	getPracticeGuidanceQueryKey,
 } from "./react-query/getPracticeGuidance.gen.js";
+export {
+	getPracticePageFilesOptions,
+	getPracticePageFilesQueryKey,
+} from "./react-query/getPracticePageFiles.gen.js";
 export {
 	getPracticeReleaseOptions,
 	getPracticeReleaseQueryKey,
@@ -767,6 +788,10 @@ export { leaveMentoringPlanContactMutation } from "./react-query/leaveMentoringP
 export { leaveWorkspaceMutation } from "./react-query/leaveWorkspace.gen.js";
 export { listOptions, listQueryKey } from "./react-query/list.gen.js";
 export {
+	listAdminPracticePagesOptions,
+	listAdminPracticePagesQueryKey,
+} from "./react-query/listAdminPracticePages.gen.js";
+export {
 	listAdoptablePracticesOptions,
 	listAdoptablePracticesQueryKey,
 } from "./react-query/listAdoptablePractices.gen.js";
@@ -852,6 +877,10 @@ export {
 	listMcpClientGrantsOptions,
 	listMcpClientGrantsQueryKey,
 } from "./react-query/listMcpClientGrants.gen.js";
+export {
+	listMemberPracticesOptions,
+	listMemberPracticesQueryKey,
+} from "./react-query/listMemberPractices.gen.js";
 export {
 	listMembershipsInfiniteOptions,
 	listMembershipsInfiniteQueryKey,
@@ -943,6 +972,12 @@ export {
 	listPracticeReleasesQueryKey,
 } from "./react-query/listPracticeReleases.gen.js";
 export { listPracticesOptions, listPracticesQueryKey } from "./react-query/listPractices.gen.js";
+export {
+	listPracticeTestsInfiniteOptions,
+	listPracticeTestsInfiniteQueryKey,
+	listPracticeTestsOptions,
+	listPracticeTestsQueryKey,
+} from "./react-query/listPracticeTests.gen.js";
 export {
 	listPracticeVersionsOptions,
 	listPracticeVersionsQueryKey,
@@ -1139,7 +1174,6 @@ export { scheduleErasureMutation } from "./react-query/scheduleErasure.gen.js";
 export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStatus.gen.js";
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";
-export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
 export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
 export { setMentoringPlanAudienceMutation } from "./react-query/setMentoringPlanAudience.gen.js";
 export { setMentoringPlanContactMutation } from "./react-query/setMentoringPlanContact.gen.js";

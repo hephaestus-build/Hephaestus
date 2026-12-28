@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** Stored results for live work. Calibration cannot contribute to a workspace outcome. */
-public interface ReviewOverviewRepository extends Repository<Review, UUID> {
+public interface ReviewOverviewRepository extends Repository<Review, UUID>, PracticeActivityQueries {
     String LIVE_RESULT = BoardAudience.RESULT + " AND "
             + "EXISTS (SELECT 1 FROM review live WHERE live.id=r.review_id AND live.workspace_id=r.workspace_id AND live.kind IN ('ITEM','SCAN'))";
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */

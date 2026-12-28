@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -34,9 +34,16 @@ public interface ReviewRepository
     String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
 
     record HistoryRow(
-            long versionId, UUID reviewId, @Nullable Long requestedById, ReviewStatus status,
-            ReviewPracticeStatus practiceStatus, Instant createdAt, boolean saved,
-            @Nullable UUID caseId, long itemId, @Nullable String itemVersion) {}
+            long versionId,
+            UUID reviewId,
+            @Nullable Long requestedById,
+            ReviewStatus status,
+            ReviewPracticeStatus practiceStatus,
+            Instant createdAt,
+            boolean saved,
+            @Nullable UUID caseId,
+            long itemId,
+            @Nullable String itemVersion) {}
 
     /** SQL counterpart of Review.hiddenFromReviewHistory. The case may already have ended. */
     String IN_REVIEW_HISTORY = "(q." + REVIEWED_WORK
@@ -485,6 +492,34 @@ public interface ReviewRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** A later failure must not fall through to a successful earlier test. */
+    @Query(value = """
+        SELECT DISTINCT ON (r.saved_case_id,p.practice_version_id) r.id
+        FROM review r JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+        WHERE r.workspace_id=:ws AND r.requested_by_id=:owner AND r.kind='TRIAL' AND r.origin='TRIAL'
+          AND r.checks->>'savedTrial'='true' AND r.saved_case_id IN :caseRefs
+          AND p.practice_id=:practiceId AND p.practice_version_id IN :versions
+        ORDER BY r.saved_case_id,p.practice_version_id,r.created_at DESC,r.id DESC
+        """, nativeQuery = true)
+    List<UUID> latestSavedTrials(long ws, long owner, long practiceId, List<UUID> caseRefs, List<Long> versions);
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialComparisons$SavedTest(
+          r.savedCaseId,
+          new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$Trial(
+            r.id,r.origin,r.requestedById,r.audience,r.itemId,r.itemVersion,r.versionKind,r.status,r.stopReason,
+            r.createdAt,r.completedAt,r.report),
+          new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialPractice(
+            p.practiceId,p.practiceVersionId,p.captureDecision),
+          i.state,i.reason)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId=r.workspaceId AND p.reviewId=r.id
+        LEFT JOIN ReviewItem i ON i.workspaceId=r.workspaceId AND i.reviewId=r.id
+            AND i.practiceId=p.practiceId AND i.itemId=r.itemId
+        WHERE r.workspaceId=:ws AND r.requestedById=:owner AND r.id IN :ids AND r.savedCaseId IS NOT NULL
+          AND r.origin=de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+        """)
+    List<TrialComparisons.SavedTest> savedTests(long ws, long owner, List<UUID> ids);
 
     /** Operational fields only. Access to a saved case and the test report remains with the requester. */
     @Query(value = """

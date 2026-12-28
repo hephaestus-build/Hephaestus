@@ -14,11 +14,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,17 +68,23 @@ public class SavedTrialInputs {
                 .distinct()
                 .toList();
         if (ids.isEmpty()) return Set.of();
-        var available = cases.findForTrials(workspace, owner, ids).stream()
-                .filter(capture -> stateOf(capture) == State.READY)
-                .collect(Collectors.toMap(CaseAccess.Capture::id, capture -> capture));
+        var available = availableCases(workspace, owner, ids);
         return rows.stream()
                 .filter(row -> {
                     var id = row.caseId();
                     var capture = id == null ? null : available.get(id);
-                    return capture != null && capture.item() == row.itemId() && capture.version().equals(row.itemVersion());
+                    return capture != null
+                            && capture.item() == row.itemId()
+                            && capture.version().equals(row.itemVersion());
                 })
                 .map(ReviewRepository.HistoryRow::reviewId)
                 .collect(Collectors.toSet());
+    }
+
+    Map<UUID, CaseAccess.Capture> availableCases(long workspace, long owner, List<UUID> ids) {
+        return cases.findForTrials(workspace, owner, ids).stream()
+                .filter(capture -> stateOf(capture) == State.READY)
+                .collect(Collectors.toMap(CaseAccess.Capture::id, capture -> capture));
     }
 
     public enum State {

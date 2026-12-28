@@ -83,7 +83,8 @@ class PracticeTrialServiceTest {
             removals,
             sources,
             JsonMapper.builder().build(),
-            mock(SavedCases.class), mock(ReviewRuntimeQuery.class));
+            mock(SavedCases.class),
+            mock(ReviewRuntimeQuery.class));
 
     @BeforeEach
     void setUp() {

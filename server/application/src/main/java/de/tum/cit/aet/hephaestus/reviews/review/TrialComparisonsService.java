@@ -29,6 +29,8 @@ class TrialComparisonsService implements TrialComparisons {
     private final CaseHold hold;
     private final AvailableCases cases;
     private final CaseRows rows;
+    private final SavedTrialInputs inputs;
+    private final ProductReferenceQuery references;
 
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
@@ -128,6 +130,36 @@ class TrialComparisonsService implements TrialComparisons {
                 ids,
                 runtime.usageByReview(ws, Set.copyOf(ids)),
                 costs.reviewModels(ws, Set.copyOf(ids)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Matrix matrix(PersonAct act, long ws, long practiceId, List<UUID> caseRefs, List<Long> versionIds) {
+        long owner = owners.fromPrincipal(act);
+        var available = inputs.availableCases(ws, owner, caseRefs);
+        for (var ref : caseRefs) {
+            var capture = available.get(ref);
+            if (capture == null || capture.dependencies().practiceId() != practiceId) throw AvailableCases.unknown();
+        }
+        var items = references.items(
+                ws, available.values().stream().map(CaseAccess.Capture::item).toList());
+        var titles = new LinkedHashMap<UUID, String>();
+        available.forEach((id, capture) -> {
+            var item = items.get(capture.item());
+            if (item != null && item.removedAt() == null) titles.put(id, Objects.toString(item.title(), item.label()));
+        });
+        var ids = reviews.latestSavedTrials(ws, owner, practiceId, caseRefs, versionIds);
+        if (ids.isEmpty()) return new Matrix(titles, List.of(), Map.of(), Map.of());
+        var tests = reviews.savedTests(ws, owner, ids);
+        if (tests.size() != ids.size()) throw AvailableCases.unknown();
+        for (var test : tests) {
+            var capture = available.get(test.caseRef());
+            if (capture == null
+                    || capture.item() != test.trial().itemId()
+                    || !capture.version().equals(test.trial().itemVersion())) throw AvailableCases.unknown();
+        }
+        var keys = Set.copyOf(ids);
+        return new Matrix(titles, tests, runtime.usageByReview(ws, keys), costs.reviewModels(ws, keys));
     }
 
     /** The trials that still name their case, in the order of the versions. Their request keys derive from the ID. */

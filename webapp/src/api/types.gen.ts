@@ -960,6 +960,18 @@ export type CatalogPracticeUpdate = {
 	workflow: FolderWorkflow | null;
 };
 
+export type Change = {
+	expected: Settings;
+	groupSlug?: string;
+	next: Settings;
+	practiceId: string;
+};
+
+export type ChangePracticeSendingRequest = {
+	changes: Array<Change>;
+	settingsEtag: string;
+};
+
 /**
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
@@ -1031,6 +1043,23 @@ export type Comparison =
 	| "STANDARD_CHANGED"
 	| "INCOMPLETE"
 	| "MIXED";
+
+export type ComparisonCase = {
+	caseRef: string;
+	expected?: ResultOutcome;
+	tests: Array<ComparisonTest>;
+	workTitle?: string;
+};
+
+/**
+ * Compare costs only when every selected case has a finished, priced test of both versions.
+ */
+export type ComparisonFigures = {
+	cost?: number;
+	costDifferencePerReview?: number;
+	practiceVersionId: string;
+	seconds?: number;
+};
 
 export type ComparisonPlan = {
 	currency: string;
@@ -2939,7 +2968,7 @@ export type FeedbackModeRollup = {
 	onRequest: number;
 };
 
-export type FeedbackModeSource = "PRACTICE" | "GROUP" | "WORKSPACE" | "INSTANCE";
+export type FeedbackModeSource = "PRACTICE" | "WORKSPACE" | "INSTANCE";
 
 export type FeedbackOfResultsCopyState =
 	| "WAITING"
@@ -4797,6 +4826,18 @@ export type MeasuredSpend = {
 	spentUsd?: number;
 };
 
+export type MemberPractice = {
+	description: string | null;
+	group: GroupRef | null;
+	id: string;
+	kind: string;
+	name: string;
+	reviewedBy: ReviewedByKind;
+	sendsFeedback: boolean;
+	slug: string;
+	version: number;
+};
+
 /**
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
@@ -5201,6 +5242,29 @@ export type OffsetPageDtoItemRef = {
  */
 export type OffsetPageDtoLlmModelPrice = {
 	content: Array<LlmModelPrice>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoPracticeTestSummary = {
+	content: Array<PracticeTestSummary>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -5793,6 +5857,11 @@ export type PackageRef = {
 	version: null | number;
 };
 
+export type Page = {
+	guidance: PracticeGuidance;
+	practice: MemberPractice;
+};
+
 export type PasskeyCredential = {
 	createdAt?: Date;
 	id: string;
@@ -6077,12 +6146,31 @@ export type Practice = {
 	 */
 	portable: boolean;
 	position: number;
+	sendingDecided: boolean;
 	slug: string;
 	/**
 	 * A stopped practice starts no review and sends no feedback until an admin resumes it
 	 */
 	state: PracticeState;
 	updatedAt: Date | null;
+};
+
+/**
+ * Only live work. Weeks count results, runs count assignments, answers count pieces of feedback.
+ */
+export type PracticeActivity = {
+	from: Date;
+	practices: Array<PracticeActivityRow>;
+	to: Date;
+};
+
+export type PracticeActivityRow = {
+	answered: number;
+	disagree: number;
+	doesNotFit: number;
+	practiceId: string;
+	runs: Array<PracticeRuns>;
+	weeks: Array<PracticeWeek>;
 };
 
 /**
@@ -6093,6 +6181,14 @@ export type PracticeComparison = {
 	saved: SavedCase;
 	startedAt: Date;
 	tests: Array<ComparisonTest>;
+};
+
+/**
+ * Rows follow the selected cases. A test is absent when that version has not run on the saved copy.
+ */
+export type PracticeComparisonMatrix = {
+	rows: Array<ComparisonCase>;
+	totals: Array<ComparisonFigures>;
 };
 
 /**
@@ -6290,7 +6386,6 @@ export type PracticeGroup = {
 	 * Strong entity tag to send in If-Match for deletion
 	 */
 	etag: string;
-	feedbackMode: FeedbackModeAssignment;
 	icon: string | null;
 	id: string;
 	name: string;
@@ -6626,11 +6721,24 @@ export type PracticeReviewScopeSummary = {
 };
 
 /**
+ * Whole reviews grouped by the number of practices they checked. Time includes the wait. Cost is absent if a review has no usage or a call has no final price.
+ */
+export type PracticeRuns = {
+	costUsd?: string;
+	failed: number;
+	medianSeconds?: number;
+	practices: number;
+	timed: number;
+	total: number;
+	withheld: number;
+};
+
+/**
  * What a workspace sets for all its practices: the default in force and the stored choice
  */
 export type PracticeSettings = {
 	/**
-	 * The default feedback mode when neither the practice nor its group selects one.
+	 * The default feedback mode when the practice follows the workspace.
 	 */
 	defaultFeedbackMode: FeedbackMode;
 	/**
@@ -6693,6 +6801,14 @@ export type PracticeTarget = {
 };
 
 export type PracticeTestState = "NOT_NEEDED" | "NOT_TESTED" | "TESTED";
+
+export type PracticeTestSummary = {
+	costUsd?: string;
+	createdAt?: Date;
+	ownTrialId?: string;
+	status?: ReviewStatus;
+	version?: number;
+};
 
 export type PracticeTraceEntry = {
 	about: AboutRole | null;
@@ -6769,6 +6885,17 @@ export type PracticeVisual = {
 	 * SVG markup. Shapes and text only; colors come from the pv-* theme classes
 	 */
 	svg: string;
+};
+
+/**
+ * Monday in UTC. Only results inside the requested period count.
+ */
+export type PracticeWeek = {
+	couldNotDetermine: number;
+	doesNotApply: number;
+	met: number;
+	notMet: number;
+	start: Date;
 };
 
 /**
@@ -9824,6 +9951,7 @@ export type SavedCase = {
 	limitations: Array<string>;
 	note?: string;
 	noteEditedAt?: Date;
+	practiceId: string;
 };
 
 export type ScanAvailability = {
@@ -10041,6 +10169,12 @@ export type SetPracticeStateRequest = {
 
 export type SetReviewScheduleEnabledRequest = {
 	enabled?: boolean;
+};
+
+export type Settings = {
+	decided: boolean;
+	mode?: FeedbackMode;
+	workCopyEnabled: boolean;
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
@@ -25856,43 +25990,6 @@ export type ResetGroupToCatalogResponses = {
 export type ResetGroupToCatalogResponse =
 	ResetGroupToCatalogResponses[keyof ResetGroupToCatalogResponses];
 
-export type SetGroupFeedbackModeData = {
-	body: SetFeedbackModeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		groupSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode";
-};
-
-export type SetGroupFeedbackModeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetGroupFeedbackModeError =
-	SetGroupFeedbackModeErrors[keyof SetGroupFeedbackModeErrors];
-
-export type SetGroupFeedbackModeResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeGroup;
-};
-
-export type SetGroupFeedbackModeResponse =
-	SetGroupFeedbackModeResponses[keyof SetGroupFeedbackModeResponses];
-
 export type ListOwnGroupReviewsData = {
 	body?: never;
 	path: {
@@ -25933,6 +26030,190 @@ export type ListOwnGroupReviewsResponses = {
 
 export type ListOwnGroupReviewsResponse =
 	ListOwnGroupReviewsResponses[keyof ListOwnGroupReviewsResponses];
+
+export type ListMemberPracticesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-pages";
+};
+
+export type ListMemberPracticesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMemberPracticesError = ListMemberPracticesErrors[keyof ListMemberPracticesErrors];
+
+export type ListMemberPracticesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<MemberPractice>;
+};
+
+export type ListMemberPracticesResponse =
+	ListMemberPracticesResponses[keyof ListMemberPracticesResponses];
+
+export type ListAdminPracticePagesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-pages/admin";
+};
+
+export type ListAdminPracticePagesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAdminPracticePagesError =
+	ListAdminPracticePagesErrors[keyof ListAdminPracticePagesErrors];
+
+export type ListAdminPracticePagesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<Practice>;
+};
+
+export type ListAdminPracticePagesResponse =
+	ListAdminPracticePagesResponses[keyof ListAdminPracticePagesResponses];
+
+export type GetMemberPracticePageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-pages/{practiceId}";
+};
+
+export type GetMemberPracticePageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMemberPracticePageError =
+	GetMemberPracticePageErrors[keyof GetMemberPracticePageErrors];
+
+export type GetMemberPracticePageResponses = {
+	/**
+	 * OK
+	 */
+	200: Page;
+};
+
+export type GetMemberPracticePageResponse =
+	GetMemberPracticePageResponses[keyof GetMemberPracticePageResponses];
+
+export type GetAdminPracticePageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-pages/{practiceId}/admin";
+};
+
+export type GetAdminPracticePageErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetAdminPracticePageError =
+	GetAdminPracticePageErrors[keyof GetAdminPracticePageErrors];
+
+export type GetAdminPracticePageResponses = {
+	/**
+	 * OK
+	 */
+	200: Practice;
+};
+
+export type GetAdminPracticePageResponse =
+	GetAdminPracticePageResponses[keyof GetAdminPracticePageResponses];
+
+export type GetPracticePageFilesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-pages/{practiceId}/files";
+};
+
+export type GetPracticePageFilesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticePageFilesError =
+	GetPracticePageFilesErrors[keyof GetPracticePageFilesErrors];
+
+export type GetPracticePageFilesResponses = {
+	/**
+	 * OK
+	 */
+	200: {
+		[key: string]: string;
+	};
+};
+
+export type GetPracticePageFilesResponse =
+	GetPracticePageFilesResponses[keyof GetPracticePageFilesResponses];
 
 export type GetOwnPracticeProfileOverviewData = {
 	body?: never;
@@ -26132,6 +26413,44 @@ export type UpdatePracticeSettingsResponses = {
 
 export type UpdatePracticeSettingsResponse =
 	UpdatePracticeSettingsResponses[keyof UpdatePracticeSettingsResponses];
+
+export type ListPracticeTestsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		practiceId: string;
+		page?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/practice-trials";
+};
+
+export type ListPracticeTestsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPracticeTestsError = ListPracticeTestsErrors[keyof ListPracticeTestsErrors];
+
+export type ListPracticeTestsResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoPracticeTestSummary;
+};
+
+export type ListPracticeTestsResponse =
+	ListPracticeTestsResponses[keyof ListPracticeTestsResponses];
 
 export type StartPracticeTrialData = {
 	body: StartTrialRequest;
@@ -26407,6 +26726,46 @@ export type GetActivePracticeComparisonsResponses = {
 export type GetActivePracticeComparisonsResponse =
 	GetActivePracticeComparisonsResponses[keyof GetActivePracticeComparisonsResponses];
 
+export type GetPracticeComparisonMatrixData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		practiceId: string;
+		caseRefs: Array<string>;
+		practiceVersionIds: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/matrix";
+};
+
+export type GetPracticeComparisonMatrixErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticeComparisonMatrixError =
+	GetPracticeComparisonMatrixErrors[keyof GetPracticeComparisonMatrixErrors];
+
+export type GetPracticeComparisonMatrixResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticeComparisonMatrix;
+};
+
+export type GetPracticeComparisonMatrixResponse =
+	GetPracticeComparisonMatrixResponses[keyof GetPracticeComparisonMatrixResponses];
+
 export type PlanPracticeComparisonData = {
 	body: ComparisonRequest;
 	path: {
@@ -26657,6 +27016,42 @@ export type GetFeedbackModeRollupResponses = {
 export type GetFeedbackModeRollupResponse =
 	GetFeedbackModeRollupResponses[keyof GetFeedbackModeRollupResponses];
 
+export type ChangePracticeSendingData = {
+	body: ChangePracticeSendingRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback-modes";
+};
+
+export type ChangePracticeSendingErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ChangePracticeSendingError =
+	ChangePracticeSendingErrors[keyof ChangePracticeSendingErrors];
+
+export type ChangePracticeSendingResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type ChangePracticeSendingResponse =
+	ChangePracticeSendingResponses[keyof ChangePracticeSendingResponses];
+
 export type GetOwnDeliveredWorkFeedbackData = {
 	body?: never;
 	path: {
@@ -26703,7 +27098,9 @@ export type GetOwnPracticePageFeedbackData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		practiceId?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page";
 };
 
@@ -27948,6 +28345,54 @@ export type ReviewRepositoryResponses = {
 };
 
 export type ReviewRepositoryResponse = ReviewRepositoryResponses[keyof ReviewRepositoryResponses];
+
+export type GetPracticeActivityData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Inclusive lower bound; defaults to seven days before to. A range spans at most 400 days.
+		 */
+		from?: Date;
+		/**
+		 * Exclusive upper bound; defaults to now
+		 */
+		to?: Date;
+		/**
+		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
+		 */
+		allTime?: boolean;
+	};
+	url: "/workspaces/{workspaceSlug}/practices/reviews/by-practice";
+};
+
+export type GetPracticeActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticeActivityError = GetPracticeActivityErrors[keyof GetPracticeActivityErrors];
+
+export type GetPracticeActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticeActivity;
+};
+
+export type GetPracticeActivityResponse =
+	GetPracticeActivityResponses[keyof GetPracticeActivityResponses];
 
 export type ListReviewFeedbackData = {
 	body?: never;

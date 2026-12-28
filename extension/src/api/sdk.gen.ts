@@ -263,6 +263,9 @@ import type {
 	CancelReviewData,
 	CancelReviewErrors,
 	CancelReviewResponses,
+	ChangePracticeSendingData,
+	ChangePracticeSendingErrors,
+	ChangePracticeSendingResponses,
 	CheckPracticeFilesData,
 	CheckPracticeFilesErrors,
 	CheckPracticeFilesResponses,
@@ -449,6 +452,9 @@ import type {
 	GetActivityWorkListErrors,
 	GetActivityWorkListResponses,
 	GetActivityWorkResponses,
+	GetAdminPracticePageData,
+	GetAdminPracticePageErrors,
+	GetAdminPracticePageResponses,
 	GetAllTeamsData,
 	GetAllTeamsErrors,
 	GetAllTeamsResponses,
@@ -542,6 +548,9 @@ import type {
 	GetMemberOnboardingSettingsData,
 	GetMemberOnboardingSettingsErrors,
 	GetMemberOnboardingSettingsResponses,
+	GetMemberPracticePageData,
+	GetMemberPracticePageErrors,
+	GetMemberPracticePageResponses,
 	GetMentoringActivityData,
 	GetMentoringActivityErrors,
 	GetMentoringActivityResponses,
@@ -623,8 +632,14 @@ import type {
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
+	GetPracticeActivityData,
+	GetPracticeActivityErrors,
+	GetPracticeActivityResponses,
 	GetPracticeComparisonData,
 	GetPracticeComparisonErrors,
+	GetPracticeComparisonMatrixData,
+	GetPracticeComparisonMatrixErrors,
+	GetPracticeComparisonMatrixResponses,
 	GetPracticeComparisonResponses,
 	GetPracticeData,
 	GetPracticeDefinitionOptionsData,
@@ -637,6 +652,9 @@ import type {
 	GetPracticeGuidanceData,
 	GetPracticeGuidanceErrors,
 	GetPracticeGuidanceResponses,
+	GetPracticePageFilesData,
+	GetPracticePageFilesErrors,
+	GetPracticePageFilesResponses,
 	GetPracticeReleaseData,
 	GetPracticeReleaseErrors,
 	GetPracticeReleaseResponses,
@@ -803,6 +821,9 @@ import type {
 	LeaveWorkspaceData,
 	LeaveWorkspaceErrors,
 	LeaveWorkspaceResponses,
+	ListAdminPracticePagesData,
+	ListAdminPracticePagesErrors,
+	ListAdminPracticePagesResponses,
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
@@ -865,6 +886,9 @@ import type {
 	ListMcpClientGrantsData,
 	ListMcpClientGrantsErrors,
 	ListMcpClientGrantsResponses,
+	ListMemberPracticesData,
+	ListMemberPracticesErrors,
+	ListMemberPracticesResponses,
 	ListMembershipsData,
 	ListMembershipsErrors,
 	ListMembershipsResponses,
@@ -925,6 +949,9 @@ import type {
 	ListPracticesData,
 	ListPracticesErrors,
 	ListPracticesResponses,
+	ListPracticeTestsData,
+	ListPracticeTestsErrors,
+	ListPracticeTestsResponses,
 	ListPracticeVersionsData,
 	ListPracticeVersionsErrors,
 	ListPracticeVersionsResponses,
@@ -1226,9 +1253,6 @@ import type {
 	SetConversationVoteData,
 	SetConversationVoteErrors,
 	SetConversationVoteResponses,
-	SetGroupFeedbackModeData,
-	SetGroupFeedbackModeErrors,
-	SetGroupFeedbackModeResponses,
 	SetMemberHiddenData,
 	SetMemberHiddenErrors,
 	SetMemberHiddenResponses,
@@ -9592,29 +9616,6 @@ export const resetGroupToCatalog = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-export const setGroupFeedbackMode = <ThrowOnError extends boolean = false>(
-	options: Options<SetGroupFeedbackModeData, ThrowOnError>,
-): RequestResult<SetGroupFeedbackModeResponses, SetGroupFeedbackModeErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		SetGroupFeedbackModeResponses,
-		SetGroupFeedbackModeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 /**
  * List your reviews in a practice group
  */
@@ -9634,6 +9635,101 @@ export const listOwnGroupReviews = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/reviews",
+		...options,
+	});
+
+export const listMemberPractices = <ThrowOnError extends boolean = false>(
+	options: Options<ListMemberPracticesData, ThrowOnError>,
+): RequestResult<ListMemberPracticesResponses, ListMemberPracticesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListMemberPracticesResponses,
+		ListMemberPracticesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-pages",
+		...options,
+	});
+
+export const listAdminPracticePages = <ThrowOnError extends boolean = false>(
+	options: Options<ListAdminPracticePagesData, ThrowOnError>,
+): RequestResult<ListAdminPracticePagesResponses, ListAdminPracticePagesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListAdminPracticePagesResponses,
+		ListAdminPracticePagesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-pages/admin",
+		...options,
+	});
+
+export const getMemberPracticePage = <ThrowOnError extends boolean = false>(
+	options: Options<GetMemberPracticePageData, ThrowOnError>,
+): RequestResult<GetMemberPracticePageResponses, GetMemberPracticePageErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetMemberPracticePageResponses,
+		GetMemberPracticePageErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-pages/{practiceId}",
+		...options,
+	});
+
+export const getAdminPracticePage = <ThrowOnError extends boolean = false>(
+	options: Options<GetAdminPracticePageData, ThrowOnError>,
+): RequestResult<GetAdminPracticePageResponses, GetAdminPracticePageErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetAdminPracticePageResponses,
+		GetAdminPracticePageErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-pages/{practiceId}/admin",
+		...options,
+	});
+
+export const getPracticePageFiles = <ThrowOnError extends boolean = false>(
+	options: Options<GetPracticePageFilesData, ThrowOnError>,
+): RequestResult<GetPracticePageFilesResponses, GetPracticePageFilesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetPracticePageFilesResponses,
+		GetPracticePageFilesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-pages/{practiceId}/files",
 		...options,
 	});
 
@@ -9748,6 +9844,23 @@ export const updatePracticeSettings = <ThrowOnError extends boolean = false>(
 			...options.headers,
 		},
 	});
+
+export const listPracticeTests = <ThrowOnError extends boolean = false>(
+	options: Options<ListPracticeTestsData, ThrowOnError>,
+): RequestResult<ListPracticeTestsResponses, ListPracticeTestsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListPracticeTestsResponses, ListPracticeTestsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/practice-trials",
+			...options,
+		},
+	);
 
 /**
  * Try a practice on one item
@@ -9920,6 +10033,32 @@ export const getActivePracticeComparisons = <ThrowOnError extends boolean = fals
 	});
 
 /**
+ * Compare the latest tests of each version on selected saved cases
+ */
+export const getPracticeComparisonMatrix = <ThrowOnError extends boolean = false>(
+	options: Options<GetPracticeComparisonMatrixData, ThrowOnError>,
+): RequestResult<
+	GetPracticeComparisonMatrixResponses,
+	GetPracticeComparisonMatrixErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetPracticeComparisonMatrixResponses,
+		GetPracticeComparisonMatrixErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/matrix",
+		...options,
+	});
+
+/**
  * Estimate the cost of testing versions on a saved case
  */
 export const planPracticeComparison = <ThrowOnError extends boolean = false>(
@@ -10059,6 +10198,32 @@ export const getFeedbackModeRollup = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
 		...options,
+	});
+
+/**
+ * Change sending for selected practices
+ */
+export const changePracticeSending = <ThrowOnError extends boolean = false>(
+	options: Options<ChangePracticeSendingData, ThrowOnError>,
+): RequestResult<ChangePracticeSendingResponses, ChangePracticeSendingErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		ChangePracticeSendingResponses,
+		ChangePracticeSendingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -10764,6 +10929,30 @@ export const reviewRepository = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Compare weekly results and checks by practice
+ *
+ * Live work only. Results count by recording time, runs and feedback by creation time. Answers are the latest responses to that feedback. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ */
+export const getPracticeActivity = <ThrowOnError extends boolean = false>(
+	options: Options<GetPracticeActivityData, ThrowOnError>,
+): RequestResult<GetPracticeActivityResponses, GetPracticeActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetPracticeActivityResponses,
+		GetPracticeActivityErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/by-practice",
+		...options,
 	});
 
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(

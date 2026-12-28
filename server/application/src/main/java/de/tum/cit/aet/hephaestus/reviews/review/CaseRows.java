@@ -59,6 +59,7 @@ class CaseRows {
     private static SavedCaseDTO shown(Capture capture, @Nullable Note note) {
         return new SavedCaseDTO(
                 capture.id(),
+                Long.toString(capture.dependencies().practiceId()),
                 Long.toString(capture.item()),
                 capture.version(),
                 capture.capturedAt(),

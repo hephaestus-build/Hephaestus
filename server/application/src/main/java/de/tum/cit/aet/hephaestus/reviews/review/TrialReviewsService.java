@@ -83,7 +83,8 @@ class TrialReviewsService implements TrialReviews {
                 row.versionId(),
                 row.reviewId(),
                 Objects.equals(row.requestedById(), reader) && (!row.saved() || available.contains(row.reviewId()))
-                        ? reader : null,
+                        ? reader
+                        : null,
                 row.status(),
                 row.practiceStatus(),
                 row.createdAt()));

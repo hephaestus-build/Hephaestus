@@ -10,6 +10,7 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "review", propagate = false)
 public record SavedCaseDTO(
         @NonNull UUID caseRef,
+        @NonNull String practiceId,
         @NonNull String itemId,
         @NonNull String itemVersion,
         @NonNull Instant capturedAt,
