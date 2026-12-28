@@ -363,7 +363,6 @@ de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
-de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamAudience is a class
