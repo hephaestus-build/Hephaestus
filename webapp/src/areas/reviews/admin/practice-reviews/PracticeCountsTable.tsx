@@ -45,6 +45,7 @@ import {
 	scopeSearch,
 	slotsTotal,
 } from "./review-outcomes";
+import type { ResultsSearch } from "./review-search";
 import type { OverviewRegionState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
 import { ReviewSortSelect, type ReviewSortItem } from "./ReviewSortSelect";
@@ -187,7 +188,7 @@ export function PracticeCountsTable({
 		state.status === "ready" && shown ? practiceTotals(state.overview, shown) : undefined;
 	const notes = totals ? practiceTotalsNotes(totals) : [];
 	const links =
-		workspaceSlug && scope && state.status === "ready" && !state.stale
+		workspaceSlug !== undefined && scope && state.status === "ready" && !state.stale
 			? { workspaceSlug, scope }
 			: undefined;
 	const columns: readonly RecordTableColumn[] = [
@@ -314,17 +315,27 @@ function WithheldCells({ columns }: { columns: number }) {
 /** How many columns count observations, before the one that counts feedback. */
 const RESULT_COLUMNS = 5;
 
-type CountLinks = { workspaceSlug: string; scope: OutcomeScope };
+interface CountLinks {
+	workspaceSlug: string;
+	scope: OutcomeScope;
+}
 type CountCell = [label: string, value: ShownSum, of?: ShownSum];
 
-const countTargets: Partial<Record<string, ReviewListTarget>> = {
-	Observations: { list: "results", search: {} },
-	[NOT_MET]: { list: "results", search: { outcome: ["NOT_MET"] } },
-	[DOES_NOT_APPLY]: { list: "results", search: { outcome: ["DOES_NOT_APPLY"] } },
-	[COULD_NOT_DETERMINE]: { list: "results", search: { outcome: ["COULD_NOT_DETERMINE"] } },
-	[MARKED_INCORRECT.label]: { list: "results", search: { markedIncorrect: true } },
-	[DELIVERED]: { list: "feedback", search: { state: ["DELIVERED"] } },
+const resultCountFilters: Partial<
+	Record<string, Partial<Pick<ResultsSearch, "outcome" | "markedIncorrect">>>
+> = {
+	[NOT_MET]: { outcome: ["NOT_MET"] },
+	[DOES_NOT_APPLY]: { outcome: ["DOES_NOT_APPLY"] },
+	[COULD_NOT_DETERMINE]: { outcome: ["COULD_NOT_DETERMINE"] },
+	[MARKED_INCORRECT.label]: { markedIncorrect: true },
 };
+
+function countTarget(label: string, scope: OutcomeScope): ReviewListTarget {
+	const search = scopeSearch(scope);
+	return label === DELIVERED
+		? { list: "feedback", search: { ...search, state: ["DELIVERED"] } }
+		: { list: "results", search: { ...search, ...resultCountFilters[label] } };
+}
 
 /** The six counts of a row or of the totals, in the order of the columns. */
 function CountCells({
@@ -350,20 +361,16 @@ function CountCells({
 		cells.push([DELIVERED, feedback.delivered, feedback.composed]);
 	}
 	const drawn = cells.map(([label, value, of]) => {
-		const target = countTargets[label];
 		const count = <Count value={value} of={of} />;
 		return (
 			<TableCell key={label} numeric data-label={label} className={cn(COUNT_CELL, className)}>
-				{links && target && value.missing === 0 ? (
+				{links && value.missing === 0 ? (
 					<InlineLink
 						tone="count"
 						render={
 							<ReviewListLink
 								workspaceSlug={links.workspaceSlug}
-								destination={{
-									...target,
-									search: { ...scopeSearch(links.scope), ...target.search },
-								}}
+								destination={countTarget(label, links.scope)}
 							/>
 						}
 					>

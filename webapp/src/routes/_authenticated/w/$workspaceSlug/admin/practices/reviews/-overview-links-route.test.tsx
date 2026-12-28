@@ -162,7 +162,7 @@ describe("the overview's figures open the lists filtered to them", () => {
 		const rows = within(screen.getByRole("table", { name: "Practices by priority" }));
 		const totals = within(totalRow);
 		const period = new URL(
-			totals.getByRole("link", { name: /not met$/u }).getAttribute("href") ?? "",
+			String(totals.getByRole("link", { name: /not met$/u }).getAttribute("href")),
 			"http://localhost",
 		);
 		expect(period.pathname).toBe("/w/acme/admin/practices/reviews/results");
@@ -170,14 +170,13 @@ describe("the overview's figures open the lists filtered to them", () => {
 		expect(period.searchParams.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
 		expect(period.searchParams.has("practiceSlug")).toBe(false);
 
-		const feedback = new URL(
-			rows.getAllByRole("link", { name: /feedback delivered$/u })[0]?.getAttribute("href") ?? "",
-			"http://localhost",
-		);
+		const practice = within(rows.getByRole("row", { name: /Thin controllers/u }));
+		const delivered = practice.getByRole("link", { name: /feedback delivered$/u });
+		const feedback = new URL(String(delivered.getAttribute("href")), "http://localhost");
 		expect(feedback.pathname).toBe("/w/acme/admin/practices/reviews/feedback");
 		expect(feedback.searchParams.get("state")).toBe("DELIVERED");
 		expect(feedback.searchParams.get("from")).toBe(period.searchParams.get("from"));
-		expect(feedback.searchParams.get("practiceSlug")).toBeTruthy();
+		expect(feedback.searchParams.has("practiceSlug")).toBe(true);
 	});
 
 	it("opens the Feedback table filtered to a Feedback tile count over the range, and back", async () => {
