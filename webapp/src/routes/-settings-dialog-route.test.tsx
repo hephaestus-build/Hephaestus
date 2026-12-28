@@ -226,7 +226,8 @@ describe("the settings over a page", () => {
 		await user.click(confirmation.getByRole("button", { name: "Leave workspace" }));
 
 		await waitFor(() => expect(shownAddress()).toBe("/settings/account#workspaces"));
-		await user.click(await screen.findByRole("link", { name: "Privacy" }));
+		const list = await dialog();
+		await user.click(list.getByRole("link", { name: "Privacy" }));
 		await section("Privacy");
 		expect(router.state.location.pathname).toBe("/settings/privacy");
 	});
@@ -298,8 +299,11 @@ describe("the settings on a phone", () => {
 		expect(shownAddress()).toBe("/settings/privacy");
 
 		act(() => window.history.back());
-		await screen.findByRole("link", { name: "Privacy" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("region", { name: "Privacy" })).toBeNull();
+		await waitFor(
+			() => expect(screen.queryByRole("region", { name: "Privacy" })).toBeNull(),
+			ROUTE_RENDER_WAIT,
+		);
+		await screen.findByRole("link", { name: "Security" }, ROUTE_RENDER_WAIT);
 
 		await user.click(screen.getByRole("link", { name: "Security" }));
 		await section("Security");
