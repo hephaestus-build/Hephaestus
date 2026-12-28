@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { Section } from "@/components/patterns/page/Section";
 import {
 	SettingsSections,
 	type SettingsSection,
@@ -70,7 +71,11 @@ export function WorkspaceSettingsPage({
 			id: "get-started",
 			label: "Get started",
 			icon: <ClipboardList aria-hidden />,
-			content: showSetup,
+			content: rendersContent(showSetup) && (
+				<Section title="Get started" size="lg">
+					{showSetup}
+				</Section>
+			),
 		},
 		{
 			id: "capabilities",

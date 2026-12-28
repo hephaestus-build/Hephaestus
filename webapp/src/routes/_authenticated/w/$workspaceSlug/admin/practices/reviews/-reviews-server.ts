@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type {
 	ItemRef,
+	ModelAssignment,
 	ResultMark,
 	ReviewFeedback,
 	ReviewProblem,
@@ -300,7 +301,17 @@ export function reviewHandlers({
 				workspaceListItem(String(params.workspaceSlug), { practicesEnabled: true }),
 			),
 		),
-		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/model-assignments", () =>
+			HttpResponse.json([
+				{
+					dataHandlingTier: "IN_HOUSE",
+					purpose: "PRACTICE_REVIEW",
+					enabled: true,
+					ready: true,
+					servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
+				},
+			] satisfies ModelAssignment[]),
+		),
 		// One fixed range whatever `from` asked for: the overview's counts are the server's
 		// arithmetic, and a story reads them rather than proving them.
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>

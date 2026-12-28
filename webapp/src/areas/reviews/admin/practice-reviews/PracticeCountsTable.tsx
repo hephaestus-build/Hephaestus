@@ -443,8 +443,6 @@ function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
 				render: <DetailStackLink entry={practiceLevel(counts.practiceSlug)} single />,
 			}}
 		>
-			{/* One line, whatever the name or marker, so every row is as high as the next: the name
-			    truncates, with the whole of it on hover, and the marker stays beside it. */}
 			<TableCell className={cn(OPEN_ROW_BAR, "@2xl:w-full @2xl:max-w-0")}>
 				<span className="flex min-w-0 items-center gap-2">
 					{counts.group !== null && (
@@ -457,7 +455,7 @@ function PracticeCountsRow({ counts }: { counts: ReviewPracticeCounts }) {
 							srLabel
 						/>
 					)}
-					<span className="min-w-0 truncate font-semibold" title={counts.practiceName}>
+					<span className="min-w-0 font-semibold wrap-anywhere whitespace-normal">
 						{counts.practiceName}
 					</span>
 					<Marker counts={counts} />

@@ -2,6 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Button } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
@@ -83,6 +84,26 @@ export const Default = meta.story({
 			"/w/ase/admin/models",
 		);
 		await canvas.findByRole("button", { name: /^delete workspace$/iu });
+	},
+});
+
+const showSetup = fn();
+
+export const RestoreGetStarted = meta.story({
+	args: {
+		showSetup: (
+			<Button onClick={showSetup} size="sm" variant="outline">
+				Show Get started again
+			</Button>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const section = canvas.getByRole("region", { name: "Get started" });
+		await expect(
+			within(section).getByRole("heading", { name: "Get started", level: 2 }),
+		).toBeVisible();
+		await userEvent.click(within(section).getByRole("button", { name: "Show Get started again" }));
+		await expect(showSetup).toHaveBeenCalledOnce();
 	},
 });
 

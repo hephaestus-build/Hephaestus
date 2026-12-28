@@ -3,7 +3,6 @@ import {
 	createFileRoute,
 	Link,
 	Outlet,
-	retainSearchParams,
 	stripSearchParams,
 	useMatchRoute,
 	useSearch,
@@ -38,12 +37,10 @@ import { useReviewRecordDrawer } from "./reviews/-use-review-record-drawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
-	// The activity period survives changing tabs. The lists still have their own date filters.
+	// The range is the overview's, not the lists': a list has its own dates,
+	// so the range is not carried to the tabs, and its default stays out of every address.
 	search: {
-		middlewares: [
-			stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS),
-			retainSearchParams(["range"]),
-		],
+		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
 	},
 	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
 	component: ReviewsLayoutRoute,
@@ -61,6 +58,9 @@ function ReviewsLayoutRoute() {
 	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const setSearch = useSearchState();
 	const matchRoute = useMatchRoute();
+	const onOverview =
+		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", params: { workspaceSlug } }) !==
+		false;
 	const onFeedback =
 		matchRoute({
 			to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -87,6 +87,7 @@ function ReviewsLayoutRoute() {
 									replace: true,
 								});
 							}}
+							note={onOverview ? "Not applied on the overview" : undefined}
 						/>
 					)
 				}
