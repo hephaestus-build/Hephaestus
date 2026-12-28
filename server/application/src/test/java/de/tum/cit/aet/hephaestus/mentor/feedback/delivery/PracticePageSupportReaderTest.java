@@ -87,8 +87,6 @@ class PracticePageSupportReaderTest {
                 null,
                 stoppedAt,
                 renamed);
-        assertThat(resumed.stoppedSince(stoppedAt)).isTrue();
-        assertThat(resumed.stoppedSince(stoppedAt.plusNanos(1))).isFalse();
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));
         when(previous.find(1, 7, 5L, stoppedAt, now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)), ResultMarkKind.INCORRECT))

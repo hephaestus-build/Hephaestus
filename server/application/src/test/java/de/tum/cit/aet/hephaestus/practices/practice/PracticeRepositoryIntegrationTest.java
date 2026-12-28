@@ -304,7 +304,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         group.setName("Stopped group");
         stopped.setGroup(groups.saveAndFlush(group));
         stopped.setPosition(4);
-        stopped.stop(Instant.parse("2026-01-01T00:00:00Z"));
+        var stoppedAt = Instant.parse("2026-01-01T00:00:00Z");
+        stopped.stop(stoppedAt);
         stopped = practices.saveAndFlush(stopped);
         long groupId = Objects.requireNonNull(group.getId());
         long id = stopped.getId();
@@ -327,6 +328,20 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(workspace, groupId))
                 .hasSize(1);
         assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(4);
+
+        var present =
+                Objects.requireNonNull(contract.practices(workspace, Set.of(id)).get(id));
+        assertThat(present.stopped()).isTrue();
+        assertThat(present.stoppedSince(stoppedAt.plusSeconds(1))).isTrue();
+
+        stopped.resume();
+        practices.saveAndFlush(stopped);
+
+        var resumed =
+                Objects.requireNonNull(contract.practices(workspace, Set.of(id)).get(id));
+        assertThat(resumed.stopped()).isFalse();
+        assertThat(resumed.stoppedSince(stoppedAt)).isTrue();
+        assertThat(resumed.stoppedSince(stoppedAt.plusSeconds(1))).isFalse();
     }
 
     @Test
