@@ -1,0 +1,52 @@
+{
+	"accepted": [
+		{
+			"load": "src/areas/work/activity/PublicPersonDrawer.tsx",
+			"growthBytes": 138825,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The public workspace page loads the existing person drawer after its link opens."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-TeamActivity.tsx",
+			"growthBytes": 175011,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The new team page loads weekly counts, review actions and shared work after the team is visible."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkHandoffs.tsx",
+			"growthBytes": 4264,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The shared-work section loads the timeline and the exact event log after the overview shows shared work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkReviews.tsx",
+			"growthBytes": 12219,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "In a workspace without a code host, Work loads only the reader’s own practice outcomes and review links."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-work-tabs.ts",
+			"growthBytes": 1214,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The work tabs load the default-view reads on demand instead of making them part of the app entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 91438,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "People combines the previous team directory with member administration and its bulk actions."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
+			"growthBytes": 227916,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The new person page moves visible work out of the workspace drawer and adds the person’s teams and repository scope."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/teams.$teamId.tsx?tsr-split=component",
+			"growthBytes": 32428,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8257",
+			"reason": "The new team page replaces Team setup and adds links to members, subteams and team work."
+		}
+	]
+}

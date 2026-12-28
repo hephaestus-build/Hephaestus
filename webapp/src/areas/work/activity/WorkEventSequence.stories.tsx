@@ -1,27 +1,13 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WorkEvents, type WorkEventsState, WorkspaceWorkHandoffs } from "./WorkEventSequence";
-
-function eventsView(state: WorkEventsState) {
-	return function ({ reference, lastOccurredAt }: { reference: string; lastOccurredAt: Date }) {
-		return (
-			<WorkEvents
-				reference={reference}
-				lastOccurredAt={lastOccurredAt}
-				providerType="GITHUB"
-				personLink={(person) => <a href={`#${person.login}`}>{person.name}</a>}
-				state={state}
-			/>
-		);
-	};
-}
+import { WorkEvents } from "./WorkEventSequence";
 
 const meta = preview.meta({
-	component: WorkspaceWorkHandoffs,
+	component: WorkEvents,
 	args: {
 		providerType: "GITHUB",
-		renderEvents: eventsView({
+		state: {
 			status: "ready",
 			rows: [
 				{
@@ -52,22 +38,10 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-		}),
-		items: [
-			{
-				id: "work:214",
-				lastOccurredAt: new Date("2026-10-19T13:00:00Z"),
-				actions: [],
-				work: {
-					id: 214,
-					number: 214,
-					type: "PULL_REQUEST",
-					title: "Retry the ingest client with backoff",
-					state: "OPEN",
-					isDraft: false,
-				},
-			},
-		],
+		},
+		reference: "#214",
+		lastOccurredAt: new Date("2026-10-19T13:00:00Z"),
+		personLink: (person) => <a href={`#${person.login}`}>{person.name}</a>,
 	},
 });
 
@@ -83,23 +57,10 @@ export const RecordedEvents = meta.story({
 
 export const Empty = meta.story({
 	args: {
-		renderEvents: eventsView({
-			status: "ready",
-			rows: [],
-			hasMore: false,
-			isLoadingMore: false,
-			onLoadMore: fn(),
-		}),
+		state: { status: "ready", rows: [], hasMore: false, isLoadingMore: false, onLoadMore: fn() },
 	},
 });
-export const Loading = meta.story({ args: { renderEvents: eventsView({ status: "loading" }) } });
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const ReadFailed = meta.story({
-	args: {
-		renderEvents: eventsView({
-			status: "error",
-			error: { status: 500 },
-			pending: false,
-			onRetry: fn(),
-		}),
-	},
+	args: { state: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() } },
 });
