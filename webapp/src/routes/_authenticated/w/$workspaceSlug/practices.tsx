@@ -5,7 +5,6 @@ import {
 	stripSearchParams,
 } from "@tanstack/react-router";
 
-import { getOwnPracticeProfileOverviewOptions } from "@/api/@tanstack/react-query.gen";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
@@ -61,6 +60,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 							detail: search.detail,
 							// Not the feedback read: that one records that the reader has seen it.
 							hasOwn: async () => {
+								const { getOwnPracticeProfileOverviewOptions } =
+									await import("@/api/@tanstack/react-query/getOwnPracticeProfileOverview.gen");
 								const { latestReview, activeReview } = await context.queryClient.query({
 									...getOwnPracticeProfileOverviewOptions({ path: params }),
 									retry: false,
