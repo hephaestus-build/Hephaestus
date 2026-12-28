@@ -5,6 +5,7 @@ import type {
 	HomeFeedbackList,
 	HomePlans,
 	OwnMentoringPlan,
+	PersonalGoal,
 	PracticePageFeedback,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -69,82 +70,98 @@ const plan = {
 	homeNew: false,
 } satisfies Wire<OwnMentoringPlan>;
 
-export const handlers = (_role: WorkspaceMembership["role"], instanceAdmin = false) => [
-	http.get("*/api/user/home/activity", () =>
-		HttpResponse.json({ hasNew: !instanceAdmin } satisfies HomeActivity),
-	),
-	http.get("*/api/user/home/feedback", () =>
-		HttpResponse.json({
-			feedback: instanceAdmin ? [] : feedback.map((row) => ({ workspace: orbit, feedback: row })),
-			unavailable: [],
-		} satisfies Wire<HomeFeedbackList>),
-	),
-	http.get("*/api/user/home/plans", () =>
-		HttpResponse.json({
-			plans: instanceAdmin
-				? []
-				: [
-						{
-							workspace: orbit,
-							plan,
-							state: "RUNNING",
-							nextMilestone: "test-plan",
-							nextDueAt: "2026-10-23T22:00:00Z",
-						},
-					],
-			unavailable: [],
-		} satisfies Wire<HomePlans>),
-	),
-	http.get(`*/api/workspaces/orbit/mentoring-plans/${planId}`, () => HttpResponse.json(plan)),
-	http.post(
-		"*/api/workspaces/orbit/practices/feedback/practice-page/seen",
-		() => new HttpResponse(null, { status: 204 }),
-	),
-	http.post(
-		"*/api/workspaces/orbit/practices/feedback/practice-page/:feedbackId/read",
-		({ params }) => {
-			const match = feedback.find(({ id }) => id === params.feedbackId);
-			if (match === undefined || instanceAdmin) {
-				return new HttpResponse(null, { status: 404 });
-			}
-			const verifies = match.id === feedbackId;
-			const works = verifies
-				? [story.work.paging, story.work.metrics]
-				: [story.work.retries, story.work.cache];
-			return HttpResponse.json({
-				id: match.id,
-				kind: "FEEDBACK",
-				headline: match.headline,
-				practiceName: match.practice,
-				practiceSlug: match.practiceSlug,
-				body: verifies
-					? "The dashboard change gives reviewers no steps to check the second page."
-					: "The ingest retry and the cache expiry each add behavior that has no test.",
-				nextStep: verifies
-					? "Describe how to open the second page and what its result should contain."
-					: "Add a test for the last retry and a test for an expired cache entry.",
-				groupName: null,
-				groupSlug: null,
-				whyItMatters: null,
-				whatGoodLooksLike: null,
-				evidence: works.map((item) => ({
-					item: { ...item, id: item.label.slice(1) },
-					recordedAt: preparedAt,
-					resultId,
-					reviewId,
-					summary: item.title ?? null,
-				})),
-				preparedAt,
-				readAt: preparedAt,
-				cleanNeeded: 3,
-				cleanWork: [],
-				closedAt: null,
-				closedBy: null,
-				response: null,
-				withdrawn: false,
-				unverifiedHistory: false,
-				copy: null,
-			} satisfies Wire<PracticePageFeedback>);
-		},
-	),
-];
+export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => {
+	const teacher = role === "ADMIN" || role === "OWNER";
+	const student = !instanceAdmin && !teacher;
+	const ownPlan = teacher ? { ...plan, inAudience: false, youAreContact: true } : plan;
+	return [
+		http.get("*/api/user/personal-goal", () =>
+			HttpResponse.json({
+				revision: student ? 1 : 0,
+				...(student
+					? {
+							words: story.goal,
+							usedIn: { workspaceName: orbit.name, workspaceSlug: orbit.slug },
+						}
+					: {}),
+			} satisfies PersonalGoal),
+		),
+		http.get("*/api/user/home/activity", () =>
+			HttpResponse.json({ hasNew: student } satisfies HomeActivity),
+		),
+		http.get("*/api/user/home/feedback", () =>
+			HttpResponse.json({
+				feedback: student ? feedback.map((row) => ({ workspace: orbit, feedback: row })) : [],
+				unavailable: [],
+			} satisfies Wire<HomeFeedbackList>),
+		),
+		http.get("*/api/user/home/plans", () =>
+			HttpResponse.json({
+				plans: instanceAdmin
+					? []
+					: [
+							{
+								workspace: orbit,
+								plan: ownPlan,
+								state: "RUNNING",
+								nextMilestone: "test-plan",
+								nextDueAt: "2026-10-23T22:00:00Z",
+							},
+						],
+				unavailable: [],
+			} satisfies Wire<HomePlans>),
+		),
+		http.get(`*/api/workspaces/orbit/mentoring-plans/${planId}`, () => HttpResponse.json(ownPlan)),
+		http.post(
+			"*/api/workspaces/orbit/practices/feedback/practice-page/seen",
+			() => new HttpResponse(null, { status: 204 }),
+		),
+		http.post(
+			"*/api/workspaces/orbit/practices/feedback/practice-page/:feedbackId/read",
+			({ params }) => {
+				const match = feedback.find(({ id }) => id === params.feedbackId);
+				if (match === undefined || !student) {
+					return new HttpResponse(null, { status: 404 });
+				}
+				const verifies = match.id === feedbackId;
+				const works = verifies
+					? [story.work.paging, story.work.metrics]
+					: [story.work.retries, story.work.cache];
+				return HttpResponse.json({
+					id: match.id,
+					kind: "FEEDBACK",
+					headline: match.headline,
+					practiceName: match.practice,
+					practiceSlug: match.practiceSlug,
+					body: verifies
+						? "The dashboard change gives reviewers no steps to check the second page."
+						: "The ingest retry and the cache expiry each add behavior that has no test.",
+					nextStep: verifies
+						? "Describe how to open the second page and what its result should contain."
+						: "Add a test for the last retry and a test for an expired cache entry.",
+					groupName: null,
+					groupSlug: null,
+					whyItMatters: null,
+					whatGoodLooksLike: null,
+					evidence: works.map((item) => ({
+						item: { ...item, id: item.label.slice(1) },
+						recordedAt: preparedAt,
+						resultId,
+						reviewId,
+						summary: item.title ?? null,
+					})),
+					preparedAt,
+					readAt: preparedAt,
+					cleanNeeded: 3,
+					cleanWork: [],
+					closedAt: null,
+					closedBy: null,
+					response: null,
+					withdrawn: false,
+					unverifiedHistory: false,
+					copy: null,
+				} satisfies Wire<PracticePageFeedback>);
+			},
+		),
+	];
+};

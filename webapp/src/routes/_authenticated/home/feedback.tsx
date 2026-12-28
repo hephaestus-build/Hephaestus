@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/home/feedback")({
 		practice: z.string().optional().catch(undefined),
 		period: z.enum(["30", "90", "365"]).optional().catch(undefined),
 	}),
-	head: () => ({ meta: [{ title: "Your feedback · Hephaestus" }] }),
+	head: () => ({ meta: [{ title: "All feedback · Hephaestus" }] }),
 	component: AllFeedback,
 });
 
@@ -68,7 +68,7 @@ function AllFeedback() {
 	return (
 		<PageLayout width="focused">
 			<PageHeader
-				title="Your feedback"
+				title="All feedback"
 				back={<PageBackLink render={<Link to="/home" />}>Home</PageBackLink>}
 			/>
 			<div className="flex flex-wrap items-center gap-2">

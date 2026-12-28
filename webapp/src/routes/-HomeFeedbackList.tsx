@@ -82,17 +82,18 @@ export function HomeFeedbackList({
 		}
 		void Promise.allSettled(
 			[...batches].flatMap(([workspaceSlug, ids]) => {
-				const writes: Promise<unknown>[] = [];
+				const writes: Promise<string[]>[] = [];
 				for (let start = 0; start < ids.length; start += 25) {
-					writes.push(
-						mark({ path: { workspaceSlug }, body: { ids: ids.slice(start, start + 25) } }),
-					);
+					const batch = ids.slice(start, start + 25);
+					writes.push(mark({ path: { workspaceSlug }, body: { ids: batch } }).then(() => batch));
 				}
 				return writes;
 			}),
 		).then((results) => {
-			const confirmed = new Set([...batches.values()].flat());
-			if (results.every((result) => result.status === "fulfilled")) {
+			const confirmed = new Set(
+				results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+			);
+			if (confirmed.size > 0) {
 				void queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() });
 				queryClient.setQueryData<FeedbackRead>(
 					listMyHomeFeedbackQueryKey(),

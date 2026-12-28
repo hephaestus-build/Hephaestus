@@ -9,7 +9,7 @@ import {
 	markOwnPlanSeenMutation,
 	undoOwnMilestoneCompletionMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { HomePlan } from "@/api/types.gen";
+import type { HomePlan, HomePlans } from "@/api/types.gen";
 import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,14 +42,29 @@ export function useSeenPlans(rows: readonly HomePlan[]) {
 			return;
 		}
 		void Promise.allSettled(
-			publications.map(async ({ workspace, plan }) =>
-				mark({
+			publications.map(async ({ workspace, plan }) => {
+				await mark({
 					path: { workspaceSlug: workspace.slug, planId: plan.id, version: plan.publishedVersion },
-				}),
-			),
+				});
+				return `${plan.id}/${plan.publishedVersion}`;
+			}),
 		).then((results) => {
-			if (results.every((result) => result.status === "fulfilled")) {
-				void queryClient.invalidateQueries({ queryKey: listMyHomePlansQueryKey() });
+			const seen = new Set(
+				results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])),
+			);
+			if (seen.size > 0) {
+				queryClient.setQueryData<HomePlans>(
+					listMyHomePlansQueryKey(),
+					(current) =>
+						current && {
+							...current,
+							plans: current.plans.map((row) =>
+								seen.has(`${row.plan.id}/${row.plan.publishedVersion}`)
+									? { ...row, plan: { ...row.plan, homeNew: false } }
+									: row,
+							),
+						},
+				);
 				void queryClient.invalidateQueries({ queryKey: getMyHomeActivityQueryKey() });
 			}
 		});
@@ -67,18 +82,10 @@ export function HomePlanSteps({
 		Record<string, { row: HomePlan; step: string; doneAt: Date }>
 	>({});
 	const queryClient = useQueryClient();
-	const names = new Set(
-		rows.filter(({ plan }) => plan.youAreContact && !plan.inAudience).map(({ plan }) => plan.id),
-	);
+	const contacts = rows.filter(({ plan }) => plan.youAreContact && !plan.inAudience);
 	const running = rows.filter(({ state, plan }) => state === "RUNNING" && plan.inAudience);
 	const displayed = running.filter(({ plan }) => recent[plan.id] === undefined);
-	useSeenPlans(
-		rows.filter(({ plan }) =>
-			plan.inAudience
-				? plan.homeNew || displayed.some((row) => row.plan.id === plan.id)
-				: plan.youAreContact,
-		),
-	);
+	useSeenPlans([...displayed, ...contacts]);
 
 	const complete = useMutation({
 		...completeOwnMilestoneMutation(),
@@ -113,7 +120,7 @@ export function HomePlanSteps({
 
 	return (
 		<>
-			{displayed.length === 0 && Object.keys(recent).length === 0 && names.size === 0 && (
+			{displayed.length === 0 && Object.keys(recent).length === 0 && contacts.length === 0 && (
 				<p className="text-sm text-muted-foreground">
 					Your next steps appear when a plan is published for you.
 				</p>
@@ -176,11 +183,14 @@ export function HomePlanSteps({
 						</Button>
 					</li>
 				))}
-				{names.size > 0 && (
-					<li className="p-3 text-sm">
-						You are the person to ask in {names.size} {names.size === 1 ? "plan" : "plans"}.
+				{contacts.map((row) => (
+					<li key={row.plan.id} className="space-y-0.5 p-3 text-sm">
+						<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
+						<p className="text-muted-foreground">
+							You are the person to ask{showWorkspace && ` · ${row.workspace.name}`}.
+						</p>
 					</li>
-				)}
+				))}
 			</ul>
 		</>
 	);
