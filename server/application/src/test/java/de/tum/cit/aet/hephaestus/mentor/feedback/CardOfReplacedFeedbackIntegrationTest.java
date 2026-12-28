@@ -256,7 +256,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
         markSeen(List.of(stranger.getId(), UUID.randomUUID())).isNoContent();
         assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
-        markSeen(List.of(id)).isNoContent();
+        markSeen(List.of(id, feedbackId)).isNoContent();
         assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
         var read = feedback.findById(id).orElseThrow();
         assertThat(read.getDeliveredAt()).isNull();

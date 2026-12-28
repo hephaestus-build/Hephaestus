@@ -4,8 +4,10 @@ BEGIN
        OR EXISTS (SELECT FROM feedback WHERE workspace_id = 990100 AND seen_at IS DISTINCT FROM delivered_at) THEN
         RAISE EXCEPTION 'The delivered feedback has the wrong read records';
     END IF;
-    IF NOT EXISTS (SELECT FROM feedback_copy WHERE id = '00000000-0000-0000-0000-000000990140'
-                   AND workspace_id = 990100 AND state = 'POSTED') THEN
+    IF NOT EXISTS (SELECT FROM feedback_copy c JOIN comment_placement p
+                       ON p.workspace_id = c.workspace_id AND p.copy_id = c.id
+                   WHERE c.id = '00000000-0000-0000-0000-000000990140' AND c.workspace_id = 990100
+                     AND p.state = 'POSTED' AND p.external_ref = 'provider:990140') THEN
         RAISE EXCEPTION 'The copy of feedback on the work was not preserved';
     END IF;
     IF (SELECT count(*) FROM feedback_response WHERE workspace_id = 990100) <> 3

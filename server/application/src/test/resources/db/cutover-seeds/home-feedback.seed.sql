@@ -21,10 +21,28 @@ SELECT written.* FROM (VALUES (1, 'ON_WORK', 'DELIVERED', 'Feedback on the work'
         'composition', '{}'::jsonb, 'copied_identities_recorded', false,
         'delivered_at', CASE WHEN state = 'DELIVERED' THEN TIMESTAMPTZ '2026-10-19 13:00:00Z' END,
         'audience', 'OPEN', 'item_id', CASE WHEN destination = 'ON_WORK' THEN 990111 END,
+        'item_kind', CASE WHEN destination = 'ON_WORK' THEN 'test.item' END,
         'reviewed_item_id', 990111)) written;
-INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, posted_at)
-VALUES ('00000000-0000-0000-0000-000000990140', 990100, '00000000-0000-0000-0000-000000990101',
-        'SUMMARY', 0, 'POSTED', TIMESTAMPTZ '2026-10-19 13:00:00Z');
+
+DO $$
+DECLARE
+    copy uuid := '00000000-0000-0000-0000-000000990140';
+    piece uuid := '00000000-0000-0000-0000-000000990101';
+    posted timestamptz := TIMESTAMPTZ '2026-10-19 13:00:00Z';
+BEGIN
+    IF to_regclass('public.comment_placement') IS NULL THEN
+        INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, write_started_at,
+                                   posted_at, external_ref, write_key)
+        VALUES (copy, 990100, piece, 'SUMMARY', 0, 'POSTED', posted, posted, 'provider:990140', 'key:990140');
+    ELSE
+        INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position)
+        VALUES (copy, 990100, piece, 'SUMMARY', 0);
+        INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, write_started_at,
+                                       posted_at, external_ref, write_key)
+        VALUES (copy, 990100, piece, 'PRESENT', 'PRESENT', 'POSTED', posted, posted, 'provider:990140', 'key:990140');
+    END IF;
+END
+$$;
 
 INSERT INTO feedback_response (id, workspace_id, feedback_id, resolution, usefulness, comment, created_at)
 SELECT ('00000000-0000-0000-0000-00000099012' || n)::uuid, 990100,
