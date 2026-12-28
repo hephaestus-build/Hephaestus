@@ -984,8 +984,12 @@ export function workspaceHandlers() {
 			HttpResponse.json(sweptPractices),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-pages/:practiceId", ({ params }) => {
-			const page = sweptMemberPractices.find(({ practice }) => practice.id === params.practiceId);
-			return page === undefined ? HttpResponse.json({}, { status: 404 }) : HttpResponse.json(page);
+			const practicePage = sweptMemberPractices.find(
+				({ practice }) => practice.id === params.practiceId,
+			);
+			return practicePage === undefined
+				? HttpResponse.json({}, { status: 404 })
+				: HttpResponse.json(practicePage);
 		}),
 		http.get("*/workspaces/:workspaceSlug/practice-pages/:practiceId/admin", () =>
 			HttpResponse.json({}, { status: 404 }),
