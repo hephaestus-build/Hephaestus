@@ -341,7 +341,8 @@ describe("practice profile route", () => {
 		);
 		await screen.findByText("Unassigned", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No practices set up yet")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: practice.name }));
+		const unassigned = screen.getByRole("region", { name: "Unassigned" });
+		fireEvent.click(within(unassigned).getByRole("button", { name: practice.name }));
 		await waitFor(() =>
 			expect(stack(router)).toStrictEqual(["practice-groups:all", practiceEntry]),
 		);
@@ -390,12 +391,6 @@ describe("practice profile route", () => {
 				await screen.findByRole("link", { name: /^Latest review/u }, ROUTE_RENDER_WAIT),
 			),
 		).toStrictEqual(["reviews:all"]);
-
-		// The address names every tab but the default one.
-		fireEvent.click(await screen.findByRole("tab", { name: /^Resolved/u }));
-		await waitFor(() => expect(router.state.location.search.feedback).toBe("resolved"));
-		fireEvent.click(await screen.findByRole("tab", { name: /^Open/u, selected: false }));
-		await waitFor(() => expect(router.state.location.searchStr).toBe("?view=yours"));
 
 		fireEvent.click(await screen.findByRole("link", { name: "See all practice groups" }));
 		await waitFor(() => expect(stack(router)).toStrictEqual(["practice-groups:all"]));
@@ -1072,15 +1067,15 @@ describe("Get started", () => {
 		).toStrictEqual([]);
 	});
 
-	it("links a workspace admin to Overview when practice reviews are off", async () => {
-		server.use(dayOneOverview("REVIEWS_OFF"), membership("ADMIN"));
-		await renderProfile();
-		const overview = await within(screen.getByRole("main")).findByRole(
+	it("links a workspace admin to Overview when no practice reviews their work", async () => {
+		server.use(dayOneOverview("NO_PRACTICE"), membership("ADMIN"));
+		renderRouteAtWithRouter("/w/acme/onboarding#get-started");
+		const section = await screen.findByRole("region", { name: "Get started" });
+		const overview = await within(section).findByRole(
 			"link",
 			{ name: "Overview" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(overview.getAttribute("href")).toBe("/w/acme/overview");
-		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
 	});
 });

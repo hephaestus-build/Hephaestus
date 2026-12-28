@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { handlers as practices } from "#screenshot/areas/practices";
 import { handlers as workspace } from "#screenshot/workspace";
@@ -19,6 +19,10 @@ beforeAll(
 		loadRouteCode(list, guide, add, "/w/orbit/practices/219/versions", "/w/orbit/admin/settings"),
 	ROUTE_RENDER_WAIT.timeout,
 );
+
+beforeEach(() => {
+	server.use(http.get("*/user/home/activity", () => HttpResponse.json({ hasNew: false })));
+});
 
 it("takes a member from the workspace list to their guide and refuses Add practice", async () => {
 	server.use(...practices("MEMBER"), ...workspace("MEMBER"));
