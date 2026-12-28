@@ -2,29 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import { fixture, numbered, outcomes, patch, verdicts } from "./bundled-workflow-fixture.ts";
+import { fixture, numbered, outcomes, verdicts } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("ships-a-preview-with-each-new-view");
 const part = {
-	title: "Invoice views",
+	title: "Swift files",
 	paths: ["Balance.swift", "Host.swift", "Sample.swift"],
-	characters: 100,
 	sources: ["scm.pull-request.diff"],
+	characters: 80,
 } as const;
-const diff =
-	patch(
-		"Balance.swift",
-		"private struct Balance: View {",
-		"  var body: some View { Text(credit) }",
-		"}",
-	) +
-	patch(
-		"Host.swift",
-		"struct ExampleHost: View {",
-		'  var body: some View { Balance(credit: "25") }',
-		"}",
-	) +
-	patch("Sample.swift", "#Preview {", "  ExampleHost()", "}");
 const views = [
 	{
 		name: "Balance",
@@ -32,47 +18,41 @@ const views = [
 			path: "Balance.swift",
 			line: 1,
 			quote: "private struct Balance: View {",
-			added: true,
+			change: "added",
 		},
 	},
 	{
 		name: "ExampleHost",
-		evidence: { path: "Host.swift", line: 1, quote: "struct ExampleHost: View {", added: true },
+		evidence: { path: "Host.swift", line: 1, quote: "struct ExampleHost: View {", change: "added" },
 	},
 ];
 
-void test("a preview can cover a new view by rendering its host from another file", async () => {
+void test("each new view reaches the preview assessment, including declarations found twice", async () => {
 	for (const outcome of outcomes) {
 		const { result } = await run({
 			parts: [part],
-			diff,
 			reply(options) {
 				if (options.phase === "Find new views") {
-					return { views };
+					return { views: [...views, views[0]] };
 				}
-				const shape = z.object({
-					name: z.string(),
-					references: z.array(z.object({ possibleHost: z.string().nullable() })),
-					previews: z.array(z.object({ marker: z.object({ path: z.string() }) })),
-				});
+				const shape = z.object({ name: z.string(), evidence: z.object({ path: z.string() }) });
 				const items = numbered(options).map(({ item }) => shape.parse(item));
-				assert.deepEqual(items[0], {
-					name: "Balance",
-					references: [{ possibleHost: "ExampleHost" }],
-					previews: [{ marker: { path: "Sample.swift" } }],
-				});
+				assert.deepEqual(items, [
+					{ name: "Balance", evidence: { path: "Balance.swift" } },
+					{ name: "ExampleHost", evidence: { path: "Host.swift" } },
+				]);
 				return verdicts(options, outcome);
 			},
 		});
 		assert.equal(result.outcome, outcome.outcome);
 	}
-	const empty = await run({ parts: [part], diff, reply: () => ({ views: [] }) });
+	const empty = await run({ parts: [part], reply: () => ({ views: [] }) });
 	assert.equal(empty.result.outcome, "DOES_NOT_APPLY");
 	assert.equal(empty.calls.length, 1);
 });
 
-void test("a change with no Swift paths does not need a model", async () => {
-	const { result, calls } = await run({ diff: patch("Invoice.md", "Example invoice") });
+void test("an empty Swift capture does not need a model", async () => {
+	const { result, calls } = await run({ parts: [] });
 	assert.equal(result.outcome, "DOES_NOT_APPLY");
 	assert.equal(calls.length, 0);
 });

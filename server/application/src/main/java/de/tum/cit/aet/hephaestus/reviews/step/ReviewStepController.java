@@ -10,17 +10,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Model;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -61,7 +57,6 @@ public class ReviewStepController {
 
     private final ReviewSteps steps;
     private final JsonMapper json;
-    private final List<CitationVerifier> citations;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record BegunCall(UUID id, ReviewSteps.@Nullable Answer answer) {}
@@ -77,8 +72,6 @@ public class ReviewStepController {
         if (!request.isObject()) throw refused("Give a call object.");
         String key = string(request, "key", 64);
         if (key == null || !key.matches("[0-9a-f]{64}")) throw refused("Give the call's SHA-256 key.");
-        String input = string(request, "input", 64);
-        if (input == null || !input.matches("[0-9a-f]{64}")) throw refused("Give the call's input digest.");
         var kind = enumValue(ReviewStepKind.class, string(request, "kind", 8));
         if (kind == null) throw refused("Set the call kind to AGENT or WORKFLOW.");
         var model = switch (string(request, "model", 6)) {
@@ -87,12 +80,8 @@ public class ReviewStepController {
             case "strong" -> Model.STRONG;
             default -> throw refused("Set the model to quick or strong.");
         };
-        var practice = string(request, "practice", 64);
-        if ((kind == ReviewStepKind.AGENT) != (model != null) || (kind == ReviewStepKind.AGENT && practice == null))
-            throw refused("An agent needs a practice and a model. A workflow uses no model.");
-        String branch = string(request, "branch", 255);
-        if (branch != null && !branch.matches("[0-9]+[.][0-9]+(/[0-9]+[.][0-9]+)*"))
-            throw refused("Give the branch as parallel and pipeline positions.");
+        if ((kind == ReviewStepKind.AGENT) != (model != null))
+            throw refused("An agent needs a model. A workflow uses no model.");
         var effort = switch (string(request, "effort", 6)) {
             case null -> null;
             case "low" -> Effort.LOW;
@@ -105,16 +94,13 @@ public class ReviewStepController {
                 run.fence(),
                 new ReviewSteps.Begin(
                         key,
-                        input,
                         uuid(string(request, "parent", 36)),
                         kind,
                         string(request, "phase", 128),
-                        branch,
                         string(request, "label", 512),
-                        practice,
                         model,
                         effort,
-                        asked(request.path("asked"))));
+                        asked(kind, request.path("asked"))));
         return new BegunCall(begun.id(), begun.answer());
     }
 
@@ -144,9 +130,6 @@ public class ReviewStepController {
             var answer = ReviewStepContent.masked(request.path("answer"));
             limit(answer, STANDARD.answerBytes(), "Give a shorter answer. The limit is 128 KiB.");
             content.set("answer", answer);
-            var places = json.createArrayNode();
-            collectPlaces(answer, places);
-            content.set("places", places);
         }
         var refused = json.createArrayNode();
         int total = 0;
@@ -159,15 +142,14 @@ public class ReviewStepController {
                 if (!entry.has("answer") || why == null) throw refused("Each refusal needs an answer and a reason.");
                 long at = number(entry.path("at"), "the time of a refusal");
                 var kept = json.createObjectNode().put("at", at);
-                kept.putArray("reasons").add(ReviewStepContent.masked(why));
+                kept.put("reason", ReviewStepContent.masked(why));
                 kept.set("answer", ReviewStepContent.masked(entry.path("answer")));
                 remaining -= bytes(kept) + 1;
                 if (remaining < 0) {
                     refused.addObject()
                             .put("at", at)
                             .putNull("answer")
-                            .putArray("reasons")
-                            .add("The remaining refused answers were omitted.");
+                            .put("reason", "The remaining refused answers were omitted.");
                     break;
                 }
                 refused.add(kept);
@@ -175,10 +157,16 @@ public class ReviewStepController {
         }
         content.set("refused", refused);
         content.put("refusedAnswers", total);
-        if (request.has("searched")) content.set("searched", words(request.path("searched"), "search patterns"));
         if (request.has("tokens")) content.put("tokens", number(request.path("tokens"), "used tokens"));
         if (request.has("did")) content.set("did", did(request.path("did")));
-        if (request.has("read")) content.set("read", read(request.path("read")));
+        if (request.has("facts")) {
+            var facts = ReviewStepContent.masked(request.path("facts"));
+            if (facts.path("read")
+                    .valueStream()
+                    .anyMatch(source -> source.path("missed").size() > 200))
+                throw refused("List at most 200 missed names for each source.");
+            if (facts.isObject()) content.set("facts", facts);
+        }
         var answer = steps.end(run.fence(), id, new ReviewSteps.Finish(reason, content));
         return answer == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(answer);
     }
@@ -199,16 +187,17 @@ public class ReviewStepController {
         steps.log(run.fence(), id, kept);
     }
 
-    private @Nullable JsonNode asked(JsonNode asked) {
-        if (asked.isMissingNode()) return null;
+    private JsonNode asked(ReviewStepKind kind, JsonNode asked) {
+        if (kind == ReviewStepKind.WORKFLOW) {
+            var kept = json.createObjectNode().put("workflow", ReviewStepContent.masked(required(asked, "workflow")));
+            kept.set("practices", words(asked.path("practices"), "practice keys"));
+            kept.set("people", words(asked.path("people"), "people ids"));
+            if (asked.has("args")) kept.set("args", ReviewStepContent.masked(asked.path("args")));
+            return kept;
+        }
         var prompt = required(asked, "prompt");
         var kept = json.createObjectNode().put("prompt", ReviewStepContent.masked(prompt));
         if (asked.has("data")) kept.set("data", ReviewStepContent.masked(asked.path("data")));
-        if (asked.has("decides")) {
-            if (!asked.path("decides").asBoolean(false)
-                    || !asked.path("decides").isBoolean()) throw refused("Set decides to true for numbered items.");
-            kept.put("decides", true);
-        }
         var parts = kept.putArray("parts");
         for (var part : list(asked.path("parts"), "parts")) {
             var one = parts.addObject()
@@ -239,46 +228,25 @@ public class ReviewStepController {
         int remaining = TRACE_BYTES - 256;
         for (var entry : list(entries, "tool calls")) {
             long at = number(entry.path("at"), "the time of a tool call");
-            String result = required(entry, "result");
-            if (!Set.of("WHOLE", "PART", "ERROR").contains(result)) throw refused("Give the result of each tool call.");
             var tool = json.createObjectNode()
                     .put("at", at)
                     .put("tool", ReviewStepContent.masked(required(entry, "tool")))
-                    .put("on", ReviewStepContent.masked(required(entry, "on")))
-                    .put("result", result);
+                    .put("on", ReviewStepContent.masked(required(entry, "on")));
+            if (entry.has("failed")) {
+                if (!entry.path("failed").isBoolean() || !entry.path("failed").asBoolean())
+                    throw refused("Set failed to true for a failed tool call.");
+                tool.put("failed", true);
+            }
             remaining -= bytes(tool) + 1;
             if (remaining < 0) {
                 kept.addObject()
                         .put("at", at)
                         .put("tool", "journal")
-                        .put("on", "The remaining tool calls were omitted.")
-                        .put("result", "PART");
+                        .put("on", "The remaining tool calls were omitted.");
                 break;
             }
             kept.add(tool);
         }
-        return kept;
-    }
-
-    private ObjectNode read(JsonNode value) {
-        if (!value.isObject()) throw refused("Give what the workflow read by source.");
-        var kept = json.createObjectNode();
-        for (var entry : value.properties()) {
-            var source = entry.getValue();
-            String state = required(source, "state");
-            boolean diffListed = state.equals("LISTED")
-                    && citations.stream()
-                            .flatMap(verifier -> verifier.kinds().stream().map(verifier::changeSource))
-                            .filter(Objects::nonNull)
-                            .anyMatch(change -> entry.getKey().equals(change.value()));
-            if (!diffListed && !Set.of("WHOLE", "PART").contains(state))
-                throw refused("Give the read state of each opened source.");
-            var one = kept.putObject(ReviewStepContent.masked(entry.getKey())).put("state", state);
-            if (source.has("leftOut")) one.put("leftOut", ReviewStepContent.masked(required(source, "leftOut")));
-            if (source.has("gaps")) one.set("gaps", words(source.path("gaps"), "capture gaps"));
-            if (source.has("searched")) one.set("searched", words(source.path("searched"), "search patterns"));
-        }
-        limit(kept, TRACE_BYTES, "Keep the list of sources that were read within 128 KiB.");
         return kept;
     }
 
@@ -290,13 +258,6 @@ public class ReviewStepController {
         }
         limit(kept, TRACE_BYTES, "Keep " + field + " within 128 KiB.");
         return kept;
-    }
-
-    private static void collectPlaces(JsonNode value, ArrayNode places) {
-        if (ReviewStepContent.isPlace(value)) {
-            for (var place : places) if (place.equals(value)) return;
-            places.add(value);
-        } else if (value.isObject() || value.isArray()) value.forEach(each -> collectPlaces(each, places));
     }
 
     private static JsonNode list(JsonNode values, String name) {
@@ -324,6 +285,7 @@ public class ReviewStepController {
         var message = string(failure, "message", 4096);
         if (reason == null
                 || message == null
+                || reason == FailureReason.NOT_READ
                 || reason == FailureReason.PROVIDER_AWAY
                 || reason == FailureReason.INTERRUPTED) throw refused("A failure needs a known reason and a message.");
         var kept = content.putObject("failure")

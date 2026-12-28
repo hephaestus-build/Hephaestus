@@ -19,19 +19,23 @@ public record ReviewCallDetailDTO(
         @NonNull List<RefusedAnswerDTO> refused,
         @Nullable FailureDTO failure,
         @NonNull List<LogLineDTO> log,
-        @NonNull List<ReadSourceDTO> read) {
+        @Nullable FactsDTO facts) {
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record AskedDTO(
-            String prompt,
+            @Nullable String prompt,
             @Nullable JsonNode data,
             List<PartDTO> parts,
             boolean truncated,
-            @Nullable Boolean decides) {}
+            @Nullable String workflow,
+            List<String> practices,
+            List<String> people,
+            @Nullable JsonNode args) {}
 
     public record PartDTO(String title, List<String> sources, List<String> paths, long characters) {}
 
-    public record ToolCallDTO(long at, String tool, String on, String result) {}
+    public record ToolCallDTO(
+            long at, String tool, String on, @Nullable Boolean failed) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PlaceDTO(
@@ -40,13 +44,13 @@ public record ReviewCallDetailDTO(
             int endLine,
             String quote,
             String source,
-            @Nullable Boolean removed,
             @Nullable String label,
-            boolean added,
-            @Nullable UUID from) {}
+            @Nullable String change,
+            @Nullable String by,
+            @Nullable UUID call) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record RefusedAnswerDTO(long at, @Nullable JsonNode answer, List<String> reasons) {}
+    public record RefusedAnswerDTO(long at, @Nullable JsonNode answer, String reason) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record FailureDTO(
@@ -56,7 +60,9 @@ public record ReviewCallDetailDTO(
 
     public record LogLineDTO(long at, String text) {}
 
-    @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record ReadSourceDTO(
-            String source, String state, @Nullable String leftOut, List<String> gaps) {}
+    public record FactsDTO(List<ReadSourceDTO> read, AgentFactsDTO agents, List<String> notCaptured) {}
+
+    public record ReadSourceDTO(String source, long read, long of, List<String> missed) {}
+
+    public record AgentFactsDTO(long asked, long failed) {}
 }

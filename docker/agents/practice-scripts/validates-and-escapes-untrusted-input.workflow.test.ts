@@ -10,10 +10,10 @@ const part = {
 	sources: ["scm.pull-request.diff"],
 	characters: 80,
 } as const;
-const first = { path: "view.ts", line: 12, quote: "show(item.title)", added: true };
-const second = { path: "view.ts", line: 14, quote: "show(item.label)", added: true };
-const third = { path: "view.ts", line: 16, quote: "setText(item.name)", added: true };
-const flow = (quote: typeof first & { removed?: true }) => ({
+const first = { path: "view.ts", line: 12, quote: "show(item.title)", change: "added" };
+const second = { path: "view.ts", line: 14, quote: "show(item.label)", change: "added" };
+const third = { path: "view.ts", line: 16, quote: "setText(item.name)", change: "added" };
+const flow = (quote: typeof first) => ({
 	what: quote.quote,
 	severity: "MINOR",
 	evidence: [quote],
@@ -76,14 +76,4 @@ void test("SAFE, NO_FLOW and an unresolved trace give different outcomes", async
 	const empty = await run({ parts: [part], reply: () => ({ flows: [] }) });
 	assert.equal(empty.result.outcome, "DOES_NOT_APPLY");
 	assert.equal(empty.calls.length, 1);
-});
-
-void test("a removed line cannot establish a new flow", async () => {
-	await assert.rejects(
-		run({
-			parts: [part],
-			reply: () => ({ flows: [flow({ ...first, added: false, removed: true })] }),
-		}),
-		/quotes no added line/u,
-	);
 });

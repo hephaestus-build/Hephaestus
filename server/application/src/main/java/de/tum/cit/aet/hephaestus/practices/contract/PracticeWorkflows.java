@@ -23,8 +23,6 @@ public interface PracticeWorkflows {
         return meta(Objects.requireNonNull(files.get("workflow.ts")));
     }
 
-    boolean needsRewrite(long workspaceId, long practiceVersionId);
-
     /** The files of one package by path, for the start of a run. Empty for a package that the workspace lacks. */
     Map<String, String> files(long workspaceId, long workflowId);
 }

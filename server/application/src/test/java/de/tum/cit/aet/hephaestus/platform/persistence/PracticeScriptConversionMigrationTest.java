@@ -270,6 +270,26 @@ class PracticeScriptConversionMigrationTest {
     }
 
     @Test
+    void shouldKeepTheConvertedWorkflowThroughTheEngineCutover() throws Exception {
+        var db = TestDatabaseCleanup.createDatabase("script_through_workflows");
+        PracticeMigrationFixture.upgradeBefore(db, "prod", FLOOR);
+        execute(db, ROWS);
+
+        PostgreSQLTestContainer.migrateDatabase(migrationRole(db), "prod");
+
+        assertThat(column(db, """
+                SELECT p.state FROM practice p
+                JOIN practice_version v ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
+                JOIN workflow_version w ON w.workspace_id=v.workspace_id AND w.id=v.workflow_version_id
+                WHERE p.id=911 AND v.definition->>'script' IS NULL
+                  AND jsonb_exists(w.files, 'workflow.ts') AND NOT jsonb_exists(w.files, 'workflow.json')
+                """)).containsExactly("ACTIVE");
+        assertThat(column(db, """
+                SELECT id FROM databasechangelog WHERE id='1798457397461-remove-legacy-workflows'
+                """)).containsExactly("1798457397461-remove-legacy-workflows");
+    }
+
+    @Test
     void shouldStopBeforeTheFirstPendingChangeAndNameADamagedPractice(CapturedOutput output) throws Exception {
         var db = TestDatabaseCleanup.createDatabase("script_conversion_damaged");
         PracticeMigrationFixture.upgradeBefore(db, "prod", FLOOR);

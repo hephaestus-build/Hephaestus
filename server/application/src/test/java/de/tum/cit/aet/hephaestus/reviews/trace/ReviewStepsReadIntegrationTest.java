@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -92,47 +93,55 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHideACallOfAFeedbackReaderAndItsEvidenceOrigin() {
+    void shouldShowASharedAgentsCostAtItsWorkflowOnce() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
-        var reader = UUID.randomUUID();
-        var hidden = succeeded(review, "private");
+        var workflow = store(review, "workflow", ReviewStepView.State.SUCCEEDED, """
+                {"asked":{"workflow":"review-work","practices":["first","second"],"people":[]},"answer":[]}
+                """);
+        var agent = succeeded(review, "agent");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE review_step a SET kind='AGENT',model='STRONG',parent_id=w.id,evidence_copy_id=w.evidence_copy_id
+                FROM review_step w WHERE a.workspace_id=w.workspace_id AND a.id=? AND w.id=?
+                """, agent, workflow);
+        owner.update("""
+                INSERT INTO llm_usage_event (id,workspace_id,job_type,source_type,source_id,review_id,review_step_id,
+                                             model_kind,started_at,occurred_at,pricing_state,cost_usd)
+                VALUES (gen_random_uuid(),?,'REVIEW','REVIEW_JOB',?,?,?,'CHAT',now(),now(),'PRICED',0.01)
+                """, workspace(scenario), review.jobId(), review.review().getId(), agent);
+
+        var opened = ok(step(review, workflow));
+        assertThat(new BigDecimal(opened.path("cost").path("costUsd").asString()))
+                .isEqualByComparingTo("0.01");
+        assertThat(opened.path("practiceSlugs").valueStream().map(JsonNode::asString))
+                .containsExactly("first", "second");
+        var child = ok(step(review, agent));
+        assertThat(child.path("cost").isNull()).isTrue();
+        assertThat(child.path("practiceSlugs")).isEqualTo(opened.path("practiceSlugs"));
+    }
+
+    @Test
+    void shouldHideTheEvidenceLinkWhenItsCallContentIsGone() {
+        var review = about(scenario, ReviewAudience.OPERATIONAL);
+        var origin = succeeded(review, "read");
         var visible = succeeded(review, "visible");
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.update(
-                """
-                INSERT INTO review_feedback(id,workspace_id,review_id,audience,account_id,state)
-                VALUES (?,?,?,'PERSON',?,'OPEN')
-                """,
-                reader,
-                workspace(scenario),
-                review.review().getId(),
-                scenario.account().getId());
         var place = """
                 {"source":"scm.pull-request.diff","path":"example.ts","line":2,"endLine":2,
-                 "added":true,"quote":"private words","from":"%s"}
-                """.formatted(hidden);
+                 "change":"added","quote":"private words","call":"%s"}
+                """.formatted(origin);
         var answer = "{\"answer\":" + place + ",\"places\":[" + place + "]}";
         owner.update("""
                 UPDATE review_step s SET evidence_copy_id=other.evidence_copy_id,content=CAST(? AS jsonb)
                 FROM review_step other WHERE s.id=? AND other.id=?
-                """, answer, visible, hidden);
-        assertThat(ok(step(review, visible)).path("answer").path("from").asString())
-                .isEqualTo(hidden.toString());
+                """, answer, visible, origin);
+        assertThat(ok(step(review, visible)).path("answer").path("call").asString())
+                .isEqualTo(origin.toString());
 
-        owner.update(
-                "UPDATE review_step SET reader_id=?,kind='AGENT',model='STRONG' WHERE workspace_id=? AND id=?",
-                reader,
-                workspace(scenario),
-                hidden);
-        assertThat(ok(steps(review))
-                        .path("calls")
-                        .valueStream()
-                        .map(call -> call.path("id").asString()))
-                .containsExactly(visible.toString());
-        notFound(step(review, hidden));
+        owner.update("UPDATE review_step SET content=NULL WHERE workspace_id=? AND id=?", workspace(scenario), origin);
         var opened = ok(step(review, visible));
-        assertThat(opened.path("answer").has("from")).isFalse();
-        assertThat(opened.path("places").path(0).has("from")).isFalse();
+        assertThat(opened.path("answer").has("call")).isFalse();
+        assertThat(opened.path("places").path(0).has("call")).isFalse();
     }
 
     @Test

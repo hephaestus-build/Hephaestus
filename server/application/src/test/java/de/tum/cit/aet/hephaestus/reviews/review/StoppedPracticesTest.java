@@ -64,8 +64,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                     mock(ReviewPracticeQueries.class),
                     items,
                     new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()),
-                    mock(PracticeWorkflows.class)),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
             items,
             models,
             workflows);
@@ -95,11 +94,7 @@ class StoppedPracticesTest extends BaseUnitTest {
         var first = practice(1, "first", REVIEWED);
         var second = practice(2, "second", REVIEWED);
         var workflow = new WorkflowContentDTO(
-                "check",
-                "a".repeat(64),
-                Map.of(),
-                new WorkflowMetaDTO("Check", List.of(), List.of()),
-                WorkflowContentDTO.State.READY);
+                "check", "a".repeat(64), Map.of(), new WorkflowMetaDTO("Check", List.of(), List.of()));
         when(workflows.forVersions(
                         WORKSPACE, Set.of(first.current().id(), second.current().id())))
                 .thenReturn(Map.of(first.current().id(), workflow));

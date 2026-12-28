@@ -1,8 +1,11 @@
 import {
 	decideEach,
 	evidence,
-	notRead,
+	perPerson,
+	judge,
+	type Person,
 	type Practice,
+	type Workflow,
 	problem,
 	type Result,
 	work,
@@ -24,10 +27,13 @@ const verdict = z.discriminatedUnion("says", [
 	}),
 ]);
 
-export default async function review({ practice }: { practice: Practice }): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<Result> {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
-	const commits = (await pr.commits()) ?? notRead("The commit record is unavailable.");
+	const commits = await pr.commits();
+	if (commits === null) {
+		throw new Error("The commit record is unavailable.");
+	}
 	const authored = commits.filter(
 		({ parents, message }) => parents.length < 2 && !/^Merge\b/u.test(message),
 	);
@@ -38,9 +44,8 @@ export default async function review({ practice }: { practice: Practice }): Prom
 			evidence: [change.evidence],
 		};
 	}
-	const paths = (pr.change.files() ?? notRead("The change is unavailable.")).map(
-		({ path }) => path,
-	);
+	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
+	const paths = parts.flatMap((part) => part.paths);
 	const facts = authored.map(({ sha, message, files, evidence: place }) => ({
 		sha,
 		message,
@@ -54,7 +59,7 @@ export default async function review({ practice }: { practice: Practice }): Prom
 		})),
 	}));
 	const checked = await decideEach(
-		`Assess each commit’s own subject, body, and files.\n\n${practice.text}`,
+		`Assess each commit’s own subject, body, and files.\n\n${judge(practice, person)}`,
 		facts,
 		{ phase: "Read each commit", data: { paths }, schema: verdict },
 	);
@@ -86,3 +91,5 @@ export default async function review({ practice }: { practice: Practice }): Prom
 		),
 	};
 }
+
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class ReviewStepContent {
     private ReviewStepContent() {}
@@ -33,14 +36,27 @@ public final class ReviewStepContent {
         return valid.toString();
     }
 
-    public static boolean isPlace(JsonNode value) {
+    public static boolean isEvidence(JsonNode value) {
         return value.isObject()
-                && value.path("source").isString()
                 && value.path("path").isString()
-                && value.path("line").isIntegralNumber()
-                && value.path("endLine").isIntegralNumber()
-                && value.path("added").isBoolean()
                 && value.path("quote").isString();
+    }
+
+    private static boolean isPlace(JsonNode value) {
+        return value.path("source").isString()
+                && value.path("line").isIntegralNumber()
+                && value.path("endLine").isIntegralNumber();
+    }
+
+    static void linkPlaces(JsonNode value, UUID id, ReviewStepKind kind, ArrayNode places) {
+        if (value instanceof ObjectNode place && isEvidence(place)) {
+            if (kind == ReviewStepKind.AGENT || !place.path("call").isString()) place.put("call", id.toString());
+            if (!isPlace(place)) return;
+            for (var kept : places) if (kept.equals(place)) return;
+            places.add(place);
+        } else if (value.isObject() || value.isArray()) {
+            value.forEach(each -> linkPlaces(each, id, kind, places));
+        }
     }
 
     static int bytes(String text) {

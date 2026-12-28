@@ -6,12 +6,12 @@ import {
 	after,
 	before,
 	commit,
+	dataOf,
 	fixture,
-	isNotRead,
-	numbered,
-	outcomes,
-	verdicts,
+	met,
+	problem,
 } from "./bundled-workflow-fixture.ts";
+import type { Person } from "./lib/workflow.ts";
 
 const run = fixture("engaging-with-inline-review-comments");
 const records = {
@@ -31,25 +31,40 @@ const records = {
 	"commits.json": { commits: [commit("a"), commit("b", { committedAt: after })] },
 };
 
-void test("only same-thread author replies and later commits accompany the captured ask", async () => {
-	for (const outcome of outcomes) {
-		const { result } = await run({
-			records,
-			reply(options) {
-				const shape = z.object({ replies: z.array(z.number()), laterCommits: z.array(z.number()) });
-				assert.deepEqual(
-					numbered(options).map(({ item }) => shape.parse(item)),
-					[{ replies: [2], laterCommits: [1] }],
-				);
-				return verdicts(options, outcome);
-			},
-		});
-		assert.equal(result.outcome, outcome.outcome);
-	}
-	const { "commits.json": omitted, ...withoutCommits } = records;
-	assert.equal(omitted.commits.length, 2);
-	await assert.rejects(
-		run({ records: withoutCommits, reply: (options) => verdicts(options, outcomes[1]) }),
-		isNotRead,
+void test("one practice returns a separate judgment for each author", async () => {
+	const nori = { id: "nori", name: "Nori", roles: ["AUTHOR"] } satisfies Person;
+	const jo = { id: "jo", name: "Jo", roles: ["AUTHOR"] } satisfies Person;
+	const { results } = await run({
+		records,
+		people: [nori, jo],
+		reply(options) {
+			const data = dataOf(
+				options,
+				z.object({
+					discussion: z.object({
+						inline: z.array(z.object({ thread: z.number(), body: z.string() })),
+					}),
+					commits: z.array(z.object({ committedAt: z.string() })),
+				}),
+			);
+			assert.deepEqual(
+				data.discussion.inline.map(({ thread }) => thread),
+				[1, 2, 1],
+			);
+			assert.deepEqual(
+				data.commits.map(({ committedAt }) => committedAt),
+				[before, after],
+			);
+			return options.label === "Nori"
+				? met
+				: { outcome: "NOT_MET", reason: "The request has no reply.", problems: [problem] };
+		},
+	});
+	assert.deepEqual(
+		results.map(({ practice, person, outcome }) => [practice, person, outcome]),
+		[
+			["engaging-with-inline-review-comments", "nori", "MET"],
+			["engaging-with-inline-review-comments", "jo", "NOT_MET"],
+		],
 	);
 });

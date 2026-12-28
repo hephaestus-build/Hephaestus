@@ -1,12 +1,12 @@
 import {
-	notRead,
 	agent,
 	judge,
-	type Practice,
+	perPerson,
 	result,
-	type WorkLine,
 	work,
-	z,
+	type Person,
+	type Practice,
+	type Workflow,
 } from "@hephaestus/workflow";
 
 export const meta = {
@@ -40,78 +40,39 @@ const lockNames: Record<string, readonly string[]> = {
 
 const basename = (path: string) => path.split("/").at(-1) ?? path;
 
-function ancestors(path: string) {
-	const dirs = path.split("/").slice(0, -1);
-	return ["", ...dirs.map((_, i) => `${dirs.slice(0, i + 1).join("/")}/`)].toReversed();
-}
-
-function changedEntries(lines: Iterable<WorkLine>) {
-	return [...lines].flatMap((line) => {
-		const match = /^\s*["']?(?<name>[\w@./-]+)["']?\s*(?::|=)\s*["'](?<value>[^"']+)["']/u.exec(
-			line.text,
-		);
-		const { name, value } = match?.groups ?? {};
-		return name !== undefined && value !== undefined
-			? [{ name, value, evidence: line.evidence }]
-			: [];
-	});
-}
-
-export default async function review({ practice }: { practice: Practice }) {
+async function check(practice: Practice, person: Person | null) {
 	const pr = work.as("scm.pull_request");
-	const change = pr.record;
-	const files = pr.change.files() ?? notRead("The change is unavailable.");
-	const commits = await pr.commits();
-	if (!commits) {
-		notRead("The commit record is unavailable.");
-	}
-	const manifests = files.flatMap((file) => {
-		const { path } = file;
+	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
+	const paths = parts.flatMap((part) => part.paths);
+	const manifests = paths.flatMap((path) => {
 		const names = lockNames[basename(path)];
-		if (!names) {
+		if (names === undefined) {
 			return [];
 		}
-		const scope = ancestors(path);
-		const lockPaths = files
-			.map((candidate) => candidate.path)
-			.filter(
-				(candidate) =>
-					names.includes(basename(candidate)) &&
-					(scope.includes(candidate.slice(0, -basename(candidate).length)) ||
-						(names.includes("Package.resolved") && candidate.startsWith(scope[0] ?? ""))),
+		const directory = path.slice(0, -basename(path).length);
+		const lockPaths = paths.filter((candidate) => {
+			const lockDirectory = candidate.slice(0, -basename(candidate).length);
+			return (
+				names.includes(basename(candidate)) &&
+				(directory.startsWith(lockDirectory) ||
+					(names.includes("Package.resolved") && candidate.startsWith(directory)))
 			);
-		const added = changedEntries(file.addedLines.values());
-		const removed = changedEntries(file.removedLines.values());
-		const lockLines = lockPaths.flatMap((name) => {
-			const lock = files.find((candidate) => candidate.path === name);
-			return lock ? [...lock.addedLines.values(), ...lock.removedLines.values()] : [];
 		});
-		const entries = [...new Set([...added, ...removed].map(({ name }) => name))].map((name) => ({
-			name,
-			before: removed.filter((entry) => entry.name === name),
-			after: added.filter((entry) => entry.name === name),
-			lockLines: lockLines
-				.filter((line) => line.text.split(/[\s"'=:,()[\]{}]+/u).includes(name))
-				.map(({ evidence }) => evidence),
-		}));
-		return [{ path, lockPaths, entries }];
+		return [{ path, lockPaths }];
 	});
 	const knownLocks = new Set(Object.values(lockNames).flat());
-	const changedLocks = files
-		.map(({ path }) => path)
-		.filter((path) => knownLocks.has(basename(path)));
-	const facts = JSON.stringify({
-		change,
-		manifests,
-		changedLocks,
-		commits: commits.map(({ message, evidence }) => ({ message, evidence })),
-	});
+	const changedLocks = paths.filter((path) => knownLocks.has(basename(path)));
+	const commits = await pr.commits();
+	const data = { change: pr.record, manifests, changedLocks, commits };
 	return agent(
-		`${judge(practice)}\nCompare declarations with the resolution entries for their project. Check the recorded reason for each notable edit.`,
+		`${judge(practice, person)}
+Read the changed manifests and resolution files. Compare declarations with resolution entries for the same project and check the recorded reason for each notable dependency edit.`,
 		{
-			phase: "Compare declarations and resolution files",
-			data: z.json().parse(JSON.parse(facts)),
+			data,
+			label: person?.name,
 			schema: result,
 		},
 	);
 }
+
+export default (async ({ practices }) => perPerson(practices, check)) satisfies Workflow;

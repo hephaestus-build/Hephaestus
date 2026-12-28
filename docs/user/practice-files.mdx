@@ -125,14 +125,14 @@ Hephaestus refuses a key that is not in this table, and a `format` that it does 
 
 Put the workflow in `workflow/workflow.ts`.
 Give it a name and a list of phases in `meta`.
-Its default function checks one practice and returns its result.
+Its default function receives practices and people. It can return a result for each person a practice covers.
 Declare the sources in `practice.md`.
 
 ### Write questions in the workflow [#ask-questions]
 
 Put prompts that ask questions about the work in the workflow.
 When the captured work leaves a question open, the workflow can return **Could not determine**.
-If a required source is missing or unread, the review shows why it has no result.
+If Hephaestus cannot capture a required source, the review shows why the practice has no result.
 
-When **Practice setup** says a workflow must be rewritten, update the folder or choose Standard to use the practice instructions.
+Workflows in the old `workflow.json` format switch to Standard during the upgrade. To use a custom workflow again, publish it as TypeScript.
 The [workflow guide](/contributor/write-a-workflow) shows complete TypeScript examples.
