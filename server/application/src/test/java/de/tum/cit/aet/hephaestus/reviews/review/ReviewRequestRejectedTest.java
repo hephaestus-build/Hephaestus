@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,7 +60,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(
             value = ReviewRequestRejected.Reason.class,
-            names = {"ITEM_INELIGIBLE", "REF_UNSUPPORTED", "SETUP_UNSUPPORTED", "MEMBER_AI_DECLINED"})
+            names = {"ITEM_INELIGIBLE", "REF_UNSUPPORTED", "MEMBER_AI_DECLINED"})
     void shouldNameTheRefusalOfEveryRequestThatAnswers422(ReviewRequestRejected.Reason reason) {
         var rejected = new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
 
@@ -79,12 +78,6 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         assertThatThrownBy(() ->
                         new ReviewRequestRejected(ReviewRequestRejected.Reason.SCAN_ACTIVE, ReviewRefusal.NO_PRACTICE))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    /** The team AI rule's text has one more home, the review job's cancellation: both must read alike. */
-    @Test
-    void shouldWordTheTeamAiRefusalAsTheCancelledJobDoes() {
-        assertThat(ReviewRefusal.BOARD_REVIEWS_OFF.label().text()).isEqualTo(SharedWorkAiPermission.NOT_PERMITTED);
     }
 
     @Test

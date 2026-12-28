@@ -774,7 +774,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         UUID editorSid = sidOf(editor.accessToken());
 
         hostClient
-                .get(extension.accessToken(), "/host/teams")
+                .get(extension.accessToken(), "/host/workspaces")
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
@@ -789,7 +789,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         assertThat(session(editorSid).getRevokedAt()).isNull();
         assertThat(session(extensionSid).getRevokedAt()).isNull();
         hostClient
-                .get(editor.accessToken(), "/host/teams")
+                .get(editor.accessToken(), "/host/workspaces")
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);

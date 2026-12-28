@@ -117,8 +117,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheResultsAndSayThatWorkRemainsWhereItCannotBeSure() {
-        BoardWork unknownVersion = boardWork(scm);
-        Result namesNoVersion = boardResult(unknownVersion, UUID.randomUUID().toString());
         BoardWork badId = boardWork(scm);
         Result namesNoId = boardResult(badId, "version-1");
         BoardWork shortened = boardWork(scm);
@@ -132,7 +130,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         sweeper.sweepNow();
 
-        for (Result kept : new Result[] {namesNoVersion, namesNoId, namesPartOfAnId})
+        for (Result kept : new Result[] {namesNoId, namesPartOfAnId})
             assertThat(rows("result", "id", kept.getId())).isOne();
         assertThat(runs("incomplete")).isEqualTo(incomplete + 1);
     }

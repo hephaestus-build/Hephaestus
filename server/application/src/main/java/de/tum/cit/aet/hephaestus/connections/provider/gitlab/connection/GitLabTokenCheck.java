@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabProjectItem;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService.GitLabTokenResponse;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
 import java.time.Instant;

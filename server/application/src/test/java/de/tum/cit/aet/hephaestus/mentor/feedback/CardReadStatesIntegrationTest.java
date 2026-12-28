@@ -691,10 +691,13 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var middle = save(onWorkRow(between, FeedbackState.DELIVERED, null).deliveredAt(AT));
         copy(middle, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED, AT, 2);
         // The send that superseded both is not posted yet.
-        var newest = save(onWorkRow(review(), FeedbackState.READY, null));
+        var newest = save(onWorkRow(review(), FeedbackState.READY, null).body("The newest words."));
         generation(copy(newest, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 4);
 
-        assertHidden(read(page), "NONE");
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
+        assertThat(card.path("words").path("summary").asString()).isEqualTo("The newest words.");
     }
 
     /** Of two rows above the replaced row's generation, the card reads the one with the highest. */

@@ -619,7 +619,7 @@ ALTER TABLE public.mentor_effect
     DROP CONSTRAINT ck_mentor_effect_owner_kind,
     DROP CONSTRAINT ck_mentor_effect_not_work_place,
     ADD CONSTRAINT ck_mentor_effect_owner_kind CHECK (owner_kind IN ('PERSONAL', 'BOARD', 'WORK_PLACE')),
-    ADD CONSTRAINT ck_mentor_effect_personal CHECK (owner_kind = 'PERSONAL');
+    ADD CONSTRAINT ck_mentor_effect_personal CHECK (owner_kind NOT IN ('BOARD', 'WORK_PLACE'));
 CREATE OR REPLACE FUNCTION public.mentor_erase_slack(workspace bigint) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -645,7 +645,7 @@ ALTER TABLE public.mentor_source
     DROP CONSTRAINT ck_mentor_source_owner_kind,
     DROP CONSTRAINT ck_mentor_source_not_work_place,
     ADD CONSTRAINT ck_mentor_source_owner_kind CHECK (owner_kind IN ('PERSONAL', 'BOARD', 'WORK_PLACE')),
-    ADD CONSTRAINT ck_mentor_source_personal CHECK (owner_kind = 'PERSONAL');
+    ADD CONSTRAINT ck_mentor_source_personal CHECK (owner_kind NOT IN ('BOARD', 'WORK_PLACE'));
 
 CREATE FUNCTION public.mentor_review_boards(after_workspace bigint, after_board bigint, lim integer)
     RETURNS TABLE(workspace bigint, board bigint)
@@ -726,7 +726,7 @@ CREATE TABLE public.board_feedback (
     body text NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT "board_feedbackPK" PRIMARY KEY (id),
-    CONSTRAINT uk_board_feedback_review UNIQUE (review_id),
+    CONSTRAINT uk_board_feedback_review UNIQUE (review_id, workspace_id),
     CONSTRAINT uk_board_feedback_workspace UNIQUE (id, workspace_id),
     CONSTRAINT sfk_board_feedback_board FOREIGN KEY (board_id, workspace_id)
         REFERENCES public.captured_work (id, workspace_id) ON DELETE CASCADE,
@@ -751,6 +751,7 @@ CREATE TABLE public.board_feedback_source (
     CONSTRAINT sfk_board_feedback_source_version FOREIGN KEY (version_id, workspace_id)
         REFERENCES public.captured_version (id, workspace_id) ON DELETE CASCADE
 );
+CREATE INDEX idx_board_feedback_source_feedback ON public.board_feedback_source (feedback_id, workspace_id);
 CREATE INDEX idx_board_feedback_source_result ON public.board_feedback_source (result_id, workspace_id);
 CREATE INDEX idx_board_feedback_source_version ON public.board_feedback_source (version_id, workspace_id);
 

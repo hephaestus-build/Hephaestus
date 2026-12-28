@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
-import de.tum.cit.aet.hephaestus.work.item.Item;
 import java.util.List;
 import org.springframework.stereotype.Component;
 

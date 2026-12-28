@@ -662,7 +662,6 @@ class CascadeTableTest extends BaseUnitTest {
             "config_audit_event_acting_account",
             "config_audit_event_membership_subject",
             "captured_version",
-            "captured_work",
             "connection_audit",
             "consent_decision",
             "conversation",

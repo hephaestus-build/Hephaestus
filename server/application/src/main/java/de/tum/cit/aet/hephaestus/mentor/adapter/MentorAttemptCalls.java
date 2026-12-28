@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources.Source;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
-import de.tum.cit.aet.hephaestus.reviews.result.Standing;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;

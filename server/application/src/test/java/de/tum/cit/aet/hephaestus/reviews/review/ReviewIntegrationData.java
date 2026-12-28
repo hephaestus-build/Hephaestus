@@ -543,7 +543,7 @@ public class ReviewIntegrationData {
             var practice = versions.create(new PracticeVersionService.NewPractice(
                     s.workspace().getId(),
                     "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
-                    s.item().getKind(),
+                    s.practice().getKind(),
                     DefinitionTestFixtures.definition(),
                     null,
                     0,
@@ -644,7 +644,7 @@ public class ReviewIntegrationData {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 s.workspace().getId(),
                 "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
-                s.item().getKind(),
+                s.practice().getKind(),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

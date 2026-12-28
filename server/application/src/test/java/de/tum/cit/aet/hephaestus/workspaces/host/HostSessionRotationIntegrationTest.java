@@ -402,11 +402,14 @@ class HostSessionRotationIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void accepted(String accessToken) {
-        host.get(accessToken, "/host/teams").expectStatus().isOk().expectBody(Void.class);
+        host.get(accessToken, "/host/workspaces").expectStatus().isOk().expectBody(Void.class);
     }
 
     private void rejected(String accessToken) {
-        host.get(accessToken, "/host/teams").expectStatus().isUnauthorized().expectBody(Void.class);
+        host.get(accessToken, "/host/workspaces")
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
     }
 
     private static UUID sessionId(String accessToken) {

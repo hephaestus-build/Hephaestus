@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "board_feedback_source",
         indexes = {
+            @Index(name = "idx_board_feedback_source_feedback", columnList = "feedback_id, workspace_id"),
             @Index(name = "idx_board_feedback_source_result", columnList = "result_id, workspace_id"),
             @Index(name = "idx_board_feedback_source_version", columnList = "version_id, workspace_id")
         })

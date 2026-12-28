@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
-import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.Serial;
 import java.util.Optional;

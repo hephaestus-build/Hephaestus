@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -165,8 +164,6 @@ class PracticeTrialServiceTest {
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial)).thenReturn(Optional.empty());
         var gone = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(gone.mayReadDetail()).isFalse();
-        assertThat(gone.trial().outcomeRemoved()).isFalse();
-        assertThat(gone.trial().withheldReason()).isEqualTo(ReviewStopReason.RESULT_WITHHELD.name());
     }
 
     private static Trial individualWorkTrial() {

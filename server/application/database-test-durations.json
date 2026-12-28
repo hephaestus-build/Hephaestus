@@ -118,7 +118,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.SyncConnectionIdsMigrationTest": 0.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TeamItemVersionExtentMigrationTest": 3.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TeamOrganizationMigrationTest": 17.9,
-		"de.tum.cit.aet.hephaestus.platform.persistence.TeamRedactionLockDatabaseTest": 0.4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TeamSnapshotSourceKeyMigrationTest": 3.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TextSourceMigrationTest": 15,
 		"de.tum.cit.aet.hephaestus.platform.persistence.TrialKindMigrationTest": 7.9,

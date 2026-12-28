@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
-import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;

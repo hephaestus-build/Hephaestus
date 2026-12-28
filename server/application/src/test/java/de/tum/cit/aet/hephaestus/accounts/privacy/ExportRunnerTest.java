@@ -80,7 +80,7 @@ class ExportRunnerTest extends BaseUnitTest {
                         "personalGoalWorkspace",
                         "slackPersonalContext",
                         "capturedWork",
-                        "privateReviewObservations",
+                        "boardReviewObservations",
                         "mentoringPlanMilestones");
     }
 

@@ -122,8 +122,7 @@ public class FeedbackProducerSelection {
                         FeedbackProducer.OBSERVATIONS,
                         switch (board) {
                             case BoardHold.Refused refused -> refused.reason();
-                            case BoardHold.Locked _ -> FeedbackProducerReason.NO_CURRENT_BOARD;
-                            case BoardHold.None _ -> FeedbackProducerReason.WORKSPACE_INACTIVE;
+                            case BoardHold.Locked _, BoardHold.None _ -> FeedbackProducerReason.NO_CURRENT_BOARD;
                         }));
     }
 

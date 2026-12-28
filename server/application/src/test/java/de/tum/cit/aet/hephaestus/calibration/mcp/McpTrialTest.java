@@ -153,19 +153,6 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.outcomeText()).isEqualTo(McpTrialCodes.outcomeSentence(ResultOutcome.NOT_MET));
     }
 
-    /** A team trial that the service already withheld reads as withheld, and the detail stays out with it. */
-    @Test
-    void shouldSayThatTheDetailStaysOutWithAWithheldTeamOutcome() {
-        var output = McpTrial.of(trial(null, "RESULT_WITHHELD"), false);
-
-        assertThat(output.outcome()).isNull();
-        assertThat(output.withheldReason()).isEqualTo("RESULT_WITHHELD");
-        assertThat(output.nextStep()).isEqualTo("WITHHELD");
-        assertThat(output.detailWithheld()).isTrue();
-        assertThat(output.problems()).isNull();
-        assertThat(output.outcomeRemoved()).isFalse();
-    }
-
     /** An answer code tells what the work lacks, so the answers go out only with the problems and citations. */
     @Test
     void shouldGiveTheAnswersOnlyWithTheDetail() {

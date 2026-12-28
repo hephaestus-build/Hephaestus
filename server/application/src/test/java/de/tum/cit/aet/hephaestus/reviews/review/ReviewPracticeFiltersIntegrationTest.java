@@ -188,7 +188,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         var staff = statements.measure(() -> results.list(ws, current(null), ResultSort.NEWEST, false, PAGE));
 
         assertThat(pins(person, List.of(ws))).containsExactlyInAnyOrder(filePin, personalPin);
-        assertThat(pins(staff, List.of(ws, "{}", "{}"))).containsExactly(filePin);
+        assertThat(pins(staff, List.of(ws))).containsExactly(filePin);
         assertThat(staff.value().getContent()).extracting(Result::getId).containsExactly(file.getId());
         assertThat(results.countMatching(ws, current(null), false)).isOne();
         assertThat(results.countMatching(ws, current(other.getSlug()), false)).isZero();
@@ -219,8 +219,8 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         assertThat(problems.value().getTotalElements()).isEqualTo(count + 1);
         assertThat(scanProblems.value()).hasSize(count + 1);
         assertThat(proofs.value()).hasSize(count).contains(file.getId());
-        candidates(rows, count, List.of(ws, "{}", "{}"));
-        candidates(problems, count, List.of(ws, "{}", "{}"));
+        candidates(rows, count, List.of(ws));
+        candidates(problems, count, List.of(ws));
         candidates(scanProblems, count, List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
         candidates(proofs, count, List.of(ws, scan.getId()));
         return List.of(rows.statements(), problems.statements(), scanProblems.statements(), proofs.statements());
@@ -257,7 +257,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         var members = statements.measure(() -> scans.problems(scan, null, 20, open(practice)));
         var proofs = statements.measure(() ->
                 scans.proofIds(ws, List.of(scan.getId()), null, 20, filtered ? file.getPracticeId() : null, true));
-        var resultArgs = new ArrayList<Object>(List.of(ws, "{}", "{}"));
+        var resultArgs = new ArrayList<Object>(List.of(ws));
         var memberArgs = new ArrayList<Object>(List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
         var proofArgs = new ArrayList<Object>(List.of(ws, scan.getId()));
         if (filtered) {

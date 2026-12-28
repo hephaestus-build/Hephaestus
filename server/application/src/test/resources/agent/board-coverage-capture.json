@@ -5,7 +5,7 @@
   },
   "manifest" : {
     "contractVersion" : "3.3.0",
-    "catalogDigest" : "f49d1d68eaf664ef2f96e35c8338d2b0a966ea0d885524f1c37c0abc4c1fa653",
+    "catalogDigest" : "01c229c68723ff56be5f0324e0e6ad92e520df2fc52351d638e3ac308746f8bf",
     "itemKind" : "design.board",
     "capturedAt" : "1970-01-01T00:00:00Z",
     "sources" : [

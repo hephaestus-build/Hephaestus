@@ -334,16 +334,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     // Spring answers HEAD with the handler of GET, so a HEAD costs the same reads.
     @ParameterizedTest
     @CsvSource({
-        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
-        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
-        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review",
-        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review",
-        "GET, /api/workspaces/demo/host/practices",
-        "GET, /api/workspaces/demo/host/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-        "HEAD, /api/workspaces/demo/host/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
-        "GET, /api/workspaces/demo/host/latest-review"
+        "GET, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews",
+        "HEAD, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews",
+        "GET, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+        "HEAD, /api/workspaces/demo/host/boards/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+        "GET, /api/workspaces/demo/host/practices"
     })
     void shouldLimitTheReadsOfAnEditorHostByAccount(String method, String path) throws Exception {
         authenticateAs(ACCOUNT_CANARY);

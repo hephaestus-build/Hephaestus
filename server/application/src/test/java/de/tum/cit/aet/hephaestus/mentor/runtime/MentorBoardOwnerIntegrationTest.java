@@ -396,7 +396,7 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
                     lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
                 SELECT ?, ?, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
                     ?, ?, ? FROM mentor_request WHERE id = ?
-                """, attempt, ownerKind.equals("PERSONAL") ? member : null, ownerKind, board, workspace, request);
+                """, attempt, ownerKind.equals("BOARD") ? null : member, ownerKind, board, workspace, request);
         return attempt;
     }
 

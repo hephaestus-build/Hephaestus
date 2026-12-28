@@ -1,0 +1,3 @@
+# #7602: Team projects are removed, and with them the setting of the team mentor.
+# `boardReviewsEnabled` takes its place and keeps its value. The setting was off by default.
+in API GET /workspaces/{workspaceSlug} removed the required property `teamMentorEnabled` from the response with the `200` status

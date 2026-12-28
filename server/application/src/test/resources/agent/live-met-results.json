@@ -1,7 +1,7 @@
 {
-	"$comment": "Live Design reviews of drill-design-labels on JAR b517a490e7 (12-06 and 12-08, synthetic board, Logos local-most-powerful). Each Met speaks for every interactive element while the capture of team.work.elements left HIDDEN, IMAGE and PROTOTYPE out. The candidates are as the runner submitted them.",
+	"$comment": "Live Design reviews of drill-design-labels on JAR b517a490e7 (12-06 and 12-08, synthetic board, Logos local-most-powerful). Each Met speaks for every interactive element while the capture of design.work.elements left HIDDEN, IMAGE and PROTOTYPE out. The candidates are as the runner submitted them, with the source under its name of today.",
 	"capture": {
-		"source": "team.work.elements",
+		"source": "design.work.elements",
 		"completeness": "PARTIAL",
 		"limitations": [
 			"HIDDEN",
@@ -16,7 +16,7 @@
 			"outcome": "MET",
 			"citations": [
 				{
-					"sourceKind": "team.work.elements",
+					"sourceKind": "design.work.elements",
 					"sourcePath": "inputs/context/snapshot/main.txt",
 					"path": "context/snapshot/main.txt",
 					"startLine": 1,
@@ -24,7 +24,7 @@
 					"quote": "Borrow journey\nBorrow screen\nBorrow a lunch box\nReturn by Friday\nLunch box photo\nArtwork\nLunch box outline\nButton\nBorrow\nReturn badge\nBadges\nTone: Green\nReusable"
 				},
 				{
-					"sourceKind": "team.work.elements",
+					"sourceKind": "design.work.elements",
 					"sourcePath": "inputs/context/snapshot/main.txt",
 					"path": "context/snapshot/main.txt",
 					"startLine": 18,
@@ -42,7 +42,7 @@
 			},
 			"example": {
 				"citation": {
-					"sourceKind": "team.work.elements",
+					"sourceKind": "design.work.elements",
 					"sourcePath": "inputs/context/snapshot/main.txt",
 					"path": "context/snapshot/main.txt",
 					"startLine": 8,
@@ -59,7 +59,7 @@
 			"outcome": "MET",
 			"citations": [
 				{
-					"sourceKind": "team.work.elements",
+					"sourceKind": "design.work.elements",
 					"sourcePath": "inputs/context/snapshot/main.txt",
 					"path": "context/snapshot/main.txt",
 					"startLine": 8,
@@ -67,7 +67,7 @@
 					"quote": "Button\nBorrow"
 				},
 				{
-					"sourceKind": "team.work.elements",
+					"sourceKind": "design.work.elements",
 					"sourcePath": "inputs/context/snapshot/main.txt",
 					"path": "context/snapshot/main.txt",
 					"startLine": 10,
@@ -75,7 +75,7 @@
 					"quote": "Return badge"
 				},
 				{
-					"sourceKind": "team.work.elements",
+					"sourceKind": "design.work.elements",
 					"sourcePath": "inputs/context/snapshot/main.txt",
 					"path": "context/snapshot/main.txt",
 					"startLine": 18,

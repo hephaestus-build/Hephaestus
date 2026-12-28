@@ -123,9 +123,9 @@ describe("commandList", () => {
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Administration")).toStrictEqual([
-			...ADMINISTRATION.slice(0, 8),
+			...ADMINISTRATION.slice(0, 7),
 			"member-onboarding",
-			...ADMINISTRATION.slice(8),
+			...ADMINISTRATION.slice(7),
 		]);
 	});
 

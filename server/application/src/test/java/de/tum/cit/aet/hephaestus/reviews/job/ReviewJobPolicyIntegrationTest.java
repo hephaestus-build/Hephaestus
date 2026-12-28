@@ -1677,6 +1677,18 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .refusesBoardReview(anyLong(), any());
     }
 
+    /** A member who lets a cloud model read what they send. */
+    private Long member() {
+        Long account = jdbc.queryForObject(
+                "INSERT INTO account(display_name, ai_choice, ai_choice_at) VALUES ('Member', 'CLOUD', now()) RETURNING id",
+                Long.class);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace.getId(),
+                account);
+        return Objects.requireNonNull(account);
+    }
+
     /** A queued job of a new review of an item of this kind, with a board audience when {@code board} says so. */
     private ReviewJob queuedOf(WorkspaceModelAssignment binding, String itemKind, boolean board) {
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -1693,14 +1705,15 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                     (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1);
             jdbc.update(
                     "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
-                            + " audience) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?)",
+                            + " audience, requested_by_id) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?, ?)",
                     job.getReviewId(),
                     workspace.getId(),
                     item,
                     item,
                     workspace.getId(),
                     board ? "SUBMITTED_VERSION" : "ITEM_REVISION",
-                    board ? "BOARD" : "PERSONAL");
+                    board ? "BOARD" : "PERSONAL",
+                    board ? member() : null);
             job.setInput(new ReviewJobInput(
                     Objects.requireNonNull(item),
                     List.of(new ReviewAssignmentId(job.getReviewId(), 1, Objects.requireNonNull(item)))));

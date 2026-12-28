@@ -916,7 +916,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         job.getReviewId(),
                         job.getWorkspaceId(),
                         FeedbackProducer.OBSERVATIONS,
-                        FeedbackProducerReason.BOARD_REVIEWS_OFF));
+                        FeedbackProducerReason.NO_CURRENT_BOARD));
         verify(members, never()).fail(anyLong(), any(), any(), any(), any());
     }
 

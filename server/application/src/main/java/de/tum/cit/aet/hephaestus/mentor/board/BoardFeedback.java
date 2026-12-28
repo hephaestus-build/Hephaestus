@@ -20,7 +20,9 @@ import lombok.NoArgsConstructor;
 @Table(
         name = "board_feedback",
         uniqueConstraints = {
-            @UniqueConstraint(name = "uk_board_feedback_review", columnNames = "review_id"),
+            @UniqueConstraint(
+                    name = "uk_board_feedback_review",
+                    columnNames = {"review_id", "workspace_id"}),
             @UniqueConstraint(
                     name = "uk_board_feedback_workspace",
                     columnNames = {"id", "workspace_id"})

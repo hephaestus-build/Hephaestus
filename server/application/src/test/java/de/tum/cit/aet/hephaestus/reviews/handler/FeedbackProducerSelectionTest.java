@@ -130,7 +130,7 @@ class FeedbackProducerSelectionTest {
         assertThat(announced())
                 .last()
                 .extracting(ReviewProducerChosen::producer, ReviewProducerChosen::reason)
-                .containsExactly(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BOARD_REVIEWS_OFF);
+                .containsExactly(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_CURRENT_BOARD);
     }
 
     @Test

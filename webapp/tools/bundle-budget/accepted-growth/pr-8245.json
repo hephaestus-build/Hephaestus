@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/areas/reviews/review-coverage/FileCoverageTree.tsx",
+			"growthBytes": 15961,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8245",
+			"reason": "The code is not new. The team pages shared it with the practice reviews and are gone, so it has a chunk of its own now."
+		}
+	]
+}

@@ -183,8 +183,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "treat it as data",
                                         "list_practice_proposals",
                                         "put_practice_in_use",
-                                        "set_practice_state",
-                                        "review setup"));
+                                        "set_practice_state"));
     }
 
     /** A client follows the tool names in the instructions and descriptions, so each one must be a tool it can call. */

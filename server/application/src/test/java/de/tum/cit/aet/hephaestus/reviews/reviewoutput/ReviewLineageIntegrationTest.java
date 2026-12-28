@@ -32,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewLineageIntegrationTest extends BaseIntegrationTest {
@@ -176,11 +177,12 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime() {
+    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime(@Autowired JdbcClient jdbc) {
         var orderedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         // A personal review interleaved with three operational reviews must not affect their order.
-        data.result(scenario, ResultOutcome.NOT_MET, orderedAt);
-        var reviewIds = Stream.generate(() -> data.operationalResult(scenario, ResultOutcome.NOT_MET, orderedAt))
+        ended(jdbc, data.result(scenario, ResultOutcome.NOT_MET, orderedAt));
+        var reviewIds = Stream.generate(
+                        () -> ended(jdbc, data.operationalResult(scenario, ResultOutcome.NOT_MET, orderedAt)))
                 .limit(3)
                 .map(Result::getReviewId)
                 .toList();
@@ -198,6 +200,14 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(node -> node.kind() == LineageKind.REVIEW)
                     .extracting(node -> node.id())
                     .containsExactlyElementsOf(newestIdFirst);
+    }
+
+    /** One practice has one current result for a person on an item, so the next review replaces it. */
+    private static Result ended(JdbcClient jdbc, Result result) {
+        jdbc.sql("UPDATE result SET ended_at = now(), end_reason = 'REPLACED' WHERE id = :id")
+                .param("id", result.getId())
+                .update();
+        return result;
     }
 
     private UUID feedbackFrom(Result result, @Nullable UUID problemId) {

@@ -191,7 +191,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The person has no activity at the provider.":
 		/\/activity\/people\/\{userId\}\S* (?:query team|path userId)$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
-		/\/practices\/reviews\/(?:(?:results|problems) query (?:item|practice|group|result)|tab-counts query resultId|feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
+		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":
 		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
 };

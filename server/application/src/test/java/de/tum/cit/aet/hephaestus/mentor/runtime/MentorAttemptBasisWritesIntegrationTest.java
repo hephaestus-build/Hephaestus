@@ -94,7 +94,7 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
                 () -> writes.record(account, attempt, List.of(edge(BasisKind.ADVICE, "a2", READ_AT.plusSeconds(60)))));
 
         var edges = owner.queryForList("""
-                SELECT ordinal, account_id, owner_kind, team_id, workspace_id, kind, ref_id, ref_revision
+                SELECT ordinal, account_id, owner_kind, board_id, workspace_id, kind, ref_id, ref_revision
                 FROM mentor_attempt_basis_edge WHERE attempt_id = ? ORDER BY ordinal
                 """, attempt);
         assertThat(edges).extracting(row -> row.get("ordinal")).containsExactly(0, 1, 2);
@@ -102,7 +102,7 @@ class MentorAttemptBasisWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(edges).allSatisfy(row -> {
             assertThat(row.get("account_id")).isEqualTo(account);
             assertThat(row.get("owner_kind")).isEqualTo("PERSONAL");
-            assertThat(row.get("team_id")).isNull();
+            assertThat(row.get("board_id")).isNull();
             assertThat(row.get("workspace_id")).isNull();
             assertThat(row.get("ref_revision")).isEqualTo("r1");
         });

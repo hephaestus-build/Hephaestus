@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings.Standing;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.ServingFacts;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
