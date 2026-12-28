@@ -41,11 +41,11 @@ class RetirePracticeReviewModeMigrationTest {
             INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state)
             VALUES (978021, 978001, 'plain-practice', 'scm.pull_request', 978011, 'ACTIVE');
 
-            INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, tried)
+            INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, tried, created_by_account_id)
             SELECT 978005 + variant.number, v.workspace_id, variant.practice_id, variant.number,
                 CASE WHEN variant.uses_questions THEN v.definition || '{"questions":[{"key":"purpose",
                     "text":"Does the description explain why?"}]}'::jsonb ELSE v.definition END,
-                variant.proposed
+                variant.proposed, CASE WHEN variant.number = 2 THEN 978003 END
             FROM practice_version v CROSS JOIN (VALUES
                 (2, 978004, true, false), (3, 978004, true, true),
                 (4, 978004, false, true), (5, 978004, true, false), (6, 978021, false, false)
@@ -110,6 +110,37 @@ class RetirePracticeReviewModeMigrationTest {
 
         execute(database, migration);
         assertThat(PracticeMigrationFixture.column(database, VERSIONS)).isEqualTo(before);
+
+        String historicalDefinition = """
+                SELECT jsonb_build_array(definition, meaning_key)::text
+                FROM practice_version WHERE workspace_id=978001 AND id=978007
+                """;
+        String historicalDigest = """
+                SELECT review_digest FROM practice_version WHERE workspace_id=978001 AND id=978007
+                """;
+        var savedDefinition = PracticeMigrationFixture.column(database, historicalDefinition);
+        var savedDigest = PracticeMigrationFixture.column(database, historicalDigest);
+        assertThat(savedDigest).singleElement().asString().matches("v8:[0-9a-f]{64}");
+        execute(database, """
+                UPDATE practice_version SET created_by_account_id=NULL
+                WHERE workspace_id=978001 AND id=978007 AND created_by_account_id=978003;
+                """);
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT (created_by_account_id IS NULL)::text
+                FROM practice_version WHERE workspace_id=978001 AND id=978007
+                """)).containsExactly("true");
+        assertThat(PracticeMigrationFixture.column(database, historicalDefinition))
+                .isEqualTo(savedDefinition);
+        assertThat(PracticeMigrationFixture.column(database, historicalDigest)).isEqualTo(savedDigest);
+
+        // A write of the definition recalculates its digest even when the definition has the same value.
+        execute(database, "UPDATE practice_version SET definition=definition WHERE workspace_id=978001 AND id=978007;");
+        assertThat(PracticeMigrationFixture.column(database, historicalDefinition))
+                .isEqualTo(savedDefinition);
+        assertThat(PracticeMigrationFixture.column(database, historicalDigest))
+                .singleElement()
+                .asString()
+                .matches("v7:[0-9a-f]{64}");
     }
 
     private static CatalogPracticeDocument readBase(TestDatabase database, String sql) {
