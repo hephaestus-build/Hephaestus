@@ -1,7 +1,7 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { z } from "zod";
 
-import { SOURCES } from "../lib/workflow.ts";
+import { SOURCES, type Json } from "../lib/workflow.ts";
 import type { ReviewInput } from "./contract.ts";
 
 const text = z.string().min(1);
@@ -57,8 +57,19 @@ type Mutable<T> = T extends readonly (infer Item)[]
 	: T extends object
 		? { -readonly [Key in keyof T]: Mutable<T[Key]> }
 		: T;
-type Shape<T> = <Candidate>() => Candidate extends T ? 1 : 2;
-type Exact<A, B> = Shape<A> extends Shape<B> ? (Shape<B> extends Shape<A> ? true : false) : false;
+// Key paths also catch an optional field that structural assignability would accept.
+type Fields<T> = [Mutable<Json>] extends [T]
+	? never
+	: T extends readonly (infer Item)[]
+		? Fields<Item>
+		: T extends object
+			? { [Key in keyof T]-?: [Key, Fields<T[Key]>] }[keyof T]
+			: never;
+type Exact<A, B> = [A, Fields<A>] extends [B, Fields<B>]
+	? [B, Fields<B>] extends [A, Fields<A>]
+		? true
+		: false
+	: false;
 export const reviewInputSchema: Exact<z.output<typeof input>, Mutable<ReviewInput>> extends true
 	? typeof input
 	: never = input;
