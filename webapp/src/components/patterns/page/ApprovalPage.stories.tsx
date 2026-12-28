@@ -12,17 +12,17 @@ const meta = preview.meta({
 	component: ApprovalPage,
 	parameters: { layout: "fullscreen" },
 	args: {
-		title: "Team Lighthouse",
+		title: "Practice Lab",
 		loading: false,
 		children: (
 			<Stateful initial={false}>
-				{(joined, setJoined) =>
-					joined ? (
-						<p role="status">You joined the team project and workspace.</p>
+				{(connected, setConnected) =>
+					connected ? (
+						<p role="status">The editor is connected.</p>
 					) : (
 						<>
-							<p>Join this team project and the Practice Lab workspace?</p>
-							<Button onClick={() => setJoined(true)}>Join team project</Button>
+							<p>Connect this editor to the Practice Lab workspace?</p>
+							<Button onClick={() => setConnected(true)}>Connect</Button>
 						</>
 					)
 				}
@@ -33,10 +33,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Join team project" }));
-		await expect(canvas.getByRole("status")).toHaveTextContent(
-			"You joined the team project and workspace.",
-		);
+		await userEvent.click(canvas.getByRole("button", { name: "Connect" }));
+		await expect(canvas.getByRole("status")).toHaveTextContent("The editor is connected.");
 	},
 });
 

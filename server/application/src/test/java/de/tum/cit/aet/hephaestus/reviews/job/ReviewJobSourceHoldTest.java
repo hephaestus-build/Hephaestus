@@ -85,7 +85,6 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         lenient().when(models.withSessionLimit(any(), anyInt())).thenReturn(job.getConfigSnapshot());
         lenient().when(pools.claim(any(), any(), any())).thenReturn(new ReviewPoolAdmission.Claim(1, 1));
         lenient().when(starts.start(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
-        lenient().when(starts.compose(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
         lenient().when(reviewRuns.composes(job)).thenReturn(true);
     }
 
@@ -103,7 +102,6 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         verify(jobs).deleteCapturedWork(job.getWorkspaceId(), job.getId());
         verify(jobs).clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
         verify(starts, never()).start(anyLong(), any());
-        verify(starts, never()).compose(anyLong(), any());
     }
 
     @ParameterizedTest(name = "composing: {0}")

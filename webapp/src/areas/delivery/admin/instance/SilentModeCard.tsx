@@ -38,11 +38,15 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
+import { silentModeActor } from "./silent-mode-actor";
+
 const RELEASE_CONFIRM_WORD = "turn off";
 
 export interface SilentModeCardProps {
 	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
 	silentMode: SilentMode | undefined;
+	/** The account that reads the page, so that the text can say "you". */
+	readerId: string | undefined;
 	/** The first read has not answered yet. */
 	reading?: boolean;
 	pending: boolean;
@@ -56,6 +60,7 @@ export interface SilentModeCardProps {
 
 export function SilentModeCard({
 	silentMode,
+	readerId,
 	reading = false,
 	pending,
 	releaseDisabled = false,
@@ -63,6 +68,7 @@ export function SilentModeCard({
 	onRelease,
 }: SilentModeCardProps) {
 	const engaged = silentMode?.engaged ?? false;
+	const actor = silentMode && silentModeActor(silentMode, readerId);
 	const [engageOpen, setEngageOpen] = useState(false);
 	// An admin confirms the state that they saw. When it changes, the dialog closes and they look again.
 	const [releasing, setReleasing] = useState<string>();
@@ -116,12 +122,10 @@ export function SilentModeCard({
 			<CardContent className="space-y-2">
 				<div className="flex flex-wrap items-center gap-2">
 					<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
-					{silentMode?.changedByAccountId != null || silentMode?.changedAt ? (
+					{silentMode && (actor !== undefined || silentMode.changedAt) ? (
 						<span className="text-sm text-muted-foreground">
 							{engaged ? "turned on" : "last changed"}
-							{silentMode.changedByAccountId == null
-								? ""
-								: ` by account #${silentMode.changedByAccountId}`}
+							{actor === undefined ? "" : ` by ${actor}`}
 							{silentMode.changedAt ? (
 								<>
 									{" "}

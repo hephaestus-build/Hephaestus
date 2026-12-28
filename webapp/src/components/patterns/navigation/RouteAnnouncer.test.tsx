@@ -38,6 +38,15 @@ describe("RouteAnnouncer", () => {
 		await screen.findByText("Landing · Hephaestus");
 	});
 
+	it("speaks the title of the other tab on the same path", async () => {
+		const { router } = await mount();
+
+		document.title = "Work: Workspace · Hephaestus";
+		await act(async () => router.navigate({ href: "/?view=workspace" }));
+
+		await screen.findByText("Work: Workspace · Hephaestus");
+	});
+
 	it("stays silent when only the search changes", async () => {
 		const { router } = await mount();
 

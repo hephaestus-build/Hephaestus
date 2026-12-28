@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -27,7 +26,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
 
@@ -38,15 +36,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     private static final Instant END = Instant.parse("2026-03-12T00:00:00Z");
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
-    private final TeamContentReader teamContent = mock(TeamContentReader.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ReviewOverviewService service =
-            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC), teamContent);
-
-    @BeforeEach
-    void setUp() {
-        when(teamContent.read(WORKSPACE)).thenReturn(TeamContent.NONE);
-    }
+            new ReviewOverviewService(repository, practices, Clock.fixed(END, ZoneOffset.UTC));
 
     @Test
     void shouldShowBothLiveCountsWhenTheWholeRangeHasFewerThanFiveReviews() {
@@ -134,8 +126,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         outcomes(outcome(null, ResultOutcome.MET, 6));
         var marked = marked(null, 5);
         when(marked.getUnmarkedReviews()).thenReturn(1);
-        when(repository.incorrect(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(marked));
+        when(repository.incorrect(anyLong(), any(), any())).thenReturn(List.of(marked));
         buckets(bucket(1, 6, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -153,8 +144,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         outcomes(outcome);
         var marked = marked(null, 5);
         when(marked.getUnmarkedReviews()).thenReturn(1);
-        when(repository.incorrect(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(marked));
+        when(repository.incorrect(anyLong(), any(), any())).thenReturn(List.of(marked));
         var bucket = bucket(1, 6, 6, 10, 0);
         when(bucket.getResultReviews()).thenReturn(6);
         buckets(bucket);
@@ -234,8 +224,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 outcome(PRACTICE, ResultOutcome.MET, 1),
                 outcome(3L, ResultOutcome.MET, 5));
         var marked = List.of(marked(null, 6), marked(PRACTICE, 1), marked(3L, 5));
-        when(repository.incorrect(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(marked);
+        when(repository.incorrect(anyLong(), any(), any())).thenReturn(marked);
         buckets(bucket(1, 6, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -293,27 +282,23 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     private void statuses(StatusCount... rows) {
-        when(repository.statuses(anyLong(), any(), any(), anyString())).thenReturn(List.of(rows));
+        when(repository.statuses(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void buckets(BucketCount... rows) {
-        when(repository.buckets(anyLong(), any(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.buckets(anyLong(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void cells(CellReviews... rows) {
-        when(repository.cellReviews(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.cellReviews(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void outcomes(OutcomeCount... rows) {
-        when(repository.outcomes(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.outcomes(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private void feedbackRows(FeedbackCount... rows) {
-        when(repository.feedback(anyLong(), any(), any(), anyString(), anyString()))
-                .thenReturn(List.of(rows));
+        when(repository.feedback(anyLong(), any(), any())).thenReturn(List.of(rows));
     }
 
     private static StatusCount status(ReviewStatus status, int count) {

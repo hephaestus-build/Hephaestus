@@ -129,7 +129,7 @@ export const BothAnswered = meta.story({
 		await answer(/Yes, allow research use/u);
 		await expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
 		await expect(
-			screen.getByText("You can change your research answer later in User settings."),
+			screen.getByText("You can change your research answer later in Your settings."),
 		).toBeVisible();
 		await expect(screen.getByText("That is everything. You can get to work.")).toBeVisible();
 	},

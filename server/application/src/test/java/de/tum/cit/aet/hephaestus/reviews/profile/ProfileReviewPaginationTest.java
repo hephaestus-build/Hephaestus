@@ -99,9 +99,8 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
         assertThat(page.getContent()).hasSize(5);
         var shownReviews = page.getContent().stream().map(p -> p.review().id()).collect(Collectors.toSet());
         // The timeframe bounds the read itself, not a filter over the whole history.
-        verify(results).forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false), eq(true));
-        verify(results, never())
-                .forDevelopersSince(anyLong(), anyCollection(), eq(Instant.EPOCH), anyBoolean(), anyBoolean());
+        verify(results).forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false));
+        verify(results, never()).forDevelopersSince(anyLong(), anyCollection(), eq(Instant.EPOCH), anyBoolean());
         ArgumentCaptor<Collection<UUID>> counted = ArgumentCaptor.captor();
         verify(results).placesOnWork(eq(1L), eq(7L), counted.capture());
         assertThat(counted.getValue()).containsExactlyInAnyOrderElementsOf(shownReviews);
@@ -144,7 +143,7 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
                 .mapToObj(i -> data.get(i).result().id())
                 .collect(Collectors.toSet());
         when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
-        when(results.forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false), eq(true)))
+        when(results.forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false)))
                 .thenReturn(data.stream().map(ResultView::result).toList());
         when(results.placesOnWork(eq(1L), eq(7L), anyCollection())).thenAnswer(i -> {
             Collection<UUID> ids = i.getArgument(2);

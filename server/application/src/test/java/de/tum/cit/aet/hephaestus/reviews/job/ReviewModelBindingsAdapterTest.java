@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
+import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.Collections;
@@ -31,7 +31,7 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
     private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
     private final ReviewModelBindingsAdapter adapter =
             new ReviewModelBindingsAdapter(routing, mock(ReviewMethodVerifier.class), preferences);
-    private final PrivateReviewChoices choices = new PrivateReviewChoicesAdapter(adapter);
+    private final BoardReviewChoices choices = new BoardReviewChoicesAdapter(adapter);
 
     @Test
     void shouldNameNoChoiceForAReviewThatDeclaresNoPeople() {
@@ -73,8 +73,8 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.requesterRefusal(1L, 20L)).contains(RequesterAiRefusal.NO_CHOICE);
         assertThat(adapter.requesterRefusal(1L, 21L)).contains(RequesterAiRefusal.NO_AI);
-        assertThat(choices.forReview(1L, 20L)).isEqualTo(PrivateReviewChoices.Answer.NOT_CHOSEN);
-        assertThat(choices.forReview(1L, 21L)).isEqualTo(PrivateReviewChoices.Answer.NOT_PERMITTED);
+        assertThat(choices.forReview(1L, 20L)).isEqualTo(BoardReviewChoices.Answer.NOT_CHOSEN);
+        assertThat(choices.forReview(1L, 21L)).isEqualTo(BoardReviewChoices.Answer.NOT_PERMITTED);
         verifyNoInteractions(routing);
     }
 
@@ -89,7 +89,7 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
         when(routing.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true, true, false);
 
         assertThat(adapter.requesterRefusal(1L, 20L)).contains(RequesterAiRefusal.NO_ALLOWED_MODEL);
-        assertThat(choices.forReview(1L, 20L)).isEqualTo(PrivateReviewChoices.Answer.NOT_PERMITTED);
+        assertThat(choices.forReview(1L, 20L)).isEqualTo(BoardReviewChoices.Answer.NOT_PERMITTED);
         assertThat(adapter.requesterRefusal(1L, 20L))
                 .as("no model is ready at all")
                 .isEmpty();
@@ -105,7 +105,7 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
         when(routing.allowsInReview(1L, null, model)).thenReturn(true);
 
         assertThat(adapter.requesterRefusal(1L, 22L)).isEmpty();
-        assertThat(choices.forReview(1L, 22L)).isEqualTo(PrivateReviewChoices.Answer.PERMITTED);
+        assertThat(choices.forReview(1L, 22L)).isEqualTo(BoardReviewChoices.Answer.PERMITTED);
     }
 
     @Test

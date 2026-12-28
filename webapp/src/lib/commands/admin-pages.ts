@@ -1,0 +1,242 @@
+import { linkOptions } from "@tanstack/react-router";
+
+import type { NavigationEntry } from "./navigation-entry";
+
+/** What only the admins of a workspace run, under the heading Admin. */
+export function workspaceAdminEntries({
+	workspaceSlug,
+	isOwner,
+}: {
+	workspaceSlug: string;
+	isOwner: boolean;
+}): NavigationEntry[] {
+	const params = { workspaceSlug };
+	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
+	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
+	const feedback = linkOptions({
+		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
+		params,
+	});
+	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
+	const models = linkOptions({ to: "/w/$workspaceSlug/admin/models", params });
+	const settings = linkOptions({ to: "/w/$workspaceSlug/admin/settings", params });
+	return [
+		{
+			id: "practice-reviews",
+			link: reviews,
+			pages: [
+				{
+					id: "practice-reviews",
+					tab: "Overview",
+					link: reviews,
+					keywords: ["practice reviews", "Hephaestus reviews"],
+				},
+				{
+					id: "all-reviews",
+					tab: "All reviews",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
+				},
+				{
+					id: "review-observations",
+					tab: "Observations",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
+					keywords: ["results"],
+				},
+				{
+					id: "review-problems",
+					tab: "Problems",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
+				},
+				{
+					id: "review-settings",
+					tab: "Settings",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
+					keywords: [
+						"review settings",
+						"scope",
+						"automatic reviews",
+						"feedback mode",
+						"pause feedback",
+					],
+				},
+			],
+		},
+		{
+			id: "sent-feedback",
+			link: feedback,
+			pages: [
+				{
+					id: "sent-feedback",
+					tab: "Feedback",
+					link: feedback,
+					keywords: ["mentoring", "sent feedback", "delivery", "comments"],
+				},
+				{
+					id: "mentoring-plans",
+					tab: "Plans",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
+					keywords: ["manage mentoring plans", "plan", "milestones"],
+				},
+			],
+		},
+		{
+			id: "integrations",
+			link: integrations,
+			pages: [
+				{
+					id: "integrations",
+					link: integrations,
+					keywords: ["connections", "GitHub", "GitLab", "Slack", "Outline"],
+				},
+			],
+		},
+		{
+			id: "workspace-ai-models",
+			link: models,
+			pages: [
+				{ id: "workspace-ai-models", tab: "Models", link: models, keywords: ["provider"] },
+				{
+					id: "workspace-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/usage", params }),
+					keywords: ["AI usage", "cost"],
+				},
+			],
+		},
+		{
+			id: "workspace-settings",
+			link: settings,
+			pages: [
+				{
+					id: "workspace-settings",
+					tab: "General",
+					link: settings,
+					keywords: ["workspace settings", "hidden people", "public activity", "delete workspace"],
+				},
+				...(isOwner
+					? [
+							{
+								id: "member-onboarding" as const,
+								tab: "Member onboarding",
+								link: linkOptions({ to: "/w/$workspaceSlug/admin/onboarding", params }),
+								keywords: ["first visit"],
+							},
+						]
+					: []),
+				{
+					id: "workspace-audit-log",
+					tab: "Audit log",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
+				},
+			],
+		},
+	];
+}
+
+/** Instance administration. Its pages keep the workspace that the reader came from. */
+export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
+	const search = { chromeWorkspace };
+	const overview = linkOptions({ to: "/admin", search });
+	const workspaces = linkOptions({ to: "/admin/workspaces", search });
+	const people = linkOptions({ to: "/admin/users", search });
+	const catalog = linkOptions({ to: "/admin/catalog", search });
+	const models = linkOptions({ to: "/admin/models", search });
+	const feedback = linkOptions({ to: "/admin/feedback", search });
+	const settings = linkOptions({ to: "/admin/settings", search });
+	const research = linkOptions({ to: "/admin/research", search });
+	return [
+		{
+			id: "instance-overview",
+			link: overview,
+			pages: [{ id: "instance-administration", link: overview, keywords: ["overview", "server"] }],
+		},
+		{
+			id: "instance-workspaces",
+			link: workspaces,
+			pages: [
+				{ id: "instance-workspaces", tab: "All workspaces", link: workspaces },
+				{
+					id: "github-installations",
+					tab: "GitHub installations",
+					link: linkOptions({ to: "/admin/github-installations", search }),
+				},
+				{
+					id: "instance-failed-events",
+					tab: "Failed events",
+					link: linkOptions({ to: "/admin/failed-events", search }),
+					keywords: ["replay", "webhook", "event"],
+				},
+			],
+		},
+		{
+			id: "users",
+			link: people,
+			pages: [
+				{ id: "users", tab: "Accounts", link: people, keywords: ["users", "accounts"] },
+				{
+					id: "person-data",
+					tab: "Data requests",
+					link: linkOptions({ to: "/admin/person-data", search }),
+					keywords: ["person data", "erasure", "access requests"],
+				},
+			],
+		},
+		{
+			id: "practice-catalog",
+			link: catalog,
+			pages: [{ id: "practice-catalog", link: catalog }],
+		},
+		{
+			id: "instance-ai-models",
+			link: models,
+			pages: [
+				{ id: "instance-ai-models", tab: "Models", link: models, keywords: ["provider"] },
+				{
+					id: "instance-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/admin/usage", search }),
+					keywords: ["AI usage", "cost"],
+				},
+			],
+		},
+		{
+			id: "reports",
+			link: feedback,
+			pages: [{ id: "reports", link: feedback, keywords: ["reports", "bug reports"] }],
+		},
+		{
+			id: "instance-settings",
+			link: settings,
+			pages: [
+				{
+					id: "instance-settings",
+					tab: "General",
+					link: settings,
+					keywords: ["instance settings", "silent mode", "public address", "email", "passkeys"],
+				},
+				{
+					id: "login-providers",
+					tab: "Sign-in",
+					link: linkOptions({ to: "/admin/login-providers", search }),
+					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
+				},
+				{
+					id: "instance-audit-log",
+					tab: "Audit log",
+					link: linkOptions({ to: "/admin/audit", search: { ...search, tab: "signins" } }),
+				},
+				{
+					id: "provider-resource-cleanup",
+					tab: "Cleanup",
+					link: linkOptions({ to: "/admin/provider-resource-cleanup", search }),
+					keywords: ["provider resource cleanup", "webhooks"],
+				},
+			],
+		},
+		{
+			id: "research-datasets",
+			link: research,
+			pages: [{ id: "research-datasets", link: research, keywords: ["research datasets"] }],
+		},
+	];
+}

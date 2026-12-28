@@ -14,14 +14,6 @@
  *   <li>{@link ConversationContextPathBuilder}: the Pi session path of a turn</li>
  *   <li>{@link ConversationLedgerEvents}: what changed, published inside the write</li>
  * </ul>
- *
- * <h2>Team place</h2>
- * The review discussions of a project team live beside the personal conversation (ADR 0165):
- * {@link TeamThread} and
- * {@link TeamMessage}. Their tables name a project team, which is the reason for
- * the {@code project::spi} edge. What a mentor message rests on is a
- * {@link TeamMessageSource}. Another module writes Hephaestus's messages
- * through {@code spi/TeamPlacePosts}.
  */
 @NamedInterface("conversation")
 @NullMarked

@@ -40,20 +40,20 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_mentor_attempt_owner",
                     columnNames = {"account_id", "id"}),
-            // A reference names its owner too: the account and owner kind, and a team row's team and workspace. The
-            // team's copy of uk_mentor_attempt_version is a partial index of the changelog.
+            // A reference names its owner too: the account and owner kind, and a board row's board and workspace. The
+            // board's copy of uk_mentor_attempt_version is a partial index of the changelog.
             @UniqueConstraint(
                     name = "uk_mentor_attempt_owner_kind",
                     columnNames = {"account_id", "owner_kind", "id"}),
             @UniqueConstraint(
-                    name = "uk_mentor_attempt_team",
-                    columnNames = {"team_id", "workspace_id", "id"})
+                    name = "uk_mentor_attempt_board",
+                    columnNames = {"board_id", "workspace_id", "id"})
         },
         indexes = {
             @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"),
             @Index(name = "idx_mentor_attempt_request", columnList = "account_id, request_id, owner_kind"),
-            @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id"),
-            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at"),
+            @Index(name = "idx_mentor_attempt_board_request", columnList = "board_id, workspace_id, request_id"),
+            @Index(name = "idx_mentor_attempt_board_due", columnList = "board_id, work_class, state, due_at"),
             @Index(
                     name = "idx_mentor_attempt_work_place_request",
                     columnList = "work_place_id, workspace_id, request_id")
@@ -84,7 +84,7 @@ public class MentorAttempt {
     @Id
     private UUID id;
 
-    /** The request's account, copied at insert. Only a team's or a work place's review attempt has none. */
+    /** The request's account, copied at insert. Only a board's or a work place's review attempt has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
@@ -92,13 +92,13 @@ public class MentorAttempt {
     @ColumnDefault("'PERSONAL'")
     private OwnerKind ownerKind;
 
-    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
-    private @Nullable UUID teamId;
+    /** The owning board, set only for a {@link OwnerKind#BOARD} row. */
+    private @Nullable Long boardId;
 
     /** The reviewed item that owns the row, set only for a {@link OwnerKind#WORK_PLACE} row. */
     private @Nullable Long workPlaceId;
 
-    /** The team's workspace, which a team's row always names. */
+    /** The board's workspace, which a board's row always names. */
     private @Nullable Long workspaceId;
 
     @Column(nullable = false)

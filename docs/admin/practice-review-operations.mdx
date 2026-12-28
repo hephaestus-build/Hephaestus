@@ -19,7 +19,7 @@ These chart values change how practice review runs.
 | `sandbox.reviewMemory` | The memory that the sandbox nodes give review Pods. The number of reviews that run at once is this value divided by the request of one review sandbox. [Sandbox sizes](./sandboxes#sandbox-sizes) gives the calculation. |
 | `sandbox.templates.review.resources` | The requests and limits of each review sandbox Pod. |
 | `sandbox.gateway.maxConnections` | The connections that the server's sandbox gateway holds open. A review holds about 54, and 170 at most. |
-| `config.mentorReviewEnabled` | Turns on the mentor's feedback in the review discussions of project teams, in each workspace that has the team mentor on. It is off by default. It also needs `sandbox.enabled`. It changes nothing for reviews of individual work. [Feedback for project teams](#feedback-for-project-teams) tells what happens while it is off. |
+| `config.mentorReviewEnabled` | Turns on the mentor's feedback for boards, in each workspace that takes board reviews. It is off by default. It also needs `sandbox.enabled`. It changes nothing for other reviews. [Feedback for boards](#feedback-for-boards) tells what happens while it is off. |
 | `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and attempt folders on each server. |
 | `server.drainTimeoutSeconds` | How long a stopping server finishes its running reviews. A review that still runs at the end stops and runs again. |
 
@@ -28,18 +28,18 @@ The chart's NetworkPolicies let a sandbox reach only the gateway port of the ser
 Model calls and source reads go through that gateway.
 [Sandboxes](./sandboxes) gives the prerequisites and the templates.
 
-### Feedback for project teams
+### Feedback for boards
 
-Turn the mentor on for project teams before the first team submits its work:
+Turn on the mentor's board feedback before members ask for board reviews:
 
 ```yaml title="values.yaml"
 config:
   mentorReviewEnabled: true
 ```
 
-While the value is `false`, a team's review still runs, but the mentor does not answer it.
+While the value is `false`, a board review still runs, but the mentor writes no feedback for it.
 The finished results wait for the mentor for at most two hours.
-If you turn the value on within that time, the mentor answers the review.
+If you turn the value on within that time, the mentor writes the feedback.
 After two hours, the review gets no feedback from the mentor, also when you turn the value on later.
 
 ## Fixed settings
@@ -107,7 +107,7 @@ An event that is still pending seven days after it occurred expires.
 | `REVIEW_IN_PROGRESS` | An earlier review of the same work still measures a practice that the event selects. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
 | `NO_ACTIVE_PRACTICE` | No practice could review on the event, or Hephaestus may not read the work. The reason does not say which. Check that the workspace has an active practice for this kind of work, and check the connection of the tool under **Administration → Integrations**. For a Slack thread, check in the channel settings whether the channel is paused. After you resume the channel, the event can start its review until it expires, but only if the recorded version still matches. If the channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
 | `COMMIT_AUTHOR_UNKNOWN` | A commit names an author, a committer or a co-author whose email address leads to no user of the provider, or to more than one. If a sync links the address before the event expires, the review starts. [Practice feedback](/user/ai-code-review#an-email-address-in-the-commits) says what the person can do. |
-| `COMMITS_UNREADABLE` | The server could not fetch or read the commits of the pull request. The log line `Review waits for commits that cannot be read` names the workspace, the repository and the error type. Check the connection of the repository. The event tries again until it expires. |
+| `COMMITS_UNREADABLE` | The server could not fetch or read the commits of the pull request. Or the target branch already contains the commits, and no merge commit shows where the change started. The log line `Review waits for commits that cannot be read` names the workspace, the repository and the error type. Check the connection of the repository. The event tries again until it expires. |
 | `CHECKS_PENDING`, `CHECKS_AWAITING_APPROVAL`, `NO_CHECKS_REPORTED` | A practice needs the work's checks, and the checks have not finished. The next event on the work selects the practice again. |
 | `EVIDENCE_TOO_LARGE` | The evidence of the work is larger than a review holds. The event ends at once, and a newer version of the work starts a new event. |
 | `ALREADY_CURRENT` | Each practice that the event selects already has a current observation. |

@@ -28,14 +28,6 @@ public class FeedbackVisibilityService {
     private final FeedbackRetentionProperties retention;
     private final Clock clock;
 
-    /**
-     * Which of {@code feedbackIds} today's readers show (ADR 0167 decision 3), for a reader that a conversation calls
-     * directly and that may therefore not read reviews or results itself.
-     */
-    public Set<UUID> shown(long workspaceId, Collection<UUID> feedbackIds) {
-        return feedbackIds.isEmpty() ? Set.of() : Set.copyOf(feedback.findShownIds(workspaceId, feedbackIds));
-    }
-
     public boolean withdrawn(long workspaceId, UUID feedbackId) {
         return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
                 .anyMatch(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW);

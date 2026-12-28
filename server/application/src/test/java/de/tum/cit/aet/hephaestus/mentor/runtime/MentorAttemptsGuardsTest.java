@@ -7,12 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.mentor.board.BoardPost;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -33,20 +31,20 @@ class MentorAttemptsGuardsTest {
 
     /** The outcomes that rest on what the call read. */
     static Stream<Outcome> read() {
-        var post = new TeamPost(
+        var review = UUID.randomUUID();
+        var post = new BoardPost(
                 1L,
+                70L,
+                review,
                 UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("The route has no fallback."),
-                List.of(new TeamPost.Source(
-                        0, TeamMessageSourceKind.RESULT, UUID.randomUUID(), "1", Instant.EPOCH, true, null)));
+                "The route has no fallback.",
+                Set.of(review),
+                List.of(new BoardPost.Source(BoardPost.Kind.RESULT, UUID.randomUUID(), true)));
         return Stream.of(
                 new Outcome.Answered(null, "Use a guard clause."),
                 new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY)),
                 new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)),
-                new Outcome.TeamReviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post));
+                new Outcome.BoardReviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post));
     }
 
     @ParameterizedTest

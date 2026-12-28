@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, SyncJob } from "@/api/types.gen";
+import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
 import {
 	repositoriesFact,
@@ -59,7 +59,7 @@ describe("workspace setup summary", () => {
 	});
 
 	it.each([
-		["repositories", "to-do", { repositories: { status: "not-connected" } }],
+		["sources", "to-do", { sources: [] }],
 		["repositories", "to-do", { repositories: { status: "empty" } }],
 		["repositories", "in-progress", { repositories: { status: "syncing", percent: 40 } }],
 		["repositories", "in-progress", { repositories: { status: "waiting" } }],
@@ -223,17 +223,6 @@ describe("workspace setup summary", () => {
 	});
 });
 
-const catalog: IntegrationCatalogEntry[] = [
-	{
-		kind: "GITHUB",
-		displayName: "GitHub",
-		nextAction: "SYNC",
-		managedAtProvider: false,
-		credentialsStored: true,
-		connectionId: 3,
-		connectionState: "ACTIVE",
-	},
-];
 const job = (status: SyncJob["status"]): SyncJob => ({
 	id: 1,
 	status,
@@ -256,51 +245,33 @@ const synced = new Date("2026-10-01T00:00:00Z");
 
 describe("the repositories fact from the server's sync status", () => {
 	it("says synced only when every repository has synced and none fails", () => {
-		expect(
-			repositoriesFact(catalog, "GITHUB", sync({ lastSuccessfulSyncAt: synced })),
-		).toStrictEqual({
+		expect(repositoriesFact(sync({ lastSuccessfulSyncAt: synced }))).toStrictEqual({
 			status: "synced",
 			repositories: 4,
 		});
 		// A reconciliation running over synced repositories does not reopen the row.
 		expect(
-			repositoriesFact(
-				catalog,
-				"GITHUB",
-				sync({ lastSuccessfulSyncAt: synced, activeJob: job("RUNNING") }),
-			),
+			repositoriesFact(sync({ lastSuccessfulSyncAt: synced, activeJob: job("RUNNING") })),
 		).toStrictEqual({ status: "synced", repositories: 4 });
 	});
 
 	it("says waiting for a queued job, and for a connection that never synced", () => {
 		const neverSynced = { total: 4, pending: 4, errored: 0, stale: 0 };
 		expect(
-			repositoriesFact(
-				catalog,
-				"GITHUB",
-				sync({ resourceCounts: neverSynced, activeJob: job("PENDING") }),
-			),
+			repositoriesFact(sync({ resourceCounts: neverSynced, activeJob: job("PENDING") })),
 		).toStrictEqual({ status: "waiting" });
-		expect(
-			repositoriesFact(catalog, "GITHUB", sync({ resourceCounts: neverSynced })),
-		).toStrictEqual({
+		expect(repositoriesFact(sync({ resourceCounts: neverSynced }))).toStrictEqual({
 			status: "waiting",
 		});
 		// No repository discovered before the first sync is not "none added".
 		expect(
-			repositoriesFact(
-				catalog,
-				"GITHUB",
-				sync({ resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 } }),
-			),
+			repositoriesFact(sync({ resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 } })),
 		).toStrictEqual({ status: "waiting" });
 	});
 
 	it("says syncing only while a job runs, with the backfill percent the server gives", () => {
 		expect(
 			repositoriesFact(
-				catalog,
-				"GITHUB",
 				sync({
 					resourceCounts: { total: 4, pending: 3, errored: 0, stale: 0 },
 					activeJob: job("RUNNING"),
@@ -313,8 +284,6 @@ describe("the repositories fact from the server's sync status", () => {
 	it("says empty only once a finished sync found no repository", () => {
 		expect(
 			repositoriesFact(
-				catalog,
-				"GITHUB",
 				sync({
 					lastSuccessfulSyncAt: synced,
 					resourceCounts: { total: 0, pending: 0, errored: 0, stale: 0 },
@@ -332,8 +301,6 @@ describe("the repositories fact from the server's sync status", () => {
 	])("cannot establish completion with %s", (_, resourceCounts) => {
 		expect(
 			repositoriesFact(
-				catalog,
-				"GITHUB",
 				sync({
 					lastSuccessfulSyncAt: synced,
 					lastJob: job("SUCCEEDED_WITH_WARNINGS"),
@@ -343,9 +310,25 @@ describe("the repositories fact from the server's sync status", () => {
 		).toStrictEqual({ status: "unknown" });
 	});
 
-	it("says not connected only from a catalog it could read", () => {
-		expect(repositoriesFact([], "GITHUB", undefined)).toStrictEqual({ status: "not-connected" });
-		expect(repositoriesFact(undefined, "GITHUB", undefined)).toStrictEqual({ status: "unknown" });
-		expect(repositoriesFact(catalog, "GITHUB", undefined)).toStrictEqual({ status: "unknown" });
+	it("keeps the repository status unknown without a sync read", () => {
+		expect(repositoriesFact(undefined)).toStrictEqual({ status: "unknown" });
 	});
+});
+
+it("shows ready channels and collections without asking for a repository", () => {
+	const rows = workspaceSetupRows({
+		...ready,
+		sources: ["SLACK", "OUTLINE"].map((provider) => ({
+			provider,
+			active: true,
+			usable: true,
+			selected: true,
+			ready: true,
+			failed: false,
+		})),
+	});
+	expect(rows.filter((row) => row.status === "done").map((row) => row.title)).toStrictEqual(
+		expect.arrayContaining(["Slack channels", "Outline collections"]),
+	);
+	expect(rows.some((row) => row.title === "Repositories")).toBe(false);
 });

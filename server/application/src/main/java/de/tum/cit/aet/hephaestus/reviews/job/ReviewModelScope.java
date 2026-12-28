@@ -14,11 +14,11 @@ import org.jspecify.annotations.Nullable;
  * Whose AI choice decides the model of a review, for its request and for its run. This is the one place of the rule.
  *
  * <p>Most reviews are the workspace's: they run on its model. No AI of a person they are about stops them, In-house
- * allows only an In-house model, and a missing choice limits nothing. A private review is the requester's own: their
+ * allows only an In-house model, and a missing choice limits nothing. A board review is the requester's own: their
  * full choice decides, as in a conversation, although no result names them. So a missing choice also serves no model.
  * Each model must also serve the work of the people that the results name.
  *
- * @param requester the member who asked for a private review, or null for any other review
+ * @param requester the member who asked for a board review, or null for any other review
  * @param people whom the results are about; a null entry is work of nobody in particular
  */
 record ReviewModelScope(@Nullable Long requester, List<@Nullable Long> people) {
@@ -30,7 +30,7 @@ record ReviewModelScope(@Nullable Long requester, List<@Nullable Long> people) {
         return new ReviewModelScope(requester, people);
     }
 
-    /** A private review as its request plans it: its results name nobody. */
+    /** A board review as its request plans it: its results name nobody. */
     static ReviewModelScope ofRequester(long requester) {
         return new ReviewModelScope(requester, Collections.singletonList(null));
     }

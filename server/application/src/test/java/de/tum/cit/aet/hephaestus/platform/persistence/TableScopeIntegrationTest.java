@@ -38,7 +38,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 case INSTANCE, INSTANCE_OR_WORKSPACE -> List.of();
                 case INSTANCE_WORKSPACE_OR_PERSON -> List.of();
                 case WORKSPACE -> List.of("workspace_id");
-                case TEAM -> List.of("workspace_id", "team_id");
+                case BOARD -> List.of("workspace_id", "board_id");
                 case PERSON -> List.of("account_id");
                 case PERSON_OR_AUDIENCE -> List.of("owner_kind");
             };
@@ -67,13 +67,13 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 GROUP BY child.relname, c.oid
                 """, String.class);
         for (String child : List.of("mentor_attempt", "mentor_effect", "mentor_event")) {
-            assertThat(links)
-                    .contains(
-                            child + ":account_id=account_id,owner_kind=owner_kind,request_id=id",
-                            child + ":team_id=team_id,workspace_id=workspace_id,request_id=id");
+            assertThat(links).contains(child + ":account_id=account_id,owner_kind=owner_kind,request_id=id");
         }
         for (String child : List.of("mentor_attempt", "mentor_event")) {
-            assertThat(links).contains(child + ":work_place_id=work_place_id,workspace_id=workspace_id,request_id=id");
+            assertThat(links)
+                    .contains(
+                            child + ":board_id=board_id,workspace_id=workspace_id,request_id=id",
+                            child + ":work_place_id=work_place_id,workspace_id=workspace_id,request_id=id");
         }
     }
 
@@ -94,14 +94,13 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
     // They deduplicate a single source across deliveries. A private content key must start with its owner.
     private static final Set<String> SOURCE_KEYS = Set.of(
             "mentor_source:binding_id,container_id,native_message_id",
-            "mentor_source:container_id,native_message_id",
             "mentor_event:binding_id,native_event_id",
             "mentor_event:review_id,workspace_id",
             "mentor_request:event_id",
             "mentor_request:workspace_id,review_id",
             "mentor_effect:action_id",
             "mentor_attempt:run_id",
-            "mentor_attempt:team_id,request_id,request_version",
+            "mentor_attempt:board_id,request_id,request_version",
             "mentor_attempt:work_place_id,request_id,request_version",
             // Instance operations share a queue, a claim name, a rate limit or a provider delivery.
             "agent_run:id,workspace_id",
@@ -129,7 +128,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             // A payer funds a call. Payment never grants access to the request.
             boolean ownerFirst = privateRows
                     ? key.startsWith("account_id,")
-                            || key.startsWith("team_id,workspace_id,")
+                            || key.startsWith("board_id,workspace_id,")
                             || key.startsWith("work_place_id,workspace_id,")
                     : key.startsWith("workspace_id,");
             assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))
@@ -175,7 +174,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                           FROM unnest(c.conkey) WITH ORDINALITY k(num, ordinality)
                           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num
                           JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[k.ordinality::int]
-                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') IN ('account_id,owner_kind','team_id,workspace_id',
+                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') IN ('account_id,owner_kind','board_id,workspace_id',
                                                        'work_place_id,workspace_id')
                     ELSE c.confdeltype IN ('c','n') END
                 """, String.class, relation);

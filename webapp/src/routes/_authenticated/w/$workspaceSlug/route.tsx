@@ -1,10 +1,15 @@
+import { hashKey, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { hasText } from "@/lib/text";
+import { WorkOptionsContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 import { cn } from "cn";
 import {
 	getPublicActivityOnboardingOptions,
+	getWorkOptionsOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -157,6 +162,16 @@ function WorkspaceLayout() {
 	const { workspaceSlug } = Route.useParams();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const reader = useAuth().getUserId();
+	const { role, error } = useWorkspaceAccess();
+	const member =
+		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
+	const options = useQuery({
+		...getWorkOptionsOptions({ path: { workspaceSlug } }),
+		queryKeyHashFn: (key) => hashKey([key, reader, role]),
+		enabled: member,
+		gcTime: 0,
+	});
 	const settingUp =
 		useMatch({
 			from: "/_authenticated/w/$workspaceSlug/onboarding",
@@ -182,7 +197,9 @@ function WorkspaceLayout() {
 					className={fullscreen ? cn(PAGE_GUTTERS, "pt-4") : "pb-6 @3xl/surface:pb-8"}
 				/>
 			)}
-			<Outlet />
+			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
+				<Outlet />
+			</WorkOptionsContext>
 		</ModelLinkHostsContext>
 	);
 }

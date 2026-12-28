@@ -1,4 +1,5 @@
 import { Users } from "lucide-react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { LabelInfo, TeamInfo } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -134,7 +135,7 @@ export function TeamSetupPage({
 
 	const header = (
 		<PageHeader
-			title="Team setup"
+			title={PAGE_LABELS["team-setup"]}
 			description="Choose which teams and repositories count in workspace activity, and which labels count toward a team."
 		/>
 	);

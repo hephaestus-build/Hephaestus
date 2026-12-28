@@ -18,9 +18,12 @@ export const budgets = {
 			"GET /w/practices/feedback/practice-page",
 			"GET /w/practices/reviewed",
 			"GET /w/practices/standings",
+			"GET /w/work-options",
 			"GET /workspaces",
 		],
-		rounds: 4,
+		// The address names no tab, so one more round asks which one to open. A tab that the person
+		// chose before saves it.
+		rounds: 5,
 		moved: ["page"],
 	},
 	askHephaestus: {
@@ -31,6 +34,7 @@ export const budgets = {
 			"GET /w/conversation/entries",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
+			"GET /w/work-options",
 			"GET /workspaces",
 		],
 		rounds: 4,
@@ -40,13 +44,15 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/connections/catalog",
+			"GET /w/feedback-settings",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
 			"GET /w/practice-groups",
+			"GET /w/practice-settings",
 			"GET /w/practices",
 			"GET /w/practices/reviews/feedback?size=25&page=0",
 			"GET /w/practices/reviews/tab-counts",
+			"GET /w/work-options",
 			"GET /workspaces",
 		],
 		rounds: 4,

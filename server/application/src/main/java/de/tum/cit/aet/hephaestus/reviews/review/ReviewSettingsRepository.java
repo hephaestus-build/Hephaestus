@@ -16,7 +16,7 @@ public interface ReviewSettingsRepository extends JpaRepository<ReviewSettings, 
     @Query("select s from ReviewSettings s where s.workspaceId = :workspaceId")
     Optional<ReviewSettings> hold(@Param("workspaceId") long workspaceId);
 
-    /** A review or a roster can be read under a person or team binding. Only the two modes cross that boundary. */
+    /** A review or a roster can be read under a person or board binding. Only the two modes cross that boundary. */
     @Override
     default Optional<Modes> modes(long workspaceId) {
         return scopeRow(workspaceId).map(row -> new Modes(row.getRepositories(), row.getPeople()));

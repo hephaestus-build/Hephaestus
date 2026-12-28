@@ -504,12 +504,10 @@ export const zClientTokenRequest = z.object({
 export const zComparison = z.enum([
 	"COMPARABLE",
 	"FIRST_SCAN",
-	"FIRST_REVIEW",
 	"METHOD_CHANGED",
 	"STANDARD_CHANGED",
 	"INCOMPLETE",
 	"MIXED",
-	"NOT_COMPARABLE",
 ]);
 
 export const zComparisonPlanVersion = z.object({
@@ -745,20 +743,6 @@ export const zContributor = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zConversationAnchorKind = z.string();
-
-/**
- * Team evidence attached to a question, as the person may read it now
- */
-export const zConversationAnchorUse = z.object({
-	available: z.boolean(),
-	kind: zConversationAnchorKind,
-	label: z.string().optional(),
-});
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export const zConversationAnswerRefKind = z.string();
 
 /**
@@ -837,16 +821,6 @@ export const zConversationThreadSummary = z.object({
 });
 
 /**
- * Team evidence that the developer attaches to a question, by reference
- */
-export const zConversationTurnAnchor = z.object({
-	id: z.string().min(0).max(128),
-	kind: zConversationAnchorKind,
-	revision: z.string().min(0).max(64),
-	teamId: z.uuid().optional(),
-});
-
-/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zConversationTurnFailureReason = z.string();
@@ -865,7 +839,6 @@ export const zConversationTurnPhase = z.string();
  * A question to Hephaestus from the app
  */
 export const zConversationTurnRequest = z.object({
-	anchors: z.array(zConversationTurnAnchor).max(12).optional(),
 	pageContext: z.string().min(0).max(500).optional(),
 	parentEntryId: z.uuid().optional(),
 	requestId: z.uuid(),
@@ -915,7 +888,6 @@ export const zConversationUsedSource = z.object({
  * What Hephaestus opened for one answer, and what it could not open
  */
 export const zConversationAnswerUse = z.object({
-	anchors: z.array(zConversationAnchorUse),
 	askedFromPage: z.boolean(),
 	cited: z.boolean(),
 	couldNotCheck: z.array(zConversationUsedSource),
@@ -956,6 +928,8 @@ export const zConversationVoteRequest = z.object({
 	vote: zConversationEntryVote,
 });
 
+export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"]);
+
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
 export const zCreatePracticeGroupRequest = z.object({
@@ -985,11 +959,6 @@ export const zCreateReviewBatchRequest = z.object({
 
 export const zCreateReviewRequest = z.object({
 	itemId: z.string().regex(/^[1-9][0-9]*$/),
-});
-
-export const zCreateTeamProjectRequest = z.object({
-	name: z.string(),
-	requestKey: z.uuid(),
 });
 
 /**
@@ -1822,7 +1791,53 @@ export const zHoldRestoreSendsRequest = z.object({
 });
 
 /**
- * Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.
+ * An element of the board that the observation cites. A host names it by <code>label</code>.
+ */
+export const zHostBoardCitation = z.object({
+	elementId: z.string(),
+	label: z.string().optional(),
+});
+
+/**
+ * One piece of feedback for everybody who opens the board.
+ */
+export const zHostBoardFeedback = z.object({
+	feedbackId: z.uuid(),
+	observationIds: z.array(z.uuid()),
+	text: z.string(),
+	writtenAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * An editor host asks for the review of a version that its member sent, with the practices that the member
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
+ */
+export const zHostBoardReviewRequest = z.object({
+	practiceIds: z.array(z.int()).min(0).max(50),
+	versionId: z.uuid(),
+});
+
+/**
+ * The review of the version: the one this request started, or the one the version already had.
+ */
+export const zHostBoardReviewStarted = z.object({
+	reviewId: z.uuid(),
+});
+
+/**
+ * One review of a board, with the feedback that the Mentor wrote from it.
+ */
+export const zHostBoardReviewSummary = z.object({
+	closed: z.boolean(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: zHostBoardFeedback.optional(),
+	reviewId: z.uuid(),
+	statusText: z.string(),
+});
+
+/**
+ * Work that an editor host captured for a review. The path names the workspace.
  */
 export const zHostCaptureDraft = z.object({
 	document: z.string(),
@@ -1831,6 +1846,31 @@ export const zHostCaptureDraft = z.object({
 	normalizer: z.string(),
 	sourceKey: z.uuid(),
 	title: z.string().min(0).max(400).optional(),
+});
+
+export const zHostCaptureElement = z.object({
+	id: z.string(),
+	kind: z.string(),
+	label: z.string(),
+	parentId: z.string().optional(),
+	text: z.array(z.string()),
+});
+
+export const zHostCaptureLimitation = z.object({
+	code: z.string(),
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
+ */
+export const zHostCapturePreview = z.object({
+	elements: z.array(zHostCaptureElement),
+	limitations: z.array(zHostCaptureLimitation),
+	title: z.string().optional(),
 });
 
 /**
@@ -1858,24 +1898,9 @@ export const zHostCapturedVersion = z.object({
 });
 
 /**
- * The review, with the item of the team that a host opens it under.
+ * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zHostLatestReview = z.object({
-	itemId: z.int(),
-	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	reviewId: z.uuid(),
-});
-
-/**
- * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
- * by the node that the editor holds now, which may have changed or gone.
- */
-export const zHostObservationCitation = z.object({
-	elementId: z.string(),
-	label: z.string().optional(),
-	snapshotId: z.uuid().optional(),
-	versionId: z.uuid(),
-});
+export const zHostObservationOutcome = z.string();
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -1909,7 +1934,7 @@ export const zHostPairingRefusalRequest = z.object({
 });
 
 /**
- * A practice that a member can choose for a private review of a board.
+ * A practice that a member can choose for a review of a board.
  */
 export const zHostPracticeChoice = z.object({
 	name: z.string(),
@@ -1917,64 +1942,13 @@ export const zHostPracticeChoice = z.object({
 });
 
 /**
- * An element of the captured board that the observation cites. A host names it by <code>label</code>.
- */
-export const zHostPrivateCitation = z.object({
-	elementId: z.string(),
-	label: z.string().optional(),
-});
-
-/**
- * An editor host asks for the private review of a version that its member captured, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
- * the same review.
- */
-export const zHostPrivateReviewRequest = z.object({
-	practiceIds: z.array(z.int()).min(0).max(50),
-	versionId: z.uuid(),
-});
-
-/**
- * The member's private review of the version: the one this request started, or the one the version already had.
- */
-export const zHostPrivateReviewStarted = z.object({
-	reviewId: z.uuid(),
-});
-
-export const zHostPrivateReviewSummary = z.object({
-	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	reviewId: z.uuid(),
-});
-
-/**
- * The member's latest private review of the board that carries a source key.
- */
-export const zHostLatestPrivateReview = z.object({
-	latest: zHostPrivateReviewSummary.optional(),
-});
-
-/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zHostReviewOutcome = z.string();
+export const zHostProblemSeverity = z.string();
 
-/**
- * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
- * offered the team now. It needs no request key: each version has one review for each setup and set of practice
- * versions, so a repeat returns the same review.
- */
-export const zHostReviewRequest = z.object({
-	versionId: z.uuid(),
-});
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zHostReviewSeverity = z.string();
-
-export const zHostReviewProblem = z.object({
+export const zHostBoardProblem = z.object({
 	problemId: z.uuid(),
-	severity: zHostReviewSeverity,
+	severity: zHostProblemSeverity,
 	severityText: z.string(),
 	summary: z.string().optional(),
 });
@@ -1982,89 +1956,26 @@ export const zHostReviewProblem = z.object({
 /**
  * The summary is absent where its sources may not be used for feedback, and so are its citations.
  */
-export const zHostPrivateObservation = z.object({
-	citations: z.array(zHostPrivateCitation),
+export const zHostBoardObservation = z.object({
+	citations: z.array(zHostBoardCitation),
 	notReadText: z.string().optional(),
 	observationId: z.uuid(),
-	outcome: zHostReviewOutcome,
+	outcome: zHostObservationOutcome,
 	outcomeText: z.string(),
 	practiceName: z.string(),
-	problems: z.array(zHostReviewProblem),
+	problems: z.array(zHostBoardProblem),
 	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	summary: z.string().optional(),
 });
 
 /**
- * A private review as an editor host shows it to the member who asked for it.
+ * A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
+ * severity codes to style the server's text. It shows the text even when it does not recognize a code.
  */
-export const zHostPrivateReview = z.object({
-	audienceText: z.string(),
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	closed: z.boolean(),
-	evidenceAvailable: z.boolean(),
-	observations: z.array(zHostPrivateObservation),
+export const zHostBoardReview = z.object({
+	observations: z.array(zHostBoardObservation),
 	observationsText: z.string().optional(),
-	reviewId: z.uuid(),
-	statusText: z.string(),
-});
-
-/**
- * One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
- * its citations.
- */
-export const zHostReviewObservation = z.object({
-	citations: z.array(zHostObservationCitation),
-	notReadText: z.string().optional(),
-	observationId: z.uuid(),
-	outcome: zHostReviewOutcome,
-	outcomeText: z.string(),
-	practiceName: z.string(),
-	problems: z.array(zHostReviewProblem),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	summary: z.string().optional(),
-});
-
-/**
- * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
- * server's text. It shows the text even when it does not recognize a code.
- */
-export const zHostReview = z.object({
-	audienceText: z.string(),
-	closed: z.boolean(),
-	evidenceAvailable: z.boolean(),
-	evidenceText: z.string().optional(),
-	itemId: z.int(),
-	observations: z.array(zHostReviewObservation),
-	observationsText: z.string().optional(),
-	reviewId: z.uuid(),
-	sequence: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	statusText: z.string(),
-	versionId: z.uuid(),
-});
-
-/**
- * The team's review of the version: the one this request started, or the one the version already had.
- */
-export const zHostReviewStarted = z.object({
-	reviewId: z.uuid(),
-});
-
-/**
- * A review as a host lists it. A host reads its observations with the review read.
- */
-export const zHostReviewSummary = z.object({
-	evidenceAvailable: z.boolean(),
-	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	reviewId: z.uuid(),
-	sequence: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	statusText: z.string(),
-	versionId: z.uuid(),
+	review: zHostBoardReviewSummary,
 });
 
 /**
@@ -2089,149 +2000,12 @@ export const zHostSessionRefresh = z.object({
 });
 
 /**
- * The latest review that the session's account may read of the item that a source key went to
- */
-export const zHostSourceReview = z.object({
-	latest: zHostLatestReview.optional(),
-});
-
-export const zHostSubmissionElement = z.object({
-	id: z.string(),
-	kind: z.string(),
-	label: z.string(),
-	parentId: z.string().optional(),
-	text: z.array(z.string()),
-});
-
-export const zHostSubmissionLimitation = z.object({
-	code: z.string(),
-	count: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
- */
-export const zHostCapturePreview = z.object({
-	elements: z.array(zHostSubmissionElement),
-	limitations: z.array(zHostSubmissionLimitation),
-	otherPeopleText: z.string(),
-	title: z.string().optional(),
-});
-
-export const zHostSubmissionNote = z.object({
-	sharedWithReview: z.boolean(),
-	text: z.string().min(0).max(20000),
-});
-
-/**
- * Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;
- * <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.
- *
- * <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit
- * that the port applies refuses less than this does.
- */
-export const zHostSubmissionDraft = z.object({
-	document: z.string(),
-	extent: zCapturedExtent.optional(),
-	itemId: z.int().optional(),
-	kind: z.string(),
-	liveLink: z.url().optional(),
-	normalizer: z.string(),
-	note: zHostSubmissionNote.optional(),
-	sourceKey: z.uuid().optional(),
-	title: z.string().min(0).max(400).optional(),
-});
-
-/**
- * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
- */
-export const zHostSubmissionPreview = z.object({
-	elements: z.array(zHostSubmissionElement),
-	limitations: z.array(zHostSubmissionLimitation),
-	liveLink: z.url().optional(),
-	note: zHostSubmissionNote.optional(),
-	title: z.string().optional(),
-});
-
-/**
- * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
- * version that the first attempt stored; the same key with another draft is refused.
- */
-export const zHostSubmitRequest = z.object({
-	document: z.string(),
-	extent: zCapturedExtent.optional(),
-	itemId: z.int().optional(),
-	kind: z.string(),
-	liveLink: z.url().optional(),
-	normalizer: z.string(),
-	note: zHostSubmissionNote.optional(),
-	requestKey: z.uuid(),
-	sourceKey: z.uuid().optional(),
-	title: z.string().optional(),
-});
-
-/**
- * The version that holds a submission: the new one, or the one that already held the same draft.
- */
-export const zHostSubmittedVersion = z.object({
-	created: z.boolean(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	itemId: z.int(),
-	sequence: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	sourceKey: z.uuid().optional(),
-	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	versionId: z.uuid(),
-});
-
-/**
- * A team project that an editor host's session may act for, with the workspace that owns it
- */
-export const zHostTeam = z.object({
-	teamId: z.uuid(),
-	teamName: z.string(),
-	workspaceName: z.string(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * A team item, with its newest version that can still be read.
- */
-export const zHostTeamItem = z.object({
-	itemId: z.int(),
-	kind: z.string(),
-	latestReview: zHostReviewSummary.optional(),
-	newestSequence: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	newestSubmittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	newestVersionId: z.uuid(),
-	title: z.string().optional(),
-});
-
-/**
- * A team project that an editor host's session acts for, with the team's items
- */
-export const zHostTeamDetail = z.object({
-	items: z.array(zHostTeamItem),
-	teamId: z.uuid(),
-	teamName: z.string(),
-	workspaceName: z.string(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * A workspace whose member the session's account is, for a private review without a team project
+ * A workspace whose member the session's account is
  */
 export const zHostWorkspace = z.object({
+	boardReviews: z.boolean(),
+	managesPractices: z.boolean(),
 	name: z.string(),
-	privateReviews: z.boolean(),
 	slug: z.string(),
 });
 
@@ -2405,24 +2179,6 @@ export const zIntegrationNoActionReason = z.enum([
 	"PROBLEM",
 ]);
 
-/**
- * Integration kind availability + connection status for this workspace
- */
-export const zIntegrationCatalogEntry = z.object({
-	connectionEtag: z.string().optional(),
-	connectionId: z.int().optional(),
-	connectionState: zConnectionState.optional(),
-	credentialsStored: z.boolean(),
-	disconnectEffects: zDisconnectEffects.optional(),
-	displayName: z.string(),
-	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zIntegrationKind,
-	managedAtProvider: z.boolean(),
-	nextAction: zIntegrationNextAction,
-	noActionReason: zIntegrationNoActionReason.optional(),
-	problem: zConnectionProblem.optional(),
-});
-
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
 		explanation: z.string().optional(),
@@ -2475,6 +2231,8 @@ export const zItemFacts = z.object({
 	facts: z.array(zItemFact),
 	item: zItemRef,
 });
+
+export const zItemVersionScheme = z.enum(["HEAD_COMMIT", "CONTENT_DIGEST", "TERMINAL_STATE"]);
 
 /**
  * One named value for a label template
@@ -2811,6 +2569,25 @@ export const zCreateWorkspaceLlmConnectionRequest = z.object({
 	slug: z.string().min(0).max(63).optional(),
 });
 
+/**
+ * Instance LLM provider connection (API key redacted)
+ */
+export const zLlmConnection = z.object({
+	apiKeyLast4: z.string().optional(),
+	apiProtocol: zLlmApiProtocol,
+	authMode: zLlmAuthMode,
+	baseUrl: z.string(),
+	connectionPlatform: zLlmConnectionPlatform.optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	displayName: z.string(),
+	enabled: z.boolean(),
+	hasApiKey: z.boolean(),
+	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	slug: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zLlmDataOperator = z.enum(["OWN_ORGANISATION", "PROVIDER"]);
 
 export const zLlmLimitSource = z.enum(["ADMIN", "DISCOVERED", "CATALOG", "DERIVED"]);
@@ -3091,26 +2868,6 @@ export const zBoundModelSlot = z.object({
 export const zModelPurpose = z.enum(["PRACTICE_REVIEW", "CONVERSATION"]);
 
 /**
- * Instance LLM provider connection (API key redacted)
- */
-export const zLlmConnection = z.object({
-	apiKeyLast4: z.string().optional(),
-	apiProtocol: zLlmApiProtocol,
-	authMode: zLlmAuthMode,
-	baseUrl: z.string(),
-	connectionPlatform: zLlmConnectionPlatform.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	displayName: z.string(),
-	enabled: z.boolean(),
-	hasApiKey: z.boolean(),
-	id: z.int(),
-	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	purposes: z.array(zModelPurpose),
-	slug: z.string(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
  * A workspace's model assignment for one purpose
  */
 export const zModelAssignment = z.object({
@@ -3161,11 +2918,6 @@ export const zNotificationPreferences = z.object({
 	productFeedback: z.boolean(),
 	productFeedbackUpdates: z.boolean(),
 	workspaceAlerts: z.boolean(),
-});
-
-export const zOfferTeamReviewSetupRequest = z.object({
-	practiceIds: z.array(z.int()).min(1).max(20),
-	requestKey: z.uuid(),
 });
 
 /**
@@ -4357,7 +4109,6 @@ export const zProblemDetail = z.object({
 	detail: z.string().optional(),
 	errors: z.record(z.string(), z.array(z.string())).optional(),
 	instance: z.string().optional(),
-	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	label: zLabel.optional(),
 	largestFiles: z.array(zPracticeFileSize).optional(),
 	limitBytes: z.int().optional(),
@@ -4387,8 +4138,6 @@ export const zProblemDetail = z.object({
 	supportedRef: z.string().optional(),
 	title: z.string(),
 	type: zProblemType.optional(),
-	versionsEndedNow: z.int().optional(),
-	versionsShortened: z.int().optional(),
 	what: z.string().optional(),
 	withheldReason: z.string().optional(),
 });
@@ -4776,7 +4525,6 @@ export const zAvailableLlmModel = z.object({
 	per1mInputUsd: z.number().optional(),
 	per1mOutputUsd: z.number().optional(),
 	pricingMode: zPricingMode,
-	purposes: z.array(zModelPurpose),
 	reasoningEffort: zReasoningEffort.optional(),
 	scope: zLlmModelScope,
 });
@@ -4988,15 +4736,6 @@ export const zReorderRequest = z.object({
  */
 export const zReplaceConnectionTokenRequest = z.object({
 	token: z.string().min(1).max(512),
-});
-
-/**
- * A repository at the commit that the review pinned on its monitored default branch.
- */
-export const zRepositoryCommitVersion = z.object({
-	commit: z.string(),
-	kind: z.enum(["REPOSITORY_COMMIT"]),
-	ref: z.string(),
 });
 
 export const zRepositoryReviewRequest = z.object({
@@ -5252,7 +4991,6 @@ export const zResultEndReason = z.enum([
 	"WORK_CHANGED",
 	"REPAIRED",
 	"REMOVED",
-	"SETUP_REMOVED",
 ]);
 
 export const zResultExample = z.object({
@@ -5283,30 +5021,7 @@ export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD
 
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
-/**
- * An element of the submitted version that an observation cites. It stays in the list after the element is gone, so
- * the reader sees that a cited place is no longer available.
- */
-export const zReviewAnchor = z.object({
-	elementId: z.string(),
-	label: z.string().nullable(),
-	snapshotId: z.uuid().nullable(),
-	versionId: z.uuid(),
-	versionNumber: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zReviewAudienceKind = z.enum(["OPERATIONAL", "TEAM", "PERSONAL"]);
-
-/**
- * Who reads a review. A team review names its team project; no other audience names one.
- */
-export const zReviewAudience = z.object({
-	kind: zReviewAudienceKind,
-	teamProjectId: z.uuid().nullable(),
-});
+export const zReviewAudience = z.enum(["OPERATIONAL", "BOARD", "PERSONAL"]);
 
 export const zReviewBatchOrigin = z.enum(["BACKFILL", "SCHEDULE"]);
 
@@ -5440,7 +5155,7 @@ export const zReviewBucket = z.object({
 export const zReviewCadence = z.enum(["DAILY", "WEEKLY"]);
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator sees a review of a team they are not in, or another member's private review, only by its setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: the review is of a board, which only the members who open that board read. This read shows its status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. Its practices is empty and its results is null.
  */
 export const zReviewContentState = z.string();
 
@@ -6013,14 +5728,6 @@ export const zReviewScopeRepository = z.object({
 });
 
 /**
- * The review setup that started a review, as the review keeps a copy of it (ADR 0165 decision 10).
- */
-export const zReviewSetupRef = z.object({
-	id: z.uuid(),
-	name: z.string(),
-});
-
-/**
  * The one state a status display shows for an item review. It follows from stored states only: it estimates no share of the work and no remaining time, and it carries no observation.
  */
 export const zReviewStage = z.enum([
@@ -6117,12 +5824,10 @@ export const zPracticeProfileOverview = z.object({
 });
 
 /**
- * Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty
- * lists and no counts. Current team members can read coverage for their team's reviews. Files and excluded files
+ * Which files a review covered, practice by practice. Files and excluded files
  * each list at most 10,000 entries in path order.
  */
 export const zReviewFileCoverage = z.object({
-	contentState: zReviewContentState,
 	excluded: z.array(zReviewExcludedFile).nullable(),
 	excludedCount: z
 		.int()
@@ -6133,8 +5838,7 @@ export const zReviewFileCoverage = z.object({
 	fileCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	files: z.array(zReviewCoverageFile),
 	practices: z.array(zReviewCoveragePractice),
 	reviewId: z.uuid(),
@@ -6426,6 +6130,61 @@ export const zReviewVersionKind = z.enum([
 	"SUBMITTED_VERSION",
 	"ITEM_REVISION",
 ]);
+
+export const zReviewSummary = z.object({
+	activeJobCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	audience: zReviewAudience,
+	batchId: z.uuid().nullable(),
+	change: zReviewChange.nullable(),
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	contentState: zReviewContentState,
+	coverage: z.array(zReviewCoverage),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
+	id: z.uuid(),
+	item: zItemRef,
+	itemVersion: z.string().nullable(),
+	jobCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	kind: zReviewKind,
+	model: z.string().nullable(),
+	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	origin: zReviewOrigin,
+	practices: z.array(zReviewPractice),
+	progress: zReviewProgress.nullable(),
+	results: zReviewResultCounts.nullable(),
+	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	startedBy: zItemEvent.nullable(),
+	status: zReviewStatus,
+	stopReason: zReviewStopReason.nullable(),
+	versionKind: zReviewVersionKind,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoReviewSummary = z.object({
+	content: z.array(zReviewSummary),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
 
 export const zReviewedByKind = z.enum(["HEPHAESTUS", "PEOPLE", "NOBODY"]);
 
@@ -6772,6 +6531,30 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zScopeWords = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+/**
+ * Integration kind availability + connection status for this workspace
+ */
+export const zIntegrationCatalogEntry = z.object({
+	connectionEtag: z.string().optional(),
+	connectionId: z.int().optional(),
+	connectionState: zConnectionState.optional(),
+	credentialsStored: z.boolean(),
+	disconnectEffects: zDisconnectEffects.optional(),
+	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
+	nextAction: zIntegrationNextAction,
+	noActionReason: zIntegrationNoActionReason.optional(),
+	problem: zConnectionProblem.optional(),
+	scope: zScopeWords.optional(),
+});
+
 export const zSearchWarrant = z.object({
 	boundary: z.string().optional(),
 	consulted: z.array(z.string()).optional(),
@@ -6909,7 +6692,6 @@ export const zReusedScanReportItem = z.object({
 });
 
 export const zReviewTraceResult = z.object({
-	anchors: z.array(zReviewAnchor),
 	evidenceHidden: z.boolean(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -7049,8 +6831,7 @@ export const zStandingBasis = z.enum([
 ]);
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
- * work can also name its version.
+ * A request to try one practice on one item: name the item by its id or by its address, not both.
  */
 export const zStartTrialRequest = z.object({
 	itemId: z
@@ -7063,7 +6844,6 @@ export const zStartTrialRequest = z.object({
 		.string()
 		.regex(/^[1-9][0-9]*$/)
 		.optional(),
-	versionId: z.uuid().optional(),
 });
 
 /**
@@ -7116,90 +6896,6 @@ export const zReviewHealthProblem = z.object({
  */
 export const zReviewHealth = z.object({
 	problems: z.array(zReviewHealthProblem),
-});
-
-/**
- * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
- */
-export const zSubmittedVersion = z.object({
-	kind: z.enum(["SUBMITTED_VERSION"]),
-	number: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	versionId: z.uuid(),
-});
-
-export const zReviewedVersion = z.intersection(
-	z.union([zRepositoryCommitVersion, zSubmittedVersion]),
-	z.object({
-		kind: z.string(),
-	}),
-);
-
-export const zReviewSummary = z.object({
-	activeJobCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	audience: zReviewAudience,
-	batchId: z.uuid().nullable(),
-	change: zReviewChange.nullable(),
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	contentState: zReviewContentState,
-	coverage: z.array(zReviewCoverage),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	feedback: zReviewFeedbackCounts,
-	feedbackAfterReview: zFeedbackAfterReview.nullable(),
-	id: z.uuid(),
-	item: zItemRef,
-	itemVersion: z.string().nullable(),
-	jobCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	kind: zReviewKind,
-	model: z.string().nullable(),
-	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	origin: zReviewOrigin,
-	practices: z.array(zReviewPractice),
-	progress: zReviewProgress.nullable(),
-	results: zReviewResultCounts.nullable(),
-	reviewedVersion: zReviewedVersion.nullable(),
-	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	setup: zReviewSetupRef.nullable(),
-	startedBy: zItemEvent.nullable(),
-	status: zReviewStatus,
-	stopReason: zReviewStopReason.nullable(),
-	versionKind: zReviewVersionKind,
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoReviewSummary = z.object({
-	content: z.array(zReviewSummary),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoReviewSummary = z.object({
-	content: z.array(zReviewSummary),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zSupportResourcesSource = z.enum(["WORKSPACE", "INSTANCE"]);
@@ -7361,226 +7057,7 @@ export const zSyncResourceState = z.object({
 	upstreamCount: z.int().optional(),
 });
 
-/**
- * The element of a reviewed version that a citation opens.
- */
-export const zTeamAnchor = z.object({
-	elementId: z.string(),
-	label: z.string(),
-	snapshotId: z.uuid(),
-	versionId: z.uuid(),
-	versionSequence: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * The number of distinct observations behind the feedback.
- */
-export const zTeamAnswerUse = z.object({
-	observations: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * One place in the work that a message cites. Every citation of a composed message is available.
- */
-export const zTeamCitation = z.object({
-	anchor: zTeamAnchor.optional(),
-	available: z.boolean(),
-	observationId: z.uuid(),
-});
-
-export const zTeamElement = z.object({
-	elementId: z.string(),
-	kind: z.string(),
-	label: z.string(),
-	parentElementId: z.string().optional(),
-	text: z.string(),
-});
-
-export const zTeamLeftOut = z.object({
-	code: z.string(),
-	count: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zTeamMentorMessageStatus = z.enum(["COMPOSED", "NOT_COMPOSED", "STALE"]);
-
-/**
- * Feedback on a team review. The body and citations are absent when the evidence is unavailable.
- */
-export const zTeamEntry = z.object({
-	answerUse: zTeamAnswerUse,
-	body: z.string().optional(),
-	citations: z.array(zTeamCitation),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	seq: z.int(),
-	status: zTeamMentorMessageStatus,
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoTeamEntry = z.object({
-	content: z.array(zTeamEntry),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * The discussion of one team review, as a reader reads it. It names no person, and it is read
- * only through the content audience guard (ADR 0167 decision 3).
- */
-export const zTeamDiscussion = z.object({
-	entries: zCursorPageDtoTeamEntry,
-	threadId: z.uuid().optional(),
-});
-
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
-
-/**
- * A fact that the page states before and after a person joins a team project
- */
-export const zTeamProjectDisclosure = z.enum([
-	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
-	"TEAM_HISTORY_IS_SHARED",
-	"TEAM_AI_RULE",
-	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
-]);
-
-/**
- * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
- */
-export const zTeamProjectJoinLink = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	onlyCurrentMembersCanJoin: z.boolean(),
-	token: z.string(),
-});
-
-/**
- * The token of a team project's join link
- */
-export const zTeamProjectJoinRequest = z.object({
-	token: z.string().regex(/[A-Za-z0-9_-]{43}/),
-});
-
-/**
- * The workspace of the team project that a join link leads to
- */
-export const zTeamProjectJoinWorkspace = z.object({
-	name: z.string(),
-	slug: z.string(),
-});
-
-/**
- * The team project that the person is a member of now, and what that means
- */
-export const zTeamProjectJoin = z.object({
-	disclosures: z.array(zTeamProjectDisclosure),
-	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	name: z.string(),
-	teamId: z.uuid(),
-	workspace: zTeamProjectJoinWorkspace,
-});
-
-/**
- * The team project that a join link leads to, and what joining it means. Reading it joins nothing
- */
-export const zTeamProjectJoinPreview = z.object({
-	disclosures: z.array(zTeamProjectDisclosure),
-	name: z.string(),
-	teamId: z.uuid(),
-	workspace: zTeamProjectJoinWorkspace,
-});
-
-/**
- * A current member of a team project
- */
-export const zTeamProjectMember = z.object({
-	accountId: z.int(),
-	avatarUrl: z.string().optional(),
-	displayName: z.string(),
-	login: z.string().optional(),
-});
-
-/**
- * A team project that the reader is a current member of
- */
-export const zTeamProjectRef = z.object({
-	id: z.uuid(),
-	name: z.string(),
-});
-
-/**
- * The review setup that a team project is offered
- */
-export const zTeamProjectReviewSetup = z.object({
-	practiceSlugs: z.array(z.string()),
-	setupId: z.uuid(),
-});
-
-/**
- * A team project as a workspace admin sees it: that it exists and who is in it, never its work
- */
-export const zTeamProject = z.object({
-	id: z.uuid(),
-	members: z.array(zTeamProjectMember),
-	name: z.string(),
-	reviewSetup: zTeamProjectReviewSetup.optional(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoTeamProject = z.object({
-	content: z.array(zTeamProject),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A current member of a team project, by the name the workspace shows for them, the same name as on the admin team list. It can be a provider login or a placeholder.
- */
-export const zTeamProjectViewMember = z.object({
-	displayName: z.string(),
-});
-
-/**
- * A team project as its readers see it: its name and its current members' names. It never carries a role, a date or a former member
- */
-export const zTeamProjectView = z.object({
-	id: z.uuid(),
-	members: z.array(zTeamProjectViewMember),
-	name: z.string(),
-});
-
-/**
- * How long one team project's submitted work is kept, inside the workspace's end.
- */
-export const zTeamProjectWorkEnd = z.object({
-	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	endsOn: z.iso.date().pipe(z.coerce.date()).optional(),
-	keepAfterEnd: z.string(),
-	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
 
 /**
  * A team, by name
@@ -7588,32 +7065,6 @@ export const zTeamProjectWorkEnd = z.object({
 export const zTeamRef = z.object({
 	id: z.int(),
 	name: z.string(),
-});
-
-/**
- * A current member's request for the team's review of a version that the team submitted (ADR 0165). It names the setup
- * only if the request must be refused once staff replaced the setup that the member saw. It needs no request key: the
- * server keeps one review for each version, setup and set of practice versions, so a repeat, or another member's
- * request, returns the same review.
- */
-export const zTeamReviewRequest = z.object({
-	setupId: z.uuid().optional(),
-	versionId: z.uuid(),
-});
-
-/**
- * The review setup that a team project is offered and the practices it contains at the time of the offer.
- */
-export const zTeamReviewSetup = z.object({
-	id: z.uuid(),
-	practiceIds: z.array(z.int()),
-});
-
-export const zTeamSnapshot = z.object({
-	document: z.string(),
-	elements: z.array(zTeamElement),
-	leftOut: z.array(zTeamLeftOut),
-	snapshotId: z.uuid(),
 });
 
 /**
@@ -7628,66 +7079,6 @@ export const zTeamSummary = z.object({
 	organization: z.string().optional(),
 	parentId: z.int().optional(),
 	privacy: zTeamPrivacy.optional(),
-});
-
-/**
- * One submitted version of a team's work, as the team's members list it. It names no submitter.
- */
-export const zTeamVersion = z.object({
-	available: z.boolean(),
-	itemId: z.int(),
-	number: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	title: z.string().optional(),
-	versionId: z.uuid(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoTeamVersion = z.object({
-	content: z.array(zTeamVersion),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * One submitted version as it was captured, for the team's members. A version that cannot be read has no snapshot.
- */
-export const zTeamVersionContent = z.object({
-	snapshots: z.array(zTeamSnapshot),
-	version: zTeamVersion,
-});
-
-/**
- * How long a workspace keeps its project teams' submitted work.
- */
-export const zTeamWorkRetention = z.object({
-	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()).optional(),
-	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	keepAfterProjectEnd: z.string(),
-	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
- */
-export const zTeamWorkShortening = z.object({
-	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	versionsEndedNow: z.int(),
-	versionsShortened: z.int(),
-});
-
-export const zSetTeamProjectWorkEndRequest = z.object({
-	confirm: zTeamWorkShortening.optional(),
-	endsOn: z.iso.date().pipe(z.coerce.date()),
-});
-
-export const zSetTeamWorkRetentionRequest = z.object({
-	confirm: zTeamWorkShortening.optional(),
-	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
 });
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
@@ -8213,34 +7604,10 @@ export const zOffsetPageDtoReviewProblem = z.object({
 });
 
 /**
- * How one problem changed between a team review and its baseline. An absent problem belongs to the baseline. Any
- * other is the newer review's problem, with the baseline's problem it matched, if any.
- */
-export const zReviewProblemChange = z.object({
-	checkChanged: z.boolean(),
-	priorProblemId: z.uuid().nullable(),
-	problem: zReviewProblem,
-	state: zProblemBaselineState,
-});
-
-/**
- * The problem changes between a team review and its baseline (ADR 0167 decision 6). The baseline ID is null if
- * there is no readable baseline to report. <code>FIRST_REVIEW</code> and <code>NOT_COMPARABLE</code> carry no problems.
- * <code>MIXED</code> carries the problems of the practices that compare.
- */
-export const zReviewComparison = z.object({
-	baselineReviewId: z.uuid().nullable(),
-	comparison: zComparison,
-	problems: z.array(zReviewProblemChange),
-	reviewId: z.uuid(),
-});
-
-/**
  * An observation on a review list.
  */
 export const zReviewResult = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	anchors: z.array(zReviewAnchor),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
 	feedback: zReviewFeedbackCounts,
@@ -8263,14 +7630,6 @@ export const zReviewResult = z.object({
 	summary: z.string().nullable(),
 	unverifiableReason: zUnverifiableReason.nullable(),
 	withheld: z.boolean(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoReviewResult = z.object({
-	content: z.array(zReviewResult),
-	nextCursor: z.string().optional(),
 });
 
 /**
@@ -8536,10 +7895,10 @@ export const zUpdateUserSettings = z.object({
  * Request to turn workspace features on or off. Null fields are left unchanged.
  */
 export const zUpdateWorkspaceFeaturesRequest = z.object({
+	boardReviewsEnabled: z.boolean().optional(),
 	practiceReviewEventEnabled: z.boolean().optional(),
 	practiceReviewRequestEnabled: z.boolean().optional(),
 	practicesEnabled: z.boolean().optional(),
-	teamMentorEnabled: z.boolean().optional(),
 });
 
 /**
@@ -8710,10 +8069,8 @@ export const zReviewDetail = z.object({
 	practices: z.array(zReviewPractice),
 	progress: zReviewProgress.nullable(),
 	results: zReviewResultCounts.nullable(),
-	reviewedVersion: zReviewedVersion.nullable(),
 	runtime: zReviewRuntime.nullable(),
 	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	setup: zReviewSetupRef.nullable(),
 	startedBy: zItemEvent.nullable(),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.nullable(),
@@ -8743,7 +8100,7 @@ export const zReviewTraceContent = z.object({
  * One review from the event that started it to the comments on the work, as staff may read it.
  */
 export const zReviewTrace = z.object({
-	audience: zReviewAudienceKind,
+	audience: zReviewAudience,
 	content: zReviewTraceContent.nullable(),
 	contentState: zReviewContentState,
 	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -9070,6 +8427,12 @@ export const zCursorPageDtoScanReportItem = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkEvent = z.object({
+	key: z.string(),
+	label: z.string(),
+	versionScheme: zItemVersionScheme,
+});
+
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
 
 /**
@@ -9145,6 +8508,35 @@ export const zPublicActivityWork = z.object({
 export const zCursorPageDtoPublicActivityWork = z.object({
 	content: z.array(zPublicActivityWork),
 	nextCursor: z.string().optional(),
+});
+
+export const zWorkNoun = z.object({
+	many: z.string(),
+	one: z.string(),
+});
+
+export const zWorkOption = z.object({
+	events: z.array(zWorkEvent),
+	kind: z.string(),
+	name: zWorkNoun,
+	onWork: z.array(zCopyCapability),
+	part: zWorkNoun,
+	provider: zIntegrationKind,
+	roles: z.array(zAboutRole),
+});
+
+export const zWorkOptions = z.object({
+	kinds: z.array(zWorkOption),
+});
+
+export const zWorkSource = z.object({
+	active: z.boolean(),
+	failed: z.boolean(),
+	firstRead: z.boolean().optional(),
+	provider: zIntegrationKind,
+	ready: z.boolean(),
+	selected: z.boolean(),
+	usable: z.boolean(),
 });
 
 /**
@@ -9437,7 +8829,6 @@ export const zWorkspaceLlmConnection = z.object({
 	hasApiKey: z.boolean(),
 	id: z.int(),
 	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
@@ -9688,6 +9079,7 @@ export const zUpdateReviewSettingsRequest = z.object({
 
 export const zWorkspaceSetup = z.object({
 	open: z.boolean().optional(),
+	sources: z.array(zWorkSource).optional(),
 });
 
 /**
@@ -9804,6 +9196,7 @@ export const zUpdateWorkspaceStatusRequest = z.object({
  */
 export const zWorkspace = z.object({
 	accountLogin: z.string(),
+	boardReviewsEnabled: z.boolean(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -9818,7 +9211,6 @@ export const zWorkspace = z.object({
 	publicActivityEnabled: z.boolean(),
 	serverUrl: z.string().optional(),
 	status: zWorkspaceStatus,
-	teamMentorEnabled: z.boolean(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	workspaceAddress: z.string(),
 	workspaceSlug: z.string(),

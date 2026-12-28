@@ -128,7 +128,7 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(exempt).containsExactlyInAnyOrderElementsOf(HOST_WITHOUT_TOKEN);
         assertThat(scoped)
-                .contains("GET /api/host/teams", "HEAD /api/host/teams")
+                .contains("GET /api/host/workspaces", "HEAD /api/host/workspaces")
                 .anyMatch(route -> route.startsWith("POST /api/workspaces/"));
     }
 
@@ -153,23 +153,24 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 new PreAuthenticatedAuthenticationToken(
                         "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + readFeedback))));
         String workspace = "/api/workspaces/probe/host";
-        String team = workspace + "/teams/probe";
+        String board = workspace + "/boards/probe";
         Map<String, Set<String>> listed = Map.ofEntries(
                 Map.entry("POST /api/host/pairings", callers.keySet()),
                 Map.entry("POST /api/host/pairings/probe/session", callers.keySet()),
                 Map.entry("POST /api/host/session/refresh", callers.keySet()),
                 Map.entry("POST /api/host/session/logout", callers.keySet()),
-                Map.entry("GET /api/host/teams", Set.of(submit)),
-                Map.entry("HEAD /api/host/teams", Set.of(submit)),
-                Map.entry("GET " + team, Set.of(submit)),
-                Map.entry("HEAD " + team, Set.of(submit)),
-                Map.entry("POST " + team + "/previews", Set.of(submit)),
-                Map.entry("POST " + team + "/submissions", Set.of(submit)),
-                Map.entry("POST " + team + "/reviews", Set.of(submit)),
-                Map.entry("GET " + team + "/latest-review", Set.of(readFeedback)),
-                Map.entry("HEAD " + team + "/latest-review", Set.of(readFeedback)),
-                Map.entry("GET " + team + "/reviews/probe", Set.of(readFeedback)),
-                Map.entry("HEAD " + team + "/reviews/probe", Set.of(readFeedback)));
+                Map.entry("GET /api/host/workspaces", Set.of(submit)),
+                Map.entry("HEAD /api/host/workspaces", Set.of(submit)),
+                Map.entry("DELETE /api/host/captures/probe", Set.of(submit)),
+                Map.entry("GET " + workspace + "/practices", Set.of(submit)),
+                Map.entry("HEAD " + workspace + "/practices", Set.of(submit)),
+                Map.entry("POST " + workspace + "/previews", Set.of(submit)),
+                Map.entry("POST " + workspace + "/submissions", Set.of(submit)),
+                Map.entry("POST " + workspace + "/reviews", Set.of(submit)),
+                Map.entry("GET " + board + "/reviews", Set.of(readFeedback)),
+                Map.entry("HEAD " + board + "/reviews", Set.of(readFeedback)),
+                Map.entry("GET " + board + "/reviews/probe", Set.of(readFeedback)),
+                Map.entry("HEAD " + board + "/reviews/probe", Set.of(readFeedback)));
         var admitted = new HashMap<String, Set<String>>();
         for (String path : List.of(
                 "/api/host",
@@ -181,20 +182,26 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 "/api/host/session/refresh",
                 "/api/host/session/logout",
                 "/api/host/session/unlisted",
-                "/api/host/teams",
-                "/api/host/teams/probe",
+                "/api/host/workspaces",
+                "/api/host/workspaces/probe",
+                "/api/host/captures",
+                "/api/host/captures/probe",
+                "/api/host/captures/probe/unlisted",
                 "/api/host/unlisted",
                 workspace,
-                workspace + "/teams",
+                workspace + "/practices",
+                workspace + "/practices/probe",
+                workspace + "/previews",
+                workspace + "/submissions",
+                workspace + "/reviews",
+                workspace + "/reviews/probe",
+                workspace + "/boards",
                 workspace + "/unlisted",
-                team,
-                team + "/previews",
-                team + "/submissions",
-                team + "/latest-review",
-                team + "/reviews",
-                team + "/reviews/probe",
-                team + "/reviews/probe/unlisted",
-                team + "/unlisted")) {
+                board,
+                board + "/reviews",
+                board + "/reviews/probe",
+                board + "/reviews/probe/unlisted",
+                board + "/unlisted")) {
             for (var method : RequestMethod.values()) {
                 assertThat(chainOf(request(method, path)))
                         .as("%s %s", method, path)

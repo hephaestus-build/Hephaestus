@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -137,8 +136,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(withheld.feedback().delivered()).isEqualTo(1);
         assertThat(listRows.problemSummaries(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(listRows.problemCounts(ws, Set.of(foreign.getId()))).isEmpty();
-        assertThat(feedbackCounts.byResult(ws, Set.of(foreign.getId()), TeamContent.NONE, false))
-                .isEmpty();
+        assertThat(feedbackCounts.byResult(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(listRows.markTimes(ws, Set.of(foreign.getId()))).isEmpty();
         assertThat(plans.fullScans(read.sql())).isEmpty();
     }

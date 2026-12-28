@@ -52,7 +52,7 @@ function sums(source: string) {
 		if (entry) {
 			const [other = "", , kind] = entry.key.split(" ");
 			const uses = kind === undefined ? other : `${other} (${kind})`;
-			result.set(uses, (result.get(uses) ?? 0) + entry.count);
+			result.set(uses, (result.get(uses) ?? 0) + 1);
 		}
 	}
 	return result;

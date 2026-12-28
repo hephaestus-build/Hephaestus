@@ -260,7 +260,6 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 true,
-                null,
                 ReviewAudience.OPERATIONAL);
     }
 
@@ -323,7 +322,6 @@ public class ReviewIntegrationData {
                 null,
                 kinds,
                 true,
-                null,
                 ReviewAudience.PERSONAL);
     }
 
@@ -347,39 +345,6 @@ public class ReviewIntegrationData {
                 reason,
                 null,
                 true,
-                null,
-                ReviewAudience.PERSONAL);
-    }
-
-    /** A review setup of the scenario's workspace. */
-    @Transactional
-    public UUID setup(Scenario s) {
-        var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO review_setup(id,workspace_id,name,item_kind,audience,evidence_slots,enabled,created_at)"
-                        + " VALUES(:id,:ws,'Weekly review',:kind,'OPERATIONAL','[]'::jsonb,true,now())")
-                .param("id", id)
-                .param("ws", s.workspace().getId())
-                .param("kind", s.item().getKind().value())
-                .update();
-        return id;
-    }
-
-    /** A result of a review that {@code setup} started, so it is in that setup's lineage. */
-    @Transactional
-    public Result resultInSetup(
-            Scenario s, ResultOutcome outcome, Instant at, String itemVersion, UUID setup, boolean withPerson) {
-        return result(
-                s,
-                outcome,
-                at,
-                at,
-                itemVersion,
-                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
-                ReviewStatus.COMPLETE,
-                null,
-                null,
-                withPerson,
-                setup,
                 ReviewAudience.PERSONAL);
     }
 
@@ -397,7 +362,6 @@ public class ReviewIntegrationData {
                 null,
                 null,
                 false,
-                null,
                 ReviewAudience.PERSONAL);
     }
 
@@ -412,13 +376,10 @@ public class ReviewIntegrationData {
             @Nullable ReviewStopReason reason,
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
-            @Nullable UUID setup,
             ReviewAudience audience) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
-                .setupId(setup)
-                .lineageSetupId(setup)
                 .workspaceId(s.workspace().getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
@@ -492,7 +453,6 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .developerId(person)
-                .lineageSetupId(setup)
                 .outcome(outcome)
                 .summary("Recorded result")
                 .explanation("The captured change supports this result.")
@@ -529,20 +489,7 @@ public class ReviewIntegrationData {
     @Transactional
     public Review activeReview(
             Scenario s, long subject, ReviewStatus status, Instant orderedAt, @Nullable Long requester) {
-        return activeReview(s, subject, status, orderedAt, requester, null);
-    }
-
-    /** The same, started by {@code setup}, or by no setup when it is null. */
-    @Transactional
-    public Review activeReview(
-            Scenario s,
-            long subject,
-            ReviewStatus status,
-            Instant orderedAt,
-            @Nullable Long requester,
-            @Nullable UUID setup) {
-        return activeReview(
-                s, subject, status, orderedAt, requester, setup, ReviewKind.ITEM, ReviewVersionKind.ITEM_REVISION);
+        return activeReview(s, subject, status, orderedAt, requester, ReviewKind.ITEM, ReviewVersionKind.ITEM_REVISION);
     }
 
     @Transactional
@@ -552,15 +499,12 @@ public class ReviewIntegrationData {
             ReviewStatus status,
             Instant orderedAt,
             @Nullable Long requester,
-            @Nullable UUID setup,
             ReviewKind kind,
             ReviewVersionKind versionKind) {
         var origin = requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST;
         if (kind == ReviewKind.TRIAL) origin = ReviewOrigin.TRIAL;
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
-                .setupId(setup)
-                .lineageSetupId(setup)
                 .workspaceId(s.workspace().getId())
                 .itemId(s.item().getId())
                 .itemKind(s.item().getKind().value())
@@ -614,7 +558,7 @@ public class ReviewIntegrationData {
             var practice = versions.create(new PracticeVersionService.NewPractice(
                     s.workspace().getId(),
                     "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
-                    s.item().getKind(),
+                    s.practice().getKind(),
                     DefinitionTestFixtures.definition(),
                     null,
                     0,
@@ -715,7 +659,7 @@ public class ReviewIntegrationData {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 s.workspace().getId(),
                 "s5-practice-" + UUID.randomUUID().toString().substring(0, 8),
-                s.item().getKind(),
+                s.practice().getKind(),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

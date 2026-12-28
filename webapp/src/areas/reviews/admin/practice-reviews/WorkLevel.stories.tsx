@@ -351,7 +351,7 @@ export const NoEvents = meta.story({
 	},
 });
 
-/** A team's work and captured work: the sheet has the reviews, and claims nothing about events. */
+/** A board: the sheet has the reviews, and claims nothing about events. */
 export const OnlyReviews = meta.story({
 	args: { events: undefined, facts: undefined, onRequestReview: undefined },
 	play: async () => {

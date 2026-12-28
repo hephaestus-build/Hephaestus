@@ -471,22 +471,6 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
             @Param("externalRef") String externalRef);
 
     /**
-     * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved, while people have not taken
-     * it over. A reopen that waits leaves that resolve in effect until the reopen is confirmed.
-     */
-    @Query(value = """
-        SELECT c.id FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-        JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-        JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
-          AND t.thread_ref = cp.thread_ref
-        JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written
-          AND t.stop_reason IS DISTINCT FROM 'HUMAN_CONTROLLED'
-        """, nativeQuery = true)
-    List<UUID> findResolvedByHephaestus(
-            @Param("workspaceId") long workspaceId, @Param("copyIds") Collection<UUID> copyIds);
-
-    /**
      * Of {@code copyIds}, the copies whose thread a resolve of Hephaestus may hold resolved where it never reopens: a
      * provider that cannot tell its own reopen from a person's. Any resolve that began counts, also one that was
      * withdrawn or whose confirmation failed, so a problem that came back is raised again rather than held back behind

@@ -9,15 +9,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttemptRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
-import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -43,7 +43,7 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String REQUEST = "mentor_request";
     private static final String ATTEMPT = "mentor_attempt";
     private static final List<Class<?>> REPOSITORIES =
-            List.of(MentorSourceRepository.class, MentorAttemptRepository.class, MentorTeamAttemptRepository.class);
+            List.of(MentorSourceRepository.class, MentorAttemptRepository.class, MentorBoardAttemptRepository.class);
     private static final Pattern ROW_LOCK = Pattern.compile(
             "\\bFOR\\s+(?:NO\\s+KEY\\s+UPDATE|KEY\\s+SHARE|UPDATE|SHARE)\\b(?:\\s+OF\\s+(\\w+))?",
             Pattern.CASE_INSENSITIVE);
@@ -108,7 +108,7 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
         // The rule is not vacuous: the claim, the renew, the control pass, prepare, the commit and the dispatch fence
         // lock both, and so do the team's claim, renew, control pass, prepare, commit and read hold.
         var attempts = classes.get(MentorAttempts.class);
-        var teamAttempts = classes.get(MentorTeamAttempts.class);
+        var teamAttempts = classes.get(MentorBoardAttempts.class);
         assertThat(both)
                 .contains(
                         attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class)
@@ -123,23 +123,23 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         attempts.getMethod("dispatchable", AttemptCredential.class)
                                 .getFullName(),
                         teamAttempts
-                                .getMethod("claim", ReviewScope.Team.class, WorkClass.class, int.class, Duration.class)
+                                .getMethod("claim", ReviewScope.Board.class, WorkClass.class, int.class, Duration.class)
                                 .getFullName(),
                         teamAttempts
-                                .getMethod("renew", TeamAttemptLease.class, Duration.class)
+                                .getMethod("renew", BoardAttemptLease.class, Duration.class)
                                 .getFullName(),
                         teamAttempts
-                                .getMethod("control", ReviewScope.Team.class, MentorRequest.Kind.class, int.class)
+                                .getMethod("control", ReviewScope.Board.class, MentorRequest.Kind.class, int.class)
                                 .getFullName(),
                         teamAttempts
-                                .getMethod("prepare", TeamAttemptLease.class)
+                                .getMethod("prepare", BoardAttemptLease.class)
                                 .getFullName(),
                         teamAttempts
-                                .getMethod("commit", TeamAttemptLease.class, Outcome.class)
+                                .getMethod("commit", BoardAttemptLease.class, Outcome.class)
                                 .getFullName(),
                         // The read hold's locks, which holdForRead and currentReview share.
                         teamAttempts
-                                .getMethod("hold", TeamAttemptLease.class, Collection.class)
+                                .getMethod("hold", BoardAttemptLease.class, Collection.class)
                                 .getFullName());
     }
 
