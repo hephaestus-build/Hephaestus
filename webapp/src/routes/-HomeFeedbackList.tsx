@@ -30,7 +30,10 @@ import { detailSearch, detailStackKey } from "@/components/patterns/details/draw
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import type { FeedbackState } from "@/components/practice-vocabulary/feedback-state-defs";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import type { FeedbackPointData } from "@/components/practice-vocabulary/FeedbackPoint";
+import {
+	FeedbackPoint,
+	type FeedbackPointData,
+} from "@/components/practice-vocabulary/FeedbackPoint";
 import {
 	practiceGroupLevel,
 	practiceLevel,
@@ -232,7 +235,11 @@ function FeedbackCardWithActions({
 			usefulness={draft?.kind === "comment" ? draft.rating : card?.response?.usefulness}
 			resolution={card?.response?.resolution}
 			openForm={draft?.kind}
-			point={card === undefined ? undefined : feedbackPoint(card, workspaceSlug)}
+			point={
+				card === undefined ? undefined : (
+					<FeedbackPoint point={feedbackPoint(card, workspaceSlug)} showHeadline={false} />
+				)
+			}
 			copy={
 				words?.copy && (
 					<FeedbackCopy
