@@ -110,8 +110,7 @@
 			summary,
 			#preview-status,
 			#session-status,
-			#selection,
-			.question {
+			#selection {
 				color: var(--muted-foreground);
 				font-size: 12px;
 			}
@@ -163,7 +162,9 @@
 			}
 			body:has(#review:not([hidden])) #session-action,
 			#preview-show,
-			#review-delete {
+			#review-delete,
+			#review-fresh {
+				margin-top: 10px;
 				color: inherit;
 				background: transparent;
 				width: auto;
@@ -290,6 +291,7 @@
 				padding: 4px 0;
 			}
 			.question {
+				margin-top: 10px;
 				display: grid;
 				gap: 8px;
 			}
