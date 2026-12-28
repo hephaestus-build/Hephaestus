@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -514,7 +515,8 @@ public class PullRequestContentSource {
                 .inline();
         var comments = new ArrayList<>(
                 reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, Pageable.unpaged()));
-        comments.removeIf(comment -> comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
+        comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
+                || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId())));
         comments.sort(Comparator.comparing(
                 PullRequestReviewComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
         return new CommentCapture(comments, postedComments);
@@ -540,7 +542,7 @@ public class PullRequestContentSource {
                 commentNode.put("thread", comment.getThread().getId());
             }
             PullRequestReviewComment parent = comment.getInReplyTo();
-            if (parent != null && parent.getId() != null) {
+            if (parent != null && parent.getId() != null && !ReviewCommand.matches(parent.getBody())) {
                 commentNode.put("in_reply_to", parent.getId());
                 String omitted = capture.leftOut(parent.getAuthor())
                         ? LeftOutWords.LIMITATION

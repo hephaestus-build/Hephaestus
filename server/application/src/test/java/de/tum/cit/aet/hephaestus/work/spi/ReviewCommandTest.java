@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.events;
+package de.tum.cit.aet.hephaestus.work.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -188,6 +188,21 @@ class GeneralReviewCommentContentSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldOmitAReviewCommandBeforeLeavingOutItsAuthorsWords() throws Exception {
+        var command = comment("refusing", " /Hephaestus REVIEW ", Instant.parse("2025-06-01T09:00:00Z"));
+        Objects.requireNonNull(command.getAuthor()).setId(22L);
+        when(issueCommentRepository.findRecentByIssueIdWithAuthor(any(), any())).thenReturn(List.of(command));
+
+        var captured =
+                provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
+
+        assertThat(objectMapper.readTree(captured.files().get(FILE_KEY)).path("comments"))
+                .isEmpty();
+        assertThat(captured.completeness())
+                .containsEntry(GeneralReviewCommentContentSource.KIND, SourceCompleteness.COMPLETE);
+    }
+
+    @Test
     void contribute_noComments_stagesAnEmptyCommentList() throws Exception {
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
 

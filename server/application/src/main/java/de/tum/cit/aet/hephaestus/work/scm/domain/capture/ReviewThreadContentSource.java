@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -144,7 +145,9 @@ public class ReviewThreadContentSource {
 
             ArrayNode threadArray = objectMapper.createArrayNode();
             for (PullRequestReviewThread t : threads) {
-                if (t == null || t.getComments().isEmpty() || isHephaestusThread(t, posted.inline())) {
+                if (t == null
+                        || t.getComments().stream().allMatch(comment -> ReviewCommand.matches(comment.getBody()))
+                        || isHephaestusThread(t, posted.inline())) {
                     continue;
                 }
                 threadArray.add(toThread(t));
