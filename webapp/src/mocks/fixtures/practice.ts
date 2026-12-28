@@ -15,7 +15,7 @@ import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 
 type ReviewFields = Pick<PracticeDefinition, "reviewOn" | "about" | "reads" | "appliesWhen">;
 
-export const MOCK_SOURCE_CONTRACT = "3.0.0";
+export const MOCK_SOURCE_CONTRACT = "3.4.0";
 
 export const mockPullRequestReviewedBy = {
 	by: "HEPHAESTUS",

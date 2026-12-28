@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.3.0/pull-request-checks.schema.json",
+	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.4.0/pull-request-checks.schema.json",
 	"title": "Pull request checks record",
 	"description": "CI evidence for one reviewed head, independently selectable from the work record.",
 	"type": "object",
@@ -30,7 +30,9 @@
 					"type": "string"
 				}
 			},
-			"required": ["other_fields"],
+			"required": [
+				"other_fields"
+			],
 			"description": "The time each observation describes."
 		},
 		"commit_sha": {
@@ -39,19 +41,33 @@
 			"description": "The reviewed head commit."
 		},
 		"head_checks": {
-			"enum": ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
+			"enum": [
+				"SUCCESS",
+				"FAILURE",
+				"PENDING",
+				"CANCELLED",
+				"NONE",
+				"NO_PIPELINE",
+				"SKIPPED"
+			],
 			"description": "The provider check state for this head, when observed."
 		},
 		"head_check_runs": {
 			"type": "object",
-			"required": ["complete", "observed_at", "runs"],
+			"required": [
+				"complete",
+				"observed_at",
+				"runs"
+			],
 			"properties": {
 				"complete": {
 					"type": "boolean"
 				},
 				"limitation": {
 					"type": "string",
-					"enum": ["AWAITING_APPROVAL"]
+					"enum": [
+						"AWAITING_APPROVAL"
+					]
 				},
 				"observed_at": {
 					"type": "string"
@@ -60,7 +76,11 @@
 					"type": "array",
 					"items": {
 						"type": "object",
-						"required": ["name", "state", "finished"],
+						"required": [
+							"name",
+							"state",
+							"finished"
+						],
 						"properties": {
 							"name": {
 								"type": "string"
@@ -94,6 +114,9 @@
 			"description": "The provider merge state for this head, when observed."
 		}
 	},
-	"required": ["basis", "commit_sha"],
+	"required": [
+		"basis",
+		"commit_sha"
+	],
 	"additionalProperties": false
 }

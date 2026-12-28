@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -19,7 +21,7 @@ public record SourceContract(
         Set<SourceAbsenceState> supportedAbsenceStates,
         RetentionPolicy retentionPolicy,
         ErasurePolicy erasurePolicy,
-        Set<String> useDecisionIds,
+        List<SourceUsePurpose> permittedUses,
         CitationCapabilities citation) {
     public SourceContract {
         Objects.requireNonNull(kind, "kind");
@@ -69,10 +71,15 @@ public record SourceContract(
         }
         Objects.requireNonNull(retentionPolicy, "retentionPolicy");
         Objects.requireNonNull(erasurePolicy, "erasurePolicy");
-        useDecisionIds = Set.copyOf(Objects.requireNonNull(useDecisionIds, "useDecisionIds"));
-        if (useDecisionIds.isEmpty() || useDecisionIds.stream().anyMatch(value -> value == null || value.isBlank())) {
-            throw new IllegalArgumentException("useDecisionIds must contain non-blank values: " + kind);
+        permittedUses = List.copyOf(Objects.requireNonNull(permittedUses, "permittedUses"));
+        if (permittedUses.isEmpty() || new HashSet<>(permittedUses).size() != permittedUses.size()) {
+            throw new IllegalArgumentException("permittedUses must be nonempty and contain unique purposes: " + kind);
         }
+    }
+
+    // The practice options fixture copies a source until the practice contract pins are removed.
+    public List<SourceUsePurpose> useDecisionIds() {
+        return permittedUses;
     }
 
     public boolean appliesTo(String itemKind) {

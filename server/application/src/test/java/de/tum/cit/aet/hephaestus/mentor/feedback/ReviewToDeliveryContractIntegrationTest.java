@@ -3127,7 +3127,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.appliesWhen(),
                 d.about(),
                 new PracticeReads(
-                        "3.3.0",
+                        "3.4.0",
                         List.of(new PracticeReadSource(
                                 unreadIssue
                                         ? LinkedWorkItemContentSource.KIND

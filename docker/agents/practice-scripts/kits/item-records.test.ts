@@ -27,7 +27,7 @@ const PAIRS = [
 	["scm/pull_request.schema.json", pullRequestRecordSchema],
 	["scm/pull_request_review.schema.json", pullRequestRecordSchema],
 	["scm/issue.schema.json", issueRecordSchema],
-	["../source-use/3.0.0/pull-request-checks.schema.json", pullRequestChecksRecordSchema],
+	["../source-use/3.4.0/pull-request-checks.schema.json", pullRequestChecksRecordSchema],
 	["scm/repository.schema.json", repositoryRecordSchema],
 	["scm/file.schema.json", fileRecordSchema],
 	["design/board.schema.json", boardRecordSchema],
