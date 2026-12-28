@@ -131,9 +131,9 @@ export const Records = meta.story({
 	},
 });
 
-/** On a phone, an action that does not fit starts at the edge of the text, not of the mark. */
+/** On the narrowest phone, an action that does not fit starts at the edge of the text, not of the mark. */
 export const RecordsOnAPhone = meta.story({
-	globals: { viewport: { value: "phone390" } },
+	globals: { viewport: { value: "reflow" } },
 	args: Records.input.args,
 	play: async ({ canvas }) => {
 		const text = canvas.getByText("Last read 4 minutes ago.").getBoundingClientRect();
