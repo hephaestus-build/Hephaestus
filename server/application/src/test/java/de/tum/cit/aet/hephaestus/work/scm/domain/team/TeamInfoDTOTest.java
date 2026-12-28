@@ -27,7 +27,7 @@ class TeamInfoDTOTest extends BaseUnitTest {
 
         JsonNode sent = new JsonMapper()
                 .valueToTree(TeamInfoDTO.fromTeamWithScopeSettings(
-                        team, false, Set.of(), Set.of(), Set.of(), Set.of(HIDDEN)));
+                        team, false, Set.of(), Set.of(), Set.of(), id -> id != HIDDEN));
 
         assertThat(sent.path("members").size()).isEqualTo(2);
         assertThat(sent.path("membershipCount").asInt()).isEqualTo(2);

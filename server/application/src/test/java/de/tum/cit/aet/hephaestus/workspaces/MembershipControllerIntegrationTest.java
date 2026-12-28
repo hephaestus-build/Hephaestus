@@ -114,12 +114,14 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User owner = persistUser("directory-owner");
         User reader = persistUser("directory-reader");
         User within = persistUser("directory-within");
+        User unclaimed = persistUser("directory-unclaimed");
         User hidden = persistUser("directory-hidden");
         User former = persistUser("directory-former");
         User outside = persistUser("directory-outside");
         Workspace workspace = createWorkspace("people-test", "People test", "people-test", AccountType.ORG, owner);
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         ensureMembership(workspace, within, WorkspaceRole.MEMBER);
+        ensureMembership(workspace, unclaimed, WorkspaceRole.MEMBER);
         var concealed = ensureMembership(workspace, hidden, WorkspaceRole.MEMBER);
         concealed.setHidden(true);
         workspaceMembershipRepository.saveAndFlush(concealed);
@@ -127,6 +129,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         left.setLeftAt(left.getJoinedAt());
         workspaceMembershipRepository.saveAndFlush(left);
         createWorkspace("people-other", "People other", "people-other", AccountType.ORG, outside);
+        for (User user : List.of(owner, reader, within, hidden, former, outside)) {
+            var account = accounts.findById(accountId(user)).orElseThrow();
+            account.claim();
+            accounts.saveAndFlush(account);
+        }
         String token = "mock-jwt-member-" + accountId(reader);
 
         webTestClient
@@ -139,6 +146,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody()
                 .jsonPath("$.content[?(@.id=='" + accountId(within) + "')]")
                 .isNotEmpty()
+                .jsonPath("$.content[?(@.id=='" + accountId(unclaimed) + "')]")
+                .isEmpty()
                 .jsonPath("$.content[?(@.id=='" + accountId(outside) + "')]")
                 .isEmpty()
                 .jsonPath("$.content[?(@.id=='" + accountId(hidden) + "')]")
@@ -160,15 +169,26 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(Long.toString(accountId(within)))
                 .jsonPath("$.feedback")
                 .doesNotExist();
-        for (User unavailable : List.of(outside, hidden, former)) {
+        for (User unavailable : List.of(outside, hidden, former, unclaimed)) {
             webTestClient
                     .get()
                     .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(unavailable))
                     .headers(headers -> headers.setBearerAuth(token))
                     .exchange()
                     .expectStatus()
-                    .isNotFound();
+                    .isNotFound()
+                    .expectBody(Void.class);
         }
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people?q=directory-unclaimed", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(Long.toString(accountId(unclaimed)));
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/people/{id}", workspace.getWorkspaceSlug(), accountId(former))

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -69,7 +70,7 @@ public record TeamInfoDTO(
      * @param isHidden whether the team is hidden in this scope
      * @param scopeLabels labels configured as filters for this team in this scope
      * @param hiddenRepoIds repository IDs hidden from contributions in this scope
-     * @param hiddenMemberIds user IDs hidden from workspace activity and team views in this workspace
+     * @param showMember whether the reader can see this team member
      * @return the DTO with scope-specific settings applied
      */
     public static TeamInfoDTO fromTeamWithScopeSettings(
@@ -78,14 +79,14 @@ public record TeamInfoDTO(
             Set<Label> scopeLabels,
             Set<Long> hiddenRepoIds,
             Set<Long> monitoredRepoIds,
-            Set<Long> hiddenMemberIds) {
+            Predicate<Long> showMember) {
         return fromTeamWithScopeSettings(
                 team,
                 isHidden,
                 scopeLabels,
                 hiddenRepoIds,
                 monitoredRepoIds,
-                hiddenMemberIds,
+                showMember,
                 team.getRepoPermissions().stream().toList());
     }
 
@@ -95,7 +96,7 @@ public record TeamInfoDTO(
             Set<Label> scopeLabels,
             Set<Long> hiddenRepoIds,
             Set<Long> monitoredRepoIds,
-            Set<Long> hiddenMemberIds,
+            Predicate<Long> showMember,
             List<TeamRepositoryPermission> permissions) {
         // A team's permissions span its whole organization; the workspace shows only the repositories it monitors.
         List<TeamRepositoryPermission> monitored = permissions.stream()
@@ -104,7 +105,7 @@ public record TeamInfoDTO(
                 .toList();
         List<UserInfoDTO> members = team.getMemberships().stream()
                 .map(m -> m.getUser())
-                .filter(u -> u != null && !User.Type.BOT.equals(u.getType()) && !hiddenMemberIds.contains(u.getId()))
+                .filter(u -> u != null && !User.Type.BOT.equals(u.getType()) && showMember.test(u.getId()))
                 .map(UserInfoDTO::fromUser)
                 .toList();
         return new TeamInfoDTO(

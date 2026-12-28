@@ -41,6 +41,12 @@ public interface ScmMemberRepository extends Repository<User, Long> {
     @Query(value = "SELECT DISTINCT u.id " + CURRENT + " AND m.hidden", nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
+    @Query(value = "SELECT DISTINCT u.id " + CURRENT + """
+            AND NOT m.hidden AND u.type='USER'
+            AND EXISTS (SELECT 1 FROM account_view a WHERE a.account_id=m.account_id AND a.status='ACTIVE')
+            """, nativeQuery = true)
+    Set<Long> visibleMemberIds(@Param("workspaceId") long workspaceId);
+
     @WorkspaceAgnostic(
             "The ids come from current members in one workspace. Their teams belong to the shared provider mirror.")
     @Query("""

@@ -4432,7 +4432,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldLeaveOutARepositoryOnlyForTheTeamThatHidesIt() {
+        void shouldLeaveOutARepositoryWhenASubteamHidesIt() {
             Repository gadgets = repository("activity-org/gadgets", true);
             teamRepositoryPermissionRepository.save(
                     new TeamRepositoryPermission(web, gadgets, TeamRepositoryPermission.PermissionLevel.WRITE));
@@ -4458,8 +4458,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             assertThat(summary(uri -> uri.queryParam("team", web.getId())).pullRequestsOpened())
                     .isEqualTo(1);
-            assertThat(summary(uri -> uri.queryParam("team", platform.getId())).pullRequestsOpened())
-                    .isEqualTo(2);
+            assertThat(work(uri -> uri.queryParam("team", platform.getSlug())).content())
+                    .extracting(ActivityWorkDTO::id)
+                    .containsExactly("work:" + inGadgets.getId());
+            assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
+                            .pullRequestsOpened())
+                    .isEqualTo(1);
+            assertThat(summary(uri -> uri).pullRequestsOpened()).isEqualTo(2);
         }
 
         @Test

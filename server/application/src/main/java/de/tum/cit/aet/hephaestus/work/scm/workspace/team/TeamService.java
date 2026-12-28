@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -81,7 +82,7 @@ public class TeamService {
         Set<Long> excluded =
                 admin ? Set.of() : workspaceTeamSettingsService.getExcludedTeamIds(workspaceId, organizationId, true);
         var hiddenReposByTeam = workspaceTeamSettingsService.getHiddenRepositoriesByTeam(workspaceId);
-        Set<Long> hiddenMemberIds = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
+        Predicate<Long> showMember = visibleMembers(workspaceId, admin);
         Set<Long> listedRepoIds = repositoryListing.repositoryIds(workspaceId);
 
         List<Team> teams =
@@ -102,7 +103,7 @@ public class TeamService {
                         hiddenReposByTeam.getOrDefault(team.getId(), Set.of()),
                         listedRepoIds,
                         labelFiltersByTeam,
-                        hiddenMemberIds))
+                        showMember))
                 .toList();
     }
 
@@ -145,7 +146,7 @@ public class TeamService {
                             .getHiddenRepositoriesByTeam(workspaceId)
                             .getOrDefault(teamId, Set.of()),
                     repositories,
-                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId),
+                    visibleMembers(workspaceId, admin),
                     List.copyOf(permissions.values()));
         });
     }
@@ -172,18 +173,26 @@ public class TeamService {
                 .isPresent();
     }
 
+    private Predicate<Long> visibleMembers(long workspaceId, boolean admin) {
+        if (admin) {
+            var hidden = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
+            return id -> !hidden.contains(id);
+        }
+        return workspaceMembershipService.visibleMemberIds(workspaceId)::contains;
+    }
+
     private TeamInfoDTO convertToDTO(
             Team team,
             Set<Long> hiddenTeamIds,
             Set<Long> hiddenRepoIds,
             Set<Long> listedRepoIds,
             Map<Long, Set<Label>> labelFiltersByTeam,
-            Set<Long> hiddenMemberIds) {
+            Predicate<Long> showMember) {
         boolean isHidden = hiddenTeamIds.contains(team.getId());
         Set<Label> workspaceLabels = labelFiltersByTeam.getOrDefault(team.getId(), Set.of());
 
         return TeamInfoDTO.fromTeamWithScopeSettings(
-                team, isHidden, workspaceLabels, hiddenRepoIds, listedRepoIds, hiddenMemberIds);
+                team, isHidden, workspaceLabels, hiddenRepoIds, listedRepoIds, showMember);
     }
 
     @Transactional(readOnly = true)

@@ -407,7 +407,6 @@ public class ActivityPeopleService {
                 }
             }
         }
-        return new ActivityScope(
-                workspace, Set.of(), Set.copyOf(teamIds), selected, teamId, false, ActivityScope.WithoutAccount.SHOWN);
+        return new ActivityScope(workspace, Set.of(), Set.copyOf(teamIds), selected);
     }
 }

@@ -27,7 +27,7 @@ class ScmMemberSearchRepository implements MembershipSearch {
           AND (NOT :hiddenOnly OR m.hidden)
           AND (NOT :formerOnly OR NOT m.is_current)
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
-          AND (NOT :visibleCurrentOnly OR (m.is_current AND NOT m.hidden AND a.status IN ('ACTIVE','UNCLAIMED')))
+          AND (NOT :visibleCurrentOnly OR (m.is_current AND NOT m.hidden AND a.status='ACTIVE'))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
                 OR strpos(lower(u.name),lower(:query))>0)))

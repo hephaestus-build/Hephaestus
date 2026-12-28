@@ -228,6 +228,35 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
+    void shouldShowOnlyVisibleActiveMembersOnBothTeamReadsForAMember() {
+        User reader = persistUser("team-reader");
+        User unclaimed = persistUser("team-unclaimed");
+        User hidden = persistUser("team-hidden");
+        User outside = persistUser("team-outside");
+        for (User user : List.of(reader, unclaimed, hidden, outside)) {
+            membershipRepository.save(new TeamMembership(team, user, TeamMembership.Role.MEMBER));
+        }
+        ensureMembership(workspace, reader, Membership.WorkspaceRole.MEMBER);
+        ensureMembership(workspace, unclaimed, Membership.WorkspaceRole.MEMBER);
+        var concealed = ensureMembership(workspace, hidden, Membership.WorkspaceRole.MEMBER);
+        concealed.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(concealed);
+        for (User user : List.of(reader, hidden)) {
+            var account = accountRepository.findById(accountId(user)).orElseThrow();
+            account.claim();
+            accountRepository.saveAndFlush(account);
+        }
+
+        Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(reader));
+        for (TeamInfoDTO shown : List.of(listedTeams(asMember).getFirst(), readTeam(team.getId(), asMember))) {
+            assertThat(shown.members()).extracting(user -> user.login()).containsExactly(reader.getLogin());
+            assertThat(shown.membershipCount()).isOne();
+        }
+        assertThat(listedTeam().members()).extracting(user -> user.login()).contains(unclaimed.getLogin());
+    }
+
+    @Test
+    @WithAdminUser
     void shouldListTeamsWithAConstantNumberOfReadsAndNoReadThatPairsRepositoriesWithMembers() {
         User member = staff(team, repository);
         String address = "team-member@example.test";
@@ -441,10 +470,14 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private TeamInfoDTO readTeam(long teamId) {
+        return readTeam(teamId, TestAuthUtils.withCurrentUser());
+    }
+
+    private TeamInfoDTO readTeam(long teamId, Consumer<HttpHeaders> reader) {
         return Objects.requireNonNull(webTestClient
                 .get()
                 .uri("/workspaces/{slug}/teams/{id}", workspace.getWorkspaceSlug(), teamId)
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(reader)
                 .exchange()
                 .expectStatus()
                 .isOk()

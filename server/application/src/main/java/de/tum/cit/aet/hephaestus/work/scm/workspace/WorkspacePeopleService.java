@@ -123,7 +123,7 @@ class WorkspacePeopleService {
         for (Membership member : members) {
             long accountId = Objects.requireNonNull(member.getAccountId());
             var account = Objects.requireNonNull(references.get(accountId));
-            if (!admin && account.status() != Account.Status.ACTIVE && account.status() != Account.Status.UNCLAIMED) {
+            if (!admin && account.status() != Account.Status.ACTIVE) {
                 continue;
             }
             var actor = account.identities().isEmpty() ? null : actors.get(accountId);
