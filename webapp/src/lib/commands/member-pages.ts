@@ -122,8 +122,6 @@ export function memberEntries({
 					view: "yours",
 					link: linkOptions({ ...practices, search: { view: "yours" } }),
 					keywords: ["practice profile", "feedback", "observations", "standing"],
-					// Loading feedback records the first read.
-					loadWrites: true,
 				},
 				{
 					id: "practices-across-the-workspace",

@@ -76,6 +76,14 @@ describe("commandList", () => {
 			"your-mentoring-plans",
 			"ai-choice",
 		]);
+		expect(commands.find(({ id }) => id === "home")).toMatchObject({
+			loadWrites: true,
+			link: { to: "/home" },
+		});
+		expect(commands.find(({ id }) => id === "your-mentoring-plans")).toMatchObject({
+			loadWrites: true,
+			link: { to: "/home/plans" },
+		});
 		expect([...idsIn(commands, "Actions"), ...idsIn(commands, "Change theme")]).toStrictEqual(
 			EVERYONE,
 		);
@@ -184,6 +192,8 @@ describe("commandList", () => {
 		["activity", "Your activity"],
 		["workspace-activity", "Workspace activity"],
 		["my-reviews", "My reviews"],
+		["home", "Personal goal"],
+		["your-mentoring-plans", "Mentoring plans"],
 		["practices-across-the-workspace", "Workspace practices"],
 		["teams", "Teams"],
 		["feedback-history", "Feedback you sent"],

@@ -158,13 +158,13 @@ export function commandList({
 			);
 		}
 	}
-	page("home", "Your account", linkOptions({ to: "/home", search: { chromeWorkspace } }), [
-		"your feedback",
-		"personal goal",
-		"our work",
-		"mentoring plans",
-		"milestones",
-	]);
+	page(
+		"home",
+		"Your account",
+		linkOptions({ to: "/home", search: { chromeWorkspace } }),
+		["your feedback", "personal goal", "our work"],
+		{ loadWrites: true },
+	);
 
 	for (const { id, link, keywords } of accountPages(chromeWorkspace)) {
 		page(id, "Your account", link, keywords);
@@ -173,7 +173,7 @@ export function commandList({
 		"your-mentoring-plans",
 		"Your account",
 		linkOptions({ to: "/home/plans", search: { chromeWorkspace } }),
-		["your plans", "milestones"],
+		["mentoring plans", "your plans", "milestones"],
 		{ loadWrites: true },
 	);
 	if (chromeWorkspace !== undefined) {

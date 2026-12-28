@@ -186,13 +186,12 @@ class OwnMentoringPlans {
         return new OwnMentoringPlanDTO(
                 publication.planId(),
                 plan,
-                (publication.inAudience() ? plan.milestones() : List.<PlanDocument.Milestone>of())
-                        .stream()
-                                .map(milestone -> describe(
-                                        milestone.key(),
-                                        PlanSchedule.dateOf(plan, person, milestone.key()),
-                                        person.milestone(milestone.key())))
-                                .toList(),
+                plan.milestones().stream()
+                        .map(milestone -> describe(
+                                milestone.key(),
+                                PlanSchedule.dateOf(plan, person, milestone.key()),
+                                person.milestone(milestone.key())))
+                        .toList(),
                 contact == null ? null : contact.displayName(),
                 contact != null && contact.id() == accountId,
                 publication.inAudience(),

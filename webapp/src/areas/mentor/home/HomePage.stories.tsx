@@ -3,7 +3,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { HomeFeedback } from "@/api/types.gen";
-import { PracticeFeedbackCard } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,7 +59,7 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 		<>
 			<div className="space-y-2">
 				{rows.map((row) => (
-					<PracticeFeedbackCard
+					<PracticeFeedbackDisclosure
 						key={row.feedback.id}
 						disclosure={{
 							id: row.feedback.id,

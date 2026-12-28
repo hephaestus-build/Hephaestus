@@ -42,11 +42,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -143,11 +145,11 @@ public class PracticePageFeedbackService {
     }
 
     public record HomeFeedbackPreviewDTO(
-            @org.jspecify.annotations.NonNull UUID id,
-            @org.jspecify.annotations.NonNull String headline,
-            @org.jspecify.annotations.NonNull String practice,
-            @org.jspecify.annotations.NonNull String practiceSlug,
-            @org.jspecify.annotations.NonNull Instant preparedAt,
+            @NonNull UUID id,
+            @NonNull String headline,
+            @NonNull String practice,
+            @NonNull String practiceSlug,
+            @NonNull Instant preparedAt,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean isNew,
@@ -268,7 +270,7 @@ public class PracticePageFeedbackService {
             case PRACTICE_PAGE ->
                 row.getState() == FeedbackState.READY
                         || row.getState() == FeedbackState.DELIVERED
-                        || row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null;
+                        || (row.getState() == FeedbackState.REPLACED && row.getDeliveredAt() != null);
             case ON_WORK ->
                 row.getDeliveredAt() != null
                         && (FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.getState())
@@ -278,8 +280,17 @@ public class PracticePageFeedbackService {
     }
 
     private List<Card> ownCards(long workspaceId, List<Feedback> rows, Instant now, boolean recordRead) {
+        var replaced = rows.stream()
+                .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE
+                        && row.getState() == FeedbackState.REPLACED)
+                .map(Feedback::getId)
+                .toList();
+        var kept = replaced.isEmpty()
+                ? Set.<UUID>of()
+                : Set.copyOf(feedbackRepository.findKeptForItsAnswer(workspaceId, replaced));
         var patterns = rows.stream()
                 .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
+                .filter(row -> row.getState() != FeedbackState.REPLACED || kept.contains(row.getId()))
                 .toList();
         var work = rows.stream()
                 .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)

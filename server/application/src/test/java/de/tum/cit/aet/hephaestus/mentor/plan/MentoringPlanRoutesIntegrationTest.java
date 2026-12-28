@@ -603,6 +603,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(both.inAudience()).isTrue();
         assertThat(milestone(bo, plan, "merged", OwnMilestoneStatus.DONE, 0).status())
                 .isEqualTo(OwnMilestoneStatus.DONE);
+        ask(HttpMethod.PUT, bo, "/mentoring-plans/" + plan.id() + "/milestones/merged/done", null)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
 
         ok(status(plan, MentoringPlanStatus.WITHDRAWN));
         assertThat(problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.OPEN, 0), 404))

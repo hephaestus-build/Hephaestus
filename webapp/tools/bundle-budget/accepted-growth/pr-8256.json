@@ -1,0 +1,64 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 2189,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/home/feedback.tsx?tsr-split=component",
+			"growthBytes": 89015,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/home/index.tsx?tsr-split=component",
+			"growthBytes": 137693,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/home/plans.tsx?tsr-split=component",
+			"growthBytes": 14755,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 238365,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 5894,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 7905,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"growthBytes": 6240,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 31661,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 7886,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8256",
+			"reason": "Home adds feedback and plan pages. The shared feedback card gives their readers evidence, response controls, and the copy on the work."
+		}
+	]
+}
