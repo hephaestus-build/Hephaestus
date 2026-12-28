@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -357,6 +358,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null, null));
     }
 
+    private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(subject);
+        if (team != null) identity.setProviderTeamId(team);
+        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(identity);
+    }
+
     private static String team() {
         return "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
     }
@@ -366,13 +377,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.save(new IdentityProvider(type, server)));
         var account = accounts.save(new Account("Author " + UUID.randomUUID()));
-        var identity = new Identity();
-        identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setProviderUserKey(subject);
-        identity.setProviderTeamId(team);
-        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
-        identities.saveAndFlush(identity);
+        link(account, provider, subject, team);
+        // A review covers only a member who has an account at the workspace's repository host.
+        link(account, ensureGitHubProvider(), team, null);
         long id = Objects.requireNonNull(account.getId());
         memberships.createMembership(workspace, id, Membership.WorkspaceRole.MEMBER);
         return id;

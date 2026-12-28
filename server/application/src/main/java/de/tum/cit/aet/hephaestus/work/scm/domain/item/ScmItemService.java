@@ -121,6 +121,12 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested) {
         if (ScmRepositoryAccess.readsMirror(item.kind()))
             repositories.sync(transactions.read(() -> repositories.remote(item)));
+        return pinStored(item, requested);
+    }
+
+    /** Reads a repository or a file from the mirror as it was last fetched. */
+    @Override
+    public ItemSnapshot pinStored(ItemRef item, @Nullable ItemVersion requested) {
         return transactions.read(() -> pinItem(item, requested));
     }
 

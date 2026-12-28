@@ -39,6 +39,14 @@ public interface ItemSource {
     ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested);
 
     /**
+     * {@link #pin} from what this server already stores, with no provider call, so that a page load or a locked
+     * transaction can ask whether the work may still be read. A source whose pin fetches must override it.
+     */
+    default ItemSnapshot pinStored(ItemRef item, @Nullable ItemVersion requested) {
+        return pin(item, requested);
+    }
+
+    /**
      * Whether the tool refuses this server's access to {@code item} now and can accept it again, with the work itself
      * still stored and consented. {@link #pin} then fails with {@link ItemCaptureCode#SOURCE_NOT_READY}. A caller waits
      * for the item, and spends no attempt on it and decides nothing about it.

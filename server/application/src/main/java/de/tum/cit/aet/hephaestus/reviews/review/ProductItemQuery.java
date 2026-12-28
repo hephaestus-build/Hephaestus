@@ -102,6 +102,11 @@ public class ProductItemQuery {
         return source(item).pin(item, version);
     }
 
+    /** {@link ItemSource#pinStored}, for the source of the item. */
+    ItemSnapshot pinStored(ItemRef item, @Nullable ItemVersion version) {
+        return source(item).pinStored(item, version);
+    }
+
     /** The state of the work as it is now: {@link ItemWriterSource#currentState}, or what the pin of the item states. */
     public Map<String, String> currentState(ItemRef item) {
         var source = source(item);

@@ -223,8 +223,8 @@ public class ReviewServiceImpl implements ReviewService {
 
     /**
      * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
-     * document stays then, so the pin reads the source again. It reads only stored rows. A scan pins a repository, which
-     * fetches its mirror. Its plan, also under the lock, asks for the active connection of the repository instead
+     * document stays then, so the pin reads the source again, without a provider call. A scan does not ask this: its
+     * plan, also under the lock, asks for the active connection of the repository instead
      * ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
      *
      * <p>A delivery stores a newer version without the workspace lock, so it can still arrive after
@@ -233,7 +233,8 @@ public class ReviewServiceImpl implements ReviewService {
     private void requireSource(ReviewRequest request, ItemRef item) {
         if (!request.kind().checksOneItem()) return;
         try {
-            pin(request, item);
+            if (occasion(request) == null) items.pinStored(item, request.version());
+            else pin(request, item);
         } catch (ItemCaptureException unavailable) {
             if (occasion(request) == null && unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE)
                 throw versionChanged(unavailable);
