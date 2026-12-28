@@ -297,10 +297,13 @@ hold the two parts of one message, and `messages.properties` holds the subjects.
              -----END RSA PRIVATE KEY-----
    ```
 
-3. Sign in, link your GitHub account, and install the app on your organization. Hephaestus creates the workspace and follows the repositories that the installation can read.
+3. Sign in, link your GitHub account, and install the app on your organization.
+   With the default `ADMIN_ONLY` policy, an instance admin adopts the installation to create the workspace.
+   For local self-service, set `HEPHAESTUS_WORKSPACE_CREATIONPOLICY=SELF_SERVICE` before you start the server.
+   The workspace follows the repositories that the installation can read.
 
 For GitLab, link your account on the configured GitLab server.
-Open **Create workspace**, select GitLab, and choose the group and projects to follow.
+As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace**, select GitLab, and choose the group and projects to follow.
 
 ### Limiting sync scope (development filters)
 

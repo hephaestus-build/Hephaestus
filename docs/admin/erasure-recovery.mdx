@@ -92,7 +92,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
    List only facts after the recovery point. An earlier fact can replay against an account or workspace that reused its ID.
    If the recovery point falls inside an earlier recovery, also list the facts of that earlier recovery.
 3. Add only the kinds in the table.
-   This release cannot reapply another kind, and a fact of another kind stops startup with `JOURNAL_STEP_MISSING`.
+   This release cannot reapply another kind, and a fact of another kind stops startup with `MANIFEST_INVALID`.
    Keep such facts in the incident record.
    The `PERSON_ERASED` fact of an account deletion also covers its `ACCOUNT_ERASED` fact.
 
@@ -953,8 +953,8 @@ It does not quote the manifest or the identities.
    - For `RESTORE_POINT_FORMAT`, check `restorePoint` against the backup.
      Give it as an ISO 8601 time in a JSON string, to the microsecond at most.
    - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
-     Restore with the release that wrote the journal.
-   - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.
+     Restore with the release that wrote the journal if the manifest came from another release.
+     If a fact was added in error and its kind is absent from [Write the manifest](#write-the-manifest), remove it from the recovery manifest and keep it in the incident record.
    - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.

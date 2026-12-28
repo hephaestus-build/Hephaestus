@@ -251,7 +251,6 @@ async function start(
 		"--env",
 		"HEPHAESTUS_FABRIC_ROOT=/tmp/hephaestus-git",
 		"--env",
-		"--env",
 		"HEPHAESTUS_SYNC_RUN_ON_STARTUP=false",
 		...chart.calculator,
 		"--env",

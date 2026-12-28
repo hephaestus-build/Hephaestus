@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-/**
- * The config record that the server writes into `index.html` (ADR 0100; server `core.webapp.WebAppConfig`). The
- * development server serves the page without one, so every value has a default for a run on this origin.
- */
 declare const __DEV_FLAGS__: {
 	browserFaultReports: boolean;
 	pageExperienceMetrics: boolean;
 	pageTools: boolean;
 };
 
+/**
+ * The config record that the server writes into `index.html` (ADR 0100; server `WebAppIndex`). The
+ * development server serves the page without one, so every value has a default for a run on this origin.
+ */
 const configRecord = z.object({
 	version: z.string(),
 	clientUrl: z.string(),
@@ -17,9 +17,9 @@ const configRecord = z.object({
 	xsrfCookieName: z.string(),
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
-	browserFaultReports: z.boolean().optional(),
-	pageExperienceMetrics: z.boolean().optional(),
-	pageTools: z.boolean().optional(),
+	browserFaultReports: z.boolean(),
+	pageExperienceMetrics: z.boolean(),
+	pageTools: z.boolean(),
 	publicUsage: z.boolean(),
 });
 
@@ -66,14 +66,14 @@ const environment = {
 		commit: record?.commit ?? "",
 	},
 
-	/** The operator's switch for browser fault reports. Anonymous pages read it here, not from the reader's flags. */
+	/** The operator's switch for browser fault reports, also available on signed-out pages. */
 	browserFaultReports: record
-		? (record.browserFaultReports ?? false)
+		? record.browserFaultReports
 		: (devFlags?.browserFaultReports ?? false),
 	pageExperienceMetrics: record
-		? (record.pageExperienceMetrics ?? false)
+		? record.pageExperienceMetrics
 		: (devFlags?.pageExperienceMetrics ?? false),
-	pageTools: record ? (record.pageTools ?? false) : (devFlags?.pageTools ?? false),
+	pageTools: record ? record.pageTools : (devFlags?.pageTools ?? false),
 
 	/** Whether Hephaestus in numbers was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,

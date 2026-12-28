@@ -38,20 +38,4 @@ ALTER TABLE public.privacy_journal
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.privacy_journal VALIDATE CONSTRAINT ck_privacy_journal_kind;</sql>
         <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
-    <changeSet id="1798464368750-3" author="hephaestus">
-        <preConditions onFail="HALT">
-            <columnExists schemaName="public" tableName="mcp_client_grant" columnName="scopes"/>
-            <columnExists schemaName="public" tableName="mcp_client_grant" columnName="status"/>
-            <columnExists schemaName="public" tableName="mcp_client_grant" columnName="ended_at"/>
-        </preConditions>
-        <comment>End grants that name a plan scope. No installed tool could use those scopes.</comment>
-        <sql>
-SET LOCAL lock_timeout = '5s';
-UPDATE public.mcp_client_grant
-SET status = 'REVOKED', ended_at = CURRENT_TIMESTAMP
-WHERE status IN ('PENDING', 'APPROVED', 'ACTIVE')
-  AND scopes ~ '(^| )(plans:read|plans:draft)( |$)';
-        </sql>
-        <rollback><stop>Restore the database backup taken before the upgrade to undo the grant revocations.</stop></rollback>
-    </changeSet>
 </databaseChangeLog>

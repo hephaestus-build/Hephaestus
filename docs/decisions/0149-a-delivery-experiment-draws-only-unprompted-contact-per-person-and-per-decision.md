@@ -227,3 +227,8 @@ This amendment replaces the third bullet of decision 10. The other decisions do 
 
 - A test fails when the steward's view holds any count, existence or text of a private disagreement.
 - A test fails when a flag counts without the steward among the readers that the person saw.
+
+## Update — 2026-12-28: the journal keeps kinds with replay steps
+
+The current journal has no writer or replay step for `EXPERIMENT_WITHDRAWN` or `EXPERIMENT_KEY_DESTROYED`.
+The schema and the recovery manifest no longer accept these two kinds.

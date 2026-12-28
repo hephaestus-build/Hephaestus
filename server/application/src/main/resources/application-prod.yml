@@ -67,8 +67,6 @@ hephaestus:
     webapp:
         url: ${APPLICATION_HOST_URL}
 
-
-
     # ═══════════════════════════════════════════════════════════════════════════
     # SCM + SLACK + OUTLINE INTEGRATION (Production)
     #

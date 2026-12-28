@@ -3,7 +3,18 @@
 - **When:** before the window, in the window
 - **Action:** Back up the database, stop every server role, apply the upgrade, and start the roles at the new version.
 
-Remove `hephaestus.workspace.init-default`, `hephaestus.workspace.default`, `hephaestus.workspace.init-gitlab-default`, and `hephaestus.workspace.gitlab-default` from server configuration.
-Create new GitLab workspaces from a signed-in account that links to the configured GitLab instance.
-For a new GitHub workspace, install the configured GitHub App on the organization.
-The upgrade revokes any open MCP grant that names a retired plan scope. Reconnect those clients with the practice permissions they need.
+The server no longer creates a GitHub or GitLab workspace at startup.
+Remove these settings from your deployment.
+
+| Where | Before | After |
+| --- | --- | --- |
+| Server configuration | `hephaestus.workspace.init-default`, `hephaestus.workspace.default.*`, `hephaestus.workspace.init-gitlab-default`, `hephaestus.workspace.gitlab-default.*` | Remove these properties |
+| Server environment | `HEPHAESTUS_WORKSPACE_INIT_DEFAULT`, `GITHUB_PAT_LOGIN`, `GITHUB_PAT`, `GITLAB_WORKSPACE_INIT_DEFAULT`, `GITLAB_GROUP_PATH`, `GITLAB_PAT`, `GITLAB_SERVER_URL` | Remove these variables |
+
+To create the first GitHub workspace, configure the GitHub App and install it on the organization. The installation selects the repositories to follow.
+With the default `ADMIN_ONLY` creation policy, an instance admin adopts the installation or creates the GitLab workspace from **Create workspace**.
+For GitLab, link the account on the configured GitLab instance first, then select the group and projects.
+With the `SELF_SERVICE` policy, a signed-in person who meets the provider requirements can create a workspace.
+
+A workspace that was created from these settings stays. Check its members and roles after the upgrade.
+An existing token workspace continues to use its stored token. Keep that token active at the provider.

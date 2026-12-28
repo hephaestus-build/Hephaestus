@@ -886,3 +886,11 @@ Each model call checks the budget.
 
 **Confirmation.** `McpTeamProjectToolIntegrationTest` uses real grants to save a team board, plan and start a comparison, retry it and delete the case.
 It also checks what a second admin on the same team can read and change.
+
+## Update — 2026-12-28: the workspace MCP endpoint offers practice permissions
+
+No tool offered or accepted `plans:read` or `plans:draft`. This update withdraws both permissions.
+Every tool on the endpoint serves practices, and a client with a practice grant can list them.
+Each call still checks the scope that the tool requires.
+
+Before adding a plan tool, give it a separate permission and limit its listing to clients that have a plan grant.

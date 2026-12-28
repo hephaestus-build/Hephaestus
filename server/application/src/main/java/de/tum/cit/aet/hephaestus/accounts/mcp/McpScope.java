@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 
 /**
  * The scopes of the workspace MCP endpoint (ADR 0110 decision 14). Each tool names one of them in its
- * {@link McpToolFor}. No scope publishes a Mentoring Plan.
+ * {@link McpToolFor}.
  */
 public enum McpScope {
     PRACTICES_READ("practices:read"),
