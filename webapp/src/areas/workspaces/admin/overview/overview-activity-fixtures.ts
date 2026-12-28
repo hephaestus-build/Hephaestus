@@ -237,8 +237,10 @@ export function activityPeriod(phase: Phase, range: ReviewRange, previous = fals
 		),
 	};
 	const empty = { count: 0, medianSeconds: null, p90Seconds: null };
+	const comments = Math.min(overview.reviews.complete, feedback - withheld);
 	const timing = {
 		...practiceReviewTiming,
+		total: comments > 0 ? { count: comments, medianSeconds: 265, p90Seconds: 550 } : empty,
 		from,
 		to,
 		queue: total ? { count: total, medianSeconds: 3, p90Seconds: 9 } : empty,

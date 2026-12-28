@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { ClockIcon, CoinsIcon, BlocksIcon, WalletIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import type {
 	PeriodUsage,
 	MentoringActivity,
@@ -94,7 +93,7 @@ function Shares({
 	rows,
 }: {
 	label: string;
-	rows: { name: string; amount: number | undefined; value: string; note?: ReactNode }[];
+	rows: { name: string; amount: number | undefined; value: string }[];
 }) {
 	const total = sum(rows, (r) => r.amount ?? 0);
 	return (
@@ -102,7 +101,7 @@ function Shares({
 			aria-label={label}
 			className="grid grid-cols-[minmax(0,max-content)_minmax(2rem,1fr)_minmax(4.5rem,max-content)] items-center gap-x-3 gap-y-1.5 @sm:grid-cols-[7.5rem_minmax(2rem,1fr)_6rem]"
 		>
-			{rows.map(({ name, amount, value, note }) => (
+			{rows.map(({ name, amount, value }) => (
 				<li key={name} className="col-span-full grid grid-cols-subgrid items-center">
 					<span className="wrap-anywhere">{name}</span>
 					{total > 0 && amount !== undefined ? (
@@ -111,9 +110,6 @@ function Shares({
 						<span />
 					)}
 					<span className="text-right font-medium wrap-anywhere">{value}</span>
-					{note !== undefined && (
-						<span className="col-span-full text-xs text-muted-foreground">{note}</span>
-					)}
 				</li>
 			))}
 		</ul>
@@ -125,7 +121,6 @@ function measuredTokens(rows: PeriodModelUsage[]) {
 	return count === 0 && rows.some((r) => r.unmeasured > 0) ? null : count;
 }
 const elapsed = (rows: WorkspaceRunDay[]) => sum(rows, (r) => r.elapsed ?? 0);
-const amount = (rows: WorkspaceRunDay[]) => sum(rows, (r) => r.amount);
 const charges = (rows: PeriodModelUsage[]) => sum(rows, (r) => r.confirmedUsd);
 
 function MonthlyBudget({ budget, workspaceSlug }: { budget: UsageView; workspaceSlug?: string }) {
@@ -212,7 +207,6 @@ function tokenShares(models: PeriodModelUsage[]) {
 		["Cache writes", "cacheWriteTokens"],
 		["Output", "outputTokens"],
 	] as const;
-	const reasoning = sum(models, (r) => r.reasoningTokens);
 	const measured = measuredTokens(models) !== null;
 	return kinds.map(([name, field]) => {
 		const count = sum(models, (r) => r[field]);
@@ -220,31 +214,19 @@ function tokenShares(models: PeriodModelUsage[]) {
 			name,
 			amount: count,
 			value: measured ? count.toLocaleString() : "—",
-			note:
-				field === "outputTokens" && reasoning > 0
-					? `Output includes ${reasoning.toLocaleString()} reasoning tokens`
-					: undefined,
 		};
 	});
+}
+function spendRow(name: string, items: PeriodModelUsage[]) {
+	const measured = items.some((r) => r.unmeasured === 0 || r.confirmedUsd > 0);
+	return { name, amount: measured ? charges(items) : undefined, value: cost(items) };
 }
 function modelShares(models: PeriodModelUsage[]) {
 	const shares = Array.from(
 		groupsOf(models, (r) => r.model ?? "Unknown model"),
-		([name, items]) => {
-			const payers = [
-				...new Set(
-					items.map((item) => (item.funding === "INSTANCE" ? "Shared models" : "Own provider")),
-				),
-			];
-			return {
-				name,
-				amount: charges(items),
-				value: cost(items),
-				note: `${measuredTokens(items)?.toLocaleString() ?? "—"} tokens · ${payers.join(", ")}`,
-			};
-		},
+		([name, items]) => spendRow(name, items),
 	);
-	return shares.sort((a, b) => b.amount - a.amount);
+	return shares.sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
 }
 
 function breakdown<T extends { operation: string }>(rows: T[], format: (group: T[]) => string) {
@@ -302,54 +284,24 @@ export function WorkspaceResources({
 		if (calls.length === 0) {
 			return [];
 		}
-		const measuredCharge = calls.some((r) => r.unmeasured === 0 || r.confirmedUsd > 0);
-		return [{ name, amount: measuredCharge ? charges(calls) : undefined, value: cost(calls) }];
+		return [spendRow(name, calls)];
 	});
 	const measured = timing.status === "ready" && !timing.stale ? timing.timing : undefined;
-	const hasReviewTiming =
-		measured?.queue.medianSeconds != null || measured?.model.medianSeconds != null;
+	const comment = measured?.total;
+	const reasoning = sum(models, (r) => r.reasoningTokens);
 	const timeShares = groups.flatMap((name) => {
 		const rows = days.filter((r) => group(r.operation) === name);
-		const reviewTiming = name === "Reviews" && hasReviewTiming;
-		if (rows.length === 0 && !reviewTiming) {
+		if (rows.length === 0) {
 			return [];
 		}
-		const retried = sum(rows, (r) => r.retried);
-		const completed = rows.filter(
-			(r) => r.outcome === "COMPLETED" && r.completionSeconds !== undefined,
-		);
-		const facts = [
-			amount(rows) === 1 ? "1 run" : `${amount(rows)} runs`,
-			rows.some((r) => r.waiting !== undefined) ? `${seconds(rows, "waiting")} waiting` : undefined,
-			completed.length > 0
-				? `${durationText(sum(completed, (r) => r.completionSeconds ?? 0) / amount(completed))} to finish on average`
-				: undefined,
-			retried > 0 ? `${retried} retried` : undefined,
-		];
 		return [
 			{
 				name,
-				note: (
-					<>
-						{rows.length > 0 && facts.filter(Boolean).join(" · ")}
-						{reviewTiming && (
-							<span className="flex flex-wrap gap-x-3">
-								{measured.queue.medianSeconds != null && (
-									<span>Median review wait {durationText(measured.queue.medianSeconds)}</span>
-								)}
-								{measured.model.medianSeconds != null && (
-									<span>Median model time {durationText(measured.model.medianSeconds)}</span>
-								)}
-							</span>
-						)}
-					</>
-				),
 				amount: rows.some((r) => r.elapsed !== undefined) ? elapsed(rows) : undefined,
 				value: seconds(rows, "elapsed"),
 			},
 		];
 	});
-
 	const hasRunTime = days.some((row) => row.elapsed !== undefined);
 	const period = usage.status === "ready" ? usage.usage : undefined;
 
@@ -394,11 +346,19 @@ export function WorkspaceResources({
 							formatValue={(n) => n.toLocaleString()}
 							rows={timeline && usageSeries(timeline, period, "tokens")}
 						>
-							<Shares label="tokens" rows={tokenShares(models)} />
+							<div className="space-y-1">
+								<Shares label="tokens" rows={tokenShares(models)} />
+								{reasoning > 0 && (
+									<div className="ms-2 flex items-center justify-between gap-2 border-s ps-3 text-xs text-muted-foreground">
+										<span>Reasoning within output</span>
+										<span>{reasoning.toLocaleString()}</span>
+									</div>
+								)}
+							</div>
 						</ActivityRow>
 					</>
 				)}
-				{timeShares.length > 0 && (
+				{(timeShares.length > 0 || comment?.medianSeconds != null) && (
 					<ActivityRow
 						align="start"
 						accessory={
@@ -414,7 +374,26 @@ export function WorkspaceResources({
 						rows={timeline && activity && timeSeries(timeline, days)}
 						formatValue={durationText}
 					>
-						<Shares label="run time" rows={timeShares} />
+						<div className="space-y-3">
+							{timeShares.length > 0 && <Shares label="run time" rows={timeShares} />}
+							{comment?.medianSeconds != null && (
+								<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 not-first:border-t not-first:pt-2">
+									<h4 className="font-medium">Time to first comment</h4>
+									<dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+										<div className="flex items-baseline gap-1">
+											<dt className="text-muted-foreground">Median</dt>
+											<dd className="font-medium">{durationText(comment.medianSeconds)}</dd>
+										</div>
+										{comment.p90Seconds != null && (
+											<div className="flex items-baseline gap-1">
+												<dt className="text-muted-foreground">90% within</dt>
+												<dd className="font-medium">{durationText(comment.p90Seconds)}</dd>
+											</div>
+										)}
+									</dl>
+								</div>
+							)}
+						</div>
 					</ActivityRow>
 				)}
 				{budget && <MonthlyBudget budget={budget} workspaceSlug={workspaceSlug} />}

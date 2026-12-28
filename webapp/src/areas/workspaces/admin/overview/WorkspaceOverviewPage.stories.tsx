@@ -1,6 +1,5 @@
 import { screen, expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { idleReviewQueue, reviewQueueHead } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import {
@@ -11,6 +10,7 @@ import { withStandardPage } from "@/stories/decorators";
 import { Stateful } from "@/stories/stateful";
 import { activityPeriod, monthlyBudget, type Phase } from "./overview-activity-fixtures";
 import { healthy } from "./overview-fixtures";
+import { loads } from "./review-flow-fixtures";
 import { WorkspaceNow } from "./WorkspaceNow";
 import { InProgress, Idle, Held, Delayed } from "./WorkspaceNow.stories";
 import { WorkspaceOverviewPage } from "./WorkspaceOverviewPage";
@@ -46,41 +46,7 @@ function sections(phase: Phase) {
 	};
 	const current = now[phase].composed.args;
 	const first = phase === "first";
-	const initialQueue = first
-		? {
-				status: "ready" as const,
-				queue: {
-					...idleReviewQueue,
-					running: 1,
-					head: [reviewQueueHead.runningLong],
-					finishedLastDay: 0,
-					finishedLastHour: 0,
-					finishedPerHourLastDay: 0,
-				},
-			}
-		: current.queue;
-	const recent = activityPeriod(phase, "today").overview.reviews.complete ?? 0;
-	const queue =
-		initialQueue.status === "ready"
-			? {
-					...initialQueue,
-					queue: {
-						...initialQueue.queue,
-						profile: initialQueue.queue.profile ?? {
-							arrived:
-								initialQueue.queue.running +
-								initialQueue.queue.waiting +
-								initialQueue.queue.heldForBudget,
-							finished: 0,
-							groups: [],
-							next: [],
-						},
-						finishedLastHour: Math.min(1, recent),
-						finishedLastDay: recent,
-						finishedPerHourLastDay: recent / 24,
-					},
-				}
-			: initialQueue;
+	const queue = first ? { status: "ready" as const, queue: loads.first } : current.queue;
 	const budget = monthlyBudget(phase);
 	const active = current.mentoring.status === "ready" ? current.mentoring.activity.active : [];
 	const { state } = setup;
@@ -97,14 +63,7 @@ function sections(phase: Phase) {
 				}
 			/>
 		),
-		now: (
-			<WorkspaceNow
-				{...current}
-				baseline={activityPeriod(phase, "30d").activity.days}
-				queue={queue}
-				workspaceSlug="orbit"
-			/>
-		),
+		now: <WorkspaceNow {...current} queue={queue} workspaceSlug="orbit" />,
 		reviewActivity: (
 			<Stateful<ReviewRange> initial={phase === "recovered" ? "7d" : "30d"}>
 				{(range, setRange) => {
@@ -143,7 +102,7 @@ function sections(phase: Phase) {
 export const FullOverview = meta.story({
 	args: { ...sections("busy") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("4 running")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "2 running" })).toBeVisible();
 		await expect(canvas.queryByText("Setup complete")).toBeNull();
 		await expect(canvas.getByText("Lee Park")).toBeVisible();
 		await expect(canvas.getByText("63 runs")).toBeVisible();
@@ -169,7 +128,7 @@ export const FullOverview = meta.story({
 		await expect(canvas.getByText("3 saved cases")).toBeVisible();
 		await expect(canvas.getByText("4 versions tested")).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
-		await expect(canvas.getByText(/1,467 tokens|1.467 tokens/u)).toBeVisible();
+		await expect(canvas.getByRole("group", { name: "Reviews by hour" })).toBeVisible();
 	},
 });
 /** Start without Git or a model. Each incomplete step links to the place to finish it. */
@@ -210,14 +169,14 @@ export const FirstReview = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Now" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
 		await expect(canvas.queryByRole("slider", { name: "Date for run time" })).toBeNull();
-		await expect(canvas.getByText("Median review wait 3 s")).toBeVisible();
+		await expect(canvas.queryByText("Time to first comment")).toBeNull();
 	},
 });
 /** Setup is complete. There is history, but no work in progress. */
 export const ReadyAndIdle = meta.story({
 	args: sections("quiet"),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing waits or runs.")).toBeVisible();
+		await expect(canvas.getByText("No work running or waiting.")).toBeVisible();
 		await expect(canvas.getByRole("list", { name: "Mentoring outcomes" })).toBeVisible();
 	},
 });
@@ -254,7 +213,7 @@ export const NeedsAttention = meta.story({
 	args: { ...sections("fault"), state: ThreeFaults.composed.args.state },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Provider paused")).toBeVisible();
-		await expect(canvas.queryByText("Nothing waits or runs.")).toBeNull();
+		await expect(canvas.queryByText("No work running or waiting.")).toBeNull();
 	},
 });
 /** After the issue clears, inspect the completed work in Activity. */

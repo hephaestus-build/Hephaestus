@@ -63,9 +63,9 @@ export const Measured = meta.story({
 			canvas.getByRole("meter", { name: "Reviews share of measured spend" }),
 		).toBeVisible();
 		await expect(canvas.getByText("GPT-4o mini")).toBeVisible();
-		await expect(canvas.getByText(/1 retried/u)).toBeVisible();
+		await expect(canvas.getByText("Time to first comment")).toBeVisible();
 		await expect(canvas.getByText((190_000).toLocaleString())).toBeVisible();
-		await expect(canvas.getByText(/reasoning tokens/u)).toBeVisible();
+		await expect(canvas.getByText("Reasoning within output")).toBeVisible();
 	},
 });
 const monthly = {
@@ -101,6 +101,14 @@ export const Empty = meta.story({
 		await expect(canvas.queryByRole("heading", { name: "Run time" })).toBeNull();
 	},
 });
+/** Review timing can still be available when individual run measurements have expired. */
+export const CommentTimeOnly = meta.story({
+	args: { usage: { status: "ready", usage: { ...usage, models: [], totals: [] } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Time to first comment")).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "run time" })).toBeNull();
+	},
+});
 export const Loading = meta.story({
 	args: { usage: { status: "loading" }, timing: { status: "loading" } },
 });
@@ -130,6 +138,6 @@ export const Trends = meta.story({
 		tokens.blur();
 		await expect(canvas.getByRole("slider", { name: "Date for ai spend" })).toHaveValue("6");
 		await expect(canvas.getByRole("slider", { name: "Date for run time" })).toHaveValue("6");
-		await expect(canvas.getByText("Median review wait 3 s")).toBeVisible();
+		await expect(canvas.getByText("Time to first comment")).toBeVisible();
 	},
 });
