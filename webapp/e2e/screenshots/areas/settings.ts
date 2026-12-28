@@ -79,8 +79,6 @@ import type { Wire } from "@/lib/dates";
 import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
-import { workspaceDetail } from "../workspace";
-
 const ws = `*/workspaces/${WORKSPACE}`;
 const harbourSlug = harbourCourse.slug;
 const harbourAddress = `*/workspaces/${harbourSlug}`;
@@ -199,6 +197,23 @@ const seminarWorkspace = workspaceListItem(seminarCourse.slug, {
 	practicesEnabled: true,
 	workspaceAddress: `https://hephaestus.example/w/${seminarCourse.slug}`,
 });
+const workspaceDetail: Wire<Workspace> = {
+	accountLogin: "orbit-labs",
+	createdAt: daysAgo(120),
+	displayName: orbitCourse.name,
+	id: 1,
+	kind: "GITHUB",
+	practiceReviewEventEnabled: true,
+	practiceReviewRequestEnabled: true,
+	practicesEnabled: true,
+	providerType: "GITHUB",
+	publicActivityEnabled: false,
+	status: "ACTIVE",
+	teamMentorEnabled: false,
+	updatedAt: daysAgo(2),
+	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
+	workspaceSlug: WORKSPACE,
+};
 const seminarDetail: Wire<Workspace> = {
 	...workspaceDetail,
 	id: seminarWorkspace.id,
@@ -518,9 +533,13 @@ function connectionSyncHandlers(
 				: failure(403, "Workspace administration is required"),
 		),
 		http.post(`${base}/jobs`, async ({ request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const body = zTriggerSyncJobRequest.safeParse(await request.json());
-			if (!body.success) return failure(400, "A sync type is required");
+			if (!body.success) {
+				return failure(400, "A sync type is required");
+			}
 			if (
 				body.data.type === "INITIAL" ||
 				(body.data.type === "BACKFILL" && !status.backfillSupported)
@@ -556,10 +575,14 @@ function outlineDisconnectHandlers(
 	let disconnected = false;
 	return [
 		http.get(`${address}/connections/catalog`, () => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			return HttpResponse.json(
 				initialCatalog.map((entry) => {
-					if (entry.connectionId !== outlineId || !disconnected) return entry;
+					if (entry.connectionId !== outlineId || !disconnected) {
+						return entry;
+					}
 					return {
 						...entry,
 						nextAction: "NONE",
@@ -571,7 +594,9 @@ function outlineDisconnectHandlers(
 			);
 		}),
 		http.get(`${address}/connections`, () => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			return HttpResponse.json(
 				initialConnections.map((entry) =>
 					entry.id === outlineId && disconnected ? { ...entry, state: "DISCONNECTED" } : entry,
@@ -579,11 +604,17 @@ function outlineDisconnectHandlers(
 			);
 		}),
 		http.delete(`${address}/connections/${outlineId}`, ({ request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const tag = request.headers.get("If-Match");
-			if (tag === null) return failure(428, "A connection version is required");
+			if (tag === null) {
+				return failure(428, "A connection version is required");
+			}
 			const connection = initialConnections.find(({ id }) => id === outlineId);
-			if (disconnected || tag !== connection?.etag) return failure(412, "The connection changed");
+			if (disconnected || tag !== connection?.etag) {
+				return failure(412, "The connection changed");
+			}
 			disconnected = true;
 			return new HttpResponse(null, { status: 204 });
 		}),
@@ -598,9 +629,13 @@ function workspaceLifecycle(address: string, initial: Wire<Workspace>, canAdmini
 		handlers: [
 			http.get(address, () => HttpResponse.json(detail)),
 			http.patch(`${address}/name`, async ({ request }) => {
-				if (!canAdminister) return failure(403, "Workspace administration is required");
+				if (!canAdminister) {
+					return failure(403, "Workspace administration is required");
+				}
 				const body = zUpdateWorkspaceNameRequest.safeParse(await request.json());
-				if (!body.success) return failure(400, "A workspace name is required");
+				if (!body.success) {
+					return failure(400, "A workspace name is required");
+				}
 				const displayName = body.data.displayName.trim();
 				if (displayName.length === 0 || body.data.displayName.length > 120) {
 					return failure(400, "A workspace name must contain 1 to 120 characters");
@@ -609,9 +644,13 @@ function workspaceLifecycle(address: string, initial: Wire<Workspace>, canAdmini
 				return HttpResponse.json(detail);
 			}),
 			http.patch(`${address}/status`, async ({ request }) => {
-				if (!canAdminister) return failure(403, "Workspace administration is required");
+				if (!canAdminister) {
+					return failure(403, "Workspace administration is required");
+				}
 				const body = zUpdateWorkspaceStatusRequest.safeParse(await request.json());
-				if (!body.success) return failure(400, "A workspace status is required");
+				if (!body.success) {
+					return failure(400, "A workspace status is required");
+				}
 				detail = { ...detail, status: body.data.status, updatedAt: NOW.toISOString() };
 				return HttpResponse.json(detail);
 			}),
@@ -633,7 +672,6 @@ function slackChannelHandlers(canAdminister: boolean, instanceAdmin: boolean) {
 				reason: null,
 			}) satisfies Wire<SlackChannelConsentEvent>,
 	);
-	let nextEvent = events.length + 1;
 	const address = `${ws}/slack/channels`;
 	return [
 		http.get(address, () =>
@@ -649,15 +687,21 @@ function slackChannelHandlers(canAdminister: boolean, instanceAdmin: boolean) {
 				: failure(403, "Workspace administration is required"),
 		),
 		http.patch(`${address}/:channelId`, async ({ params, request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const body = zUpdateSlackChannelConsentRequest.safeParse(await request.json());
 			const channel = monitored.get(String(params.channelId));
-			if (!body.success) return failure(400, "A channel consent state is required");
-			if (channel === undefined) return failure(404, "Channel not found");
+			if (!body.success) {
+				return failure(400, "A channel consent state is required");
+			}
+			if (channel === undefined) {
+				return failure(404, "Channel not found");
+			}
 			const updated = { ...channel, consentState: body.data.consentState };
 			monitored.set(channel.slackChannelId, updated);
 			events.unshift({
-				id: String(nextEvent++),
+				id: String(events.length + 1),
 				slackChannelId: channel.slackChannelId,
 				fromState: channel.consentState,
 				toState: body.data.consentState,
@@ -683,12 +727,18 @@ function outlineCollectionHandlers(
 				: failure(403, "Workspace administration is required"),
 		),
 		http.patch(`${address}/outline/collections/:collectionId`, async ({ params, request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const body = zUpdateOutlineCollectionStateRequest.safeParse(await request.json());
-			if (!body.success) return failure(400, "A collection state is required");
+			if (!body.success) {
+				return failure(400, "A collection state is required");
+			}
 			const id = String(params.collectionId);
 			const collection = collections.get(id);
-			if (collection === undefined) return failure(404, "Collection not found");
+			if (collection === undefined) {
+				return failure(404, "Collection not found");
+			}
 			const updated = { ...collection, state: body.data.state };
 			collections.set(id, updated);
 			return HttpResponse.json(updated);
@@ -731,11 +781,13 @@ function accountSettings() {
 		http.get("*/user/settings", () => HttpResponse.json(settings)),
 		http.post("*/user/settings", async ({ request }) => {
 			const body = zUpdateUserSettings.safeParse(await request.json());
-			if (!body.success) return failure(400, "The account settings are invalid");
+			if (!body.success) {
+				return failure(400, "The account settings are invalid");
+			}
+			const timeZone = body.data.timeZone?.trim();
 			settings = {
-				timeZone: body.data.timeZone === undefined ? settings.timeZone : body.data.timeZone,
-				practiceFeedbackDeliveryEnabled:
-					body.data.practiceFeedbackDeliveryEnabled ?? settings.practiceFeedbackDeliveryEnabled,
+				timeZone: timeZone === "" ? null : (timeZone ?? settings.timeZone),
+				practiceFeedbackDeliveryEnabled: body.data.practiceFeedbackDeliveryEnabled,
 			};
 			return HttpResponse.json(settings);
 		}),
@@ -853,7 +905,9 @@ function modelAssignmentHandlers(address: string, canAdminister: boolean) {
 		const tier = zDataHandlingTier.safeParse(
 			new URL(request.url).searchParams.get("dataHandlingTier"),
 		);
-		if (!purpose.success || !tier.success) return undefined;
+		if (!purpose.success || !tier.success) {
+			return;
+		}
 		const index = assignments.findIndex(
 			(assignment) =>
 				assignment.purpose === purpose.data && assignment.dataHandlingTier === tier.data,
@@ -867,18 +921,23 @@ function modelAssignmentHandlers(address: string, canAdminister: boolean) {
 				: failure(403, "Workspace administration is required"),
 		),
 		http.put(`${route}/:purpose`, async ({ params, request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const target = binding(request, params.purpose);
 			const body = zModelAssignmentRequest.safeParse(await request.json());
-			if (target === undefined || !body.success)
+			if (target === undefined || !body.success) {
 				return failure(400, "A model and purpose are required");
+			}
 			const model = availableModels.find(
 				({ id, purposes, dataHandlingTier }) =>
 					id === body.data.instanceModelId &&
 					purposes.includes(target.purpose) &&
 					dataHandlingTier === target.dataHandlingTier,
 			);
-			if (model === undefined) return failure(404, "Model not found");
+			if (model === undefined) {
+				return failure(404, "Model not found");
+			}
 			const enabled = body.data.enabled ?? true;
 			const assignment: ModelAssignment = {
 				purpose: target.purpose,
@@ -889,15 +948,24 @@ function modelAssignmentHandlers(address: string, canAdminister: boolean) {
 				ready: enabled,
 				servedTiers: enabled ? servedAlone(target.purpose, target.dataHandlingTier) : [],
 			};
-			if (target.index === -1) assignments.push(assignment);
-			else assignments[target.index] = assignment;
+			if (target.index === -1) {
+				assignments.push(assignment);
+			} else {
+				assignments[target.index] = assignment;
+			}
 			return HttpResponse.json(assignment);
 		}),
 		http.delete(`${route}/:purpose`, ({ params, request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const target = binding(request, params.purpose);
-			if (target === undefined) return failure(400, "A model purpose is required");
-			if (target.index !== -1) assignments.splice(target.index, 1);
+			if (target === undefined) {
+				return failure(400, "A model purpose is required");
+			}
+			if (target.index !== -1) {
+				assignments.splice(target.index, 1);
+			}
 			return new HttpResponse(null, { status: 204 });
 		}),
 	];
@@ -945,17 +1013,23 @@ function firstVisitHandlers(
 				: failure(403, "Workspace administration is required"),
 		),
 		http.put(`${address}/onboarding/settings`, async ({ request }) => {
-			if (!owner) return failure(403, "A workspace owner is required");
+			if (!owner) {
+				return failure(403, "A workspace owner is required");
+			}
 			const body = zWorkspaceOnboardingSettings.safeParse(await request.json());
-			if (!body.success) return failure(400, "First visit settings are required");
-			if (body.data.revision !== settings.revision)
+			if (!body.success) {
+				return failure(400, "First visit settings are required");
+			}
+			if (body.data.revision !== settings.revision) {
 				return failure(409, "First visit settings changed");
+			}
 			if (
 				body.data.requiredConnectionIds.some(
 					(id) => !links.some(({ available, connectionId }) => available && connectionId === id),
 				)
-			)
+			) {
 				return failure(400, "A selected account link is unavailable");
+			}
 			settings = { ...body.data, revision: settings.revision + 1 };
 			return HttpResponse.json(settings);
 		}),
@@ -964,7 +1038,9 @@ function firstVisitHandlers(
 					http.get(`${address}/onboarding/me`, () => HttpResponse.json(memberState())),
 					http.put(`${address}/onboarding/me/get-started`, async ({ request }) => {
 						const body = zGetStartedRequest.safeParse(await request.json());
-						if (!body.success) return failure(400, "The checklist preference is required");
+						if (!body.success) {
+							return failure(400, "The checklist preference is required");
+						}
 						getStartedHidden = body.data.hidden;
 						return HttpResponse.json(memberState());
 					}),
@@ -986,9 +1062,13 @@ function passkeyPolicyHandlers(address: string, canAdminister: boolean) {
 				: failure(403, "Workspace administration is required"),
 		),
 		http.patch(`${address}/passkey-policy`, async ({ request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const body = zUpdateWorkspacePasskeyPolicy.safeParse(await request.json());
-			if (!body.success) return failure(400, "A passkey policy is required");
+			if (!body.success) {
+				return failure(400, "A passkey policy is required");
+			}
 			policy = { ...policy, required: body.data.required };
 			return HttpResponse.json(policy);
 		}),
@@ -1018,15 +1098,22 @@ function providerHandlers(canAdminister: boolean) {
 				: failure(403, "Workspace administration is required"),
 		),
 		http.patch(`${address}/${workspaceProvider.id}`, async ({ request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
-			if (provider === undefined) return failure(404, "Provider not found");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			if (provider === undefined) {
+				return failure(404, "Provider not found");
+			}
 			const body = zUpdateWorkspaceLlmConnectionRequest.safeParse(await request.json());
-			if (!body.success) return failure(400, "The provider settings are invalid");
+			if (!body.success) {
+				return failure(400, "The provider settings are invalid");
+			}
 			provider = {
 				...provider,
 				displayName: body.data.displayName ?? provider.displayName,
 				enabled: body.data.enabled ?? provider.enabled,
-				hasApiKey: !body.data.clearApiKey && (body.data.apiKey !== undefined || provider.hasApiKey),
+				hasApiKey:
+					body.data.clearApiKey !== true && (body.data.apiKey !== undefined || provider.hasApiKey),
 			};
 			return HttpResponse.json(provider);
 		}),
@@ -1040,8 +1127,12 @@ function providerHandlers(canAdminister: boolean) {
 				: failure(403, "Workspace administration is required"),
 		),
 		http.delete(`${address}/${workspaceProvider.id}`, () => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
-			if (provider === undefined) return failure(404, "Provider not found");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
+			if (provider === undefined) {
+				return failure(404, "Provider not found");
+			}
 			provider = undefined;
 			return new HttpResponse(null, { status: 204 });
 		}),
@@ -1324,9 +1415,13 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			return reply({ content });
 		}),
 		http.post(`${ws}/failed-events/:id/replays`, ({ params }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const event = eventRows.find(({ id }) => id === Number(params.id));
-			if (event === undefined) return failure(404, "Failed event not found");
+			if (event === undefined) {
+				return failure(404, "Failed event not found");
+			}
 			eventRows = eventRows.filter(({ id }) => id !== event.id);
 			return HttpResponse.json({
 				...event,
@@ -1346,9 +1441,13 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 		http.get(`${ws}/activity/hidden-contributors`, () => reply([])),
 		http.get(`${ws}/public-activity`, () => reply(publicActivity)),
 		http.patch(`${ws}/public-activity`, async ({ request }) => {
-			if (!canAdminister) return failure(403, "Workspace administration is required");
+			if (!canAdminister) {
+				return failure(403, "Workspace administration is required");
+			}
 			const body = zUpdateWorkspacePublicActivityRequest.safeParse(await request.json());
-			if (!body.success) return failure(400, "The public activity settings are invalid");
+			if (!body.success) {
+				return failure(400, "The public activity settings are invalid");
+			}
 			const enabled = body.data.publicActivityEnabled ?? publicActivity.enabled;
 			publicActivity = {
 				enabled,

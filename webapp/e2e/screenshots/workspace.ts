@@ -428,7 +428,7 @@ const features: FeatureFlags = {
 	PAGE_TOOLS: false,
 };
 
-export const workspaceDetail: Wire<Workspace> = {
+const workspaceDetail: Wire<Workspace> = {
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),
 	displayName: story.workspaces.orbit.name,
