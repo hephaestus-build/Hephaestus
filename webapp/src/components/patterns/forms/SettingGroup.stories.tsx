@@ -152,21 +152,18 @@ export const TitleHidden = meta.story({
 });
 
 export const Loading = meta.story({
-	args: {
-		"aria-busy": true,
-		children: (
-			<>
-				<SettingSkeleton />
-				<SettingSwitch
-					label="Weekly email"
-					description="A short list of what is open."
-					checked={false}
-					loading
-					onChange={onChange}
-				/>
-			</>
-		),
-	},
+	render: ({ title }) => (
+		<SettingGroup title={title} aria-busy>
+			<SettingSkeleton />
+			<SettingSwitch
+				label="Weekly email"
+				description="A short list of what is open."
+				checked={false}
+				loading
+				onChange={onChange}
+			/>
+		</SettingGroup>
+	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Weekly email" })).toBeDisabled();
 	},
@@ -174,14 +171,14 @@ export const Loading = meta.story({
 
 /** The control stays usable. The reason stands under the setting that failed. */
 export const SaveFailed = meta.story({
-	args: {
-		children: (
+	render: ({ title }) => (
+		<SettingGroup title={title}>
 			<SettingField label="Reply address" error="We could not save the address. Try again.">
 				<Input type="email" defaultValue="team@example.org" />
 				<Button variant="outline">Save</Button>
 			</SettingField>
-		),
-	},
+		</SettingGroup>
+	),
 	play: async ({ canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Reply address" });
 		await expect(field).toBeInvalid();
