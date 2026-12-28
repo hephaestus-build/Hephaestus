@@ -23,6 +23,9 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *    where `max-w-xs` stops clamping) and the height bound `DialogContent` carries, for the same
  *    reason (WCAG 2.2 SC 1.4.10).
  * 2. `AlertDialogClose` is exported, for callers needing a dismiss outside the Cancel/Action pair.
+ * 3. The column tracks cannot grow past the dialog, and the title and description carry `max-w-full`.
+ *    In JSX such as `“{name}”`, WebKit makes a grid item as wide as a long name, even with
+ *    `wrap-anywhere`.
  */
 /**
  * **Use it** before someone loses work or changes access.
@@ -63,7 +66,7 @@ function AlertDialogContent({
 			<AlertDialogContentPrimitive
 				data-size={size}
 				className={cn(
-					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 ring-1 ring-foreground/10 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm",
+					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 rounded-xl bg-background p-4 ring-1 ring-foreground/10 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm",
 					DIALOG_MOTION.default.content,
 					"max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] scroll-py-1 overflow-y-auto overscroll-contain",
 					className,
@@ -82,7 +85,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
 		<div
 			data-slot="alert-dialog-header"
 			className={cn(
-				"grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-start sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
+				"grid grid-cols-1 grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-start sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-cols-[auto_minmax(0,1fr)] sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
 				className,
 			)}
 			{...props}
@@ -126,7 +129,7 @@ function AlertDialogTitle({
 	return (
 		<AlertDialogTitlePrimitive
 			className={cn(
-				"text-base leading-snug font-semibold wrap-anywhere sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+				"max-w-full text-base leading-snug font-semibold wrap-anywhere sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
 				className,
 			)}
 			{...props}
@@ -142,7 +145,7 @@ function AlertDialogDescription({
 	return (
 		<AlertDialogDescriptionPrimitive
 			className={cn(
-				"text-sm leading-relaxed text-balance wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"max-w-full text-sm leading-relaxed text-balance wrap-anywhere text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}
