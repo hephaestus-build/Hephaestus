@@ -2,99 +2,123 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"growthBytes": 7055,
+			"growthBytes": 7051,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-practices-tabs.ts",
-			"growthBytes": 7184,
+			"growthBytes": 7157,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 233053,
+			"growthBytes": 235926,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 248657,
+			"growthBytes": 248826,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 1633,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/releases.tsx?tsr-split=component",
-			"growthBytes": 5303,
+			"growthBytes": 5465,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
-			"growthBytes": 1458,
+			"growthBytes": 1460,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 5020,
+			"growthBytes": 5534,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 1278,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 6013,
+			"growthBytes": 6972,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 6713,
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 1263,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 1242,
+			"growthBytes": 1647,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 5274,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 4713,
+			"growthBytes": 4717,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 148154,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceId.{-$practiceTab}.tsx?tsr-split=component",
-			"growthBytes": 339869,
+			"growthBytes": 340200,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.new.tsx?tsr-split=component",
-			"growthBytes": 196645,
+			"growthBytes": 196871,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=component",
-			"growthBytes": 7684,
+			"growthBytes": 7657,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices.tsx?tsr-split=loader",
-			"growthBytes": 3995,
+			"growthBytes": 3950,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 4712,
+			"growthBytes": 4719,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8260",
-			"reason": "Load practice lists, guides, version management and their shared practice and review components on the routes that use them."
+			"reason": "The practice and review pages load their lists, linked results, and editors on the routes that use them."
 		}
 	]
 }
