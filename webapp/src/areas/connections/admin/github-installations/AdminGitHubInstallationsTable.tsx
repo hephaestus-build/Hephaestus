@@ -38,9 +38,9 @@ const STATUS_LABELS: Record<InstallationStatus, string> = {
 };
 
 const WAITING_LABELS: Record<NonNullable<GitHubInstallation["waitsFor"]>, string> = {
-	APPROVAL: "Waiting for approval",
+	APPROVAL: "Waiting for instance admin approval",
 	CONNECTION: "Waiting for a connection",
-	DELETION: "Waiting for a deletion",
+	DELETION: "Waiting for workspace deletion",
 };
 
 function statusLabel({ status, waitsFor }: GitHubInstallation): string {

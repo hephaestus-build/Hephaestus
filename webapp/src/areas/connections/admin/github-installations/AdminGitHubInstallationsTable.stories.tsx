@@ -102,7 +102,7 @@ export const Default = meta.story({
 		const removedRow = canvas.getByRole("row", { name: /Removed personal account/u });
 		await expect(within(removedRow).getByText("Workspace deleted")).toBeVisible();
 		// Statuses and account types in words, never the constants the wire carries.
-		canvas.getByText("Waiting for approval");
+		canvas.getByText("Waiting for instance admin approval");
 		await expect(canvas.queryByText("Already has a workspace")).toBeNull();
 		within(declinedRow).getByText("Personal account");
 		await expect(
@@ -132,7 +132,7 @@ export const WaitingForAConnection = meta.story({
 export const WaitingForADeletion = meta.story({
 	args: { installations: [{ ...pending, waitsFor: "DELETION" }] },
 	play: async ({ canvas }) => {
-		canvas.getByText("Waiting for a deletion");
+		canvas.getByText("Waiting for workspace deletion");
 		await expect(canvas.queryByRole("button", { name: /Adopt/u })).toBeNull();
 		await expect(
 			canvas.getByRole("button", { name: "Decline the installation on octo-org" }),

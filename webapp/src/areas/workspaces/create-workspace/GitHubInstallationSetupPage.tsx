@@ -13,7 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 export type GitHubInstallationSetupState =
-	/** Signed in, with GitHub's code: Continue asks Hephaestus to confirm the installation with GitHub. */
+	/** Signed in, with GitHub's code: The installer asks Hephaestus to confirm the installation with GitHub. */
 	| { status: "confirm"; onConfirm: () => void }
 	/** The check runs; nothing more can be sent until it answers. */
 	| { status: "pending" }
@@ -43,13 +43,13 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		}
 		case "error": {
 			return {
-				title: "We could not confirm the installation",
-				description: "To try again, install the app again from GitHub.",
+				title: "Hephaestus could not confirm the installation",
+				description: "Install the app again from GitHub.",
 			};
 		}
 		case "awaiting-approval": {
 			return {
-				title: "Waiting for approval",
+				title: "Waiting for instance admin approval",
 				description:
 					"An instance administrator must approve this installation before Hephaestus can use it.",
 			};
@@ -77,7 +77,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		}
 		case "waiting-for-deletion": {
 			return {
-				title: "Waiting for a deletion",
+				title: "Waiting for workspace deletion",
 				description:
 					"The workspace of this organization is being deleted. After that, Hephaestus sets up a new workspace, or asks an instance administrator to approve it first. You do not need to do anything.",
 			};
@@ -85,7 +85,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		case "signed-out": {
 			// Which of the two applies to this installation is known only after the sign-in.
 			return {
-				title: "Sign in to see your workspace",
+				title: "Sign in to check the installation",
 				description: state.requiresApproval
 					? "An instance administrator must approve a new installation before Hephaestus can use it. If the GitHub account already has a workspace, this is usually not necessary."
 					: "Hephaestus sets up the workspace for this installation.",
@@ -125,7 +125,9 @@ export function GitHubInstallationSetupPage({ state }: { state: GitHubInstallati
 					</CardContent>
 				)}
 				<CardFooter className="gap-2">
-					{state.status === "confirm" && <Button onClick={state.onConfirm}>Continue</Button>}
+					{state.status === "confirm" && (
+						<Button onClick={state.onConfirm}>Confirm installation</Button>
+					)}
 					{state.status === "pending" && (
 						// A status, not an action: nothing to press while the check runs.
 						<p className="flex items-center gap-2 text-sm text-muted-foreground">

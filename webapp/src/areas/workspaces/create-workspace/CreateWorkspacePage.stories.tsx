@@ -59,7 +59,7 @@ export const NoProviders = meta.story({
 export const AdminOnly = meta.story({
 	args: { state: { status: "ready", adminOnly: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Workspace creation is admin-only")).toBeVisible();
+		await expect(canvas.getByText("Only instance admins can create workspaces")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to app" })).toHaveAttribute("href", "/");
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 	},

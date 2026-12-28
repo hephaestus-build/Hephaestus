@@ -99,7 +99,7 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 3. Select all repositories, or only the repositories to monitor.
 4. Confirm the installation.
    GitHub returns you to Hephaestus.
-5. Select **Continue**.
+5. Select **Confirm installation**.
 6. Open **Instance administration → Workspaces → Access to services**.
 7. Select **Adopt** for the installation.
    Hephaestus creates the workspace with you as its owner, and starts the first sync.
@@ -166,7 +166,7 @@ Under `SELF_SERVICE`, a new installation of that account can then create its own
 
 A new installation on an organization never joins a workspace that is being deleted, and the deletion does not uninstall it.
 Until the deletion has removed the link to the organization, the installation waits, and Hephaestus refuses its adoption.
-During the wait, **GitHub installations** lists it as **Waiting for a deletion**, without **Adopt**.
+During the wait, **GitHub installations** lists it as **Waiting for workspace deletion**, without **Adopt**.
 Then the installation gets a new workspace under `SELF_SERVICE`, or waits for approval under `ADMIN_ONLY`.
 
 Adopt and decline need a recent sign-in.

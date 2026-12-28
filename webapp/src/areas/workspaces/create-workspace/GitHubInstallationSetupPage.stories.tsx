@@ -13,14 +13,14 @@ const meta = preview.meta({
 /** Nothing reaches the server until the person continues. */
 export const Confirm = meta.story({
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Continue" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Confirm installation" }));
 		if (args.state.status === "confirm") {
 			await expect(args.state.onConfirm).toHaveBeenCalledOnce();
 		}
 	},
 });
 
-/** The loading state: the check runs, and Continue waits for it. */
+/** The check runs. The installer cannot start a second check. */
 export const Pending = meta.story({
 	args: { state: { status: "pending" } },
 	play: async ({ canvas }) => {
@@ -30,7 +30,7 @@ export const Pending = meta.story({
 	},
 });
 
-/** The error state: the server's reason. GitHub's code works once, so there is no Continue to repeat it. */
+/** GitHub's code works once. Show the reason for the error without offering a second check. */
 export const Failed = meta.story({
 	args: {
 		state: {
@@ -39,10 +39,13 @@ export const Failed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Hephaestus could not confirm the installation" }),
+		).toBeVisible();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			"Sign in to Hephaestus with the GitHub account that installed the app.",
 		);
-		await expect(canvas.queryByRole("button", { name: "Continue" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Confirm installation" })).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Go to Hephaestus" })).toHaveAttribute(
 			"href",
 			"/",
@@ -54,6 +57,7 @@ export const Failed = meta.story({
 export const AwaitingApproval = meta.story({
 	args: { state: { status: "awaiting-approval", canApprove: false } },
 	play: async ({ canvas }) => {
+		canvas.getByRole("heading", { name: "Waiting for instance admin approval" });
 		canvas.getByText(
 			"An instance administrator must approve this installation before Hephaestus can use it.",
 		);
@@ -110,7 +114,7 @@ export const SettingUp = meta.story({
 export const WaitingForDeletion = meta.story({
 	args: { state: { status: "waiting-for-deletion" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Waiting for a deletion");
+		canvas.getByText("Waiting for workspace deletion");
 		await expect(canvas.queryByRole("link", { name: "Review installations" })).toBeNull();
 	},
 });
@@ -119,8 +123,9 @@ export const WaitingForDeletion = meta.story({
 export const SignedOut = meta.story({
 	args: { state: { status: "signed-out", requiresApproval: true, onSignIn: fn() } },
 	play: async ({ canvas }) => {
+		canvas.getByRole("heading", { name: "Sign in to check the installation" });
 		canvas.getByText(/must approve a new installation.*usually not necessary/u);
-		await expect(canvas.queryByRole("button", { name: "Continue" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Confirm installation" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Sign in" })).toBeEnabled();
 	},
 });
