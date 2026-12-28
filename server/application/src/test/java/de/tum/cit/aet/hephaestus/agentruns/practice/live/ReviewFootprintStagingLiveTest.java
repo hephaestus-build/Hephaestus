@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -126,15 +125,6 @@ class ReviewFootprintStagingLiveTest {
             definitions.put(entry.slug(), MAPPER.valueToTree(definition));
         }
         Files.write(practices.resolve("index.json"), MAPPER.writeValueAsBytes(index));
-        LiveRunnerWorkspace.stageTask(
-                workspace,
-                "Review merge request #1 in footprint/benchmark against "
-                        + String.join(", ", definitions.keySet()) + ". Follow " + SandboxLayout.ORCHESTRATOR_PATH
-                        + ".",
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                1L);
         LiveRunnerWorkspace.stageFixtureInputs(workspace, KIND, definitions);
 
         Files.write(

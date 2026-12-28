@@ -251,13 +251,7 @@ public class DefaultReviewExecutionHandler {
                     captureDecisions.add(new ReviewCaptureDecision(
                             assignment.practice().practiceId(),
                             decision.ready() ? ReviewPracticeStatus.READY : ReviewPracticeStatus.WITHHELD,
-                            decision.ready()
-                                    ? null
-                                    : decision.sourceChecks().stream()
-                                                    .anyMatch(check -> check.reasonCodes()
-                                                            .contains(SourceReadinessReason.SOURCE_INCOMPLETE))
-                                            ? ReviewStopReason.EVIDENCE_NOT_READ.name()
-                                            : ReviewStopReason.READINESS_REFUSED.name(),
+                            decision.ready() ? null : ReviewStopReason.READINESS_REFUSED.name(),
                             captureFacts(
                                     decision,
                                     checks.get(decision.practiceSlug()),

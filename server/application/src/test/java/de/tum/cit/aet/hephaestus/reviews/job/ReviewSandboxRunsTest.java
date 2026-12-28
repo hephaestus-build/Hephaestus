@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
@@ -498,6 +499,9 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
         when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
+        var capacity = mock(AgentCapacityProperties.class);
+        when(capacity.reviewRetries()).thenReturn(1);
+        when(runs.capacity()).thenReturn(capacity);
         when(reviewRuns.requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull()))
                 .thenReturn(true);
         when(jobs.recordDiagnosis(

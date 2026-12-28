@@ -135,15 +135,10 @@ public class ReviewJobAssignments {
                 .toList();
     }
 
-    /** {@link ReviewFreshness#startCurrentness} for the practice that {@link #start} starts; it holds no lock. */
+    /** {@link ReviewFreshness#startCurrentness} for one practice of the job; it holds no lock. */
     public PracticeStartCheck startCurrentness(ReviewJob job, String practiceSlug) {
         return freshness.startCurrentness(
                 job.getWorkspaceId(), assigned(job, practiceSlug).id());
-    }
-
-    public boolean start(ReviewJob job, String practiceSlug, PracticeStartCheck checked) {
-        return freshness.start(
-                job.getWorkspaceId(), assigned(job, practiceSlug).id(), job.getId(), job.getAttempt(), checked);
     }
 
     private ReviewAssignmentSnapshot assigned(ReviewJob job, String practiceSlug) {
@@ -153,7 +148,7 @@ public class ReviewJobAssignments {
                 .orElseThrow(() -> invalid("The practice is not assigned to this invocation"));
     }
 
-    /** {@link ReviewFreshness#syncSources} for the practice that {@link #start} starts; it runs with no transaction. */
+    /** {@link ReviewFreshness#syncSources} for one practice of the job; it runs with no transaction. */
     public void syncSources(ReviewJob job, String practiceSlug) {
         load(job).stream()
                 .filter(row -> row.practiceSlug().equals(practiceSlug))

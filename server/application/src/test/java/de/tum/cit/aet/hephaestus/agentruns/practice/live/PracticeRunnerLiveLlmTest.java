@@ -206,14 +206,6 @@ class PracticeRunnerLiveLlmTest {
                             "Hardcoded Secrets",
                             Files.readString(FIXTURE_DIR.resolve("practices/" + PRACTICE + ".md")),
                             1L));
-            LiveRunnerWorkspace.stageTask(
-                    workspace,
-                    "Review merge request #1 in test/fixture against " + PRACTICE + ". Follow "
-                            + SandboxLayout.ORCHESTRATOR_PATH + ".",
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    0,
-                    1L);
         } else {
             definitions = PracticeCriteriaCaseFixtures.stage(workspace, scenario);
             if (scenario.path("workType").asString().equals("issue")) kind = "scm.issue";

@@ -48,8 +48,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var people = mock(ReviewItemRepository.class);
         when(people.multiplePeople(1L, id)).thenReturn(true);
         var own = mock(OwnItemTraceQueryService.class);
-        when(own.followed(1L, 3L, id))
-                .thenReturn(page(ReviewStatus.PARTIAL, List.of("shown"), Map.of("shown", ReviewPracticeStage.DONE)));
+        var page = page(ReviewStatus.PARTIAL, List.of("shown"), Map.of("shown", ReviewPracticeStage.DONE));
+        when(own.followed(1L, 3L, id)).thenReturn(page);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
                 mock(ReviewSummaryQueryService.class),

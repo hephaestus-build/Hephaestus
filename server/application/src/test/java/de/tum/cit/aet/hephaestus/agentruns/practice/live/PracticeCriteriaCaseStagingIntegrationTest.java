@@ -105,10 +105,6 @@ class PracticeCriteriaCaseStagingIntegrationTest {
                                 commentsKind.equals("scm.issue.comments")
                                         ? "scm.pull-request.comments"
                                         : "scm.issue.comments"));
-        var task = mapper.readTree(
-                workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME).toFile());
-        assertThat(task.path("task").path("prompt").asString())
-                .doesNotContain(scenario.path("reason").asString());
         var files = mapper.readTree(workspace.resolve("work/change/files.json").toFile())
                 .path("files");
         // The change is the difference between the base files and the files: added, changed and removed paths.

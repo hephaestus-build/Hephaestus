@@ -32,12 +32,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -136,7 +138,7 @@ public class ReviewCompletion {
     }
 
     /**
-     * Seals an attempt whose submitted version ended: its open and open assignments end without a result, nothing of
+     * Seals an attempt whose submitted version ended: its open assignments end without a result, nothing of
      * the version is kept, and no producer is handed the review.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -211,15 +213,24 @@ public class ReviewCompletion {
     /** The attempts of the job that saved the results which the review holds. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<Integer> savedAttempts(ReviewJob job) {
+        return judged(job)
+                .map(detail -> detail.path("admissionAttempt").asInt())
+                .collect(Collectors.toSet());
+    }
+
+    /** Whether the review holds a result that a workflow gave, not only the decision that a practice does not apply. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdsAnswer(ReviewJob job) {
+        return judged(job).anyMatch(detail -> detail.has("answerDigest"));
+    }
+
+    private Stream<JsonNode> judged(ReviewJob job) {
         return items
                 .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
                         job.getWorkspaceId(), job.getReviewId(), job.getId())
                 .stream()
                 .filter(row -> row.getState() == ReviewItemState.JUDGED)
-                .map(row -> Objects.requireNonNull(row.getDetail())
-                        .path("admissionAttempt")
-                        .asInt())
-                .collect(Collectors.toSet());
+                .map(row -> Objects.requireNonNull(row.getDetail()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

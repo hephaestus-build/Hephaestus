@@ -79,7 +79,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -214,9 +213,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultCurrentness currentness;
-
-    @Autowired
-    ReviewFreshness reviewFreshness;
 
     @Autowired
     PracticeRepository practices;
@@ -2226,112 +2222,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isEqualTo(mode.name());
     }
 
-    @Test
-    void shouldStopAChangedPracticeBeforeMeasurementAndPreserveOtherMemberships() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var kind = new SourceKind("scm.pull-request.core");
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put(kind.value(), "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "a".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isTrue();
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var other = admissions.pending(data.scenario(), Instant.now(), null);
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-        var stopped = memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        assertThat(stopped.getState()).isEqualTo(ReviewItemState.WITHHELD);
-        assertThat(stopped.getReason())
-                .as("no newer review of the item exists, so its own sources moved and it runs again")
-                .isEqualTo("SOURCES_MOVED");
-        var unrelated = memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        other.review().getWorkspaceId(),
-                        other.review().getId(),
-                        other.scenario().practice().getId(),
-                        other.scenario().item().getId())
-                .orElseThrow();
-        assertThat(unrelated.getState()).isEqualTo(ReviewItemState.LISTED);
-        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ref.workspaceId(), id.reviewId()))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldRecordAnUnverifiableStartWithoutCallingTheWorkChanged() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        ref.workspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put("scm.pull-request.core", "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        // The read failed as an expired occasion record does: the start must say so.
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "OCCASION_EVIDENCE_UNAVAILABLE"))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-        var stopped = memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
-        assertThat(stopped.getState()).isEqualTo(ReviewItemState.WITHHELD);
-        assertThat(stopped.getReason()).isEqualTo("READINESS_REFUSED");
-        assertThat(Objects.requireNonNull(stopped.getDetail())
-                        .path("withholdingMessage")
-                        .asString())
-                .as("an unverifiable start always names why")
-                .contains("OCCASION_EVIDENCE_UNAVAILABLE");
-        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ref.workspaceId(), id.reviewId()))
-                .isEmpty();
-    }
-
     private ItemEventInput eventInput() {
         var definition = DefinitionTestFixtures.definition();
         scenario = data.scenario(new PracticeDefinition(
@@ -2762,98 +2652,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
     }
 
-    @Test
-    void shouldCallAStalePracticeReplacedOnlyWhenANewerReviewMeasuredIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A push ordered a newer review of the same work, which judged the practice.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        admit(newer, ResultOutcome.MET);
-
-        assertThat(staleStartReason(pending)).isEqualTo("REPLACED");
-    }
-
-    @Test
-    void shouldCallAStalePracticeReplacedWhileANewerOpenReviewCanStillMeasureIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A push ordered a newer review of the same work, which selected the practice and is still queued. If it ends
-        // without measuring the practice, the last review of the version asks for its follow-up.
-        admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-
-        assertThat(staleStartReason(pending)).isEqualTo("REPLACED");
-    }
-
-    @Test
-    void shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWasCancelled() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A newer review of the same work was ordered, then cancelled: it measures nothing.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        jdbcTemplate.update(
-                "UPDATE review SET status='CANCELLED', stop_reason='CANCELLED', completed_at=now() WHERE id=?",
-                newer.review().getId());
-
-        assertThat(staleStartReason(pending)).isEqualTo("SOURCES_MOVED");
-    }
-
-    @Test
-    void shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewWithheldIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        // A newer review of the same work selected the practice, then withheld it: it measures nothing.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        long workspace = newer.review().getWorkspaceId();
-        jdbcTemplate.update(
-                "UPDATE review_practice SET status='WITHHELD', reason='CHECKS_PENDING' WHERE workspace_id=? AND review_id=?",
-                workspace,
-                newer.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_item SET state='WITHHELD', reason='CHECKS_PENDING', job_id=NULL"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspace,
-                newer.review().getId());
-
-        assertThat(staleStartReason(pending))
-                .as("the newer review still selects the practice but never measures it")
-                .isEqualTo("SOURCES_MOVED");
-    }
-
-    /** Starts the review's practice after its pinned source moved and returns the reason that withholds it. */
-    private @Nullable String staleStartReason(ReviewAdmissionData.Pending pending) {
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var kind = new SourceKind("scm.pull-request.core");
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put(kind.value(), "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-        return memberRows
-                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow()
-                .getReason();
-    }
-
     /**
      * An event review that ends owing practices asks for a follow-up of its item, as nothing else would measure them
      * before the work changes. The follow-up reads the review's own retained record, as a pull request's occasion must,
@@ -3117,52 +2915,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         newer.review().getId()))
                 .isOne();
         assertThat(followUps(version)).hasSize(1);
-    }
-
-    /** A newer review that ended without measuring the practice takes nothing over, so the stale start owes it. */
-    @Test
-    void shouldCallAStalePracticeSourcesMovedWhenTheNewerReviewEndedWithoutMeasuringIt() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 0);
-        var ref = productItems.require(
-                pending.review().getWorkspaceId(), scenario.item().getId());
-        var kind = new SourceKind("scm.pull-request.core");
-        var capture = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        scenario.practice().getId())
-                .orElseThrow();
-        var facts = json.createObjectNode();
-        facts.putObject("sourceFingerprints").put(kind.value(), "a".repeat(64));
-        capture.setCaptureDecision(facts);
-        pinnedPractices.saveAndFlush(capture);
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(ref), anySet(), any(), isNull());
-        // A newer review of the same work reached its deadline before it ran the practice.
-        var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
-        withholdEveryPractice(newer, "NOT_RUN");
-        jdbcTemplate.update(
-                "UPDATE review SET status='PARTIAL', stop_reason='DEADLINE', completed_at=now() WHERE id=?",
-                newer.review().getId());
-        var id = new ReviewAssignmentId(
-                pending.review().getId(), scenario.practice().getId(), ref.itemId());
-
-        assertThat(reviewFreshness.start(
-                        ref.workspaceId(),
-                        id,
-                        pending.jobId(),
-                        0,
-                        reviewFreshness.startCurrentness(ref.workspaceId(), id)))
-                .isFalse();
-
-        assertThat(memberRows
-                        .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                                ref.workspaceId(), id.reviewId(), id.practiceId(), id.itemId())
-                        .orElseThrow()
-                        .getReason())
-                .isEqualTo("SOURCES_MOVED");
     }
 
     /**

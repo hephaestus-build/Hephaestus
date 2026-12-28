@@ -1381,7 +1381,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(practicesWithResults(work, reviewId)).isEmpty();
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "WORKFLOW_FAILED");
+                .containsEntry("stop_reason", "EXECUTION_INCOMPLETE");
         assertThat(jdbc.queryForObject("SELECT status FROM review_job WHERE review_id = ?", String.class, reviewId))
                 .isEqualTo("COMPLETED");
         assertThat(jdbc.queryForList(
@@ -1512,10 +1512,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
         assertThat(membership(reviewId, whole))
                 .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "EVIDENCE_NOT_READ");
+                .containsEntry("reason", "READINESS_REFUSED");
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "EVIDENCE_NOT_READ");
+                .containsEntry("stop_reason", "READINESS_REFUSED");
         assertNoResultAndNoFeedback(work, reviewId);
     }
 
@@ -1537,10 +1537,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("reason", "ROLE_UNAVAILABLE");
         assertThat(membership(reviewId, whole))
                 .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "EVIDENCE_NOT_READ");
+                .containsEntry("reason", "READINESS_REFUSED");
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "EVIDENCE_NOT_READ");
+                .containsEntry("stop_reason", "READINESS_REFUSED");
         assertNoResultAndNoFeedback(work, reviewId);
     }
 
@@ -1640,11 +1640,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * A push between the attempt that saved one practice and its continuation moves the version. The continuation
-     * cannot pin it, so it seals what the first attempt saved and owes the open practice.
+     * A push between the attempt that saved one practice and its continuation moves the version. The continuation goes
+     * on with the copy that the first attempt captured, so both results are about one version.
      */
     @Test
-    void shouldAdmitTheSavedPracticeWhenAPushMovesTheVersionBeforeTheContinuation() throws Exception {
+    void shouldMeasureTheOpenPracticeOnTheKeptCopyWhenAPushMovesTheVersion() throws Exception {
         var work = work(IdentityProviderType.GITHUB);
         var first = practice(work.workspace(), Reads.THE_WORK);
         var second = practice(
@@ -1658,18 +1658,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         runtime.settle(reviewId);
 
-        assertThat(jdbc.queryForList(
-                        "SELECT status FROM review_practice WHERE review_id = ? ORDER BY status",
-                        String.class,
-                        reviewId))
-                .as("the saved practice keeps its result, and the open one is withheld")
-                .containsExactly("DONE", "WITHHELD");
-        assertThat(jdbc.queryForList(
-                        "SELECT reason FROM review_item WHERE review_id = ? AND state = 'WITHHELD'",
-                        String.class,
-                        reviewId))
-                .containsExactly("NOT_RUN");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE review_id = ?", Integer.class, reviewId))
+        assertThat(jdbc.queryForList("SELECT status FROM review_practice WHERE review_id = ?", String.class, reviewId))
+                .containsExactly("DONE", "DONE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(DISTINCT item_version) FROM result WHERE review_id = ?", Integer.class, reviewId))
                 .isEqualTo(1);
     }
 
@@ -2062,7 +2054,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .getResponseBody());
             assertThat(steps.calls())
                     .extracting(step -> step.kind() + " " + step.state())
-                    .containsExactly("WORKFLOW SUCCEEDED", "WORKFLOW SUCCEEDED", "AGENT SUCCEEDED");
+                    .containsExactly("WORKFLOW SUCCEEDED", "AGENT SUCCEEDED");
         }
         assertThat(runtime.modelRequests()).isEqualTo(modelRequests + 2);
         var report = comparisons.report(act, ws, started.comparisonId());

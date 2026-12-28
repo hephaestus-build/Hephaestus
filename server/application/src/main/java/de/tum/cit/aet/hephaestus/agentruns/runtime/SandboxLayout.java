@@ -29,7 +29,7 @@ public final class SandboxLayout {
     public static final long TURN_WORKSPACE_BYTES = 512L * 1024 * 1024;
 
     // ── Job folder (ADR 0041): read-only inputs and separate writable mounts ──────────────────────────────
-    //   context/, repos/, inputs/, task.json, INDEX.* — the read-only job folder
+    //   context/, repos/, inputs/, INDEX.* — the read-only job folder
     //   work/    — scratch the agent + practice scripts write during the run; NEVER collected
     //   out/     — the ONLY directory collected back into SQL
     //   .pi/     — the Pi SDK runtime home (vendor dir)
@@ -47,9 +47,6 @@ public final class SandboxLayout {
 
     public static final String OUTPUT_PATH = WORKSPACE_ROOT + "/out";
 
-    /** Workspace-relative filename of the task envelope ({@code task.json}). */
-    public static final String TASK_ENVELOPE_FILENAME = "task.json";
-
     /** Workspace-relative prefix every {@link ContentSource} must write under. */
     public static final String CONTEXT_PREFIX = "context/";
 
@@ -60,8 +57,6 @@ public final class SandboxLayout {
      * may write for and the bounds each must respect. A sandbox is never given one.
      */
     public static final String FEEDBACK_COMPOSITION_PATH = INPUTS_PREFIX + "feedback-composition.json";
-
-    public static final String PRACTICE_SCRIPT_REPORT_FILE = "practice-scripts.json";
 
     /**
      * Workspace-relative prefix for what earlier reviews recorded and already said.
@@ -76,15 +71,6 @@ public final class SandboxLayout {
     public static final String PRACTICES_PREFIX = INPUTS_PREFIX + "practices/";
 
     /**
-     * Workspace-relative prefix of the runs of workflow packages. {@code <n>/} holds the files of one package and
-     * {@link #WORKFLOW_RUN_FILENAME}; {@code <n>} is the place of the run in the list that the review stored.
-     */
-    public static final String WORKFLOWS_PREFIX = INPUTS_PREFIX + "workflows/";
-
-    /** What the host needs to start a run. No package can hold a file of this name. */
-    public static final String WORKFLOW_RUN_FILENAME = "run.json";
-
-    /**
      * Workspace-relative prefix for the writable scratch region (ADR 0020). Everything the agent +
      * practice script write during a run lives here; the sandbox makes this subtree writable by the
      * container uid while {@link #INPUTS_PREFIX} stays read-only. Never collected back into SQL.
@@ -93,26 +79,12 @@ public final class SandboxLayout {
 
     public static final String PRACTICE_SCRIPT_PREFIX = WORK_PREFIX + "practice-scripts/";
 
-    /**
-     * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its
-     * frozen scope and standard. {@code lib/contract.ts} owns their shape.
-     */
-    public static final String PRACTICE_SCRIPT_PRACTICES_PREFIX = PRACTICE_SCRIPT_PREFIX + "practices/";
-
     public static final String PRACTICE_SCRIPT_LIBRARY_LINK = PRACTICE_SCRIPT_PREFIX + "lib";
-
-    public static final String PRACTICE_SCRIPT_INPUTS_SUFFIX = ".inputs.json";
 
     public static final String PRACTICE_SCRIPT_IMAGE_ROOT = "/opt/practice-scripts";
     public static final String PRACTICE_SCRIPT_LIBRARY_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/lib";
     public static final String PRACTICE_SCRIPT_KITS_LINK = PRACTICE_SCRIPT_PREFIX + "kits";
     public static final String PRACTICE_SCRIPT_KITS_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/kits";
-
-    /** Workspace-relative prefix for analysis markers ({@link #ANALYSIS_PRACTICES_PREFIX} is a child). */
-    public static final String ANALYSIS_PREFIX = WORK_PREFIX + "analysis/";
-
-    /** Workspace-relative path of the practices-analysis marker directory. */
-    public static final String ANALYSIS_PRACTICES_PREFIX = ANALYSIS_PREFIX + "practices/";
 
     /** Workspace-relative directory name of the Pi SDK agent dir. */
     private static final String PI_AGENT_NAME = ".pi";
@@ -137,12 +109,6 @@ public final class SandboxLayout {
 
     /** Workspace-relative filename of the shared provider-registration ES module both runners import. */
     public static final String PROVIDER_HELPER_FILENAME = "pi-provider.js";
-
-    /** Workspace-relative filename of the orchestrator instructions loaded into Pi at runtime. */
-    public static final String ORCHESTRATOR_FILENAME = "AGENTS.md";
-
-    /** Workspace-relative path of the orchestrator instructions (combination of prefix + filename). */
-    public static final String ORCHESTRATOR_PATH = PI_AGENT_PREFIX + ORCHESTRATOR_FILENAME;
 
     /** Workspace-relative directory for Pi SDK session JSONL files. */
     public static final String SESSIONS_DIR = ".sessions";

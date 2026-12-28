@@ -161,8 +161,11 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 };
         };
         if (refused != null) return refused;
-        if (!writerRefusesAi(job)) return null;
-        return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
+        if (writerRefusesAi(job)) return job.admitted() ? Refusal.INPUTS_GONE : Refusal.INPUTS_OUTDATED;
+        // No model reads words that a team withdrew. The next attempt finds no version to capture and ends the review.
+        return !job.admitted() && receipts.submittedVersionEnded(job.workspaceId(), job.reviewId())
+                ? Refusal.INPUTS_OUTDATED
+                : null;
     }
 
     private boolean serves(Set<DataHandlingTier> models, ReviewJobCall job, ModelTarget model) {

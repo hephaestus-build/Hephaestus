@@ -301,19 +301,19 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A read that ends before the admission can still reach the result's words. The result's own copy record then names
+     * A read that ends before a practice is saved can reach the result's words. The result's own copy record then names
      * the people of that read, so their erasure deletes the result.
      */
     @Test
-    void shouldDeleteAResultWhenItsRunReadThePersonsWordsBeforeTheAdmission() {
+    void shouldDeleteAResultWhenItsRunReadThePersonsWordsBeforeItWasSaved() {
         var commenter = commenter();
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
-            stage(review, request(review, notMetCandidate(SUMMARY)));
             receipts.indexLateRead(
                     review.identity(),
                     () -> "read",
                     read -> new AttemptCopyReceipts.LateCopies(
                             List.of(new HistoryCopy(true, List.of(commenter.identity()), List.of(), List.of()))));
+            stage(review, request(review, notMetCandidate(SUMMARY)));
             seal(review);
             close(review);
             assertThat(resultsLeft(review)).isOne();

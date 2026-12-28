@@ -23,6 +23,7 @@ groups:
           classes:
             - - v7:7755350f5af27abd9b64f28280662292dbcc143f8ebdcb5987ff05bb5ac10d7c
               - v0:1842d7e06e893586eff3d430a058e3382bffc052c84b31cb605878ebc2f383fd
+              - v0:7faf464660b8232248c81d44841490e5e1edecd1cf5d6a47ccdf64fd5651098d
       - slug: honours-linked-issue-acceptance-criteria
         identity:
           classes:
@@ -39,11 +40,13 @@ groups:
           classes:
             - - v7:4f30f37787c5ca5a6381ada057a835287c731db985a1a21ad5cafeb021ffcb15
               - v0:32ec659dac309ee8f74126ca19c55648cb3290bef432a66c5d5903ee985ea01a
+              - v0:ee27e9909631dd6669845159ad18b819f2aa1bb6d40cae1f8efdccfac121c603
       - slug: merged-past-unresolved-review-threads
         identity:
           classes:
             - - v7:1702a4932d88f5032f22fced7119c7cfed8d3c1bec7368ae96cac5f6d7f313ad
               - v0:2639e7dc6c9381dc09a886603072acdd330417f6b2cbeb770dcedd142f806100
+              - v0:f356c057dff3a6365fe37378d4caabf1134c99b970646521c86a9314ef447bde
   - slug: actionable-issue-authoring
     name: Writing issues a maintainer can act on
     description: Write issues someone can pick up without coming back to ask what you meant. State the problem clearly, what you saw versus expected plus steps to reproduce for a bug, or the who and why for a request, keep each issue to one concern, say how to tell when it is done, and link the design or decision the work depends on.
@@ -142,6 +145,7 @@ groups:
           classes:
             - - v7:102c11dea8f487aeb2c0edc6272928d0244985892a1d1eb402d674beb76be73b
               - v0:845944b7a45547bf9577f540d1fbfbd5f23174f5461dd0908652356fc12d2e28
+              - v0:daca97cd01ccadea7bb2b8debc15bf0f53c6c930d1015bd1158168a5da06447c
       - slug: avoids-insecure-defaults-and-over-broad-permissions
         identity:
           classes:
@@ -152,6 +156,7 @@ groups:
           classes:
             - - v7:929b601366326143290df9c01869a830cd3355807bab36a234d649ae6f517880
               - v0:ddc46d09b891cbd8cc5cb678f349273e8e2357ca91a1ae91646e267c1f6efc3f
+              - v0:b0fe093279c29205d7bc25d59a6e46de94053d101995f3aed5272a269e761f8c
   - slug: decisions-and-documentation
     name: Recording decisions and documenting changes
     description: Capture the why. Record the rationale behind significant design decisions, and document changes to public APIs and shared behaviour, so the people who maintain or build on the code later can understand it.
@@ -178,6 +183,7 @@ groups:
           classes:
             - - v7:0a7e5257632a5aae90b3a615ee85d63b5851b9f9988d0f516fbc26ab1f3def0f
               - v0:3e5ea2bcd0163d3112808ffe614686b19f985a7c703e7b1c83b6653798351af7
+              - v0:f8406850ee862ff0f657815b2ac1738b248449c8137719a9c2bb124d88bbb26a
       - slug: excludes-generated-and-build-artifacts
   - slug: issue-traceability-and-lifecycle
     name: Tracking work from issue to merge
@@ -198,6 +204,7 @@ groups:
           classes:
             - - v7:3a10a99195d4e4cc4399a59a3bb54741c79c1d373f8ba20af79b2af53869d331
               - v0:cf192ba186c4c9e6967b1032c391bb78ef898fd1b10aef47f6e28b7b10440fb4
+              - v0:760dbe1767c9ab609437a3fe68941485f9688a15031008566074bfb0d47b71bb
       - slug: merge-confirms-the-linked-issue-outcome
         identity:
           classes:
@@ -208,16 +215,19 @@ groups:
           classes:
             - - v7:57cb56f031424357f6cfb107adc83f6037d7ad8e141e7622d554d096e4bbbf10
               - v0:a6ca3d4c648e2335f3483b5f725329cfb85870a5f6779cc8310b2dbf8cc8c6de
+              - v0:38a45c32a9ddb8bd6fbcc9cf8eae73cf021e420206d69bf2dcc28542bc341a93
       - slug: merges-only-after-approval
         identity:
           classes:
             - - v7:afab8cea1debab524437fa4b90f26004dcded0705b596cb1401eedb5edf689a2
               - v0:de9342cbfbf0bf04385a798d71712486418941c89a6b462bd81ef394fa00ca5f
+              - v0:691e2a50c874c0ae20ae0e3418af5e7e6c4187e6a4b2c05fb6294e6a48cd7b39
       - slug: plans-the-work-in-an-issue-first
         identity:
           classes:
             - - v7:492c635d5e6a693f5c6bef09a9270e0d31a12f0c4afdd7423a24aef2e2371f7b
               - v0:93fff70c59543bfdee36952fec94f97914c4684881f11b688117911737141fb5
+              - v0:53be8d44910cf69646e6f2fc71596e7949d50e36f46b047dc6e87e2a6c0d2eaa
   - slug: ios-app-craft
     name: Building iOS apps well
     description: "Write SwiftUI the way it is designed to be written: views that describe the screen from state they are handed, state owned where it belongs, concurrency that is structured, an interface everyone can use, a preview for every screen, and permissions declared truthfully. These practices run only on changes that touch Swift code."
@@ -249,6 +259,7 @@ groups:
           classes:
             - - v7:76b07c4cd2d907a07032013a4b27ef2ba98c816d7b99541e611f797d5c279036
               - v0:58372d5802eb45fad4e0184c681c509ceb8a3e26ced70ff99e3ddbadd57b864e
+              - v0:b2d71fba9f47e8a9a96aaf6dc8a6ca910b35caca26c653021992bb7ff285e551
       - slug: declares-permissions-truthfully-at-point-of-use
         identity:
           classes:

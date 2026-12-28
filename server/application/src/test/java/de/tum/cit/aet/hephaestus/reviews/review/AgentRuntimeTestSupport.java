@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -210,23 +211,30 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     void useProgram(long workspace, Practice practice) {
-        useProgram(workspace, practice, "export default async () => ({status: \"MET\"});\n", List.of("Check title"));
+        useProgram(
+                workspace,
+                practice,
+                "export default async () => ({status: \"MET\"});\n",
+                Map.of("models", List.of()),
+                List.of("Check title"));
     }
 
     /** A package that reads, asks the review model and decides in code. Another {@code program} is another version. */
     PracticeVersion useModelProgram(long workspace, Practice practice, String program) {
-        return useProgram(workspace, practice, program, List.of("Check work", "Check judge", "Check title"));
+        return useProgram(workspace, practice, program, Map.of(), List.of("Check work", "Check judge", "Check title"));
     }
 
-    private PracticeVersion useProgram(long workspace, Practice practice, String program, List<String> phases) {
+    private PracticeVersion useProgram(
+            long workspace, Practice practice, String program, Map<String, ?> models, List<String> phases) {
         var definition = currentDefinition(workspace, practice);
-        var meta = mapper.writeValueAsString(Map.of(
-                "name",
-                "Check title",
-                "phases",
-                phases.stream().map(phase -> Map.of("title", phase)).toList()));
+        var meta = new LinkedHashMap<String, Object>(models);
+        meta.put("name", "Check title");
+        meta.put("phases", phases.stream().map(phase -> Map.of("title", phase)).toList());
         long workflow = packages.save(
-                workspace, "check-title", Map.of("workflow.ts", "export const meta = " + meta + ";\n" + program), null);
+                workspace,
+                "check-title",
+                Map.of("workflow.ts", "export const meta = " + mapper.writeValueAsString(meta) + ";\n" + program),
+                null);
         return practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, "title"), null);
     }
 

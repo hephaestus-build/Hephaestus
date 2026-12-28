@@ -162,7 +162,7 @@ public class ResultAdmissionService {
      * the attempt's copied evidence, which an attempt that captured nothing does not have.
      *
      * @return whether the seal admitted a result that an earlier attempt saved, whose feedback is then composed; false
-     *     when it refused every staged copy. A repeated seal answers as the first one did, so a retry after a failed
+     *     when no workflow gave one, as when no practice applies. A repeated seal answers as the first one did, so a retry after a failed
      *     hand-on still composes.
      */
     public boolean sealUnmeasured(AdmissionIdentity identity, SealResultsRequestDTO request) {
@@ -170,7 +170,7 @@ public class ResultAdmissionService {
                 .hasResults();
     }
 
-    /** @param hasResults whether this seal admitted a result that an earlier attempt saved */
+    /** @param hasResults whether the review holds a result that a workflow gave */
     private record Sealed(ReviewJob job, boolean hasResults) {}
 
     /**
@@ -202,7 +202,7 @@ public class ResultAdmissionService {
         if (isAdmitted(owned)) {
             if (isContinuation(owned) || !digest.equals(owned.getAdmissionDigest()))
                 throw new AdmissionConflictException();
-            return new Sealed(owned, admittedResults(owned));
+            return new Sealed(owned, completion.holdsAnswer(owned));
         }
         receipts.adoptWriters(identity, completion.savedAttempts(owned));
         if (open.ended()) {
@@ -240,7 +240,7 @@ public class ResultAdmissionService {
         // The results are final, and what composition reads is stored above, in this transaction.
         jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);
-        return new Sealed(owned, !receipt.resultIds().isEmpty());
+        return new Sealed(owned, completion.holdsAnswer(owned));
     }
 
     /**

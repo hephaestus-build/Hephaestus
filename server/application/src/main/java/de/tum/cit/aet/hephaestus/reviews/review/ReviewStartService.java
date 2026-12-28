@@ -46,7 +46,8 @@ public class ReviewStartService implements ReviewStart {
     public boolean start(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
-        return engines.pin(review) && review.start(clock.instant());
+        engines.pin(review);
+        return review.start(clock.instant());
     }
 
     @Override

@@ -85,7 +85,7 @@ public class AttemptCopyReceipts {
         jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
                 .filter(job ->
                         directory(layout.jobsRoot(), job).equals(root) && !ResultAdmissionService.isAdmitted(job))
-                .filter(job -> !submittedVersionEnded(job))
+                .filter(job -> !submittedVersionEnded(job.getWorkspaceId(), job.getReviewId()))
                 .ifPresent(job -> rebuild(job, identity));
     }
 
@@ -106,13 +106,13 @@ public class AttemptCopyReceipts {
                     }));
         } catch (CheckoutUnverifiedException failure) {
             // A version that ended during the rebuild can take its recorded files with it. That ends no attempt.
-            if (!submittedVersionEnded(job)) throw failure;
+            if (!submittedVersionEnded(job.getWorkspaceId(), job.getReviewId())) throw failure;
         }
     }
 
-    private boolean submittedVersionEnded(ReviewJob job) {
-        return Boolean.TRUE.equals(
-                transactions.execute(status -> writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId())));
+    /** Whether the version that a team submitted for the review was withdrawn or has expired. */
+    public boolean submittedVersionEnded(long workspaceId, UUID reviewId) {
+        return Boolean.TRUE.equals(transactions.execute(status -> writeGuard.holdsEndedVersion(workspaceId, reviewId)));
     }
 
     /** See {@link EvidenceReceipts#completeReceipt}. */

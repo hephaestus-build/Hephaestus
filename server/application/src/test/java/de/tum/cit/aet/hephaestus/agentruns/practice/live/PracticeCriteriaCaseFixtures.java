@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.agentruns.practice.live;
 
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.task.Task;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
@@ -29,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
@@ -209,19 +206,6 @@ final class PracticeCriteriaCaseFixtures {
                     practices.resolve(slug + ".md"), definition.path("criteria").asString());
         }
         Files.write(workspace.resolve(SandboxLayout.PRACTICES_PREFIX + "index.json"), MAPPER.writeValueAsBytes(index));
-        TaskEnvelope envelope = TaskEnvelope.of(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                0,
-                1L,
-                new Task("Review the captured " + scenario.path("workType").asString()
-                        + " in context/description.md, context/metadata.json, "
-                        + "context/docs/ and work/change/diff.patch. The checkout is "
-                        + SandboxLayout.REPO_MOUNT_RELATIVE + ". "
-                        + "Read inputs/practices/index.json and each listed practice. "
-                        + "Submit one justified result for each listed practice. "
-                        + "Follow " + SandboxLayout.ORCHESTRATOR_PATH + "."));
-        Files.write(workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME), MAPPER.writeValueAsBytes(envelope));
         deriveChangeView(workspace);
         JsonNode changedFiles = MAPPER.readTree(
                         workspace.resolve(CHANGE_VIEW_PREFIX + "files.json").toFile())

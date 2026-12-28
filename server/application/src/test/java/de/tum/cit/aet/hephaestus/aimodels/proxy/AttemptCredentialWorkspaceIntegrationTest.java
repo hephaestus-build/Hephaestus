@@ -58,7 +58,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -426,9 +425,8 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 jdbc.queryForObject("SELECT run_id FROM review_job WHERE id = ?", UUID.class, pending.jobId()));
         int epoch = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT lease_epoch FROM agent_run WHERE id = ?", Integer.class, runId));
-        String subject = ReviewRunKind.subject(reviewId);
-        jdbc.update(
-                "UPDATE agent_run SET concurrency_key=? WHERE workspace_id=? AND id=?", subject, workspaceId, runId);
+        String subject = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id = ?", String.class, runId));
         jdbc.update(
                 "UPDATE review_job SET capture='{}'::jsonb WHERE workspace_id=? AND id=?",
                 workspaceId,

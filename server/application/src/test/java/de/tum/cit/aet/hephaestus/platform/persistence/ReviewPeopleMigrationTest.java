@@ -43,6 +43,9 @@ class ReviewPeopleMigrationTest {
             INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch)
             VALUES('00000000-0000-0000-0000-000000978031',978001,'REVIEW','BACKGROUND','review:978013','LEASED',1,
                 now(),now()+interval '1 hour',1);
+            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,ended_at,stop_reason,lease_epoch)
+            VALUES('00000000-0000-0000-0000-000000978035',978001,'REVIEW','BACKGROUND','review:978013','ENDED',1,
+                now(),'DEADLINE',1);
             INSERT INTO review_job(id,review_id,workspace_id,run_id,status,submitted_at,trace_id,input,config_snapshot)
             VALUES('00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978013',978001,
                 '00000000-0000-0000-0000-000000978031','RUNNING',now(),'upgrade','{}','{}');

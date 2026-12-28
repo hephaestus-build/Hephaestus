@@ -665,7 +665,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         pending.scenario().practice().getId())
                 .orElseThrow();
         assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(practice.getReason()).isEqualTo(ReviewStopReason.EVIDENCE_NOT_READ.name());
+        assertThat(practice.getReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED.name());
         var manifest = Objects.requireNonNull(mapper.treeToValue(
                 Objects.requireNonNull(job.getCapture()).path("manifest"), JobFolderIndex.Retained.class));
         var kinds = Set.of(

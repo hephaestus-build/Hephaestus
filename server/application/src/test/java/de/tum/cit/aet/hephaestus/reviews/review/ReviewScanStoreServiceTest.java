@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,7 +54,6 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
 
     private ReviewScanStoreService service() {
         var engines = mock(ReviewEngines.class);
-        lenient().when(engines.pin(any())).thenReturn(true);
         return new ReviewScanStoreService(
                 reviews,
                 engines,
@@ -138,15 +136,5 @@ class ReviewScanStoreServiceTest extends BaseUnitTest {
         // The mocked count is zero, as for a practice whose patterns match no file: it stays withheld.
         assertThat(practice.getItemsListed()).isZero();
         assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-    }
-
-    private ReviewItem member(long id) {
-        return ReviewItem.builder()
-                .workspaceId(1)
-                .reviewId(review.getId())
-                .practiceId(2)
-                .itemId(id)
-                .itemVersion("file:v1")
-                .build();
     }
 }

@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
-import de.tum.cit.aet.hephaestus.agentruns.task.Task;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -38,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -349,15 +346,6 @@ final class LiveRunnerWorkspace {
         var entry = MAPPER.createObjectNode().put("digest", ProvenanceDigest.sha256Hex(source));
         entry.putObject("files").put("workflow.ts", new String(source, StandardCharsets.UTF_8));
         return entry;
-    }
-
-    /** The task envelope, built from the production record so that a new field fails here at compile time. */
-    static void stageTask(Path workspace, String prompt, UUID reviewId, UUID jobId, int attempt, long workspaceId)
-            throws IOException {
-        TaskEnvelope envelope = TaskEnvelope.of(reviewId, jobId, attempt, workspaceId, new Task(prompt));
-        Files.write(
-                workspace.resolve(SandboxLayout.TASK_ENVELOPE_FILENAME),
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(envelope));
     }
 
     /** The caller owns the container, including a startup failure or a run that passes its deadline. */

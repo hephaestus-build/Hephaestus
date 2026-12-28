@@ -328,9 +328,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         }
 
         verify(catalog).inject(any(), eq(List.of(assignment)), eq(Map.of()));
-        ArgumentCaptor<Map<String, byte[]>> attemptFiles = ArgumentCaptor.captor();
-        verify(files).reuse(eq(job), eq(copy), attemptFiles.capture(), any(), any(), any());
-        assertThat(attemptFiles.getValue()).containsKey(SandboxLayout.TASK_ENVELOPE_FILENAME);
         verify(context, never()).prepare(any(), any());
         verify(source, never()).record(any(), any());
         verify(files, never()).beginPersonCapture(any());
@@ -450,7 +447,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
-        verifyNoInteractions(keptCopies);
+        verify(keptCopies, never()).usable(any(), any());
         verify(context, never()).prepare(any(), any());
         verify(files, never()).prepare(any(), any(), any(), any(), any());
     }
@@ -611,7 +608,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
             assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
         });
-        verifyNoInteractions(keptCopies);
+        verify(keptCopies, never()).usable(any(), any());
         verify(files, never()).beginPersonCapture(job);
         verify(context, never()).prepare(any(), any());
     }
@@ -690,10 +687,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         .get(0)
                         .has("contextPaths"))
                 .isFalse();
-        var script =
-                mapper.readTree(staged.get(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json"));
-        assertThat(script.path("scope").path("kind").asString()).isEqualTo("ITEM");
-        assertThat(script.path("about").isNull()).isTrue();
         assertDecision(job, ReviewPracticeStatus.READY);
     }
 
@@ -736,11 +729,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         ArgumentCaptor<CaptureRequest> request = ArgumentCaptor.captor();
         verify(context).prepare(any(), request.capture());
         assertThat(request.getValue().scanPaths()).containsExactly("docs/rules.md");
-        var script =
-                mapper.readTree(staged.get(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json"));
-        assertThat(script.path("scope").path("version").asString())
-                .isEqualTo(assignment.version().value());
-        assertThat(script.path("about").isNull()).isTrue();
     }
 
     @Test
@@ -1211,7 +1199,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var job = prepare(ReadNeed.COMPLETE, partial);
         handler.prepareInputs(job).close();
         assertThat(assertDecision(job, ReviewPracticeStatus.WITHHELD).reason())
-                .isEqualTo(ReviewStopReason.EVIDENCE_NOT_READ.name());
+                .isEqualTo(ReviewStopReason.READINESS_REFUSED.name());
     }
 
     @Test
@@ -1364,15 +1352,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         ArgumentCaptor<PreparedEvidence> captured = ArgumentCaptor.captor();
         verify(files).prepare(eq(job), captured.capture(), any(), any(), any());
         var staged = captured.getValue().files();
-        var inputs = SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.inputs.json";
         assertThat(staged)
                 .containsOnlyKeys(
-                        SandboxLayout.TASK_ENVELOPE_FILENAME,
                         SandboxLayout.PRACTICES_PREFIX + "index.json",
-                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md",
-                        inputs);
-        assertThat(mapper.readTree(staged.get(inputs)).propertyNames())
-                .containsExactlyInAnyOrder("contractVersion", "kind", "item", "about", "practice", "scope", "review");
+                        SandboxLayout.PRACTICES_PREFIX + "clear-names.md");
     }
 
     private static ReviewAssignmentSnapshot practice(
