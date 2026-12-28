@@ -193,7 +193,7 @@ The adapters handle provider APIs, roster sync, capture and external writes.
 The platform supplies shared mechanisms and has no dependency on a product module.
 
 All twelve modules are closed. The architecture tests check their declared dependencies and record each remaining use of a private type.
-[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) lists the exceptions and the checks that prevent new ones.
+[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) describes the original checks.
 [Workspace context](./workspace-context) owns tenant enforcement.
 
 ### Module borders
@@ -206,12 +206,15 @@ This order is where the server goes ([#7479](https://github.com/hephaestus-build
 `ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
 
 If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
-After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` refuses more uses of one module by another than the base has.
+After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` compares the number of lines for each pair of modules and each kind of use with the base.
 
 The same lists hold the uses of the tables of other modules.
 `ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
 
-The test counts the classes that use a table, and the tables whose triggers use it, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one is refused if the owner is higher, or if the owner is `closed` or `tables-closed`. A new foreign key to a table of a higher module is refused.
+A line names the other module and the table. It also says how the module uses the table.
+A module cannot add a write to another module's table. It cannot add a read if the owner is higher, `closed` or `tables-closed`.
+It cannot add a foreign key to a table of a higher module.
+A second use of the same kind needs no new line.
 
 If the owner of the table is lower, call its contract. If it is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
 
@@ -226,9 +229,6 @@ A class that carries no plain values, such as the client of a provider, cannot b
 
 A contract is an interface, a record or an enum of the package `contract` directly in the package of a module. It carries only plain values: IDs, text, numbers, times, lists, and records and enums of the same package.
 A contract has one form and no version. Change it together with its callers, in the same pull request.
-
-[`contracts.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/contributor/contracts.json) lists the contracts of all modules: the calls, what they take and what they answer. The build writes it from the code.
-`PlainCodeArchTest` fails when the file is old. Then copy the new file from the path in the message.
 
 The decisions of a module belong in its package `rules`. A rule gets each value, also the time, from the class that calls it. It uses no framework, database, file, clock or random source.
 It uses only its own package, the records, enums and sealed interfaces of a contract, and the types of Java that `PlainCode` lists. `PlainCodeArchTest` permits the annotations of JSpecify too, and refuses every other type. An enum that a rule decides on belongs in `rules` or in a contract.
@@ -267,13 +267,11 @@ These tests apply the module rules:
 | Rule | Test |
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
-| No new published type other than interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
-| No new class uses a higher module, writes a table of another module, or reads a table of a higher one. No new class reads a table of a module that is `closed` or `tables-closed`. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
-| A contract carries only plain values, a rule uses no framework, database, file or clock, and `contracts.json` lists each contract. | `PlainCodeArchTest` |
-| The Mentor's own code adds no SQL outside `@Query` annotations: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
-| No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
-| Another module, or another part of Connections, uses only the types of Connections that `connections-interfaces.tsv` lists for it. | `ConnectionsComponentsArchTest` |
-| Every table has an owner module, and no new foreign key points to a table of a higher module. | `ForeignKeyDirectionDatabaseTest` |
+| The border lists cover classes and table access across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ModuleBordersArchTest` |
+| A contract carries only plain values. A rule uses no framework, database, file or clock. | `PlainCodeArchTest` |
+| The Mentor's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
+| A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
+| Every table has an owner module. A foreign key to a higher module needs a line for its target table. | `ForeignKeyDirectionDatabaseTest` |
 | The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
 | Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
@@ -286,30 +284,29 @@ These tests apply the module rules:
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
 
-The rules for entities allow no new exception for the Mentor.
-The `moved-*.txt` lists hold the uses that the move to the twelve owners exposed.
-[ADR 0188 § Confirmation](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md#confirmation) names each list and its content.
+`foreign-uses.txt` lists each module and the hidden type, entity or repository of another module that it uses.
+Remove the line when the last use goes away. After a rename, change the name in the line. The list cannot get longer.
+The rule for entities and repositories also applies when the owner is open.
+
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
 They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `borders/` cover classes, tables and foreign keys across a module border.
-Each entry must match the code. When you fix a violation, remove its entry or reduce its count.
+Each entry must match the code. When you remove the last use, remove its entry.
 
 `MentoringLogFieldArchitectureTest` lists the framework dependencies and published ports that mentoring code can use.
-It counts direct log dependencies and counter writes by owner. A separate list counts meter bindings outside constructors.
+It lists direct log dependencies and counter writes by owner. A separate list shows meter bindings outside constructors.
 The rule rejects direct writes to the console. The provider and assessment rules still apply to the approved ports.
 
 Start each debt list with `# debt: shrink-only`.
 `vp run gate:architecture-debt` compares each entry with the commit where your branch left `main`.
-An entry without a reason can only stay the same or shrink.
-For a new entry or a higher count, append ` | ` and a one-line reason for the reviewer.
+Where a list permits a new entry, append ` | ` and a one-line reason for the reviewer.
 This also applies to a renamed entry and the first entries in a new list.
 Removing another entry does not excuse a missing reason.
 
-The total for an existing list must not increase, even with a reason.
+The number of entries in an existing list must not increase, even with a reason.
 
-For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
-For an entry without a count, write `Reader | The seal transaction must record the event.`
+For example, write `Reader | The seal transaction must record the event.`
 Add ordinary framework and SPI dependencies to the reviewed list in `MentoringLogFieldArchitectureTest`.
 Keep the debt lists for exceptions.
 
@@ -318,15 +315,6 @@ The architecture tier keeps these counts in `architecture.json` with the context
 The snapshot records one revision. The push gate checks the change against the branch base.
 
 Spring Modulith verifies declared dependencies, cycles and named interfaces.
-Work owns the shared SCM mirror. `ScmMemberBoundaryArchTest` checks the nested types that other modules use from its domain.
-The test checks each type separately. For example, exposing a writer does not expose a record inside it.
-It also checks the review state in the map that a caller passes to `replaceRequestedReviewers`.
-
-The ArchUnit rule freezes each pair of a caller and a nested type once.
-The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
-The list `legacy-scm-members.txt` tracks the other existing pairs.
-Remove an entry when you remove its last use. Do not add or replace an entry in either list.
-See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the limits of the bytecode check.
 
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
@@ -481,7 +469,7 @@ Apollon and Figma are in Work. Connections has the Slack connection, and the Men
 
 The architecture tests guard provider isolation. [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) owns the declaration and repository-ownership rules.
 
-`RepositoryOwnershipArchTest` refuses a repository access from outside the repository's module.
+`RepositoryOwnershipArchTest` refuses a module that uses another module's repository without a line in `foreign-uses.txt`.
 Only the GitHub and GitLab adapters share the SCM mirror. Another module goes through the owner's interface, such as a port in its `spi` package.
 
 ### Connection lifecycle

@@ -116,7 +116,7 @@ public class LlmUsageRepricingSweeper {
                 .increment(tally.getOrDefault(LlmUsageRepricer.ResultOutcome.UNIDENTIFIABLE, 0));
         log.info(
                 "llm.usage.reprice: {} unpriced event(s) selected; {} repriced, {} still awaiting a catalogue price, "
-                        + "{} name a model this instance cannot identify",
+                        + "{} have no price that can be resolved from their stored catalog references",
                 unpriced.size(),
                 tally.get(LlmUsageRepricer.ResultOutcome.REPRICED),
                 tally.get(LlmUsageRepricer.ResultOutcome.STILL_UNPRICEABLE),

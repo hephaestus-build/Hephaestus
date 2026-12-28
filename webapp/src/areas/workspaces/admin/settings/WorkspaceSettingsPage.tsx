@@ -14,6 +14,7 @@ import {
 	SettingsSections,
 	type SettingsSection,
 } from "@/components/patterns/page/SettingsSections";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { rendersContent } from "@/lib/react-node";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
@@ -29,17 +30,10 @@ import {
 	type WorkspacePublicActivitySettingsProps,
 } from "./WorkspacePublicActivitySettings";
 
-export function WorkspaceSettingsHeader({
-	back,
-	headingId,
-}: {
-	back: ReactNode;
-	headingId?: string;
-}) {
+export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 	return (
 		<PageHeader
-			back={back}
-			title="Workspace settings"
+			title={PAGE_LABELS["workspace-settings"]}
 			headingId={headingId}
 			description="Manage workspace features, access, and public activity."
 		/>

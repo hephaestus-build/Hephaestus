@@ -33,8 +33,8 @@ function Pages(props: React.ComponentProps<typeof Command>) {
 					<CommandItem value="settings" label="Settings" disabled>
 						<CommandItemText>Settings</CommandItemText>
 					</CommandItem>
-					<CommandItem value="profile" label="Practice profile">
-						<CommandItemText>Practice profile</CommandItemText>
+					<CommandItem value="profile" label="Practices">
+						<CommandItemText>Practices</CommandItemText>
 					</CommandItem>
 				</CommandGroup>
 			</CommandList>
@@ -70,7 +70,7 @@ export const Default = meta.story({
 		// This list stays on the page. The SDK combobox check expects Escape to close a popup.
 		const list = canvas.getByRole("listbox");
 		await expect(input).toHaveAttribute("aria-controls", list.id);
-		for (const name of ["Practice profile", "Activity"]) {
+		for (const name of ["Practices", "Activity"]) {
 			await userEvent.keyboard("{ArrowDown}");
 			await expect(input).toHaveAttribute(
 				"aria-activedescendant",
@@ -84,7 +84,7 @@ export const Default = meta.story({
 export const KeyboardAndPointer = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const activity = canvas.getByRole("option", { name: "Activity" });
-		const profile = canvas.getByRole("option", { name: "Practice profile" });
+		const profile = canvas.getByRole("option", { name: "Practices" });
 		await userEvent.click(canvas.getByRole("combobox", { name: "Search pages" }));
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(profile).toHaveAttribute("data-highlighted");
@@ -108,8 +108,8 @@ export const KeyboardAndPointerDark = meta.story({
 /** Enter runs the command that matches the search. */
 export const Keyboard = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.type(canvas.getByRole("combobox", { name: "Search pages" }), "profile");
-		await expect(await canvas.findByRole("option", { name: "Practice profile" })).toBeVisible();
+		await userEvent.type(canvas.getByRole("combobox", { name: "Search pages" }), "practices");
+		await expect(await canvas.findByRole("option", { name: "Practices" })).toBeVisible();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onAction).toHaveBeenCalledTimes(1);
 		await expect(args.onAction).toHaveBeenCalledWith("profile", expect.anything());

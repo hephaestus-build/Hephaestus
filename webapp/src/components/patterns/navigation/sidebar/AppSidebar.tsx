@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 
 import { XIcon } from "lucide-react";
-import type { IntegrationCatalogEntry, WorkspaceListItem, Workspace } from "@/api/types.gen";
+import type { WorkspaceListItem, Workspace } from "@/api/types.gen";
 import { NoWorkspace, type WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
@@ -27,29 +27,32 @@ import {
 	problemStatusOf,
 } from "@/lib/problem-detail";
 
-import { NavAdmin } from "./NavAdmin";
+import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
+import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
+import type { NavigationEntry } from "@/lib/commands/navigation-entry";
+import { reportsWaiting } from "@/lib/commands/reports-waiting";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { hasText } from "@/lib/text";
+
 import { NavContextHeader } from "./NavContextHeader";
-import { NavFooter } from "./NavFooter";
-import { NavSuperAdmin } from "./NavSuperAdmin";
-import { WorkspaceNavigation } from "./WorkspaceNavigation";
+import { type EntryMark, NavEntries } from "./NavEntries";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 export type SidebarContext = "main" | "admin";
 
 export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/**
-	 * The reader's Get started offer, above the footer's links: in the sidebar's own column, so it
-	 * never covers the page. Absent where it does not show.
+	 * The reader's Get started offer, at the foot of the sidebar's own column, so it never covers the
+	 * page. Absent where it does not show.
 	 */
 	getStarted?: React.ReactNode;
 	isAdmin: boolean;
 	isOwner?: boolean;
-	isAppAdmin: boolean;
+	/** Product feedback that waits for an instance admin, shown in the instance sidebar. */
 	waitingReports?: number;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	conversationUnread?: boolean;
-	integrationKinds: readonly IntegrationCatalogEntry["kind"][];
 	context: SidebarContext;
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
@@ -69,11 +72,9 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 export function AppSidebar({
 	isAdmin,
 	isOwner = false,
-	isAppAdmin,
-	waitingReports,
+	waitingReports = 0,
 	showConversation,
 	conversationUnread = false,
-	integrationKinds,
 	context,
 	workspaces,
 	activeWorkspace,
@@ -112,11 +113,29 @@ export function AppSidebar({
 	}
 
 	if (context === "admin") {
+		const workspaceSlug = activeWorkspace?.workspaceSlug;
+		const waiting: EntryMark | undefined =
+			waitingReports > 0
+				? { id: "reports", label: reportsWaiting(waitingReports), count: waitingReports }
+				: undefined;
+		// It has no workspace switcher, so an admin without a workspace still reaches it.
 		sidebarContent = (
-			<NavSuperAdmin
-				waitingReports={waitingReports}
-				workspaceSlug={activeWorkspace?.workspaceSlug}
-			/>
+			<NavContextHeader
+				title="Back to app"
+				backLink={
+					hasText(workspaceSlug) ? (
+						<Link to="/w/$workspaceSlug" params={{ workspaceSlug }} className="font-semibold" />
+					) : (
+						<Link to="/" className="font-semibold" />
+					)
+				}
+			>
+				<NavEntries
+					label={PAGE_LABELS["instance-administration"]}
+					entries={instanceEntries(workspaceSlug)}
+					mark={waiting}
+				/>
+			</NavContextHeader>
 		);
 	} else if (administrationWorkspace && administrationWorkspaceSlug !== undefined) {
 		contextHeader = (
@@ -131,10 +150,12 @@ export function AppSidebar({
 			/>
 		);
 		sidebarContent = (
-			<NavAdmin
-				workspaceSlug={administrationWorkspaceSlug}
-				integrationKinds={integrationKinds}
-				scmProviderType={administrationWorkspace.providerType === "GITLAB" ? "GITLAB" : "GITHUB"}
+			<WorkspaceEntries
+				entries={nonMemberEntries(administrationWorkspaceSlug)}
+				adminEntries={workspaceAdminEntries({
+					workspaceSlug: administrationWorkspaceSlug,
+					isOwner: false,
+				})}
 			/>
 		);
 	} else if (!workspacesLoading && administrationWorkspaceError !== undefined) {
@@ -170,26 +191,13 @@ export function AppSidebar({
 			</SidebarGroup>
 		);
 	} else if (activeWorkspace) {
+		const { workspaceSlug, practicesEnabled } = activeWorkspace;
 		sidebarContent = (
-			<>
-				<WorkspaceNavigation
-					workspaceSlug={activeWorkspace.workspaceSlug}
-					practicesEnabled={activeWorkspace.practicesEnabled}
-					showConversation={showConversation}
-					conversationUnread={conversationUnread}
-				/>
-				{isAdmin && (
-					<>
-						<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-						<NavAdmin
-							isOwner={isOwner}
-							workspaceSlug={activeWorkspace.workspaceSlug}
-							integrationKinds={integrationKinds}
-							scmProviderType={activeWorkspace.providerType === "GITLAB" ? "GITLAB" : "GITHUB"}
-						/>
-					</>
-				)}
-			</>
+			<WorkspaceEntries
+				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
+				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
+				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
+			/>
 		);
 	} else {
 		sidebarContent = (
@@ -234,15 +242,35 @@ export function AppSidebar({
 				{contextHeader}
 			</SidebarHeader>
 			<SidebarContent onClick={handleSectionClick}>{sidebarContent}</SidebarContent>
-			<SidebarFooter onClick={handleSectionClick}>
-				{getStarted}
-				<NavFooter
-					isAppAdmin={isAppAdmin && context !== "admin"}
-					waitingReports={waitingReports}
-					workspaceSlug={activeWorkspace?.workspaceSlug}
-				/>
-			</SidebarFooter>
+			{getStarted !== undefined && (
+				<SidebarFooter onClick={handleSectionClick}>{getStarted}</SidebarFooter>
+			)}
 			<SidebarRail />
 		</Sidebar>
+	);
+}
+
+const NO_ENTRIES: readonly NavigationEntry[] = [];
+
+function WorkspaceEntries({
+	entries,
+	adminEntries = NO_ENTRIES,
+	mark,
+}: {
+	entries: readonly NavigationEntry[];
+	adminEntries?: readonly NavigationEntry[];
+	mark?: EntryMark;
+}) {
+	const siblings = [...entries, ...adminEntries];
+	return (
+		<>
+			<NavEntries label="Workspace" labelHidden entries={entries} siblings={siblings} mark={mark} />
+			{adminEntries.length > 0 && (
+				<>
+					<SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
+					<NavEntries label="Admin" entries={adminEntries} siblings={siblings} />
+				</>
+			)}
+		</>
 	);
 }

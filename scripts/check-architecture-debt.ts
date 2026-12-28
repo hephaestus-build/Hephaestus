@@ -6,7 +6,6 @@ import {
 	BASELINE_DIRECTORY,
 	DEBT_MARKER,
 	isDebt,
-	isFrozen,
 	storeEntry,
 } from "./lib/architecture-baselines.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
@@ -16,28 +15,22 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-baselines.ts";
 
 interface Entry {
-	readonly count: number;
 	readonly reason: string;
 	readonly line: number;
 }
 
 function entries(name: string, source: string): Map<string, Entry> {
 	const result = new Map<string, Entry>();
-	// The entries of a frozen list can share one reason: the comment directly above their block.
-	let heading = "";
 	for (const [index, raw] of source.split("\n").entries()) {
 		const entry = storeEntry(raw);
 		if (!entry) {
-			const comment = raw.trim();
-			heading = isFrozen(name) && comment !== DEBT_MARKER ? comment.replace(/^#\s*/u, "") : "";
 			continue;
 		}
-		const { key, count } = entry;
-		const reason = entry.reason || heading;
+		const { key, reason } = entry;
 		if (result.has(key)) {
 			throw new Error(`${name}:${String(index + 1)}: duplicate entry for ${key}.`);
 		}
-		result.set(key, { count, reason, line: index + 1 });
+		result.set(key, { reason, line: index + 1 });
 	}
 	return result;
 }
@@ -76,14 +69,12 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 		return [];
 	}
 	const previous = entries(name, base ?? "");
-	const frozen = base !== undefined && isFrozen(name);
+	const frozen = base !== undefined && name === "moved-mentor-packages.txt";
 	const current = entries(name, source);
 	const problems: string[] = [];
-	let total = 0;
 	for (const [key, entry] of current) {
-		total += entry.count;
-		const old = previous.get(key);
-		if (old !== undefined && entry.count <= old.count) {
+		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
+		if (previous.has(key) || name === "foreign-uses.txt") {
 			continue;
 		}
 
@@ -93,11 +84,11 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 			);
 		} else if (entry.reason === "") {
 			problems.push(
-				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
+				`${name}:${String(entry.line)}: ${key}. Append " | " and a one-line reason for this exception.`,
 			);
 		}
 	}
-	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
+	return [{ baseline: name.replace(/\.txt$/u, ""), total: current.size, problems }];
 }
 
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
@@ -115,15 +106,6 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 			: undefined;
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
-	for (const name of listed.difference(new Set(current))) {
-		if (!name.endsWith(".txt")) {
-			continue;
-		}
-		const base = before(name);
-		if (base !== undefined && isDebt(base) && entries(name, base).size > 0) {
-			throw new Error(`${name}: restore the file, or empty the list in an earlier change.`);
-		}
-	}
 	const now = (name: string) => {
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";

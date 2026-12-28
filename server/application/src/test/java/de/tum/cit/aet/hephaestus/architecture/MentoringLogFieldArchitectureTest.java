@@ -56,7 +56,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
     /**
      * The packages that a mentoring class may depend on. A package without a trailing {@code ..} excludes its
      * subpackages, so {@code java.util} excludes {@code java.util.logging}. The mentor's existing dependencies
-     * outside these packages are counted in {@code mentoring-unapproved-types.txt}.
+     * outside these packages are listed in {@code mentoring-unapproved-types.txt}.
      */
     private static final String[] ALLOWED_PACKAGES = Stream.of(
                     "java.lang",
@@ -343,7 +343,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             .should(RAW_DEPENDENCY)
             .because("only a typed emitter may use a telemetry library");
 
-    // A combined ArchUnit condition removes duplicate messages and would undercount repeated dependencies.
     private static final ArchRule NO_DIRECT_WRITES = noClasses()
             .that(OWN_CODE)
             .should(ACCESS_STANDARD_STREAMS)

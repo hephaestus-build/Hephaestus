@@ -23,7 +23,7 @@ it("keeps the main route available and offers a reload when the Hephaestus panel
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,
-		history: createMemoryHistory({ initialEntries: ["/w/acme/teams"] }),
+		history: createMemoryHistory({ initialEntries: ["/w/acme/people"] }),
 		context: { queryClient, auth: undefined },
 	});
 	const onCaughtError = vi.fn();
@@ -40,7 +40,7 @@ it("keeps the main route available and offers a reload when the Hephaestus panel
 		await waitFor(() => expect(onCaughtError).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
 		const caught: unknown = onCaughtError.mock.calls[0]?.[0];
 		expect(caught).toMatchObject({ cause: importFailure });
-		await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("We could not load this page")).toBeNull();
 		// The browser keeps a failed import, so the message offers a page load, not a retry.
 		await screen.findByText("We could not open Ask Hephaestus.");

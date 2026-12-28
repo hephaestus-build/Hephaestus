@@ -66,6 +66,8 @@ import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-pr
 import { usePracticeReviewSettingsMutation } from "@/areas/practices/hooks/use-practice-review-settings";
 import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
+import { ReviewTabs } from "@/areas/reviews/admin/practice-reviews/ReviewTabs";
+import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
@@ -81,6 +83,8 @@ import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infi
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+const NO_SCOPE = {};
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/review")({
 	head: workspaceAdminHead(PAGE_LABELS["review-settings"]),
@@ -124,10 +128,14 @@ function ReviewRoute() {
 	const setSearch = useSearchState();
 
 	const readiness = useReviewReadiness(workspaceSlug);
+	const tabCounts = useReviewTabCounts(workspaceSlug, NO_SCOPE);
 
 	return (
 		<ReviewSettingsPage
 			section={section ?? DEFAULT_REVIEW_SECTION}
+			tabs={
+				<ReviewTabs workspaceSlug={workspaceSlug} entry="practice-reviews" counts={tabCounts} />
+			}
 			onSectionChange={async (next) => {
 				await setSearch((previous) => ({
 					...previous,

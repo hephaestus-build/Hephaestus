@@ -28,8 +28,8 @@ export function LlmKeyRefusedAlert({
 			</AlertTitle>
 			<AlertDescription>
 				{hasApiKey
-					? "Its models cannot answer. Edit the connection and enter a new API key."
-					: "Its models cannot answer. Edit the connection and enter an API key."}{" "}
+					? "Its models cannot answer. Edit the provider and enter a new API key."
+					: "Its models cannot answer. Edit the provider and enter an API key."}{" "}
 				First refused <RelativeTime value={keyRefusedAt} />.
 			</AlertDescription>
 		</Alert>

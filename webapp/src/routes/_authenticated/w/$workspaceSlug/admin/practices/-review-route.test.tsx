@@ -81,6 +81,9 @@ const unclaimed = membership({
 function stubWorkspace(extra: Parameters<typeof server.use>) {
 	server.use(
 		...extra,
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
+		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () => HttpResponse.json(membership({}))),
 		http.get("*/workspaces/:workspaceSlug", () =>
 			HttpResponse.json({
@@ -254,12 +257,13 @@ describe("review route", () => {
 		);
 		await router.load();
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/practices/review");
-		await screen.findByRole("heading", { name: "Review settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /: back to instance workspaces$/u }, ROUTE_RENDER_WAIT);
 		screen.getByText("Tutors administration");
 		expect(screen.queryByRole("link", { name: "Hephaestus" })).toBeNull();
-		const sidebarSettings = screen.getByRole("link", { name: "Workspace settings" });
-		expect(sidebarSettings.getAttribute("href")).toBe("/w/tutors/admin/settings");
+		expect(
+			screen.getAllByRole("link", { name: "Settings" }).map((link) => link.getAttribute("href")),
+		).toContain("/w/tutors/admin/settings");
 		const automatic = await screen.findByRole(
 			"switch",
 			{ name: "Start from work activity" },
@@ -298,7 +302,7 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
-		await screen.findByRole("heading", { name: "Review settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
 
 		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");

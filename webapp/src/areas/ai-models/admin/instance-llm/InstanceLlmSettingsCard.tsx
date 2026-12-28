@@ -102,8 +102,8 @@ function InstanceLlmSettingsForm({ settings, pending, onSave }: InstanceLlmSetti
 					<FieldContent>
 						<FieldLabel>Let workspaces add providers and models</FieldLabel>
 						<FieldDescription>
-							Applies to new provider connections and new models. Existing providers and models
-							remain manageable and are billed to the account that owns their credential.
+							Applies to new providers and new models. Existing providers and models remain
+							manageable and are billed to the account that owns their credential.
 						</FieldDescription>
 					</FieldContent>
 					<Switch
