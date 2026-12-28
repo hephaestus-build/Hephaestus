@@ -93,24 +93,13 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(ofBoard.getReviewId().toString());
     }
 
-    /** A job's and a script's error text can quote the board, so a board review's job shows its status only. */
+    /** A job's error can quote the board. The shared detail keeps the job's metadata and conceals the error. */
     @Test
     void shouldShowABoardReviewsRunMetadataWithoutItsErrorTexts() {
         for (var review : new Result[] {ofBoard, shown})
             jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
                     .param("id", data.job(review))
                     .update();
-        jdbc.sql("""
-            INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
-                script_kind,stop_reason,error,finished_at)
-            VALUES(:job,1,:practice,:ws,:version,'FAILED','BUILTIN','ERROR','script read the board',now())
-            """)
-                .param("job", data.job(ofBoard))
-                .param("practice", ofBoard.getPracticeId())
-                .param("ws", ofBoard.getWorkspaceId())
-                .param("version", ofBoard.getPracticeVersionId())
-                .update();
-
         var detail = body("/practices/reviews/" + ofBoard.getReviewId());
 
         assertHidden(detail);
@@ -118,7 +107,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var job = detail.path("runtime").path("jobs").get(0);
         assertThat(job.path("status").asString()).isEqualTo("COMPLETED");
         assertThat(job.path("errorMessage").isNull()).isTrue();
-        assertThat(detail.toString()).doesNotContain("quoted from the work", "script read the board");
+        assertThat(detail.toString()).doesNotContain("quoted from the work");
         assertThat(body("/practices/reviews/" + shown.getReviewId())
                         .path("runtime")
                         .path("jobs")

@@ -46,10 +46,10 @@ public class ReviewStepsService {
     /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
     public ReviewStepsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
-        var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
-        if (found == null) return new ReviewStepsDTO(reviewId, ReviewContentState.HIDDEN, List.of());
         var state = ReviewContentStates.of(review);
         if (state != ReviewContentState.SHOWN) return new ReviewStepsDTO(reviewId, state, List.of());
+        var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
+        if (found == null) return new ReviewStepsDTO(reviewId, ReviewContentState.HIDDEN, List.of());
         var open = mayOpen(workspaceId, review, found);
         return new ReviewStepsDTO(
                 reviewId,
@@ -96,9 +96,10 @@ public class ReviewStepsService {
     /** One step with its contents. A step of a review that the reader does not read is unknown. */
     public ReviewStepDetailDTO one(long workspaceId, UUID reviewId, UUID stepId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
+        if (ReviewContentStates.of(review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var step = ReviewRunDetails.of(
                 review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
-        if (step == null || ReviewContentStates.of(review) != ReviewContentState.SHOWN) throw unknown(stepId);
+        if (step == null) throw unknown(stepId);
         var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
         boolean stored = contents == ReviewStepContents.STORED;
         return new ReviewStepDetailDTO(

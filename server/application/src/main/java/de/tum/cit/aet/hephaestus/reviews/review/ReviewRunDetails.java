@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 public final class ReviewRunDetails {
     /** Null for a personal review. Then {@code read} does not run, so neither its time nor its failure says anything. */
     public static <T> @Nullable T of(Review review, Supplier<? extends @Nullable T> read) {
-        return review.getAudience() == ReviewAudience.OPERATIONAL ? read.get() : null;
+        return review.getAudience() == ReviewAudience.PERSONAL ? null : read.get();
     }
 
     private ReviewRunDetails() {}
