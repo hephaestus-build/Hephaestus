@@ -34,7 +34,8 @@ class ReviewJobLifecycleTest extends BaseUnitTest {
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(1L);
-        job.keepReport(JsonNodeFactory.instance.objectNode().put("kept", true));
+        ReviewJobFixtures.storedReport(
+                job, JsonNodeFactory.instance.objectNode().put("kept", true));
         job.markCompositionUnrecorded();
         var fence = new AgentRunFence(UUID.randomUUID(), 1L, ReviewRunKind.epoch(0));
         var jobs = mock(ReviewJobRepository.class);

@@ -182,12 +182,13 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-retention"));
         var pending = oldTerminalJob(workspace);
         pending.setProcessingStatus(ProcessingStatus.PENDING);
-        pending.keepReport(objectMapper.createObjectNode().put("receipt", "needed"));
+        ReviewJobFixtures.storedReport(pending, objectMapper.createObjectNode().put("receipt", "needed"));
         var unsettled = oldTerminalJob(workspace);
         unsettled.setProcessingStatus(ProcessingStatus.NONE);
-        unsettled.keepReport(objectMapper.createObjectNode().put("receipt", "not yet settled"));
+        ReviewJobFixtures.storedReport(
+                unsettled, objectMapper.createObjectNode().put("receipt", "not yet settled"));
         var finished = oldTerminalJob(workspace);
-        finished.keepReport(objectMapper.createObjectNode().put("receipt", "delivered"));
+        ReviewJobFixtures.storedReport(finished, objectMapper.createObjectNode().put("receipt", "delivered"));
         var refused = oldTerminalJob(workspace);
         refused.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
         var measured = oldTerminalJob(workspace);

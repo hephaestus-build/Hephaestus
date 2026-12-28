@@ -107,6 +107,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -4117,7 +4118,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "credential-canary",
                 "sourceText",
                 "unrelated-profile-canary")));
-        job.keepReport(mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
+        ReviewJobFixtures.storedReport(job, mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
         agentJobRepository.save(job);
         var first = withProblem
                 ? modelFixtures.resultWithProblem(

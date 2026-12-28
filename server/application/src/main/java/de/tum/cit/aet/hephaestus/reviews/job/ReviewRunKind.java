@@ -532,6 +532,10 @@ public class ReviewRunKind implements RunOwner {
         runs.limit(lease.fence(), properties.compositionRunDeadline(lease.leasedAt()));
     }
 
+    boolean retriesSpent(int spent) {
+        return spent >= runs.capacity().reviewRetries();
+    }
+
     /**
      * Whether a running job that is not admitted may spend one more retry: one more than the limit for a review with
      * saved results, whose next attempt only seals and withholds them.

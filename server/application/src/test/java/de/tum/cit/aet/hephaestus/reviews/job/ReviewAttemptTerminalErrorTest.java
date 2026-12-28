@@ -6,10 +6,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The error a failed attempt records names why it stopped, from the files the sandbox uploaded and the server's own
- * records, as the sandbox's log is not collected.
- */
 class ReviewAttemptTerminalErrorTest extends BaseUnitTest {
 
     private final ObjectMapper mapper = new ObjectMapper();

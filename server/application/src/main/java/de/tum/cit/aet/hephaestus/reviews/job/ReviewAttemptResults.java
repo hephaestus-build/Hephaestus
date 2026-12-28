@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxInfrastructureException;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -106,6 +107,9 @@ public class ReviewAttemptResults {
     }
 
     boolean deadline(ReviewJob job, AgentRunFence fence) {
+        // Each continuation must have finished another practice. A deadline without progress ends the review.
+        if (reviewRuns.progressed(job))
+            return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, null);
         if (finishSaved(job, fence, ReviewStopReason.DEADLINE)) return true;
         boolean ended = terminal.transition(
                         job.getId(),
@@ -114,7 +118,7 @@ public class ReviewAttemptResults {
                         Instant.now(),
                         "The review reached its deadline.")
                 != 0;
-        if (ended) terminal.forgetCompositionInputs(job);
+        if (ended) TransactionCallbacks.afterCommit(() -> terminal.forgetCompositionInputs(job));
         return ended;
     }
 

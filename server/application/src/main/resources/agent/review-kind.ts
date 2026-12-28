@@ -121,7 +121,9 @@ export function reviewKind({
 				JSON.parse(await readFile(path.join(folder, "review.json"), "utf8")),
 			);
 			deadline = input.deadline;
-			if (deadline <= Date.now()) throw new AttemptEndedError();
+			if (deadline <= Date.now()) {
+				throw new AttemptEndedError();
+			}
 			const signal = AbortSignal.any([
 				run.signal,
 				AbortSignal.timeout(Math.min(2_147_483_647, Math.max(0, input.deadline - Date.now()))),

@@ -45,7 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
  * requests sandboxes through, so it holds each sandbox's token and gateway; {@link #drive} then pulls each sandbox's run
  * and measures it over HTTP, as the container does: it reads its workspace from the gateway, starts each assigned
  * practice, asks the review model once through the proxy, stages a result for each practice that started, seals them,
- * uploads its output, and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
+ * and ends its run. Only the model's judgement is a stub: each started practice is MET, citing the
  * pull request's title, or the first element of a team board unless a test names the lines ({@link #citeTeamLines}). In
  * a scan, {@link #judgeFiles} decides each file for each practice, and the sandbox pulls each file's run in turn.
  */
@@ -102,9 +102,9 @@ final class ReviewSandboxStub implements SandboxClaims {
     private enum Loss {
         AFTER_FIRST_START,
         BEFORE_SEAL,
-        /** The sandbox stops after its first staged result, with no upload and no end, as a crashed replica leaves it. */
+        /** The sandbox stops after its first staged result, without ending its run, as a crashed replica leaves it. */
         AFTER_FIRST_STAGE,
-        /** The runner reaches its work limit with practices still open and uploads its partial measurement. */
+        /** The runner reaches its work limit with practices still open and hands the run on. */
         AFTER_FIRST_STAGE_AT_DEADLINE
     }
 
@@ -119,7 +119,7 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     private final AtomicReference<@Nullable Loss> loss = new AtomicReference<>();
     private volatile Consumer<String> afterLostAttempt = runId -> {};
-    private volatile Runnable beforePartialUpload = () -> {};
+    private volatile Runnable beforeDeadline = () -> {};
     private volatile @Nullable BiFunction<String, String, Judgement> files;
     private volatile Function<String, Judgement> repository = slug -> Judgement.met();
     final List<Judged> judged = new CopyOnWriteArrayList<>();
@@ -199,13 +199,12 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     /**
      * The next measurement loses its server after its first practice starts, as a hard restart of the only replica
-     * does: the runner waits out the refused gateway until its work ends, exits retryable, and uploads that exit once
-     * the server is back. The sandbox then pulls the review's next attempt.
+     * does. The driver reports SERVER_UNAVAILABLE when the server is back. The sandbox then pulls the review's next attempt.
      *
-     * @param afterUpload reads what the lost attempt left, given its run's id
+     * @param afterHandOn reads what the lost attempt left, given its run's id
      */
-    void loseGatewayDuringNextMeasurement(Consumer<String> afterUpload) {
-        afterLostAttempt = afterUpload;
+    void loseGatewayDuringNextMeasurement(Consumer<String> afterHandOn) {
+        afterLostAttempt = afterHandOn;
         loss.set(Loss.AFTER_FIRST_START);
     }
 
@@ -213,15 +212,15 @@ final class ReviewSandboxStub implements SandboxClaims {
      * The next measurement loses its server after its practice starts and before it seals, as a hard restart of the
      * only replica does. Unlike {@link #loseGatewayDuringNextMeasurement}, this holds also when every start was withheld.
      *
-     * @param afterUpload reads what the lost attempt left, given its run's id
+     * @param afterHandOn reads what the lost attempt left, given its run's id
      */
-    void loseGatewayBeforeNextSeal(Consumer<String> afterUpload) {
-        afterLostAttempt = afterUpload;
+    void loseGatewayBeforeNextSeal(Consumer<String> afterHandOn) {
+        afterLostAttempt = afterHandOn;
         loss.set(Loss.BEFORE_SEAL);
     }
 
     /**
-     * The next measurement stops after its first staged result. It uploads nothing and does not end its run, so the
+     * The next measurement stops after its first staged result. It does not end its run, so the
      * run keeps its lease until it expires, as when the replica that held the sandbox crashes.
      *
      * @param afterCrash ends what the crash left, given its run's id
@@ -231,8 +230,8 @@ final class ReviewSandboxStub implements SandboxClaims {
         loss.set(Loss.AFTER_FIRST_STAGE);
     }
 
-    void reachDeadlineAfterNextStage(Runnable beforeUpload) {
-        beforePartialUpload = beforeUpload;
+    void reachDeadlineAfterNextStage(Runnable beforeHandOn) {
+        beforeDeadline = beforeHandOn;
         loss.set(Loss.AFTER_FIRST_STAGE_AT_DEADLINE);
     }
 
@@ -300,17 +299,17 @@ final class ReviewSandboxStub implements SandboxClaims {
                     "X-Agent-Epoch",
                     Integer.toString(run.path("epoch").asInt()));
             String base = gateway + "/internal/agent/runs/" + runId;
-            var context = send(base + "/context", headers, null);
-            if (context.statusCode() == 409) {
+            var runtime = send(base + "/runtime", headers, null);
+            if (runtime.statusCode() == 409) {
                 // The attempt ended while it prepared, with nothing left to measure. The runner stops on a 409.
-                calls.add(new Call("context", 409, new String(context.body(), StandardCharsets.UTF_8)));
+                calls.add(new Call("runtime", 409, new String(runtime.body(), StandardCharsets.UTF_8)));
                 continue;
             }
             Loss lost;
             try {
                 lost = measure(claim.name(), gateway + "/internal/llm", base, headers, token);
             } catch (RunEnded ended) {
-                // The server ended the run. The runner stops on a 409, and nothing is left to upload or to end.
+                // The server ended the run. The runner stops on a 409, and no further request is necessary.
                 continue;
             }
             if (lost == null) {
@@ -362,7 +361,9 @@ final class ReviewSandboxStub implements SandboxClaims {
                 var asked = root.putObject("asked")
                         .put("workflow", practice.path("workflow").asString());
                 asked.putArray("practices").add(slug);
-                asked.set("people", practice.path("people"));
+                var people = asked.putArray("people");
+                for (var person : practice.path("people"))
+                    people.add(person.path("id").asString());
                 String parent =
                         mapper.readTree(post(callBase, token, root)).path("id").asString();
                 put(callBase + "/" + parent + "/start", token, mapper.createObjectNode());
@@ -401,14 +402,15 @@ final class ReviewSandboxStub implements SandboxClaims {
                 results.add(ReviewAnswerFixtures.result(slug, fixture).result());
             else
                 for (var person : practice.path("people"))
-                    results.add(ReviewAnswerFixtures.result(slug, fixture, person.asLong())
+                    results.add(ReviewAnswerFixtures.result(
+                                    slug, fixture, person.path("id").asLong())
                             .result());
             end.set("facts", mapper.valueToTree(WorkflowFacts.empty()));
             put(base + "/review/results/" + slug, token, end);
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE_AT_DEADLINE, null)) {
-                beforePartialUpload.run();
-                handOn(base, token, "TIME");
+                beforeDeadline.run();
+                handOn(base, token, "DEADLINE");
                 return Loss.AFTER_FIRST_STAGE_AT_DEADLINE;
             }
         }

@@ -166,12 +166,6 @@ public class ReviewCompletion {
         jobs.saveAndFlush(job);
     }
 
-    public int endedPractices(ReviewJob job) {
-        return membership
-                .endedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId())
-                .size();
-    }
-
     public boolean hasSavedResults(ReviewJob job) {
         return membership.hasSavedResults(job.getWorkspaceId(), job.getReviewId(), job.getId());
     }

@@ -1179,6 +1179,48 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return new ProviderOutages(reviewRuns, usage, runs(), metrics);
     }
 
+    @Test
+    void shouldEndTheRunAtTheWorkDeadlineWithoutSpendingARetry() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var run = new SandboxRun(
+                new AgentSandboxes.LiveSandbox(
+                        UUID.randomUUID(),
+                        job.getWorkspaceId(),
+                        ReviewRunKind.subject(job.getReviewId()),
+                        AgentSandboxKind.REVIEW),
+                fence,
+                AgentRunKind.REVIEW,
+                0);
+        var sandbox = reviewSandboxRuns(claimService(jobs), results(new SimpleMeterRegistry()));
+        transactions.executeWithoutResult(status -> sandbox.end(run, SandboxRunKind.Outcome.HANDED_ON, "DEADLINE"));
+        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
+        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, fence.runId()))
+                .isEqualTo("DEADLINE");
+    }
+
+    @Test
+    void shouldEndAnAttemptWhenTheServerRecordedItsOwnError() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var claimed = jobs.findById(job.getId()).orElseThrow();
+        transactions.executeWithoutResult(status -> jobs.recordDiagnosis(
+                job.getId(),
+                job.getWorkspaceId(),
+                claimed.getAttempt(),
+                fence.runId(),
+                AttemptServerErrors.SERVER_ERROR_KEY,
+                mapper.createObjectNode()
+                        .put("attempt", claimed.getAttempt())
+                        .put("request", "ADMIT")
+                        .put("kind", "DATABASE")
+                        .toString()));
+        unavailable(results(new SimpleMeterRegistry()), job, fence, "SERVER_UNAVAILABLE");
+        var ended = jobs.findById(job.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(ended.getErrorMessage()).contains("admitted the results");
+    }
+
     private void unavailable(ReviewAttemptResults results, ReviewJob job, AgentRunFence fence, String cause) {
         transactions.executeWithoutResult(
                 status -> results.waitForAvailability(jobs.findById(job.getId()).orElseThrow(), fence, cause));

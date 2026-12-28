@@ -97,7 +97,7 @@ class KeptCopiesTest extends BaseUnitTest {
         verify(assignments, never()).syncSources(any(), anyString());
     }
 
-    /** The recorded files go at the expiry, and until its last upload the attempt can need them on another server. */
+    /** The recorded files go at the expiry, and until its last gateway request the attempt can need them on another server. */
     @Test
     void shouldCaptureAgainWhenTheCopyExpiresBeforeTheAttemptMustHaveReturnedItsResult() {
         copy(LAST_USE.minusSeconds(1), Set.of(open.practice().practiceId()));

@@ -306,8 +306,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setExitCode(1);
-        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.FAILED, null);
+        ReviewJobFixtures.storedReport(job, new JsonMapper().createObjectNode(), MeasuredStatus.FAILED, null);
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -628,7 +627,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.keepReport(new JsonMapper().createObjectNode(), MeasuredStatus.TIMED_OUT, null);
+        ReviewJobFixtures.storedReport(job, new JsonMapper().createObjectNode(), MeasuredStatus.TIMED_OUT, null);
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim")
                 .putObject("snapshot")

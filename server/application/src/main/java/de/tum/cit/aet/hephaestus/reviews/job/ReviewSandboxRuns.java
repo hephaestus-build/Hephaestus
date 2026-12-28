@@ -165,7 +165,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                         RunnerEnd.WORKFLOW_FAILURE_KEY,
                         diagnosis)
                 == 0) return false;
-        if (!reviewRuns.progressed(job) && !reviewRuns.mayRetry(job) && results.finishIncomplete(job, fence))
+        if (!reviewRuns.progressed(job) && reviewRuns.retriesSpent(spent) && results.finishIncomplete(job, fence))
             return true;
         var charge = reviewRuns.progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
         return reviewRuns.requeue(job.getId(), fence, charge, Duration.ZERO, null);

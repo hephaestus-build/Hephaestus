@@ -235,7 +235,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             Path stoppedRoot;
             try (var first = replica(folders.resolve("first"), lostCommitReply)) {
                 stoppedRoot = first.layout().root();
-                var prepared = call(first, "/runtime", null, fence.epoch());
+                var prepared = call(first, "/runtime", fence.epoch());
                 assertThat(prepared.statusCode()).isEqualTo(lostCommitReply ? 503 : 200);
                 var recorded = jobs.findById(job.getId()).orElseThrow();
                 frozen = Objects.requireNonNull(recorded.getCapture()).path("program");
@@ -258,9 +258,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 assertThat(attempt.runId()).isEqualTo(fence.runId());
                 assertThat(attempt.epoch()).isEqualTo(fence.epoch());
             });
-            assertThat(call(second, "/runtime", null, fence.epoch() + 1).statusCode())
-                    .isEqualTo(409);
-            var resumed = call(second, "/runtime", null, fence.epoch());
+            assertThat(call(second, "/runtime", fence.epoch() + 1).statusCode()).isEqualTo(409);
+            var resumed = call(second, "/runtime", fence.epoch());
             assertThat(resumed.statusCode()).isEqualTo(200);
             assertThat(mapper.readTree(resumed.body())
                             .path("workspaceByteBudget")
@@ -268,7 +267,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                     .isPositive();
             assertThat(jobs.findById(job.getId()).orElseThrow().getExecutionStartedAt())
                     .isEqualTo(started);
-            var workspace = call(second, "/runtime/workspace", null, fence.epoch());
+            var workspace = call(second, "/runtime/workspace", fence.epoch());
             assertThat(workspace.statusCode()).isEqualTo(200);
             assertThat(workspace.headers().firstValue("Content-Type")).hasValue("application/gzip");
             assertThat(workspace.headers().firstValueAsLong("Content-Length")).hasValue(workspace.body().length);
@@ -276,10 +275,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("context/input.txt", CAPTURED)
                     .containsEntry("program.js", PROGRAM);
             second.custody().releaseJob(job.getId());
-            assertThat(call(second, "/runtime", null, fence.epoch()).statusCode())
-                    .isEqualTo(200);
-            assertThat(call(second, "/runtime/workspace", null, fence.epoch()).body())
-                    .isEqualTo(workspace.body());
+            assertThat(call(second, "/runtime", fence.epoch()).statusCode()).isEqualTo(200);
+            assertThat(call(second, "/runtime/workspace", fence.epoch()).body()).isEqualTo(workspace.body());
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM review_attempt_input WHERE workspace_id=? AND job_id=?",
                             Integer.class,
@@ -299,8 +296,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 kind.lock(fence.run());
                 kind.completeAnswers(jobs.findById(job.getId()).orElseThrow(), fence);
             });
-            assertThat(call(second, "/runtime", null, fence.epoch()).statusCode())
-                    .isEqualTo(409);
+            assertThat(call(second, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             var ended = jobs.findById(job.getId()).orElseThrow();
             assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(ended.getRunId()).isNotEqualTo(fence.runId());
@@ -327,8 +323,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordAConfirmedPublicationRollbackAndNeverRecaptureTheSameLease() throws Exception {
         try (var replica = replica(folders.resolve("rollback"), Publication.ROLLED_BACK)) {
-            assertThat(call(replica, "/runtime", null, fence.epoch()).statusCode())
-                    .isEqualTo(409);
+            assertThat(call(replica, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             var failed = jobs.findById(job.getId()).orElseThrow();
             assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
             assertThat(failed.getExecutionStartedAt()).isNull();
@@ -339,8 +334,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             // The injected cause is a TransactionSystemException, which PreparationFailure classifies as DATABASE.
             assertThat(capture.path("preparationFailure").path("kind").asString())
                     .isEqualTo("DATABASE");
-            assertThat(call(replica, "/runtime", null, fence.epoch()).statusCode())
-                    .isEqualTo(409);
+            assertThat(call(replica, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             assertThat(captures).hasValue(1);
         }
     }
@@ -348,8 +342,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordOneStopWhenCompletionFailsAfterProvenancePublishes() throws Exception {
         try (var replica = replica(folders.resolve("completion-failure"), Publication.COMPLETION_FAILED)) {
-            assertThat(call(replica, "/runtime", null, fence.epoch()).statusCode())
-                    .isEqualTo(409);
+            assertThat(call(replica, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             var stopped = jobs.findById(job.getId()).orElseThrow();
             assertThat(stopped.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
             assertThat(stopped.getExecutionStartedAt()).isNull();
@@ -361,8 +354,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             assertThat(capture.path("preparationFailure").path("kind").asString())
                     .isEqualTo("DATABASE");
             Instant stoppedAt = Objects.requireNonNull(stopped.getCompletedAt());
-            assertThat(call(replica, "/runtime", null, fence.epoch()).statusCode())
-                    .isEqualTo(409);
+            assertThat(call(replica, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             var unchanged = jobs.findById(job.getId()).orElseThrow();
             assertThat(unchanged.getCompletedAt()).isEqualTo(stoppedAt);
             assertThat(RuntimeJobTestData.spent(jdbc, unchanged)).isZero();
@@ -375,7 +367,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheClaimWhileThePublicationOutcomeCannotBeRead() throws Exception {
         try (var first = replica(folders.resolve("unreadable"), Publication.UNREADABLE);
                 var second = replica(folders.resolve("healthy"), Publication.NORMAL)) {
-            var unknown = call(first, "/runtime", null, fence.epoch());
+            var unknown = call(first, "/runtime", fence.epoch());
             assertThat(unknown.statusCode()).isEqualTo(503);
             assertThat(unknown.headers().firstValue("Retry-After")).hasValue("1");
             var committed = jobs.findById(job.getId()).orElseThrow();
@@ -386,12 +378,11 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             Instant started = Objects.requireNonNull(committed.getExecutionStartedAt());
             assertThat(Objects.requireNonNull(committed.getCapture()).has("preparationFailure"))
                     .isFalse();
-            var restored = call(second, "/runtime", null, fence.epoch());
+            var restored = call(second, "/runtime", fence.epoch());
             assertThat(restored.statusCode()).isEqualTo(200);
-            assertThat(mapper.readTree(restored.body()).path("workDeadline").asLong())
-                    .isEqualTo(started.plusSeconds(600)
-                            .truncatedTo(ChronoUnit.SECONDS)
-                            .toEpochMilli());
+            var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
+            assertThat(second.kind().attempt(run).orElseThrow().workDeadline())
+                    .isEqualTo(started.plusSeconds(600).truncatedTo(ChronoUnit.SECONDS));
             assertThat(captures).hasValue(1);
         }
     }
@@ -667,13 +658,11 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 "--hephaestus.sandbox.gateway.port=0");
     }
 
-    private HttpResponse<byte[]> call(Replica replica, String route, byte @Nullable [] body, int epoch)
-            throws Exception {
-        return call(replica.web(), route, body, epoch);
+    private HttpResponse<byte[]> call(Replica replica, String route, int epoch) throws Exception {
+        return call(replica.web(), route, epoch);
     }
 
-    private HttpResponse<byte[]> call(
-            ConfigurableApplicationContext web, String route, byte @Nullable [] body, int epoch) throws Exception {
+    private HttpResponse<byte[]> call(ConfigurableApplicationContext web, String route, int epoch) throws Exception {
         int port = web.getBean(SandboxGatewayConnector.class).port();
         var request = HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + port + "/internal/agent/runs/" + fence.runId() + route))

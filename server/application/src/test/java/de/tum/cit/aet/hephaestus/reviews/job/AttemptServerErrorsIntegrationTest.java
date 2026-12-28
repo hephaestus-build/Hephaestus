@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ class AttemptServerErrorsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheServersOwnErrorOnTheRunningAttemptOnly() {
         ReviewJob job = runningJob();
-        var metrics = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        var metrics = new SimpleMeterRegistry();
         var errors = new AttemptServerErrors(jobs, mapper, transactions, metrics);
         var identity = new AdmissionIdentity(
                 job.getId(), job.getWorkspaceId(), job.getAttempt(), Objects.requireNonNull(job.getRunId()));

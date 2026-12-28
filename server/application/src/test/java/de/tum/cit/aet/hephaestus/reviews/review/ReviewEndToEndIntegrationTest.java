@@ -947,14 +947,14 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * The only server is lost while the sandbox measures. The runner exits retryable once its work ends, so the attempt
+     * The only server is lost while the sandbox measures. The driver reports SERVER_UNAVAILABLE, so the attempt
      * runs again: a lost server is never a finding about the work, nor a failed review.
      */
     @Test
     void shouldRunTheAttemptAgainWhenItsServerIsLostDuringExecution() {
         var lost = new AtomicReference<Map<String, @Nullable Object>>();
         sandbox.loseGatewayDuringNextMeasurement(runId -> lost.set(jdbc.queryForMap(
-                "SELECT j.status AS job, j.exit_code, j.capture IS NOT NULL AS prepared, r.state AS run, r.attempt,"
+                "SELECT j.status AS job, j.capture IS NOT NULL AS prepared, r.state AS run, r.attempt,"
                         + " v.status AS review, v.stop_reason FROM review_job j JOIN agent_run r ON r.id = j.run_id"
                         + " JOIN review v ON v.id = j.review_id WHERE j.run_id = ?::uuid",
                 runId)));
@@ -962,12 +962,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reviewed = review(Between.NOTHING);
 
         assertThat(lost.get())
-                .as("the lost attempt waits for its next one, with one retry spent: %s", reviewed.calls())
+                .as("the lost attempt waits for its next one, without spending a retry: %s", reviewed.calls())
                 .containsEntry("job", "QUEUED")
-                .containsEntry("exit_code", null)
                 .containsEntry("prepared", true)
                 .containsEntry("run", "QUEUED")
-                .containsEntry("attempt", 1)
+                .containsEntry("attempt", 0)
                 .containsEntry("stop_reason", null);
         assertThat(lost.get().get("review")).isIn("QUEUED", "RUNNING");
         assertMeasured(reviewed);
@@ -1826,7 +1825,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sandbox.calls)
                 .as("the attempt stops at its preparation")
                 .anySatisfy(
-                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
+                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("runtime 409"))
                 .noneMatch(call -> call.path().startsWith("results/")
                         || call.path().equals("completions")
                         || call.path().equals("review/end"));
@@ -2744,7 +2743,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sandbox.calls)
                 .as("the attempt after the crash stops at its preparation")
                 .anySatisfy(
-                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("context 409"))
+                        call -> assertThat(call.path() + " " + call.status()).isEqualTo("runtime 409"))
                 .noneSatisfy(call -> assertThat(call.path()).isEqualTo("review/end"))
                 .filteredOn(call -> call.path().equals("completions"))
                 .hasSize(1);

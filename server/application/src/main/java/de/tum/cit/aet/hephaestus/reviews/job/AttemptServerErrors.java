@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
@@ -52,7 +52,7 @@ public class AttemptServerErrors {
             ObjectMapper mapper,
             PlatformTransactionManager transactions,
             MeterRegistry registry) {
-        errors = registry.counter(AgentMetrics.AGENT_JOB_SERVER_ERROR);
+        errors = registry.counter(PracticeMetrics.AGENT_JOB_SERVER_ERROR);
         this.jobs = jobs;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactions);

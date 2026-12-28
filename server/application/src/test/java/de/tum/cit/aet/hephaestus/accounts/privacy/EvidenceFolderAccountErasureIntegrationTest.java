@@ -672,8 +672,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(identities(unvouched))
                 .as("what it does name still indexes erasure")
                 .contains("https://legacy.example#8");
-        assertThat(evidence.receipts().traceCustody(unvouched.getId(), workspace.getId(), 0))
-                .isEqualTo(EvidenceReceipts.TraceCustody.UNINDEXED_DEPENDENCY);
+        assertThat(evidence.receipts().completeReceipt(unvouched.getId(), workspace.getId(), 0))
+                .isEmpty();
     }
 
     /** A second attempt can read the first one's inputs, so the maker stays one, also if they only commented since. */
@@ -936,8 +936,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(payload(running).path("dependencies").asString())
                     .as("refused words never entered the attempt's copy")
                     .isEqualTo("COMPLETE");
-            assertThat(evidence.receipts().traceCustody(running.getId(), workspace.getId(), 0))
-                    .isEqualTo(EvidenceReceipts.TraceCustody.INDEXED);
+            assertThat(evidence.receipts().completeReceipt(running.getId(), workspace.getId(), 0))
+                    .isPresent();
 
             jdbc.update("UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=?", running.getId());
             String before = payload(running).toString();
@@ -954,8 +954,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                             "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, running.getId()))
                     .isEqualTo("ERASED");
             assertThat(payload(running).toString()).isEqualTo(before);
-            assertThat(evidence.receipts().traceCustody(running.getId(), workspace.getId(), 0))
-                    .isEqualTo(EvidenceReceipts.TraceCustody.NOT_HELD);
+            assertThat(evidence.receipts().completeReceipt(running.getId(), workspace.getId(), 0))
+                    .isEmpty();
         }
     }
 

@@ -359,7 +359,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, queued))
-                .as("the original baseline still proves progress")
+                .as("the saved answer still proves progress")
                 .isZero();
     }
 

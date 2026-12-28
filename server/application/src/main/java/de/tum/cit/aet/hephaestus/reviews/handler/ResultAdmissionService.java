@@ -301,10 +301,6 @@ public class ResultAdmissionService {
         return completion.hasSavedResults(job);
     }
 
-    public int endedPractices(ReviewJob job) {
-        return completion.endedPractices(job);
-    }
-
     /** At the retry limit, preserve completed practices and record why the remaining work stopped. */
     public void finishInterrupted(AdmissionIdentity identity, ReviewStopReason reason) {
         withAttemptFolder(identity, open -> {

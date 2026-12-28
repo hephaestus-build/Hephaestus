@@ -234,6 +234,7 @@ public class ReviewJob {
     @RawObservationAccess
     private @Nullable String measuredError;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "exit_code")
     private @Nullable Integer exitCode;
 
@@ -343,31 +344,12 @@ public class ReviewJob {
         return ended && this.attempt == attempt && this.runId.equals(runId);
     }
 
-    /** Keeps an attempt's report in place of the earlier report, outcome and measurement's end. */
-    public void keepReport(JsonNode report) {
-        replaceOutput(report, null, null, null);
-    }
-
-    /** Keeps the report of a measurement that did not complete, with how it ended. */
-    public void keepReport(JsonNode report, MeasuredStatus status, @Nullable String error) {
-        replaceOutput(report, null, status, error);
-    }
-
-    /** Records why the job ends, in place of the report and the measurement's end. The caller ends the job. */
+    /** A refusal clears the report and the measurement that an earlier release could store. */
     public void dropReport(RefusalOutcome outcome) {
-        replaceOutput(null, outcome, null, null);
-    }
-
-    /** An update of {@link ReviewJobRepository} that sets an outcome replaces the same four columns together. */
-    private void replaceOutput(
-            @Nullable JsonNode report,
-            @Nullable RefusalOutcome outcome,
-            @Nullable MeasuredStatus status,
-            @Nullable String error) {
-        this.output = report;
+        this.output = null;
         this.outcome = outcome;
-        this.measuredStatus = status;
-        this.measuredError = error;
+        this.measuredStatus = null;
+        this.measuredError = null;
     }
 
     /** Keeps the report, the measurement and the admitted results when composition cannot record all its decisions. */
