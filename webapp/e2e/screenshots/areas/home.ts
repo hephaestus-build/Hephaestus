@@ -8,6 +8,7 @@ import type {
 	PersonalGoal,
 	PracticePageFeedback,
 	WorkspaceMembership,
+	WorkspaceProviders,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -74,6 +75,12 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	const student = !instanceAdmin && !teacher;
 	const ownPlan = teacher ? { ...plan, inAudience: false, youAreContact: true } : plan;
 	return [
+		http.get("*/api/workspaces/providers", () =>
+			HttpResponse.json({
+				creationPolicy: "ADMIN_ONLY",
+				available: [],
+			} satisfies WorkspaceProviders),
+		),
 		http.get("*/api/user/personal-goal", () =>
 			HttpResponse.json({
 				revision: student ? 1 : 0,

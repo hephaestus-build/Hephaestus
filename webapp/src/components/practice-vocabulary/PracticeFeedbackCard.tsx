@@ -695,6 +695,7 @@ function WordedCard({
 				<StatusBadge
 					def={FEEDBACK_STATE_DEFS[state]}
 					className={FEEDBACK_STATE_DEFS[state].className}
+					hidden={insideDisclosure}
 				/>
 			</span>
 		</div>

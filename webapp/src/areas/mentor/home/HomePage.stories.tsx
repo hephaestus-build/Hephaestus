@@ -77,6 +77,8 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 									practiceName: row.feedback.practice,
 									practiceSlug: row.feedback.practiceSlug,
 									headline: row.feedback.headline,
+									preparedAt,
+									timestamp: preparedAt,
 									state: "open",
 									reviewedWork: (row.feedback.id === "verification" ? [219, 223] : [214, 226]).map(
 										(number) => ({

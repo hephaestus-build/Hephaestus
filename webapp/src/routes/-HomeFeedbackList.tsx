@@ -207,6 +207,7 @@ function FeedbackCardWithActions({
 		}
 	};
 	const { writable, canDisagree } = responseAccess(card);
+	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
 
 	return (
 		<PracticeFeedbackCard
@@ -244,6 +245,18 @@ function FeedbackCardWithActions({
 						}}
 					/>
 				)
+			}
+			onRemoveComments={
+				copyTarget !== null
+					? () => {
+							const target = { workspaceSlug, feedbackId: copyTarget };
+							void removeFromCopy(async () => {
+								await answer.mutateAsync({ path: target, body: { resolution: "DISAGREE" } });
+								await removal.mutateAsync({ path: target });
+								await detail.refetch();
+							});
+						}
+					: undefined
 			}
 			{...details}
 			onOpenObservation={
@@ -295,6 +308,15 @@ function FeedbackCardWithActions({
 			onCancelResponse={() => setDraft(undefined)}
 		/>
 	);
+}
+
+async function removeFromCopy(remove: () => Promise<unknown>) {
+	try {
+		await remove();
+		toast.success("Removal requested.");
+	} catch (error) {
+		toast.error(problemDetailOf(error, "We could not request removal. Try again."));
+	}
 }
 
 function responseAccess(card: PracticePageFeedback | undefined) {

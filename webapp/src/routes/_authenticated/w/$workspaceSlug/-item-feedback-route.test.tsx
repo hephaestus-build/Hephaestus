@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type {
 	FeedbackResponse,
 	HomeFeedback,
+	PracticePageCopyOnly,
 	PracticePageFeedback,
 	ProfileReview,
 } from "@/api/types.gen";
@@ -240,6 +241,63 @@ describe("the page a comment on the work links to", () => {
 			{ resolution: "DISAGREE", note },
 			{ resolution: "DISAGREE", note },
 		]);
+	});
+
+	it("answers feedback on the work before asking to remove its remaining copy", async () => {
+		const copyId = "00000000-0000-4000-8000-000000000404";
+		const headline = "This page no longer shows this feedback";
+		const calls: unknown[] = [];
+		const copy: PracticePageCopyOnly = {
+			kind: "COPY_ONLY",
+			id: copyId,
+			item: ratedReview.review.item,
+			preparedAt: row.feedback.preparedAt,
+			copy: { state: "POSTED", deadline: null, removable: true },
+			disagreeWith: row.feedback.id,
+		};
+		server.use(
+			http.get("*/user/home/feedback", () =>
+				HttpResponse.json({
+					feedback: [{ ...row, feedback: { ...row.feedback, id: copyId, headline, open: false } }],
+					unavailable: [],
+				}),
+			),
+			http.post(READ_PATH, () => HttpResponse.json(copy)),
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", () =>
+				HttpResponse.json({
+					copyState: "POSTED",
+					item: copy.item,
+					copies: [],
+					problems: [],
+					postedAt: copy.preparedAt,
+				}),
+			),
+			http.put(ANSWER_PATH, async ({ request, params }) => {
+				calls.push([params.feedbackId, await request.json()]);
+				return HttpResponse.json({ resolution: "DISAGREE" } satisfies FeedbackResponse);
+			}),
+			http.post(
+				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/comment-removal",
+				({ params }) => {
+					calls.push([params.feedbackId, "remove"]);
+					return new HttpResponse(null, { status: 204 });
+				},
+			),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+		await userEvent.click(
+			await screen.findByRole("button", { name: new RegExp(`^${headline}`, "u") }),
+		);
+		await userEvent.click(await screen.findByRole("button", { name: "Disagree" }));
+		await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" });
+		expect(calls).toStrictEqual([]);
+		await userEvent.click(screen.getByRole("button", { name: "Disagree and remove" }));
+		await waitFor(() =>
+			expect(calls).toStrictEqual([
+				[row.feedback.id, { resolution: "DISAGREE" }],
+				[row.feedback.id, "remove"],
+			]),
+		);
 	});
 
 	it("does not ask for anything when the address names no item", async () => {

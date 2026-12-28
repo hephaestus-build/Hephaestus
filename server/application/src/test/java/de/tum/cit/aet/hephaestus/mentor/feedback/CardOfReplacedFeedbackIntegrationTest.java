@@ -226,7 +226,30 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var first = posted();
         withEvidence(first);
         replaceUnanswered(first, otherWork());
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        var oldCard = onThePage(first);
+        assertThat(oldCard.path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(json(client.post()
+                        .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page/"
+                                + first + "/read")
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()))
+                .isEqualTo(oldCard);
+        var home = json(client.get()
+                .uri("/user/home/feedback")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        assertThat(home.path("feedback")).anySatisfy(row -> {
+            var copy = row.path("feedback");
+            assertThat(copy.path("id").asString()).isEqualTo(first.toString());
+            assertThat(copy.path("isNew").asBoolean()).isFalse();
+            assertThat(copy.path("open").asBoolean()).isFalse();
+            assertThat(copy.path("workItemId").asString())
+                    .isEqualTo(oldCard.path("item").path("id").asString());
+        });
 
         withdraw();
 
