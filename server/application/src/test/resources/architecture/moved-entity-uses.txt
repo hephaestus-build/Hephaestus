@@ -10,23 +10,22 @@
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x8
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation$Custody -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x8
-de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 
 # Reviews owns reviews.job.ReviewJob. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x11
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x8
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x39
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x15
 de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1
 de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
-de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x46
+de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x33
 de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x5
 de.tum.cit.aet.hephaestus.mentor.handler.PublicHistoryReads -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x2
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x10
-de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
+de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x30
 
 # Reviews owns reviews.model.Problem. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Problem x1
@@ -36,7 +35,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaes
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.model.Result x12
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.reviews.model.Result x34
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService -> de.tum.cit.aet.hephaestus.reviews.model.Result x20
@@ -46,7 +44,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader$Sel
 
 # Reviews owns reviews.review.model.Review. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x17
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
 # Work owns work.scm.domain.issuecomment.IssueComment. Pass its id or a value instead of the row.

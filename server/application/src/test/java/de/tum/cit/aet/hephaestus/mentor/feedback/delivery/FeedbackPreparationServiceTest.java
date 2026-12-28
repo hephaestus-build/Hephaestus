@@ -223,7 +223,7 @@ class FeedbackPreparationServiceTest {
                         Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
         var window = new FeedbackStore.PageAnswerWindow(Set.of(resultId, visible));
 
-        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window);
+        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), window);
         assertThat(prepared.draft().state()).isEqualTo(FeedbackState.READY);
         assertThat(prepared.draft().basis())
                 .extracting(FeedbackBasisInput::resultId)
@@ -352,7 +352,7 @@ class FeedbackPreparationServiceTest {
             case "END" -> new Results.Held.Ended(ResultEndReason.WORK_CHANGED);
             default -> new Results.Held.Stands();
         };
-        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), false, null)
+        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), null)
                 .draft();
     }
 

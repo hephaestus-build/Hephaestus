@@ -61,11 +61,10 @@ class GitLabFeedbackCopyReaderTest {
     private static final String GRAPHQL_TIME = "2026-01-01T00:00:00Z";
 
     @Test
-    void shouldReadActualRenderingAndTheRestRangeOfTheSameObservedNote() {
+    void shouldReadActualWordsAndTheRestRangeOfTheSameObservedNote() {
         var actual = read(data(note()), rest());
         assertThat(actual.status()).isEqualTo(CopyReadback.Status.FOUND);
         assertThat(actual.body()).isEqualTo("Actual provider text\n" + MARKER);
-        assertThat(actual.renderedBody()).isEqualTo("<p>Actual rendered text</p>");
         assertThat(actual.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CommentAnchor.Side.NEW));
     }
 
@@ -334,7 +333,6 @@ class GitLabFeedbackCopyReaderTest {
         ((ObjectNode) data.path("project")).set("issue", data.path("project").path("mergeRequest"));
         assertThat(read(data, rest(), true)).satisfies(actual -> {
             assertThat(actual.status()).isEqualTo(CopyReadback.Status.FOUND);
-            assertThat(actual.renderedBody()).isEqualTo("<p>Actual rendered text</p>");
             assertThat(actual.anchor()).isNull();
         });
     }
@@ -431,7 +429,6 @@ class GitLabFeedbackCopyReaderTest {
         var note = MAPPER.createObjectNode()
                 .put("id", "gid://gitlab/Note/1")
                 .put("body", "Actual provider text\n" + MARKER)
-                .put("bodyHtml", "<p>Actual rendered text</p>")
                 .put("updatedAt", GRAPHQL_TIME)
                 .put("system", false)
                 .put("internal", false)
