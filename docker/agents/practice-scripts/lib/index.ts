@@ -1,21 +1,19 @@
 import type { z } from "zod";
 
-import { jsonData } from "./helpers.ts";
 import type { Result } from "./result.ts";
-import { runtime } from "./runtime.ts";
+import { runtime, labels } from "./runtime.ts";
 import type {
 	AgentOptions,
 	Person,
 	Budget,
 	WorkflowInput,
-	Check,
 	Parallel,
 	Practice,
 	Work,
 } from "./workflow.ts";
 
 export { ROLES, SOURCES } from "./workflow.ts";
-export { batches, decideEach, perPerson } from "./helpers.ts";
+export { agent, batches, decideEach, perPerson } from "./helpers.ts";
 export { z } from "zod";
 export { evidence, problem, result, SEVERITIES } from "./result.ts";
 export type { Evidence, Problem, Result } from "./result.ts";
@@ -23,31 +21,6 @@ export type { Evidence, Problem, Result } from "./result.ts";
 export type * from "./workflow.ts";
 export type { WorkFile, WorkLine, WorkMatch, WorkViews, WithEvidence } from "./work.ts";
 
-export function agent<S extends z.ZodType>(
-	prompt: string,
-	options: AgentOptions & { schema: S; check?: Check<z.output<S>> },
-): Promise<z.output<S>>;
-export function agent(prompt: string, options?: AgentOptions): Promise<string>;
-export async function agent(
-	prompt: string,
-	options?: AgentOptions & { schema?: z.ZodType; check?: Check<never> },
-) {
-	try {
-		if (options === undefined) {
-			return await runtime().agent(prompt);
-		}
-		const { data, ...rest } = options;
-		return await runtime().agent(prompt, {
-			...rest,
-			data: data === undefined ? undefined : jsonData(data),
-		});
-	} catch (error) {
-		if (error instanceof Error && options?.label !== undefined) {
-			labels.set(error, options.label);
-		}
-		throw error;
-	}
-}
 type CallOptions = Pick<AgentOptions, "label" | "phase">;
 export function workflow<S extends z.ZodType>(
 	name: string,
@@ -92,7 +65,6 @@ export const budget: Budget = {
 	remaining: () => runtime().budget.remaining(),
 };
 
-const labels = new WeakMap<Error, string>();
 export const parallel: Parallel = async (thunks) =>
 	Promise.all(
 		thunks.map(async (run, index) => {

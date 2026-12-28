@@ -1,14 +1,12 @@
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import { addAbortListener } from "node:events";
-import nodePath from "node:path";
 import { constrainedMemory } from "node:process";
 
 import { json } from "../lib/core/ipc.ts";
 import { canonicalJson } from "../lib/core/json.ts";
 import { errorWith, workflowFailure } from "../lib/core/workflow-failure.ts";
-import { result } from "../lib/result.ts";
-import type { Effort, Json } from "../lib/workflow.ts";
-import { answerTo, keepOrigins, promptFor } from "./answers.ts";
+import type { Effort, Json, Person, Practice } from "../lib/workflow.ts";
+import { answerTo, resultsOf, promptFor } from "./answers.ts";
 import { hash, openCapture, type Capture } from "./capture.ts";
 import {
 	AttemptEndedError,
@@ -17,22 +15,17 @@ import {
 	type Call,
 	type CallEnd,
 	type Failure,
-	type ReviewPractice,
+	type Facts,
+	type Answered,
 	type RunReview,
 	type WorkflowPackage,
 } from "./contract.ts";
-import { askedFor, bytesOf, logRecord, refusedRecord, toolRecord } from "./journal-size.ts";
+import { askedFor, logRecord, refusedRecord, toolRecord } from "./journal-size.ts";
 import { contextSize } from "./parts.ts";
-import { needsPlaceNames, placeNameFault } from "./place-names.ts";
 import { endsAttempt, PROGRAM_MEMORY, runProgram, type ProgramRequest } from "./program.ts";
 import { agentQueue } from "./queue.ts";
 
 type Scope = ReturnType<Capture["scope"]>;
-
-const MAX_AGENTS_IN_PRACTICE = 200;
-// Reserve a program for review.ts and two 256 MiB tool processes outside this pool.
-const RESERVED_MEMORY = PROGRAM_MEMORY + 512 * 1024 * 1024;
-const PACKAGE_NAME = /^[a-zA-Z0-9_-]+$/u;
 
 export const runReview: RunReview = async (input, outside) => {
 	const controller = new AbortController();
@@ -65,99 +58,99 @@ export const runReview: RunReview = async (input, outside) => {
 			1,
 			Math.min(
 				input.limits.agentsAtOnce,
-				memory === 0 ? Infinity : Math.floor((memory - RESERVED_MEMORY) / PROGRAM_MEMORY),
+				memory === 0 ? Infinity : Math.floor((memory - 2 * PROGRAM_MEMORY) / PROGRAM_MEMORY),
 			),
 		),
 	);
 	const ordinal = new Map<string, number>();
-	const practices = new Map(input.practices.map((practice) => [practice.key, practice]));
+	// A parent waiting for its package workflow must not occupy the last slot that child needs.
+	const nested = agentQueue(1);
+	const frozen = new Map(Object.entries(input.workflows));
 	const trialFailures = new Map<string, Failure>();
-	const origins = new Map<string, Set<string>>();
-	const handled = new Map<string, { scope: Scope; result?: Json }>();
-	const agentsOf = new Map<string, number>();
+	const people = input.people.map(({ id, name, roles }) => ({ id, name, roles }));
+	const by = Object.fromEntries(
+		input.people.flatMap((person) => person.identities.map((identity) => [identity, person.id])),
+	);
+	const meters = new Set<(tokens: number) => void>();
 	let calls = 0;
-	const dataBytes = Math.max(1000, sizes.prompt - 4096);
-
-	function identify(
-		practice: string,
-		parent: Call | undefined,
-		branch: string | undefined,
-		identity: Json,
-	) {
-		signal.throwIfAborted();
-
-		const inputDigest = hash(canonicalJson([practice, identity]));
-		const base = canonicalJson([inputDigest, parent?.key ?? "", branch ?? ""]);
-		const count = ordinal.get(base) ?? 0;
-		ordinal.set(base, count + 1);
-		return { input: inputDigest, key: hash(canonicalJson([base, count])) };
+	let spent = 0;
+	function charge(answer: Answered) {
+		spent += answer.tokens;
+		for (const meter of meters) {
+			meter(spent);
+		}
+		return answer.value;
 	}
-
+	function identify(parent: Call | undefined, what: unknown) {
+		const key = hash(canonicalJson([parent?.key, what]));
+		const count = ordinal.get(key) ?? 0;
+		ordinal.set(key, count + 1);
+		return hash(canonicalJson([key, count]));
+	}
+	interface Frame {
+		practices: readonly Practice[];
+		people: readonly Person[];
+		scope: Scope;
+		row?: { call: Call; id: string };
+		agents: Facts["agents"];
+		replayed: Facts["read"][number][];
+		tokens: number;
+		failed?: Failure;
+		logs: ReturnType<typeof logRecord>;
+	}
 	async function end(
 		call: Call,
 		id: string,
 		value: CallEnd,
-		tokens: number,
 		task?: Pick<AgentTask, "prompt" | "system" | "schema">,
 	) {
 		signal.throwIfAborted();
 		const stored = await server.end(id, value);
-		const recorded =
-			stored === undefined || !("answer" in value)
-				? value
-				: { ...value, answer: stored.value, searched: stored.searched, tokens: stored.tokens };
-		outside.record?.({ ...call, task, end: recorded, tokens: stored?.tokens ?? tokens });
+		outside.record?.({
+			...call,
+			task,
+			end: stored ? { ...value, answer: stored.value } : value,
+			tokens: stored?.tokens ?? 0,
+		});
 		return stored;
 	}
-
-	async function runAgent(
-		message: ProgramRequest,
-		parent: Call,
-		parentId: string,
-		practice: ReviewPractice,
-		scope: Scope,
-	) {
+	async function runAgent(message: ProgramRequest, frame: Frame) {
+		const { scope } = frame;
 		const { request } = message;
 		if (request.op !== "agent") {
 			throw new Error("Expected an agent request.");
 		}
 		const model = request.model ?? "strong";
-		if (message.meta.models !== undefined || message.practiceMeta.models !== undefined) {
+		if (message.meta.models !== undefined) {
 			throw new Error("This workflow cannot call an agent.");
 		}
 		const phase = phaseOf(message, request.phase);
 		const modelSpec = (model === "quick" ? input.models.quick : null) ?? input.models.strong;
-		const count = (agentsOf.get(practice.key) ?? 0) + 1;
-		agentsOf.set(practice.key, count);
-		if (count > MAX_AGENTS_IN_PRACTICE || (calls += 1) > input.limits.calls) {
-			const why =
-				count > MAX_AGENTS_IN_PRACTICE
-					? `The practice reached its limit of ${MAX_AGENTS_IN_PRACTICE} agents.`
-					: "The review reached its call limit.";
-			throw errorWith({ reason: "LIMIT", message: why });
+		calls += 1;
+		if (calls > Math.min(1000, input.limits.calls)) {
+			throw errorWith({ reason: "LIMIT", message: "The review reached its agent limit." });
 		}
 		const effort =
 			request.effort === undefined
 				? (modelSpec.efforts.at(-1) ?? null)
 				: nearestEffort(request.effort, modelSpec.efforts);
 		const parts = scope.resolveParts(request.parts);
-		const placeNames = needsPlaceNames(input.kind);
+
 		const trace = {
 			...promptFor(
 				request.prompt,
 				parts,
 				request.data,
-				practice.person,
+				frame.people,
 				request.schema !== undefined,
 				await scope.gaps(),
 				contextSize(modelSpec.contextTokens).prompt -
 					(request.schema === undefined ? 0 : Buffer.byteLength(JSON.stringify(request.schema))),
-				placeNames,
 			),
 			schema: request.schema,
 		};
 		const call: Call = {
-			...identify(practice.key, parent, message.branch, [
+			key: identify(frame.row?.call, [
 				trace.system,
 				trace.prompt,
 				request.tools,
@@ -165,21 +158,15 @@ export const runReview: RunReview = async (input, outside) => {
 				modelSpec.id,
 				effort,
 			]),
-			parent: parentId,
+			parent: frame.row?.id,
 			kind: "AGENT",
 			phase,
 			label: request.label,
-			branch: message.branch,
 			effort: effort ?? undefined,
-			practice: practice.key,
 			model,
 			asked: askedFor({
 				prompt: request.prompt,
-				data:
-					request.data === undefined
-						? undefined
-						: keepOrigins(request.data, origins.get(practice.key)),
-				decides: request.decides,
+				data: request.data,
 				parts: parts.map(({ title, sources, paths, characters }) => ({
 					title,
 					sources,
@@ -188,20 +175,28 @@ export const runReview: RunReview = async (input, outside) => {
 				})),
 			}),
 		};
-		const acceptedIds = origins.get(practice.key) ?? new Set<string>();
-		origins.set(practice.key, acceptedIds);
 		const journal = await server.begin(call);
-		let searched = new Set<string>();
+		frame.agents.asked += 1;
+		const did = toolRecord();
+		function answered(stored: Answered) {
+			scope.observeTools(stored.did ?? did.entries);
+			scope.observeParts(parts);
+			frame.tokens += stored.tokens;
+			return charge(stored);
+		}
+		if (journal.answer) {
+			return answered(journal.answer);
+		}
 		let tokens = 0;
 		const refused = refusedRecord();
-		const did = toolRecord();
+
 		let accepted: { value: Json } | undefined;
 		let answering = false;
-		let triedPlaceNames = false;
+
 		const refuse: AgentTask["refuse"] = (value) => {
 			refused.push({ ...value, at: Date.now() });
 		};
-		const validate = async (value: Json, replay = false) => {
+		const validate = async (value: Json) => {
 			message.signal.throwIfAborted();
 			if (answering) {
 				return { refused: "Finish checking the previous answer first." };
@@ -211,11 +206,10 @@ export const runReview: RunReview = async (input, outside) => {
 				const checked = await answerTo({
 					value,
 					server,
-					practice: practice.key,
 					row: journal.id,
 					schema: request.schema,
 					size: input.limits.answerBytes,
-					searched: [...scope.searches(), ...searched],
+					practices: frame.practices,
 					validate: message.check,
 				});
 				message.signal.throwIfAborted();
@@ -223,15 +217,6 @@ export const runReview: RunReview = async (input, outside) => {
 					const reason = checked.refused.toWellFormed();
 					refuse({ answer: value, reason });
 					return { refused: reason };
-				}
-				if (!replay && placeNames && !triedPlaceNames && request.schema !== undefined) {
-					const fault = await placeNameFault(request.schema, checked.accepted, scope);
-					message.signal.throwIfAborted();
-					if (fault !== null) {
-						triedPlaceNames = true;
-						refuse({ answer: value, reason: fault });
-						return { refused: fault };
-					}
 				}
 				accepted = { value: checked.accepted };
 				return checked;
@@ -245,41 +230,19 @@ export const runReview: RunReview = async (input, outside) => {
 			}
 		};
 		try {
-			if (journal.answer !== undefined) {
-				searched = new Set(journal.answer.searched);
-				const checked = await validate(journal.answer.value, true);
-				if ("accepted" in checked) {
-					scope.observeParts(parts, [...searched]);
-					acceptedIds.add(journal.id);
-					return journal.answer;
-				}
-				searched.clear();
-			}
 			const value = await runQueued(message.signal, async () => {
 				await server.start(journal.id);
 				const output = await abortable(message.signal, async () =>
 					outside.runAgent({
 						...trace,
-						...(outside.toolSet === undefined ? {} : { toolSet: outside.toolSet }),
 						call: journal.id,
-						practice: practice.key,
 						model,
 						effort,
-						reads: request.tools ? { sources: scope.sources } : false,
+						tools: request.tools,
 						answer: validate,
 						refuse,
-						run: async (code) => runTool(code, practice, message.signal, request.tools),
 						did: (tool) => {
 							did.push({ at: Date.now(), ...tool });
-						},
-						searchedWhole: (pattern) => {
-							if (
-								input.scope === "ITEM" &&
-								request.tools &&
-								scope.sources.includes("scm.repository.tree")
-							) {
-								searched.add(pattern);
-							}
 						},
 						maxModelCalls: Math.min(40, input.limits.modelCallsOfAgent),
 						signal: message.signal,
@@ -306,346 +269,274 @@ export const runReview: RunReview = async (input, outside) => {
 				{
 					answer: value,
 					refused: refused.entries,
-					searched: [...searched],
 					tokens,
 					did: did.entries,
 				},
-				tokens,
 				trace,
 			);
 			if (stored === undefined) {
 				throw new Error("The server returned no stored answer.");
 			}
-			scope.observeParts(parts, stored.searched ?? []);
-			acceptedIds.add(journal.id);
-			return stored;
+			return answered(stored);
 		} catch (error) {
 			if (endsAttempt(error)) {
 				stop(error);
 				throw error;
 			}
+			scope.observeTools(did.entries);
+			frame.agents.failed += 1;
 			const failure = workflowFailure(error, message.at);
-			await end(
-				call,
-				journal.id,
-				{ failure, refused: refused.entries, did: did.entries },
-				tokens,
-				trace,
-			);
+			await end(call, journal.id, { failure, refused: refused.entries, did: did.entries }, trace);
 			throw errorWith(failure);
 		}
 	}
 
-	const capture = (async () => {
-		signal.throwIfAborted();
-		return openCapture(outside.folder);
-	})();
-
-	interface Frame {
-		call: Call;
-		id: string;
-		scope: Scope;
-		practice: ReviewPractice;
-		logs: ReturnType<typeof logRecord>;
-		logged?: number;
-		logTimer?: ReturnType<typeof setTimeout>;
-		logging?: Promise<void>;
-		logError?: Error;
-	}
-	function flushLog(frame: Frame) {
-		clearTimeout(frame.logTimer);
-		frame.logTimer = undefined;
-		const lines = [...frame.logs.entries];
-		if (signal.aborted || lines.length === (frame.logged ?? 0)) {
-			return;
-		}
-		frame.logged = lines.length;
-		const prior = frame.logging;
-		frame.logging = (async () => {
-			await prior;
-			if (signal.aborted) {
-				return;
-			}
-			try {
-				await server.log(frame.id, lines);
-			} catch (error) {
-				frame.logError =
-					error instanceof Error
-						? error
-						: new Error("The server could not save the log.", { cause: error });
-				if (endsAttempt(error)) {
-					stop(error);
-				}
-			}
-		})();
-	}
-	const log = (frame: Frame | undefined, text: string) => {
-		if (frame === undefined || !frame.logs.push({ at: Date.now(), text })) {
-			return;
-		}
-		frame.logTimer ??= setTimeout(() => flushLog(frame), 250);
-	};
-	async function close(frame: Frame, value: CallEnd) {
-		signal.throwIfAborted();
-		flushLog(frame);
-		await frame.logging;
-		if (frame.logError !== undefined) {
-			throw frame.logError;
-		}
-		return end(frame.call, frame.id, { ...value, read: frame.scope.snapshot() }, 0);
-	}
-	async function program(
-		pack: WorkflowPackage,
-		args: Json,
-		programSignal: AbortSignal,
-		frame?: Frame,
-		tool = false,
-	): Promise<Json> {
-		const root = frame === undefined;
-		const initial = await frame?.scope.initial();
-		const sessions = new Map<string, Frame>();
-		function workScope() {
-			if (frame === undefined) {
-				throw new Error("review.ts cannot read the work.");
-			}
-			return frame.scope;
-		}
-		async function route(message: ProgramRequest) {
-			const { request } = message;
-			const owner = message.session === undefined ? frame : sessions.get(message.session);
-			if (message.session !== undefined && owner === undefined) {
-				throw new Error("The workflow has no open call.");
-			}
-			switch (request.op) {
-				case "review": {
-					if (!root) {
-						throw new Error("Only review.ts can start a practice.");
-					}
-					const practice = practices.get(request.practice);
-					if (practice === undefined) {
-						throw new Error("The review has no such practice.");
-					}
-					return runPractice(practice, message, phaseOf(message, request.phase), request.label);
-				}
-				case "save": {
-					if (!root) {
-						throw new Error("Only review.ts can save a result.");
-					}
-					const read = handled.get(request.practice);
-					if (!practices.has(request.practice)) {
-						throw new Error("The review has no such practice.");
-					}
-					const parsed = result.safeParse(request.result);
-					if (request.failure !== undefined) {
-						await server.save(request.practice, { failure: request.failure });
-					} else if (parsed.success && read !== undefined) {
-						await server.save(request.practice, {
-							result: parsed.data,
-							read: read.scope.snapshot(),
-						});
-					} else {
-						await server.save(request.practice, {
-							failure: {
-								reason: "WORKFLOW_FAILED",
-								message: "The workflow returned an invalid result.",
-							},
-						});
-					}
-					return null;
-				}
-				case "workflow": {
-					if (frame === undefined || message.session !== undefined || tool) {
-						throw new Error("A practice may call a workflow one level deep.");
-					}
-					const file = `workflows/${request.name}/workflow.ts`;
-					if (!PACKAGE_NAME.test(request.name) || !Object.hasOwn(pack.files, file)) {
-						throw new Error(`The package has no workflow ${request.name}.`);
-					}
-					const call: Call = {
-						...identify(frame.practice.key, frame.call, message.branch, [
-							request.name,
-							request.args ?? null,
-						]),
-						parent: frame.id,
-						kind: "WORKFLOW",
-						practice: frame.practice.key,
-						phase: phaseOf(message, request.phase),
-						label: request.label ?? request.name,
-						branch: message.branch,
-					};
-					const row = await server.begin(call);
-					await server.start(row.id);
-					sessions.set(row.id, {
-						practice: frame.practice,
-						scope: frame.scope,
-						call,
-						id: row.id,
-						logs: logRecord(),
-					});
-					return row.id;
-				}
-				case "workflow-end": {
-					const child = sessions.get(request.session);
-					if (child === undefined) {
-						throw new Error("The workflow has no open call.");
-					}
-					await close(
-						child,
-						request.failure === undefined
-							? { answer: keepOrigins(request.result ?? null, origins.get(child.practice.key)) }
-							: { failure: request.failure },
-					);
-					sessions.delete(request.session);
-					return null;
-				}
-				case "agent": {
-					if (owner === undefined || tool) {
-						throw new Error("This process cannot call an agent.");
-					}
-					return runAgent(message, owner.call, owner.id, owner.practice, owner.scope);
-				}
-				case "record": {
-					return workScope().record(request.name);
-				}
-				case "file": {
-					return workScope().file(request.path);
-				}
-				case "grep": {
-					return workScope().grep(request.pattern, request.flags, message.signal);
-				}
-				case "paths": {
-					return workScope().paths(request.sources);
-				}
-				case "parts": {
-					return workScope().parts(request.sources, request.files, message.signal);
-				}
-			}
-		}
-		try {
-			return await runProgram(
-				{
-					code: pack.files,
-					file: "workflow.ts",
-					args,
-					root,
-					kind: input.kind,
-					name: input.name,
-					person: frame?.practice.person ?? null,
-					identities: frame?.practice.identities ?? [],
-					practice:
-						frame === undefined
-							? undefined
-							: {
-									key: frame.practice.key,
-									name: frame.practice.name,
-									text: frame.practice.text,
-									person: frame.practice.person,
-									sources: frame.practice.sources,
-								},
-					run: tool,
-					primary: initial?.primary ?? null,
-					item: initial?.itemEvidence === undefined ? null : input.item,
-					itemEvidence: initial?.itemEvidence,
-					diff: initial?.diff ?? null,
-					listedPaths: initial?.listedPaths,
-					budget: frame?.practice.budget ?? null,
-					dataBytes,
-				},
-				{
-					signal: programSignal,
-					log: (text, session) => {
-						if (!tool) {
-							log(session === undefined ? frame : sessions.get(session), text);
-						}
-					},
-					mark: (path) => workScope().mark(path),
-					markListed: () => workScope().markListed(),
-					markChange: (paths) => workScope().markChange(paths),
-					stop,
-					request: route,
-				},
-			);
-		} catch (error) {
-			if (!signal.aborted && !tool) {
-				for (const child of sessions.values()) {
-					await close(child, { failure: workflowFailure(error) });
-				}
-			}
-			throw error;
-		}
-	}
-	async function runPractice(
-		practice: ReviewPractice,
-		message: ProgramRequest,
-		phase?: string,
-		label?: string,
-	) {
-		const rejected = trialFailures.get(practice.workflow);
-		if (rejected !== undefined) {
-			throw errorWith(rejected);
-		}
-		const frozen = Object.hasOwn(input.workflows, practice.workflow)
-			? input.workflows[practice.workflow]
-			: undefined;
-		if (frozen === undefined) {
-			throw new Error(`The workflow ${practice.workflow} was not frozen with the review.`);
-		}
-		const work = await capture;
-		const scope = work.scope(practice, input.kind, input.item, sizes.part);
-		handled.set(practice.key, { scope });
-		const call: Call = {
-			...identify(practice.key, undefined, practice.key, [practice.workflow]),
-			kind: "WORKFLOW",
-			practice: practice.key,
-			phase,
-			label: label ?? practice.name,
-			branch: message.branch,
+	const open = new Set(input.practices.map((p) => p.key));
+	const failures = new Map<string, Failure>();
+	const reports = new Map<string, Facts>();
+	let capture: Capture;
+	function frameFor(
+		practices: readonly Practice[],
+		selected: readonly Person[],
+		row?: Frame["row"],
+	): Frame {
+		const sources = [...new Set(practices.flatMap((p) => p.sources.map((s) => s.kind)))];
+		return {
+			practices,
+			people: selected,
+			row,
+			scope: capture.scope(sources, input.kind, input.item, sizes.part, by),
+			agents: { asked: 0, failed: 0 },
+			replayed: [],
+			tokens: 0,
+			logs: logRecord(),
 		};
-		const row = await server.begin(call);
-		const frame: Frame = { call, id: row.id, scope, practice, logs: logRecord() };
-		return programs(message.signal, async () => {
-			await server.start(row.id);
-			let value: Json;
+	}
+	async function facts(frame: Frame): Promise<Facts> {
+		return {
+			agents: frame.agents,
+			read: combinedReads(await frame.scope.reads(), frame.replayed),
+			notCaptured: await frame.scope.gaps(),
+		};
+	}
+	async function save(value: Json, frame: Frame) {
+		const groups = Map.groupBy(resultsOf(value, frame.practices), (r) => r.practice);
+		for (const [key, results] of groups) {
+			signal.throwIfAborted();
 			try {
-				const { key, name, text, person, sources } = practice;
-				value = await program(
-					frozen,
-					json.parse({ practice: { key, name, text, person, sources } }),
-					message.signal,
-					frame,
-				);
+				await server.save(key, { results, facts: reports.get(key) ?? (await facts(frame)) });
 			} catch (error) {
-				if (endsAttempt(error)) {
-					stop(error);
+				if (endsAttempt(error) || signal.aborted) {
+					throw error;
+				}
+				failures.set(key, workflowFailure(error));
+				continue;
+			}
+			open.delete(key);
+		}
+	}
+	async function workflow(parent: Frame, pack: WorkflowPackage, message: ProgramRequest) {
+		const { request } = message;
+		if (request.op !== "workflow") {
+			throw new Error("Expected a workflow.");
+		}
+		const { name, args, schema } = request;
+		const practices =
+			request.practices?.map((key) => {
+				const practice = parent.practices.find((p) => p.key === key);
+				if (!practice) {
+					throw new Error(`Unknown practice ${key}.`);
+				}
+				return practice;
+			}) ?? parent.practices;
+		const selected =
+			request.people?.map((id) => {
+				const person = parent.people.find((p) => p.id === id);
+				if (!person) {
+					throw new Error(`Unknown person ${id}.`);
+				}
+				return person;
+			}) ?? parent.people;
+		const asked = {
+			workflow: name,
+			practices: practices.map((p) => p.key),
+			people: selected.map((p) => p.id),
+			args,
+		};
+		const call: Call = {
+			kind: "WORKFLOW",
+			key: identify(parent.row?.call, [asked, schema]),
+			parent: parent.row?.id,
+			phase: phaseOf(message, request.phase),
+			label: request.label ?? name,
+			asked,
+		};
+		const root = !parent.row;
+		const row = await server.begin(call);
+		const frame = frameFor(practices, selected, { id: row.id, call });
+		const remember = (report: Facts) => {
+			if (root) {
+				for (const p of practices) {
+					reports.set(p.key, report);
+					if (frame.failed) {
+						failures.set(p.key, frame.failed);
+					}
+				}
+			} else {
+				for (const path of frame.scope.observations) {
+					parent.scope.observations.add(path);
+				}
+				for (const key of frame.scope.seen) {
+					parent.scope.seen.add(key);
+				}
+				parent.agents.asked += report.agents.asked;
+				parent.agents.failed += report.agents.failed;
+			}
+		};
+		if (row.answer) {
+			if (row.answer.facts) {
+				remember(row.answer.facts);
+				if (!root) {
+					parent.replayed.push(...row.answer.facts.read);
+				}
+			}
+			parent.tokens += row.answer.tokens;
+			return charge(row.answer);
+		}
+		const queue = root ? programs : nested;
+		return queue(message.signal, async () => {
+			await server.start(row.id);
+			let answer: Json;
+			try {
+				const file = root ? "workflow.ts" : `workflows/${name}/workflow.ts`;
+				const source = root ? frozen.get(name) : pack;
+				if (!source || !Object.hasOwn(source.files, file) || (!root && !/^[\w-]+$/u.test(name))) {
+					throw new Error(`Unknown workflow ${name}.`);
+				}
+				const rejected = trialFailures.get(name);
+				if (root && rejected) {
+					throw errorWith(rejected);
+				}
+				const value = await program(source, file, frame, args, message.signal);
+				if (schema === undefined) {
+					answer = json.parse(resultsOf(value, practices));
+				} else {
+					const check = await message.check(value);
+					if (check.malformed !== undefined) {
+						throw new Error(check.malformed);
+					}
+					answer = value;
+				}
+			} catch (error) {
+				if (endsAttempt(error) || signal.aborted) {
 					throw error;
 				}
 				const failure = workflowFailure(error, message.at);
-				await close(frame, { failure });
+				frame.failed = failure;
+				const report = await facts(frame);
+				remember(report);
+				await close({ failure, facts: report });
 				throw errorWith(failure);
 			}
-			const stored = await close(frame, { answer: keepOrigins(value, origins.get(practice.key)) });
-			if (stored === undefined) {
+			const report = await facts(frame);
+			const stored = await close({ answer, facts: report, tokens: frame.tokens });
+			if (!stored) {
 				throw new Error("The server returned no stored workflow result.");
 			}
+			remember(stored.facts ?? report);
 			return stored.value;
 		});
+		async function close(value: CallEnd) {
+			parent.tokens += frame.tokens;
+			if (frame.logs.entries.length > 0) {
+				await server.log(row.id, frame.logs.entries);
+			}
+			return end(call, row.id, value);
+		}
 	}
-
+	async function program(
+		pack: WorkflowPackage,
+		file: string,
+		frame: Frame,
+		args: Json | undefined,
+		programSignal: AbortSignal,
+	) {
+		const { scope } = frame;
+		const initial = await scope.initial();
+		const root = !frame.row;
+		return runProgram(
+			{
+				code: pack.files,
+				file,
+				root,
+				args: json.parse({
+					practices: frame.practices,
+					people: frame.people,
+					...(args === undefined ? {} : { args }),
+				}),
+				kind: input.kind,
+				name: input.name,
+				by,
+				spent,
+				budget: input.budget,
+				dataBytes: Math.max(1000, sizes.prompt - 4096),
+				...initial,
+				item: input.item,
+			},
+			{
+				signal: programSignal,
+				meters,
+				stop,
+				mark: (path) => scope.mark(path),
+				markChange: (paths) => scope.markChange(paths),
+				log: (text, failure) => {
+					frame.logs.push({ at: Date.now(), text });
+					frame.failed ??= failure;
+				},
+				request: async (message) => {
+					const { request } = message;
+					switch (request.op) {
+						case "save": {
+							if (!root) {
+								throw new Error("Only review.ts can save results.");
+							}
+							await save(request.results, frame);
+							return null;
+						}
+						case "workflow": {
+							if (file !== "workflow.ts") {
+								throw new Error("A package workflow cannot call another workflow.");
+							}
+							return workflow(frame, pack, message);
+						}
+						case "agent": {
+							return runAgent(message, frame);
+						}
+						case "record": {
+							return scope.record(request.name);
+						}
+						case "file": {
+							return scope.file(request.path);
+						}
+						case "grep": {
+							return scope.grep(request.pattern, request.flags, message.signal);
+						}
+						case "paths": {
+							return scope.paths(request.sources);
+						}
+						case "parts": {
+							return scope.parts(request.sources, request.files, message.signal);
+						}
+					}
+				},
+			},
+		);
+	}
 	async function checkTrial() {
 		if (!input.trial) {
 			return;
 		}
-		const module: unknown = await import(`./type-check${nodePath.extname(import.meta.filename)}`);
-		if (
-			typeof module !== "object" ||
-			module === null ||
-			!("checkTypes" in module) ||
-			typeof module.checkTypes !== "function"
-		) {
-			throw new Error("The workflow type checker is unavailable.");
-		}
-		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- This module is loaded only during a trial.
-		const checkTypes = module.checkTypes as (files: WorkflowPackage) => Failure | undefined;
+		const { checkTypes } = await import("./type-check.ts");
 		for (const [name, files] of Object.entries(input.workflows)) {
 			const failure = checkTypes(files);
 			if (failure !== undefined) {
@@ -654,74 +545,30 @@ export const runReview: RunReview = async (input, outside) => {
 		}
 	}
 
-	const toolQueue = agentQueue(2);
-	async function runTool(
-		code: string,
-		practice: ReviewPractice,
-		programSignal: AbortSignal,
-		tools: boolean,
-	) {
-		if (!tools) {
-			return { error: "This agent has no work tools." };
-		}
-		if (Buffer.byteLength(code) > 32_768) {
-			return { error: "The program is too large." };
-		}
-		return toolQueue(programSignal, async () => {
-			const work = await capture;
-			const scope = work.scope(practice, input.kind, input.item, sizes.part);
-			const pack: WorkflowPackage = {
-				digest: "",
-				files: {
-					"workflow.ts": `export default async ({ work }) => {\n${code}\n};\nexport const meta = { name: "Run", phases: [], models: [] };`,
-				},
-			};
-			const frame: Frame = {
-				call: { input: "", key: "", kind: "WORKFLOW" },
-				id: "",
-				scope,
-				practice,
-				logs: logRecord(),
-			};
-			try {
-				const value = await program(
-					pack,
-					null,
-					AbortSignal.any([programSignal, AbortSignal.timeout(20_000)]),
-					frame,
-					true,
-				);
-				return bytesOf(value) > 32_768 ? { error: "The run answer exceeds 32 KB." } : { value };
-			} catch (error) {
-				const failure = workflowFailure(error, "workflow.ts:1:1");
-				const where = failure.at?.replace(
-					/:(?<line>\d+):(?<column>\d+)$/u,
-					(_match, line: string, column: string) => `:${Math.max(1, Number(line) - 1)}:${column}`,
-				);
-				const message = /(?:'import'|'export')/u.test(failure.message)
-					? "Do not use import or export in a run program. Work is already in scope."
-					: failure.message;
-				return { error: `${where ?? "workflow.ts:1:1"}: ${message}` };
-			}
-		});
-	}
-
 	try {
-		await capture;
+		signal.throwIfAborted();
+		capture = await openCapture(outside.folder);
 		await checkTrial();
-		await program(
-			input.review,
-			json.parse({
-				practices: input.practices.map(({ key, name, text, person, sources }) => ({
-					key,
-					name,
-					text,
-					person,
-					sources,
-				})),
-			}),
-			signal,
-		);
+		const reviewFrame = frameFor(input.practices, people);
+		try {
+			const value = await program(input.review, "workflow.ts", reviewFrame, undefined, signal);
+			await save(value, reviewFrame);
+		} catch (error) {
+			if (endsAttempt(error) || signal.aborted) {
+				throw error;
+			}
+			reviewFrame.failed = workflowFailure(error);
+		}
+		for (const key of open) {
+			signal.throwIfAborted();
+			await server.save(key, {
+				failure: failures.get(key) ??
+					(reports.has(key) ? undefined : reviewFrame.failed) ?? {
+						reason: "WORKFLOW_FAILED",
+						message: "The workflow gave no result for this practice",
+					},
+			});
+		}
 		signal.throwIfAborted();
 		await server.finish();
 	} catch (error) {
@@ -766,4 +613,32 @@ async function abortable<T>(signal: AbortSignal, run: () => Promise<T>): Promise
 	} finally {
 		subscription[Symbol.dispose]();
 	}
+}
+
+function combinedReads(live: Facts["read"], replayed: Facts["read"]): Facts["read"] {
+	const totals = new Map(live.map((entry) => [entry.source, entry]));
+	for (const saved of replayed) {
+		const current = totals.get(saved.source);
+		if (!current) {
+			totals.set(saved.source, saved);
+			continue;
+		}
+		const left = current.missed ?? [];
+		const right = saved.missed ?? [];
+		// A truncated list cannot establish which reads overlap. Keep the larger proven count.
+		if (left.length !== current.of - current.read || right.length !== saved.of - saved.read) {
+			if (saved.read > current.read) {
+				totals.set(saved.source, saved);
+			}
+			continue;
+		}
+		const missed = left.filter((name) => right.includes(name));
+		totals.set(saved.source, {
+			source: saved.source,
+			of: saved.of,
+			read: saved.of - missed.length,
+			...(missed.length > 0 ? { missed } : {}),
+		});
+	}
+	return [...totals.values()];
 }

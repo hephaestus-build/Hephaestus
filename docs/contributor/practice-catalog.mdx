@@ -202,8 +202,9 @@ The practice definition owns the declared sources.
 
 A custom package stays fixed with its practice version.
 An adopted or reset catalog version can select the package of the catalog entry.
-A version in the old workflow format stays readable.
-The server requires a rewrite before that version can run.
+The upgrade deletes packages that contain `workflow.json`.
+Their practice versions use the default workflow after the upgrade.
+When practices in the same review have equal workflow files, the review freezes one copy.
 
 Modules read the package through `PracticeWorkflows` in their workspace context.
 The [workflow guide](./write-a-workflow.mdx) owns the TypeScript API.

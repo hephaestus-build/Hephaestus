@@ -44,6 +44,8 @@ async function folder(t: TestContext) {
 			scope: "ITEM",
 			trial: false,
 			practices: [],
+			people: [],
+			budget: null,
 			workflows: {},
 			review: {
 				digest: "a".repeat(64),
@@ -171,6 +173,12 @@ void test("the server adapter distinguishes a refused answer from an ended attem
 			: Response.json({ detail: "ATTEMPT_ENDED" }, { status: 409 });
 	});
 	const result = { outcome: "DOES_NOT_APPLY", reason: "No applicable change" } as const;
-	assert.equal(await server.check("practice", result, []), "The result needs a quote");
+	await assert.rejects(
+		server.save("practice", {
+			results: [{ ...result, practice: "practice", person: null }],
+			facts: { read: [], agents: { asked: 0, failed: 0 }, notCaptured: [] },
+		}),
+		/needs a quote/u,
+	);
 	await assert.rejects(server.finish(), { name: "AttemptEndedError" });
 });

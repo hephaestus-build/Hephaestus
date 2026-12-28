@@ -72,8 +72,19 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(first.answer()).isNull();
         assertThat(agent(root).id()).isEqualTo(first.id());
         journal.start(fence(), first.id());
-        end(first.id(), "one");
-        end(first.id(), "one");
+        var completion = JSON.createObjectNode().put("answer", "one").put("tokens", 12);
+        var did = JSON.readTree("""
+                [{"at":1,"tool":"read","on":"a.ts"},{"at":2,"tool":"grep","on":"absent","failed":true}]
+                """);
+        completion.set("did", did);
+        var finish = new ReviewSteps.Finish(null, completion);
+        var stored = Objects.requireNonNull(journal.end(fence(), first.id(), finish));
+        assertThat(stored.did()).isEqualTo(did);
+        assertThat(journal.end(fence(), first.id(), finish)).isEqualTo(stored);
+        assertThatThrownBy(() -> end(first.id(), "one"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
 
         var old = fence();
         RuntimeJobTestData.reclaim(jdbc, job());
@@ -82,7 +93,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(root()).isEqualTo(root);
         var reused = agent(root);
         assertThat(reused.id()).isEqualTo(first.id());
-        assertThat(Objects.requireNonNull(reused.answer()).value().asString()).isEqualTo("one");
+        assertThat(reused.answer()).isEqualTo(stored);
 
         journal.start(fence(), root);
         var facts = JSON.readTree("""

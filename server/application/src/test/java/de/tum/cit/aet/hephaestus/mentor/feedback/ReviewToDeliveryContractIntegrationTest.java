@@ -2569,8 +2569,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance(),
-                null);
+                d.guidance());
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
             var sibling = sibling(review, "declared-sibling", d);
             var job = jobs.findById(review.identity().jobId()).orElseThrow();

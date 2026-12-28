@@ -1,7 +1,3 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-
 import {
 	type AssistantMessage,
 	createAssistantMessageEventStream,
@@ -10,7 +6,6 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import {
-	createCodemodeExtension,
 	type ExtensionFactory,
 	ModelRuntime,
 	SessionManager,
@@ -19,10 +14,15 @@ import {
 
 import { z } from "zod";
 import type { RunContext } from "./driver.ts";
-import { type ModelClock, type ModelStream, providerCalls } from "./pi-model-call.ts";
+import { outsideWorkspace } from "./pi-agent-sandbox.ts";
+import {
+	AgentRunError,
+	type ModelClock,
+	type ModelStream,
+	providerCalls,
+} from "./pi-model-call.ts";
 import {
 	loadProviderConfig,
-	PRACTICE_HEADER,
 	type ProviderConfig,
 	registerRunProvider,
 	STEP_HEADER,
@@ -31,12 +31,11 @@ import {
 import { openRunSession } from "./pi-session.ts";
 import { answerArguments, object } from "./pi-tool-validation.ts";
 import { reviewRedactor } from "./review-server.ts";
-import { type ReviewToolSet, reviewTools } from "./review-tools.ts";
+import { reviewTools } from "./review-tools.ts";
 import {
 	AttemptEndedError,
 	AwayError,
 	type AgentTask,
-	type Failure,
 	type RunAgent,
 } from "./work/practice-scripts/host/contract.ts";
 
@@ -53,22 +52,15 @@ function jsonForJournal(value: unknown): Json {
 	return z.json().safeParse(value).data ?? null;
 }
 
-class AgentRunError extends Error {
-	override name = "AgentRunError";
-	constructor(message: string, reason: Failure["reason"] = "MODEL_FAILED") {
-		super(message, { cause: { reason, message } satisfies Failure });
-	}
-}
-
 interface AgentOptions {
+	capturedPath?: (file: string) => string;
 	folder: string;
 	agentDir: string;
-	index: ReadonlyMap<string, string>;
+
 	gateway: RunContext["gateway"];
 	answerBytes: number;
 	stream?: ModelStream;
 	clock?: ModelClock;
-	toolSet?: ReviewToolSet;
 }
 
 function modelConfiguration(folder: string, task: AgentTask): ProviderConfig {
@@ -90,18 +82,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 	return async (task) => {
 		try {
 			task.signal.throwIfAborted();
-			const scratch = await mkdtemp(path.join(tmpdir(), "review-agent-"));
-			const cwd = path.join(scratch, "capture");
-			const outputs = new Set<string>();
-			try {
-				await mkdir(cwd);
-				return await runInView(task, scratch, cwd, outputs);
-			} finally {
-				await Promise.allSettled([
-					rm(scratch, { recursive: true, force: true }),
-					...[...outputs].map(async (file) => rm(file, { force: true })),
-				]);
-			}
+			return await runAgent(task, options.folder);
 		} catch (error) {
 			if (
 				error instanceof AttemptEndedError ||
@@ -121,8 +102,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 		}
 	};
 
-	async function runInView(task: AgentTask, scratch: string, cwd: string, outputs: Set<string>) {
-		const toolSet = task.toolSet ?? options.toolSet ?? "six";
+	async function runAgent(task: AgentTask, cwd: string) {
 		const config = modelConfiguration(options.folder, task);
 		const runtime = await ModelRuntime.create({
 			authPath: `${options.agentDir}/auth.json`,
@@ -149,31 +129,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 		let stopped: Error | undefined;
 		const stop = new AbortController();
 		const signal = AbortSignal.any([task.signal, stop.signal]);
-		const taskWithSignal: AgentTask = {
-			...task,
-			signal,
-			run: async (program) => {
-				try {
-					return await task.run(program);
-				} catch (error) {
-					if (error instanceof AttemptEndedError || error instanceof AwayError) {
-						stopped = error;
-						stop.abort(error);
-					}
-					throw error;
-				}
-			},
-		};
-		const tools = await reviewTools(
-			options.folder,
-			cwd,
-			scratch,
-			outputs,
-			options.index,
-			taskWithSignal,
-			redact,
-			toolSet,
-		);
+		const tools: ToolDefinition[] = task.tools ? reviewTools(cwd) : [];
 		const { schema } = task;
 		let answerInput: ReturnType<typeof answerArguments> | undefined;
 		if (schema !== undefined) {
@@ -236,32 +192,46 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 			};
 			tools.push(answerTool);
 		}
-		const recordTool = (
-			tool: string,
-			input: Record<string, unknown>,
-			result: "WHOLE" | "PART" | "ERROR",
-		) => {
+		const recordTool = (tool: string, input: Record<string, unknown>, failed: boolean) => {
 			const on =
-				[input.program, input.command, input.pattern, input.path, input.code].find(
+				[input.command, input.pattern, input.path].find(
 					(value): value is string => typeof value === "string",
 				) ?? "";
-			task.did({ tool, on: redact(on), result });
+			task.did({
+				tool,
+				on: redact(tool === "read" ? (options.capturedPath?.(on) ?? on) : on),
+				...(failed ? { failed: true } : {}),
+			});
 		};
 		const guards: ExtensionFactory = (pi) => {
-			pi.on("tool_call", ({ toolName }) =>
-				(includeAnswerOnly || answerCount > 0 || signal.aborted) && toolName !== ANSWER
-					? { block: true, reason: "Only the answer is allowed now." }
-					: undefined,
-			);
-			pi.on("tool_result", ({ toolName, input, isError, details }) => {
+			pi.on("tool_call", ({ toolName, input }) => {
 				if (toolName === ANSWER) {
 					return;
 				}
-				const result = object(details)?.whole === true ? "WHOLE" : "PART";
-				recordTool(toolName, input, isError ? "ERROR" : result);
+				if (includeAnswerOnly || answerCount > 0 || signal.aborted) {
+					recordTool(toolName, input, true);
+					return { block: true, reason: "Only the answer is allowed now." };
+				}
+				const reason =
+					toolName === "bash"
+						? undefined
+						: outsideWorkspace(
+								"path" in input && typeof input.path === "string" ? input.path : ".",
+								cwd,
+								cwd,
+							);
+				// Pi sends no tool_result for a call blocked here.
+				if (reason !== undefined) {
+					recordTool(toolName, input, true);
+				}
+				return reason === undefined ? undefined : { block: true, reason };
+			});
+			pi.on("tool_result", ({ toolName, input, isError }) => {
+				if (toolName !== ANSWER) {
+					recordTool(toolName, input, isError);
+				}
 			});
 		};
-		const codemode = toolSet === "six" && task.reads !== false;
 		const { session } = await openRunSession(
 			{ cwd, agentDir: options.agentDir },
 			{
@@ -269,11 +239,10 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 				model,
 				thinkingLevel: task.effort ?? "off",
 				systemPrompt: task.system,
-				tools: [...tools.map(({ name }) => name), ...(codemode ? ["codemode"] : [])],
+				tools: tools.map(({ name }) => name),
 				customTools: tools,
 				extensions: [
 					guards,
-					...(codemode ? [createCodemodeExtension({ mode: "on", models: false })] : []),
 					submissionExtension(config, () =>
 						schema !== undefined && includeAnswerOnly ? ANSWER : null,
 					),
@@ -286,7 +255,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 		session.agent.streamFunction = async (requestModel, context, request) => {
 			signal.throwIfAborted();
 			if (calls >= task.maxModelCalls) {
-				stopped = new AgentRunError("The agent reached its model call limit without an answer");
+				stopped = AgentRunError.limit();
 				throw stopped;
 			}
 			calls += 1;
@@ -319,7 +288,6 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 						headers: {
 							...request?.headers,
 							[STEP_HEADER]: task.call,
-							...(task.practice === undefined ? {} : { [PRACTICE_HEADER]: task.practice }),
 						},
 						signal: active,
 					},
@@ -360,7 +328,7 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 						if (part.type !== "toolCall" || part.name === ANSWER) {
 							return true;
 						}
-						recordTool(part.name, part.arguments, "ERROR");
+						recordTool(part.name, part.arguments, true);
 						return false;
 					});
 				}
@@ -422,7 +390,11 @@ export function reviewAgent(options: AgentOptions): RunAgent {
 			if (Buffer.byteLength(answer) > options.answerBytes) {
 				throw new AgentRunError("The answer is too large", "LIMIT");
 			}
-			return { answer: redact(answer), tokens };
+			const checked = await task.answer(redact(answer));
+			if ("refused" in checked) {
+				throw new AgentRunError(checked.refused);
+			}
+			return { answer: checked.accepted, tokens };
 		} finally {
 			signal.removeEventListener("abort", abort);
 			await abortSession();

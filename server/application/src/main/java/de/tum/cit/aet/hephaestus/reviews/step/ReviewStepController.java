@@ -179,9 +179,10 @@ public class ReviewStepController {
         requireReview(run);
         var kept = json.createArrayNode();
         for (var line : list(lines, "log")) {
-            kept.addObject()
-                    .put("at", number(line.path("at"), "the time of a log line"))
-                    .put("text", ReviewStepContent.masked(required(line, "text")));
+            var at = line.path("at");
+            number(at, "the time of a log line");
+            var keptLine = kept.addObject().put("text", ReviewStepContent.masked(required(line, "text")));
+            keptLine.set("at", at);
         }
         limit(kept, LOG_BYTES, "Keep the workflow log within 64 KiB.");
         steps.log(run.fence(), id, kept);

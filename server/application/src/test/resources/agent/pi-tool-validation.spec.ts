@@ -11,7 +11,6 @@ import {
 import {
 	evidence,
 	result,
-	RESULT_DESCRIPTION,
 } from "../../../main/resources/agent/work/practice-scripts/lib/result.ts";
 
 const place = { path: "board.txt", quote: "Decide the date", line: 1 };
@@ -73,20 +72,6 @@ void test("an ordinary union still leaves conflicting repairs alone", () => {
 	assert.deepEqual(answerShape(z.json().parse(nullable), { note: null }).normalized, {
 		note: null,
 	});
-});
-
-void test("the host checks a nested result in the matching arm of a partly tagged union", () => {
-	const embedded = z.toJSONSchema(
-		z.union([z.object({ kind: z.literal("review"), result }), z.object({ notice: z.string() })]),
-		{ io: "input" },
-	);
-	const accepted = { outcome: "MET", reason, evidence: receipt };
-	assert.deepEqual(
-		answerShape(z.json().parse(embedded), { kind: "review", result: accepted }).described(
-			RESULT_DESCRIPTION,
-		),
-		[{ path: "answer.result", value: accepted }],
-	);
 });
 
 void test("an absent or unknown fixed value names its field and allowed values", () => {

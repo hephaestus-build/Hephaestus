@@ -8,7 +8,9 @@ export function bytesOf(value: unknown): number {
 	return Buffer.byteLength(JSON.stringify(value));
 }
 
-export function askedFor(asked: NonNullable<Call["asked"]>): NonNullable<Call["asked"]> {
+export function askedFor(
+	asked: Extract<Call["asked"], { prompt: string }>,
+): Extract<Call["asked"], { prompt: string }> {
 	if (bytesOf(asked) <= RECORD_BYTES) {
 		return asked;
 	}
@@ -73,5 +75,4 @@ export const toolRecord = () =>
 		at: Date.now(),
 		tool: "journal",
 		on: CUT,
-		result: "PART",
 	}));

@@ -18,9 +18,7 @@ import {
 import { guardWorkflowImports, workflowFile } from "./lib/core/script-imports.ts";
 import { MAX_IN_FLIGHT } from "./lib/core/script-run.ts";
 import { errorWith, workflowFailure } from "./lib/core/workflow-failure.ts";
-import { result } from "./lib/result.ts";
 import { bindWorkflow } from "./lib/runtime.ts";
-import { bindReview } from "./lib/save-runtime.ts";
 import { createWork, type WorkPort } from "./lib/work.ts";
 import type { Json, Part } from "./lib/workflow.ts";
 
@@ -66,24 +64,7 @@ function post(message: WorkflowMessage) {
 }
 
 let nextId = 0;
-interface Invocation {
-	session?: string;
-	branch?: string;
-	group: { next: number };
-	cost: { value: number };
-	open: { active: boolean };
-	meta?: z.infer<typeof metaSchema>;
-	agents: Set<Promise<unknown>>;
-}
-const invocation = new AsyncLocalStorage<Invocation>();
-const initial: Invocation = {
-	group: { next: 0 },
-	cost: { value: 0 },
-	open: { active: false },
-	agents: new Set(),
-};
-let notRead: Error | undefined;
-const current = () => invocation.getStore() ?? initial;
+let spent = 0;
 const asJson = (value: unknown) => json.parse(JSON.parse(serialize(value ?? null)));
 
 child.once("message", first.resolve);
@@ -91,6 +72,10 @@ child.once("disconnect", () => exit(0));
 child.on("message", (message: HostMessage) => {
 	switch (message.kind) {
 		case "workflow": {
+			return;
+		}
+		case "spent": {
+			spent = message.tokens;
 			return;
 		}
 		case "exit": {
@@ -125,13 +110,6 @@ child.on("message", (message: HostMessage) => {
 	waiter?.(message);
 });
 
-function enter(context: Invocation) {
-	if (context.open.active) {
-		throw new Error("Two calls are open in the same branch. Put them into parallel().");
-	}
-	context.open.active = true;
-}
-
 async function request<T>(
 	value: Request,
 	validate?: (value: Json, normalized: boolean) => Promise<AnswerCheck>,
@@ -141,14 +119,14 @@ async function request<T>(
 	const id = nextId;
 	const reply = Promise.withResolvers<HostMessage>();
 	const { at } = workflowFailure(new Error("Workflow call"));
-	const { session, branch, meta } = current();
+
 	return queue(running, async () => {
 		pending.set(id, reply.resolve);
 		if (validate !== undefined) {
 			checks.set(id, validate);
 		}
 		try {
-			post({ kind: "request", id, request: value, at, session, branch, meta });
+			post({ kind: "request", id, request: value, at });
 			const message = await reply.promise;
 			if (message.kind === "rejected") {
 				throw errorWith(message.failure);
@@ -278,12 +256,6 @@ const port: WorkPort = {
 	itemEvidence: job.itemEvidence,
 	diff: job.diff,
 	listedPaths: job.listedPaths,
-	markListed: () => post({ kind: "change-listed" }),
-	assertSource: (source) => {
-		if (job.practice?.sources.some(({ kind }) => kind === source) !== true) {
-			throw new Error(`The practice does not declare the source ${source}.`);
-		}
-	},
 	mark: (path) => post({ kind: "mark", path }),
 	markChange: (paths) => post({ kind: "change-read", paths: [...paths] }),
 	record: async (name) => request({ op: "record", name }),
@@ -309,137 +281,50 @@ const port: WorkPort = {
 		});
 	},
 };
-const work = createWork(job.kind, job.name, job.person, port, job.identities);
-
-async function invoke(file: string, args: Json, context: Invocation, root = false) {
-	return invocation.run(context, async () => {
-		const module: unknown = await import(workflowFile(file));
-		const exported = z
-			.object({
-				meta: metaSchema,
-				default: z.custom<(args: unknown) => unknown>((value) => typeof value === "function"),
-			})
-			.parse(module);
-		context.meta = exported.meta;
-		if (root) {
-			post({ kind: "started", meta: exported.meta });
-		}
-		const value = await exported.default(job.run === true ? { work } : args);
-		if (notRead !== undefined) {
-			throw notRead;
-		}
-		if (context.agents.size > 0) {
-			const failure = workflowFailure(
-				new Error("agent() was called without await."),
-				`${file}:1:1`,
-			);
-			post({ kind: "failed", failure });
-			throw errorWith(failure);
-		}
-		return asJson(value);
-	});
-}
-
+const work = createWork(job.kind, job.name, job.by, port);
+spent = job.spent;
 try {
-	guardWorkflowImports(job.code, job.root, job.file, job.run);
+	guardWorkflowImports(job.code, job.root, job.file);
 	bindWorkflow({
 		work,
 		budget: {
 			total: job.budget,
-			spent: () => current().cost.value,
-			remaining: () =>
-				job.budget === null ? Infinity : Math.max(0, job.budget - current().cost.value),
-		},
-		notRead: (error) => {
-			notRead = error;
-			post({ kind: "failed", failure: workflowFailure(error) });
+			spent: () => spent,
+			remaining: () => (job.budget === null ? Infinity : Math.max(0, job.budget - spent)),
 		},
 		dataBytes: job.dataBytes,
 		workBytes: (part) => parts.get(part)?.bytes ?? part.characters,
-		branch: () => {
-			const parent = current();
-			parent.group.next += 1;
-			const group = parent.group.next;
-			const before = parent.cost.value;
-			const costs: { value: number }[] = [];
-			return {
-				run: async (index, run) => {
-					const cost = { value: before };
-					costs.push(cost);
-					return invocation.run(
-						{
-							...parent,
-							branch: [parent.branch, `${group}.${index + 1}`].filter(Boolean).join("/"),
-							group: { next: 0 },
-							cost,
-							open: { active: false },
-						},
-						run,
-					);
-				},
-				joinBranches() {
-					parent.cost.value += costs.reduce((sum, branch) => sum + branch.value - before, 0);
-				},
-			};
+		log: (text) => post({ kind: "log", text: text.slice(0, 2000) }),
+		failed: (label, error) => {
+			const failure = workflowFailure(error);
+			post({ kind: "log", text: `${label}: ${failure.message}`.slice(0, 2000), failure });
 		},
-		log: (text) => post({ kind: "log", text, session: current().session }),
-		workflow: async <S extends z.ZodType = typeof result>(
-			name: string,
-			args?: Json,
-			options?: { label?: string; phase?: string; schema?: S },
-		) => {
-			const parent = current();
-			if (job.root || job.run === true || parent.session !== undefined) {
-				throw new Error("A practice may call a workflow one level deep.");
-			}
-			if (!/^[\w-]+$/u.test(name)) {
-				throw new Error(`Invalid workflow name ${name}.`);
-			}
-			const file = `workflows/${name}/workflow.ts`;
-			if (!Object.hasOwn(job.code, file)) {
-				throw new Error(`The package has no workflow ${name}.`);
-			}
-			enter(parent);
-			const before = parent.cost.value;
-			const cost = { value: before };
-			try {
-				const session = await request<string>({
+		save: async (results) => {
+			await request({ op: "save", results: asJson(results) });
+		},
+		workflow: async (name, input, options) => {
+			const schema = options?.schema;
+			const answer = await request<unknown>(
+				{
 					op: "workflow",
 					name,
-					args: args === undefined ? undefined : asJson(args),
-					label: options?.label,
+					practices: input?.practices?.map((p) => p.key),
+					people: input?.people?.map((p) => p.id),
+					args: input?.args === undefined ? undefined : asJson(input.args),
 					phase: options?.phase,
-				});
-				try {
-					const value = await invoke(file, asJson({ practice: job.practice, args }), {
-						session,
-						group: { next: 0 },
-						cost,
-						open: { active: false },
-						agents: new Set(),
-					});
-					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The default overload uses the result schema.
-					const answer = (options?.schema ?? result).parse(value) as z.output<S>;
-					await request({ op: "workflow-end", session, result: asJson(value) });
-					return answer;
-				} catch (error) {
-					await request({ op: "workflow-end", session, failure: workflowFailure(error) });
-					throw error;
-				}
-			} finally {
-				parent.cost.value += cost.value - before;
-				parent.open.active = false;
-			}
+					label: options?.label,
+					schema: schema && asJson(z.toJSONSchema(schema, { io: "input" })),
+				},
+				async (value) => {
+					const checked = schema?.safeParse(value);
+					return checked && !checked.success
+						? { malformed: shapeRefusal(checked.error, value) }
+						: {};
+				},
+			);
+			return schema ? schema.parse(answer) : answer;
 		},
 		agent: async (prompt, options) => {
-			const context = current();
-			if (
-				job.run === true ||
-				initial.meta?.models !== undefined ||
-				context.meta?.models !== undefined
-			) {
-				throw new Error("This workflow cannot call an agent.");
-			}
 			const schema = options?.schema;
 			const check = options?.check;
 			const shape = schema ?? z.string();
@@ -451,11 +336,10 @@ try {
 				}
 				return id;
 			});
-			enter(context);
-			const pendingAnswer = request<{ value: Json; tokens: number }>(
+
+			const answer = await request<Json>(
 				{
 					op: "agent",
-					decides: options?.decides,
 					prompt,
 					label: options?.label,
 					phase: options?.phase,
@@ -481,36 +365,21 @@ try {
 					return { refused: check(parsed.data as never)?.slice(0, 8000) };
 				},
 			);
-			context.agents.add(pendingAnswer);
-			try {
-				const answer = await pendingAnswer;
-				context.cost.value += answer.tokens;
-				return shape.parse(answer.value);
-			} finally {
-				context.agents.delete(pendingAnswer);
-				context.open.active = false;
-			}
+			return shape.parse(answer);
 		},
 	});
-	if (job.root) {
-		bindReview({
-			review: async (practice, options) =>
-				request({ op: "review", practice: practice.key, ...options }),
-			save: async (practice, value) =>
-				request({
-					op: "save",
-					practice: practice.key,
-					...(value instanceof Error
-						? { failure: workflowFailure(value) }
-						: { result: asJson(value) }),
-				}),
-		});
-	}
 	restrictGlobals();
-	const resultValue = await invoke(job.file, job.args, initial, true);
+	const module: unknown = await import(workflowFile(job.file));
+	const exported = z
+		.object({
+			meta: metaSchema,
+			default: z.custom<(args: Json) => unknown>((v) => typeof v === "function"),
+		})
+		.parse(module);
+	post({ kind: "started", meta: exported.meta });
+	const resultValue = asJson(await exported.default(job.args));
 	const final = { kind: "result", value: resultValue } as const;
-	const limit = job.run === true ? 32_768 : MAX_IPC_MESSAGE_BYTES;
-	if (bytes(serialize(final)) > limit) {
+	if (bytes(serialize(final)) > MAX_IPC_MESSAGE_BYTES) {
 		throw errorWith({ reason: "LIMIT", message: "The workflow return value is too large." });
 	}
 	await sendLast(final);

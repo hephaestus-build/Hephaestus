@@ -1862,7 +1862,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     }
                 }));
         assertThat(race.secondWaited()).isTrue();
-        assertThat(race.second()).isEqualTo("PRACTICE_BUDGET");
+        assertThat(race.second()).isEqualTo("AGENT_LIMIT");
         assertThat(calls(job)).hasSize(previous + 1);
         assertThat(usageEvents.reviewSpend(workspace.getId(), job.getReviewId()).cost())
                 .isEqualByComparingTo("0.000200");
@@ -1915,7 +1915,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> ledger.open(route, bound, "chat-upstream", session))
                 .isInstanceOfSatisfying(
                         ProxyCallLedger.BudgetHeld.class,
-                        held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.PRACTICE_BUDGET));
+                        held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.AGENT_LIMIT));
         assertThat(calls(job)).hasSize(43);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
