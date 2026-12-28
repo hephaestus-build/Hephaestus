@@ -41273,6 +41273,12 @@ components:
         to:
           type: string
           format: date-time
+        workKinds:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+          description: Review requests by kind of work. Empty if any part is withheld.
       required:
       - bucket
       - buckets
@@ -41283,6 +41289,7 @@ components:
       - resultsMarkedIncorrect
       - reviews
       - to
+      - workKinds
     ReviewOverviewFeedbackCounts:
       type: object
       description: Feedback by delivery state. A count read from 1 to 4 reviews is

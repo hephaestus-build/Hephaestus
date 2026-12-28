@@ -9142,6 +9142,12 @@ export type ReviewOverview = {
 	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: string;
+	/**
+	 * Review requests by kind of work. Empty if any part is withheld.
+	 */
+	workKinds: {
+		[key: string]: number;
+	};
 };
 
 /**
