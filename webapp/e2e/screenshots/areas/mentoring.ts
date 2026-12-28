@@ -105,21 +105,22 @@ export function handlers(role: WorkspaceMembership["role"], instanceAdmin = fals
 			`${base}/practice-settings`,
 			async ({ request }) => {
 				const { defaultFeedbackMode, workCopyEnabled, reset } = await request.json();
-				settings = reset?.includes("DEFAULT_FEEDBACK_MODE")
-					? {
-							defaultFeedbackMode: "AUTOMATIC",
-							defaultFeedbackModeOverride: null,
-							workCopyEnabled: false,
-							etag: '"2"',
-						}
-					: {
-							...settings,
-							defaultFeedbackMode: defaultFeedbackMode ?? settings.defaultFeedbackMode,
-							defaultFeedbackModeOverride:
-								defaultFeedbackMode ?? settings.defaultFeedbackModeOverride,
-							workCopyEnabled: workCopyEnabled ?? settings.workCopyEnabled,
-							etag: '"2"',
-						};
+				settings =
+					reset?.includes("DEFAULT_FEEDBACK_MODE") === true
+						? {
+								defaultFeedbackMode: "AUTOMATIC",
+								defaultFeedbackModeOverride: null,
+								workCopyEnabled: false,
+								etag: '"2"',
+							}
+						: {
+								...settings,
+								defaultFeedbackMode: defaultFeedbackMode ?? settings.defaultFeedbackMode,
+								defaultFeedbackModeOverride:
+									defaultFeedbackMode ?? settings.defaultFeedbackModeOverride,
+								workCopyEnabled: workCopyEnabled ?? settings.workCopyEnabled,
+								etag: '"2"',
+							};
 				return HttpResponse.json(settings);
 			},
 		),

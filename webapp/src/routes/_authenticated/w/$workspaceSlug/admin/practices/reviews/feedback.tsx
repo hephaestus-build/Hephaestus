@@ -1,10 +1,17 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { z } from "zod";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback",
 )({
-	beforeLoad: ({ params, location }) => {
-		const { state, partlyDelivered } = location.search;
+	validateSearch: z.object({
+		state: z
+			.union([z.string(), z.array(z.string())])
+			.optional()
+			.catch(undefined),
+		partlyDelivered: z.literal(true).optional().catch(undefined),
+	}),
+	beforeLoad: ({ params, search: { state, partlyDelivered } }) => {
 		const states = Array.isArray(state) ? state : [state];
 		const failed =
 			partlyDelivered === true ||

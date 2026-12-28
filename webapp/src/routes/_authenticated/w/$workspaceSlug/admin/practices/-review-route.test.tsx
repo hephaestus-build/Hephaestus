@@ -18,7 +18,6 @@ import type {
 import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import {
 	adaAccount,
-	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,

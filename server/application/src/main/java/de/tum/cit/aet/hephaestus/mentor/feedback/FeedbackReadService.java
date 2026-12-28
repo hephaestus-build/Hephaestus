@@ -69,7 +69,8 @@ public class FeedbackReadService {
                 queries
                         .openDeliveryFailures(workspaceId, content.teamsParameter(), content.endedReviewsParameter())
                         .stream()
-                        .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
+                        .map(row ->
+                                new ReasonCountDTO(row.getReason(), deliveryProblem(row.getReason()), row.getCount()))
                         .toList();
         return new MentoringDeliverySummary(
                 from,

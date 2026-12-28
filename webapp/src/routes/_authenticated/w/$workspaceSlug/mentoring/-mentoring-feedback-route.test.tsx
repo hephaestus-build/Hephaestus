@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, expect, it } from "vitest";
+import { assert, beforeAll, expect, it } from "vitest";
 
 import type {
 	FeedbackSettings,
@@ -28,6 +28,7 @@ function serveFeedback() {
 		withheld: null,
 		openFailures: [{ count: 2, description: "Comment delivery failed", reason: "DELIVERY_FAILED" }],
 	};
+	const commentFilters: (string | null)[] = [];
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get(`${api}/members/me`, () => HttpResponse.json(ownMembership("ADMIN"))),
@@ -42,16 +43,18 @@ function serveFeedback() {
 		http.get(`${api}/practices/reviews/feedback/delivery-summary`, () =>
 			HttpResponse.json(summary),
 		),
-		http.get(`${api}/practices/reviews/feedback/comments`, () =>
-			HttpResponse.json({
+		http.get(`${api}/practices/reviews/feedback/comments`, ({ request }) => {
+			commentFilters.push(new URL(request.url).searchParams.get("failed"));
+			return HttpResponse.json({
 				content: [],
 				page: 0,
 				size: 25,
 				totalElements: 0,
 				totalPages: 0,
-			}),
-		),
+			});
+		}),
 	);
+	return commentFilters;
 }
 
 it("stops and starts new feedback while delivery counts stay available", async () => {
@@ -91,6 +94,20 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 		defaultFeedbackMode: "ON_REQUEST",
 		defaultFeedbackModeOverride: "ON_REQUEST",
 	});
+	const updates = [
+		practiceSettings({ etag: '"1"', defaultFeedbackModeOverride: "AUTOMATIC" }),
+		practiceSettings({
+			etag: '"2"',
+			defaultFeedbackModeOverride: "AUTOMATIC",
+			workCopyEnabled: true,
+		}),
+		practiceSettings({
+			etag: '"3"',
+			defaultFeedbackMode: "OFF",
+			defaultFeedbackModeOverride: "OFF",
+			workCopyEnabled: true,
+		}),
+	];
 	const writes: { etag: string | null; body: UpdatePracticeSettingsRequest }[] = [];
 	server.use(
 		http.get(`${api}/practice-settings`, () => HttpResponse.json(settings)),
@@ -99,14 +116,9 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 			async ({ request }) => {
 				const body = await request.json();
 				writes.push({ etag: request.headers.get("If-Match"), body });
-				settings = {
-					...settings,
-					etag: `"${writes.length}"`,
-					defaultFeedbackMode: body.defaultFeedbackMode ?? settings.defaultFeedbackMode,
-					defaultFeedbackModeOverride:
-						body.defaultFeedbackMode ?? settings.defaultFeedbackModeOverride,
-					workCopyEnabled: body.workCopyEnabled ?? settings.workCopyEnabled,
-				};
+				const accepted = updates.shift();
+				assert(accepted);
+				settings = accepted;
 				return HttpResponse.json(settings);
 			},
 		),
@@ -126,13 +138,19 @@ it("replaces a saved legacy default and saves the workspace's copy choice with i
 	await screen.findByRole("radio", { name: "Off", checked: true });
 	await waitFor(() => {
 		const copy = screen.getByRole("switch", { name: "Post on the work", checked: false });
-		expect(copy.hasAttribute("disabled") || copy.getAttribute("aria-disabled") === "true").toBe(
-			true,
-		);
+		expect(copy).toHaveProperty("disabled", true);
 	});
 	expect(writes).toStrictEqual([
 		{ etag: '"0"', body: { defaultFeedbackMode: "AUTOMATIC" } },
 		{ etag: '"1"', body: { workCopyEnabled: true } },
 		{ etag: '"2"', body: { defaultFeedbackMode: "OFF" } },
 	]);
+});
+
+it("opens failed comments from an earlier delivery link", async () => {
+	const commentFilters = serveFeedback();
+	renderRouteAt('/w/acme/admin/practices/reviews/feedback?state=["FAILED"]');
+
+	await screen.findByRole("radio", { name: "Failed (2)", checked: true }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(commentFilters).toContain("true"));
 });
