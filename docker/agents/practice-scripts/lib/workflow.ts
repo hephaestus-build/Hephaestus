@@ -4,7 +4,7 @@
  */
 import type { z } from "zod";
 
-import type { result } from "./result.ts";
+import type { Result } from "./result.ts";
 import type { WorkViews } from "./work.ts";
 
 export type Json =
@@ -46,6 +46,16 @@ export interface Meta {
 	models?: readonly [];
 }
 
+/** Somebody who took part in the work and may be reviewed. The server makes the list: membership, consent, a role here. */
+export interface Person {
+	/** What a result and the typed records of `work` name the person by. */
+	readonly id: string;
+	readonly name: string;
+	readonly roles: readonly Role[];
+}
+export const ROLES = ["AUTHOR", "REVIEWER", "ASSIGNEE", "MERGER"] as const;
+export type Role = (typeof ROLES)[number];
+
 /** One practice of the review, as the server froze it. */
 export interface Practice {
 	/** The only name of the practice in this review that a workflow sees: its slug. */
@@ -53,13 +63,23 @@ export interface Practice {
 	readonly name: string;
 	/** Name, criteria and what the practice does not cover: only the author's words. Put it into every prompt. */
 	readonly text: string;
-	/**
-	 * The person of the review in this work, such as the author of a pull request or a reviewer. Null for a scan. The host
-	 * puts the name into the marked data of each prompt, never into the task.
-	 */
-	readonly person: { readonly role: string; readonly name: string } | null;
+	/** The workflow that checks it. Practices with the same name share the same files, so one call can check them together. */
+	readonly workflow: string;
+	/** Those who hold the role of the practice in this work. Empty for a practice about the work or the team. */
+	readonly people: readonly Person[];
 	readonly sources: readonly { readonly kind: Source; readonly required: boolean }[];
 }
+
+/**
+ * The default export of a workflow file, and of `review.ts`. One result, or several for several practices and people. A
+ * result that leaves out `practice` belongs to the only one, and one that leaves out `person` to the only one of
+ * `practice.people`, or to nobody when that list is empty.
+ */
+export type Workflow = (input: {
+	practices: readonly Practice[];
+	people: readonly Person[];
+	args?: Json;
+}) => Promise<Result | readonly Result[]>;
 
 /** Captured work that fits one agent. The host adds its text to the prompt, so the host knows what an agent got. */
 export interface Part {
@@ -82,7 +102,7 @@ export interface AgentOptions {
 	work?: Part | readonly Part[];
 	/** Answers of other agents, or facts. Marked as data too, so quoted words never stand in the task. */
 	data?: Json;
-	/** Default true: read, grep, find and run on the captured work of the practice. What they show never counts as read. */
+	/** Default true: read, grep, find, ls and bash on all the captured work of the review. */
 	tools?: boolean;
 }
 
@@ -98,77 +118,69 @@ export interface Agent {
 	): Promise<z.output<S>>;
 }
 
-/**
- * Waits for all, then throws the first error. Only this and `pipeline` have agents side by side: a second call while one
- * of the same branch is open throws. Results and the first error come in the order of the items, not of the finish. Return
- * values and join them afterwards: a list outside the branch makes their order a matter of luck.
- */
-export type Parallel = <T>(thunks: readonly (() => Promise<T>)[]) => Promise<T[]>;
+/** Waits for all. A branch that fails gives `null`, and the log of the workflow says why. */
+export type Parallel = <T>(thunks: readonly (() => Promise<T>)[]) => Promise<(T | null)[]>;
 
-/** Each item goes through the stages by itself. Waits for all, then throws the first error. */
+/** Each item goes through the stages by itself, without waiting for the others. An item that fails gives `null`. */
 export interface Pipeline {
-	<I, A>(items: readonly I[], a: (item: I, original: I, index: number) => Promise<A>): Promise<A[]>;
+	<I, A>(
+		items: readonly I[],
+		a: (item: I, original: I, index: number) => Promise<A>,
+	): Promise<(A | null)[]>;
 	<I, A, B>(
 		items: readonly I[],
 		a: (item: I, original: I, index: number) => Promise<A>,
 		b: (previous: A, original: I, index: number) => Promise<B>,
-	): Promise<B[]>;
+	): Promise<(B | null)[]>;
 	<I, A, B, C>(
 		items: readonly I[],
 		a: (item: I, original: I, index: number) => Promise<A>,
 		b: (previous: A, original: I, index: number) => Promise<B>,
 		c: (previous: B, original: I, index: number) => Promise<C>,
-	): Promise<C[]>;
+	): Promise<(C | null)[]>;
 }
 
 /**
- * Runs a workflow of the same version, one level deep, with the practice, sources, rights and limits of the caller. It
- * runs in the process of the caller: in a second one, all callers could hold every place and wait for each other.
+ * Runs another workflow, one level deep. Practices and people are those of the caller, unless given. It throws when the
+ * workflow fails. With a schema, it gives any JSON instead of results.
  */
-export type CallWorkflow = <S extends z.ZodType = typeof result>(
-	name: string,
-	args?: Json,
-	options?: Pick<AgentOptions, "label" | "phase"> & { schema?: S },
-) => Promise<z.output<S>>;
+export interface CallWorkflow {
+	(
+		name: string,
+		input?: WorkflowInput,
+		options?: Pick<AgentOptions, "label" | "phase">,
+	): Promise<Result[]>;
+	<S extends z.ZodType>(
+		name: string,
+		input: WorkflowInput | undefined,
+		options: Pick<AgentOptions, "label" | "phase"> & { schema: S },
+	): Promise<z.output<S>>;
+}
+export interface WorkflowInput {
+	practices?: readonly Practice[];
+	people?: readonly Person[];
+	args?: Json;
+}
 
-/**
- * Asks about numbered items and gives each back with its one verdict: none is lost, doubled or merged. Without items, no
- * agent runs. Items that do not fit one prompt go to several agents.
- */
-export type DecideEach = <T extends Json, S extends z.ZodType>(
-	prompt: string,
-	items: readonly T[],
-	options: AgentOptions & { schema: S },
-) => Promise<{ item: T; verdict: z.output<S> }[]>;
-
-/** Splits items so that each group fits, as `data`, the request that is really sent. */
-export type Batches = <T extends Json>(
-	items: readonly T[],
-	beside: { prompt: string; schema?: z.ZodType; work?: Part | readonly Part[] },
-) => T[][];
-
-/** Tokens to plan with. The numbers do not depend on which agent was faster. */
+/** Tokens of the whole review. The limit itself is the server's. */
 export interface Budget {
-	/** The frozen share of this practice. Null without a limit. The limit itself is the server's. */
+	/** Null without a limit. */
 	readonly total: number | null;
-	/**
-	 * What the answered agents used that this branch has waited for: its own, those before the branch began, and those of
-	 * each `parallel` and called workflow that it joined.
-	 */
+	/** What the answered agents of this review used so far. */
 	spent: () => number;
 	/** Infinity without a limit. */
 	remaining: () => number;
 }
 
-/** The captured work, only from the sources that the practice declares. */
+/** The captured work of the review. */
 export interface Work {
 	readonly kind: string;
 	readonly name: string;
 	as: <K extends keyof WorkViews>(kind: K) => WorkViews[K];
 	/**
 	 * The work in parts that fit one agent: a change by file, a board by section, a document by heading, a conversation by
-	 * messages. Without `sources`, it is all that the practice reads, but not the repository: search that. What `files`
-	 * leaves out stands beside the result. Without any captured text, the list is empty.
+	 * messages. Without `sources`, it is all that the practices of this call declare, but not the repository: search that.
+	 * Without any captured text, the list is empty.
 	 */
 	parts: (options?: {
 		sources?: readonly Source[];
