@@ -6,13 +6,12 @@ import type { AdminWorkspaceDetails } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { orbitAudit, orbitDetails } from "@/stories/server-fixtures";
+import { courseLedger, orbitAudit, orbitDetails } from "@/stories/server-fixtures";
 import {
 	ServerStoryConfigAudit,
 	ServerStoryWorkspaceBudget,
 	ServerStoryWorkspaceUsage,
 	usageReport,
-	withMonthTotals,
 } from "@/stories/ServerStoryParts";
 import { AdminWorkspacePage } from "./AdminWorkspacePage";
 
@@ -56,9 +55,10 @@ export const WithUsageAndAudit = meta.story({
 				fx={undefined}
 				detail={{
 					status: "ready",
-					report: withMonthTotals(usageReport(orbitDetails.month), {
-						instanceTotalCostUsd: orbitDetails.usage.instanceTotalCostUsd,
-					}),
+					report: {
+						...usageReport(orbitDetails.month),
+						...courseLedger(orbitDetails.workspace.workspaceSlug, orbitDetails.month),
+					},
 				}}
 				month={orbitDetails.month}
 				now={NOW}

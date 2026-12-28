@@ -1,12 +1,74 @@
-import { daysAgo, NOW, story } from "#screenshot-story";
+import { daysAgo, harbourCourse, NOW, orbitCourse, story } from "#screenshot-story";
 import type {
 	AdminWorkspaceDetails,
 	AdminWorkspaceHealth,
 	AdminWorkspaceView,
 	ConfigAuditEntryView,
 	InstanceOverview,
+	LlmUsageByDay,
+	LlmUsageByJobType,
 	SilentMode,
 } from "@/api/types.gen";
+
+export const courseMonth = NOW.toISOString().slice(0, 7);
+
+/** Price and run counts follow the course's completed reviews in the selected month. */
+export function courseLedger(workspaceSlug: string, month: string) {
+	const course = [orbitCourse, harbourCourse].find(({ slug }) => slug === workspaceSlug);
+	const reviews = course?.reviews ?? [];
+	const daily = new Map<string, { cents: number; events: number; unpriced: number }>();
+	for (const review of reviews) {
+		if (review.completedAt == null || !review.completedAt.startsWith(month)) {
+			continue;
+		}
+		const cost = "costCents" in review ? review.costCents : undefined;
+		if (cost === 0) {
+			continue;
+		}
+		const day = review.completedAt.slice(0, 10);
+		const row = daily.get(day) ?? { cents: 0, events: 0, unpriced: 0 };
+		row.events += 1;
+		if (cost === undefined) {
+			row.unpriced += 1;
+		} else {
+			row.cents += cost;
+		}
+		daily.set(day, row);
+	}
+	const rows = [...daily.values()];
+	const instanceTotalCostUsd = rows.reduce((total, row) => total + row.cents, 0) / 100;
+	const unpricedEventCount = rows.reduce((total, row) => total + row.unpriced, 0);
+	const events = rows.reduce((total, row) => total + row.events, 0);
+	const byDay: LlmUsageByDay[] = [...daily.entries()]
+		.toSorted(([left], [right]) => left.localeCompare(right))
+		.map(([day, row]) => ({
+			day: new Date(`${day}T00:00:00.000Z`),
+			events: row.events,
+			instanceTotalCostUsd: row.cents / 100,
+			ownProviderTotalCostUsd: 0,
+			unpricedEventCount: row.unpriced,
+		}));
+	const byJobType: LlmUsageByJobType[] =
+		events === 0
+			? []
+			: [
+					{
+						jobType: "PRACTICE_REVIEW",
+						events,
+						instanceTotalCostUsd,
+						ownProviderTotalCostUsd: 0,
+						unpricedEventCount,
+						inputTokens: 0,
+						outputTokens: 0,
+						cacheReadTokens: 0,
+						cacheWriteTokens: 0,
+						totalCalls: events,
+					},
+				];
+	return { instanceTotalCostUsd, unpricedEventCount, events, byDay, byJobType };
+}
+
+const orbitLedger = courseLedger(orbitCourse.slug, courseMonth);
 
 export const openServer: InstanceOverview = {
 	checkedAt: NOW,
@@ -27,9 +89,9 @@ export const openServer: InstanceOverview = {
 		},
 	],
 	email: { configured: true, waitingForRetry: 0 },
-	workspaceCount: 3,
-	activeWorkspaces: 3,
-	visibleMemberships: 7,
+	workspaceCount: Object.keys(story.workspaces).length,
+	activeWorkspaces: Object.keys(story.workspaces).length,
+	visibleMemberships: orbitCourse.people.length,
 	membershipsWithheld: true,
 	refusedWorkspaces: 0,
 	workspacesWithoutBudget: 0,
@@ -37,7 +99,12 @@ export const openServer: InstanceOverview = {
 	catalogUpdates: 0,
 	feedbackToRetry: 0,
 	feedbackToCleanUp: 0,
-	models: { configured: 1, refused: [], confirmedCostUsd: 38.2, costUnavailable: false },
+	models: {
+		configured: new Set([orbitCourse.models.review, orbitCourse.models.chat]).size,
+		refused: [],
+		confirmedCostUsd: orbitLedger.instanceTotalCostUsd,
+		costUnavailable: false,
+	},
 	recentActivity: [
 		{
 			id: 4,
@@ -61,6 +128,13 @@ export const pilotServer: InstanceOverview = {
 	refusedWorkspaces: 1,
 	workspacesWithoutBudget: 1,
 	catalogUpdates: 1,
+	models:
+		openServer.models == null
+			? undefined
+			: {
+					...openServer.models,
+					costUnavailable: courseLedger(harbourCourse.slug, courseMonth).unpricedEventCount > 0,
+				},
 };
 
 export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspaces).map(
@@ -73,7 +147,7 @@ export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspa
 		providerType: "GITHUB",
 		ownerLogin: index === 0 ? story.people.theo.name : undefined,
 		hasOwner: index === 0,
-		memberCount: index === 0 ? 7 : undefined,
+		memberCount: workspace.slug === orbitCourse.slug ? orbitCourse.people.length : undefined,
 		createdAt: new Date(daysAgo(60)),
 	}),
 );
@@ -83,17 +157,17 @@ if (orbit === undefined) {
 	throw new Error("The scenario needs Orbit Labs.");
 }
 
-export const courseModel = { id: 21, name: "Course model" };
+export const courseModel = { id: 21, name: orbitCourse.models.review };
 
 export const orbitDetails: AdminWorkspaceDetails = {
 	workspace: orbit,
-	month: "2026-10",
+	month: courseMonth,
 	usage: {
 		workspaceSlug: orbit.workspaceSlug,
 		displayName: orbit.displayName,
-		instanceMonthlyBudgetUsd: 50,
+		instanceMonthlyBudgetUsd: orbitCourse.models.sharedCapUsd,
 		instanceBudgetChoice: "LIMIT",
-		instanceTotalCostUsd: 38.2,
+		instanceTotalCostUsd: orbitLedger.instanceTotalCostUsd,
 		instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 		instanceBudgetVerdict: "WITHIN",
 		instancePaused: false,
@@ -103,7 +177,7 @@ export const orbitDetails: AdminWorkspaceDetails = {
 		ownProviderBudgetVerdict: "WITHIN",
 		ownProviderPaused: false,
 		ownProviderInUse: false,
-		events: 18,
+		events: orbitLedger.events,
 	},
 	sharedModels: [courseModel],
 	integrations: [
@@ -124,8 +198,8 @@ export const orbitAudit: ConfigAuditEntryView = {
 	actor: { id: story.people.ines.id, displayName: story.people.ines.name },
 	workspaceId: orbit.id,
 	changedKeys: ["monthlyBudgetUsd"],
-	oldValue: JSON.stringify({ monthlyBudgetUsd: 40, choice: "LIMIT" }),
-	newValue: JSON.stringify({ monthlyBudgetUsd: 50, choice: "LIMIT" }),
+	oldValue: JSON.stringify({ monthlyBudgetUsd: null, choice: "NO_LIMIT" }),
+	newValue: JSON.stringify({ monthlyBudgetUsd: orbitCourse.models.sharedCapUsd, choice: "LIMIT" }),
 };
 
 export const serverHealth: AdminWorkspaceHealth = {

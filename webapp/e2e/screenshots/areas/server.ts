@@ -1,9 +1,11 @@
 import { HttpResponse, http } from "msw";
 
-import { daysAgo, story } from "#screenshot-story";
+import { daysAgo, orbitCourse, story } from "#screenshot-story";
 import type {
 	AdminAccountView,
+	AdminLlmUsageReport,
 	AdminWorkspaceDetails,
+	AdminWorkspaceLlmUsage,
 	FeedbackItem,
 	LlmConnection,
 	LlmModel,
@@ -12,12 +14,9 @@ import type {
 	ProductFeedbackDestinations,
 	WorkspaceMembership,
 } from "@/api/types.gen";
+import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import {
-	adminUsageReport,
-	usageReport,
-	withMonthTotals,
-} from "@/areas/ai-models/admin/usage/fixtures";
-import {
+	courseLedger,
 	courseModel,
 	orbitAudit,
 	orbitDetails,
@@ -39,8 +38,8 @@ const workspaces: AdminWorkspaceDetails[] = pilotWorkspaces.map((workspace) => {
 			...orbitDetails.usage,
 			workspaceSlug: workspace.workspaceSlug,
 			displayName: workspace.displayName,
-			instanceBudgetChoice: noBudget ? "NOT_CHOSEN" : "LIMIT",
-			instanceMonthlyBudgetUsd: noBudget ? undefined : 50,
+			instanceBudgetChoice: noBudget ? "NOT_CHOSEN" : "NO_LIMIT",
+			instanceMonthlyBudgetUsd: undefined,
 			instanceTotalCostUsd: 0,
 			events: 0,
 		},
@@ -48,6 +47,19 @@ const workspaces: AdminWorkspaceDetails[] = pilotWorkspaces.map((workspace) => {
 		integrations: [],
 	};
 });
+
+function usageForMonth(details: AdminWorkspaceDetails, month: string): AdminWorkspaceLlmUsage {
+	const { instanceTotalCostUsd, events, unpricedEventCount } = courseLedger(
+		details.workspace.workspaceSlug,
+		month,
+	);
+	return {
+		...details.usage,
+		instanceTotalCostUsd,
+		events,
+		instanceBudgetVerdict: unpricedEventCount > 0 ? "UNVERIFIABLE" : "WITHIN",
+	};
+}
 
 const findWorkspace = (id: string | readonly string[] | undefined) =>
 	workspaces.find(({ workspace }) => String(workspace.id) === id);
@@ -72,7 +84,7 @@ const model: LlmModel = {
 	connectionDisplayName: modelConnection.displayName,
 	connectionId: modelConnection.id,
 	createdAt,
-	dataHandlingTier: "IN_HOUSE",
+	dataHandlingTier: "CLOUD",
 	limits: { contextWindow: 128_000, maxOutputTokens: 16_384, bounded: true },
 	enabled: true,
 	readiness: "READY",
@@ -91,13 +103,15 @@ const signIn: LoginProviderView = {
 	createdAt,
 	updatedAt: createdAt,
 };
-const people = Object.values(story.people).map(({ id, name, login }): AdminAccountView => ({
-	id,
-	displayName: name,
-	primaryEmail: `${login}@orbit.example`,
-	appRole: id === story.people.ines.id ? "APP_ADMIN" : "USER",
-	status: "ACTIVE",
-}));
+const people = [...orbitCourse.people, story.people.ines].map(
+	({ id, name, login }): AdminAccountView => ({
+		id,
+		displayName: name,
+		primaryEmail: `${login}@orbit.example`,
+		appRole: id === story.people.ines.id ? "APP_ADMIN" : "USER",
+		status: "ACTIVE",
+	}),
+);
 const feedbackDestinations: ProductFeedbackDestinations = {
 	publicRepository: "orbit-labs/course-support",
 	dailyDraftLimit: 50,
@@ -179,7 +193,7 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 			const details = findWorkspace(params.id);
 			return details === undefined
 				? new HttpResponse(null, { status: 404 })
-				: HttpResponse.json(details);
+				: HttpResponse.json({ ...details, usage: usageForMonth(details, details.month) });
 		}),
 		http.get("*/admin/workspaces/:id/usage", ({ params, request }) => {
 			const details = findWorkspace(params.id);
@@ -187,35 +201,54 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 				return new HttpResponse(null, { status: 404 });
 			}
 			const month = new URL(request.url).searchParams.get("month") ?? details.month;
-			const totals = details.usage;
-			const report = withMonthTotals(usageReport(month), {
-				instanceTotalCostUsd: totals.instanceTotalCostUsd,
-			});
+			const totals = usageForMonth(details, month);
+			const { instanceTotalCostUsd, byDay, byJobType, unpricedEventCount } = courseLedger(
+				details.workspace.workspaceSlug,
+				month,
+			);
 			return HttpResponse.json({
-				...report,
+				...usageReport(month),
 				instanceMonthlyBudgetUsd: totals.instanceMonthlyBudgetUsd,
 				instanceBudgetChoice: totals.instanceBudgetChoice,
-				byJobType: totals.events === 0 ? [] : report.byJobType,
-				byDay: totals.events === 0 ? [] : report.byDay,
+				instanceBudgetVerdict: totals.instanceBudgetVerdict,
+				instanceTotalCostUsd,
+				unpricedEventCount,
+				byDay,
+				byJobType,
 			});
 		}),
-		http.get("*/admin/llm/usage", ({ request }) =>
-			HttpResponse.json(
-				adminUsageReport(
-					new URL(request.url).searchParams.get("month") ?? orbitDetails.month,
-					workspaces.map(({ usage }) => usage),
-				),
-			),
-		),
+		http.get("*/admin/llm/usage", ({ request }) => {
+			const month = new URL(request.url).searchParams.get("month") ?? orbitDetails.month;
+			return HttpResponse.json({
+				month,
+				workspaces: workspaces.map((details) => usageForMonth(details, month)),
+				installation: {
+					choice: "NOT_CHOSEN",
+					confirmedCostUsd: 0,
+					unmeasured: { calls: 0, upperBoundUsd: 0 },
+					unknown: false,
+				},
+			} satisfies AdminLlmUsageReport);
+		}),
 		http.get("*/admin/workspaces/:id/owner-candidates", () => HttpResponse.json(emptyPage)),
-		http.get("*/admin/users", () =>
-			HttpResponse.json({
-				...emptyPage,
-				content: people,
-				totalElements: people.length,
-				totalPages: 1,
-			}),
-		),
+		http.get("*/admin/users", ({ request }) => {
+			const search = new URL(request.url).searchParams;
+			const q = (search.get("q") ?? "").toLowerCase();
+			const records = people.filter((person) =>
+				[person.displayName, person.primaryEmail].some(
+					(value) => value?.toLowerCase().includes(q) === true,
+				),
+			);
+			const page = Number(search.get("page") ?? 0);
+			const size = Number(search.get("size") ?? 25);
+			return HttpResponse.json({
+				content: records.slice(page * size, (page + 1) * size),
+				page,
+				size,
+				totalElements: records.length,
+				totalPages: Math.ceil(records.length / size),
+			});
+		}),
 		http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 		http.get(`*/admin/person-data/${restoreRequest.id}`, () => HttpResponse.json(restoreRequest)),
 		http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
