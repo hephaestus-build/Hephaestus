@@ -69,9 +69,15 @@ const reviewFaults = {
 	},
 } satisfies Partial<Record<NonNullable<WorkspaceOverview["reviews"]>["faults"][number], Fault>>;
 
-function feedbackStatus(feedback: NonNullable<WorkspaceOverview["feedback"]>) {
+function feedbackStatus(
+	feedback: NonNullable<WorkspaceOverview["feedback"]>,
+	silentMode: WorkspaceOverview["silentMode"],
+) {
 	if (feedback.paused === true) {
 		return "Sending outside Hephaestus is stopped";
+	}
+	if (silentMode === true) {
+		return "Server silent mode holds back feedback outside Hephaestus";
 	}
 	if (feedback.automatic === true) {
 		return feedback.workCopyEnabled === true
@@ -85,10 +91,23 @@ function modelStatus(models: NonNullable<WorkspaceOverview["models"]>) {
 	if (models.budgetReached === true) {
 		return "Budget reached";
 	}
+	if (models.unpricedUsage === true) {
+		return "Unpriced calls block the AI budget";
+	}
 	if (models.reviewNeedsBudget === true) {
 		return "Choose a budget";
 	}
+	if (models.reviewUnavailable === true) {
+		return "An assigned review model is unavailable";
+	}
 	return models.reviewReady === true ? "A review model is ready" : "No review model is ready";
+}
+
+function chatStatus(models: NonNullable<WorkspaceOverview["models"]>) {
+	if (models.chatUnavailable === true) {
+		return "An assigned chat model is unavailable";
+	}
+	return models.chatReady === true ? "A model is ready" : "No model is ready";
 }
 
 function reviewStatus(reviews: NonNullable<WorkspaceOverview["reviews"]>) {
@@ -99,7 +118,7 @@ function reviewStatus(reviews: NonNullable<WorkspaceOverview["reviews"]>) {
 }
 
 function overviewRows(
-	{ reviews, feedback, models, integrations }: WorkspaceOverview,
+	{ reviews, feedback, models, integrations, silentMode }: WorkspaceOverview,
 	member: boolean,
 ) {
 	return [
@@ -111,12 +130,12 @@ function overviewRows(
 		{
 			label: "Feedback",
 			page: member ? "sent-feedback" : "review-settings",
-			value: feedback && feedbackStatus(feedback),
+			value: feedback && feedbackStatus(feedback, silentMode),
 		},
 		{
 			label: "Chat",
 			page: member ? "ask-hephaestus" : "workspace-ai-models",
-			value: models && (models.chatReady === true ? "A model is ready" : "No model is ready"),
+			value: models && chatStatus(models),
 		},
 		{
 			label: PAGE_LABELS.integrations,
@@ -144,6 +163,9 @@ function uncheckedParts(
 	}
 	if (overview.silentMode == null) {
 		unchecked.push("server silent mode");
+	}
+	if (overview.feedback?.paused === true && overview.feedback.pause == null) {
+		unchecked.push("when feedback was stopped");
 	}
 	if (overview.practicesChosen == null || overview.firstReviewAvailable == null) {
 		unchecked.push("setup");

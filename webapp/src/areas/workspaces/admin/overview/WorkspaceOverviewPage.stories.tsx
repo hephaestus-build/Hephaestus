@@ -60,6 +60,30 @@ export const FeedbackStopped = meta.story({
 	},
 });
 
+export const PauseDetailsUnchecked = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			overview: { ...healthy, feedback: { ...healthy.feedback, paused: true } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Could not check when feedback was stopped")).toBeVisible();
+		await expect(canvas.getByText("Feedback outside Hephaestus is stopped.")).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
+	},
+});
+
+export const SilentMode = meta.story({
+	args: { state: { status: "ready", overview: { ...healthy, silentMode: true } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Nothing needs an admin")).toBeVisible();
+		await expect(
+			canvas.getByText("Server silent mode holds back feedback outside Hephaestus"),
+		).toBeVisible();
+	},
+});
+
 export const ThreeFaults = meta.story({
 	args: {
 		state: {
@@ -85,6 +109,8 @@ export const ThreeFaults = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Assigned review and chat models are unavailable")).toBeVisible();
+		await expect(canvas.getByText("An assigned chat model is unavailable")).toBeVisible();
+		await expect(canvas.getByText("An assigned review model is unavailable")).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs an admin")).not.toBeInTheDocument();
 	},
 });
