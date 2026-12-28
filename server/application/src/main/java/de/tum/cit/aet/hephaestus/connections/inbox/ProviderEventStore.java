@@ -461,8 +461,9 @@ public class ProviderEventStore {
     /** The failed events of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The workspace is bound explicitly; null selects only installation rows")
-    public List<FailedEvent> failedEvents(@Nullable Long workspaceId, long idAfter, int limit) {
-        return events.failedEvents(workspaceId, idAfter, limit).stream()
+    public List<FailedEvent> failedEvents(
+            @Nullable Long workspaceId, @Nullable IntegrationKind provider, long idAfter, int limit) {
+        return events.failedEvents(workspaceId, provider == null ? null : provider.path(), idAfter, limit).stream()
                 .map(ProviderEventStore::failedEvent)
                 .toList();
     }

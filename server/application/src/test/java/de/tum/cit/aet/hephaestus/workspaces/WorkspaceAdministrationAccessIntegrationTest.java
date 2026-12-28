@@ -81,6 +81,18 @@ class WorkspaceAdministrationAccessIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
+    void replayRefusesMembersAndHidesAnUnrelatedWorkspace() {
+        call(HttpMethod.POST, memberWorkspace, "/failed-events/1/replays")
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+        call(HttpMethod.POST, otherWorkspace, "/failed-events/1/replays")
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+    }
+
+    @Test
     void lifecycleAndNameWritesRefuseMembers() {
         call(HttpMethod.PATCH, memberWorkspace, "/name")
                 .bodyValue(Map.of("displayName", "Changed"))

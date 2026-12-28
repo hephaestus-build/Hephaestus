@@ -14,7 +14,7 @@
                         <p style="margin: 0 0 16px 0;">Hephaestus stopped its work there and keeps the workspace’s data until an owner decides.</p>
                         <p style="margin: 0 0 16px 0;">To reopen the workspace, install the app again on the same GitHub organization or personal account. This does not work if the person of a personal account left the workspace, or if the app on that account now belongs to another workspace. If an admin also suspended it, resume it afterwards.</p>
                         <p style="margin: 0 0 16px 0;">To remove its data, delete the workspace in its settings, or have it erased in 30 days. Until then, each owner gets this email again every 30 days.</p>
-                        <p style="margin: 0;"><a th:href="${workspaceAddress + '/admin/settings'}" style="color: #c63703;">Open the workspace settings</a></p>
+                        <p style="margin: 0;"><a th:href="${workspaceAddress + '/settings'}" style="color: #c63703;">Open the workspace settings</a></p>
                     </td>
                 </tr>
                 <tr><td th:replace="~{email/html/layout :: footer}"></td></tr>
