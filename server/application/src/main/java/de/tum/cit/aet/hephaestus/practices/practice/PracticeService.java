@@ -7,10 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeDeletion;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
@@ -21,6 +18,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -34,8 +33,8 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,17 +44,15 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PracticeService {
-    private final PracticeDeletionTags tags;
     private final PracticeRepository practices;
-    private final ObjectProvider<DraftErasure> erasure;
     private final PracticeGroupService placement;
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final AuditLog audit;
     private final JsonMapper mapper;
-    private final ObjectProvider<PracticeDeletion> deletion;
     private final Clock clock;
+    private final ObjectProvider<WorkflowVersionService> packages;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -92,11 +89,17 @@ public class PracticeService {
                 request.position(),
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 null,
-                state);
+                state,
+                null);
     }
 
     @Transactional
     public Practice createPracticeFromCatalog(WorkspaceContext ctx, String slug, CatalogPracticeDocument document) {
+        var folder = document.workflow();
+        var pin = folder == null
+                ? null
+                : new WorkflowPin(
+                        packages.getObject().save(ctx.id(), folder.key(), folder.files(), null), folder.practice());
         return create(
                 ctx,
                 slug,
@@ -106,7 +109,8 @@ public class PracticeService {
                 null,
                 SecurityUtils.getCurrentAccountId().orElse(null),
                 document,
-                PracticeState.ACTIVE);
+                PracticeState.ACTIVE,
+                pin);
     }
 
     private Practice create(
@@ -118,7 +122,8 @@ public class PracticeService {
             @Nullable Integer position,
             @Nullable Long creator,
             @Nullable CatalogPracticeDocument catalogDocument,
-            PracticeState state) {
+            PracticeState state,
+            @Nullable WorkflowPin workflow) {
         lock(ctx);
         // A draft practice holds its slug too.
         if (practices.existsWithDraftsByWorkspaceIdAndSlug(ctx.id(), slug))
@@ -138,7 +143,8 @@ public class PracticeService {
                 order,
                 creator,
                 state,
-                catalogDocument == null ? null : slug));
+                catalogDocument == null ? null : slug,
+                workflow));
         if (catalogDocument != null) {
             practice.setCatalogSlug(slug);
             practice.setCatalogBase(catalogDocument);
@@ -175,7 +181,11 @@ public class PracticeService {
         }
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
-        if (fromClient && definition.changesCriteriaOf(versions.definitionOf(practice.getCurrentVersion()))) {
+        var current = versions.definitionOf(practice.getCurrentVersion());
+        // Who reviews decides if Hephaestus checks the work at all, so a client puts that in use with its own scope.
+        if (fromClient
+                && (definition.changesCriteriaOf(current)
+                        || !definition.reviewedBy().equals(current.reviewedBy()))) {
             var proposal = versions.propose(practice, definition, actor);
             recordUnchanged(ctx, practice);
             return new ClientEdit(practice, String.valueOf(proposal.getId()));
@@ -244,9 +254,13 @@ public class PracticeService {
         }
     }
 
-    /** A draft practice to try (ADR 0118 decision 7): no event, schedule, scan or request selects it. */
+    /**
+     * A draft practice to try (ADR 0118 decision 7): no event, schedule, scan or request selects it. The package
+     * checks the practice; null for none.
+     */
     @Transactional
-    public Practice createDraft(WorkspaceContext ctx, String slug, CatalogPracticeDocument document) {
+    public Practice createDraft(
+            WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable WorkflowPin workflow) {
         return create(
                 ctx,
                 slug,
@@ -256,17 +270,20 @@ public class PracticeService {
                 null,
                 SecurityUtils.getCurrentAccountId().orElse(null),
                 null,
-                PracticeState.DRAFT);
+                PracticeState.DRAFT,
+                workflow);
     }
 
-    /** A draft practice takes the folder as its next, current version. */
+    /** A draft practice takes the folder as its next, current version. The package checks it; null for none. */
     @Transactional
-    public PracticeVersion updateDraft(WorkspaceContext ctx, Practice draft, CatalogPracticeDocument document) {
+    public PracticeVersion updateDraft(
+            WorkspaceContext ctx, Practice draft, CatalogPracticeDocument document, @Nullable WorkflowPin workflow) {
         lock(ctx);
         var before = PracticeDefinitionSnapshot.of(draft, mapper);
-        var version = versions.append(
+        var version = versions.appendWithWorkflow(
                 draft,
                 document.definition(),
+                workflow,
                 SecurityUtils.getCurrentAccountId().orElse(null));
         draft.setGroup(group(ctx, document.groupSlug()));
         practices.save(draft);
@@ -287,14 +304,44 @@ public class PracticeService {
         long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
         if (expectedVersionId != null && !expectedVersionId.equals(Long.toString(versionId)))
             throw new StalePracticeVersionException(Long.toString(versionId));
+        if (practice.getCurrentVersion().getWorkflow() != null)
+            throw new InvalidInputException("Publish this practice first. A workflow package checks it.");
+        requireNoScript(practice);
+        makeCurrent(ctx, practice, practice.getCurrentVersion());
+        return practice;
+    }
+
+    /**
+     * Makes this version the current one of its practice. A draft practice comes into use with it, in feedback mode Off
+     * and after the others in its group. The caller holds the workspace and has decided that the version may be used.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void putInUse(WorkspaceContext ctx, Practice practice, PracticeVersion version) {
+        makeCurrent(ctx, practice, version);
+    }
+
+    /** Refuses a practice whose version still needs a script. Only a new version starts it again. */
+    private void requireNoScript(Practice practice) {
+        var version = practice.getCurrentVersion();
+        if (version.hasScript())
+            throw new PracticeChangeRefusedException(
+                    PracticeChangeRefusedException.Reason.CANNOT_RUN,
+                    practice.getSlug(),
+                    PracticeVersionStatuses.whyItCannotRun(version));
+    }
+
+    private void makeCurrent(WorkspaceContext ctx, Practice practice, PracticeVersion version) {
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        practice.activate();
-        practice.setFeedbackMode(FeedbackMode.OFF);
-        var group = practice.getGroup();
-        practice.setPosition(practices.findMaxPositionWithDrafts(ctx.id(), group == null ? null : group.getId()) + 1);
+        practice.setCurrentVersion(version);
+        if (practice.getState() == PracticeState.DRAFT) {
+            practice.activate();
+            practice.setFeedbackMode(FeedbackMode.OFF);
+            var group = practice.getGroup();
+            practice.setPosition(
+                    practices.findMaxPositionWithDrafts(ctx.id(), group == null ? null : group.getId()) + 1);
+        }
         practices.save(practice);
         record(ctx, practice, before);
-        return practice;
     }
 
     /**
@@ -311,27 +358,14 @@ public class PracticeService {
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
         if (practice.getState() != state) {
             if (state == PracticeState.STOPPED) practice.stop(clock.instant().truncatedTo(ChronoUnit.MICROS));
-            else practice.resume();
+            else {
+                requireNoScript(practice);
+                practice.resume();
+            }
             practices.save(practice);
         }
         record(ctx, practice, before);
         return practice;
-    }
-
-    @Transactional
-    public void deleteDraft(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition expected) {
-        lock(ctx);
-        var practice = getWithDrafts(ctx, slug);
-        tags.checkPractice(ctx.id(), practice, expected);
-        requireDraft(practice);
-        erasure.getObject().deleteAll(ctx.id(), practice.getId());
-        audit.record(ConfigAuditEntry.deleted(
-                ConfigAuditEntityType.PRACTICE_DEFINITION,
-                practice.getId(),
-                ctx.id(),
-                PracticeDefinitionSnapshot.of(practice, mapper)));
-        practices.delete(practice);
-        practices.flush();
     }
 
     private Practice getWithDrafts(WorkspaceContext ctx, String slug) {
@@ -340,29 +374,9 @@ public class PracticeService {
                 .orElseThrow(() -> new EntityNotFoundException("Practice", slug));
     }
 
-    private static void requireDraft(Practice practice) {
+    static void requireDraft(Practice practice) {
         if (practice.getState() != PracticeState.DRAFT)
             throw ProblemType.PRACTICE_NOT_A_DRAFT.conflict("This practice is in use, not a draft.", null);
-    }
-
-    @Transactional
-    public void deletePractice(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition expected) {
-        lock(ctx);
-        Practice practice = getPractice(ctx, slug);
-        tags.checkPractice(ctx.id(), practice, expected);
-        deletion.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
-        audit.record(ConfigAuditEntry.deleted(
-                ConfigAuditEntityType.PRACTICE_DEFINITION,
-                practice.getId(),
-                ctx.id(),
-                PracticeDefinitionSnapshot.of(practice, mapper)));
-        try {
-            practices.delete(practice);
-            practices.flush();
-        } catch (DataIntegrityViolationException exception) {
-            throw ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
-                    "This practice has recorded review history and cannot be deleted. Use Stop instead.", exception);
-        }
     }
 
     private @Nullable PracticeGroup group(WorkspaceContext ctx, @Nullable String slug) {

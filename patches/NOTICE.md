@@ -79,14 +79,15 @@ The patch changes only `dist/components/drawer/drawer.js`.
 ### Tests
 
 `webapp/src/components/patterns/details/drawer/DetailDrawerStack.stories.tsx` has two stories for this change: `EveryLevelIsInFront` and `ArrivesWithAnEnterTransition`.
-`scripts/check-story-plays.ts` also opens both stories on a [cold page](../docs/contributor/ci-cd.mdx#story-plays-in-a-plain-frame), so each of them opens the first drawer of its page.
+The [plain frame check](../docs/contributor/ci-cd.mdx#story-plays-in-a-plain-frame) opens each story in a new document.
+Each story opens the first drawer of its page.
 Without the patch, both stories fail there every time.
 
 ### Update and support
 
 - The pull request that moves `@ui-sdk/core` owns this patch.
 - A new version fails the install with `ERR_PNPM_UNUSED_PATCH` until the patch is made again with `pnpm patch @ui-sdk/core@<version>`.
-- Then run `node scripts/ci-browser.ts node scripts/check-story-plays.ts <storybook-static> --only detaildrawerstack` on a built Storybook, and update the fields above.
+- Then run `node scripts/ci-browser.ts node scripts/check-story-setup.ts webapp/storybook-static` on a built Storybook, and update the fields above.
 - Remove the patch when a release hides the content of a drawer that opens during the wait.
 
 ### License

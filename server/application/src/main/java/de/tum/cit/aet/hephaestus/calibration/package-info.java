@@ -10,6 +10,7 @@
             "platform::errors",
             "platform::runtime",
             "platform::security",
+            "platform::web",
             "practices::contract",
             "practices::practice",
             "practices::spi",

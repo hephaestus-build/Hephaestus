@@ -12,6 +12,7 @@ import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origi
 import { DrawerBody } from "@/components/ui/drawer";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { TRACE_COVERS, TRACE_STAGE_LABELS } from "./lineage-story";
@@ -44,6 +45,8 @@ export interface TraceLevelProps {
 	/** A line under the title, where the trace stands on something other than the row it came from. */
 	description?: ReactNode;
 	chain: TraceChainState;
+	/** Set when the latest read failed, so the trace shows the last known state and says so. */
+	refreshFailure?: RefreshFailure;
 	here: TraceNode | undefined;
 	/** Opens a step's record over the trace, as the one level above it. */
 	onOpen: (record: RecordRef) => void;
@@ -75,6 +78,7 @@ export function TraceLevel({
 	title,
 	description,
 	chain,
+	refreshFailure,
 	workRecord,
 	...story
 }: TraceLevelProps) {
@@ -88,7 +92,13 @@ export function TraceLevel({
 				title={title}
 				description={description}
 			/>
-			<DrawerBody className="pt-2">
+			<DrawerBody className="flex flex-col gap-6 pt-2">
+				{refreshFailure !== undefined && (
+					<QueryErrorAlert
+						title="We could not refresh this trace. It shows the last known state."
+						{...refreshFailure}
+					/>
+				)}
 				<TraceBody chain={chain} workRecord={workRecord} {...story} />
 			</DrawerBody>
 		</>
@@ -101,7 +111,7 @@ function TraceBody({
 	practicesEnabled,
 	onOpen,
 	...story
-}: Omit<TraceLevelProps, "nested" | "path" | "title" | "description">) {
+}: Omit<TraceLevelProps, "nested" | "path" | "title" | "description" | "refreshFailure">) {
 	switch (chain.status) {
 		case "loading": {
 			return <LevelBodySkeleton />;

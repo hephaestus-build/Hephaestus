@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Break large work into trackable subtasks",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-work",
+			"kind": "READ",
+			"label": "Reading the work"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"breaks-large-work-into-trackable-subtasks": {
+			"itemKind": "scm.issue",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

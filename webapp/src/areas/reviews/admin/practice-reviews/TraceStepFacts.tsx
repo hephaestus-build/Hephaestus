@@ -196,7 +196,7 @@ function ReviewFacts({
 	}
 	const jobs = detail?.runtime?.jobs ?? [];
 	// Without the first pickup, Finished counts from the request rather than from a later attempt.
-	const pickedUp = firstStartedAt(jobs);
+	const pickedUp = firstStartedAt(detail?.runtime);
 	const latest = latestAttempt(jobs);
 	return (
 		<DescriptionList variant="compact" size="sm">

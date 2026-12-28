@@ -127,8 +127,8 @@ class SetTeamReviewSetupTool implements McpTool {
                 // A slug that names no practice in use.
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        refused.getReason() + " list_practices lists the practices in use. Put a draft in use with"
-                                + " put_practice_in_use first.",
+                        refused.getReason() + " list_practices lists the practices in use. Publish a draft and put"
+                                + " it in use with use_practice_version first.",
                         refused);
             }
             throw refused;

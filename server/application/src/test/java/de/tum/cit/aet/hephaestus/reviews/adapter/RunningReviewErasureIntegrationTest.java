@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -59,6 +60,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -356,6 +358,22 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         keepCopies(running);
         var ended = running(kind);
         keepCopies(ended);
+        if (kind.equals("scm.pull_request")) {
+            sql.sql("""
+                    UPDATE review_job SET capture = jsonb_build_object('unreadIssues',
+                      '[{"reference":"org/docs#7","reason":"NOT_OPENED"},{"reference":"org/api#2","reason":"NO_ACCESS"}]'::jsonb)
+                    WHERE id=:job
+                    """).param("job", ended.jobId()).update();
+            var notes = new ReviewIssueNotes(runtimeRows);
+            var id = ended.review().getId();
+            assertThat(notes.forReview(workspace, id, true))
+                    .containsExactly(
+                            "Hephaestus has no access to org/api#2 in this workspace.",
+                            "Hephaestus does not open issues of other repositories. org/docs#7 belongs to a repository of this workspace.");
+            assertThat(notes.forReview(workspace, id, false))
+                    .containsExactly("Hephaestus did not read org/api#2.", "Hephaestus did not read org/docs#7.");
+            assertThat(notes.forReview(workspace + 1, id, true)).isEmpty();
+        }
         finishJob(ended);
         var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
         stage(other);
@@ -366,6 +384,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(stagedQuotes(running)).isFalse();
         assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(ended)).isZero();
+
+        assertThat(runtimeRows.unreadIssues(workspace, ended.review().getId())).isEmpty();
 
         // The job of the stopped review was still active, so its settlement clears what it stored.
         settle();
@@ -634,17 +654,32 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldForgetTheCapturedWorkOfAnOpenReviewWhenItsToolDeletedTheDocument() {
         var deleted = running("docs.document");
         var kept = running("docs.document");
-        CapturedCopies.store(jdbc, workspace, deleted.jobId());
+        var deletedCopy = CapturedCopies.store(jdbc, workspace, deleted.jobId());
         var keptCopy = CapturedCopies.store(jdbc, workspace, kept.jobId());
+        var ended = running("docs.document");
+        var sealed = running("docs.document");
+        ReviewStepFixtures.store(workspace, deleted.jobId(), deletedCopy);
+        ReviewStepFixtures.store(workspace, kept.jobId(), keptCopy);
+        ReviewStepFixtures.store(workspace, ended.jobId(), UUID.randomUUID());
+        ReviewStepFixtures.store(workspace, sealed.jobId(), UUID.randomUUID());
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=1,admission_digest=repeat('d',64) WHERE id=?", sealed.jobId());
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
+                ended.jobId());
 
         transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
                 workspace,
                 new ItemKind("docs.document"),
-                List.of(source(deleted)),
+                List.of(source(deleted), source(ended), source(sealed)),
                 ItemErasure.Reason.DELETED_AT_TOOL)));
 
         assertThat(CapturedCopies.withFiles(jdbc, deleted.jobId(), kept.jobId()))
                 .containsExactly(keptCopy);
+        assertThat(ReviewStepFixtures.withContents(deleted.jobId(), kept.jobId(), ended.jobId(), sealed.jobId()))
+                .as("a review with final results keeps the contents of its steps for their time")
+                .containsExactlyInAnyOrder(kept.jobId(), ended.jobId(), sealed.jobId());
     }
 
     private void settle() {
@@ -715,6 +750,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         "a".repeat(64),
                         candidate,
                         json.createObjectNode().put("quote", "a quote"),
+                        null,
                         null));
     }
 

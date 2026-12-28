@@ -168,7 +168,7 @@ function practiceReport(
 		reviewDigest: "sha256:aa",
 		counts,
 		listingComplete: true,
-		method: { epoch: 1, modelDigest: "sha256:model", models: [] },
+		method: { engineBuild: null, epoch: 1, modelDigest: "sha256:model", models: [] },
 		comparison: "COMPARABLE",
 		reason: null,
 		status: "DONE",

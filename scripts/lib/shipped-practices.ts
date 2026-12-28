@@ -14,7 +14,6 @@ export const shippedPractices = {
 			return {
 				...practiceText(group.slug, slug, read(`${folder}/practice.md`)),
 				guideResource: optional("guide.md"),
-				scriptResource: optional("script.ts"),
 			};
 		}),
 	})),

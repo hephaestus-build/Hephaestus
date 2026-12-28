@@ -202,10 +202,10 @@ void describe("ci-contract: supply-chain", () => {
 			});
 		}
 		// One setup per job that runs a browser: the two E2E suites, the story tests, whose halves share
-		// their steps, the Storybook build, the story plays, and the extension leg.
+		// their steps, the Storybook build and the extension leg.
 		for (const [file, browserJobs] of [
 			[".github/workflows/ci-browser-tests.yml", 2],
-			[".github/workflows/ci-quality-gates.yml", 4],
+			[".github/workflows/ci-quality-gates.yml", 3],
 		] as const) {
 			const source = sources.get(file);
 			assert.ok(isSet(source));

@@ -31,7 +31,7 @@ The HTTP surface that an admin uses today, all of it on `@WorkspaceScopedControl
 | Workspace practices | `PracticeCatalogController`, `PracticeFeedbackModeController`, `PracticeGroupPlacementController` (`/practices`) | list, get, create, update (`expectedVersionId`), delete (409 with review history), versions, feedback mode, group, reset (`catalog-customization`), script needs | admin | `CONFIG_AUDIT` `PRACTICE_DEFINITION`, `PRACTICE_USAGE` |
 | Practice groups | `PracticeGroupController` (`/practice-groups`) | CRUD, feedback mode, reorder, reset | admin | `PRACTICE_GROUP` |
 | Catalog adoption | `CatalogAdoptionController` (`/practice-catalog/adoption`) | list, preview, adopt practice, adopt group | admin | `PRACTICE_DEFINITION` |
-| Catalog updates | `PracticeReleaseController` (`/practices/releases`) | list, get, accept, decline | admin | `PRACTICE_DEFINITION` |
+| Catalog updates | `PracticeReleaseController` (`/practices/releases`) | list, get, preview, accept, decline | admin | `PRACTICE_DEFINITION` |
 | Review settings | `ReviewSettingsController` (`/admin/review-settings`) | get, scope preview, update (`If-Match`): review scope, generated paths | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Practice settings | `PracticeSettingsController` (`/practice-settings`) | get, update (`If-Match`): default feedback mode and its switch for the copy on the work (*[Update — 2026-12-25](#update--2026-12-25-the-default-feedback-mode-has-its-own-settings)*) | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Feedback settings | `FeedbackSettingsController` (`/feedback-settings`) | get, update (`If-Match`): delivery `ACTIVE`/`PAUSED` (*[Update — 2026-12-25](#update--2026-12-25-sending-feedback-has-its-own-settings)*) | admin | `PRACTICE_REVIEW_SETTINGS` |
@@ -137,12 +137,13 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | Tool | Maps to | Returns |
 |---|---|---|
 | `list_practices` | `PracticeCatalogController.list` | each workspace practice: slug, name, kind, group slug, position, version number and id, reviewed by, feedback mode (override, effective, source), catalog state and locally edited fields, in pages of 40 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
-| `get_practice` | `PracticeCatalogController.get` | one practice with its full definition and the `expectedVersionId` for an update |
+| `get_practice` | `PracticeCatalogController.get` | one practice with its full definition and the `expectedVersionId` for an update. Also the test state and the workflow of that version (*[Update — 2026-12-27](#update--2026-12-27-a-client-publishes-and-uses-a-practice-version)*) |
+| `list_practice_versions` | `PracticeCatalogController.history` | the versions that a practice used, in pages of 20: id, number, name, time, if the check changed, state, test state, the caller's own trial id, the workflow kind, and the key and version of its package (*[Update — 2026-12-27](#update--2026-12-27-a-client-publishes-and-uses-a-practice-version)*) |
 | `list_practice_groups` | `PracticeGroupController.list` | slug, name, position, feedback mode |
 | `list_catalog_practices` | `CatalogAdoptionController.list` | slug, name, kind, ~~why it matters,~~ group, availability, reviewed by. `preview_catalog_practice` returns the text (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `preview_catalog_practice` | `CatalogAdoptionController.preview` | the catalog definition that adoption would copy, and the `previewEtag` that adoption names |
 | `preview_catalog_group` | `CatalogAdoptionController.previewGroup` | each practice of the catalog group with its availability, the action for each, and the `previewEtag` |
-| `preview_practice_reset` | `PracticeReleaseController.get` | the catalog definition that a reset restores, and the `resetEtag` that the reset names |
+| `preview_practice_reset` | `PracticeReleaseController.get` | the catalog definition that a reset restores, the workflow package and file paths that change, and the `resetEtag` that the reset names |
 | `export_practice` | `PracticeFileController.download` | the practice's current version as the files of its folder ([practice files](/user/practice-files)) |
 | `check_practice_files` | `PracticeFileController.check` | for a folder that the client sends, whether it is valid, its name, kind and group, and each problem's file, line, column, code and message. It saves nothing and calls no model |
 | `get_review_settings` | `ReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), scope counts, `etag` |
@@ -153,7 +154,12 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `check_practice_setup` (with the review tools) | review settings, practice definitions and the model assignments for reviews | for each practice, its [setup gaps](../contributor/practice-feedback-language.mdx#practices): no model assigned for a slot and tier, reviewed by people or nobody, an empty review scope (these stop reviews); feedback mode Off, delivery paused (these stop feedback) (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewDetailController.get` | The state of one review, its job counts and times, and the status and reason code for each visible practice. The counts `listed` and `finished` come from the same progress read as the page. Both counts are `null` for a personal review. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
+| `list_review_steps` | `ReviewTraceController.listSteps` | each step of a review's program: id, job id, last attempt, path, name, kind, state, reason code, times, and whether its contents are stored, and the slug and name of the practice that it checks, in pages of 12 (*[Update — 2026-12-27](#update--2026-12-27-a-client-reads-the-steps-of-a-review)*) |
+| `get_review_step` | `ReviewTraceController.getStep` | the same fields for one step (*[Update — 2026-12-27](#update--2026-12-27-a-client-reads-the-steps-of-a-review)*) |
 | ~~`list_practice_drafts`~~ | ~~`PracticeDraftController.list`~~ | removed: `list_practice_proposals` lists the drafts (*[Update — 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin)*) |
+| `list_practice_releases` | `PracticeReleaseController.list` | pending offers and, on request, declined offers and local changes |
+| `get_practice_release` | `PracticeReleaseController.get` | one offer with its workflow, proposed choices and version |
+| `preview_practice_release` | `PracticeReleaseController.preview` | the selected changes, affected practices and preview tag |
 | `list_practice_proposals` | `PracticeDraftController.proposals` | each draft practice and each definition saved beside a practice in use: slug, name, kind, group slug, state, version number and id, the current version id, whether a trial of it finished, and the caller's own latest trial id, in pages of 30 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-the-proposals-that-wait-for-an-admin)*) |
 | `list_team_projects` | `TeamProjectController.list` | each team project: team id, name, the review setup (setup id and practice slugs) or null, the id and kind of each of its 20 most recently created open submission items, and whether it has more, in pages of 5 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | the queue as it stands now, as [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) lists it |
@@ -163,11 +169,8 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 
 | Tool | Maps to | Role | Reverse |
 |---|---|---|---|
-| `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `set_practice_state` with STOPPED |
-| `adopt_catalog_group` | `CatalogAdoptionController.adoptGroup` | admin | `remove_practice` for each added practice, and `move_practice_to_group` for each moved practice to the group that `list_practices` showed before. A group that the adoption created stays, without practices |
 | `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice_draft` ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)) |
 | `update_practice` | `PracticeCatalogController.update` | admin | `update_practice` with the earlier definition, or `reset_practice` |
-| `reset_practice` | `PracticeCatalogController.reset` | admin | `update_practice` with the local definition, and `move_practice_to_group` with the group, which `get_practice` returned before |
 | `remove_practice` | `PracticeCatalogController.delete` | admin | `adopt_catalog_practice` or `create_practice` |
 | `set_practice_state` | `PracticeCatalogController.setState` | admin | the same tool with the other state (*[Update — 2026-12-22](#update--2026-12-22-a-client-stops-and-resumes-a-practice)*) |
 | `set_practice_feedback_mode` | `PracticeFeedbackModeController.mode` | admin | the same tool with the earlier value; `null` inherits |
@@ -175,11 +178,22 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `set_review_scope` | `ReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
 | `set_default_feedback_mode` | `PracticeSettingsController.updatePracticeSettings` | admin | the same tool with the earlier `defaultFeedbackModeOverride` from `get_practice_settings`, which is null when the workspace inherits |
 | `set_feedback_delivery` | `FeedbackSettingsController.updateFeedbackSettings` | admin | `PAUSED` and `ACTIVE` reverse each other |
-| `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_state` with STOPPED. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `publish_practice` | `PracticeDraftController.publish` | admin | none needed: no review uses a published version until `use_practice_version` chooses it (*[Update — 2026-12-27](#update--2026-12-27-a-client-publishes-and-uses-a-practice-version)*) |
+| `use_practice_version` | `PracticeWorkflowController.use` | admin | the same tool with the earlier version. After the first use, `set_practice_state` with STOPPED |
 | `set_team_review_setup` | `TeamReviewSetupController.offer` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects`, or `remove_team_review_setup` when the team had no setup (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects` |
 | `request_review` | `ReviewRequestController.requestReview` | member | `cancel_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `cancel_review` | `ReviewSummaryController.cancelReview` | admin | `request_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+
+**Catalog changes** (`practices:publish`)
+
+| Tool | Maps to | Role | Reverse |
+|---|---|---|---|
+| `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice` or, for a practice with review history, `set_practice_state` with STOPPED |
+| `adopt_catalog_group` | `CatalogAdoptionController.adoptGroup` | admin | `remove_practice` for each added practice, and `move_practice_to_group` for each moved practice to the group that `list_practices` showed before. A group that the adoption created stays, without practices |
+| `accept_practice_release` | `PracticeReleaseController.accept` | admin | `use_practice_version` with the earlier version of each practice |
+| `decline_practice_release` | `PracticeReleaseController.decline` | admin | `get_practice_release` with `includeDeclined` to open the offer again |
+| `reset_practice` | `PracticeCatalogController.reset` | admin | `use_practice_version` with the earlier version and `move_practice_to_group` with the earlier group |
 
 `request_review` and `cancel_review` arrive with the review-tools pull request.
 A reverse restores what a person sees in the web app, with two limits that the web app has too: a practice moved back into a group lands at its end, not at its earlier position, and a reset also moves the practice's catalog base to the newest catalog release, so the undo does not bring back a pending catalog update.
@@ -313,7 +327,7 @@ The trial tools and their reverses:
 
 | Tool | Maps to | Role | Reverse |
 |---|---|---|---|
-| `save_practice_draft` | `PracticeDraftController.save` | admin | `remove_practice_draft` for a new draft. A version saved beside a practice in use needs none: it never becomes current, and the version history leaves it out |
+| `save_practice_draft` | `PracticeDraftController.save` | admin | `remove_practice_draft` for a new draft. A version saved beside a practice in use needs none: reviews use it only after `publish_practice` and `use_practice_version` (*[Update — 2026-12-27](#update--2026-12-27-a-client-publishes-and-uses-a-practice-version)*) |
 | `remove_practice_draft` | `PracticeDraftController.delete` | admin | `save_practice_draft` with the same files |
 | `remove_practice_proposal` | `PracticeDraftController.dismissProposal` | admin | `update_practice` or `save_practice_draft` with the same definition |
 | `try_practice` | `PracticeTrialController.start`, then a wait of up to 50 seconds | admin | none needed: a trial changes no configuration, and its trial output expires |
@@ -806,3 +820,69 @@ It has its own route, `/feedback-settings`, with its own `ETag` and `If-Match`.
 
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when `set_feedback_delivery` ignores an old `etag`.
 `FeedbackSettingsControllerIntegrationTest` fails when a change of the review settings refuses a change of the feedback settings.
+
+## Update — 2026-12-27: a client reads the steps of a review
+
+**The change.** Two read tools show what the program of a review did. Both need `practices:read`.
+
+- **`list_review_steps`** returns the steps in pages of 12.
+- **`get_review_step`** returns one step.
+- **Same access as the page.** The routes require an admin or owner membership of the workspace, and elevation does not count. Thus the tools carry `@RequireWorkspaceAdminMembership`. `McpToolHandlerParityArchTest` lets a tool have this rule only if its handler has it.
+- **Fields.** The path, the name and the kind of a step are Workspace configuration. So are the slug and the name of the practice that it checks. The ids, the numbers, the state, the reason code and the times are Operational facts. A round of a loop has a number in its path.
+- **What stays out.** No tool returns the loop key, the output or the error of a step, because they can quote the work. `contents` says only if they are stored.
+- **Personal reviews.** The tools and the page show no step of a personal review. Which steps ran can show that the review found something, and that stays with the person ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)). `contentState` is `HIDDEN`, and `get_review_step` finds no step.
+
+**Confirmation.** `McpInsightToolsIntegrationTest` fails when a tool returns another field of a step, or a step of another workspace or of a personal review.
+`McpListToolSizeTest` fails when a full page or one step is larger than `McpResultSize.BUDGET_BYTES`.
+
+## Update — 2026-12-27: a client publishes and uses a practice version
+
+**What was wrong.** A client could put a new draft in use, but not a change of a practice in use.
+An admin approved each change in the web app.
+`put_practice_in_use` also joined two decisions: that a version is good, and that reviews use it.
+
+**The change.** An admin decides what a client may do when they connect it.
+[ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-27-an-admin-saves-publishes-and-uses-a-version) owns the steps save, publish and use. The page and the tools call the same service.
+
+- **Two tools replace `put_practice_in_use`.** `publish_practice` and `use_practice_version`. `publish_practice` refuses a version without a test until the call has `confirmNotTested`, so the client asks the admin first.
+- **A scope of its own.** Both tools need `practices:publish`. `practices:write` does not include it, so no connected client gains the right. A client with `practices:write` only still saves and tries versions.
+- **`save_practice_draft` saves the workflow package too.** It takes `expectedVersionId`, which is required when the practice exists.
+- **A change of the reviewer waits too.** `update_practice` saves a change of `reviewedBy` for a practice in use as a proposal. It must be published and then used, like a change of the criteria, but it needs no trial and no answer about the expectation. Before, a client with only `practices:write` changed it without a publication. Stopping a practice and changing when its reviews start stay with `practices:write`. Both can be undone, and neither changes the check. The web app still changes the reviewer directly.
+- **Each call names the version that the client read.** If one of the named practices changed since, the answer is 409 and nothing is written. The conflict names the slug and the two version ids. It names no person and no content, because `practices:publish` does not include a read.
+- **A client can find the version to go back to.** `list_practice_versions` is a new read. `get_practice` returns the same status for the version in use.
+- **The client asks the admin.** When a change touches what Hephaestus checks, `publish_practice` needs the admin's answer if the practice still expects the same, and the reason.
+- **Data contract.** The tools return slugs, version ids and numbers, the state, the test state, the stored expectation and the feedback mode (Workspace configuration). They return no file of a package and no reason.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when one of the two tools runs without `practices:publish`, for a member, for a practice or version of another workspace, or for an old version.
+It also fails when `use_practice_version` does not bring the package of a version back, or when an untested version passes `publish_practice` without `confirmNotTested`.
+
+## Update — 2026-12-27: add catalog practices with permission to publish
+
+When a client adds a practice or a group from the catalog, the workspace uses the new practices at once.
+A grant to edit drafts does not cover this action.
+The tools `adopt_catalog_practice` and `adopt_catalog_group` require `practices:publish`.
+A workspace admin must connect an existing client again and grant this permission.
+The previews still require only `practices:read`.
+
+`McpWriteToolsIntegrationTest` checks that the server refuses both tools for a client with read and write access alone.
+
+## Update — 2026-12-27: an admin compares versions on saved work
+
+**Decision.** Each tool requires `practices:write`, as `get_practice_trial` does.
+A different admin gets the same refusal as for a missing case or comparison, even if both admins can read the original work.
+
+| Tool | Data that the client receives | Reverse |
+| --- | --- | --- |
+| `save_practice_case` | Case reference and times of capture and expiry | `delete_practice_case` |
+| `list_practice_cases` | The requester's case references, item IDs, times of capture and expiry, and a cursor for the next page | A read |
+| `plan_practice_comparison` | Cost estimate, currency, version IDs and numbers, sources, models and limits of the capture | A read |
+| `start_practice_comparison` | Comparison ID and one trial ID for each version | `delete_practice_case` ends access to the comparison. A model call can already have cost money. |
+| `get_practice_comparison` | The same fields as a start | A read |
+| `delete_practice_case` | Whether the deletion succeeded | A deletion is final. |
+
+These tools return no text from the work and no note.
+The estimate is information. It reserves no money, and a start does not need it.
+Each model call checks the budget.
+
+**Confirmation.** `McpTeamProjectToolIntegrationTest` uses real grants to save a team board, plan and start a comparison, retry it and delete the case.
+It also checks what a second admin on the same team can read and change.

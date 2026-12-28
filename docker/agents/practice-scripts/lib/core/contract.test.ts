@@ -6,7 +6,6 @@ import {
 	CANDIDATE_REFUSALS,
 	MAX_REVIEW_OPTIONS_BYTES,
 	parseCandidate,
-	metaSchema,
 	parseReviewOptions,
 	type CandidateRefusal,
 } from "./contract.ts";
@@ -370,22 +369,6 @@ void describe("the candidate bounds", () => {
 				complete: true,
 			};
 			assert.equal(refusalOf(value), "malformed_candidate", String(reads));
-		}
-	});
-});
-
-void describe("the program's meta", () => {
-	void test("is empty, and holds nothing else", () => {
-		assert.ok(metaSchema.safeParse({}).success);
-		for (const meta of [
-			{ models: { chat: "required" } },
-			{ models: {} },
-			{ limits: {} },
-			{ version: 1 },
-			null,
-			"meta",
-		]) {
-			assert.equal(metaSchema.safeParse(meta).success, false, JSON.stringify(meta));
 		}
 	});
 });

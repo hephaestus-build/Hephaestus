@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -12,7 +11,7 @@ public record ReviewLivePracticeDTO(
         @Schema(description = "The practice's name in the version that the review uses") @NonNull
         String name,
 
-        @NonNull ReviewPracticeStatus status,
+        @NonNull ReviewPracticeStage status,
 
         @Schema(description = "Why the practice was withheld or failed") @Nullable
         String reason,

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -160,6 +162,54 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(notFound(results(c, secondReview)))
                 .as("C is no member of the team")
                 .isEqualTo(notFound(results(c, UUID.randomUUID())));
+    }
+
+    @Test
+    void shouldShowAStoredObservationOnlyAfterTheTeamReviewEnds() {
+        var observation = teams.openResult(scenario, team, item, v2.toString());
+        var review = reviewOf(observation);
+        pair(review, observation, "JUDGED");
+
+        var page = memberResults(review);
+        assertThat(page.path("content").isArray()).isTrue();
+        assertThat(page.path("content")).isEmpty();
+        assertThat(page.hasNonNull("nextCursor")).isFalse();
+
+        close(review, Instant.now());
+        assertThat(ids(results(a, review).expectStatus().isOk())).containsExactly(observation.toString());
+    }
+
+    @Test
+    void shouldShowOnlyPracticesThatGiveFeedbackOnMemberRoutes() {
+        pair(secondReview, second, "JUDGED");
+        long staff = account(WorkspaceRole.ADMIN);
+        join(staff, JOINED);
+        var path = "/reviews/" + secondReview;
+        assertThat(json.readTree(okBody(path)).path("practices").size()).isOne();
+        assertThat(ids(results(a, secondReview).expectStatus().isOk())).containsExactly(second.toString());
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
+                scenario.practice().getId());
+
+        var member = json.readTree(okBody(path));
+        assertThat(member.path("practices")).isEmpty();
+        assertThat(member.path("live").path("practices")).isEmpty();
+        assertThat(member.hasNonNull("results")).isFalse();
+        assertThat(member.path("coverage")).isEmpty();
+        assertThat(json.readTree(okBody("/team-projects/" + team + path + "/coverage"))
+                        .path("practices"))
+                .isEmpty();
+        assertThat(ids(results(a, secondReview).expectStatus().isOk())).isEmpty();
+        assertThat(staffResults(staff, secondReview)).contains(second.toString());
+        assertThat(json.readTree(staffBody(staff, "/practices" + path))
+                        .path("live")
+                        .path("practices")
+                        .size())
+                .isOne();
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE id=?",
+                scenario.practice().getId());
+        assertThat(ids(results(a, secondReview).expectStatus().isOk())).containsExactly(second.toString());
     }
 
     @Test
@@ -597,6 +647,10 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(change.path("state").asString()).isEqualTo("UNCHANGED");
         assertThat(change.path("problem").path("resultId").asString()).isEqualTo(second.toString());
         assertThat(change.path("priorProblemId").isString()).isTrue();
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
+                scenario.practice().getId());
+        assertNotComparable(compare(a, secondReview));
     }
 
     /** Releases before the comparison across methods linked no results of two methods: nothing says how they compare. */
@@ -631,6 +685,61 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                         UPDATE review_practice SET method = jsonb_build_object('epoch', 1, 'models', '[]'::jsonb,
                           'modelDigest', review_model_digest('[]'::jsonb)) WHERE review_id = ?
                         """, review)).isOne();
+    }
+
+    @Test
+    void shouldDistinguishProofOfRemovalAfterAMethodChange() {
+        pair(secondReview, second, "JUDGED");
+        jdbc.update("UPDATE problem_lineage SET comparison = 'ABSENT', problem_id = NULL WHERE result_id = ?", second);
+        assertThat(compare(a, secondReview)
+                        .path("problems")
+                        .get(0)
+                        .path("checkChanged")
+                        .asBoolean(true))
+                .isFalse();
+        otherModel(secondReview);
+        assertThat(compare(a, secondReview)
+                        .path("problems")
+                        .get(0)
+                        .path("checkChanged")
+                        .asBoolean())
+                .isTrue();
+    }
+
+    @Test
+    void shouldDistinguishProofOfRemovalAfterAChangedQuestion(@Autowired PracticeVersionService versions) {
+        pair(secondReview, second, "JUDGED");
+        var practice = scenario.practice();
+        var original = practice.getCurrentVersion();
+        var changed = versions.append(
+                practice,
+                DefinitionTestFixtures.withCriteria(
+                        versions.definitionOf(original), "Read the labels on the board too."),
+                null);
+        // Model a published correction. It keeps the expectation even when the question changes.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update(
+                    "UPDATE practice_version SET meaning_key=? WHERE workspace_id=? AND id=?",
+                    original.getMeaningKey(),
+                    course.getId(),
+                    changed.getId());
+            jdbc.update(
+                    "UPDATE result SET practice_version_id=? WHERE workspace_id=? AND id=?",
+                    changed.getId(),
+                    course.getId(),
+                    second);
+            jdbc.update(
+                    "UPDATE problem_lineage SET comparison='ABSENT', problem_id=NULL WHERE workspace_id=? AND result_id=?",
+                    course.getId(),
+                    second);
+        });
+        assertThat(compare(a, secondReview)
+                        .path("problems")
+                        .get(0)
+                        .path("checkChanged")
+                        .asBoolean())
+                .isTrue();
     }
 
     @Test

@@ -4384,9 +4384,78 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
+        void shouldOfferASecretTeamToTheMembersWhoAreInItUntilHidden() {
+            Team shut = secretTeam("shut", null);
+            Team inner = team("shut-inner", shut.getId());
+            Team vault = secretTeam("vault", null);
+            teamMembershipRepository.save(new TeamMembership(inner, caller, TeamMembership.Role.MEMBER));
+            teamMembershipRepository.save(new TeamMembership(vault, caller, TeamMembership.Role.MEMBER));
+            User admin = persistUser("activity-admin");
+            ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+            Consumer<HttpHeaders> asInsider = TestAuthUtils.withCurrentUser();
+            String outsiderToken = "mock-jwt-member-" + accountId(ada);
+            String adminToken = "mock-jwt-member-" + accountId(admin);
+            Consumer<HttpHeaders> asOutsider = headers -> headers.setBearerAuth(outsiderToken);
+            Consumer<HttpHeaders> asAdmin = headers -> headers.setBearerAuth(adminToken);
+
+            assertThat(offeredTeams(asInsider))
+                    .containsExactlyInAnyOrder("platform", "platform-web", "shut-inner", "vault");
+            assertThat(offeredTeams(asOutsider)).containsExactlyInAnyOrder("platform", "platform-web");
+            assertThat(offeredTeams(asAdmin))
+                    .containsExactlyInAnyOrder("platform", "platform-web", "shut", "shut-inner", "vault");
+            peopleOfTeam(asInsider, vault).isOk().expectBody(Void.class);
+            peopleOfTeam(asOutsider, vault).isNotFound().expectBody(Void.class);
+            peopleOfTeam(asOutsider, inner).isNotFound().expectBody(Void.class);
+
+            teamSettingsService.updateTeamVisibility(workspace.getId(), shut.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), vault.getId(), true);
+
+            assertThat(offeredTeams(asInsider)).containsExactlyInAnyOrder("platform", "platform-web");
+            peopleOfTeam(asInsider, vault).isNotFound().expectBody(Void.class);
+        }
+
+        private Team secretTeam(String name, @Nullable Long parentId) {
+            Team secret = team(name, parentId);
+            secret.setPrivacy(Team.Privacy.SECRET);
+            return teamRepository.saveAndFlush(secret);
+        }
+
+        private List<String> offeredTeams(Consumer<HttpHeaders> reader) {
+            return Objects.requireNonNull(webTestClient
+                            .get()
+                            .uri("/workspaces/{slug}/activity/facets", workspace.getWorkspaceSlug())
+                            .headers(reader)
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody(ActivityFacetsDTO.class)
+                            .returnResult()
+                            .getResponseBody())
+                    .teams()
+                    .stream()
+                    .map(offered -> offered.key())
+                    .toList();
+        }
+
+        private StatusAssertions peopleOfTeam(Consumer<HttpHeaders> reader, Team team) {
+            return webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/activity/people?team={team}", workspace.getWorkspaceSlug(), team.getSlug())
+                    .headers(reader)
+                    .exchange()
+                    .expectStatus();
+        }
+
+        @Test
         void shouldListTheSameRepositoriesAndTeamsAsThePeopleReadWhateverItsScope() {
             team("platform-web-ui", web.getId());
             teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
+            Team secret = team("secret", null);
+            secret.setPrivacy(Team.Privacy.SECRET);
+            teamRepository.saveAndFlush(secret);
+            summaryStatus(uri -> uri.queryParam("team", secret.getSlug()))
+                    .isNotFound()
+                    .expectBody(Void.class);
             Repository onGitLab = repository("activity-org/on-gitlab", true);
             onGitLab.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
             repositoryRepository.save(onGitLab);

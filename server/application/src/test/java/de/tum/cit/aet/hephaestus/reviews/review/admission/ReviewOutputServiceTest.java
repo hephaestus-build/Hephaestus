@@ -66,6 +66,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamBoardDescriptor;
@@ -74,6 +76,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -104,8 +107,12 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ReviewEvidence attemptEvidence = new ReviewJobOutput.AttemptEvidence(job, files);
     private List<ResultCandidate> staged = List.of();
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()));
     private final ReviewJobOutput service = new ReviewJobOutput(
-            assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
+            assignments,
+            files,
+            mapper,
+            new ReviewOutputService(verifier, results, mapper, catalogs, membership, items));
 
     @BeforeEach
     void setup() {
@@ -148,7 +155,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of())),
+                List.of(new SubmittedResultDTO(slug, "2", version, candidate, List.of(), null)),
                 List.of(),
                 null);
     }
@@ -297,7 +304,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts)),
+                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, receipts, null)),
                 List.of(),
                 null);
     }
@@ -657,7 +664,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(assignments.admissible(job)).thenReturn(List.of(first, second));
 
         var valid = submission("clear-names", "docs:one").results().getFirst();
-        var malformed = new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of());
+        var malformed =
+                new SubmittedResultDTO("other-practice", "2", "docs:one", mapper.createObjectNode(), List.of(), null);
         var prepared = prepare(
                 job,
                 new AdmissionRequestDTO(
@@ -679,6 +687,37 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         .path("reason")
                         .asString())
                 .isEqualTo("malformed_candidate");
+    }
+
+    @Test
+    void requiresACapturedLinkAndADeclaredReadForAnUnreadIssue() {
+        var reason = ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+        var request = new AdmissionRequestDTO(
+                3,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO("clear-names", reason)),
+                null);
+        var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
+        capture.putArray("unreadIssues")
+                .addObject()
+                .put("reference", "other/docs#8")
+                .put("reason", "NO_ACCESS");
+        assertThatThrownBy(() -> prepare(job, request)).isInstanceOf(ResultsRefusedException.class);
+        var kind = new ItemKind("scm.pull_request");
+        itemPracticeWith(
+                kind,
+                DefinitionTestFixtures.definition(kind, "Link", "Read the issue", null),
+                new SourceKind("scm.linked-work-items"));
+        var links = capture.remove("unreadIssues");
+        assertThatThrownBy(() -> service.check(job, request)).isInstanceOf(ResultsRefusedException.class);
+        assertThatThrownBy(() -> prepare(job, request)).isInstanceOf(ResultsRefusedException.class);
+        capture.set("unreadIssues", links);
+        prepare(job, request).record(job);
+        verify(membership).fail(eq(1L), any(), eq(job.getId()), eq(reason), any());
+        verifyNoInteractions(results);
     }
 
     @ParameterizedTest
@@ -915,6 +954,26 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         itemPractice(TeamBoardDescriptor.BOARD, DefinitionTestFixtures.teamBoard());
     }
 
+    private void itemPracticeWith(ItemKind kind, PracticeDefinition definition, SourceKind extra) {
+        var sources = new ArrayList<>(definition.reads().sources());
+        sources.add(new PracticeReadSource(extra, ReadNeed.OPTIONAL));
+        itemPractice(
+                kind,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(definition.reads().contract(), sources),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance(),
+                        null));
+    }
+
     private void itemPractice(ItemKind kind, PracticeDefinition definition) {
         var base = RuntimeReviewTestData.assignment(5L, null);
         var pinned = base.practice();
@@ -942,7 +1001,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getReviewId(),
                 job.getId(),
                 0,
-                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of())),
+                List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of(), null)),
                 List.of(),
                 null);
     }

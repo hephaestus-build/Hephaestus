@@ -68,10 +68,21 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String model,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The jobs of the review; null for a personal review, whose attempts can show what it"
+                        + " observed, and after the jobs expired")
+        @Nullable
         ReviewRuntimeDTO runtime,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewUsageDTO usage,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewCostDTO cost,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The model calls in detail; null for a personal review, whose calls can show what it"
+                        + " observed")
+        @Nullable
+        ReviewUsageDTO usage,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         GeneratedPathReviewDTO generatedPaths,
@@ -93,7 +104,12 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewChangeDTO change,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live,
+
+        @Schema(
+                description =
+                        "Issues of other repositories that the review did not read, while the capture is available.")
+        List<String> linkedIssueNotes) {
     public ReviewDetailDTO {
         practices = List.copyOf(practices);
         coverage = List.copyOf(coverage);

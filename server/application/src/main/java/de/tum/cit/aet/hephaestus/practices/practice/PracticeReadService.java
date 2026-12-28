@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.QuestionChanges;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -60,8 +62,10 @@ class PracticeReadService implements Practices {
     }
 
     @Override
-    public Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds) {
-        return reads.questionChangedAt(workspaceId, versionIds);
+    public Map<VersionAt, Instant> questionChangedAt(long workspaceId, Set<VersionAt> asked) {
+        if (asked.isEmpty()) return Map.of();
+        var versionIds = asked.stream().map(VersionAt::versionId).collect(Collectors.toSet());
+        return QuestionChanges.first(asked, versions.questionsOfOwners(workspaceId, versionIds));
     }
 
     @Override
@@ -147,7 +151,14 @@ class PracticeReadService implements Practices {
                 .map(row -> new BundleMatch.ResearchPractice(row.getId(), row.getCatalogSlug()))
                 .toList();
         var recorded = research.versions(workspaceId, versionIds.toArray(Long[]::new)).stream()
-                .map(row -> new BundleMatch.ResearchVersion(row.getId(), row.getPracticeId(), row.getReviewDigest()))
+                .map(row -> new BundleMatch.ResearchVersion(
+                        row.getId(),
+                        row.getPracticeId(),
+                        row.getReviewDigest(),
+                        row.getPracticeKey() == null
+                                ? null
+                                : new BundleMatch.Workflow(
+                                        row.getPracticeKey(), Objects.requireNonNull(row.getWorkflowDigest()))))
                 .toList();
         return new BundleMatch(origins, recorded, bundled.bySlug());
     }

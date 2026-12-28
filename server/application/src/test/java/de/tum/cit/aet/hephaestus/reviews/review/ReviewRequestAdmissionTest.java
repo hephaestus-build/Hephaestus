@@ -7,13 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -21,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +35,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ReviewModelBindings bindings = mock(ReviewModelBindings.class);
     private final WorkspaceQueries workspaces = mock(WorkspaceQueries.class);
+    private final ReviewPlanner planner = mock(ReviewPlanner.class);
     private final ReviewRequestAdmission admission = new ReviewRequestAdmission(
             reviews,
             policy,
@@ -46,11 +44,11 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
                     mock(ItemDescriptorRegistry.class),
                     new JsonMapper(),
                     mock(ClasspathSourceCatalogRegistry.class)),
-            new PracticeTrialProperties(Duration.ofDays(30), 1),
             budget,
             items,
             bindings,
-            workspaces);
+            workspaces,
+            planner);
     private final Workspace workspace = new Workspace();
 
     @BeforeEach
@@ -64,7 +62,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
 
     /** The pin follows the admission, and the pin of a document or a thread reads the choices of its writers. */
     @ParameterizedTest
-    @EnumSource(ReviewOrigin.class)
+    @EnumSource(value = ReviewOrigin.class, mode = EnumSource.Mode.EXCLUDE, names = "TRIAL")
     void shouldRefuseEachReviewOfAnItemForAMissingModelBeforeAnythingElse(ReviewOrigin origin) {
         when(bindings.noModelReady(1)).thenReturn(true);
 
@@ -77,10 +75,19 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReplayWhenTheSameTrialFillsTheLastSlotAfterTheKeyLookup() {
-        var key = UUID.randomUUID();
-        var id = UUID.randomUUID();
-        var request = ReviewRequest.builder()
+    void shouldLeaveTheModelAndBudgetDecisionForATrialToItsPinnedVersion() {
+        var request = trial(UUID.randomUUID());
+        when(budget.canRequest(1, ReviewKind.TRIAL, null)).thenReturn(false);
+
+        assertThat(admission.admit(request, WorkspacePortFixtures.reviewWorkspace(workspace)))
+                .isInstanceOfSatisfying(
+                        ReviewRequestAdmission.Admission.Admitted.class,
+                        admitted -> assertThat(admitted.budgetAvailable()).isFalse());
+        verifyNoInteractions(bindings, planner);
+    }
+
+    private static ReviewRequest trial(UUID key) {
+        return ReviewRequest.builder()
                 .workspaceId(1)
                 .itemId(3)
                 .kind(ReviewKind.TRIAL)
@@ -90,17 +97,14 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
                 .requestKey(key)
                 .requestDigest("digest")
                 .build();
-        when(reviews.findByWorkspaceIdAndRequestKey(1, key))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(
-                        Review.builder().id(id).requestDigest("digest").build()));
-        when(reviews.countByWorkspaceIdAndKindAndStatusIn(
-                        1, ReviewKind.TRIAL, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING)))
-                .thenReturn(1L);
+    }
 
-        assertThat(admission.admit(request, WorkspacePortFixtures.reviewWorkspace(workspace)))
-                .isEqualTo(new ReviewRequestAdmission.Admission.Replay(id));
-        verifyNoInteractions(budget, items);
+    @Test
+    void shouldDeferTheModelDecisionToSelectionWhenAProgramCanRun() {
+        workspaceIsStored();
+        when(bindings.noModelReady(1)).thenReturn(true);
+        when(planner.hasProgramPractice(1)).thenReturn(true);
+        assertThat(admission.refusalOfTheWorkspace(1)).isEmpty();
     }
 
     @Test
@@ -140,7 +144,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
         return ReviewRequest.builder()
                 .workspaceId(1)
                 .itemId(3)
-                .kind(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM)
+                .kind(ReviewKind.ITEM)
                 .origin(origin)
                 .requestedById(7L)
                 .practiceIds(List.of())

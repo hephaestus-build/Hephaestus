@@ -185,6 +185,24 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCompareAcrossEngineBuildsButReuseOnlyWithinOneBuild() {
+        var earlier = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(30));
+        var reader = data.activeReview(s, developer, ReviewStatus.QUEUED, now, null);
+        assertThat(reuse(reader.getId(), reader.getItemVersion())).isPresent();
+        jdbc.sql("""
+                UPDATE review_practice SET method = jsonb_set(method, '{engineBuild}', to_jsonb(repeat('0',64)))
+                WHERE workspace_id=:ws AND review_id=:review
+                """).param("ws", ws).param("review", earlier.getReviewId()).update();
+        assertThat(reuse(reader.getId(), reader.getItemVersion())).isEmpty();
+        results.endCurrent(ws, item(), ResultEndReason.WORK_CHANGED, now.minusSeconds(25));
+        var later = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(10));
+        assertThat(results.findPreviousComparable(
+                        ws, later.getId(), List.of(Objects.requireNonNull(later.getPracticeVersionId()))))
+                .map(Result::getId)
+                .contains(earlier.getId());
+    }
+
+    @Test
     void shouldSkipOnlyThePracticeWhoseReviewDigestAndWorkAreCurrent() {
         var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
         var pinned = ItemFixtures.snapshot(

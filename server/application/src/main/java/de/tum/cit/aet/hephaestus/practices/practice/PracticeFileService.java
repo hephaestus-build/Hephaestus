@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
+import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class PracticeFileService {
     private final PracticeService practices;
     private final PracticeFiles files;
+    private final StoredWorkflows workflows;
     private final JsonMapper json;
 
     /** The files of the practice's current version, by path relative to its folder. */
@@ -37,7 +42,11 @@ public class PracticeFileService {
         var practice = practices.getPractice(ctx, slug);
         var definition = json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class);
         var group = practice.getGroup() == null ? null : practice.getGroup().getSlug();
-        return files.write(new CatalogPracticeDocument(practice.getKind(), group, definition));
+        return files.write(
+                new CatalogPracticeDocument(practice.getKind(), group, definition),
+                workflows.folder(
+                        ctx.id(),
+                        Objects.requireNonNull(practice.getCurrentVersion().getId())));
     }
 
     /** The practice's folder as a ZIP archive whose entries sit under {@code <slug>/}. */
@@ -60,6 +69,19 @@ public class PracticeFileService {
     public PracticeFileCheckDTO check(String slug, Map<String, String> folder) {
         var read = files.read(slug, folder);
         var document = read.document();
+        var workflow = read.workflow();
+        if (document != null && workflow != null) {
+            try {
+                workflows.requireFit(document.kind(), document.definition(), workflow);
+            } catch (InvalidInputException invalid) {
+                return new PracticeFileCheckDTO(
+                        false,
+                        null,
+                        null,
+                        null,
+                        List.of(PracticeFiles.workflowProblem(Objects.toString(invalid.getMessage(), ""))));
+            }
+        }
         return document == null
                 ? new PracticeFileCheckDTO(false, null, null, null, read.problems())
                 : new PracticeFileCheckDTO(

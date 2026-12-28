@@ -496,7 +496,11 @@ public class EvidenceReceipts {
         return isSuppressed(identities, controls) ? null : original;
     }
 
-    boolean isSuppressed(List<PersonCopyIdentity> identities, JdbcOperations controls) {
+    public boolean isSuppressed(List<PersonCopyIdentity> identities) {
+        return isSuppressed(identities, jdbc);
+    }
+
+    public boolean isSuppressed(List<PersonCopyIdentity> identities, JdbcOperations controls) {
         if (identities.isEmpty()) return false;
         return isSuppressed(identities, suppressionControls(identities, controls));
     }

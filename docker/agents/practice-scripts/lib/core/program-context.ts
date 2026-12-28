@@ -1,55 +1,31 @@
-import { foldedReviewOptions } from "./bounded-text.ts";
-import type { Candidate, ReviewOptions } from "./contract.ts";
 import { registerDomainAccess } from "./domain-access.ts";
-import {
-	MAX_LOG_CHARS,
-	type ChildJob,
-	type ProgramJob,
-	type ReadRequest,
-	type ReadValues,
-} from "./ipc.ts";
-import type { DeclaredInputs, Evidence, PracticeScriptContext } from "./practice-script.ts";
+import type { JobFiles, ReadRequest, ReadValues } from "./ipc.ts";
+import type { ReadingContext } from "./practice-script.ts";
 
 export interface ProgramPort {
 	read: <R extends ReadRequest>(request: R) => Promise<ReadValues[R["op"]]>;
-	review: (options: ReviewOptions | undefined) => Promise<Candidate>;
-	log: (text: string) => void;
-	abortSignal: AbortSignal;
 }
 
-/** Names each input instead of copying them all: a script is foreign code, and the host holds more than it declares. */
-export function declaredInputs(inputs: DeclaredInputs): DeclaredInputs {
-	const { contractVersion, kind, item, about, practice, scope, review } = inputs;
-	return { contractVersion, kind, item, about, practice, scope, review };
-}
-
-export function programContext(
-	job: ProgramJob | ChildJob,
-	port: ProgramPort,
-): PracticeScriptContext {
-	const evidence: Evidence = {
-		record: async (name) => port.read({ op: "record", name }),
-		citeRecord: async (name, startLine, endLine) =>
-			port.read({
-				op: "cite",
-				source: "record",
-				name,
-				startLine,
-				...(endLine === undefined ? {} : { endLine }),
-			}),
+/** What the kits take: the work that a program reads, with the reads that the host answers. */
+export function readingContext<W extends Omit<ReadingContext, "evidence">>(
+	work: W,
+	files: JobFiles | null,
+	{ read }: ProgramPort,
+): W & ReadingContext {
+	const from = {
+		...work,
+		evidence: {
+			record: async (name: string) => read({ op: "record", name }),
+			citeRecord: async (name: string, startLine: number, endLine?: number) =>
+				read({
+					op: "cite",
+					source: "record",
+					name,
+					startLine,
+					...(endLine === undefined ? {} : { endLine }),
+				}),
+		},
 	};
-	const context: PracticeScriptContext = {
-		...declaredInputs(job.inputs),
-		evidence,
-		now: job.now,
-		abortSignal: port.abortSignal,
-		log: (text) => port.log(text.slice(0, MAX_LOG_CHARS)),
-		review: Object.assign(
-			async (options?: ReviewOptions): Promise<Candidate> =>
-				port.review(foldedReviewOptions(options)),
-			job.inputs.review,
-		),
-	};
-	registerDomainAccess(context, job.files, port);
-	return context;
+	registerDomainAccess(from, files, { read });
+	return from;
 }

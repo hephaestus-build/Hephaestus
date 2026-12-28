@@ -174,7 +174,10 @@ class AgentPersonDataCatalogDatabaseTest {
                 new SourceItemsAdapter(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
-        plain.update("UPDATE review_job SET capture='{}'::jsonb WHERE id=?", job);
+        plain.update("""
+                UPDATE review_job SET capture='{"unreadIssues":[{"reference":"org/docs#7","reason":"NOT_OPENED"}]}'::jsonb
+                WHERE id=?
+                """, job);
         var compositionId = plain.queryForObject("""
                 INSERT INTO composition_record (id, workspace_id, review_id, job_id, public_review_digest,
                     practice_page_prepared_at, conversation_prepared_at)
@@ -195,6 +198,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 .contains(job.toString())
                 .doesNotContain("00000000-0000-0000-0000-000000992112");
         assertThat(PersonDataBundles.records(unacknowledgedStore, selected, person))
+                .allSatisfy(
+                        row -> assertThat(row.toString()).doesNotContain("unreadIssues", "org/docs#7", "NOT_OPENED"))
                 .anySatisfy(row -> assertThat(row.path("id").asString()).isEqualTo(job.toString()));
         assertThatThrownBy(() -> unacknowledgedStore.prepareErasure(selected, person))
                 .isInstanceOf(IllegalStateException.class)
@@ -392,6 +397,13 @@ class AgentPersonDataCatalogDatabaseTest {
             VALUES (?,?,'MENTOR_ATTEMPT','MENTOR_ATTEMPT',?,2,?,'CHAT','WORKSPACE','UNPRICED','UNPRICED','OPEN',
                 clock_timestamp()+interval '5 minutes',0.25,clock_timestamp(),clock_timestamp())
             """, call, workspace, attempt, review);
+        UUID step = UUID.randomUUID();
+        UUID stepCall = UUID.randomUUID();
+        plain.update("""
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,
+                model_kind,practice_id,review_step_id,pricing_state,cost_usd,occurred_at,started_at)
+            VALUES (?,?,'PRACTICE_REVIEW','REVIEW_JOB',?,0,?,'CHAT',11,?,'PRICED',0.10,now(),now())
+            """, stepCall, workspace, job, review, step);
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var ledger = catalog.contributors().stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
@@ -401,7 +413,20 @@ class AgentPersonDataCatalogDatabaseTest {
         var selection = ledger.select(person);
         assertThat(selection.rows())
                 .anySatisfy(row -> assertThat(row.columns()).containsEntry("source_id", attempt.toString()));
+        assertThat(PersonDataBundles.records(ledger, selection, person)).anySatisfy(source -> {
+            assertThat(source.path("source_id").asString()).isEqualTo(job.toString());
+            assertThat(source.path("calls")).anySatisfy(receipt -> {
+                assertThat(receipt.path("review_step_id").asString()).isEqualTo(step.toString());
+                assertThat(receipt.path("practice_id").asLong()).isEqualTo(11);
+            });
+        });
         ledger.erase(selection, person);
+        assertThat(plain.queryForMap(
+                        "SELECT review_step_id, review_id, cost_usd FROM llm_usage_event WHERE id=?", stepCall))
+                .containsEntry("review_step_id", null)
+                .containsEntry("review_id", null)
+                .hasEntrySatisfying(
+                        "cost_usd", cost -> assertThat((BigDecimal) cost).isEqualByComparingTo("0.10"));
 
         assertThat(plain.queryForObject("SELECT source_id FROM llm_usage_event WHERE id=?", UUID.class, call))
                 .isNotEqualTo(attempt);

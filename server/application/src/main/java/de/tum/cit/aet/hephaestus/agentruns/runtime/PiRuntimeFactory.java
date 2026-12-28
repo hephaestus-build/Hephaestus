@@ -65,8 +65,11 @@ public class PiRuntimeFactory {
         Map<String, String> env = new HashMap<>();
         Map<String, byte[]> inputFiles = new LinkedHashMap<>();
 
-        inputFiles.put(SandboxLayout.PI_AGENT_PREFIX + "settings.json", buildPiSettingsJson(spec.upstreamModelId()));
-        inputFiles.put(SandboxLayout.PROVIDER_CONFIG_FILENAME, buildProviderConfigJson(spec));
+        if (spec.upstreamModelId() != null) {
+            inputFiles.put(
+                    SandboxLayout.PI_AGENT_PREFIX + "settings.json", buildPiSettingsJson(spec.upstreamModelId()));
+            inputFiles.put(SandboxLayout.PROVIDER_CONFIG_FILENAME, buildProviderConfigJson(spec));
+        }
         inputFiles.put(
                 SandboxLayout.NODE_PACKAGE_JSON_FILENAME, "{\"type\":\"module\"}\n".getBytes(StandardCharsets.UTF_8));
 

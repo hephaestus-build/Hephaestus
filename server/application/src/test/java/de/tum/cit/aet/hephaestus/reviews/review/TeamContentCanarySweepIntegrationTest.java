@@ -41,10 +41,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -125,7 +128,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Tag("integration")
 class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
-    private static final String TEAM = "TEAMCANARY7Q2X";
+    /** Lower-case, because the path of a step carries it. */
+    private static final String TEAM = "teamcanary7q2x";
+
     private static final String TWIN = "TWINCANARY4K9W";
     /** What the twin's observations and problems say. It holds {@link #TWIN}; the feedback's own words hold only that. */
     private static final String PERSONAL = TWIN + "OBSERVATION";
@@ -135,9 +140,13 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** Every text of a board that a member captured for a private review, and of that review. */
     private static final String PRIVATE = "PRIVATECANARY5M1D";
 
+    /** What an administrator typed as the note on a saved case: their own words, not the team's. */
+    private static final String ADMIN_NOTE = "NOTECANARY3H6L";
+
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
+    private static final String OWN_DELIVERY = "/user/person-data-deliveries/{id}/download";
     /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
-    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download");
+    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, OWN_DELIVERY);
 
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
@@ -231,16 +240,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/conversation/events",
                     "A stream of the asker's own conversation events, which never ends a response."),
             Map.entry(
-                    W + "/practices/items/{itemId}/own-trace/events",
-                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
-            Map.entry(
-                    W + "/practices/reviews/{reviewId}/events",
-                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
-            Map.entry(
-                    W + "/reviews/{reviewId}/events",
-                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
-            Map.entry(W + "/sync/events", "A stream of sync progress, which never ends a response; no review content."),
-            Map.entry(
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
             Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
             Map.entry(
@@ -280,6 +279,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
      * reaches review content. A listed route that does return a marker fails the sweep: it is not listed.
      */
     private static final Map<String, String> NO_REVIEW_CONTENT = Map.ofEntries(
+            Map.entry(
+                    W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
+            Map.entry(
+                    W + "/my-reviews/{reviewId}/steps",
+                    "The names, states and times of the steps of the person's own review, without contents"
+                            + " (ReviewStepsReadIntegrationTest)."),
             Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
@@ -410,7 +415,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/practices/reviews/results",
                             W + "/practices/reviews/results/{resultId}",
                             W + "/practices/reviews/problems/{problemId}",
-                            W + "/practice-trials/{trialId}"));
+                            W + "/practices/reviews/{reviewId}/steps",
+                            W + "/practices/reviews/{reviewId}/steps/{stepId}",
+                            W + "/practice-trials/{trialId}",
+                            W + "/practice-trials/comparisons/{comparisonId}"));
 
     private enum Reader {
         PLAIN,
@@ -525,6 +533,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private ReviewAdmissionData admissions;
 
     @Autowired
+    private CaseRows cases;
+
+    @Autowired
     private ResultStore store;
 
     @Autowired
@@ -609,7 +620,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         for (McpTool tool : tools) {
             Class<?> type = AopUtils.getTargetClass(tool);
             var call = Objects.requireNonNull(ReflectionUtils.findMethod(type, "call", Map.class), type + ".call");
-            assertThat(AnnotatedElementUtils.hasAnnotation(call, RequireAtLeastWorkspaceAdmin.class))
+            assertThat(AnnotatedElementUtils.hasAnnotation(call, RequireAtLeastWorkspaceAdmin.class)
+                            || AnnotatedElementUtils.hasAnnotation(call, RequireWorkspaceAdminMembership.class))
                     .as("%s answers only workspace staff", type.getSimpleName())
                     .isTrue();
         }
@@ -624,6 +636,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Set<String> personalSeen = new TreeSet<>();
         Set<String> administratorTwinSeen = new TreeSet<>();
         List<String> personalLeaks = new ArrayList<>();
+        Map<Reader, Set<String>> noteSeen = new EnumMap<>(Reader.class);
+        List<String> noteLeaks = new ArrayList<>();
         // What each reader got on each route, to read a failing control without a rerun.
         Map<String, List<String>> answers = new LinkedHashMap<>();
         Set<String> ownSeen = new TreeSet<>();
@@ -658,6 +672,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 // card, takes the plain member's practice-page piece as its control.
                 probes.add(new Probe("PLAIN(twin page)", Reader.PLAIN, seeded.twinPageValues()));
             }
+            // Each administrator also asks for the other one's comparison and copies, which hold the other's words.
+            if (names.contains("comparisonId") || names.contains("id"))
+                for (Reader reader : List.of(Reader.ADMIN_MEMBER, Reader.ADMIN_OUTSIDE))
+                    probes.add(new Probe(reader + "(other admin's)", reader, seeded.otherAdminValues(reader)));
             // An export id: the refused readers also ask for the member's export, which holds the team's content.
             if (names.contains("id"))
                 for (Reader reader : List.of(Reader.PLAIN, Reader.REMOVED))
@@ -692,6 +710,13 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         leakRoutes.add(route.path());
                     }
                 }
+                if (mayNotReadNote(probe.reader(), route.path(), content, true)) {
+                    noteLeaks.add(probe.label() + " " + route.path());
+                    leakRoutes.add(route.path());
+                }
+                if (content.contains(noteOf(probe.reader())))
+                    noteSeen.computeIfAbsent(probe.reader(), r -> new TreeSet<>())
+                            .add(route.path());
                 if (probe.reader().admitted()) {
                     if (team)
                         teamSeen.computeIfAbsent(probe.reader(), r -> new TreeSet<>())
@@ -743,6 +768,21 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             "routes that serve a person's observation to an administrator%n%s",
                             answers(answers, leakRoutes))
                     .isEmpty();
+            softly.assertThat(noteLeaks)
+                    .as(
+                            "routes that serve an administrator's note to another reader, or to its writer"
+                                    + " whom the guard refuses%n%s",
+                            answers(answers, leakRoutes))
+                    .isEmpty();
+            softly.assertThat(noteSeen.getOrDefault(Reader.ADMIN_MEMBER, Set.of()))
+                    .as("routes that serve the note to its admitted writer")
+                    .contains(
+                            W + "/practice-trials/cases",
+                            W + "/practice-trials/comparisons/{comparisonId}",
+                            OWN_DELIVERY);
+            softly.assertThat(noteSeen.getOrDefault(Reader.ADMIN_OUTSIDE, Set.of()))
+                    .as("routes that serve the note to its writer whom the guard refuses")
+                    .containsExactly(OWN_DELIVERY);
             softly.assertThat(personalSeen)
                     .as("routes that serve a person's observation to that person")
                     .isNotEmpty();
@@ -840,6 +880,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         values.put("id", export);
         values.put("id:UUID", UUID.randomUUID().toString());
         values.put("trialId", UUID.randomUUID().toString());
+        values.put("comparisonId", UUID.randomUUID().toString());
         Set<String> served = new TreeSet<>();
         for (Route route : routes())
             if (!NOT_PROBED.containsKey(route.path())
@@ -871,6 +912,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 softly.assertThat(teamContent(seeded, off, reader).keySet())
                         .as("routes that serve the team's content to %s while team mentoring is off", reader)
                         .isSubsetOf(OWN_WHILE_OFF.getOrDefault(reader, Set.of()));
+                of(off, reader)
+                        .forEach((route, response) -> softly.assertThat(
+                                        mayNotReadNote(reader, route, response.body(), false))
+                                .as("%s serves a note to %s while team mentoring is off", route, reader)
+                                .isFalse());
                 Reader outsider = OUTSIDER.getOrDefault(reader, reader);
                 var was = of(on, reader);
                 var outside = of(on, outsider);
@@ -1118,6 +1164,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var seeded = seed();
         var account = seeded.account(Reader.ADMIN_MEMBER);
         var staff = seeded.values(Reader.ADMIN_MEMBER);
+        String comparison = "/workspaces/" + staff.get("workspaceSlug") + "/practice-trials/comparisons/"
+                + staff.get("comparisonId");
+        assertThat(get(comparison, account).body()).contains(noteOf(Reader.ADMIN_MEMBER));
         var twin = new LinkedHashMap<>(staff);
         twin.putAll(seeded.twin());
         Map<String, String> before = new LinkedHashMap<>();
@@ -1141,6 +1190,35 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 softly.assertThat(content).as(path).doesNotContain(id);
             if (available.contains(TWIN)) softly.assertThat(content).as(path).contains(TWIN);
         }));
+
+        List<String> noteLeaks = new ArrayList<>();
+        for (var route : routes()) {
+            if (NOT_PROBED.containsKey(route.path())) continue;
+            for (Reader reader : List.of(Reader.ADMIN_MEMBER, Reader.ADMIN_OUTSIDE)) {
+                var values = seeded.values(reader);
+                if (!resolvable(route, values)) continue;
+                String body = get(fill(route, values), seeded.account(reader)).body();
+                if (mayNotReadNote(reader, route.path(), body, false)) noteLeaks.add(reader + " " + route.path());
+            }
+        }
+        assertThat(noteLeaks)
+                .as("routes that serve a note after the version ended")
+                .isEmpty();
+    }
+
+    private static String noteOf(Reader writer) {
+        return ADMIN_NOTE + writer;
+    }
+
+    /**
+     * Whether {@code content} holds a note that the reader may not get here. Only its writer reads it: always
+     * in their own copies of their data, and elsewhere only while the guard admits them to the work ({@code open}: team
+     * mentoring is on and the version has not ended).
+     */
+    private static boolean mayNotReadNote(Reader reader, String route, String content, boolean open) {
+        String own = noteOf(reader);
+        if (content.replace(own, "").contains(ADMIN_NOTE)) return true;
+        return content.contains(own) && !OWN_COPIES.contains(route) && !(open && reader.admitted());
     }
 
     // --- Routes -------------------------------------------------------------------------------------------------
@@ -1279,6 +1357,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<Reader, String> exports,
             Map<Reader, String> deliveries,
             Map<Reader, String> trials,
+            Map<Reader, String> comparisons,
             Map<String, String> twin,
             Map<String, String> twinPage,
             Map<String, String> own,
@@ -1287,7 +1366,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             ReviewIntegrationData.Scenario scenario,
             long workspaceId) {
         /** The ids that the plain member's own review, the twin, fills instead. */
-        static final Set<String> TWIN_NAMES = Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId");
+        static final Set<String> TWIN_NAMES =
+                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "stepId");
 
         /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
         static final Map<String, String> SAMPLE = sample();
@@ -1301,9 +1381,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "resultId",
                     "problemId",
                     "feedbackId",
+                    "stepId",
                     "teamProjectId",
                     "teamId",
                     "trialId",
+                    "comparisonId",
                     "pairingId",
                     "versionId")) sample.put(name, uuid);
             sample.put("itemId", "1");
@@ -1324,6 +1406,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             values.put("id", Objects.requireNonNull(exports.get(reader)));
             values.put("id:UUID", Objects.requireNonNull(deliveries.get(reader)));
             values.put("trialId", Objects.requireNonNull(trials.get(reader)));
+            values.put("comparisonId", Objects.requireNonNull(comparisons.get(reader)));
             return values;
         }
 
@@ -1355,6 +1438,16 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Map<String, String> ownValues() {
             var values = values(Reader.REMOVED);
             values.putAll(own);
+            return values;
+        }
+
+        /** The administrator's own values, with the comparison and the copies of the other administrator. */
+        Map<String, String> otherAdminValues(Reader reader) {
+            var other = reader == Reader.ADMIN_MEMBER ? Reader.ADMIN_OUTSIDE : Reader.ADMIN_MEMBER;
+            var values = values(reader);
+            values.put("id", Objects.requireNonNull(exports.get(other)));
+            values.put("id:UUID", Objects.requireNonNull(deliveries.get(other)));
+            values.put("comparisonId", Objects.requireNonNull(comparisons.get(other)));
             return values;
         }
 
@@ -1435,6 +1528,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                                         twinResult))
                                 .toString(),
                 "feedbackId", twinFeedback.toString(),
+                "stepId", step(twinResult, "read", PERSONAL),
                 "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
@@ -1473,6 +1567,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 items.findByIdAndWorkspaceId(item, ws).orElseThrow());
         String memberTrial = trial(onBoard, team, version, adminMember).toString();
         String outsideTrial = trial(onBoard, team, version, adminOutside).toString();
+        // So does a comparison on a case that each of them saved from the board.
+        String memberComparison = comparison(onBoard, team, version, adminMember, noteOf(Reader.ADMIN_MEMBER))
+                .toString();
+        String outsideComparison = comparison(onBoard, team, version, adminOutside, noteOf(Reader.ADMIN_OUTSIDE))
+                .toString();
 
         String group = "canary-group";
         Long groupId = jdbc.queryForObject(
@@ -1493,8 +1592,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 Reader.ADMIN_OUTSIDE, adminOutside,
                 Reader.REMOVED, removed));
         Map<Reader, String> trials = new EnumMap<>(Reader.class);
-        for (Reader reader : Reader.values())
+        Map<Reader, String> compared = new EnumMap<>(Reader.class);
+        for (Reader reader : Reader.values()) {
             trials.put(reader, reader == Reader.ADMIN_OUTSIDE ? outsideTrial : memberTrial);
+            compared.put(reader, reader == Reader.ADMIN_OUTSIDE ? outsideComparison : memberComparison);
+        }
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
         Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
@@ -1517,6 +1619,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("resultId", teamResult.toString());
         shared.put("problemId", teams.problemOf(teamResult).toString());
         shared.put("feedbackId", teamFeedback.toString());
+        // The path carries the marker too, so the list has a control. It holds no contents.
+        shared.put("stepId", step(teamResult, "read-" + TEAM, TEAM));
         shared.put("itemId", Long.toString(item));
         shared.put("url", workUrl);
         shared.put("teamProjectId", team.toString());
@@ -1539,6 +1643,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 readyExports,
                 deliveries,
                 trials,
+                compared,
                 twinIds,
                 Map.of("feedbackId", twinPage.toString()),
                 Map.of("feedbackId", ownFeedback.toString()),
@@ -1581,6 +1686,64 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 json.writeValueAsString(new TrialReport(TrialReport.VERSION, List.of(candidate), null)),
                 review);
         return review;
+    }
+
+    /**
+     * A comparison with one finished trial, on a case that {@code requester} saved from the team's {@code version}. The
+     * trial's report is marked for the team. The note is what {@code requester} typed.
+     */
+    private UUID comparison(
+            ReviewIntegrationData.Scenario board, UUID team, UUID version, long requester, String note) {
+        long ws = Objects.requireNonNull(board.workspace().getId());
+        var item = productItems.require(ws, Objects.requireNonNull(board.item().getId()));
+        var pinned = productItems.pin(item, new ItemVersion(version.toString(), null));
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var capture = new CaseAccess.Capture(
+                UUID.randomUUID(),
+                ws,
+                requester,
+                item.itemId(),
+                version.toString(),
+                now,
+                now.plus(1, ChronoUnit.HOURS),
+                "1".repeat(64),
+                new CaseAccess.Dependencies(
+                        Objects.requireNonNull(board.practice().getId()),
+                        item.kind().value(),
+                        CaseAccess.connection(pinned),
+                        team,
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        Set.of(),
+                        Set.of(),
+                        List.of()));
+        transactions.executeWithoutResult(status -> {
+            ownerScope.ofJob(requester);
+            cases.insert(capture, note);
+        });
+        var comparison = UUID.randomUUID();
+        replica(
+                "UPDATE review SET saved_case_id = ?, request_key = ?, request_digest = ?, checks = checks || '{\"savedTrial\": true}'"
+                        + " WHERE id = ?",
+                capture.id(),
+                TrialComparisonsService.trialKey(comparison, 1),
+                "2".repeat(64),
+                trial(board, team, version, requester));
+        return comparison;
+    }
+
+    /** A finished step of the result's review that gave {@code marker} back. */
+    private String step(UUID result, String path, String marker) {
+        var basis = results.findById(result).orElseThrow();
+        return ReviewStepFixtures.store(
+                        basis.getWorkspaceId(),
+                        data.job(basis),
+                        path,
+                        ReviewStepStatus.SUCCEEDED,
+                        "{\"key\":\"%s\",\"output\":\"%s\"}".formatted(marker, marker))
+                .toString();
     }
 
     /** Puts {@code marker} in every text column of the result and its problem. */

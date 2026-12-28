@@ -109,6 +109,12 @@ function EditPracticeForm({
 				<>
 					{refreshAlert}
 					{notice}
+					{currentDefinition(seeded).script !== null && (
+						<p className="max-w-2xl text-sm text-muted-foreground">
+							Saving these changes leaves the old script out of the new version. The old version
+							keeps it.
+						</p>
+					)}
 				</>
 			}
 			afterFields={

@@ -377,6 +377,9 @@ import type {
 	DeleteOutlineCollectionData,
 	DeleteOutlineCollectionErrors,
 	DeleteOutlineCollectionResponses,
+	DeletePracticeCaseData,
+	DeletePracticeCaseErrors,
+	DeletePracticeCaseResponses,
 	DeletePracticeData,
 	DeletePracticeDraftData,
 	DeletePracticeDraftErrors,
@@ -413,6 +416,9 @@ import type {
 	EditMyProductFeedbackDraftData,
 	EditMyProductFeedbackDraftErrors,
 	EditMyProductFeedbackDraftResponses,
+	EditPracticeCaseNoteData,
+	EditPracticeCaseNoteErrors,
+	EditPracticeCaseNoteResponses,
 	ExchangeClientSignInData,
 	ExchangeClientSignInErrors,
 	ExchangeClientSignInResponses,
@@ -638,6 +644,9 @@ import type {
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
+	GetPracticeComparisonData,
+	GetPracticeComparisonErrors,
+	GetPracticeComparisonResponses,
 	GetPracticeData,
 	GetPracticeDefinitionOptionsData,
 	GetPracticeDefinitionOptionsErrors,
@@ -659,6 +668,9 @@ import type {
 	GetPracticeTrialData,
 	GetPracticeTrialErrors,
 	GetPracticeTrialResponses,
+	GetPracticeWorkflowData,
+	GetPracticeWorkflowErrors,
+	GetPracticeWorkflowResponses,
 	GetPracticeWorkspaceOverviewData,
 	GetPracticeWorkspaceOverviewErrors,
 	GetPracticeWorkspaceOverviewResponses,
@@ -743,6 +755,9 @@ import type {
 	GetReviewSettingsData,
 	GetReviewSettingsErrors,
 	GetReviewSettingsResponses,
+	GetReviewStepData,
+	GetReviewStepErrors,
+	GetReviewStepResponses,
 	GetReviewTabCountsData,
 	GetReviewTabCountsErrors,
 	GetReviewTabCountsResponses,
@@ -907,6 +922,12 @@ import type {
 	ListMyProductFeedbackData,
 	ListMyProductFeedbackErrors,
 	ListMyProductFeedbackResponses,
+	ListMyReviewsData,
+	ListMyReviewsErrors,
+	ListMyReviewsResponses,
+	ListMyReviewStepsData,
+	ListMyReviewStepsErrors,
+	ListMyReviewStepsResponses,
 	ListMyTeamProjectsData,
 	ListMyTeamProjectsErrors,
 	ListMyTeamProjectsResponses,
@@ -934,6 +955,9 @@ import type {
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
+	ListPracticeCasesData,
+	ListPracticeCasesErrors,
+	ListPracticeCasesResponses,
 	ListPracticeGroupsData,
 	ListPracticeGroupsErrors,
 	ListPracticeGroupsResponses,
@@ -992,6 +1016,9 @@ import type {
 	ListReviewsData,
 	ListReviewsErrors,
 	ListReviewsResponses,
+	ListReviewStepsData,
+	ListReviewStepsErrors,
+	ListReviewStepsResponses,
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
@@ -1052,6 +1079,12 @@ import type {
 	OfferTeamReviewSetupData,
 	OfferTeamReviewSetupErrors,
 	OfferTeamReviewSetupResponses,
+	PlanPracticeComparisonData,
+	PlanPracticeComparisonErrors,
+	PlanPracticeComparisonResponses,
+	PreviewCatalogPracticeUpdateData,
+	PreviewCatalogPracticeUpdateErrors,
+	PreviewCatalogPracticeUpdateResponses,
 	PreviewGroupAdoptionData,
 	PreviewGroupAdoptionErrors,
 	PreviewGroupAdoptionResponses,
@@ -1067,15 +1100,24 @@ import type {
 	PreviewPracticeAdoptionData,
 	PreviewPracticeAdoptionErrors,
 	PreviewPracticeAdoptionResponses,
+	PreviewPracticeReleaseData,
+	PreviewPracticeReleaseErrors,
+	PreviewPracticeReleaseResponses,
 	PreviewReviewScopeData,
 	PreviewReviewScopeErrors,
 	PreviewReviewScopeResponses,
 	PreviewTeamProjectJoinData,
 	PreviewTeamProjectJoinErrors,
 	PreviewTeamProjectJoinResponses,
+	PublishPracticeVersionsData,
+	PublishPracticeVersionsErrors,
+	PublishPracticeVersionsResponses,
 	PurgeWorkspaceData,
 	PurgeWorkspaceErrors,
 	PurgeWorkspaceResponses,
+	PutPracticeVersionsInUseData,
+	PutPracticeVersionsInUseErrors,
+	PutPracticeVersionsInUseResponses,
 	ReadData,
 	ReadErrors,
 	ReadResponses,
@@ -1247,6 +1289,9 @@ import type {
 	SavePersonalGoalData,
 	SavePersonalGoalErrors,
 	SavePersonalGoalResponses,
+	SavePracticeCaseData,
+	SavePracticeCaseErrors,
+	SavePracticeCaseResponses,
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
@@ -1295,6 +1340,9 @@ import type {
 	SetTeamWorkRetentionData,
 	SetTeamWorkRetentionErrors,
 	SetTeamWorkRetentionResponses,
+	StartPracticeComparisonData,
+	StartPracticeComparisonErrors,
+	StartPracticeComparisonResponses,
 	StartPracticeTrialData,
 	StartPracticeTrialErrors,
 	StartPracticeTrialResponses,
@@ -3160,6 +3208,33 @@ export const acknowledgeCatalogPractice = <ThrowOnError extends boolean = false>
 		],
 		url: "/admin/practice-catalog/practices/{slug}/override/acknowledgement",
 		...options,
+	});
+
+export const previewCatalogPracticeUpdate = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewCatalogPracticeUpdateData, ThrowOnError>,
+): RequestResult<
+	PreviewCatalogPracticeUpdateResponses,
+	PreviewCatalogPracticeUpdateErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		PreviewCatalogPracticeUpdateResponses,
+		PreviewCatalogPracticeUpdateErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/practice-catalog/practices/{slug}/preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 export const getCatalogPracticeRelease = <ThrowOnError extends boolean = false>(
@@ -9305,6 +9380,46 @@ export const assignModel = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List reviews of your work, including reviews in progress
+ */
+export const listMyReviews = <ThrowOnError extends boolean = false>(
+	options: Options<ListMyReviewsData, ThrowOnError>,
+): RequestResult<ListMyReviewsResponses, ListMyReviewsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMyReviewsResponses, ListMyReviewsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews",
+		...options,
+	});
+
+/**
+ * List the steps of a review of your work
+ *
+ * Each try of each step with its state and reason, and no contents. The list has the steps of the practices that your page of this review shows. A step is what the program says about itself. It does not prove that a source was read.
+ */
+export const listMyReviewSteps = <ThrowOnError extends boolean = false>(
+	options: Options<ListMyReviewStepsData, ThrowOnError>,
+): RequestResult<ListMyReviewStepsResponses, ListMyReviewStepsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMyReviewStepsResponses, ListMyReviewStepsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+			...options,
+		},
+	);
+
+/**
  * List workspace notices, with open problems first
  */
 export const listWorkspaceNotices = <ThrowOnError extends boolean = false>(
@@ -9857,9 +9972,9 @@ export const deletePracticeDraft = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Save a practice folder to try
+ * Save a draft of a practice
  *
- * A slug that the workspace lacks becomes a draft practice. A draft takes the folder as its next version. A practice in use keeps its current version, and the folder becomes a version beside it to try. Nobody is reviewed, and no model is called.
+ * Takes the files of a practice folder, or an edit of a version. A slug that the workspace lacks becomes a draft practice. A draft practice gets the draft as its next version. A practice in use keeps its current version, and the draft becomes a version beside it. Practices in shared get a draft with the same workflow package. Either all drafts are saved, or none. Nobody is reviewed, and no model is called. The answer has this practice first, then the shared ones in the order of the request.
  */
 export const savePracticeDraft = <ThrowOnError extends boolean = false>(
 	options: Options<SavePracticeDraftData, ThrowOnError>,
@@ -9881,6 +9996,34 @@ export const savePracticeDraft = <ThrowOnError extends boolean = false>(
 			},
 		},
 	);
+
+/**
+ * Publish versions
+ *
+ * Publishes versions. The practices still use their current versions. If a check changed and no test answered it, confirmNotTested is needed, and the version keeps the state Not tested. Either all versions are published, or none. A version that is published already does not change: the answer gives its stored test state and expectation.
+ */
+export const publishPracticeVersions = <ThrowOnError extends boolean = false>(
+	options: Options<PublishPracticeVersionsData, ThrowOnError>,
+): RequestResult<PublishPracticeVersionsResponses, PublishPracticeVersionsErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PublishPracticeVersionsResponses,
+		PublishPracticeVersionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
 
 /**
  * Put a draft practice in use
@@ -10258,6 +10401,170 @@ export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List your saved cases
+ */
+export const listPracticeCases = <ThrowOnError extends boolean = false>(
+	options: Options<ListPracticeCasesData, ThrowOnError>,
+): RequestResult<ListPracticeCasesResponses, ListPracticeCasesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListPracticeCasesResponses, ListPracticeCasesErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/practice-trials/cases",
+			...options,
+		},
+	);
+
+/**
+ * Save work for a test without running the check
+ */
+export const savePracticeCase = <ThrowOnError extends boolean = false>(
+	options: Options<SavePracticeCaseData, ThrowOnError>,
+): RequestResult<SavePracticeCaseResponses, SavePracticeCaseErrors, ThrowOnError> =>
+	(options.client ?? client).post<SavePracticeCaseResponses, SavePracticeCaseErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Delete the saved work and its note
+ */
+export const deletePracticeCase = <ThrowOnError extends boolean = false>(
+	options: Options<DeletePracticeCaseData, ThrowOnError>,
+): RequestResult<DeletePracticeCaseResponses, DeletePracticeCaseErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeletePracticeCaseResponses,
+		DeletePracticeCaseErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
+		...options,
+	});
+
+/**
+ * Change your note on a saved case
+ */
+export const editPracticeCaseNote = <ThrowOnError extends boolean = false>(
+	options: Options<EditPracticeCaseNoteData, ThrowOnError>,
+): RequestResult<EditPracticeCaseNoteResponses, EditPracticeCaseNoteErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		EditPracticeCaseNoteResponses,
+		EditPracticeCaseNoteErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Test one or two versions on a saved case
+ */
+export const startPracticeComparison = <ThrowOnError extends boolean = false>(
+	options: Options<StartPracticeComparisonData, ThrowOnError>,
+): RequestResult<StartPracticeComparisonResponses, StartPracticeComparisonErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		StartPracticeComparisonResponses,
+		StartPracticeComparisonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Estimate the cost of testing versions on a saved case
+ */
+export const planPracticeComparison = <ThrowOnError extends boolean = false>(
+	options: Options<PlanPracticeComparisonData, ThrowOnError>,
+): RequestResult<PlanPracticeComparisonResponses, PlanPracticeComparisonErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PlanPracticeComparisonResponses,
+		PlanPracticeComparisonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/plan",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read your tests on the same saved work
+ */
+export const getPracticeComparison = <ThrowOnError extends boolean = false>(
+	options: Options<GetPracticeComparisonData, ThrowOnError>,
+): RequestResult<GetPracticeComparisonResponses, GetPracticeComparisonErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetPracticeComparisonResponses,
+		GetPracticeComparisonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}",
+		...options,
 	});
 
 /**
@@ -10683,6 +10990,32 @@ export const acceptPracticeRelease = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Preview the selected catalog fields and workflow
+ */
+export const previewPracticeRelease = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewPracticeReleaseData, ThrowOnError>,
+): RequestResult<PreviewPracticeReleaseResponses, PreviewPracticeReleaseErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewPracticeReleaseResponses,
+		PreviewPracticeReleaseErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}/preview",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -11596,6 +11929,46 @@ export const exportReviewSarif = <ThrowOnError extends boolean = false>(
 	);
 
 /**
+ * List the steps of a review's program
+ *
+ * Each step with its state and reason, and no contents. A step is what the program says about itself. It does not prove that a source was read. The steps of a personal review stay private: the list is empty and its content state is HIDDEN.
+ */
+export const listReviewSteps = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewStepsData, ThrowOnError>,
+): RequestResult<ListReviewStepsResponses, ListReviewStepsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListReviewStepsResponses, ListReviewStepsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
+		...options,
+	});
+
+/**
+ * Get one step with its contents
+ *
+ * The contents can quote the reviewed work. They are absent after they were deleted, and while the work may not be read. A personal review has no step to get: the answer is 404.
+ */
+export const getReviewStep = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewStepData, ThrowOnError>,
+): RequestResult<GetReviewStepResponses, GetReviewStepErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewStepResponses, GetReviewStepErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
+		...options,
+	});
+
+/**
  * Follow a review from its event to the comments on the work
  *
  * Each planned practice with its result or the reason why it has none, and the feedback that rests on the results. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
@@ -11761,6 +12134,10 @@ export const resetPracticeToCatalog = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/catalog-customization",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 export const setPracticeFeedbackMode = <ThrowOnError extends boolean = false>(
@@ -11921,6 +12298,34 @@ export const setPracticeState = <ThrowOnError extends boolean = false>(
 		},
 	);
 
+/**
+ * Use published versions
+ *
+ * Reviews that start from now on use these versions. A version that was in use before can come back. A draft practice comes into use in feedback mode Off. Either all versions come into use, or none. The same request again gives the same answer.
+ */
+export const putPracticeVersionsInUse = <ThrowOnError extends boolean = false>(
+	options: Options<PutPracticeVersionsInUseData, ThrowOnError>,
+): RequestResult<PutPracticeVersionsInUseResponses, PutPracticeVersionsInUseErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PutPracticeVersionsInUseResponses,
+		PutPracticeVersionsInUseErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/use",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const listPracticeVersions = <ThrowOnError extends boolean = false>(
 	options: Options<ListPracticeVersionsData, ThrowOnError>,
 ): RequestResult<ListPracticeVersionsResponses, ListPracticeVersionsErrors, ThrowOnError> =>
@@ -11937,6 +12342,30 @@ export const listPracticeVersions = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions",
+		...options,
+	});
+
+/**
+ * Read what checks a practice, and the change that waits
+ *
+ * A draft practice too. targets lists this practice and those that share a workflow package with it, also the ones that a change cannot reach.
+ */
+export const getPracticeWorkflow = <ThrowOnError extends boolean = false>(
+	options: Options<GetPracticeWorkflowData, ThrowOnError>,
+): RequestResult<GetPracticeWorkflowResponses, GetPracticeWorkflowErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetPracticeWorkflowResponses,
+		GetPracticeWorkflowErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow",
 		...options,
 	});
 
@@ -12887,7 +13316,7 @@ export const getTeamVersion = <ThrowOnError extends boolean = false>(
 /**
  * List teams
  *
- * Returns all teams in the workspace organization
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,

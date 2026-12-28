@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestored
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
-import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,7 +16,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +50,6 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
     private final ActiveConnections connections;
     private final ConnectionLocks locks;
     private final ConnectionActivityRepository activityRepository;
-    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -63,13 +60,11 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
             ActiveConnections connections,
             ConnectionLocks locks,
             ConnectionActivityRepository activityRepository,
-            ApplicationEventPublisher eventPublisher,
             Clock clock,
             TransactionTemplate transactionTemplate) {
         this.connections = connections;
         this.locks = locks;
         this.activityRepository = activityRepository;
-        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.transactionTemplate = transactionTemplate;
     }
@@ -137,8 +132,6 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
             releaseWriteSlot(connectionId, now);
             throw e;
         }
-        eventPublisher.publishEvent(
-                new SyncStateChangedEvent(workspaceId, connectionId, kind, SyncStateChangedEvent.Scope.ACTIVITY));
     }
 
     private @Nullable Long resolveConnectionId(long workspaceId, IntegrationKind kind) {

@@ -47,11 +47,20 @@ export interface ProviderConfig {
 /** The header that names the practice whose session makes a model call; the gateway checks it against the run. */
 export const PRACTICE_HEADER = "X-Agent-Practice";
 
-/** Names the session's practice on each of its model calls, so the gateway can attribute the call's usage. */
-export function practiceHeaderExtension(practiceId: string): ExtensionFactory {
+/** The header that names the open step of the package whose session makes a model call. */
+export const STEP_HEADER = "X-Agent-Step";
+
+/**
+ * Names the session's practice on each of its model calls, so the gateway can attribute the call's usage, and the step
+ * when a workflow package asked for the session.
+ */
+export function practiceHeaderExtension(practiceId: string, stepId?: string): ExtensionFactory {
 	return (pi) => {
 		pi.on("before_provider_headers", ({ headers }) => {
 			headers[PRACTICE_HEADER] = practiceId;
+			if (stepId !== undefined) {
+				headers[STEP_HEADER] = stepId;
+			}
 		});
 	};
 }

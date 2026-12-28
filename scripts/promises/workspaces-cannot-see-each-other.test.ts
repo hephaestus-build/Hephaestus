@@ -10,6 +10,7 @@ import { asArray, asRecord } from "../lib/json.ts";
 import { OPERATIONS, requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
+import { Person } from "./server.ts";
 import { join } from "./state.ts";
 import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
@@ -23,8 +24,10 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body reviewScope",
 	"POST /workspaces/{workspaceSlug}/conversation/turns body anchors",
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
+	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
+	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug} body expectedVersionId",
 	"PUT /workspaces/{workspaceSlug}/practice-groups/order body slugs",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body selectedRepositories.repositoryItemId",
@@ -61,7 +64,7 @@ const actorOf =
 		if (route.endsWith("/members/owner") || route.includes("/provider-resource-cleanup/{")) {
 			return one.people.instanceAdmin;
 		}
-		return /\/(?:team-projects|conversation|discussion|practice-profile|own-trace|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
+		return /\/(?:team-projects|conversation|discussion|practice-profile|own-trace|my-reviews|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
 			route,
 		) && !route.includes("/admin/")
 			? one.people.developer
@@ -131,6 +134,10 @@ void test("workspaces cannot see each other", async (t) => {
 	const unknown = unknownFor(theirs);
 
 	await t.test("their workspace is like one that does not exist", async () => {
+		// The owner asks below, and one person may start only so much work in ten minutes.
+		const secondOwner = await Person.signIn("owner");
+		await join(own.workspace, secondOwner, "OWNER");
+		await secondOwner.json("GET", own.place);
 		const pairs = inAWorkspace.map((operation) => ({
 			operation,
 			// A join link lets in whoever has it, so theirs is not in this request.
@@ -140,7 +147,7 @@ void test("workspaces cannot see each other", async (t) => {
 		}));
 		t.diagnostic(`${pairs.length} operations on their workspace`);
 		const { different, hidden } = await ask(pairs, ({ route }) =>
-			route.startsWith(`${HERE}/host/`) ? own.editor : own.people.owner,
+			route.startsWith(`${HERE}/host/`) ? own.editor : secondOwner,
 		);
 		assert.deepEqual(different, []);
 		assert.deepEqual(hidden, []);
@@ -154,7 +161,17 @@ void test("workspaces cannot see each other", async (t) => {
 			input,
 			first: { ...home.values, [kind]: foreign.values[kind] ?? "" },
 			second: { ...home.values, [kind]: unknownThings[kind] ?? "" },
-			valueOf,
+			valueOf: (values: Values, op: Operation, one: Input) => {
+				if (input.name === "trial.versionId") {
+					if (one.name === "trial.practiceSlug") {
+						return values.boardPractice;
+					}
+					if (one.name === "trial.itemId") {
+						return values.trialBoardItem;
+					}
+				}
+				return valueOf(values, op, one);
+			},
 		}));
 		t.diagnostic(`${pairs.length} inputs that name a thing`);
 		const { different, hidden } = await ask(pairs, actorOf(home));

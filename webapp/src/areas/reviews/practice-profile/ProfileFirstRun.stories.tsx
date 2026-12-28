@@ -285,7 +285,8 @@ export const NoInHouseModel = meta.story({
 export const NoReviewModel = meta.story({
 	args: { readiness: blocked("NO_MODEL") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Practice reviews are not set up here yet")).toBeVisible();
+		await expect(canvas.getByText("No review model is ready for your work")).toBeVisible();
+		await expect(canvas.getByText(/In a personal workspace, check your AI choice/u)).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /AI choice/u })).toBeNull();
 	},
 });
@@ -337,7 +338,7 @@ export const NoReviewModelForAdmin = meta.story({
 	args: { readiness: blocked("NO_MODEL"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/A workspace admin needs to set up a review model/u),
+			canvas.getByText(/Practices that need a model cannot review your work/u),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",

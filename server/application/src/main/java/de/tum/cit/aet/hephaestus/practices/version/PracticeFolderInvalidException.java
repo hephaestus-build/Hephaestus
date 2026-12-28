@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
@@ -13,7 +14,12 @@ public final class PracticeFolderInvalidException extends ErrorResponseException
     private final transient List<PracticeFileProblemDTO> problems;
 
     public PracticeFolderInvalidException(List<PracticeFileProblemDTO> problems) {
-        super(HttpStatus.UNPROCESSABLE_CONTENT, problem(problems), null);
+        this(problems, null);
+    }
+
+    /** @param cause the failure that found the problems; it stays out of the problem detail */
+    public PracticeFolderInvalidException(List<PracticeFileProblemDTO> problems, @Nullable Throwable cause) {
+        super(HttpStatus.UNPROCESSABLE_CONTENT, problem(problems), cause);
         this.problems = List.copyOf(problems);
     }
 

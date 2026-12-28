@@ -22,8 +22,11 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
@@ -110,6 +113,9 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticeVersionService versions;
+
+    @Autowired
+    private WorkflowVersionService packages;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -249,7 +255,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         Result own = data.result(course, ResultOutcome.MET, at);
         expected.other(course.practice());
         for (var entry : shipped.subList(0, 3)) {
-            var unchanged = practice(entry.slug(), entry.definition());
+            var unchanged = practice(entry.slug(), entry.definition(), entry.workflow());
             data.result(with(unchanged), ResultOutcome.MET, at);
             expected.unchanged(unchanged, entry);
         }
@@ -260,7 +266,10 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         data.result(with(retired), ResultOutcome.MET, at);
         expected.other(retired);
         // The review names this practice, but it gave no result for it.
-        var withoutResult = practice(shipped.get(4).slug(), shipped.get(4).definition());
+        var withoutResult = practice(
+                shipped.get(4).slug(),
+                shipped.get(4).definition(),
+                shipped.get(4).workflow());
         assign(own, withoutResult);
         expected.unchanged(withoutResult, shipped.get(4));
         // Nobody who takes part has a result or a review of these two.
@@ -354,16 +363,27 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         return new String(mapper.writeValueAsBytes(assembled.dataset()), StandardCharsets.UTF_8);
     }
 
-    private record Shipped(String slug, PracticeDefinition definition) {}
+    private record Shipped(
+            String slug,
+            PracticeDefinition definition,
+            @Nullable FolderWorkflow workflow) {}
 
     private List<Shipped> shippedForThisWork() {
         return catalog.catalog().practices().stream()
                 .filter(entry -> entry.definition().kind().equals(course.item().getKind()))
-                .map(entry -> new Shipped(entry.slug(), entry.definition().definition()))
+                .map(entry -> new Shipped(
+                        entry.slug(),
+                        entry.definition().definition(),
+                        entry.definition().workflow()))
                 .toList();
     }
 
     private Practice practice(@Nullable String catalogSlug, PracticeDefinition definition) {
+        return practice(catalogSlug, definition, null);
+    }
+
+    private Practice practice(
+            @Nullable String catalogSlug, PracticeDefinition definition, @Nullable FolderWorkflow workflow) {
         Practice practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "research-" + UUID.randomUUID(),
@@ -373,7 +393,12 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
                 0,
                 course.account().getId(),
                 PracticeState.ACTIVE,
-                catalogSlug));
+                catalogSlug,
+                workflow == null
+                        ? null
+                        : new WorkflowPin(
+                                packages.save(workspace, workflow.key(), workflow.files(), null),
+                                workflow.practice())));
         // create() does not store the catalog slug. PracticeService writes both catalog columns after it.
         if (catalogSlug != null)
             jdbc.sql("UPDATE practice SET catalog_slug=?, catalog_base=CAST(? AS jsonb) WHERE id=?")

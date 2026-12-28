@@ -174,6 +174,8 @@ export function releaseProposal(
 	overrides: Partial<PracticeReleaseProposal> = {},
 ): PracticeReleaseProposal {
 	const base = releaseBase;
+	const workflow = { kind: "STANDARD", itemKind: "scm.pull_request" } as const;
+	const { practiceSlug = "explain-the-change", currentVersionId = "801" } = overrides;
 	return {
 		practiceSlug: "explain-the-change",
 		currentVersionId: "801",
@@ -182,9 +184,46 @@ export function releaseProposal(
 		offered: { ...base, criteria: "New catalog criteria", lineNotes: false },
 		offeredDigest: "sha256:offered",
 		etag: "reviewed-offer",
+		pending: true,
+		baseWorkflow: workflow,
+		currentWorkflow: workflow,
+		offeredWorkflow: workflow,
+		workflowChoice: "OFFERED",
+		merged: { ...base, criteria: "Our criteria", lineNotes: false },
+		displacedEdits: [],
+		guideChanged: false,
+		checkChanged: true,
+		mixed: false,
+		needsExpectation: false,
+		testState: "TESTED",
+		targets: [
+			{
+				practiceSlug,
+				expectedVersionId: currentVersionId,
+				name: overrides.current?.name ?? base.name,
+				selected: true,
+				before: workflow,
+				after: workflow,
+				testState: "TESTED",
+				needsExpectation: false,
+				mixed: false,
+			},
+		],
 		fields: [
-			{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true },
-			{ field: "LINE_NOTES", changedLocally: false, offeredChanged: true, conflict: false },
+			{
+				field: "CRITERIA",
+				changedLocally: true,
+				suggestion: "CURRENT",
+				offeredChanged: true,
+				conflict: true,
+			},
+			{
+				field: "LINE_NOTES",
+				changedLocally: false,
+				suggestion: "OFFERED",
+				offeredChanged: true,
+				conflict: false,
+			},
 		],
 		...overrides,
 	};

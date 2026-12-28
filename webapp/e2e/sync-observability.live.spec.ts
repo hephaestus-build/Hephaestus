@@ -35,20 +35,13 @@ test.describe("live integration operations", () => {
 		"set LIVE_INTEGRATION_E2E, E2E_LIVE_USERNAME, E2E_GITHUB_WORKSPACE, and E2E_GITLAB_WORKSPACE",
 	);
 
-	test("GitHub catalog is workspace-specific and opens the live event stream", async ({ page }) => {
+	test("GitHub catalog is workspace-specific", async ({ page }) => {
 		await loginAsDevAdmin(page, USERNAME);
-		const streamResponse = page.waitForResponse((response) =>
-			response.url().endsWith(`/workspaces/${GITHUB_WORKSPACE}/sync/events`),
-		);
-
 		await page.goto(`/w/${GITHUB_WORKSPACE}/admin/integrations`);
 
 		await expect(page.getByRole("heading", { name: "Integrations" })).toBeVisible();
 		await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toBeVisible();
 		await expect(page.getByRole("heading", { name: "GitLab", exact: true })).toHaveCount(0);
-		const stream = await streamResponse;
-		expect(stream.status()).toBe(200);
-		expect(stream.headers()["content-type"]).toContain("text/event-stream");
 	});
 
 	test("manual GitLab sync is accepted and reflected without a reload", async ({ page }) => {

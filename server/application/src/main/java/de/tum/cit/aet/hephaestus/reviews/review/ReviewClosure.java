@@ -45,7 +45,24 @@ class ReviewClosure {
     private final ReviewEnded ended;
     private final ResultRepository results;
 
+    void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
+        for (var member : listed) member.withhold(reason, message, at);
+        var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
+        for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
+            if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
+                assignment.withhold(reason);
+    }
+
     void close(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
+        close(review, status, reason, at, false);
+    }
+
+    void close(
+            Review review,
+            ReviewStatus status,
+            @Nullable ReviewStopReason reason,
+            Instant at,
+            boolean completedAndSealed) {
         review.end(status, reason, at);
         closeMembers(review, at);
         long workspace = review.getWorkspaceId();
@@ -60,10 +77,14 @@ class ReviewClosure {
             events.publishEvent(new ReviewCompleted(id, workspace));
         followUp.askIfOwed(review);
         // Last: it can take a person's write fence, which a send of feedback takes after the item that this end locked.
-        tellEnded(review);
+        tellEnded(review, completedAndSealed);
     }
 
-    private void tellEnded(Review review) {
+    void stopComposition(Review review) {
+        ended.compositionStopped(review.getWorkspaceId(), review.getId());
+    }
+
+    private void tellEnded(Review review, boolean completedAndSealed) {
         // Neither gives anybody feedback, so neither has a record of what Hephaestus said.
         if (review.getKind() != ReviewKind.ITEM) return;
         long workspace = review.getWorkspaceId();
@@ -84,6 +105,7 @@ class ReviewClosure {
                         .orElse(null),
                 review.getStatus(),
                 review.getStopReason(),
+                completedAndSealed,
                 people,
                 new HashSet<>(results.findPeopleOfNotMet(workspace, id))));
     }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -9,8 +10,10 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SavedCaseExpiryRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseRetentionFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -30,6 +33,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,6 +54,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     final ReviewRepository reviews = mock(ReviewRepository.class);
     final RunModelRoutes models = mock(RunModelRoutes.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
+    final RecordedExpiryRuns caseRuns = new RecordedExpiryRuns();
     final ReviewBatchDriver driver = new ReviewBatchDriver(
             batches,
             scope,
@@ -61,7 +66,8 @@ class ReviewBatchDriverTest extends BaseUnitTest {
             Clock.fixed(now, ZoneOffset.UTC),
             reviews,
             spend,
-            ScanScopesFixtures.repositories());
+            ScanScopesFixtures.repositories(),
+            CaseRetentionFixtures.withoutCases(caseRuns));
     ReviewBatch batch;
     Workspace workspace;
 
@@ -280,6 +286,37 @@ class ReviewBatchDriverTest extends BaseUnitTest {
                 .allSatisfy(line -> assertThat(line.getThrowableProxy()).isNull());
         assertThat(appender.list.getFirst().getFormattedMessage().replace("item 1", "item 2"))
                 .isEqualTo(appender.list.get(1).getFormattedMessage());
+    }
+
+    @Test
+    void shouldPassOverTheSavedCasesWhenNoBatchRuns() {
+        driver.tick();
+
+        assertThat(caseRuns.reports).containsExactly("ended: 0 deleted, complete");
+    }
+
+    @Test
+    void shouldEndItsPassWhenTheSavedCasesFail() {
+        caseRuns.refusesTheEnd = true;
+
+        assertThatCode(driver::tick).doesNotThrowAnyException();
+        assertThat(caseRuns.reports).containsExactly("failed: 0 deleted");
+    }
+
+    private static final class RecordedExpiryRuns implements SavedCaseExpiryRuns {
+        final List<String> reports = new ArrayList<>();
+        boolean refusesTheEnd;
+
+        @Override
+        public void savedCaseExpiryEnded(long deleted, boolean complete) {
+            if (refusesTheEnd) throw new IllegalStateException("cases");
+            reports.add("ended: %d deleted, %s".formatted(deleted, complete ? "complete" : "incomplete"));
+        }
+
+        @Override
+        public void savedCaseExpiryFailed(long deleted) {
+            reports.add("failed: %d deleted".formatted(deleted));
+        }
     }
 
     @Test

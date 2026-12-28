@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -52,6 +53,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PracticeService practiceService;
+
+    @Autowired
+    private PracticeRemoval practiceRemoval;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -260,7 +264,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         List<String> before = practices(created);
         var ctx = WorkspaceContext.fromWorkspace(created, null, null);
         var read = presenter.present(ctx.id(), practiceService.getPractice(ctx, before.getFirst()));
-        practiceService.deletePractice(ctx, before.getFirst(), EntityTagPrecondition.parse(read.etag()));
+        practiceRemoval.deletePractice(ctx, before.getFirst(), EntityTagPrecondition.parse(read.etag()));
         assertThat(event.get().getId()).isEqualTo(created.getId());
         assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
         assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))

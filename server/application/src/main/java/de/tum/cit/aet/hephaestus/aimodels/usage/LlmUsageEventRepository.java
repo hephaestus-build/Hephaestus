@@ -1,14 +1,17 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +32,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * that run and never as a run of its own.
      */
     String RUNS =
-            "COUNT(DISTINCT (e.source_id, e.source_attempt)) FILTER (WHERE e.id IS NOT NULL AND e.source_type <> 'PROBE')";
+            "COUNT(DISTINCT (e.source_id, e.source_attempt)) FILTER (WHERE e.total_calls > 0 AND e.source_type <> 'PROBE')";
 
     /**
      * Whether ledger row {@code e} counts at its upper bound ({@code cost_bound_usd}): its call is still open, or it
@@ -179,14 +182,15 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Query(value = """
         INSERT INTO llm_usage_event (
             id, workspace_id, run_id, lease_epoch, action_id, settle_after, initial_pricing_state, call_state, job_type, source_type, source_id, source_attempt,
-            review_id, model_kind, practice_id, model, cost_usd, pricing_state, funding_source, applied_price_id,
+            review_id, model_kind, practice_id, review_step_id, model, cost_usd, pricing_state, funding_source, applied_price_id,
             applied_workspace_model_id, applied_instance_model_id, applied_per_1m_input_usd, applied_per_1m_output_usd,
             applied_per_1m_cache_read_usd, applied_per_1m_cache_write_usd, cost_bound_usd, total_calls, started_at,
             occurred_at
         ) VALUES (
             :id, :#{#call.workspaceId()}, :#{#call.runId()}, :#{#call.leaseEpoch()}, :#{#call.actionId()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()}, 'OPEN', :#{#call.jobType()},
             :#{#call.sourceType().name()}, :#{#call.sourceId()}, :#{#call.sourceAttempt()}, :#{#call.reviewId()},
-            :#{#call.modelKind().name()}, :#{#call.practiceId()}, :#{#call.model()}, :costUsd,
+            :#{#call.modelKind().name()}, :#{#call.session()?.practiceId()},
+            :#{#call.session()?.stepId()}, :#{#call.model()}, :costUsd,
             :#{#call.price().pricingState().name()}, :#{#call.price().fundingSource().name()},
             :#{#call.price().appliedPriceId()}, :#{#call.price().appliedWorkspaceModelId()}, :#{#call.appliedInstanceModelId()},
             :#{#call.price().per1mInputUsd()}, :#{#call.price().per1mOutputUsd()},
@@ -265,6 +269,39 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             "SELECT e FROM LlmUsageEvent e WHERE e.id = :id AND (e.workspaceId = :workspaceId OR (e.workspaceId IS NULL AND :workspaceId IS NULL))")
     Optional<LlmUsageEvent> lockCall(@Param("id") UUID id, @Param("workspaceId") @Nullable Long workspaceId);
 
+    /**
+     * A refused step has no call to charge. Reuse its failure on this claim so a sandbox loop cannot add a row
+     * per refusal. Two first refusals can race. A later refusal only moves their failure time.
+     */
+    @Modifying(flushAutomatically = true)
+    @NativeQuery("""
+        WITH previous AS (
+            UPDATE llm_usage_event SET failed_at = clock_timestamp()
+            WHERE workspace_id = :#{#fence.workspaceId()} AND run_id = :#{#fence.runId()}
+              AND lease_epoch = :#{#fence.epoch()} AND total_calls = 0
+              AND call_failure->>'kind' = :#{#failure.kind()}
+            RETURNING id
+        )
+        INSERT INTO llm_usage_event (
+            id, workspace_id, run_id, lease_epoch, job_type, source_type, source_id, source_attempt, model_kind,
+            funding_source, initial_pricing_state, pricing_state, total_calls, cost_usd, started_at, ended_at, occurred_at,
+            call_failure, failed_at
+        ) SELECT
+            :id, :#{#fence.workspaceId()}, :#{#fence.runId()}, :#{#fence.epoch()}, 'PRACTICE_REVIEW', 'REVIEW_JOB',
+            :jobId, :attempt, 'CHAT', :#{#purse.name()}, 'NO_CHARGE', 'NO_CHARGE', 0, 0,
+            statement_timestamp(), statement_timestamp(), statement_timestamp(),
+            jsonb_build_object('kind', CAST(:#{#failure.kind()} AS text), 'status', CAST(:#{#failure.status()} AS integer)),
+            clock_timestamp()
+        WHERE NOT EXISTS (SELECT 1 FROM previous)
+        """)
+    void recordStepRefusal(
+            @Param("id") UUID id,
+            @Param("fence") AgentRunFence fence,
+            @Param("jobId") UUID jobId,
+            @Param("attempt") int attempt,
+            @Param("purse") UsageFundingSource purse,
+            @Param("failure") ModelCallFailure failure);
+
     /** Records the first failure only, including on a call whose usage was measured or settled already. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
@@ -324,13 +361,50 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("workspaceId") @Nullable Long workspaceId,
             @Param("measurement") LlmUsageRecorder.Measurement measurement);
 
+    /** Separate from the read so its snapshot includes the call that released this lock. */
+    @NativeQuery("""
+        SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('practice-calls:' || CAST(:jobId AS text), :workspaceId))
+        """)
+    int lockPracticeCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
+
+    interface PracticeWork {
+        boolean getChanged();
+
+        long getCalls();
+
+        long getInputTokens();
+
+        long getOutputTokens();
+    }
+
+    /**
+     * The calls of one practice in this attempt, including open calls, and the input and output already measured. The
+     * first call of a step fixes its practice for that attempt.
+     */
+    @NativeQuery("""
+        SELECT coalesce(bool_or(e.review_step_id=:stepId AND e.practice_id IS DISTINCT FROM :practiceId), false) AS changed,
+               count(*) FILTER (WHERE e.practice_id=:practiceId) AS calls,
+               coalesce(sum(e.input_tokens + e.cache_write_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "inputTokens",
+               coalesce(sum(e.output_tokens) FILTER (WHERE e.practice_id=:practiceId),0) AS "outputTokens"
+        FROM llm_usage_event e
+        WHERE e.workspace_id=:workspaceId AND e.review_id=:reviewId AND e.source_id=:jobId AND e.source_type='REVIEW_JOB'
+          AND e.source_attempt=:attempt
+        """)
+    PracticeWork practiceWork(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("jobId") UUID jobId,
+            @Param("attempt") int attempt,
+            @Param("stepId") UUID stepId,
+            @Param("practiceId") long practiceId);
+
     /**
      * The calls of one review attempt on the review's own model, those without reported usage and those still open
      * included, and the output tokens and charged input tokens of the ended ones. Charged input is what the model read
      * anew, uncached input and cache writes, as the runner charges a practice's budget: cache reads are not charged.
      */
     @Query(value = """
-        SELECT COUNT(*) AS calls, COALESCE(SUM(e.output_tokens), 0) AS outputTokens,
+        SELECT COALESCE(SUM(e.total_calls), 0) AS calls, COALESCE(SUM(e.output_tokens), 0) AS outputTokens,
                COALESCE(SUM(e.input_tokens + e.cache_write_tokens), 0) AS inputTokens
         FROM llm_usage_event e
         WHERE e.workspace_id = :workspaceId AND e.source_type = 'REVIEW_JOB' AND e.source_id = :jobId
@@ -368,6 +442,17 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     """,
             nativeQuery = true)
     List<ReviewUsageRow> reviewUsage(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    @Query("""
+        SELECT DISTINCT new de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository$ReviewModel(e.reviewId, e.model)
+        FROM LlmUsageEvent e
+        WHERE e.workspaceId = :workspaceId AND e.reviewId IN :reviewIds AND e.model IS NOT NULL
+        ORDER BY e.model
+        """)
+    List<ReviewModel> reviewModels(
+            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
+    record ReviewModel(UUID reviewId, String model) {}
 
     record ReviewUsageRow(
             UUID reviewId,

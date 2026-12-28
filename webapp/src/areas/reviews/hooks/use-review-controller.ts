@@ -10,8 +10,15 @@ import {
 	listReviewFeedbackChecksOptions,
 	listReviewFeedbackOptions,
 	listReviewsQueryKey,
+	listReviewStepsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackCheck, ReviewDetail, ReviewFileCoverage, ReviewTrace } from "@/api/types.gen";
+import type {
+	FeedbackCheck,
+	ReviewDetail,
+	ReviewFileCoverage,
+	ReviewStep,
+	ReviewTrace,
+} from "@/api/types.gen";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
@@ -22,17 +29,27 @@ import {
 	feedbackPending,
 	isActiveReview,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { type PanelState, panelState } from "@/lib/panel-state";
+import {
+	combineReadFailures,
+	keepsLastRead,
+	lastReadState,
+	type PanelState,
+} from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 
 export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;
+	/** Set while the connection or the server fails, so the parts that are ready show their last known state. */
+	refreshFailure: RefreshFailure | undefined;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
 	coverage: PanelState<{ coverage: ReviewFileCoverage }>;
+	steps: PanelState<{ steps: ReviewStep[] }>;
 	/** Absent where the review shows no observations, so there is nothing to add to its list. */
 	trace: PanelState<{ trace: ReviewTrace }> | undefined;
 	nothingPosted: string | undefined;
@@ -48,8 +65,9 @@ function isMoving(review: ReviewDetail): boolean {
 
 export function useReviewController(workspaceSlug: string, reviewId: string): ReviewController {
 	const queryClient = useQueryClient();
+	const reviewOptions = getReviewOptions({ path: { workspaceSlug, reviewId } });
 	const reviewQuery = useQuery({
-		...getReviewOptions({ path: { workspaceSlug, reviewId } }),
+		...reviewOptions,
 		retry: retryQuery,
 		refetchInterval: ({ state: { data } }) => {
 			if (data !== undefined && isMoving(data)) {
@@ -67,6 +85,11 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	const traceQuery = useQuery({
 		...traceOptions,
 		queryFn: hasObservations ? traceOptions.queryFn : skipToken,
+		retry: retryQuery,
+	});
+	const stepsOptions = listReviewStepsOptions({ path: { workspaceSlug, reviewId } });
+	const stepsQuery = useQuery({
+		...stepsOptions,
 		retry: retryQuery,
 		refetchInterval:
 			reviewQuery.data !== undefined && isMoving(reviewQuery.data) ? ACTIVE_REVIEW_POLL_MS : false,
@@ -87,11 +110,36 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
 		coverageOptions.queryKey,
+		stepsOptions.queryKey,
 		traceOptions.queryKey,
 		onWorkOptions.queryKey,
 		getReviewTabCountsQueryKey({ path: { workspaceSlug } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { reviewId } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { itemId: reviewQuery.data?.item.id } }),
+	]);
+
+	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
+	useQueryReadRefusal(checksOptions.queryKey, checksQuery.isError, checksQuery.error);
+	useQueryReadRefusal(coverageOptions.queryKey, coverageQuery.isError, coverageQuery.error);
+	useQueryReadRefusal(traceOptions.queryKey, traceQuery.isError, traceQuery.error);
+	useQueryReadRefusal(stepsOptions.queryKey, stepsQuery.isError, stepsQuery.error);
+	useQueryReadRefusal(onWorkOptions.queryKey, onWorkQuery.isError, onWorkQuery.error);
+
+	// The trace costs as much as the review itself, so the page does not repeat it. The review shows its observations as
+	// soon as it ends, while its processing can still go on, so the trace that describes them is read at that end too.
+	useInvalidateOnSettle(
+		reviewId,
+		reviewQuery.data !== undefined && isActiveReview(reviewQuery.data.status),
+		[traceOptions.queryKey],
+	);
+
+	// Content can end while the review is open. The parts read before that end must not outlive it.
+	const contentShown = reviewQuery.data?.contentState === "SHOWN";
+	const contentEnded = reviewQuery.data !== undefined && !contentShown;
+	useInvalidateOnSettle(reviewId, contentShown, [
+		checksOptions.queryKey,
+		coverageOptions.queryKey,
+		stepsOptions.queryKey,
 	]);
 
 	// Cancellation returns a summary, so refresh detail rather than treating that answer as complete.
@@ -108,15 +156,29 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	});
 
 	return {
-		review: panelState(reviewQuery, (review) => ({ status: "ready" as const, review })),
-		feedbackChecks: panelState(checksQuery, (checks) => ({ status: "ready" as const, checks })),
-		coverage: panelState(coverageQuery, (coverage) => ({ status: "ready" as const, coverage })),
+		review: lastReadState(reviewQuery, (review) => ({ status: "ready" as const, review })),
+		refreshFailure: combineReadFailures(
+			[reviewQuery, checksQuery, coverageQuery, traceQuery, stepsQuery].filter(keepsLastRead),
+		),
+		feedbackChecks: lastReadState(checksQuery, (checks) => ({
+			status: "ready" as const,
+			checks: contentEnded ? [] : checks,
+		})),
+		coverage: lastReadState(coverageQuery, (coverage) =>
+			contentEnded && coverage.contentState === "SHOWN"
+				? { status: "loading" as const }
+				: { status: "ready" as const, coverage },
+		),
+		steps: lastReadState(stepsQuery, ({ contentState, steps }) => ({
+			status: "ready" as const,
+			steps: contentEnded && contentState === "SHOWN" ? [] : steps,
+		})),
 		trace: hasObservations
-			? panelState(traceQuery, (trace) => ({ status: "ready" as const, trace }))
+			? lastReadState(traceQuery, (trace) => ({ status: "ready" as const, trace }))
 			: undefined,
 		// The sentence speaks for all of the feedback, so a page that does not hold all of it says nothing.
 		nothingPosted:
-			onWorkQuery.data?.totalPages === 1
+			contentShown && onWorkQuery.data?.totalPages === 1
 				? nothingPostedSentence(onWorkQuery.data.content)
 				: undefined,
 		cancellation: {
