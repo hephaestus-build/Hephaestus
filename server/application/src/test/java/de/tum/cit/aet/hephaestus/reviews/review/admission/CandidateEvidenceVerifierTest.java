@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -656,6 +657,19 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
             assertThat(Objects.requireNonNull(citation.verification()).itemSha256())
                     .isEqualTo(digest(text));
         }
+    }
+
+    @Test
+    void shouldRefuseADocumentCitationWhenTheAssignedWorkIsABoard() {
+        var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
+        var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+        lenient().when(files.readText("context/body.txt", digest(TEXT))).thenReturn(Optional.of(TEXT));
+
+        assertThatThrownBy(() -> verifier.verifyCandidate(
+                        files, assignment(CapturedBoardDescriptor.BOARD), ReviewKind.ITEM, candidate(), captured(true)))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));
     }
 
     @Test
