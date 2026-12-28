@@ -109,7 +109,7 @@ class MembersAdapter implements Members {
         return switch (work.audience()) {
             case Nobody _ -> new ServingRequest.Nobody();
             case People(var ids) -> new ServingRequest.People(people(work.workspaceId(), ids, standings));
-            case Team _ -> new ServingRequest.Team(null);
+            case Team _ -> new ServingRequest.Team();
         };
     }
 

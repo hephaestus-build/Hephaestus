@@ -147,14 +147,14 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 						<CalendarMonth />
 					</Calendar>
 				</div>
-				{/* Picking another range replaces this one. Clear selection removes it. */}
+				{/* Picking another range replaces this one. Clear dates removes it. */}
 				{applied !== undefined && (
-					<div className="shrink-0 border-t p-2">
+					<div className="flex shrink-0 justify-end border-t p-2">
 						<PopoverClose
-							render={<Button variant="ghost" size="sm" className="w-full" />}
+							render={<Button variant="ghost" size="sm" />}
 							onClick={() => onChange(undefined)}
 						>
-							Clear selection
+							Clear dates
 						</PopoverClose>
 					</div>
 				)}

@@ -10,7 +10,6 @@ import { PublicHoldNotice } from "@/areas/operations/product-feedback/PublicHold
 import {
 	REPORT_STATE_DEFS,
 	REPORT_VISIBILITY_DEFS,
-	reportVisibility,
 } from "@/areas/operations/product-feedback/report-state-defs";
 import { ReportStatusLine } from "@/areas/operations/product-feedback/ReportStatusLine";
 import { reasonSentence, SILENT_MODE_WAIT } from "@/areas/operations/product-feedback/sharing-copy";
@@ -23,6 +22,7 @@ import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Pagination } from "@/components/ui/pagination";
 import { hasText } from "@/lib/text";
 
@@ -140,7 +140,7 @@ interface FeedbackCardProps {
 
 function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardProps) {
 	const resolved = item.resolvedAt !== undefined;
-	const visibility = definitionFor(REPORT_VISIBILITY_DEFS, reportVisibility(item));
+	const visibility = definitionFor(REPORT_VISIBILITY_DEFS, item.visibility);
 	let triageLabel = resolved ? "Reopen" : "Mark resolved";
 	if (pending) {
 		triageLabel = "Saving…";
@@ -167,6 +167,13 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 					<StatusBadge def={definitionFor(REPORT_STATE_DEFS, item.state)} />
 					<StatusBadge def={visibility} />
 					<ReportStatusLine report={item} />
+					{item.visibility === "UNKNOWN" &&
+						hasText(item.issueUrl) &&
+						item.issueNumber !== undefined && (
+							<InlineLink href={item.issueUrl} external tone="prose">
+								Check issue #{item.issueNumber}
+							</InlineLink>
+						)}
 				</div>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">

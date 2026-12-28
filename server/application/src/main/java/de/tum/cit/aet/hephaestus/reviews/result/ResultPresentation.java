@@ -48,7 +48,13 @@ public class ResultPresentation {
     private final ProductReferenceQuery references;
     private final ResultCommunicationRepository communication;
     private final ResultFeedback feedback;
+    private final NotReadLines notRead;
     private final JsonMapper json;
+
+    /** What Hephaestus did not read for each of {@code readable}, by result id; absent when it left nothing out. */
+    public Map<UUID, String> notRead(long workspaceId, Collection<Result> readable) {
+        return notRead.of(workspaceId, readable);
+    }
 
     public String name(ResultView view) {
         return view.version() == null || view.version().name() == null
@@ -177,6 +183,7 @@ public class ResultPresentation {
                 r.getItemVersion(),
                 permitted ? r.getExplanation() : null,
                 evidence(r, permitted),
+                permitted ? notRead(r.getWorkspaceId(), List.of(r)).get(r.getId()) : null,
                 problems(r).stream().map(p -> problem(p, permitted)).toList(),
                 example(r, permitted),
                 coverage(r, permitted),

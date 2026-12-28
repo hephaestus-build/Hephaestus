@@ -84,8 +84,12 @@ class FilingLifecycleModelTest {
                     : attempted.issues(publicIssues, privateIssues + 1);
         }
 
+        boolean confirmed() {
+            return state == FilingState.HANDED_OVER && !has(Fact.UNCLEAR) && publicIssues + privateIssues > 0;
+        }
+
         boolean rests() {
-            return state == FilingState.FILED || state == FilingState.SAVED || state == FilingState.STOPPED;
+            return confirmed() || state == FilingState.SAVED || state == FilingState.STOPPED;
         }
     }
 
@@ -139,16 +143,14 @@ class FilingLifecycleModelTest {
     private static void filing(World w, List<Step> out) {
         // The outbox owns the write; a row that may have written is only ever reconciled by its marker.
         if (!w.has(Fact.ATTEMPTED)) {
-            out.add(new Step("write succeeds", w.written().with(Event.FILED)));
+            out.add(new Step("write succeeds", w.written()));
             out.add(new Step("write answer is lost", w.written().set(Fact.UNCLEAR, true)));
             out.add(new Step("write is refused", w.set(Fact.ATTEMPTED, true).with(Event.STOPPED)));
             return;
         }
         out.add(new Step("lookups keep failing", w.with(Event.STOPPED)));
         // The lookup answers truly or throws: an unclear lookup counts as unknown, never as absent.
-        if (w.has(Fact.UNCLEAR))
-            out.add(new Step(
-                    "marker finds the issue", w.set(Fact.UNCLEAR, false).with(Event.FILED)));
+        if (w.has(Fact.UNCLEAR)) out.add(new Step("marker finds the issue", w.set(Fact.UNCLEAR, false)));
         else
             out.add(new Step(
                     "marker finds nothing", w.set(Fact.ATTEMPTED, false).with(Event.FILING_REQUEUED)));
@@ -157,7 +159,7 @@ class FilingLifecycleModelTest {
     private static void filed(World w, List<Step> out) {
         if (w.route() == FilingRoute.PUBLIC && w.has(Fact.PRIVATE_REPOSITORY)) {
             World moved = w.issues(w.publicIssues() - 1, w.privateIssues() + 1).set(Fact.ALLOW_PUBLIC, false);
-            out.add(new Step("make private", moved.route(FilingRoute.PRIVATE).with(Event.ROUTE_CHANGED_ON_GITHUB)));
+            out.add(new Step("make private", moved.route(FilingRoute.PRIVATE)));
         }
         // What FollowService asks of a promotion: RoutingGate.refusePromotion, then a public repository.
         boolean promotable = w.has(Fact.ALLOW_PUBLIC)
@@ -166,7 +168,7 @@ class FilingLifecycleModelTest {
                 && w.has(Fact.PUBLIC_REPOSITORY);
         if (w.route() == FilingRoute.PRIVATE && promotable) {
             World moved = w.issues(w.publicIssues() + 1, w.privateIssues() - 1);
-            out.add(new Step("publish", moved.route(FilingRoute.PUBLIC).with(Event.ROUTE_CHANGED_ON_GITHUB)));
+            out.add(new Step("publish", moved.route(FilingRoute.PUBLIC)));
         }
     }
 
@@ -206,8 +208,10 @@ class FilingLifecycleModelTest {
                 out.add(new Step("edit", w.with(Event.EDITED)));
             }
             case QUEUED -> claim(w, out);
-            case FILING -> filing(w, out);
-            case FILED -> filed(w, out);
+            case HANDED_OVER -> {
+                if (w.confirmed()) filed(w, out);
+                else filing(w, out);
+            }
             case SAVED -> {
                 if (w.has(Fact.PRIVATE_REPOSITORY) && !w.has(Fact.PAUSED)) {
                     World moved = w.set(Fact.ALLOW_PUBLIC, false).route(null);
@@ -285,7 +289,7 @@ class FilingLifecycleModelTest {
             assertThat(world.publicIssues()).as(via).isNotNegative();
             assertThat(world.privateIssues()).as(via).isNotNegative();
             // A filed report has its issue.
-            if (world.state() == FilingState.FILED)
+            if (world.confirmed())
                 assertThat(world.publicIssues() + world.privateIssues()).as(via).isEqualTo(1);
             var targets = new ArrayList<World>();
             for (Step step : steps(world)) {

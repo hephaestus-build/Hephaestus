@@ -25,7 +25,7 @@ class ProductFeedbackMetersTest {
     @Test
     void shouldCountARefusedMoveUnderTheTagsTheAlertReads() {
         meters.failed(new FilingLifecycle.IllegalTransition(
-                UUID.randomUUID(), FilingState.FILED, FilingLifecycle.Event.DRAFT_ENDED));
+                UUID.randomUUID(), FilingState.HANDED_OVER, FilingLifecycle.Event.DRAFT_ENDED));
 
         assertThat(refused()).isEqualTo(1);
     }

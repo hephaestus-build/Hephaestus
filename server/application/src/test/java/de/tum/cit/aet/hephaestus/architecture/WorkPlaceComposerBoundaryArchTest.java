@@ -149,7 +149,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     static final List<Door> DOORS = List.of(
             new Door(TeamFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
-            new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(
                     PRACTICES_SPI + "FeedbackStore",

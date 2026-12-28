@@ -43,7 +43,7 @@ public class RecentSignInAuthorizationConfig {
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     static Advisor recentSignInAuthorizationAdvisor(ObjectProvider<RecentSignInPolicy> policy) {
         AuthorizationManager<MethodInvocation> manager = (authentication, invocation) -> {
-            if (asksOnEveryCall(invocation)) {
+            if (requiresSignIn(invocation)) {
                 Authentication current = authentication.get();
                 policy.getObject().require(current, auditType(invocation), actingAccountId(current));
             }
@@ -55,11 +55,24 @@ public class RecentSignInAuthorizationConfig {
         return interceptor;
     }
 
-    /** An owner change is decided by the member's current role, which only the workspace service reads. */
-    private static boolean asksOnEveryCall(MethodInvocation invocation) {
+    private static boolean requiresSignIn(MethodInvocation invocation) {
         RequiresRecentSignIn declared =
                 AnnotatedElementUtils.findMergedAnnotation(invocation.getMethod(), RequiresRecentSignIn.class);
-        return declared == null || declared.value() == RequiresRecentSignIn.When.EVERY_CALL;
+        if (declared == null) return true;
+        return switch (declared.value()) {
+            case EVERY_CALL -> true;
+            // Only the membership service knows the current role under lock.
+            case OWNER_CHANGE -> false;
+            case INLINE_CREDENTIAL -> {
+                for (Object argument : invocation.getArguments()) {
+                    if (argument instanceof RequiresRecentSignIn.OptionalCredential request) {
+                        yield request.suppliesCredential();
+                    }
+                }
+                // A missing request must not silently disable the gate.
+                yield true;
+            }
+        };
     }
 
     /**

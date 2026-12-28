@@ -31,8 +31,10 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
+		"thread_message",
 		"growth_point",
 		"llm_usage_event",
+		"mentor_attempt",
 		"mentor_attempt_basis",
 		"mentor_attempt_basis_edge",
 		"mentor_effect",
@@ -40,6 +42,9 @@ export const WITHOUT_A_ROW: Reasons = {
 		"mentor_message",
 		"mentor_owner",
 		"mentor_place",
+		"mentor_request",
+		"mentor_source",
+		"mentor_team_owner",
 		"person_evidence_copy",
 		"problem_lineage",
 		"reply_coverage",
@@ -47,7 +52,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
-		"team_advice_revision",
 		"team_context",
 		"work_copy_generation",
 	],
@@ -144,8 +148,5 @@ export const KEPT: Reasons = {
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
 		'number: public."user".native_id',
-	],
-	"The note belongs to the team, and no longer says who wrote it.": [
-		"note: public.team_decision.note",
 	],
 };

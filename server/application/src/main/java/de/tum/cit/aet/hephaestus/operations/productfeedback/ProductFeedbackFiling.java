@@ -158,6 +158,7 @@ public class ProductFeedbackFiling {
     @Column(name = "first_attempt_at")
     private @Nullable Instant firstAttemptAt;
 
+    /** Null before the first confirmation. Later moves keep the last observation until the follow-up reads again. */
     @Column(name = "issue_open")
     private @Nullable Boolean issueOpen;
 

@@ -14,8 +14,6 @@ import { afterEach, expect, vi } from "vitest";
 
 import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
 import { loadFileCoverageTree } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
-import { loadAskTeamQuestionForm } from "@/areas/workspaces/team-place/LazyAskTeamQuestionForm";
-import { loadRecordTeamDecisionForm } from "@/areas/workspaces/team-place/LazyRecordTeamDecisionForm";
 import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -117,7 +115,7 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// These React.lazy modules load outside the router's split route chunks: the root layout mounts
 	// the conversation panel, Get started, the restore notice and the shortcuts, any page that shows
 	// Markdown mounts the renderers, Practice setup mounts the proposals, a review sheet mounts its
-	// files tree, and a team's reviews mount the question and decision forms.
+	// files tree,.
 	await import("@/routes/-GlobalConversationPanel");
 	await import("@/routes/-GetStartedOfferContainer");
 	await import("@/routes/-RestoreNoticeContainer");
@@ -126,8 +124,6 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 	await loadMarkdownRenderer();
 	await loadFeedbackMarkdown();
 	await loadFileCoverageTree();
-	await loadAskTeamQuestionForm();
-	await loadRecordTeamDecisionForm();
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,

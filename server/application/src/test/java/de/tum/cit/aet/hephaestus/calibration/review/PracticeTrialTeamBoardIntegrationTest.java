@@ -375,6 +375,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         UUID trial = completed(started(trialOf(board(version), null)));
         var outcome = Objects.requireNonNull(read(trial).outcome());
         assertThat(outcome.outcome()).isEqualTo(ResultOutcome.NOT_MET);
+        assertThat(outcome.notRead())
+                .as("what the capture left out of the source that the outcome cites")
+                .isEqualTo("Hidden layers and images were not read.");
         assertThat(outcome.citations()).extracting(TrialCitationDTO::quote).containsExactly(QUOTE);
 
         String otherAdmin = "mock-jwt-member-" + admin();
@@ -790,8 +793,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Admission refused the Not met that the answers decided, because the capture left content out that could hold
-     * the answer. The no it rests on must not read as a claim about the work.
+     * Admission refused the Not met that the answers decided, because the capture does not hold a source that it names.
+     * The no it rests on must not read as a claim about the work.
      */
     @Test
     void shouldShowNoAnswerOfAResultThatAdmissionRefused() {
@@ -1136,7 +1139,11 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 new HostCoverage(true, null, 1, 0, 0, List.of()),
                 List.of());
         jdbc.update("UPDATE review_item SET state = 'TRIED' WHERE review_id = ?", trial.id());
-        jdbc.update("UPDATE review_practice SET status = 'DONE' WHERE review_id = ?", trial.id());
+        jdbc.update(
+                "UPDATE review_practice SET status = 'DONE', capture_decision = CAST(? AS jsonb) WHERE review_id = ?",
+                """
+                {"leftOut": {"team.board.document": ["HIDDEN", "IMAGE"], "conversation.thread": ["THREAD_NOT_STORED_WHOLE"]}}""",
+                trial.id());
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE id = ?",
                 mapper.writeValueAsString(new TrialReport(

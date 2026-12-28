@@ -107,7 +107,7 @@ export const TwelveMonths = meta.story({
 		await expect(comments).toHaveAccessibleDescription(/^1692 comments\. Busiest week .+, \d+$/u);
 		await expect(columns(comments)).toBe(weekStarts(spanOf("1y").from, spanOf("1y").to).length);
 		// The frame starts with its year and, like every preset, ends now.
-		await expect(within(comments).getByText(/^\d+ \w{3} \d{4}$/u)).toBeVisible();
+		await expect(within(comments).getByText(/^\d+ \p{L}+ \d{4}$/u)).toBeVisible();
 		await expect(within(comments).getByText("Today")).toBeVisible();
 	},
 });

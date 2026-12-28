@@ -189,6 +189,7 @@ public class PracticeAssessments implements AssessmentPort {
                                 problem.startLine()))
                         .toList(),
                 entry.openQuestions(),
+                entry.notRead(),
                 label == null ? null : new Work(label.withoutTitle().title(), label.number(), label.url()),
                 entry.explanation(),
                 entry.evidence(),

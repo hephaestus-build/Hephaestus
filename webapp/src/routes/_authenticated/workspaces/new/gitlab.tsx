@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { OctagonXIcon } from "lucide-react";
-import { type SubmitEvent, useId, useReducer, useRef } from "react";
+import { type SubmitEvent, useEffect, useId, useReducer, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 
 import {
 	createWorkspaceMutation,
@@ -44,12 +48,19 @@ import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { pageHead } from "@/lib/page-title";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/gitlab")({
 	head: pageHead("Connect GitLab"),
+	// A route's loader is in the entry, so the code that reads the draft loads with the form.
+	loader: async (options) => {
+		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		return credentialLoader(options);
+	},
+	// The page consumes the draft. A cached answer would bring it back on a later visit.
+	gcTime: 0,
 	component: GitLabWizardPage,
 });
 
@@ -185,6 +196,10 @@ function GitLabWizardPage() {
 
 /** Mounted once the server has named its GitLab instance, so no request goes anywhere else. */
 function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: string }) {
+	const stored = useCredentialDraft(Route.useLoaderData());
+	const [saved, setSaved] = useState(
+		stored && "groupId" in stored && stored.serverUrl === serverUrl ? stored : undefined,
+	);
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
 	const detailsFormId = useId();
 	const queryClient = useQueryClient();
@@ -204,6 +219,13 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 	const projects = usePagedChoices(listGitLabProjectsMutation(), (body) =>
 		isForCurrentGroup(state, body),
 	);
+	const page = projects.choices.status === "ready" ? projects.choices.items : undefined;
+	useEffect(() => {
+		if (page) {
+			dispatch({ type: "PROJECTS_LISTED", projectIds: page.map(({ id }) => id) });
+		}
+	}, [page]);
+
 	const readsNoGroups =
 		groups.choices.status === "ready" &&
 		groups.choices.items.length === 0 &&
@@ -213,6 +235,7 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 
 	const createWorkspace = useMutation({
 		...createWorkspaceMutation(),
+		gcTime: 0,
 		onSuccess: (data) => {
 			queryClient.setQueryData<WorkspaceListItem[]>(listWorkspacesQueryKey(), (workspaces) => [
 				...(workspaces ?? []),
@@ -231,12 +254,33 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 			});
 		},
 		onError: (error) => {
+			if (stepUpChallengeOf(error)) {
+				return;
+			}
 			toast.error(problemDetailOf(error, "We could not create the workspace. Try again."));
 		},
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 	});
+
+	const confirmation = credentialConfirmation(
+		createWorkspace,
+		headingId,
+		state.selectedGroup
+			? {
+					serverUrl,
+					groupId: state.selectedGroup.id,
+					details: {
+						displayName: state.displayName,
+						workspaceSlug: state.workspaceSlug,
+						slugManuallyEdited: state.slugManuallyEdited,
+						projectScope: state.projectScope,
+						selectedProjectIds: [...state.selectedProjectIds, ...state.unlistedProjectIds],
+					},
+				}
+			: undefined,
+	);
 
 	const canAdvanceFromStep1 = state.tokenValidationResult !== null;
 	const canAdvanceFromStep2 = state.selectedGroup !== null;
@@ -258,8 +302,20 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 				serverUrl: state.serverUrl,
 			};
 			groups.readFirstPage(request, () => dispatch({ type: "ADVANCE_TO_GROUPS", request }));
-		} else if (state.step === 2 && canAdvanceFromStep2) {
-			dispatch({ type: "ADVANCE_TO_CONFIGURE" });
+		} else if (state.step === 2 && state.selectedGroup) {
+			// The new token must first list the same group. A similar name is not enough.
+			const draft = saved?.groupId === state.selectedGroup.id ? saved.details : undefined;
+			dispatch({ type: "ADVANCE_TO_CONFIGURE", draft });
+			if (draft) {
+				setSaved(undefined);
+			}
+			if (draft?.projectScope === "SELECTED") {
+				projects.readFirstPage({
+					accessToken: state.accessToken,
+					serverUrl,
+					groupFullPath: state.selectedGroup.fullPath,
+				});
+			}
 		}
 	};
 
@@ -293,6 +349,10 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 			},
 		});
 	};
+
+	if (confirmation) {
+		return confirmation;
+	}
 
 	const meta = STEP_META[state.step];
 	const wizardContextValue = { state, dispatch };
@@ -351,6 +411,7 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 										}
 									}}
 									selectedIds={state.selectedProjectIds}
+									unlistedCount={state.unlistedProjectIds.length}
 									onSelectedChange={(projectId, selected) =>
 										dispatch({ type: "SET_PROJECT_SELECTED", projectId, selected })
 									}

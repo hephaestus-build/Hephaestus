@@ -27,19 +27,14 @@ import org.springframework.web.bind.annotation.DeleteMapping;
  * <p>Other workspace-admin mutations are a tenant's own configuration and stay outside this gate. A workspace
  * role mutation is in scope because it can grant or take away a workspace's top tier: a change that grants,
  * demotes or removes an owner asks for a recent sign-in. A mutation of a listed workspace credential type is in scope
- * because it stores a secret and decides where the workspace's data goes. Today the list holds only a workspace's
- * own AI provider connection; issue #7163 tracks the other workspace credential endpoints.
+ * because it stores a secret and decides where the workspace's data goes.
  */
 class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
 
     private static final String INSTANCE_ADMIN_AUTHORITY = "app_admin";
     private static final String WORKSPACE_ROLE = "WORKSPACE_ROLE";
-
-    /**
-     * Workspace config audit types whose mutations store a credential and must declare their recent-sign-in status.
-     * Today only a workspace's own AI provider connection; issue #7163 tracks the other workspace credential endpoints.
-     */
-    private static final Set<String> LISTED_WORKSPACE_CREDENTIAL_TYPES = Set.of("WORKSPACE_LLM_CONNECTION");
+    private static final Set<String> LISTED_WORKSPACE_CREDENTIAL_TYPES =
+            Set.of("WORKSPACE_LLM_CONNECTION", "WORKSPACE_TOKEN");
 
     @Test
     void everyInstanceAdminMutationDeclaresItsRecentSignInStatus() {
@@ -81,7 +76,12 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
         List<String> undeclared = classes.stream()
                 .filter(AuditByDefaultArchTest::isController)
                 .flatMap(c -> c.getMethods().stream())
-                .filter(m -> isWorkspaceMutationOn(m, LISTED_WORKSPACE_CREDENTIAL_TYPES))
+                // Both a workspace's first connection and a later one use the untyped connection ledger.
+                .filter(m -> isWorkspaceMutationOn(m, LISTED_WORKSPACE_CREDENTIAL_TYPES)
+                        || (AuditByDefaultArchTest.isMutation(m)
+                                && m.tryGetAnnotationOfType(Audited.class)
+                                        .filter(a -> a.ledger() == AuditLedger.CONNECTION_AUDIT)
+                                        .isPresent()))
                 .filter(m -> !m.isAnnotatedWith(RequiresRecentSignIn.class)
                         && !m.isAnnotatedWith(RecentSignInExempt.class)
                         && !m.getOwner().isAnnotatedWith(RecentSignInExempt.class))
@@ -165,13 +165,13 @@ class RecentSignInByDefaultArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Why a handler that asks on every call cannot record its refusal, or empty when it can. A {@code refusal}
+     * Why a handler checked by the interceptor cannot record its refusal, or empty when it can. A {@code refusal}
      * names only where the refusal goes, so the handler still needs an {@link Audited} for its successful calls.
      */
     static Optional<String> unrecordableReason(JavaMethod method) {
         return Optional.ofNullable(
                         AnnotatedElementUtils.findMergedAnnotation(method.reflect(), RequiresRecentSignIn.class))
-                .filter(a -> a.value() == RequiresRecentSignIn.When.EVERY_CALL)
+                .filter(a -> a.value() != RequiresRecentSignIn.When.OWNER_CHANGE)
                 .flatMap(a -> a.refusal().isEmpty() ? malformedReason(method) : refusalReason(method, a.refusal()));
     }
 

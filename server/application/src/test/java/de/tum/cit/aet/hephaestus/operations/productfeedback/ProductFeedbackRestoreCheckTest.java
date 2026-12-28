@@ -53,6 +53,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatcher;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -114,6 +115,10 @@ class ProductFeedbackRestoreCheckTest {
 
     @BeforeEach
     void configureDestinations() {
+        when(updates.states(any()))
+                .thenAnswer(call -> call.<List<String>>getArgument(0).stream()
+                        .map(node -> new ProductFeedbackIssues.IssueState(node, false, "not_planned", List.of(), null))
+                        .toList());
         destination.setPublicRepository(PUBLIC.fullName());
         destination.setPrivateRepository(PRIVATE.fullName(), PRIVATE.id());
         when(destinations.current()).thenReturn(destination);
@@ -124,6 +129,37 @@ class ProductFeedbackRestoreCheckTest {
     /** The app cannot reach the private repository, or its name leads to one with another ID. */
     static Stream<Optional<Repository>> answersWithoutThePrivateRepository() {
         return Stream.of(Optional.empty(), Optional.of(NAME_TAKEN));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldKeepVisibilityUnknownWhenGitHubRefusesARetryAfterAnUnclearWrite(boolean move) {
+        var filing = reported(FilingRoute.PUBLIC, PUBLIC);
+        if (!move) filing.setIssueOpen(null);
+        var place = move ? at(PUBLIC, ISSUE).moving() : IssuePlace.in(PUBLIC, SINCE);
+        var action =
+                actions.add(reportId, firstKey(), Wanted.PRESENT, ActionState.EXECUTING, reports.stored(place), SINCE);
+        var report = report();
+
+        end(action, ActionState.FAILED, ActionStopReason.REJECTED, null);
+
+        var shown = myReports(mock(IssueTransfers.class)).dto(report, filing);
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+        assertThat(shown.issueUrl()).isNull();
+        assertThat(shown.canMakePrivate()).isEqualTo(move);
+    }
+
+    @Test
+    void shouldShowThePrivateIssueWhenAReadProvedThePublicationAbsent() {
+        var filing = privateReport();
+        var report = report();
+        var action = frozen();
+        end(action, ActionState.CANCELLED, ActionStopReason.ABSENT, null);
+
+        var shown = myReports(mock(IssueTransfers.class)).dto(report, filing);
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.FILED);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
     }
 
     // The first issue of a report
@@ -199,7 +235,7 @@ class ProductFeedbackRestoreCheckTest {
 
         end(first(null), ActionState.DONE, ActionStopReason.COMPLETED, stored(PRIVATE, MOVED_ISSUE));
 
-        assertThat(filing.getState()).isEqualTo(FilingState.FILED);
+        assertThat(filing.getState()).isEqualTo(FilingState.HANDED_OVER);
         assertThat(filing.getRoute()).isEqualTo(FilingRoute.PRIVATE);
         assertThat(filing.getReason()).isEqualTo(FilingReason.OPTED_OUT);
         assertThat(filing.isAllowPublic()).isFalse();
@@ -685,6 +721,48 @@ class ProductFeedbackRestoreCheckTest {
 
     // The removal of an erased report's issue
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldResolveTheRecordedRepositoryOfAHandedOverReport(boolean hasRepositoryId) {
+        var filing = reported(FilingRoute.PRIVATE, PRIVATE);
+        if (!hasRepositoryId) filing.setRepositoryId(null);
+        filing.setInstallationId(null);
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(PRIVATE_ISSUE));
+
+        erase(filing);
+
+        var row = removalOf(firstKey());
+        assertThat(removalCheck(row)).isEqualTo(foundAt(at(PRIVATE, PRIVATE_ISSUE)));
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+        scrubbed(PRIVATE, PRIVATE_ISSUE);
+    }
+
+    @Test
+    void shouldCheckTheKnownRepositoryIdWhenOnlyTheInstallationIdIsMissing() {
+        var filing = reported(FilingRoute.PUBLIC, PUBLIC);
+        filing.setInstallationId(null);
+        when(issues.repository(PUBLIC.fullName())).thenReturn(Optional.of(NAME_TAKEN));
+
+        erase(filing);
+
+        var row = removalOf(firstKey());
+        assertThat(removalCheck(row)).isEqualTo(new CheckResult.Unknown());
+        assertThat(scrub(row)).isInstanceOf(ActionResult.Retry.class);
+        verify(issues, never()).findByMarker(any(), anyString(), any());
+        verifyNoInteractions(updates);
+    }
+
+    @Test
+    void shouldScrubTheAlreadyMovedIssueOnTheFirstAttempt() {
+        var row = removal(at(PUBLIC, ISSUE));
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(MOVED_ISSUE));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(updates, never()).transfer(any(), any());
+        scrubbed(PRIVATE, MOVED_ISSUE);
+    }
+
     @Test
     void shouldLocateTheErasedIssueInThePrivateRepositoryWhenItMovedThere() {
         var row = removal(at(PUBLIC, ISSUE));
@@ -910,6 +988,27 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     @Test
+    void shouldKeepACleanupPendingWhenGitHubStillShowsTheIssueOpen() {
+        when(updates.states(List.of(PRIVATE_ISSUE.nodeId())))
+                .thenReturn(List.of(
+                        new ProductFeedbackIssues.IssueState(PRIVATE_ISSUE.nodeId(), true, null, List.of(), null)));
+
+        assertThat(scrub(removal(at(PRIVATE, PRIVATE_ISSUE)))).isInstanceOf(ActionResult.Reread.class);
+    }
+
+    @Test
+    void shouldKeepTheRepositoryOfAQueuedSearchWhenTheDestinationChanges() {
+        var row = lostPublication();
+        destination.setPublicRepository("org/another");
+        when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
+        when(updates.transfer(ISSUE, PRIVATE)).thenReturn(MOVED_AGAIN);
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+        verify(issues, never()).repository("org/another");
+        scrubbed(PRIVATE, MOVED_AGAIN);
+    }
+
+    @Test
     void shouldResolveTheRepositoryThenMoveAndScrubAPublicationThatARestoreLost() {
         when(issues.findByMarker(PUBLIC, promotionMarker(PRIVATE_ISSUE), SINCE)).thenReturn(Optional.of(ISSUE));
         when(updates.transfer(ISSUE, PRIVATE)).thenReturn(MOVED_AGAIN);
@@ -1095,7 +1194,8 @@ class ProductFeedbackRestoreCheckTest {
 
     /** A filed report, whose issues the test adds. */
     private ProductFeedbackFiling reported(FilingRoute route, Repository repository) {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
+        filing.setIssueOpen(true);
         filing.setRoute(route);
         filing.setReason(FilingReason.NONE);
         filing.setFirstAttemptAt(SINCE);
@@ -1110,7 +1210,8 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     private ProductFeedbackFiling privateFiling() {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
+        filing.setIssueOpen(true);
         filing.setRoute(FilingRoute.PRIVATE);
         filing.setPublishRequestedAt(SINCE);
         return stored(filing);
@@ -1183,7 +1284,7 @@ class ProductFeedbackRestoreCheckTest {
 
     /** A report that the backup holds while it is filed: its repository is frozen, and its issue is not known yet. */
     private ProductFeedbackFiling beingFiled(FilingRoute route, Repository repository) {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILING, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
         filing.setRoute(route);
         filing.setFirstAttemptAt(SINCE);
         frozenRepository(filing, repository);
@@ -1199,24 +1300,26 @@ class ProductFeedbackRestoreCheckTest {
         filing.setInstallationId(repository.installationId());
     }
 
-    private void report() {
+    private ProductFeedback report() {
         var report = new ProductFeedback(1L, null, ProductFeedback.Kind.BUG, "It breaks", null, "1.0.0");
+        ReflectionTestUtils.setField(report, "id", reportId);
         ReflectionTestUtils.setField(report, "createdAt", SINCE);
         when(feedback.findById(reportId)).thenReturn(Optional.of(report));
+        return report;
     }
 
     // Actions
 
     private String firstKey() {
-        return ReportIssues.key(reportId);
+        return IssueActionKeys.key(reportId);
     }
 
     private String publicationKey(Issue from) {
-        return ReportIssues.key(IssueRenderer.promotionMarker(reportId, from.nodeId()));
+        return IssueActionKeys.key(IssueRenderer.promotionMarker(reportId, from.nodeId()));
     }
 
     private String earlierKey() {
-        return ReportIssues.key(IssueRenderer.earlierPromotionMarker(reportId));
+        return IssueActionKeys.key(IssueRenderer.earlierPromotionMarker(reportId));
     }
 
     private String promotionMarker(Issue from) {
@@ -1308,7 +1411,8 @@ class ProductFeedbackRestoreCheckTest {
 
     private void erase(ProductFeedbackFiling filing) {
         when(filings.lockAllByAccount(1L)).thenReturn(List.of(filing));
-        new IssueErasure(filings, actions, reports, destinations, Clock.systemUTC()).ofAccount(1L);
+        new IssueErasure(filings, actions, reports, destinations, feedback, new MockEnvironment(), Clock.systemUTC())
+                .ofAccount(1L);
     }
 
     private IssueAction lostPublication() {

@@ -30,8 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The stores are live: a version submitted between the preview and the request goes too. The note store runs before
  * the version store, because it finds the notes through the submitter that the version store removes. Both run before
- * the stores that delete memberships, empty team messages and clear decision authors. The captured work is listed
- * only, never erased.
+ * the stores that delete memberships. The captured work is listed only, never erased.
  */
 @Component
 @ConditionalOnServerRole

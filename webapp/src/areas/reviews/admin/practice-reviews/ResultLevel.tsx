@@ -29,6 +29,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { currentnessCopy } from "@/components/practice-vocabulary/claim-currentness";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
@@ -193,6 +194,7 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 
 					<SheetSection part="details" foldKey={levelFoldKey("result", "details")}>
 						<div className="space-y-6">
+							<NotReadNote notRead={record.notRead} />
 							{hasText(record.explanation) && (
 								// Every outcome carries an explanation, so its heading names none: a met or
 								// inapplicable observation raised nothing.

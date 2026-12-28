@@ -103,6 +103,8 @@ public interface TeamReviewObservations {
      *     problems' citations name, as the server admitted them, without duplicates and in citation order (the
      *     observation's own first, then each problem's in its order). Empty when the summary is withheld. An element
      *     whose snapshot is gone stays, with no snapshot id.
+     * @param notRead the line that says what the review did not read, or null when it knows of nothing that it left out
+     *     or the summary is withheld
      */
     record Observation(
             UUID observationId,
@@ -112,7 +114,8 @@ public interface TeamReviewObservations {
             @Nullable String summary,
             Instant recordedAt,
             List<Problem> problems,
-            List<Anchor> anchors) {
+            List<Anchor> anchors,
+            @Nullable String notRead) {
         public Observation {
             problems = List.copyOf(problems);
             anchors = List.copyOf(anchors);

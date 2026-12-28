@@ -71,6 +71,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             "feedback_response",
             "agent_action",
             "feedback_thread_resolution",
+            "thread_message",
             "review_feedback",
             "result_mark",
             "config_audit_event",

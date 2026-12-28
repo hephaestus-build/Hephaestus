@@ -67,6 +67,15 @@ export const Selected = meta.story({
 	},
 });
 
+/** After a new sign-in, projects that no page has shown yet stay out, and the form says so. */
+export const EarlierChoiceNotListed = meta.story({
+	args: { unlistedCount: 2 },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("2 projects you chose before are not selected")).toBeVisible();
+		await expect(canvas.getByText("1 project selected")).toBeVisible();
+	},
+});
+
 /** Selected projects with none chosen yet: the reason the workspace cannot be created yet. */
 export const NoneChosen = meta.story({
 	args: { selectedIds: [] },

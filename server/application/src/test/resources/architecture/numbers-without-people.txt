@@ -135,6 +135,7 @@ GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
+HiddenContributorDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
@@ -526,7 +527,4 @@ WorsenedBasis.base
 WorsenedBasis.head
 TeamEntryDTO.seq  # the position of a message in its discussion
 TeamAnchorDTO.versionSequence  # the number of a version in its team item
-TeamAnswerUseDTO.decisions  # sources of a message, counted by kind; no people
-TeamAnswerUseDTO.messages  # sources of a message, counted by kind; no people
 TeamAnswerUseDTO.observations  # sources of a message, counted by kind; no people
-TeamAuthorDTO.accountId  # identifier of the account that wrote a message; no count of people

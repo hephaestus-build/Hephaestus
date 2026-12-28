@@ -77,10 +77,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     private static final String NOT_PLACED = "NOT_PLACED";
 
     /**
-     * What the plugin left out, by reason or by the kind of node. {@code IMAGE}, {@code MEDIA}, {@code EMBED} and
-     * {@code WIDGET} are {@code UnreadContent}. A {@code DRAWING} can draw an arrow, so it stays a plain limitation.
-     * {@code NOT_PLACED} counts the notes over a table in no one cell: the document does not say which cell holds
-     * them, so a cell without a note can still have one. It stays a plain limitation too.
+     * What the plugin left out, by reason or by the kind of node. {@code NOT_PLACED} counts the notes over a table in
+     * no one cell: the document does not say which cell holds them, so a cell without a note can still have one.
      */
     private static final Set<String> LIMITATION_CODES = Set.of(
             "HIDDEN", "EXCLUDED", "NOT_CAPTURED", "IMAGE", "MEDIA", "EMBED", "WIDGET", "DRAWING", STAMP, NOT_PLACED);

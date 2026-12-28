@@ -103,14 +103,14 @@ export const OpenedCalendar = meta.story({
 });
 
 /**
- * Without "Clear selection" a range can be replaced by picking another but never removed, leaving an
+ * Without "Clear dates" a range can be replaced by picking another but never removed, leaving an
  * operator who narrowed to one week no way back short of the toolbar's blanket Reset.
  */
 export const ClearAPickedRange = meta.story({
 	args: { value: { from: new Date(2026, 6, 1), to: new Date(2026, 6, 24) } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(await canvas.findByRole("button", { name: /^Recorded:/u }));
-		await userEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Clear dates" }));
 		await expect(args.onChange).toHaveBeenCalledWith(undefined);
 		await waitFor(async () =>
 			expect(canvas.getByRole("button", { name: "Recorded" })).toHaveFocus(),
@@ -126,7 +126,7 @@ export const Reflow = meta.story({
 		await expect([window.innerWidth, window.innerHeight]).toStrictEqual([320, 568]);
 		await userEvent.click(canvas.getByRole("button", { name: "Recorded: 1 Aug – 24 Aug 2026" }));
 		const popup = await settledPopup();
-		const clear = within(popup).getByRole("button", { name: "Clear selection" });
+		const clear = within(popup).getByRole("button", { name: "Clear dates" });
 		await expectWithinViewport(popup);
 		await expectControlOnScreen(clear);
 		await userEvent.click(clear);
@@ -163,7 +163,7 @@ export const NothingToClear = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(await canvas.findByRole("button", { name: "Recorded" }));
 		await screen.findByRole("grid");
-		await expect(screen.queryByRole("button", { name: "Clear selection" })).not.toBeInTheDocument();
+		await expect(screen.queryByRole("button", { name: "Clear dates" })).not.toBeInTheDocument();
 	},
 });
 

@@ -7,15 +7,12 @@ import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket.Section;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.SourceRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.SourceScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -38,21 +35,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>Every current member reads the team's whole history, so no read stops at a member's join.
  *
  * @param results each result that the call read once, the current review's first
- * @param decisions every current decision of the item: chain heads with the team's note, which name no one (RV3-N1)
- * @param usable the decisions whose version is still available, which the call read and which a revisit may revisit
- * @param unread the decisions whose version is still available but which the budget dropped: the call cannot revisit
- *     them, so the post leaves their revisit out
- * @param guidance the revision of each practice's current guidance that the call read, by practice: a change of the
- *     guidance writes only over it
  */
-public record TeamSealPacket(
-        List<Item> items,
-        List<Source> sources,
-        List<ReadResult> results,
-        List<TeamDecisionReads.Head> decisions,
-        List<TeamDecisionReads.Head> usable,
-        List<TeamDecisionReads.Head> unread,
-        Map<Long, UUID> guidance) {
+public record TeamSealPacket(List<Item> items, List<Source> sources, List<ReadResult> results) {
 
     /**
      * Rows of immutable records name a constant revision. Such a row changes only by a delete or a redaction, which
@@ -64,10 +48,6 @@ public record TeamSealPacket(
         items = List.copyOf(items);
         sources = List.copyOf(sources);
         results = List.copyOf(results);
-        decisions = List.copyOf(decisions);
-        usable = List.copyOf(usable);
-        unread = List.copyOf(unread);
-        guidance = Map.copyOf(guidance);
     }
 
     /** @param earlier whether the result is the previous review's */
@@ -85,9 +65,6 @@ public record TeamSealPacket(
     /**
      * @param results the current review's rows, as {@code SealedReviewReads.forTeam} reads them
      * @param previous the latest earlier team review of the item
-     * @param endedVersions the versions of {@code decisions} that {@code SubmittedVersions.states} reads as not
-     *     available
-     * @param guidance the team's current guidance, whatever its age: every current member reads it (V35)
      * @param memberNames the names that the reply must not hold, so the packet quotes no place that holds one
      */
     public record Input(
@@ -97,15 +74,9 @@ public record TeamSealPacket(
             Instant sealedAt,
             List<SealedTeamResult> results,
             @Nullable PreviousTeamReview previous,
-            List<TeamDecisionReads.Head> decisions,
-            Set<UUID> endedVersions,
-            List<TeamGuidanceSince> guidance,
             TeamSealReply.MemberNames memberNames) {
         public Input {
             results = List.copyOf(results);
-            decisions = List.copyOf(decisions);
-            endedVersions = Set.copyOf(endedVersions);
-            guidance = List.copyOf(guidance);
         }
     }
 
@@ -138,15 +109,7 @@ public record TeamSealPacket(
                 sources.stream()
                         .filter(source -> !Collections.disjoint(source.readWith(), kept))
                         .toList(),
-                results.stream().filter(result -> kept.contains(result.id())).toList(),
-                decisions,
-                usable.stream().filter(decision -> kept.contains(decision.id())).toList(),
-                usable.stream()
-                        .filter(decision -> !kept.contains(decision.id()))
-                        .toList(),
-                guidance.entrySet().stream()
-                        .filter(read -> kept.contains(read.getValue()))
-                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+                results.stream().filter(result -> kept.contains(result.id())).toList());
     }
 
     /** The most observations that the cause names as left out; it counts the rest. */
@@ -167,27 +130,10 @@ public record TeamSealPacket(
     /** The most characters (code points) of one quoted place. */
     static final int PLACE_QUOTE = 160;
 
-    /**
-     * The most problems that the cause offers for a choice. With the most left-out observations, the cause then stays
-     * well within its own section, so naming them never makes a review that fits too large.
-     */
-    static final int MAX_CHOICE_PROBLEMS = 10;
-
     /** What the budget made of the packet. */
     public sealed interface Fit permits Fitted, TooLarge {}
 
-    /**
-     * The packet as far as the call reads it, and the assembled payload.
-     *
-     * @param candidates the problems of the observations that the call reads that leave the team a choice; the cause
-     *     names them, so the model can choose only among them
-     */
-    public record Fitted(TeamSealPacket packet, ContextPacket.Ready ready, List<TeamChoices.Candidate> candidates)
-            implements Fit {
-        public Fitted {
-            candidates = List.copyOf(candidates);
-        }
-    }
+    public record Fitted(TeamSealPacket packet, ContextPacket.Ready ready) implements Fit {}
 
     /** Not one of the review's own observations fits: there is nothing the post could rest on. */
     public record TooLarge() implements Fit {}
@@ -195,12 +141,9 @@ public record TeamSealPacket(
     /**
      * Assembles the packet within its budget. The review's own observations go in order while they fit; an earlier
      * review's after them. The cause then names what the post needs to know of that fit: the observations of the review
-     * that did not fit, so the post can say what it leaves out and rests on them as it rests on what it read, and the
-     * problems that the team may be offered a choice on, among the observations that the call reads.
-     *
-     * @param earlier the choice points that the team's discussions of the item already offered (V50)
+     * that did not fit, so the post can say what it leaves out.
      */
-    public static Fit fit(ObjectMapper mapper, Input input, Collection<TeamChoices.Earlier> earlier) {
+    public static Fit fit(ObjectMapper mapper, Input input) {
         var first = of(mapper, input);
         if (!(assemble(mapper, first) instanceof ContextPacket.Ready ready)) return new TooLarge();
         var kept = kept(ready);
@@ -209,18 +152,11 @@ public record TeamSealPacket(
                 .toList();
         if (notShown.size() == input.results().size()) return new TooLarge();
         var read = first.read(ready);
-        var candidates = choosable(read, earlier);
-        if (notShown.isEmpty() && candidates.isEmpty()) return new Fitted(read, ready, candidates);
-        // The cause is its own section, so naming these changes nothing else that the budget keeps.
-        var named = of(mapper, input, notShown, candidates);
+        if (notShown.isEmpty()) return new Fitted(read, ready);
+        var named = of(mapper, input, notShown);
         if (!(assemble(mapper, named) instanceof ContextPacket.Ready again)) return new TooLarge();
         var called = named.read(again);
-        return new Fitted(called, again, choosable(called, earlier));
-    }
-
-    /** The first problems that leave the team a choice, in the order of the observations that hold them. */
-    private static List<TeamChoices.Candidate> choosable(TeamSealPacket read, Collection<TeamChoices.Earlier> earlier) {
-        return TeamChoices.of(read, earlier).stream().limit(MAX_CHOICE_PROBLEMS).toList();
+        return new Fitted(called, again);
     }
 
     /** The text cut to {@code max} code points, so a cut never splits a surrogate pair. */
@@ -240,7 +176,7 @@ public record TeamSealPacket(
                 .filter(cut -> TeamSealReply.wording(cut, memberNames) == null);
     }
 
-    /** Puts the practice's name beside its number, which a change of the guidance names. */
+    /** Puts the practice's name beside its number. */
     private static void practice(ObjectNode text, SealedTeamResult row, Input input, int max) {
         text.put("practice", row.result().candidate().practiceId());
         Optional.ofNullable(row.practiceName())
@@ -268,15 +204,13 @@ public record TeamSealPacket(
     }
 
     public static TeamSealPacket of(ObjectMapper mapper, Input input) {
-        return of(mapper, input, List.of(), List.of());
+        return of(mapper, input, List.of());
     }
 
     /**
      * @param notShown the review's own observations that did not fit, which the cause names
-     * @param candidates the problems that the cause offers as the only ones a choice may name
      */
-    private static TeamSealPacket of(
-            ObjectMapper mapper, Input input, List<SealedTeamResult> notShown, List<TeamChoices.Candidate> candidates) {
+    private static TeamSealPacket of(ObjectMapper mapper, Input input, List<SealedTeamResult> notShown) {
         var builder = new Builder(mapper, input);
         var previous = input.previous();
 
@@ -295,10 +229,6 @@ public record TeamSealPacket(
             }
             cause.put("moreNotShown", Math.max(0, notShown.size() - MAX_NOT_SHOWN));
         }
-        if (!candidates.isEmpty()) {
-            var choosable = cause.putArray("choiceProblems");
-            candidates.forEach(candidate -> choosable.add(candidate.problemId().toString()));
-        }
         builder.add(Section.CAUSE, true, BasisKind.REVIEW, input.reviewId(), input.sealedAt(), cause);
         builder.results(input.results(), false);
         // The cause quotes what it names, so the post rests on those observations, read with the cause.
@@ -311,9 +241,7 @@ public record TeamSealPacket(
             }
         }
         if (previous != null) {
-            // Ending the earlier version then redacts the post, as it ends the guidance that rests on it (0a). The
-            // earlier review is read with its results: when the budget drops them, it goes with them and with their
-            // version, since the store requires the version of every review that a post rests on.
+            // The previous review goes with its results when the budget drops them.
             for (var row : previous.results()) {
                 builder.source(
                         BasisKind.REVIEW,
@@ -323,33 +251,7 @@ public record TeamSealPacket(
             }
             builder.results(previous.results(), true);
         }
-        // A decision stands after the version it was recorded on ends (TEAM-PROOF A4), but its observations went with
-        // the version: it is not read, quoted or revisited. It still names its problem, so no second prompt follows.
-        var usable = input.decisions().stream()
-                .filter(decision -> !input.endedVersions().contains(decision.versionId()))
-                .toList();
-        for (var decision : usable) {
-            var text = mapper.createObjectNode()
-                    .put("decision", decision.id().toString())
-                    .put("practice", decision.practiceId())
-                    .put("problem", decision.problemIdentity())
-                    .put("state", decision.state().name())
-                    .put("note", decision.note());
-            builder.add(Section.COMMITMENTS, false, BasisKind.DECISION, decision.id(), decision.decidedAt(), text);
-        }
-        // The post rests on each revision it read, so a revision that goes or loses its text redacts the post.
-        var guidance = new LinkedHashMap<Long, UUID>();
-        for (var revision : input.guidance()) {
-            guidance.put(revision.practiceId(), revision.revisionId());
-            var text = mapper.createObjectNode()
-                    .put("guidance", revision.revisionId().toString())
-                    .put("practice", revision.practiceId())
-                    .put("text", revision.text());
-            builder.add(
-                    Section.COMMITMENTS, false, BasisKind.ADVICE, revision.revisionId(), revision.writtenAt(), text);
-        }
-        return new TeamSealPacket(
-                builder.items, builder.sources(), builder.results, input.decisions(), usable, List.of(), guidance);
+        return new TeamSealPacket(builder.items, builder.sources(), builder.results);
     }
 
     private static final class Builder {

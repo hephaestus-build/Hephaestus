@@ -136,8 +136,6 @@ class MaySpeakTest {
                 Arguments.of(new ServingAnswer.Ended(EndReason.PERSON_GONE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_ACTIVE), FeedbackStopReason.RECIPIENT_UNAVAILABLE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.NOT_A_MEMBER), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
-                Arguments.of(
-                        new ServingAnswer.Ended(EndReason.NOT_IN_THE_TEAM), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
                 Arguments.of(new ServingAnswer.Ended(EndReason.LEFT_SINCE), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE),
                 Arguments.of(
                         new ServingAnswer.Ended(EndReason.NOT_REVIEWED), FeedbackStopReason.OUTSIDE_CURRENT_SCOPE));

@@ -168,8 +168,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    "TeamAdviceRevisionRepository.insertWritten",
-                    "TeamAdviceSourceRepository.insertSource",
                     // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
                     // @Param.
                     "AnswerSourceRepository.bindDocument",
@@ -520,11 +518,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // the Mentor lacks PersonalModelAdmission; an absent port admits no route and commits no answer
                     "ConversationBasis", // Redaction runs on every role. Only the server can check submitted team work
                     // through TeamEvidenceAccess.
-                    "TeamDiscussionReader", // TeamQuestionAnswers is the mentor's port; a server without it shows
-                    // no answer state
-                    "TeamQuestionService", // TeamQuestionAnswers is the mentor's port; a server without it stores
-                    // no question
-                    "TeamQuestionWithdrawals", // The same port; a question is still emptied without it
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal

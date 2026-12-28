@@ -26,12 +26,9 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         boolean fits = switch (audience) {
             case Nobody _ -> use.isReview();
             // The end for one writer leaves out only their words, so each writer is asked for alone.
-            case People(var people) ->
-                use != ServingUse.TEAM_QUESTION && (use != ServingUse.WROTE_IN || people.size() == 1);
+            case People(var people) -> use != ServingUse.WROTE_IN || people.size() == 1;
             // A personal space belongs to no team.
-            case Team(var asker) ->
-                space.kind() == WorkspaceKind.TEAM
-                        && (asker == null ? use.isReview() : use == ServingUse.TEAM_QUESTION);
+            case Team _ -> space.kind() == WorkspaceKind.TEAM && use.isReview();
         };
         if (!fits) throw new IllegalArgumentException("This audience cannot have the use " + use);
     }
@@ -58,13 +55,11 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         }
     }
 
-    /** A project team. Work that a member did not ask for names no person, so it asks for no member's choice. */
-    public record Team(@Nullable TeamMember asker) implements Audience {}
+    /** Team reviews use the workspace model. */
+    public record Team() implements Audience {}
 
     /** Work that is about no person, such as a scan. */
     public record Nobody() implements Audience {}
-
-    public record TeamMember(Person person, Belonging team) {}
 
     /**
      * What the rule knows of one person.
@@ -124,7 +119,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         return switch (audience) {
             case Nobody _ -> List.of();
             case People(var people) -> people;
-            case Team(var asker) -> asker == null ? List.of() : List.of(asker.person());
+            case Team _ -> List.of();
         };
     }
 
@@ -133,17 +128,13 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         var ends = EnumSet.noneOf(EndReason.class);
         if (space.state() == SpaceState.GONE) ends.add(EndReason.WORKSPACE_GONE);
         if (use.isReview() && !space.practicesOn()) ends.add(EndReason.SWITCHED_OFF);
-        if (audience instanceof Team(var asker)) {
-            if (!space.teamMentorOn()) ends.add(asker == null ? EndReason.TEAM_AI_OFF : EndReason.SWITCHED_OFF);
-            if (asker != null) addEnds(ends, asker.team(), EndReason.NOT_IN_THE_TEAM);
-        }
+        if (audience instanceof Team && !space.teamMentorOn()) ends.add(EndReason.TEAM_AI_OFF);
         for (var person : people()) {
             switch (person.account()) {
                 case DELETING, DELETED -> ends.add(EndReason.PERSON_GONE);
                 case BLOCKED -> ends.add(EndReason.NOT_ACTIVE);
                 case UNCLAIMED -> {
-                    if (use == ServingUse.PERSONAL_QUESTION || use == ServingUse.TEAM_QUESTION)
-                        ends.add(EndReason.NOT_ACTIVE);
+                    if (use == ServingUse.PERSONAL_QUESTION) ends.add(EndReason.NOT_ACTIVE);
                 }
                 case ACTIVE -> {}
             }

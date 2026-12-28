@@ -376,16 +376,9 @@ Then each note is read with the names of its row and column.
 You can change that in the preview before you submit.
 
 A review of a board does not read images, videos, embeds, widgets, drawings or stamps.
-When an observation says that the board does not show something yet, it names what it did not read.
-For example: "among the text on the board, without its images".
-
-If the board holds drawings, hidden layers or items that the team left out, the review does not say that something is missing.
-These can hold an arrow or text.
-The same applies to notes on a table that belong to no cell, because the review does not know which cell holds them.
-
-From a review, Hephaestus can also write guidance for the team about a practice.
-It keeps this guidance and uses it when it writes to the team later.
-No page shows the guidance to the team yet.
+A line beside the observation says what Hephaestus did not read, such as hidden layers or images.
+When an observation says that the board does not show something yet, it speaks for what the review read.
+Something that was not read, such as a drawing or a hidden layer, can still hold it.
 
 If the review failed or stopped before it checked every practice, a member can ask again.
 If a workspace owner or admin cancels it, the version is reviewed again only after they offer a review setup again.
@@ -411,7 +404,7 @@ You can also select **Withdraw this version** on a review of the version.
 
 The version's content is deleted at once, with what Hephaestus wrote to the team about it.
 A cleanup that runs every hour deletes the observations, problems and feedback later.
-The team's decisions and the messages that members wrote stay, and so does what Hephaestus already said in a member's own conversation.
+What Hephaestus already said in your own conversation stays there.
 The discussion of a withdrawn version no longer opens.
 
 If the submitted work is withdrawn, expires, or is removed, its reviews show **Evidence no longer available** and no observations.
@@ -440,32 +433,9 @@ Owners and admins set them through the API.
 
 ### Ask Hephaestus about a team review
 
-Each team review has a discussion that every current member of the team reads.
-Any current member can ask Hephaestus about the review there.
-
-1. Open the review on the team's project review page.
-2. Under **Discussion**, write your question in **Your question**, and select **Ask**.
-
-All current members of the team can read your question, your name and the answer, also members who join later.
-Hephaestus sends your question to the AI model that the workspace uses, even if you turned off AI in your settings.
-A question can have up to 4,000 characters.
-
-Hephaestus answers in the same discussion.
-It answers from the observations of the team's reviews, the team's decisions and guidance, and this discussion.
-It also reads short passages of the submitted work that these observations quote.
-It does not read the rest of the work or any repositories.
-
-Until the answer is there, your question says that Hephaestus has not answered yet.
-If no answer comes, the question says so.
-Hephaestus answers only a few of your questions at a time.
-If it has not answered your earlier questions, ask again when it has answered one.
-If your question is not posted, its text stays in the field.
-
-To take back your own question, select **Take back** under it and confirm.
-Your question and your name leave the discussion for good, and Hephaestus's answer to it loses its words.
-The message keeps its place as **This message was removed**.
-You can take back your question also while the team mentor is off.
-You cannot undo this.
+Current members can read the team's review results, including the feedback under **Discussion**.
+To ask about a result, open your own conversation with Hephaestus.
+Other members cannot read that conversation.
 
 ### Join a team project
 
@@ -507,7 +477,7 @@ To ask for the review of the newest version, select **Request review** beside it
 If Hephaestus refuses, the page says why.
 
 To leave, select **Leave team**, and confirm.
-You can no longer read the team's reviews, discussions and decisions.
+You can no longer read the team's reviews.
 What you contributed stays with the team, except the notes that you added to versions. Hephaestus deletes these notes.
 To come back, you need a working join link, or a workspace admin who adds you again.
 

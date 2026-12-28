@@ -11,10 +11,8 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.mentor.advice.AdviceState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageStatus;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolutionState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
@@ -118,9 +116,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
                 new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
-                new Contract<>(
-                        FeedbackThreadResolutionState.class, Set.of(FeedbackThreadResolutionState.PENDING), Set.of()),
-                new Contract<>(AdviceState.class, Set.of(AdviceState.CURRENT), Set.of()),
                 new Contract<>(
                         GrowthPointState.class, Set.of(GrowthPointState.ACTIVE), Set.of(GrowthPointState.DELETED)),
                 new Contract<>(

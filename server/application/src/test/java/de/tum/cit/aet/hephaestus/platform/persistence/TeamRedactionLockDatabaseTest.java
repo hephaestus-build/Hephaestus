@@ -95,10 +95,8 @@ class TeamRedactionLockDatabaseTest {
                 .singleElement()
                 .asString()
                 .contains("every version and result lock it needs before its first redaction")
-                .contains("before its first team message or team guidance revision lock")
-                .contains("only when a message or a revision with text rests on what is going")
-                .contains("during a workspace purge, other redacting requests may get 55P03 and retry")
-                .contains("message-tombstone")
+                .contains("before its first team message lock")
+                .contains("only when a message with text rests on what is going")
                 .contains("55P03");
     }
 

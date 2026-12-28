@@ -119,8 +119,8 @@ The orchestrator prompt tells the model to search the checkout before it says th
 The receipts are stored with the result, so that a reader can see what the review searched for.
 Admission does not compare the words of a result with its searches.
 The capture can hold only a part of the checkout.
-Then admission withholds a result that names the checkout as consulted, as `source_unavailable`.
-It does not withhold Could not determine for this reason.
+Admission withholds no result for this reason.
+It gives `source_unavailable` for a checkout that a result names as consulted only when the checkout was not captured.
 
 ## Admission and composition
 

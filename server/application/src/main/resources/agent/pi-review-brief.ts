@@ -416,10 +416,7 @@ function briefOnlyIndex(
 	const files = allShown
 		? "Every captured file of this practice is shown whole, and nothing else is open to you."
 		: "Nothing but this brief is open to you.";
-	const partial = [...scope.declared].some((kind) => partialKinds.has(kind))
-		? " A source that was captured only in part can hold more than its files show: never say that something is absent from it."
-		: "";
-	return `### The sources of this practice\n${files}${partial}\n${lines.join("\n")}`;
+	return `### The sources of this practice\n${files}\n${lines.join("\n")}`;
 }
 
 function filesOf(scope: BriefScope, kind: string): string {

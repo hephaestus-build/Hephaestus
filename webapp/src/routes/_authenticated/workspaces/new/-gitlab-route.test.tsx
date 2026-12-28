@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type PathParams } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { authClient } from "@/runtime/auth/auth-client";
+import { serve, signInAgain } from "@/test/serve";
 
 import type {
 	CreateWorkspaceRequest,
@@ -13,9 +15,10 @@ import type {
 	CursorPageDtoGitLabProject,
 	WorkspaceProviders,
 } from "@/api/types.gen";
-import { identityProviders } from "@/mocks/fixtures/auth";
+import { currentUser, identityProviders } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred, nextFrame } from "@/test/async";
+import { dismissConfirmAccess } from "@/test/confirm-access";
 import {
 	loadRouteCode,
 	renderRouteAt,
@@ -219,7 +222,144 @@ function serveNoncontiguousProjectPages() {
 	return pages;
 }
 
+const draftKey = `confirm-access:${String(currentUser.id)}:/workspaces/new/gitlab`;
+// oxlint-disable-next-line no-restricted-properties -- Seed the same wall clock used for draft expiry.
+const storedDraft = (groupId: number, time = Date.now()) =>
+	JSON.stringify({
+		time,
+		fields: {
+			groupId,
+			serverUrl: lrz,
+			details: {
+				displayName: "Saved team",
+				workspaceSlug: "saved-team",
+				slugManuallyEdited: true,
+				projectScope: "SELECTED",
+				selectedProjectIds: [11, 13, 99],
+			},
+		},
+	});
+
 describe("GitLab workspace wizard", () => {
+	it.each([
+		{ reason: "invalid JSON", key: draftKey, stored: "{" },
+		{ reason: "missing fields", key: draftKey, stored: '{"fields":{}}' },
+		{
+			reason: "another account",
+			key: "confirm-access:99:/workspaces/new/gitlab",
+			stored: storedDraft(1),
+		},
+		{ reason: "another group", key: draftKey, stored: storedDraft(2) },
+		{ reason: "an expired timestamp", key: draftKey, stored: storedDraft(1, 0) },
+	])("ignores a draft with $reason", async ({ key, stored }) => {
+		const user = userEvent.setup();
+		serveGitLab();
+		sessionStorage.setItem(key, stored);
+		renderRouteAt("/workspaces/new/gitlab");
+		await configure(user);
+		expect(screen.getByRole("textbox", { name: "Display name" })).toHaveProperty(
+			"value",
+			"Hephaestus",
+		);
+		expect(sessionStorage.getItem(draftKey)).toBeNull();
+	});
+
+	it("says how many saved projects the new token has not listed, and sends only listed ones", async () => {
+		const user = userEvent.setup();
+		const requests = serveGitLab();
+		sessionStorage.setItem(draftKey, storedDraft(1));
+		renderRouteAt("/workspaces/new/gitlab");
+		await configure(user);
+		await screen.findByText("1 project selected");
+		screen.getByText("2 projects you chose before are not selected");
+		await user.click(screen.getByRole("button", { name: "Next page" }));
+		await screen.findByText("2 projects selected");
+		// The token cannot read project 99, so the form still names it when the reader creates.
+		screen.getByText("1 project you chose before is not selected");
+		await user.click(createButton());
+		await waitFor(() => expect(requests.create[0]?.selectedProjectIds).toStrictEqual([11, 13]));
+	});
+
+	it("keeps every saved project for the next sign-in when the server asks again", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		serve("post", "*/workspaces", signInAgain);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		try {
+			sessionStorage.setItem(draftKey, storedDraft(1));
+			renderRouteAt("/workspaces/new/gitlab");
+			await configure(user);
+			await screen.findByText("1 project selected");
+			await user.click(createButton());
+			const confirm = await screen.findByRole("dialog", { name: "Confirm access" });
+			await user.click(
+				await within(confirm).findByRole("button", { name: "Continue with GitLab" }),
+			);
+			expect(sessionStorage.getItem(draftKey)).toContain('"selectedProjectIds":[11,13,99]');
+		} finally {
+			login.mockRestore();
+		}
+	});
+
+	it("returns to the filled form and focuses its heading when the reader closes the dialog", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		serve("post", "*/workspaces", signInAgain);
+		renderRouteAt("/workspaces/new/gitlab");
+		await configure(user);
+		await user.type(screen.getByRole("textbox", { name: "Display name" }), " Team");
+		await user.click(createButton());
+		await dismissConfirmAccess();
+		const heading = screen.getByRole("heading", { level: 1, name: "Configure workspace" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		expect(screen.getByRole("textbox", { name: "Display name" })).toHaveProperty(
+			"value",
+			"Hephaestus Team",
+		);
+	});
+
+	it("restores the draft for the same group after confirmation without saving or replaying the token", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		const writes = serve("post", "*/workspaces", signInAgain);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		try {
+			renderRouteAt("/workspaces/new/gitlab");
+			await configure(user);
+			await user.type(screen.getByRole("textbox", { name: "Display name" }), " Team");
+			await user.type(screen.getByRole("textbox", { name: "Short name" }), "-one");
+			await user.click(screen.getByRole("radio", { name: /^Selected projects/u }));
+			await user.click(await screen.findByRole("checkbox", { name: "API" }));
+			await user.click(createButton());
+			const confirm = await screen.findByRole("dialog", { name: "Confirm access" });
+			expect(screen.queryByRole("textbox", { name: "Display name" })).toBeNull();
+			await user.click(
+				await within(confirm).findByRole("button", { name: "Continue with GitLab" }),
+			);
+			expect(login).toHaveBeenCalledOnce();
+			expect(JSON.stringify(sessionStorage)).not.toContain("glpat-secret");
+			cleanup();
+			renderRouteAt("/workspaces/new/gitlab");
+			await expect(
+				screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT),
+			).resolves.toHaveProperty("value", "");
+			await configure(user);
+			expect(screen.getByRole("textbox", { name: "Display name" })).toHaveProperty(
+				"value",
+				"Hephaestus Team",
+			);
+			expect(screen.getByRole("textbox", { name: "Short name" })).toHaveProperty(
+				"value",
+				"hephaestus-team-one",
+			);
+			const restoredProject = await screen.findByRole("checkbox", { name: "API" });
+			await waitFor(() => expect(restoredProject.getAttribute("aria-checked")).toBe("true"));
+			expect(writes.requests).toHaveLength(1);
+		} finally {
+			login.mockRestore();
+		}
+	});
+
 	it("creates the workspace on the server's GitLab instance", async () => {
 		const user = userEvent.setup();
 		const requests = serveGitLab();

@@ -42,6 +42,7 @@ public class TeamObservationReads {
     private final ContentAudienceGuard audience;
     private final Removals removals;
     private final TeamItemAttribution attribution;
+    private final NotReadLines notReadLines;
 
     @Transactional(readOnly = true)
     public Map<UUID, TeamObservation> read(
@@ -88,6 +89,7 @@ public class TeamObservationReads {
                         workspaceId, rows.stream().map(Result::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(Problem::getResultId));
+        var notRead = notReadLines.of(workspaceId, rows);
         Map<UUID, TeamObservation> observations = new LinkedHashMap<>();
         for (Result row : rows) {
             // An admissible proof names its practice version.
@@ -102,6 +104,7 @@ public class TeamObservationReads {
                             row.getOutcome(),
                             row.getSummary(),
                             row.getExplanation(),
+                            notRead.get(row.getId()),
                             row.getRecordedAt(),
                             found.getOrDefault(row.getId(), List.of()).stream()
                                     .map(problem -> new AssessmentPort.Problem(

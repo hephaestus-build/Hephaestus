@@ -68,3 +68,11 @@ The [pipeline](../contributor/practice-review-pipeline.mdx#admit-results) owns a
 ## Revisit trigger
 
 Revisit when a producer cannot report reads through the host, for example a hermetic analyser in the agent image.
+
+## Update — 2026-12-27: a partial capture holds back no claim
+
+**Status of this update:** Accepted (coordinator, 2026-12-27).
+
+"Absence" no longer requires a complete source for a claim that something is absent.
+An undecidable condition still never proves Does not apply.
+[ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-27-a-partial-capture-holds-back-no-claim) has the decision.

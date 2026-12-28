@@ -42,9 +42,6 @@ class GuardTriggerTimingDatabaseTest {
                     "llm_model.llm_model_own_call_pool",
                     "gives the model its own call pool by setting NEW.call_pool_id"),
             Map.entry(
-                    "team_message.team_message_detach",
-                    "empties a detached message by setting NEW.body and NEW.redacted_at"),
-            Map.entry(
                     "text_source.text_source_one_audience",
                     "copies the facts of the result by setting NEW.practice_id, NEW.review_id and NEW.review_audience"),
             Map.entry(

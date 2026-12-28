@@ -14,10 +14,8 @@ enum FilingState {
     HELD,
     /** Routed and waiting for the server to file it. */
     QUEUED,
-    /** Its {@code file_issue} action in the outbox writes it to GitHub, and the action's end moves it on. */
-    FILING,
-    /** On GitHub. */
-    FILED,
+    /** Delivery owns the issue. Its action says what GitHub confirmed. */
+    HANDED_OVER,
     /** Not on GitHub: it stays saved for the admins in the console. It says nothing about mail, which nothing can prove. */
     SAVED,
     /** Filing failed for good; it waits in Needs action. */

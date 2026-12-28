@@ -83,6 +83,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
             new Operation(HttpMethod.POST, WORKSPACE + "/repositories", "?nameWithOwner=acme/repository", null),
             new Operation(HttpMethod.DELETE, WORKSPACE + "/repositories", "?nameWithOwner=acme/repository", null),
+            read(WORKSPACE + "/users"),
             read(WORKSPACE + "/repositories/stopped"),
             new Operation(
                     HttpMethod.DELETE,
@@ -128,11 +129,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
 
     /** Reads of the workspace that every member has. */
-    private static final List<Operation> MEMBER = List.of(
-            read(WORKSPACE + "/repositories"),
-            read(WORKSPACE + "/users"),
-            read(WORKSPACE + "/sync/progress"),
-            read(WORKSPACE + "/teams"));
+    private static final List<Operation> MEMBER =
+            List.of(read(WORKSPACE + "/repositories"), read(WORKSPACE + "/sync/progress"), read(WORKSPACE + "/teams"));
 
     /** What the page for a new workspace shows before a person signs in. */
     private static final List<Operation> ANYONE = List.of(read("/workspaces/providers"));
@@ -222,8 +220,13 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** These act for the caller, so this test reads their rule and does not call them. */
     @Test
     void shouldAskNoAdminRoleForWhatAPersonDoesForThemselves() {
+        // The creation policy of the deployment decides who creates a workspace, not a role in a workspace.
         assertThat(rulesOf(SIGNED_IN))
-                .allSatisfy((name, rule) -> assertThat(rule).isEqualTo("isAuthenticated()"));
+                .allSatisfy((name, rule) -> assertThat(rule)
+                        .isEqualTo(
+                                name.equals("POST /workspaces")
+                                        ? "isAuthenticated() and @workspaceSecure.canCreate()"
+                                        : "isAuthenticated()"));
         assertThat(rulesOf(OWN_CHOICE))
                 .isEqualTo(Map.of(
                         "PATCH " + WORKSPACE + "/slack/me/preferences",

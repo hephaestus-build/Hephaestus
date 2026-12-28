@@ -22,7 +22,7 @@ import type { UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const API_KEY_STATUS_STALE_MS = 5 * 60_000;
@@ -117,12 +117,16 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const connectFormRef = useRef<HTMLFormElement>(null);
 	const connect = useMutation({
 		...createConnectionMutation(),
+		gcTime: 0,
 		onSuccess: () => {
 			toast.success("Outline connected");
 			void invalidateConnections();
 			sync.invalidateSyncActivity();
 		},
 		onError: (e, variables) => {
+			if (stepUpChallengeOf(e)) {
+				return;
+			}
 			if (!connectFormRef.current || variables.path.workspaceSlug !== workspaceSlug) {
 				toast.error("We could not connect Outline", { description: problemDetailOf(e) });
 			}
@@ -147,6 +151,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 
 	const replaceToken = useMutation({
 		...replaceConnectionTokenMutation(),
+		gcTime: 0,
 		onSuccess: async () => {
 			// A first read that is still open asks about the old key, and a refetch would join it.
 			await queryClient.cancelQueries({ queryKey: apiKeyStatusQueryOptions.queryKey });
@@ -254,6 +259,16 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		// also while the connection is not active, so an admin can see how far each collection got.
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
+		credentialWrite: hasConnection
+			? { error: replaceToken.error, reset: replaceToken.reset, serverUrl: undefined }
+			: {
+					error: connect.error,
+					reset: connect.reset,
+					serverUrl:
+						connect.variables?.body.kind === "OUTLINE"
+							? connect.variables.body.serverUrl
+							: undefined,
+				},
 		connectCardProps: {
 			connected: hasConnection,
 			connectionState: outlineConnection?.state,

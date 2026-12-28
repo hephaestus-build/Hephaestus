@@ -68,7 +68,7 @@ public class RepositoryTreeContentSource {
                 "repos/reviewed/.git/HEAD", snapshot.stagingDir().resolve(".git/HEAD"),
                 "repos/reviewed/.git/hephaestus-captured-refs",
                         snapshot.stagingDir().resolve(".git/hephaestus-captured-refs"));
-        // Excluded entries must not license an absence claim about the complete repository.
+        // A tree with excluded entries is not the complete repository, and the reader of a result is told so.
         SourceCompleteness completeness =
                 snapshot.complete() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL;
         List<CitableText> citable;

@@ -95,8 +95,7 @@ function WhatAWithdrawalRemoves() {
 				day.
 			</DescriptionListRow>
 			<DescriptionListRow label="Stays">
-				The team’s decisions with their notes, the messages that members wrote in the discussions,
-				and what Hephaestus already said in a member’s own conversation.
+				What Hephaestus already said in a member’s own conversation.
 			</DescriptionListRow>
 		</DescriptionList>
 	);

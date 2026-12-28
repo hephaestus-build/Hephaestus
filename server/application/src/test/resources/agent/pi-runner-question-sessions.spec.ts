@@ -159,7 +159,7 @@ const WRONG_CITATIONS = [
 	["a changed line that differs", { path: "src/Auth.java", startLine: 10, quote: "secure();" }],
 ] as const;
 
-const ADMISSION_REASONS = ["met_on_incomplete_capture", "absence_unbounded"] as const;
+const ADMISSION_REASONS = ["quote_unverified"] as const;
 
 /** What admission refuses of the kept result. Its message quotes the work, as a real refusal can. */
 const SOURCE_UNAVAILABLE = [
@@ -310,7 +310,7 @@ void test("a question session's brief is all that it can read, also when the rev
 	}
 });
 
-void test("a question session is told which source was captured only in part, and claims no absence from it", async () => {
+void test("a question session is told which source was captured only in part, and judges what was read", async () => {
 	const part = await reviewByQuestions(
 		[{ slug: "test-practice", session: { answers: ANSWERS } }],
 		{},
@@ -324,18 +324,13 @@ void test("a question session is told which source was captured only in part, an
 	const turn = String(field(call, "turn"));
 	assert.match(
 		turn,
-		/A source that was captured only in part can hold more than its files show: never say that something is absent from it\./u,
+		/- `scm\.pull-request\.core` \(captured only in part\): `evidence\/metadata\.json`/u,
 		part.exit.stderr,
 	);
-	assert.match(
-		turn,
-		/- `scm\.pull-request\.core` \(captured only in part\): `evidence\/metadata\.json`/u,
-	);
 	assert.match(turn, /- `scm\.pull-request\.diff`: `work\/change\/`/u);
-	// The rule of the prompt names the same words as the brief.
 	assert.match(
 		String(field(call, "system")),
-		/captured only in part or too large to show\s+can hold more than you see: never say that something is absent from it/u,
+		/captured only in part, the reader sees from us what was not read/u,
 	);
 });
 
@@ -397,7 +392,6 @@ for (const [index, reason] of ADMISSION_REASONS.entries()) {
 		);
 		const correction = correctionOf(cwd, slug);
 		assert.match(correction, /The claim says too much\./u);
-		assert.match(correction, /answer open/u);
 		assert.doesNotMatch(correction, OTHER_TOOL);
 		assert.doesNotMatch(correction, OTHER_WORK);
 	});

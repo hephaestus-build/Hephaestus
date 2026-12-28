@@ -213,6 +213,8 @@ public class ConversationAnchors {
                     .put("outcome", observation.outcome().name())
                     .put("summary", observation.summary())
                     .put("explanation", observation.explanation());
+            var notRead = observation.notRead();
+            if (notRead != null) entry.put("notRead", notRead);
             var problems = entry.putArray("problems");
             for (var problem : observation.problems())
                 problems.addObject().put("severity", problem.severity().name()).put("summary", problem.summary());

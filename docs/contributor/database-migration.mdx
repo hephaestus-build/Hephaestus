@@ -111,6 +111,12 @@ It references a plain id column with no JPA association, so name it `sfk_<table>
 
 A reference to a higher module is a plain id with no foreign key.
 The higher module then writes both rows in one transaction through the lower module's port.
+
+The database does not delete the lower row with the higher one.
+A change set that deletes the higher row in SQL must delete the lower row first.
+Examples are `comment_placement` for `feedback_copy`, and `thread_message` for `feedback_thread_resolution`.
+This also applies when a delete from `feedback` cascades to them.
+
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.
 The lists in `server/application/src/test/resources/architecture/borders/` hold the keys that remain.
 
