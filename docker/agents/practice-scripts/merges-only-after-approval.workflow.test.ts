@@ -97,3 +97,17 @@ void test("a valid request before a capture cut cannot blame the merger", async 
 		isNotRead,
 	);
 });
+
+void test("a captured account id excludes the author’s earlier login", async () => {
+	const { result } = await run({
+		metadata: { author_id: 17 },
+		records: {
+			"review_threads.json": {
+				threads: [],
+				reviewDecisions: [{ ...approved, authorId: 17, author: "old-nori" }],
+				decisionHistoryComplete: true,
+			},
+		},
+	});
+	assert.equal(result.outcome, "NOT_MET");
+});

@@ -74,7 +74,7 @@ function standing(decisions: Decision[], mergeTime: number) {
 
 export default async function review(): Promise<Result> {
 	const pr = work.as("scm.pull_request");
-	const { state, mergedAt, merged_by, author, pr_url } = pr.record;
+	const { state, mergedAt, merged_by, author, author_id, pr_url } = pr.record;
 	if (state !== "MERGED") {
 		return {
 			outcome: "DOES_NOT_APPLY",
@@ -101,7 +101,12 @@ export default async function review(): Promise<Result> {
 	const merge = [pr.evidence("merged_at"), pr.evidence("merged_by")];
 	const gitlab = /\/-\/merge_requests\/\d+(?:[/?#]|$)/u.test(pr_url);
 	const decisions = reviews.decisions
-		.filter((decision) => !decision.bot && decision.author !== author)
+		.filter(
+			(decision) =>
+				!decision.bot &&
+				decision.author !== author &&
+				(author_id === undefined || decision.authorId !== author_id),
+		)
 		.map((decision) =>
 			gitlab && decision.state === "DISMISSED"
 				? { ...decision, state: "APPROVED", dismissed: true }
