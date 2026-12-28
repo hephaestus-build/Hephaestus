@@ -39,12 +39,18 @@ class MentoringPlanReads {
         owners.ofWorkspaceJob(workspaceId);
         var publishedOnce = Set.copyOf(versions.findPlansWithAVersion(workspaceId));
         return plans.findByWorkspaceIdOrderByUpdatedAtDescIdAsc(workspaceId).stream()
-                .map(plan -> new MentoringPlanSummaryDTO(
-                        plan.getId(),
-                        documents.read(plan.getDraft()).name(),
-                        status(plan, publishedOnce.contains(plan.getId())),
-                        plan.getAudience(),
-                        plan.getUpdatedAt()))
+                .map(plan -> {
+                    var draft = documents.read(plan.getDraft());
+                    return new MentoringPlanSummaryDTO(
+                            plan.getId(),
+                            draft.name(),
+                            status(plan, publishedOnce.contains(plan.getId())),
+                            plan.getAudience(),
+                            draft.milestones() == null ? 0 : draft.milestones().size(),
+                            draft.startsOn(),
+                            draft.endsOn(),
+                            plan.getUpdatedAt());
+                })
                 .toList();
     }
 
