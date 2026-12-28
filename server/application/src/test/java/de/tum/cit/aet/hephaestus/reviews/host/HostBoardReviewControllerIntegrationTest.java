@@ -378,8 +378,11 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         UUID review = started(asker, stored.versionId());
 
         assertThat(jdbc.queryForList(
-                        "SELECT detail ->> 'developerId' FROM review_item WHERE review_id = ?", String.class, review))
-                .containsExactly((String) null);
+                        "SELECT (detail -> 'developerId')::text FROM review_item WHERE review_id = ?",
+                        String.class,
+                        review))
+                .as("a JSON null: without the field, no practice could start")
+                .containsExactly("null");
     }
 
     /** A review that ended without the whole answer does not keep the member from asking again. */
