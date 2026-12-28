@@ -482,7 +482,7 @@
 		{
 			"module": "Practices",
 			"value": "FeedbackModeSource",
-			"parts": ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"]
+			"parts": ["PRACTICE", "WORKSPACE", "INSTANCE"]
 		},
 		{
 			"module": "Practices",

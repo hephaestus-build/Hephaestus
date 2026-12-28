@@ -5398,6 +5398,21 @@ export const FeedbackAfterReviewSchema = {
 	required: ["work"],
 } as const;
 
+export const FeedbackAnswerRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		resolution: {
+			$ref: "#/components/schemas/FeedbackResolution",
+		},
+	},
+	required: ["resolution"],
+} as const;
+
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -6057,6 +6072,21 @@ export const FeedbackOfResultsStateSchema = {
 	],
 } as const;
 
+export const FeedbackRatingRequestSchema = {
+	type: "object",
+	properties: {
+		note: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		usefulness: {
+			$ref: "#/components/schemas/FeedbackUsefulness",
+		},
+	},
+	required: ["usefulness"],
+} as const;
+
 export const FeedbackReceiptSchema = {
 	type: "object",
 	properties: {
@@ -6114,12 +6144,27 @@ export const FeedbackResolutionSchema = {
 export const FeedbackResponseSchema = {
 	type: "object",
 	properties: {
+		answerId: {
+			type: "string",
+			format: "uuid",
+		},
+		answeredAt: {
+			type: "string",
+			format: "date-time",
+		},
 		comment: {
 			type: "string",
 		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
+		},
+		ratedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		ratingNote: {
+			type: "string",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -6949,6 +6994,141 @@ export const HoldRestoreSendsRequestSchema = {
 		},
 	},
 	required: ["heldSince"],
+} as const;
+
+export const HomeActivitySchema = {
+	type: "object",
+	properties: {
+		hasNew: {
+			type: "boolean",
+		},
+	},
+	required: ["hasNew"],
+} as const;
+
+export const HomeFeedbackSchema = {
+	type: "object",
+	properties: {
+		feedback: {
+			$ref: "#/components/schemas/HomeFeedbackPreview",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["feedback", "workspace"],
+} as const;
+
+export const HomeFeedbackListSchema = {
+	type: "object",
+	properties: {
+		feedback: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeFeedback",
+			},
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["feedback", "unavailable"],
+} as const;
+
+export const HomeFeedbackPreviewSchema = {
+	type: "object",
+	properties: {
+		headline: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		isNew: {
+			type: "boolean",
+		},
+		open: {
+			type: "boolean",
+		},
+		practice: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		preparedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		workItemId: {
+			type: "string",
+		},
+	},
+	required: ["headline", "id", "isNew", "open", "practice", "practiceSlug", "preparedAt"],
+} as const;
+
+export const HomePlanSchema = {
+	type: "object",
+	properties: {
+		nextDueAt: {
+			type: "string",
+			format: "date-time",
+		},
+		nextMilestone: {
+			type: "string",
+		},
+		plan: {
+			$ref: "#/components/schemas/OwnMentoringPlan",
+		},
+		state: {
+			$ref: "#/components/schemas/HomeReadsHomePlanState",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HomeWorkspace",
+		},
+	},
+	required: ["plan", "state", "workspace"],
+} as const;
+
+export const HomePlansSchema = {
+	type: "object",
+	properties: {
+		plans: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomePlan",
+			},
+		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
+	},
+	required: ["plans", "unavailable"],
+} as const;
+
+export const HomeReadsHomePlanStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "FINISHED", "PAST"],
+} as const;
+
+export const HomeWorkspaceSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
 } as const;
 
 export const HostCaptureDraftSchema = {
@@ -9886,6 +10066,161 @@ export const MembershipWorkspaceRoleSchema = {
 	enum: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
+export const MentoringCommentSchema = {
+	type: "object",
+	properties: {
+		attemptedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		feedbackId: {
+			type: "string",
+			format: "uuid",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		postedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			$ref: "#/components/schemas/MentoringCommentState",
+		},
+	},
+	required: ["attemptedAt", "feedbackId", "id", "reviewId", "state"],
+} as const;
+
+export const MentoringCommentStateSchema = {
+	type: "string",
+	enum: ["POSTED", "UPDATED", "REMOVED", "FAILED", "UNCONFIRMED", "REMOVAL_FAILED", "PENDING"],
+} as const;
+
+export const MentoringDeliveryFailureSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		description: {
+			type: "string",
+		},
+		oldestFailure: {
+			type: "string",
+			format: "date-time",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["count", "description", "oldestFailure", "reason"],
+} as const;
+
+export const MentoringDeliveryOutcomeSchema = {
+	type: "object",
+	properties: {
+		currentCount: {
+			type: "integer",
+			format: "int64",
+		},
+		previousCount: {
+			type: "integer",
+			format: "int64",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackState",
+		},
+	},
+	required: ["currentCount", "previousCount", "state"],
+} as const;
+
+export const MentoringDeliverySummarySchema = {
+	type: "object",
+	properties: {
+		current: {
+			$ref: "#/components/schemas/MentoringFeedbackPeriod",
+		},
+		openFailures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringDeliveryFailure",
+			},
+		},
+		postedByDay: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringPostedDay",
+			},
+		},
+		previous: {
+			$ref: "#/components/schemas/MentoringFeedbackPeriod",
+		},
+		publicOutcomes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringDeliveryOutcome",
+			},
+		},
+	},
+	required: ["current", "openFailures", "postedByDay", "previous", "publicOutcomes"],
+} as const;
+
+export const MentoringFeedbackPeriodSchema = {
+	type: "object",
+	properties: {
+		from: {
+			type: "string",
+			format: "date-time",
+		},
+		stages: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringFeedbackStageCount",
+			},
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+		},
+		withholdingReasons: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReasonCount",
+			},
+		},
+	},
+	required: ["from", "stages", "to", "withholdingReasons"],
+} as const;
+
+export const MentoringFeedbackStageSchema = {
+	type: "string",
+	enum: ["PREPARED", "SENT", "WITHHELD"],
+} as const;
+
+export const MentoringFeedbackStageCountSchema = {
+	type: "object",
+	properties: {
+		pieces: {
+			type: "integer",
+			format: "int64",
+			description: "Null if the event or the remainder could identify a small group of developers.",
+		},
+		stage: {
+			$ref: "#/components/schemas/MentoringFeedbackStage",
+		},
+	},
+	required: ["stage"],
+} as const;
+
 export const MentoringPlanSchema = {
 	type: "object",
 	description: "A Mentoring Plan as the admins of its workspace see it.",
@@ -10127,6 +10462,21 @@ export const MentoringPlanVersionSummarySchema = {
 		},
 	},
 	required: ["number", "publishedAt"],
+} as const;
+
+export const MentoringPostedDaySchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		day: {
+			type: "string",
+			format: "date",
+		},
+	},
+	required: ["count", "day"],
 } as const;
 
 export const ModelAssignmentSchema = {
@@ -10649,6 +10999,40 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/LlmModelPrice",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOMentoringCommentSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentoringComment",
 			},
 		},
 		page: {
@@ -11642,15 +12026,21 @@ export const OwnItemTraceSchema = {
 
 export const OwnMentoringPlanSchema = {
 	type: "object",
-	description: "A published plan as a person sees it. It does not say who the plan is for.",
+	description: "A published plan as its reader sees it. It includes the reader’s own role.",
 	properties: {
 		contactName: {
 			type: "string",
 			description: "The person whom you can ask about the plan",
 		},
+		homeNew: {
+			type: "boolean",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		inAudience: {
+			type: "boolean",
 		},
 		ownMilestones: {
 			type: "array",
@@ -11663,12 +12053,24 @@ export const OwnMentoringPlanSchema = {
 		plan: {
 			$ref: "#/components/schemas/MentoringPlanDocument",
 		},
+		publishedVersion: {
+			type: "integer",
+			format: "int32",
+		},
 		youAreContact: {
 			type: "boolean",
 			description: "True when you are that person",
 		},
 	},
-	required: ["id", "ownMilestones", "plan", "youAreContact"],
+	required: [
+		"homeNew",
+		"id",
+		"inAudience",
+		"ownMilestones",
+		"plan",
+		"publishedVersion",
+		"youAreContact",
+	],
 } as const;
 
 export const OwnMilestoneSchema = {
@@ -22791,6 +23193,22 @@ export const SearchWarrantSchema = {
 			type: "string",
 		},
 	},
+} as const;
+
+export const SeenFeedbackRequestSchema = {
+	type: "object",
+	properties: {
+		ids: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 25,
+			minItems: 1,
+		},
+	},
+	required: ["ids"],
 } as const;
 
 export const SessionClientSchema = {
