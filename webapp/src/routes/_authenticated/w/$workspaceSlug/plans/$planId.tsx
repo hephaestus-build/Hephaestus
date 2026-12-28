@@ -14,14 +14,18 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { OwnMentoringPlan } from "@/api/types.gen";
 import { MoveMilestoneDialog } from "@/areas/mentor/plans/MoveMilestoneDialog";
-import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
+import { dateText, milestonesOf, nextMilestone } from "@/areas/mentor/plans/own-plan";
+import { PlanMilestoneDates, planCalendarDay } from "@/areas/mentor/plans/PlanMilestoneDates";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useNow } from "@/hooks/use-now";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -39,6 +43,8 @@ const onError = (error: unknown) =>
 
 function PlanRoute() {
 	const path = Route.useParams();
+	const { chromeWorkspace } = useActiveWorkspaceSlug();
+	const today = new Date(useNow());
 	const { step } = Route.useSearch();
 	const [moving, setMoving] = useState<string>();
 	const [leaving, setLeaving] = useState(false);
@@ -46,6 +52,14 @@ function PlanRoute() {
 	const options = getOwnMentoringPlanOptions({ path });
 	const query = useQuery(options);
 	const plan = query.isError ? undefined : query.data;
+	useEffect(() => {
+		if (
+			step !== undefined &&
+			plan?.ownMilestones.some(({ milestone }) => milestone === step) === true
+		) {
+			document.getElementById(step)?.scrollIntoView({ block: "nearest" });
+		}
+	}, [plan, step]);
 	const markSeen = useMutation(markOwnPlanSeenMutation()).mutateAsync;
 	useEffect(() => {
 		if (plan?.homeNew !== true) {
@@ -87,13 +101,34 @@ function PlanRoute() {
 	const active = steps.find(({ milestone }) => moving === milestone) ?? null;
 	const first = plan?.plan.startsOn;
 	const last = plan?.plan.endsOn;
+	const timeZone = plan?.plan.timeZone ?? "UTC";
+	const next = nextMilestone(steps);
+	const dates = [
+		first,
+		last,
+		...steps.flatMap(({ date, planDate, doneAt }) => [
+			date,
+			planDate,
+			doneAt === undefined ? undefined : planCalendarDay(doneAt, timeZone),
+		]),
+	]
+		.filter(hasText)
+		.sort();
+	const start = dates[0];
+	const end = dates.at(-1);
+	const range =
+		steps.length > 1 && start !== undefined && end !== undefined ? { start, end } : undefined;
 	return (
 		<PageLayout width="focused">
 			<PageHeader
 				title={plan?.plan.name ?? "Mentoring plan"}
 				back={<PageBackLink render={<Link to="/home/plans" />}>All plans</PageBackLink>}
 				description={
-					hasText(first) && hasText(last) ? `${dateText(first)} to ${dateText(last)}` : undefined
+					hasText(first) && hasText(last)
+						? [chromeWorkspace?.displayName, `${dateText(first)} to ${dateText(last)}`, timeZone]
+								.filter(hasText)
+								.join(" · ")
+						: undefined
 				}
 			/>
 			{query.isPending && <Skeleton className="h-28 w-full" />}
@@ -119,6 +154,9 @@ function PlanRoute() {
 						(leaving ? (
 							<div className="space-y-2 rounded-md border p-3 text-sm">
 								<p>Your name disappears from this plan. A workspace admin can add you again.</p>
+								{!plan.inAudience && (
+									<p>You lose access to this plan when you take your name off.</p>
+								)}
 								<Button
 									variant="outline"
 									pending={leave.isPending}
@@ -147,11 +185,20 @@ function PlanRoute() {
 											id={own.milestone}
 											className={`space-y-2 p-3 text-sm ${step === own.milestone ? "bg-muted" : ""}`}
 										>
-											<p className="font-medium">{own.name}</p>
-											<p className="text-muted-foreground">
-												{dateText(own.date)}
-												{own.daysLater > 0 && ` · In the plan: ${dateText(own.planDate)}`}
-											</p>
+											<div className="flex flex-wrap items-center gap-2">
+												<p className="font-medium">{own.name}</p>
+												{own.milestone === next?.milestone && (
+													<Badge variant="outline">Next step</Badge>
+												)}
+												{own.status === "DONE" && <Badge variant="outline">Done</Badge>}
+												{own.status === "LEFT_OUT" && <Badge variant="muted">Left out</Badge>}
+											</div>
+											<PlanMilestoneDates
+												milestone={own}
+												range={range}
+												today={today}
+												timeZone={timeZone}
+											/>
 											<div className="flex flex-wrap gap-2">
 												{own.status === "OPEN" && (
 													<>
@@ -173,6 +220,21 @@ function PlanRoute() {
 														>
 															Change date
 														</Button>
+														{own.daysLater > 0 && (
+															<Button
+																size="sm"
+																variant="ghost"
+																pending={change.isPending}
+																onClick={() => {
+																	change.mutate({
+																		path: target,
+																		body: { status: "OPEN", daysLater: 0 },
+																	});
+																}}
+															>
+																Use plan date
+															</Button>
+														)}
 														<Button
 															size="sm"
 															variant="ghost"

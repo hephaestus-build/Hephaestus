@@ -131,7 +131,11 @@ function Cards({ rows, many }: { rows: HomeFeedback[]; many: boolean }) {
 }
 
 const goal = (
-	<GoalSummary words="Explain my changes so that a reviewer can check them alone." onEdit={fn()} />
+	<GoalSummary
+		words="Explain my changes so that a reviewer can check them alone."
+		workspaceName={ORBIT.name}
+		onEdit={fn()}
+	/>
 );
 
 const steps = (
@@ -230,11 +234,17 @@ export const FirstDay = meta.story({
 
 export const NothingNew = meta.story({
 	args: {
+		goalFirst: true,
+		nearest: undefined,
 		feedback: (
 			<p className="text-sm">
 				Nothing new. Last review: <InlineLink href="#review">#223, 20 October</InlineLink>
 			</p>
 		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Your goal");
+		await expect(canvas.getByText("Used in private answers in Orbit Labs.")).toBeVisible();
 	},
 });
 
@@ -267,7 +277,7 @@ export const WithoutWorkspace = meta.story({
 	args: {
 		feedback: undefined,
 		steps: undefined,
-		goal: undefined,
+		goal: <GoalSummary onEdit={fn()} />,
 		nearest: undefined,
 		empty: (
 			<NoWorkspace
@@ -284,7 +294,7 @@ export const WithoutWorkspace = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No workspace" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Create workspace" })).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "Your goal" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Set a goal" })).toBeVisible();
 	},
 });
 

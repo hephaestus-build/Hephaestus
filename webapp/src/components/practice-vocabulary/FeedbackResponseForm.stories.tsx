@@ -42,6 +42,17 @@ export const Optional = meta.story({
 });
 
 /** A disagreement leaves the comment in place unless the reader opts in to permanent removal. */
+export const EditSavedNote = meta.story({
+	args: { initialComment: "The test now covers the empty list." },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("textbox", { name: args.label })).toHaveValue(
+			args.initialComment,
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(args.onSave).toHaveBeenCalledWith(args.initialComment, false);
+	},
+});
+
 export const RemoveComment = meta.story({
 	args: {
 		label: "Why do you disagree?",

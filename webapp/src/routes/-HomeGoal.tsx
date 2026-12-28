@@ -111,7 +111,13 @@ export function HomeGoal() {
 	}
 
 	if (state.status === "ready" && !editing) {
-		return <GoalSummary words={state.goal.words} onEdit={() => setEditing(true)} />;
+		return (
+			<GoalSummary
+				words={state.goal.words}
+				workspaceName={state.goal.usedIn?.workspaceName}
+				onEdit={() => setEditing(true)}
+			/>
+		);
 	}
 
 	return (

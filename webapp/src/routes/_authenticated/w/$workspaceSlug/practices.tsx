@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices
 			// also strips the defaults the retain below copies into a link that names no search,
 			// such as the sidebar's.
 			stripSearchParams<PracticesSearch>(PRACTICES_SEARCH_DEFAULTS),
-			retainSearchParams<PracticesSearch>(["dir", "feedback"]),
+			retainSearchParams<PracticesSearch>(["dir", "feedback", "standing"]),
 		],
 	},
 	beforeLoad: async ({ context, params, search, location }) => {

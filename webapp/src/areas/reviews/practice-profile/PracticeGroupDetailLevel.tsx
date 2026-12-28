@@ -121,12 +121,14 @@ const NO_SENTENCES: NonNullable<PracticeGroupDetailLevelProps["practiceSentences
  * The group's standing beside its title. A group with no standing yet reads as its folded row
  * does: one "No standing yet", with why behind it, from the same practices that fold the row.
  */
-function GroupStandingChips({
+export function GroupStandingChips({
 	standing,
 	practices,
+	compact = false,
 }: {
 	standing?: PracticeGroupStanding;
 	practices: readonly PracticeStanding[];
+	compact?: boolean;
 }) {
 	if (
 		!isSettledStanding(standing?.standing ?? "NOT_OBSERVED") ||
@@ -136,7 +138,7 @@ function GroupStandingChips({
 		return (
 			<span className="inline-flex flex-wrap items-center gap-x-5 gap-y-2">
 				<NoStandingYetBadge reason={groupNoStandingYetReason(practices, standing?.standing)} />
-				<TrendNote scope="group" />
+				{!compact && <TrendNote scope="group" />}
 			</span>
 		);
 	}

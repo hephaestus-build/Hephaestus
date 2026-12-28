@@ -46,6 +46,18 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 	component: ConversationPage,
 });
 
+function feedbackReturn(discussion: { id: string; returnTo?: string }, workspacePath: string) {
+	const to = discussion.returnTo;
+	if (to?.startsWith("/home/feedback?") === true) {
+		return { path: to, name: "All feedback" };
+	}
+	if (to?.startsWith(`${workspacePath}/practices?`) === true) {
+		return { path: to, name: "Practices" };
+	}
+	const id = encodeURIComponent(discussion.id);
+	return { path: `/home?feedback=${id}#${id}`, name: "Home" };
+}
+
 /** The signed-in developer's conversation. A thread opens beside it from `?thread=`. */
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
@@ -109,9 +121,7 @@ function ConversationPage() {
 			: undefined;
 	const preferProfile = entry !== undefined && profile !== undefined;
 	const previousPage = preferProfile ? profile : home;
-	const back = discussion
-		? { path: `/home?feedback=${discussion.id}#${discussion.id}`, name: "Home" }
-		: previousPage;
+	const back = discussion ? feedbackReturn(discussion, workspacePath) : previousPage;
 
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">

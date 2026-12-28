@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { StandingSummaryBox } from "./StandingSummaryBox";
@@ -61,5 +61,16 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("12 practices in 4 groups")).toBeNull();
 		await expect(canvas.queryByRole("list")).toBeNull();
+	},
+});
+
+export const Filterable = meta.story({
+	args: { filter: { selected: "MIXED", onSelect: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("12 practices in 4 groups")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Mixed/u })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
 	},
 });

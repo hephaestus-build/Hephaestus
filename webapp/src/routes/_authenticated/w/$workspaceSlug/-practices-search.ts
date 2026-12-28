@@ -28,6 +28,7 @@ export const PRACTICE_PROFILE_LEVEL_PARAMS = levelSearchSchema.keyof().options;
 
 const filterSchema = z.object({
 	dir: practiceGroupSortSchema,
+	standing: z.enum(["DEVELOPING", "MIXED", "STRENGTH", "NOT_OBSERVED"]).optional().catch(undefined),
 	feedback: feedbackSearch.feedback,
 	...levelSearchSchema.shape,
 	window: z.enum(WINDOW_VALUES).default(DEFAULT_WINDOW).catch(DEFAULT_WINDOW),

@@ -20,6 +20,7 @@ beforeAll(async () => loadRouteCode("/w/acme/feedback/1902"), ROUTE_RENDER_WAIT.
 
 const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/reviews";
 const ANSWER_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/answer";
+const RATING_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/rating";
 const READ_PATH = "*/workspaces/:workspaceSlug/practices/feedback/practice-page/:feedbackId/read";
 
 const ratedReview: ProfileReview = {
@@ -241,6 +242,34 @@ describe("the page a comment on the work links to", () => {
 			{ resolution: "DISAGREE", note },
 			{ resolution: "DISAGREE", note },
 		]);
+	});
+
+	it("clears the rating on Home and keeps the answer", async () => {
+		const answer = {
+			resolution: "ADDRESSED",
+			answerId: "first-answer",
+			comment: "I added the test.",
+		};
+		let response: FeedbackResponse = { ...answer, usefulness: "HELPFUL" };
+		serveCard(() => response);
+		server.use(
+			http.delete(RATING_PATH, () => {
+				response = answer;
+				return HttpResponse.json(response);
+			}),
+		);
+		renderRouteAt("/home/feedback");
+		await userEvent.click(
+			await screen.findByRole("button", { name: /Check the empty page/u }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(await screen.findByRole("button", { name: "Helpful" }));
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: "Helpful" }).getAttribute("aria-pressed")).toBe(
+				"false",
+			);
+		});
+		expect(screen.getByText(answer.comment).textContent).toBe(answer.comment);
+		expect(screen.queryByText("Your rating")).toBeNull();
 	});
 
 	it("answers feedback on the work before asking to remove its remaining copy", async () => {

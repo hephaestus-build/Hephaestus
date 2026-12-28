@@ -79,6 +79,16 @@ export const Default = meta.story({
 	},
 });
 
+export const VisiblePattern = meta.story({
+	args: {
+		patternFor: (slug) =>
+			slug === "scope-one-reviewable-change" ? { cleanCount: 1, cleanNeeded: 3 } : undefined,
+	},
+	play: async () => {
+		await expectSettledVisible(await screen.findByText("Has open feedback"));
+	},
+});
+
 /** The page's standings are on their way, so the open level draws its shape and claims nothing. */
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },

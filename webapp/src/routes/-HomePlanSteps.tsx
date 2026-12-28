@@ -92,7 +92,10 @@ export function HomePlanSteps({
 	const queryClient = useQueryClient();
 	const contacts = rows.filter(({ plan }) => plan.youAreContact && !plan.inAudience);
 	const running = rows.filter(({ state, plan }) => state === "RUNNING" && plan.inAudience);
-	const displayed = running.filter(({ plan }) => recent[plan.id] === undefined);
+	const displayed = running.filter(({ plan, nextMilestone }) => {
+		const completed = recent[plan.id];
+		return completed === undefined || completed.step !== nextMilestone;
+	});
 	useSeenPlans([...displayed, ...contacts]);
 
 	const complete = useMutation({

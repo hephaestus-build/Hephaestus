@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { Toggle } from "@/components/ui/toggle";
 
 import { UNKNOWN_STANDING_DEF, PRACTICE_GROUP_STANDING_DEFS } from "./practice-group-standing-defs";
 import { type StandingCounts, summarizeStandingCounts } from "./standing-counts";
@@ -19,6 +20,10 @@ const standingCountsListVariants = cva("", {
 
 export interface StandingCountsListProps extends VariantProps<typeof standingCountsListVariants> {
 	counts: StandingCounts;
+	filter?: {
+		selected?: keyof StandingCounts;
+		onSelect: (standing: keyof StandingCounts) => void;
+	};
 	/** The list's accessible name: what the counts are of. */
 	"aria-label": string;
 	/** The items' layout; a column unless the caller lays them out otherwise. */
@@ -31,7 +36,13 @@ export interface StandingCountsListProps extends VariantProps<typeof standingCou
  * sentence stays where a standing is a badge. With nothing counted there is no list, since an
  * empty legend would claim a count of nothing.
  */
-export function StandingCountsList({ counts, size, className, ...props }: StandingCountsListProps) {
+export function StandingCountsList({
+	counts,
+	filter,
+	size,
+	className,
+	...props
+}: StandingCountsListProps) {
 	const segments = summarizeStandingCounts(counts);
 	if (segments.length === 0) {
 		return null;
@@ -51,11 +62,30 @@ export function StandingCountsList({ counts, size, className, ...props }: Standi
 					standing,
 					UNKNOWN_STANDING_DEF,
 				).icon;
-				return (
-					<li key={standing} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+				const line = (
+					<>
 						<StandingIcon className={cn("shrink-0", colorClass)} aria-hidden />
 						<span className="font-semibold text-foreground tabular-nums">{count}</span>
 						{label}
+					</>
+				);
+				return (
+					<li key={standing} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+						{filter === undefined ? (
+							line
+						) : (
+							<Toggle
+								size="sm"
+								variant="outline"
+								pressed={filter.selected === standing}
+								onPressedChange={(_pressed, details) => {
+									details.cancel();
+									filter.onSelect(standing);
+								}}
+							>
+								{line}
+							</Toggle>
+						)}
 					</li>
 				);
 			})}

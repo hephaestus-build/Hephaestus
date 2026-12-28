@@ -44,5 +44,6 @@ it("keeps a moved step's date after Done and Undo", async () => {
 	);
 	await user.click(await screen.findByRole("button", { name: "Undo" }));
 	await waitFor(() => expect(undoDate).toBe(stamped.toISOString()));
-	await screen.findByText("25 January 2027 · In the plan: 22 January 2027");
+	await screen.findByText("25 January 2027 · three days later");
+	await screen.findByText("22 January 2027");
 });

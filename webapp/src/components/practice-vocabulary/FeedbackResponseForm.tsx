@@ -15,6 +15,7 @@ export interface FeedbackResponseFormProps {
 	label: string;
 	placeholder: string;
 	submitLabel: string;
+	initialComment?: string;
 	/** A rating can still be saving when its note opens. */
 	disabled?: boolean;
 	pending?: boolean;
@@ -30,13 +31,14 @@ export function FeedbackResponseForm({
 	label,
 	placeholder,
 	submitLabel,
+	initialComment = "",
 	pending = false,
 	disabled = false,
 	removal,
 	onSave,
 	onCancel,
 }: FeedbackResponseFormProps) {
-	const [comment, setComment] = useState("");
+	const [comment, setComment] = useState(initialComment);
 	const [removeComment, setRemoveComment] = useState(false);
 	const locked = disabled || pending;
 	const removing = removal !== undefined && removeComment;

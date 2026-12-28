@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { settledPopup } from "@/stories/overlay";
@@ -70,6 +70,18 @@ export const SomeStandingsAbsent = meta.story({
 		const legend = canvas.getByRole("list", { name: LEGEND });
 		await expect(within(legend).getAllByRole("listitem")).toHaveLength(2);
 		await expect(within(legend).queryByText("Needs attention")).toBeNull();
+	},
+});
+
+export const DirectReviewAndStandingFilter = meta.story({
+	args: { directLatest: true, standingFilter: { onSelect: fn() } },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: /^Latest review/u })).toHaveAttribute(
+			"href",
+			expect.stringContaining("review:5d1e2a3b-0000-4000-8000-000000000909"),
+		);
+		await userEvent.click(canvas.getByRole("button", { name: /Mixed/u }));
+		await expect(args.standingFilter?.onSelect).toHaveBeenCalledWith("MIXED");
 	},
 });
 

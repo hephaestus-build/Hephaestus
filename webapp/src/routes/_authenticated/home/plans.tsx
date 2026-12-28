@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { listMyHomePlansOptions } from "@/api/@tanstack/react-query.gen";
 import type { HomePlan } from "@/api/types.gen";
+import { dateText, milestonesOf } from "@/areas/mentor/plans/own-plan";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -72,16 +73,40 @@ function AllPlans() {
 					rows.length > 0 && (
 						<Section key={state} title={title}>
 							<ul className="divide-y rounded-lg border">
-								{rows.map((row) => (
-									<li key={row.plan.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
-										<PlanStepLink row={row} label={row.plan.plan.name ?? "Open plan"} />
-										<span className="text-muted-foreground">{row.workspace.name}</span>
-										{row.plan.homeNew && <Badge>New</Badge>}
-										{!row.plan.inAudience && row.plan.youAreContact && (
-											<Badge variant="outline">Person to ask</Badge>
-										)}
-									</li>
-								))}
+								{rows.map((row) => {
+									const { name, goal, startsOn, endsOn } = row.plan.plan;
+									const step = milestonesOf(row.plan).find(
+										({ milestone }) => row.nextMilestone === milestone,
+									);
+									return (
+										<li key={row.plan.id} className="space-y-1 p-3 text-sm">
+											<div className="flex flex-wrap items-center gap-2">
+												<PlanStepLink row={row} label={name ?? "Open plan"} />
+												<span className="text-muted-foreground">{row.workspace.name}</span>
+												{row.plan.homeNew && <Badge>New</Badge>}
+												{!row.plan.inAudience && row.plan.youAreContact && (
+													<Badge variant="outline">Person to ask</Badge>
+												)}
+											</div>
+											{goal !== undefined && <p>{goal}</p>}
+											{startsOn !== undefined && endsOn !== undefined && (
+												<p className="text-muted-foreground">
+													{dateText(startsOn)} to {dateText(endsOn)}
+												</p>
+											)}
+											{step !== undefined && (
+												<p className="text-muted-foreground">
+													Next step · {dateText(step.date)} · {step.name}
+												</p>
+											)}
+											{row.plan.contactName !== undefined && !row.plan.youAreContact && (
+												<p className="text-muted-foreground">
+													Person to ask · {row.plan.contactName}
+												</p>
+											)}
+										</li>
+									);
+								})}
 							</ul>
 						</Section>
 					)

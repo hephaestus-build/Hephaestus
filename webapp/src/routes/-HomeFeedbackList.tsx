@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import {
 	answerOwnFeedbackMutation,
+	clearOwnFeedbackRatingMutation,
 	getMemberOnboardingOptions,
 	getMyHomeActivityQueryKey,
 	getOwnGroupStandingsOptions,
@@ -16,6 +17,7 @@ import {
 import { readOwnFeedbackCard } from "@/api/sdk.gen";
 import type {
 	FeedbackResponse,
+	FeedbackResolution,
 	HomeFeedback,
 	HomeFeedbackList as FeedbackRead,
 	PracticePageCard,
@@ -23,6 +25,8 @@ import type {
 } from "@/api/types.gen";
 import { CopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
+import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
+import { SavedFeedbackResponse } from "@/areas/mentor/feedback/SavedFeedbackResponse";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { groupsOfStandings } from "@/areas/reviews/hooks/use-practice-standings";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
@@ -38,7 +42,9 @@ import {
 } from "@/components/practice-vocabulary/practice-profile-address";
 import type {
 	CopyOnlyFeedbackCardEntry,
+	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
+	PracticeFeedbackCardProps,
 	WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { PracticeFeedbackDisclosure } from "@/components/practice-vocabulary/PracticeFeedbackDisclosure";
@@ -145,12 +151,11 @@ function FeedbackCardWithActions({
 	onDiscuss: HomeFeedbackListProps["onDiscuss"];
 	onOpenObservation: HomeFeedbackListProps["onOpenObservation"];
 }) {
-	const queryClient = useQueryClient();
 	const workspaceSlug = row.workspace.slug;
 	const feedbackId = row.feedback.id;
 	const [newOnArrival] = useState(row.feedback.isNew);
 	const path = { workspaceSlug, feedbackId };
-	const cardKey = ["home-feedback-card", workspaceSlug, feedbackId];
+	const cardKey = feedbackCardKey(path);
 	const detail = useQuery({
 		queryKey: cardKey,
 		queryFn: async ({ signal }) => {
@@ -167,13 +172,92 @@ function FeedbackCardWithActions({
 		...getOwnGroupStandingsOptions({ path: { workspaceSlug } }),
 		enabled: open && card?.groupSlug != null,
 	});
+	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
+	const writing = useFeedbackResponse(path, card);
+	const links = useFeedbackReviewLinks({ row, card, open, onDiscuss });
+	const details = useFeedbackDetailLinks(workspaceSlug, card);
+
+	return (
+		<PracticeFeedbackDisclosure
+			disclosure={{
+				id: feedbackId,
+				headline: row.feedback.headline,
+				practice: row.feedback.practice,
+				workspace: showWorkspace ? row.workspace.name : undefined,
+				preparedAt: row.feedback.preparedAt,
+				progress:
+					row.feedback.pattern === undefined ? undefined : (
+						<PracticePatternLine pattern={row.feedback.pattern} />
+					),
+				state: previewState(row.feedback, newOnArrival),
+				open,
+				onOpenChange: onOpen,
+				detail: panelState(detail, (data) => ({
+					status: "ready" as const,
+					card: mapCard(data, groupStandings.data),
+				})),
+			}}
+			{...links}
+			{...writing.controls}
+			responseDetails={writing.responseDetails}
+			point={card === undefined ? undefined : feedbackPoint(card)}
+			copy={
+				words?.copy && (
+					<FeedbackCopy
+						path={path}
+						mayRemove={card?.response?.resolution === "DISAGREE" && card.copy?.removable === true}
+						requested={writing.asked}
+						pending={writing.removalPending}
+						onRemove={() => {
+							void writing.requestRemoval();
+						}}
+					/>
+				)
+			}
+			onRemoveComments={
+				copyTarget === null
+					? undefined
+					: () => {
+							const target = { workspaceSlug, feedbackId: copyTarget };
+							void removeFromCopy(async () => {
+								await writing.removeCopyAt(target);
+								await detail.refetch();
+							});
+						}
+			}
+			{...details}
+			onOpenObservation={
+				onOpenObservation === undefined
+					? details.onOpenObservation
+					: ({ observationId }) => onOpenObservation(observationId)
+			}
+		/>
+	);
+}
+
+interface ResponsePath {
+	workspaceSlug: string;
+	feedbackId: string;
+}
+
+function feedbackCardKey({ workspaceSlug, feedbackId }: ResponsePath) {
+	return ["home-feedback-card", workspaceSlug, feedbackId];
+}
+
+function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | undefined) {
+	const queryClient = useQueryClient();
+	const cardKey = feedbackCardKey(path);
 	const answer = useMutation(answerOwnFeedbackMutation());
 	const rating = useMutation(rateOwnFeedbackMutation());
+	const clearRating = useMutation(clearOwnFeedbackRatingMutation());
 	const undo = useMutation(undoOwnFeedbackAnswerMutation());
 	const removal = useMutation(removeOwnFeedbackCommentMutation());
 	const [asked, setAsked] = useState(false);
 	const [draft, setDraft] = useState<
-		{ kind: "disagreement" } | { kind: "comment"; rating: FeedbackUsefulness }
+		| { kind: "disagreement" }
+		| { kind: "comment"; rating: FeedbackUsefulness }
+		| { kind: "answer"; resolution: FeedbackResolution }
+		| { kind: "rating"; rating: FeedbackUsefulness }
 	>();
 	const write = async (result: Promise<FeedbackResponse>) => {
 		try {
@@ -191,8 +275,6 @@ function FeedbackCardWithActions({
 			return false;
 		}
 	};
-	const links = useFeedbackReviewLinks({ row, card, open, onDiscuss });
-	const details = useFeedbackDetailLinks(workspaceSlug, card);
 	const requestRemoval = async () => {
 		try {
 			await removal.mutateAsync({ path });
@@ -208,107 +290,102 @@ function FeedbackCardWithActions({
 		}
 	};
 	const { writable, canDisagree } = responseAccess(card);
-	const copyTarget = words?.kind === "COPY_ONLY" ? words.disagreeWith : null;
+	const response = card?.response ?? undefined;
+	const pending =
+		answer.isPending ||
+		rating.isPending ||
+		clearRating.isPending ||
+		undo.isPending ||
+		removal.isPending;
+	const rate = (usefulness: FeedbackUsefulness) => {
+		if (response?.usefulness === usefulness) {
+			setDraft(undefined);
+			void write(clearRating.mutateAsync({ path }));
+			return;
+		}
+		setDraft({ kind: "comment", rating: usefulness });
+		void write(rating.mutateAsync({ path, body: { usefulness } }));
+	};
 
-	return (
-		<PracticeFeedbackDisclosure
-			disclosure={{
-				id: feedbackId,
-				headline: row.feedback.headline,
-				practice: row.feedback.practice,
-				workspace: showWorkspace ? row.workspace.name : undefined,
-				state: previewState(row.feedback, newOnArrival),
-				open,
-				onOpenChange: onOpen,
-				detail: panelState(detail, (data) => ({
-					status: "ready" as const,
-					card: mapCard(data, groupStandings.data),
-				})),
-			}}
-			pending={answer.isPending || rating.isPending || undo.isPending || removal.isPending}
-			pendingControl={
-				rating.isPending || (answer.isPending && draft !== undefined) ? "send" : undefined
+	const cancel = () => setDraft(undefined);
+	const saveAnswer = async (resolution: FeedbackResolution, note: string) => {
+		const saved = await write(answer.mutateAsync({ path, body: { resolution, note } }));
+		if (saved) {
+			cancel();
+		}
+		return saved;
+	};
+	const saveRatingNote = async (usefulness: FeedbackUsefulness, note: string) => {
+		if (await write(rating.mutateAsync({ path, body: { usefulness, note } }))) {
+			cancel();
+		}
+	};
+	const removeCopyAt = async (target: ResponsePath) => {
+		await answer.mutateAsync({ path: target, body: { resolution: "DISAGREE" } });
+		await removal.mutateAsync({ path: target });
+	};
+	const controls = {
+		pending,
+		pendingControl:
+			rating.isPending || (answer.isPending && draft !== undefined) ? "send" : undefined,
+		usefulness: draft?.kind === "comment" ? draft.rating : response?.usefulness,
+		resolution: response?.resolution,
+		openForm: draft?.kind === "comment" || draft?.kind === "disagreement" ? draft.kind : undefined,
+		onResolve: writable
+			? (resolution) => {
+					if (response?.resolution === resolution) {
+						takeBack();
+					} else {
+						void write(answer.mutateAsync({ path, body: { resolution } }));
+					}
+				}
+			: undefined,
+		onUndoDisagreement:
+			response?.resolution === "DISAGREE" && answerId !== undefined ? takeBack : undefined,
+		onDisagree: canDisagree ? () => setDraft({ kind: "disagreement" }) : undefined,
+		onSaveDisagreement: (note, removeComment) => {
+			void saveAnswer("DISAGREE", note).then((saved) => {
+				if (saved && removeComment) {
+					void requestRemoval();
+				}
+			});
+		},
+		onRate: writable ? rate : undefined,
+		onSaveNote: (note) => {
+			if (draft?.kind === "comment") {
+				void saveRatingNote(draft.rating, note);
 			}
-			{...links}
-			usefulness={draft?.kind === "comment" ? draft.rating : card?.response?.usefulness}
-			resolution={card?.response?.resolution}
-			openForm={draft?.kind}
-			point={card === undefined ? undefined : feedbackPoint(card)}
-			copy={
-				words?.copy && (
-					<FeedbackCopy
-						path={path}
-						mayRemove={card?.response?.resolution === "DISAGREE" && card.copy?.removable === true}
-						requested={asked}
-						pending={removal.isPending}
-						onRemove={() => {
-							void requestRemoval();
-						}}
-					/>
-				)
+		},
+		onCancelResponse: cancel,
+	} satisfies FeedbackRatingProps & Pick<PracticeFeedbackCardProps, "onUndoDisagreement">;
+	const canEditNotes = writable && draft === undefined;
+	const responseDetails = response && (
+		<SavedFeedbackResponse
+			response={response}
+			pending={pending}
+			edit={draft?.kind === "answer" || draft?.kind === "rating" ? draft.kind : undefined}
+			onEditAnswer={
+				canEditNotes ? (resolution) => setDraft({ kind: "answer", resolution }) : undefined
 			}
-			onRemoveComments={
-				copyTarget === null
-					? undefined
-					: () => {
-							const target = { workspaceSlug, feedbackId: copyTarget };
-							void removeFromCopy(async () => {
-								await answer.mutateAsync({ path: target, body: { resolution: "DISAGREE" } });
-								await removal.mutateAsync({ path: target });
-								await detail.refetch();
-							});
-						}
-			}
-			{...details}
-			onOpenObservation={
-				onOpenObservation === undefined
-					? details.onOpenObservation
-					: ({ observationId }) => onOpenObservation(observationId)
-			}
-			onResolve={
-				writable
-					? (resolution) => {
-							if (card?.response?.resolution === resolution) {
-								takeBack();
-							} else {
-								void write(answer.mutateAsync({ path, body: { resolution } }));
-							}
-						}
-					: undefined
-			}
-			onUndoDisagreement={
-				card?.response?.resolution === "DISAGREE" && answerId !== undefined ? takeBack : undefined
-			}
-			onDisagree={canDisagree ? () => setDraft({ kind: "disagreement" }) : undefined}
-			onSaveDisagreement={(note, removeComment) => {
-				void write(answer.mutateAsync({ path, body: { resolution: "DISAGREE", note } })).then(
-					(saved) => {
-						if (saved) {
-							setDraft(undefined);
-							if (removeComment) {
-								void requestRemoval();
-							}
-						}
-					},
-				);
-			}}
-			onRate={
-				writable ? (usefulness) => setDraft({ kind: "comment", rating: usefulness }) : undefined
-			}
-			onSaveNote={(note) => {
-				if (draft?.kind === "comment") {
-					void write(rating.mutateAsync({ path, body: { usefulness: draft.rating, note } })).then(
-						(saved) => {
-							if (saved) {
-								setDraft(undefined);
-							}
-						},
-					);
+			onEditRating={canEditNotes ? (rating) => setDraft({ kind: "rating", rating }) : undefined}
+			onCancel={cancel}
+			onSave={(note) => {
+				if (draft?.kind === "answer") {
+					void saveAnswer(draft.resolution, note);
+				} else if (draft?.kind === "rating") {
+					void saveRatingNote(draft.rating, note);
 				}
 			}}
-			onCancelResponse={() => setDraft(undefined)}
 		/>
 	);
+	return {
+		controls,
+		responseDetails,
+		asked,
+		removalPending: removal.isPending,
+		requestRemoval,
+		removeCopyAt,
+	};
 }
 
 async function removeFromCopy(remove: () => Promise<unknown>) {
@@ -355,11 +432,19 @@ function useFeedbackDetailLinks(workspaceSlug: string, card: PracticePageFeedbac
 		},
 		onOpenObservation: ({ observationId }: WorkObservation) => {
 			const observed = evidence.find((piece) => piece.resultId === observationId);
-			if (observed !== undefined) {
+			if (observed !== undefined && card !== undefined) {
 				void navigate({
 					to: "/w/$workspaceSlug/practices",
 					params: { workspaceSlug },
-					search: { view: "yours", ...detailSearch(reviewLevel(observed.reviewId)) },
+					search: {
+						view: "yours",
+						detail: [
+							detailStackKey(reviewLevel(observed.reviewId)),
+							detailStackKey(practiceLevel(card.practiceSlug)),
+						],
+						practiceTab: "results",
+						observation: observationId,
+					},
 				});
 			}
 		},
@@ -524,7 +609,6 @@ function HomeCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedba
 
 function feedbackPoint(card: PracticePageFeedback): FeedbackPointData {
 	return {
-		kind: card.nextStep === null ? "KEEP" : "IMPROVE",
 		seen: card.headline,
 		why: card.body,
 		next: card.nextStep,

@@ -27,6 +27,7 @@ import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import {
 	groups,
 	groupStandings,
+	LATEST_REVIEW,
 	OVERVIEW_FIXTURE,
 	packagingGroup,
 	practiceStandings,
@@ -389,6 +390,9 @@ describe("practice profile route", () => {
 			levelsOpenedBy(
 				await screen.findByRole("link", { name: /^Latest review/u }, ROUTE_RENDER_WAIT),
 			),
+		).toStrictEqual([`review:${LATEST_REVIEW.reviewId}`]);
+		expect(
+			levelsOpenedBy(screen.getByRole("link", { name: "Reviews of your work" })),
 		).toStrictEqual(["reviews:all"]);
 
 		expect(screen.queryByRole("tab", { name: /^Resolved/u })).toBeNull();

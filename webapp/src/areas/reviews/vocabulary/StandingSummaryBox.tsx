@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { PracticeGroupStandingRing } from "./PracticeGroupStandingRing";
 import type { StandingCounts } from "./standing-counts";
-import { StandingCountsList } from "./StandingCountsList";
+import { StandingCountsList, type StandingCountsListProps } from "./StandingCountsList";
 
 /**
  * Where the box sits. `fit` is as wide as it needs beside a title, the legend wraps to fit; `fill`
@@ -40,6 +40,7 @@ export interface StandingSummaryBoxProps {
 	 * present in the ring's own order.
 	 */
 	counts: StandingCounts;
+	filter?: StandingCountsListProps["filter"];
 	loading?: boolean;
 	layout?: StandingSummaryLayout;
 	/** Where the summary leads, after the legend; it stands while the counts load. */
@@ -57,6 +58,7 @@ export interface StandingSummaryBoxProps {
 export function StandingSummaryBox({
 	label,
 	counts,
+	filter,
 	loading = false,
 	layout = "fit",
 	children,
@@ -89,6 +91,7 @@ export function StandingSummaryBox({
 				) : (
 					<StandingCountsList
 						counts={counts}
+						filter={filter}
 						aria-label="Practices by standing"
 						className={cn("items-center", legend)}
 					/>

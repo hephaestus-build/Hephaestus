@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { InlineLink } from "@/components/ui/inline-link";
 import { focusedChanges } from "@/stories/practice-detail-story-mock-data";
+import { packagingStanding } from "@/stories/practice-profile-story-mock-data";
 
 import { PracticeStandingList } from "./PracticeStandingList";
 
@@ -29,6 +30,7 @@ const meta = preview.meta({
 		groups: [group],
 		practices: [grouped, unassigned],
 		practicesByGroup: { [group.slug]: [grouped] },
+		standings: { [group.slug]: { ...packagingStanding, groupSlug: group.slug } },
 		onOpenGroup: fn(),
 		onOpenPractice: fn(),
 		feedbackLink: (slug) =>
@@ -48,5 +50,16 @@ export const Grouped = meta.story({
 		await expect(args.onOpenPractice).toHaveBeenCalledWith(unassigned.slug);
 		await expect(canvas.queryByText("Not enough to compare")).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open feedback" })).toBeVisible();
+		await expect(
+			canvas.getByRole("list", { name: `${group.name} practices by standing` }),
+		).toBeVisible();
+	},
+});
+
+export const Filtered = meta.story({
+	args: { filter: "STRENGTH" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("0 matching practices");
+		await expect(canvas.queryByRole("button", { name: unassigned.name })).toBeNull();
 	},
 });

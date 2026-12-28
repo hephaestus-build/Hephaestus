@@ -11,9 +11,9 @@ import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
 import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
 import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { queryLoadState } from "@/lib/panel-state";
-import { useWorkProvider } from "@/lib/work-provider-context";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 /**
  * Get started for the reader in one workspace, from the member onboarding read and first review. `here` is the address the reader is
@@ -27,8 +27,10 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	const practicesEnabled = workspace?.practicesEnabled === true;
 	const workspaceName = workspace?.displayName ?? workspaceSlug;
 	// From the reader's own membership: a read of an admin page would ask an admin for a passkey step-up.
-	const { isAdmin } = useWorkspaceAccess();
-	const provider = useWorkProvider();
+	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
+	const isAdmin = membership.isSuccess && hasMinimumWorkspaceRole(membership.data.role, "ADMIN");
+	const scm = workspace?.providerType;
+	const provider = scm === "GITHUB" || scm === "GITLAB" ? scm : undefined;
 	// The workspace layout holds this read already.
 	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	// No poll of its own: the Practice profile polls the same read, and the list follows it there.

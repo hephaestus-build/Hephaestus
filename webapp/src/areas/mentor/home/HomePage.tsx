@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { LockKeyhole, Milestone } from "lucide-react";
 
@@ -13,12 +13,33 @@ interface HomePageProps {
 	feedback?: ReactNode;
 	steps?: ReactNode;
 	goal?: ReactNode;
+	goalFirst?: boolean;
 	nearest?: ReactNode;
 	firstSteps?: ReactNode;
 	empty?: ReactNode;
 }
 
-export function HomePage({ feedback, steps, goal, nearest, firstSteps, empty }: HomePageProps) {
+export function HomePage({
+	feedback,
+	steps,
+	goal,
+	goalFirst,
+	nearest,
+	firstSteps,
+	empty,
+}: HomePageProps) {
+	const goalSection = rendersContent(goal) && (
+		<Section key="goal" id="goal" title="Your goal">
+			{goal}
+		</Section>
+	);
+	const sections = (
+		<Fragment key="activity">
+			{rendersContent(feedback) && <Section title="Your feedback">{feedback}</Section>}
+			{firstSteps}
+			{rendersContent(steps) && <Section title="Next steps">{steps}</Section>}
+		</Fragment>
+	);
 	return (
 		<PageLayout width="reading">
 			<PageHeader
@@ -31,14 +52,7 @@ export function HomePage({ feedback, steps, goal, nearest, firstSteps, empty }: 
 			/>
 			{empty}
 			{nearest}
-			{rendersContent(feedback) && <Section title="Your feedback">{feedback}</Section>}
-			{firstSteps}
-			{rendersContent(steps) && <Section title="Next steps">{steps}</Section>}
-			{rendersContent(goal) && (
-				<Section id="goal" title="Your goal">
-					{goal}
-				</Section>
-			)}
+			{goalFirst === true ? [goalSection, sections] : [sections, goalSection]}
 		</PageLayout>
 	);
 }
@@ -52,16 +66,33 @@ export function UpcomingStep({ children }: { children: ReactNode }) {
 	);
 }
 
-export function GoalSummary({ words, onEdit }: { words?: string; onEdit: () => void }) {
+export function GoalSummary({
+	words,
+	workspaceName,
+	onEdit,
+}: {
+	words?: string;
+	workspaceName?: string;
+	onEdit: () => void;
+}) {
 	const saved = hasText(words);
 	return (
-		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-			<p className={saved ? "wrap-anywhere" : "text-muted-foreground"}>
-				{saved ? words : "You have no goal yet."}
-			</p>
-			<Button size="sm" variant="outline" onClick={onEdit}>
-				{saved ? "Edit" : "Set a goal"}
-			</Button>
+		<div className="space-y-1 text-sm">
+			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+				<p className={saved ? "wrap-anywhere" : "text-muted-foreground"}>
+					{saved ? words : "You have no goal yet."}
+				</p>
+				<Button size="sm" variant="outline" onClick={onEdit}>
+					{saved ? "Edit" : "Set a goal"}
+				</Button>
+			</div>
+			{saved && (
+				<p className="text-muted-foreground">
+					{hasText(workspaceName)
+						? `Used in private answers in ${workspaceName}.`
+						: "Kept for you."}
+				</p>
+			)}
 		</div>
 	);
 }

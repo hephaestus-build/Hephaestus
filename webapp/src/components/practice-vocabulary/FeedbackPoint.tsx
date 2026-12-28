@@ -8,7 +8,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { hasText } from "@/lib/text";
 
 export interface FeedbackPointData {
-	kind: "IMPROVE" | "ANSWER" | "KEEP";
+	kind?: "IMPROVE" | "ANSWER" | "KEEP";
 	seen: string;
 	why: string | null;
 	next: string | null;

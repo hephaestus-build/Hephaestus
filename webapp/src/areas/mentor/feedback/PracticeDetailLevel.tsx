@@ -87,6 +87,7 @@ export interface PracticeDetailLevelProps {
 	 */
 	timeframe?: PracticeTimeframe;
 	feedbackContent?: ReactNode;
+	feedbackCount?: number;
 	/** The developer's practice feedback; the level shows the cards written about this practice. */
 	feedbackCards?: PracticeFeedbackCardEntry[];
 	/**
@@ -160,6 +161,7 @@ export function PracticeDetailLevel({
 	observations,
 	timeframe,
 	feedbackContent,
+	feedbackCount,
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
@@ -172,12 +174,14 @@ export function PracticeDetailLevel({
 		timeframe?.since,
 		keptCard,
 	);
-	const feedbackCount = (feedback.open ? 1 : 0) + feedback.resolved.length;
 	// Each tab counts what it shows, its filters and the timeframe applied, so the number beside a
 	// tab's name is the one count. Feedback arrives whole; the Observations tab brings its own count.
 	const counts: Partial<Record<PracticeTab, number>> = {
 		results: observations.count,
-		feedback: feedbackCount,
+		feedback:
+			feedbackContent === undefined
+				? (feedback.open ? 1 : 0) + feedback.resolved.length
+				: feedbackCount,
 	};
 	// The Guide tab holds the introduction, its picture and any guide, so the feedback and the
 	// observations each lead their own tab. A practice with none of them has no Guide tab, and a link
@@ -439,7 +443,7 @@ type TimeframedFeedback = ReturnType<typeof feedbackCardsOf> & { hiddenByTime: b
  * The Feedback tab with no card to show: "No feedback yet", or, where the timeframe hid every card,
  * that none falls in it, with a way back to all time.
  */
-function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
+export function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
 	return (
 		<EmptyState
 			variant="plain"

@@ -776,6 +776,14 @@ export const FeedbackTab = meta.story({
 	},
 });
 
+export const FeedbackPreviewCount = meta.story({
+	args: { feedbackContent: <p>Current feedback</p>, feedbackCount: 2, tab: "feedback" },
+	play: async () => {
+		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
+		await expect(screen.getByRole("tab", { name: /Feedback.*2/u })).toBeVisible();
+	},
+});
+
 export const FeedbackOnTheWorkOnly = meta.story({
 	args: { tab: "feedback", feedbackCards: [] },
 	play: async ({ args }) => {

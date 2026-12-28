@@ -12,9 +12,14 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { HomeFeedback, HomePlan, ProfileReviewRef, WorkspaceListItem } from "@/api/types.gen";
 import { HomePage } from "@/areas/mentor/home/HomePage";
+import { LatestReviewChip } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
-import { GetStartedList } from "@/areas/workspaces/onboarding/GetStarted";
+import {
+	getStartedDone,
+	GetStartedList,
+	getStartedProgress,
+} from "@/areas/workspaces/onboarding/GetStarted";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -26,6 +31,8 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatShortDay } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
+import { readRetry } from "@/lib/panel-state";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import { HomeFeedbackList } from "@/routes/-HomeFeedbackList";
 import { HomeGoal } from "@/routes/-HomeGoal";
 import { HomePlanSteps, NearestPlanStep } from "@/routes/-HomePlanSteps";
@@ -56,6 +63,7 @@ function HomeRoute() {
 	if (workspaces.length === 0 && error === null) {
 		return (
 			<HomePage
+				goal={<HomeGoal />}
 				empty={
 					<NoWorkspaceContainer
 						headingLevel={2}
@@ -95,13 +103,18 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 		feedbackRead.isSuccess ? feedbackRead.data.unavailable : [],
 		plans.isSuccess ? plans.data.unavailable : [],
 	);
-	const nothingToAnswer = feedbackRead.isSuccess && failures.length === 0 && five.length === 0;
-	const { last, pending } = useLatestReview(
-		active.map(({ workspaceSlug }) => workspaceSlug),
-		nothingToAnswer,
-	);
-	const firstDay = nothingToAnswer && !pending && feedbackRows.length === 0 && last === undefined;
-	const quiet = nothingToAnswer && !pending && !firstDay;
+	const nothingToAnswer =
+		feedbackRead.isSuccess && plans.isSuccess && failures.length === 0 && five.length === 0;
+	const {
+		last,
+		attempts,
+		failures: reviewFailures,
+		pending,
+	} = useLatestReview(active, nothingToAnswer);
+	const reviewStatusKnown = nothingToAnswer && !pending && reviewFailures.length === 0;
+	const firstDay =
+		reviewStatusKnown && feedbackRows.length === 0 && last === undefined && attempts.length === 0;
+	const quiet = reviewStatusKnown && !firstDay && attempts.length === 0;
 	const select = (id: string | undefined) => {
 		setClosed(id === undefined);
 		void navigate({
@@ -171,7 +184,28 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 								onDiscuss={discuss}
 							/>
 						)}
-						{quiet && <QuietDay last={last} />}
+						{reviewFailures.map(({ workspace, error, retry }) => (
+							<QueryErrorAlert
+								key={workspace.workspaceSlug}
+								title="We could not load one of your review histories"
+								error={error}
+								{...retry}
+							/>
+						))}
+						{attempts.map(({ workspace, review }) => (
+							<div
+								key={workspace.workspaceSlug}
+								className="flex flex-wrap items-center gap-2 text-sm"
+							>
+								{showWorkspace && <span>{workspace.displayName}</span>}
+								<LatestReviewChip attempt={review} />
+							</div>
+						))}
+						{quiet ? (
+							<QuietDay last={last} showWorkspace={showWorkspace} />
+						) : (
+							last && <LastReview last={last} showWorkspace={showWorkspace} />
+						)}
 						{firstDay && (
 							<p className="text-sm text-muted-foreground">
 								Nothing for you yet. Hephaestus writes here when a review of your work has something
@@ -186,16 +220,14 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 						)}
 					</>
 				}
-				firstSteps={
-					firstDay &&
-					active.map(({ workspaceSlug, displayName }) => (
-						<FirstSteps
-							key={workspaceSlug}
-							workspaceSlug={workspaceSlug}
-							label={showWorkspace ? displayName : undefined}
-						/>
-					))
-				}
+				firstSteps={active.map(({ workspaceSlug, displayName, practicesEnabled }) => (
+					<FirstSteps
+						key={workspaceSlug}
+						workspaceSlug={workspaceSlug}
+						label={showWorkspace ? displayName : undefined}
+						practicesEnabled={practicesEnabled}
+					/>
+				))}
 				steps={
 					<>
 						{plans.isPending && <Skeleton className="h-16 w-full" />}
@@ -218,6 +250,7 @@ function WorkspaceHomeRoute({ active }: { active: WorkspaceListItem[] }) {
 					</>
 				}
 				goal={<HomeGoal />}
+				goalFirst={quiet}
 			/>
 			{discussion && (
 				<Suspense fallback={null}>
@@ -261,73 +294,126 @@ function useHomePreview(
 
 interface ReviewedAt {
 	review: ProfileReviewRef;
-	workspaceSlug: string;
+	workspace: WorkspaceListItem;
 }
 
-function useLatestReview(workspaces: readonly string[], enabled: boolean) {
+function useLatestReview(workspaces: readonly WorkspaceListItem[], enabled: boolean) {
+	const readable = workspaces.filter(({ practicesEnabled }) => practicesEnabled);
 	const queries = useQueries({
-		queries: workspaces.map((workspaceSlug) => ({
+		queries: readable.map(({ workspaceSlug }) => ({
 			...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
 			enabled,
 			retry: false,
 		})),
 	});
 	let last: ReviewedAt | undefined;
+	const attempts: ReviewedAt[] = [];
+	const failures = [];
 	for (const [index, query] of queries.entries()) {
+		const workspace = readable[index];
+		if (workspace === undefined) {
+			continue;
+		}
+		if (query.isError && enabled && problemIsRetryable(query.error)) {
+			failures.push({ workspace, error: query.error, retry: readRetry(query) });
+		}
 		const review = query.isSuccess ? query.data.latestReview : null;
-		const workspaceSlug = workspaces[index];
-		if (review && workspaceSlug !== undefined && (!last || review.at > last.review.at)) {
-			last = { review, workspaceSlug };
+		if (enabled && review && (!last || review.at > last.review.at)) {
+			last = { review, workspace };
+		}
+		const attempt = query.data?.activeReview ?? query.data?.finishedWithoutObservations;
+		if (enabled && query.isSuccess && attempt) {
+			attempts.push({ review: attempt, workspace });
 		}
 	}
-	return { last, pending: enabled && queries.some((query) => query.isPending) };
+	return { last, attempts, failures, pending: enabled && queries.some((query) => query.isPending) };
 }
 
-function QuietDay({ last }: { last?: ReviewedAt }) {
+function QuietDay({ last, showWorkspace }: { last?: ReviewedAt; showWorkspace: boolean }) {
+	return (
+		<div className="space-y-1 text-sm">
+			<p>Nothing new.</p>
+			{last && <LastReview last={last} showWorkspace={showWorkspace} />}
+		</div>
+	);
+}
+
+function LastReview({ last, showWorkspace }: { last: ReviewedAt; showWorkspace: boolean }) {
+	const { item } = last.review;
 	return (
 		<p className="text-sm">
-			Nothing new.
-			{last && (
-				<>
-					{" "}
-					Last review:{" "}
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/practices"
-								params={{ workspaceSlug: last.workspaceSlug }}
-								search={{ view: "yours", ...detailSearch(reviewLevel(last.review.reviewId)) }}
-							/>
-						}
-					>
-						{formatShortDay(last.review.at)}
-					</InlineLink>
-				</>
-			)}
+			Last review{" "}
+			<InlineLink
+				tone="action"
+				render={
+					<Link
+						to="/w/$workspaceSlug/practices"
+						params={{ workspaceSlug: last.workspace.workspaceSlug }}
+						search={{ view: "yours", ...detailSearch(reviewLevel(last.review.reviewId)) }}
+					/>
+				}
+			>
+				{[item.label, item.title, formatShortDay(last.review.at)].filter(Boolean).join(" · ")}
+				{showWorkspace && ` · ${last.workspace.displayName}`}
+				<ArrowRight className="size-3.5" aria-hidden />
+			</InlineLink>
 		</p>
 	);
 }
 
-function FirstSteps({ workspaceSlug, label }: { workspaceSlug: string; label?: string }) {
+function FirstSteps({
+	workspaceSlug,
+	label,
+	practicesEnabled,
+}: {
+	workspaceSlug: string;
+	label?: string;
+	practicesEnabled: boolean;
+}) {
 	const { hide } = useGetStartedHidden(workspaceSlug);
 	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const steps = useGetStartedState(workspaceSlug, "/home");
-	if (!onboarding.isSuccess || onboarding.data.getStartedHidden) {
+	if (
+		(onboarding.isError && !problemIsRetryable(onboarding.error)) ||
+		onboarding.data?.getStartedHidden === true ||
+		getStartedDone(steps) ||
+		(!practicesEnabled && !onboarding.isError && steps.status === "loading")
+	) {
 		return null;
 	}
+	const progress = getStartedProgress(steps);
+	const next = steps.status === "ready" ? steps.next : undefined;
 	return (
 		<Section
-			title={label === undefined ? "First steps" : `First steps · ${label}`}
+			title={onboarding.isSuccess && label !== undefined ? `First steps · ${label}` : "First steps"}
 			actions={
-				<Button variant="ghost" size="sm" onClick={hide}>
-					Hide
-				</Button>
+				onboarding.isSuccess ? (
+					<Button variant="ghost" size="sm" onClick={hide}>
+						Hide
+					</Button>
+				) : undefined
 			}
 		>
+			{(progress !== undefined || next !== undefined) && (
+				<div className="flex flex-wrap items-center gap-3 text-sm">
+					{progress && (
+						<span className="text-muted-foreground">
+							{progress.done} of {progress.total} done
+						</span>
+					)}
+					{next && (
+						<InlineLink render={next.render} tone="action" aria-label={`Continue: ${next.about}`}>
+							Continue <ArrowRight className="size-3.5" aria-hidden />
+						</InlineLink>
+					)}
+				</div>
+			)}
 			<GetStartedList state={steps} />
-			<InlineLink render={<Link to="/w/$workspaceSlug/practices" params={{ workspaceSlug }} />}>
-				Explore practices
-			</InlineLink>
+			{onboarding.isSuccess && (
+				<InlineLink render={<Link to="/w/$workspaceSlug/practices" params={{ workspaceSlug }} />}>
+					Explore practices
+				</InlineLink>
+			)}
 		</Section>
 	);
 }

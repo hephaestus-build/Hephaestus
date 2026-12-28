@@ -13,6 +13,8 @@ const disclosure = {
 	headline: card.headline,
 	practice: card.practiceName,
 	workspace: "Orbit Labs",
+	preparedAt: card.preparedAt,
+	progress: <span>1 of 3 clean pieces of work</span>,
 	state: "new",
 	open: true,
 	onOpenChange: fn(),

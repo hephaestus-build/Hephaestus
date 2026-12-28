@@ -21,6 +21,8 @@ const feedbackId = "01aaae34-28c2-7ac0-b404-000000000002";
 const secondId = "01aaae34-28c2-7ac0-b404-000000000003";
 const reviewId = "01aaae34-28c2-7ac0-b404-000000000004";
 const resultId = "01aaae34-28c2-7ac0-b404-000000000005";
+const cleanReviewId = "01aaae34-28c2-7ac0-b404-000000000006";
+const cleanResultId = "01aaae34-28c2-7ac0-b404-000000000007";
 const preparedAt = minutesAgo(60).toISOString();
 
 const feedback = [
@@ -32,6 +34,7 @@ const feedback = [
 		isNew: true,
 		open: true,
 		preparedAt,
+		pattern: { cleanCount: 1, cleanNeeded: 3 },
 	},
 	{
 		id: secondId,
@@ -41,6 +44,7 @@ const feedback = [
 		isNew: false,
 		open: true,
 		preparedAt,
+		pattern: { cleanCount: 0, cleanNeeded: 3 },
 	},
 ] satisfies Wire<HomeFeedbackList>["feedback"][number]["feedback"][];
 
@@ -52,7 +56,11 @@ const plan = {
 		startsOn: "2026-10-19",
 		endsOn: "2026-10-30",
 		timeZone: "Europe/Berlin",
-		milestones: [{ key: "test-plan", name: story.plan.nextStep, date: story.plan.due }],
+		milestones: [
+			{ key: "test-plan", name: story.plan.nextStep, date: story.plan.due },
+			{ key: "try-release", name: "Try the release in a test workspace", date: "2026-10-27" },
+			{ key: "publish", name: "Publish the release notes", date: "2026-10-30" },
+		],
 		moments: [],
 	},
 	ownMilestones: [
@@ -62,6 +70,20 @@ const plan = {
 			daysLater: 0,
 			date: story.plan.due,
 			planDate: story.plan.due,
+		},
+		{
+			milestone: "try-release",
+			status: "OPEN",
+			daysLater: 2,
+			date: "2026-10-29",
+			planDate: "2026-10-27",
+		},
+		{
+			milestone: "publish",
+			status: "OPEN",
+			daysLater: 0,
+			date: "2026-10-30",
+			planDate: "2026-10-30",
 		},
 	],
 	contactName: story.people.theo.name,
@@ -180,7 +202,16 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 					preparedAt,
 					readAt: preparedAt,
 					cleanNeeded: 3,
-					cleanWork: [],
+					cleanWork: verifies
+						? [
+								{
+									item: { ...story.work.cache, id: story.work.cache.label.slice(1) },
+									recordedAt: minutesAgo(10).toISOString(),
+									resultId: cleanResultId,
+									reviewId: cleanReviewId,
+								},
+							]
+						: [],
 					closedAt: null,
 					closedBy: null,
 					response: null,
