@@ -50,7 +50,7 @@ export function PrivateFeedbackActivity({ current }: { current: MentoringFeedbac
 		<Section
 			title="Private feedback delivery · Last complete week"
 			id="private-delivery"
-			description={`${period} (UTC). Covers practice pages and conversations.`}
+			description={`${period} (UTC). Feedback prepared that week for practice pages and conversations.`}
 		>
 			{stages.length > 0 && (
 				<Table aria-label="Private feedback in the last complete week" className="table-fixed">

@@ -323,6 +323,9 @@ function DeliveryComparison({
 	return (
 		<div className="space-y-3">
 			<h3 className="text-sm font-semibold">Delivery states by complete UTC week</h3>
+			<p className="text-sm text-muted-foreground">
+				Counts feedback prepared for the work in each week.
+			</p>
 			{periods.map(({ label, period, column }) => {
 				const slots = states.map((state) => ({
 					key: state,

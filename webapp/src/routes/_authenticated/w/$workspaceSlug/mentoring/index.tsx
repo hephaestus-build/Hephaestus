@@ -343,7 +343,7 @@ function WorkDestinations({ kinds }: { kinds: PracticeDefinitionOptions["itemTyp
 						<li key={kind} className="flex items-start gap-2.5 px-3 py-1.5">
 							<Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 							<span className="min-w-0 flex-1">{itemKindLabel(kind, 2)}</span>
-							<span className="text-end text-muted-foreground">
+							<span className="max-w-1/2 text-end text-muted-foreground">
 								{workDestination(kind, feedbackOnWork)}
 							</span>
 						</li>
