@@ -40,6 +40,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "work.scm.gitlab.workspace." + "GitLabConnectionStateListener",
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
             ROOT + "reviews.review.CommentRequestedReviewEnded",
+            ROOT + "mentor.job" + ".FeedbackRepairWake",
+            ROOT + "delivery.spi" + ".FeedbackReadbackObservedEvent",
             ROOT + "work.activity" + ".ActivityFact",
             ROOT + "work.activity" + ".ActivityFactDelivery");
 

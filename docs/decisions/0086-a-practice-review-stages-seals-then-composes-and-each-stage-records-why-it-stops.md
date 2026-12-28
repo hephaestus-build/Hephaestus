@@ -58,10 +58,10 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
     Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldWriteOneResultSetWhenTwoSealRequestsRace`, `#shouldEndAStagedObservationWhenTheWorkMovesBeforeTheSeal` and `#shouldClearStagingWithItsCancellationCauseAtTerminalSettlement`.
 11. **Compose after the seal.** A `REVIEW_COMPOSE` run continues the `REVIEW` run in the review's sandbox and spends no attempt. A scan, a backfill or a review with no eligible destination composes nothing.
     Enforced by: `AgentRunsIntegrationTest#shouldContinueAnEndedRunAsTheNextStepOfItsWorkWithoutSpendingAnAttempt` and `FeedbackCompositionInputsTest#shouldKeepScanBackfillAndUnsupportedRequestsQuiet`.
-12. **The composer has tools and no provider token.** It has `check_package`, `publish_package` and `edit_own`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
-    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `FeedbackRepairIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
-13. **One notifying write, then quiet corrections.** A review makes one GitHub review or one GitLab bulk publication. The composer reads the provider back and corrects with `edit_own`. A composition has at most 3 edits, counted on the feedback row, and an attempt at most 12 model calls. Then `STEP_LIMIT` stops it, and a posted copy stays.
-    Enforced by: `FeedbackRepairIntegrationTest#shouldSpendThreeEditsAcrossRevisionsAndNeverResetTheBudgetOnReplay` and `#shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification`.
+12. **The composer has tools and no provider token.** It has `check_package` and `publish_package`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
+    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `EarlierEditIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
+13. **One notifying write.** A review makes one GitHub review or one GitLab bulk publication, and a later review adds a new comment. An attempt has at most 12 model calls. Then `STEP_LIMIT` stops it, and a posted copy stays.
+    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldPublishAndEndTheComposeRunThroughTheModelProxy`.
 14. **Each composition stop is recorded.** A destination that is not composed records `NOT_COMPOSED` or a more specific reason on its feedback row. If no attempt confirms every destination, the review closes Partial with `COMPOSITION_UNCONFIRMED`.
     Enforced by: `AgentOrphanRecoveryIntegrationTest#shouldCloseAnAdmittedReviewAsPartialWhenEveryAttemptIsLost`.
 15. **Delivery checks again.** The check refuses an entry whose result is no longer current. At send, the [delivery check](../contributor/practice-review-pipeline.mdx) withholds feedback and records changes to the sources, the practice or both. A missing proof withholds it with `UNCORROBORATED` and never says that the work changed.
@@ -532,33 +532,10 @@ The composer's view of lineage stays decided, not shipped.
   Both quote the opening words of the earlier note.
   The composer merges or drops the entry, or keeps it only when it says what the earlier note does not.
   The composer has no tool that replies in an earlier thread, so the receipt does not offer a reply.
-- **The readback flags a repeat too.** A note of another review can arrive after the check.
-  A review that ran at the same time is an example.
-  So the readback after a send lists such a repeat.
-  It is a found, unresolved note of this piece.
-  A note of another review on the work cites its problem, with the same practice and identity.
-  The other note was posted after this piece's first revision was prepared (`feedback.created_at`).
-  An older note was in the check's history, because preparation refuses a history that changed after the check.
-  A quiet edit is checked against that history too, so its readback keeps the first revision's cutoff.
-  A note counts from the first post of its provider comment.
-  So an edit of that note does not make it new.
-  The other note is the newest revision of its provider comment.
-  It is posted and not retracted, its piece is not withdrawn, and it is not closed as fixed.
-  The mirror does not hold its thread as resolved.
-  Neither the note nor its piece is marked incorrect.
-  Its words follow the public history's rule for words.
-  Pairs inside the piece are not listed again.
-  The item names the other note's path, lines and link.
-  It quotes the opening words of the other note when the read may copy them.
-  It says that the other note raised the problem.
-  The next step is to point this note to the other note with `edit_own`, or to keep it.
-  The readback stays advice: it changes no state and refuses nothing.
 
 Enforced by:
 
 - `ReviewOnWorkRepeatsTest`
-- `FeedbackReadbackRepeatsTest`
-- `FeedbackHistoryQueryIntegrationTest#shouldFlagInTheReadbackANoteWhoseProblemANoteOfAnotherReviewOnTheWorkCites`
 - `ResultAdmissionIntegrationTest#shouldWriteTheIdentityOfEachProblemThatTheSealWrites`
 - `FeedbackHistoryQueryIntegrationTest#shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites`
 - `FeedbackHistoryQueryIntegrationTest#shouldGiveEachNoteTheStateOfItsThreadAsTheMirrorOfTheProviderHoldsIt`
@@ -634,4 +611,11 @@ This changes the model call limit in decision 13.
 A review can cover several people. Each person needs separate sessions so that private feedback uses only their results.
 In each attempt, the review on the work and the first person's private sessions share 12 model calls.
 Each further person's private sessions share 8 model calls.
-The limit of one notifying write and 3 edits stays the same.
+The limit of one notifying write stays the same.
+
+## Update — 2026-12-28: the composer does not edit its own comments
+
+This changes decisions 12 and 13. The composer had a tool that edited a comment on the work after it was posted, at most 3 times for each review.
+The tool and the composition that started again after each send are removed.
+A later review also adds a new comment, and it does not rewrite an earlier one.
+An edit that an earlier release queued still ends by the rules of the send.

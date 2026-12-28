@@ -7,6 +7,8 @@
 
 **Amended by:** The [amendment of 2026-12-26](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-26-a-team-and-a-person-get-feedback-from-different-writers) removes the handoff in decision 1.
 
+**Amended:** 2026-12-28: the composer no longer edits its own comments, so the tool `edit_own` of decision 6 is removed.
+
 **Amended:** 2026-12-27: the checks of decision 7 for required problems, statements and Markdown were never connected, and they are removed. The destination rules and the checks at the send stay.
 
 **Amended by:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) for the cutover steps, and its [amendment of 2026-12-14](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) for the practice-page copy of decision 11 and for issue reviews. [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) for shared Slack channels.
@@ -64,7 +66,7 @@ Option 4.
    - the provider thread of Hephaestus's own copies, with replies and thread states.
    - the inbox items of this thread, and the workspace's practice catalog.
 5. **A foreign ID resolves to nothing.** A typed reference resolves only through a composite key with the thread's workspace and place. The composer reads no conversation, practice-page copy, private check or personal record.
-6. **The gateway binds each tool to its place kind.** A work place has `check_package`, `publish_package`, `edit_own` and `reply_on_work`. A tool returns a staged draft. Admission happens at the commit of ADR 0120.
+6. **The gateway binds each tool to its place kind.** A work place has `check_package`, `publish_package` and `reply_on_work`. A tool returns a staged draft. Admission happens at the commit of ADR 0120.
 7. **Four guardrails run on each tool call and again at commit.** They reuse main's validation (`FeedbackGate`, `store.check`, `publication.refusal`).
    1. **Destination rules.** The feedback mode applies, and main's eligibility holds: author only, open, not a draft, no repeat.
    2. **Observation reference validation.** Each cited problem is in the eligible set, and the target's readers can read it. Each outcome or delivery statement matches the facts that the server renders.
@@ -107,7 +109,7 @@ Option 4.
 - [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decision 11 changes. The seal writes an inbox item for the work place. A composer turn on `conversation:<work place id>` composes, not a `REVIEW_COMPOSE` run in the review's sandbox.
 - ADR 0086 decision 2 loses the `REVIEW_COMPOSE` run kind after the cutover.
 - ADR 0086 decision 12 stays and grows. The tools return staged drafts, and `reply_on_work` joins them.
-- ADR 0086 decision 13 stays: one notifying write, at most 3 edits and 12 model calls.
+- ADR 0086 decision 13 stays: one notifying write and at most 12 model calls.
 - ADR 0137 (proposed in #4863) decision 10 points here. The `allowSevereExclusion` policy belongs to the Exclude command of decision 8.
 - [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work runs `review_compose` in the review's sandbox. So does its update on the review run kinds. The composer now runs in the sandbox of its work place.
 

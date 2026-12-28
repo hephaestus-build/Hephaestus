@@ -560,7 +560,6 @@ This section gives the mechanism for runs.
   `TurnRunsAdapter.enqueue` holds the asker's membership without a wait (`Members.tryHold`), and the question takes its time from the database after that.
   If the membership changes at that moment, nothing is stored, and the person can ask again.
 - A continuation keeps the stamp of the run that it continues: it is the same work.
-  `AgentRuns.resume`, which queues completed work again because something asks for it now, takes the stamp of now.
   A database trigger refuses a change of the stamp.
 - Only a narrowing raises `authority_generation`.
   The trigger `membership_narrows_authority` raises it when a membership ends, is left, moves or loses a role, whatever wrote the row.

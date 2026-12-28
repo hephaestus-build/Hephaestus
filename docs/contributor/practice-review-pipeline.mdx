@@ -1688,32 +1688,18 @@ The receipt means accepted, not delivered: send-time checks still apply.
 A changed attempt fence, permission, source or public history can refuse publication after a successful check.
 A private destination accepts all its pieces in one transaction.
 
-The review on the work also has `edit_own` for a checked quiet correction.
-After a send settles, its tools return the provider readback recorded under that send's lease.
+The composer does not edit a comment after it is posted. A later review adds a new comment.
 
 After a push, a provider can move a note with the lines it cites.
 Hephaestus records `MOVED_BY_PROVIDER` only when the owned note still carries its marker and the provider confirms the posted path, side and range.
 GitLab can update the head and the visible line while it keeps the original range.
 GitHub must show a current thread with the original range and both ends shifted by the same number of lines.
 
-The note keeps its posted anchor for a quiet edit or withdrawal.
-If the range no longer matches, the edit stops.
+The note keeps its posted anchor for a withdrawal.
 Hephaestus does not post another note.
 
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decisions 12 and 13, covers the edit limits and the check for threads that a person resolved.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decision 12, covers the check for threads that a person resolved.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
-
-The readback of the review on the work also lists its repeats.
-The check counts a deleted note as advice already given. The readback leaves it out of the list of repeats.
-
-Each repeat is a note of this piece that the provider found and that is not resolved.
-A note of another review on the work cites its problem, and it was posted after this piece first was prepared.
-The check could not see that note, and preparation refuses a history that changed after the check.
-The other note also may not rest on a result marked incorrect, and its piece may not be marked incorrect.
-The mirror may not hold its thread as resolved, and the item says its thread state as the check's receipt does.
-
-Pairs inside the piece are not listed again.
-The composer can correct the note with `edit_own` so that it points to the other note, or keep it.
 
 Each turn shows everything its session may use, so no session reads files.
 A session makes at most the model calls of one practice's turn for each practice that it decides, and at most three practices' worth.
