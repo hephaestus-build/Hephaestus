@@ -1,23 +1,19 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import type { ProviderType } from "@/lib/provider/provider-terms";
+import type { MentoringState } from "./WorkspaceNow";
+import { WorkspaceResources, type UsageState } from "./WorkspaceResources";
 
-import type { Practice } from "@/api/types.gen";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { workspaceAdminEntries } from "@/lib/commands/admin-pages";
 
-import { finishedInRange } from "./overview-counts";
-import { reviewLevel } from "./review-levels";
 import type { OutcomeScope } from "./review-outcomes";
 import { REVIEW_RANGE_DEFS, REVIEW_RANGE_OPTIONS, type ReviewRange } from "./review-range";
 import type { PreviousReviewPeriodState, ReviewOverviewState } from "./review-states";
-import { ReviewQueueCard } from "./ReviewQueueCard";
-import type { ReviewQueueState } from "./ReviewQueueNow";
 import type { ReviewTimingState } from "./ReviewTimeCard";
-import { WorkspacePracticeCounts } from "./WorkspacePracticeCounts";
 import { WorkspaceReviewCalendar } from "./WorkspaceReviewCalendar";
 
 export interface WorkspaceReviewActivityProps {
@@ -28,9 +24,11 @@ export interface WorkspaceReviewActivityProps {
 	scope: OutcomeScope;
 	overview: ReviewOverviewState;
 	previous: PreviousReviewPeriodState;
-	queue: ReviewQueueState;
+	usage: UsageState;
+	mentoring: MentoringState;
+	bucket?: number;
+	onSelect?: (date: number) => void;
 	timing: ReviewTimingState;
-	practices?: readonly Practice[];
 	feedbackSupported?: boolean;
 }
 
@@ -42,49 +40,81 @@ export function WorkspaceReviewActivity({
 	scope,
 	overview,
 	previous,
-	queue,
+	usage,
+	mentoring,
+	bucket: controlled,
+	onSelect: change,
 	timing,
-	practices,
 	feedbackSupported = true,
 }: WorkspaceReviewActivityProps) {
+	const [local, setLocal] = useState<number>();
+	const bucket = change ? controlled : local;
+	const onSelect = change ?? setLocal;
 	const rangeDef = REVIEW_RANGE_DEFS[range];
 	const report = workspaceAdminEntries({ workspaceSlug, isOwner: false })
 		.flatMap(({ pages }) => pages)
 		.find(({ id }) => id === "practice-reviews")?.link;
 	return (
-		<>
-			<Section
-				title="Review activity"
-				actions={
+		<Section
+			title="Activity"
+			actions={
+				<div className="flex flex-wrap items-center gap-2">
+					<div>
+						<Button
+							variant="outline"
+							size="sm"
+							render={<Link {...report} search={{ range }} hash="practice-review-counts" />}
+						>
+							Practice report
+						</Button>
+					</div>
 					<RangeControls
 						options={REVIEW_RANGE_OPTIONS}
 						range={range}
 						onRangeChange={onRangeChange}
 						updating={overview.status === "ready" && overview.stale}
-					/>
-				}
-			>
-				<ReviewQueueCard
-					workspaceSlug={workspaceSlug}
-					openReview={(reviewId) => <DetailStackLink entry={reviewLevel(reviewId)} single />}
-					queue={queue}
-					timing={timing}
-					showCommentTimes={feedbackSupported}
-					finished={finishedInRange(overview, scope)}
-					label="Review time"
-					during={rangeDef.during}
+					/>{" "}
+				</div>
+			}
+		>
+			<WorkspaceResources timing={timing} usage={usage} />
+			{overview.status === "error" ? (
+				<QueryErrorAlert
+					title="We could not load review activity"
+					error={overview.error}
+					pending={overview.pending}
+					onRetry={overview.onRetry}
 				/>
-				{overview.status === "error" ? (
-					<QueryErrorAlert
-						title="We could not load review activity"
-						error={overview.error}
-						pending={overview.pending}
-						onRetry={overview.onRetry}
-					/>
-				) : (
+			) : (
+				<WorkspaceReviewCalendar
+					provider={provider}
+					bucket={bucket}
+					onSelect={onSelect}
+					stages={["reviews", "results"]}
+					state={overview}
+					previous={previous}
+					previousName={rangeDef.previous}
+					scope={scope}
+					workspaceSlug={workspaceSlug}
+				/>
+			)}
+			<div className="space-y-3">
+				<h3 className="text-base font-semibold">Mentoring</h3>
+				{mentoring.status === "ready" && (
+					<p className="text-sm">
+						<strong className="text-lg font-medium tabular-nums">{mentoring.activity.turns}</strong>{" "}
+						{mentoring.activity.turns === 1 ? "turn" : "turns"} {rangeDef.during}
+					</p>
+				)}
+				{mentoring.status === "error" && (
+					<QueryErrorAlert title="We could not load turns" {...mentoring} />
+				)}
+				{mentoring.status === "loading" && <p role="status">Loading turns…</p>}
+				{feedbackSupported && overview.status !== "error" && (
 					<WorkspaceReviewCalendar
-						provider={provider}
-						stages={feedbackSupported ? undefined : ["reviews", "results"]}
+						bucket={bucket}
+						onSelect={onSelect}
+						stages={["feedback"]}
 						state={overview}
 						previous={previous}
 						previousName={rangeDef.previous}
@@ -92,38 +122,7 @@ export function WorkspaceReviewActivity({
 						workspaceSlug={workspaceSlug}
 					/>
 				)}
-			</Section>
-			<Section
-				title="Results by practice"
-				description={`${rangeDef.label} · Practices with flagged results come first.`}
-				actions={
-					<Button
-						variant="outline"
-						size="sm"
-						render={<Link {...report} search={{ range }} hash="practice-review-counts" />}
-					>
-						All practice figures
-					</Button>
-				}
-			>
-				{overview.status === "error" ? (
-					<QueryErrorAlert
-						title="We could not load practice activity"
-						error={overview.error}
-						pending={overview.pending}
-						onRetry={overview.onRetry}
-					/>
-				) : (
-					<WorkspacePracticeCounts
-						feedbackSupported={feedbackSupported}
-						state={overview}
-						workspaceSlug={workspaceSlug}
-						scope={scope}
-						practices={practices}
-						range={range}
-					/>
-				)}
-			</Section>
-		</>
+			</div>
+		</Section>
 	);
 }

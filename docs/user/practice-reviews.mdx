@@ -101,22 +101,28 @@ Review counts match the rows in **All reviews**. A personal review can count as 
 The result and **Marked incorrect** counts cover the findings you can open in **Results**.
 Personal findings stay private and do not count in the result figures.
 
-Feedback and timing keep the small-count rule.
-For these figures, the overview can withhold a value based on one to four reviews. It can also withhold a total when it withholds a part in the same view.
-Where the page can show only part of a total, it shows **At least** and the sum of the counts it can show.
-Where it can show no count, it shows **Not shown**.
-The feedback chart leaves a gap for a withheld day, week, or month.
-
-The **Delivered** and **Withheld by reason** rows split a shown count by location and by reason.
-Most of these rows show exact counts, also counts under 5.
-Two rows can show **Not shown**.
-**Rejected** does when the overview withholds its count of rejected feedback.
-**Partly delivered** does when the overview withholds its count of feedback that failed to deliver, or of feedback whose delivery is not confirmed.
-
+Feedback and timing include a single review.
+A missing measurement means that Hephaestus has no time for that stage.
 Queued and running reviews and long waits show their exact counts.
 
-A count's link opens the list for the same dates in your own time zone.
-The list can therefore hold a few rows more or fewer.
+### Workspace Overview
+
+Open **Overview** in the workspace to see what Hephaestus is doing.
+If setup is incomplete, follow the link for each remaining step.
+
+- **Now** shows the review queue, mentoring runs and your active Calibration comparisons.
+  Open a work item to inspect the review. The name after **For** identifies whose work the review checks.
+  Expand a comparison to see its tests. The tests do not send feedback or change live results or standing.
+- **Activity** uses one period for review time, AI spend, reviews and mentoring.
+  The two times show the median wait in the queue and the median time the model took.
+  **Models and tokens** shows measured charges and usage for each model.
+  Charges for shared models and workspace models have separate totals.
+- The review calendar counts live reviews and their recorded results.
+  Select a day to see the same UTC day in **Feedback history**.
+  Open a count to see its list. Clear **Live reviews** to include your Calibration tests.
+- **Mentoring** counts turns in the workspace, including turns in conversations.
+  A turn is separate from feedback on a review.
+  The overview shows no conversation text or participant names for turns.
 
 ## Feedback mode
 

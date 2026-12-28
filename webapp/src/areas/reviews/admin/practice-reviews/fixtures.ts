@@ -3187,6 +3187,12 @@ const queueItem = (
 	reviewId: `0c0c0c0c-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	jobId: `0d0d0d0d-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	status: state === "running" ? "RUNNING" : "QUEUED",
+	operation: "REVIEW",
+	people:
+		index === 1
+			? [{ accountId: "1", displayName: "Sam Lee", providerLogin: "sam", avatarUrl: null }]
+			: [],
+	delayReason: null,
 	progress: null,
 	heldForBudget: state === "held",
 	item,

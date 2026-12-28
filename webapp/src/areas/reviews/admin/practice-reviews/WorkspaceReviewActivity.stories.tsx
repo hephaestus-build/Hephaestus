@@ -1,16 +1,11 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
+import { Measured } from "./WorkspaceResources.stories";
 
 import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { withStandardPage } from "@/stories/decorators";
 
-import {
-	idleReviewQueue,
-	practiceReviewOverview,
-	practiceReviewTiming,
-	reviewOverviewScope,
-	workspacePractices,
-} from "./fixtures";
+import { practiceReviewOverview, practiceReviewTiming, reviewOverviewScope } from "./fixtures";
 import { WorkspaceReviewActivity } from "./WorkspaceReviewActivity";
 
 const meta = preview.meta({
@@ -20,16 +15,19 @@ const meta = preview.meta({
 		workspaceSlug: "acme",
 		range: "30d",
 		onRangeChange: fn(),
-		scope: reviewOverviewScope,
+		scope: { ...reviewOverviewScope, liveOnly: true },
 		overview: { status: "ready", overview: practiceReviewOverview, stale: false },
 		previous: { status: "none" },
-		queue: { status: "ready", queue: idleReviewQueue },
+		usage: Measured.composed.args.usage,
+		mentoring: {
+			status: "ready",
+			activity: { asOf: practiceReviewOverview.to, active: [], turns: 21 },
+		},
 		timing: { status: "ready", timing: practiceReviewTiming, stale: false },
-		practices: workspacePractices,
 	},
 });
 
-/** The queue shows current work. The chosen period covers timing, the calendar and practice results. Select a day to open the corresponding lists. */
+/** The period covers timing, spending, reviews and mentoring. Select a day to open the corresponding lists. */
 export const SelectDate = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const date = canvas.getByRole("combobox", { name: "Date in review activity" });
@@ -44,6 +42,9 @@ export const SelectDate = meta.story({
 				.getByRole("link", { name: /^\d+ reviews? for the selected date$/u })
 				.getAttribute("href"),
 		).toMatch(/utcDates=true/u);
+		await expect(
+			canvas.getByRole("link", { name: /^\d+ reviews? for the selected date$/u }),
+		).toHaveAttribute("href", expect.stringContaining("liveOnly=true"));
 	},
 });
 
@@ -61,17 +62,14 @@ export const SidebarAt1280 = meta.story({
 		),
 	],
 	play: async ({ canvas }) => {
-		const name = canvas.getByRole("link", { name: "Thin controllers" });
-		await expect(name.getBoundingClientRect().width).toBeGreaterThan(90);
-		await expect(canvas.getByRole("columnheader", { name: "Met" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "All practice figures" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Practice report" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/reviews/overview?range=30d#practice-review-counts",
 		);
 	},
 });
 
-/** Document reviews produce results without sending feedback. The calendar and practice table omit delivery figures. */
+/** Document reviews produce results without sending feedback. The calendar omit delivery figures. */
 export const DocumentsOnly = meta.story({
 	args: {
 		feedbackSupported: false,
@@ -101,6 +99,6 @@ export const CalendarFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load review activity")).toBeVisible();
-		await expect(canvas.getByRole("region", { name: "The queue" })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "AI spend" })).toBeVisible();
 	},
 });

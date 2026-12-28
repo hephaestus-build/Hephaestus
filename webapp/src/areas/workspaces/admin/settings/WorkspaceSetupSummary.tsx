@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CircleCheck } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleDashed, CircleHelp, Clock } from "lucide-react";
 import { type ReactElement, useId } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import { useSectionOpen } from "@/components/patterns/page/section-folds";
@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
 import {
 	ItemGroup,
+	ItemMedia,
 	Item,
 	ItemActions,
 	ItemContent,
@@ -99,20 +100,26 @@ export function WorkspaceSetupSummary({
 		state.status === "ready" ? (preferenceKey ?? `setup-details:${workspaceSlug}`) : undefined,
 		{ defaultOpen: !complete },
 	);
-	const completeLayout = open ? "w-full" : "space-y-0 self-end";
-	const overviewTitle = complete ? (
-		<span className="inline-flex items-center gap-1 text-muted-foreground">
-			<CircleCheck className="size-4" aria-hidden />
-			Setup complete
-		</span>
-	) : (
-		"Set up this workspace"
-	);
+	if (overview && complete) {
+		return (
+			<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+				<CircleCheck className="size-4" aria-hidden />
+				Setup complete
+			</span>
+		);
+	}
+	const remaining = facts.filter((row) => row.status !== "done");
 	return (
 		<Section
-			size={overview && complete ? "sm" : "lg"}
-			className={overview && complete ? completeLayout : undefined}
-			title={overview ? overviewTitle : "Setup details"}
+			size="md"
+			title={overview ? "Set up this workspace" : "Setup details"}
+			actions={
+				overview && state.status === "ready" ? (
+					<span className="text-sm text-muted-foreground">
+						{facts.length - remaining.length} of {facts.length} complete
+					</span>
+				) : undefined
+			}
 			id={id}
 			fold={{ open, onOpenChange }}
 		>
@@ -130,21 +137,113 @@ export function WorkspaceSetupSummary({
 					aria-labelledby={`${id}-title`}
 					aria-busy={state.status === "loading"}
 				>
-					{state.status === "loading"
-						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
-								<SetupRowSkeleton key={index} />
-							))
-						: facts.map((setupRow) => (
-								<SetupRow
-									key={setupRow.id}
-									row={setupRow}
-									workspaceSlug={workspaceSlug}
-									sourceKind={sourceKind}
-								/>
-							))}
+					{state.status === "loading" &&
+						Array.from({ length: SETUP_ROW_COUNT }, (_, index) => <SetupRowSkeleton key={index} />)}
+					{overview &&
+						state.status === "ready" &&
+						remaining.map((row) => (
+							<SetupAction
+								key={row.id}
+								row={row}
+								facts={state.facts}
+								workspaceSlug={workspaceSlug}
+							/>
+						))}
+					{!overview &&
+						state.status === "ready" &&
+						facts.map((setupRow) => (
+							<SetupRow
+								key={setupRow.id}
+								row={setupRow}
+								workspaceSlug={workspaceSlug}
+								sourceKind={sourceKind}
+							/>
+						))}
 				</ItemGroup>
 			)}
 		</Section>
+	);
+}
+
+function SetupAction({
+	row,
+	facts,
+	workspaceSlug,
+}: {
+	row: WorkspaceSetupRow;
+	facts: WorkspaceSetupFacts;
+	workspaceSlug: string;
+}) {
+	const { source } = facts;
+	const recent =
+		row.id === "firstReview" &&
+		row.status === "to-do" &&
+		(source === undefined || isScmProvider(source.kind));
+	const repositoryAction = () => {
+		switch (facts.repositories.status) {
+			case "not-connected": {
+				return source ? `Connect ${source.name}` : "Connect a source";
+			}
+			case "empty": {
+				return `Add a ${source && !isScmProvider(source.kind) ? "source" : "repository"}`;
+			}
+			case "problem": {
+				return `Check ${source?.name ?? "the connection"}`;
+			}
+			case "receiving-events":
+			case "synced":
+			case "syncing":
+			case "unknown":
+			case "waiting":
+			case "waiting-for-event": {
+				return row.title;
+			}
+		}
+	};
+	const actions = {
+		repositories: repositoryAction(),
+		practiceReviews: "Turn on reviews",
+		practices: "Choose practices",
+		reviewModel: "Choose a review model",
+		feedbackMode: "Choose a feedback mode",
+		firstReview: recent ? "Review recent work" : "Check the first review",
+	};
+	const unknown = row.status === "unknown";
+	const pendingIcon = row.status === "in-progress" ? Clock : CircleDashed;
+	const Icon = unknown ? CircleHelp : pendingIcon;
+	const action = unknown ? `Check ${row.title.toLowerCase()}` : actions[row.id];
+	const firstReviewNote = recent
+		? "Members can see results on their Practices pages. Hephaestus withholds feedback on merged work."
+		: undefined;
+	const description = unknown || row.status === "in-progress" ? row.summary : firstReviewNote;
+	return (
+		<li>
+			<Item
+				variant="row"
+				render={
+					recent ? (
+						<Link
+							to="/w/$workspaceSlug/admin/practices/review"
+							params={{ workspaceSlug }}
+							search={{ section: "past-work" }}
+						/>
+					) : (
+						rowLink(row.id, workspaceSlug, source?.kind)
+					)
+				}
+			>
+				<ItemMedia className="text-muted-foreground">
+					<Icon className="size-4" aria-hidden />
+				</ItemMedia>
+				<ItemContent>
+					<ItemTitle>{action}</ItemTitle>
+					{description !== undefined && <ItemDescription>{description}</ItemDescription>}
+				</ItemContent>
+				<ItemActions>
+					<ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+				</ItemActions>
+			</Item>
+		</li>
 	);
 }
 

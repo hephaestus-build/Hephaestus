@@ -14,6 +14,7 @@ export interface ReviewScope {
 	from?: string;
 	to?: string;
 	utcDates?: true;
+	liveOnly?: true;
 	itemKind?: KnownItemKind;
 	itemId?: string;
 	reviewId?: string;
@@ -81,6 +82,7 @@ export function readScope(search: ScopeSource): ReviewScope {
 		from: search.from,
 		to: search.to,
 		utcDates: search.utcDates,
+		...(search.liveOnly ? { liveOnly: true as const } : {}),
 		itemKind: search.itemKind,
 		itemId: search.itemId,
 		reviewId: search.reviewId,
@@ -111,6 +113,7 @@ export function clearedScopeFilters(): ReviewScope {
 		from: undefined,
 		to: undefined,
 		utcDates: undefined,
+		liveOnly: undefined,
 		itemKind: undefined,
 		itemId: undefined,
 		reviewId: undefined,

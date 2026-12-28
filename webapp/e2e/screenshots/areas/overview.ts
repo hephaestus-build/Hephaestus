@@ -316,6 +316,9 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 			since: createdAt,
 			progress: null,
 			heldForBudget: false,
+			operation: "REVIEW",
+			people: [],
+			delayReason: null,
 		})),
 		heldForBudget: 0,
 		oldestWaitingSince: waiting.at(-1)?.createdAt ?? null,
@@ -697,6 +700,19 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					defaultWorkCopyEnabled: false,
 				}),
 			),
+			http.get(`${ws}/overview/mentoring`, () =>
+				HttpResponse.json({ asOf: NOW, turns: 0, active: [] }),
+			),
+			http.get(`${ws}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
+			http.get(`${ws}/llm/usage/period`, () =>
+				HttpResponse.json({
+					from: daysAgo(30),
+					to: NOW,
+					partialHistory: false,
+					totals: [],
+					models: [],
+				}),
+			),
 			http.get(`${ws}/llm/usage`, () =>
 				HttpResponse.json({
 					...usage,
@@ -802,6 +818,27 @@ function courseReads(course: OverviewCourse, canAdminister: boolean) {
 					: overview.integrations.faults,
 			);
 		}),
+		http.get(`${workspace}/overview/mentoring`, () =>
+			HttpResponse.json({ asOf: NOW, turns: 12, active: [] }),
+		),
+		http.get(`${workspace}/practice-trials/comparisons/active`, () => HttpResponse.json([])),
+		http.get(`${workspace}/llm/usage/period`, () =>
+			HttpResponse.json({
+				from: daysAgo(30),
+				to: NOW,
+				partialHistory: false,
+				totals: [{ funding: "INSTANCE", confirmedUsd: spentUsd, unmeasured: 0 }],
+				models: [
+					{
+						funding: "INSTANCE",
+						confirmedUsd: spentUsd,
+						unmeasured: 0,
+						inputTokens: 0,
+						outputTokens: 0,
+					},
+				],
+			}),
+		),
 		http.get(`${workspace}/llm/usage`, () =>
 			canAdminister ? HttpResponse.json(usage) : new HttpResponse(null, { status: 403 }),
 		),

@@ -1,24 +1,24 @@
 import { noop, useQueries, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import {
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogOptions,
-	getLlmUsageReportOptions,
+	getPeriodUsageOptions,
+	getActivePracticeComparisonsOptions,
+	getPracticeComparisonOptions,
+	getMentoringActivityOptions,
 	getWorkspaceOverviewOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceBudgetSnapshot } from "@/areas/ai-models/admin/usage/WorkspaceBudgetSnapshot";
-import {
-	connectionNeedsAttention,
-	WorkspaceConnectionSnapshot,
-} from "@/areas/connections/admin/integrations/WorkspaceConnectionSnapshot";
+import { connectionNeedsAttention } from "@/areas/connections/admin/integrations/WorkspaceConnectionSnapshot";
 import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { recordLevel } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
 import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { WorkspaceNow } from "@/areas/reviews/admin/practice-reviews/WorkspaceNow";
 import { WorkspaceReviewActivity } from "@/areas/reviews/admin/practice-reviews/WorkspaceReviewActivity";
 import {
 	usePracticeReviewOverview,
@@ -59,7 +59,7 @@ const route = getRouteApi("/_authenticated/w/$workspaceSlug/overview");
 
 export function WorkspaceOverviewRoute() {
 	const { workspaceSlug } = route.useParams();
-	const { overviewMember } = route.useRouteContext();
+
 	const path = { workspaceSlug };
 	const options = getWorkspaceOverviewOptions({ path });
 	const query = useQuery({ ...options, refetchInterval: BACKGROUND_POLL_MS });
@@ -82,7 +82,7 @@ export function WorkspaceOverviewRoute() {
 			checkedAt === undefined
 				? undefined
 				: rangeScope(reviewRangeStart(checkedAt, "30d"), checkedAt),
-		member: overviewMember,
+
 		state,
 		onRetry: retry,
 		retrying: query.isRefetching,
@@ -97,30 +97,61 @@ export function WorkspaceOverviewRoute() {
 function OverviewDetails(
 	props: Pick<
 		React.ComponentProps<typeof WorkspaceOverviewPage>,
-		"workspaceSlug" | "member" | "state" | "onRetry" | "retrying" | "deliveryWindow"
+		"workspaceSlug" | "state" | "onRetry" | "retrying" | "deliveryWindow"
 	>,
 ) {
 	const { workspaceSlug, onRetry } = props;
-	const { range, detail } = route.useSearch();
+	const { range, detail, bucket } = route.useSearch();
 	const stack = parsePracticeReviewLevels(detail);
 	const controls = useDetailStack();
 	const opener = useDrawerOpener(stack.length > 0);
 	const setSearch = useSearchState();
 	const { getUserId } = useAuth();
 	const nowMs = useNow();
-	const now = new Date(nowMs);
+
 	const path = { workspaceSlug };
 	const from = range === ALL_TIME ? undefined : reviewRangeStart(nowMs, range);
-	const scope = from === undefined ? {} : rangeScope(from, nowMs);
-	const overview = usePracticeReviewOverview(workspaceSlug, from);
-	const previous = usePreviousReviewPeriod(workspaceSlug, from, range);
+	const scope = { ...(from === undefined ? {} : rangeScope(from, nowMs)), liveOnly: true as const };
+	const overview = usePracticeReviewOverview(workspaceSlug, from, true);
+	const previous = usePreviousReviewPeriod(workspaceSlug, from, range, true);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
 	const timing = usePracticeReviewTiming(workspaceSlug, from, overview);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const practices = useQuery(listPracticesOptions({ path }));
-	const usage = useQuery(
-		getLlmUsageReportOptions({ path, query: { month: now.toISOString().slice(0, 7) } }),
-	);
+	const period = from === undefined ? { allTime: true } : { from };
+	const usage = useQuery({
+		...getPeriodUsageOptions({ path, query: period }),
+		refetchInterval: BACKGROUND_POLL_MS,
+	});
+	const mentorRead = useQuery({
+		...getMentoringActivityOptions({ path, query: period }),
+		refetchInterval: ({ state }) =>
+			(state.data?.active.length ?? 0) > 0 ? 10_000 : BACKGROUND_POLL_MS,
+	});
+	const mentoring = panelState(mentorRead, (activity) => ({ status: "ready" as const, activity }));
+	const activeRead = useQuery({
+		...getActivePracticeComparisonsOptions({ path }),
+		refetchInterval: ({ state }) => ((state.data?.length ?? 0) > 0 ? 10_000 : BACKGROUND_POLL_MS),
+	});
+	const comparisons = panelState(activeRead, (data) => ({
+		status: "ready" as const,
+		comparisons: data,
+	}));
+	const [picked, setPicked] = useState<string>();
+	const selected =
+		comparisons.status === "ready"
+			? comparisons.comparisons.find((c) => c.comparisonId === picked)?.comparisonId
+			: undefined;
+	const comparisonRead = useQuery({
+		...getPracticeComparisonOptions({ path: { ...path, comparisonId: selected ?? "" } }),
+		enabled: selected !== undefined,
+		gcTime: 0,
+		refetchInterval: 10_000,
+	});
+	const comparison = panelState(comparisonRead, (data) => ({
+		status: "ready" as const,
+		tests: data.tests,
+	}));
 	const catalog = useQuery(getIntegrationCatalogOptions({ path }));
 	const entries = catalog.isError ? [] : (catalog.data ?? []);
 	const providers = entries
@@ -149,7 +180,7 @@ function OverviewDetails(
 			};
 		}),
 	}));
-	const budgetStatus = panelState(usage, (report) => ({ status: "ready" as const, report }));
+	const budgetStatus = panelState(usage, (data) => ({ status: "ready" as const, usage: data }));
 	const setup = useWorkspaceSetup(workspaceSlug);
 	const setupRows = setup.status === "ready" ? workspaceSetupRows(setup.facts) : [];
 	const practiceStatus = panelState(practices, (configured) => ({
@@ -171,6 +202,8 @@ function OverviewDetails(
 		["review time", timing],
 		["active practices", practiceStatus],
 		["AI spending", budgetStatus],
+		["mentoring", mentoring],
+		["Calibration", comparisons],
 		["the integration catalog", integrationStatus],
 		["connection sync status", syncStates.find(({ status }) => status === "error")],
 		["setup details", setup],
@@ -218,19 +251,16 @@ function OverviewDetails(
 						overview
 					/>
 				}
-				integrationStatus={
-					<WorkspaceConnectionSnapshot
+				now={
+					<WorkspaceNow
 						workspaceSlug={workspaceSlug}
-						view={integrationStatus}
-						noticeTools={
-							props.state.status === "ready"
-								? props.state.overview.integrations?.faults.map(({ tool }) => tool)
-								: undefined
-						}
+						queue={queue}
+						mentoring={mentoring}
+						comparisons={comparisons}
+						comparison={comparison}
+						selected={selected}
+						onSelect={setPicked}
 					/>
-				}
-				budgetStatus={
-					<WorkspaceBudgetSnapshot workspaceSlug={workspaceSlug} view={budgetStatus} now={now} />
 				}
 				reviewActivity={
 					<WorkspaceReviewActivity
@@ -239,14 +269,20 @@ function OverviewDetails(
 						workspaceSlug={workspaceSlug}
 						range={range}
 						onRangeChange={(next) => {
-							void setSearch((search) => ({ ...search, range: next }), { replace: true });
+							void setSearch((search) => ({ ...search, range: next, bucket: undefined }), {
+								replace: true,
+							});
 						}}
 						scope={scope}
 						overview={overview}
 						previous={previous}
-						queue={queue}
+						usage={budgetStatus}
+						mentoring={mentoring}
+						bucket={bucket}
+						onSelect={(value) => {
+							void setSearch((search) => ({ ...search, bucket: value }), { replace: true });
+						}}
 						timing={timing}
-						practices={practices.isError ? undefined : practices.data}
 					/>
 				}
 			/>

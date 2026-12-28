@@ -34,6 +34,8 @@ type CalendarProps = Pick<
 > & {
 	workspaceSlug: string;
 	provider?: ProviderType;
+	bucket?: number;
+	onSelect?: (date: number) => void;
 };
 
 export function WorkspaceReviewCalendar({
@@ -43,9 +45,14 @@ export function WorkspaceReviewCalendar({
 	previousName,
 	scope,
 	stages,
+	bucket,
+	onSelect,
 	workspaceSlug,
 }: CalendarProps) {
-	const [picked, setPicked] = useState<number>();
+	const [local, setLocal] = useState<number>();
+	const picked = onSelect ? bucket : local;
+	const setPicked = onSelect ?? setLocal;
+	const feedback = stages?.length === 1 && stages[0] === "feedback";
 	const busy = state.status === "loading" || state.stale;
 	const shown =
 		stages === undefined ? REVIEW_STAGES : REVIEW_STAGES.filter(({ key }) => stages.includes(key));
@@ -62,7 +69,7 @@ export function WorkspaceReviewCalendar({
 				<CardHeader>
 					<div className="flex flex-wrap items-center justify-between gap-3">
 						<div className="space-y-1">
-							<CardTitle>Review calendar</CardTitle>
+							<CardTitle>{feedback ? "Feedback history" : "Review calendar"}</CardTitle>
 							{comparison !== undefined && (
 								<p className={OVERVIEW_TYPE.note}>
 									<span className="mr-1 inline-block size-2 rounded-sm bg-muted-foreground" /> This
@@ -77,6 +84,8 @@ export function WorkspaceReviewCalendar({
 								overview={overview}
 								selected={selected}
 								stages={shown}
+								liveOnly={scope.liveOnly}
+								feedback={feedback}
 								workspaceSlug={workspaceSlug}
 								onSelect={setPicked}
 							/>
@@ -91,7 +100,11 @@ export function WorkspaceReviewCalendar({
 						/>
 					)}
 				</CardHeader>
-				<ul aria-busy={busy || undefined} aria-label="Review activity by date" className="divide-y">
+				<ul
+					aria-busy={busy || undefined}
+					aria-label={feedback ? "Feedback by date" : "Review activity by date"}
+					className="divide-y"
+				>
 					{shown.map((stage) => (
 						<li key={stage.key} className="space-y-2 py-4 first:pt-0 last:pb-0">
 							{overview === undefined ? (
@@ -149,6 +162,8 @@ function alignedBuckets(
 }
 
 function CalendarCases({
+	liveOnly,
+	feedback,
 	stages,
 	overview,
 	selected,
@@ -156,6 +171,8 @@ function CalendarCases({
 	onSelect,
 }: {
 	stages: readonly StageDef[];
+	liveOnly?: true;
+	feedback: boolean;
 	overview: ReviewOverview;
 	selected: ReviewBucket;
 	workspaceSlug: string;
@@ -166,6 +183,7 @@ function CalendarCases({
 		from: toUtcDayParam(from),
 		to: toUtcDayParam(new Date(to.getTime() - 1)),
 		utcDates: true,
+		liveOnly,
 	});
 	const dates = overview.buckets.map(({ start }) => ({
 		value: String(start.getTime()),
@@ -182,7 +200,7 @@ function CalendarCases({
 					}
 				}}
 			>
-				<SelectTrigger aria-label="Date in review activity">
+				<SelectTrigger aria-label={feedback ? "Date in feedback" : "Date in review activity"}>
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent aria-label="Dates counted">

@@ -102,6 +102,7 @@ const scope = {
 	selected: z.literal(true).optional().catch(undefined),
 	from: day,
 	to: day,
+	liveOnly: z.literal(true).optional().catch(undefined),
 	utcDates: z.literal(true).optional().catch(undefined),
 	groupSlug: multiValue,
 	practiceSlug: multiValue,
@@ -222,6 +223,7 @@ export function scopeQuery(search: Partial<ScopeSource>) {
 export function reviewTabCountsQuery(search: ReviewScope) {
 	return {
 		...scopeQuery(search),
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
 		itemKind: search.itemKind,
 		resultId: search.resultId,
@@ -238,6 +240,7 @@ export function reviewsQuery(
 		status: nonEmpty(search.status ?? []),
 		kind: search.kind,
 		queueState: search.queueState,
+		...(search.liveOnly ? { liveOnly: true } : {}),
 		itemId: search.itemId,
 		itemKind: search.itemKind,
 		sort: search.order,

@@ -24,6 +24,19 @@ beforeAll(
 
 beforeEach(() => {
 	server.use(
+		http.get("*/workspaces/acme/overview/mentoring", () =>
+			HttpResponse.json({ asOf: new Date(), turns: 1, active: [] }),
+		),
+		http.get("*/workspaces/acme/practice-trials/comparisons/active", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/llm/usage/period", () =>
+			HttpResponse.json({
+				from: new Date(),
+				to: new Date(),
+				partialHistory: false,
+				totals: [],
+				models: [],
+			}),
+		),
 		http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_USER" })),
 		http.get("*/workspaces/acme/conversation", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces", () =>
@@ -40,7 +53,9 @@ it("refuses a member before requesting any admin overview reads", async () => {
 		http.get("*/workspaces/acme/overview", read),
 		http.get("*/workspaces/acme/practices/reviews/overview", read),
 		http.get("*/workspaces/acme/practices/reviews/queue", read),
-		http.get("*/workspaces/acme/llm/usage", read),
+		http.get("*/workspaces/acme/llm/usage/period", read),
+		http.get("*/workspaces/acme/overview/mentoring", read),
+		http.get("*/workspaces/acme/practice-trials/comparisons/active", read),
 		http.get("*/workspaces/acme/connections/catalog", read),
 	);
 	const { router } = renderRouteAtWithRouter("/w/acme/overview");
@@ -81,8 +96,8 @@ it("keeps a known connection fault when another read fails", async () => {
 	expect(link.closest("a")?.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
 	expect(screen.getByText("Feedback outside Hephaestus is stopped.")).not.toBeNull();
 	await screen.findByText("We could not load review activity", undefined, ROUTE_RENDER_WAIT);
-	await screen.findByText("We could not load practice activity", undefined, ROUTE_RENDER_WAIT);
-	expect(screen.getByRole("region", { name: "The queue" })).not.toBeNull();
+
+	expect(screen.getByRole("heading", { name: "Now" })).not.toBeNull();
 	expect(screen.queryByText("Nothing needs an admin")).toBeNull();
 });
 
@@ -101,7 +116,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 		),
 		...reviewHandlers(),
 	);
-	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d");
+	const { router } = renderRouteAtWithRouter("/w/acme/overview?range=7d&bucket=123");
 	const table = await screen.findByRole("table", { name: "First in the queue" }, ROUTE_RENDER_WAIT);
 	await userEvent.click(within(table).getByRole("link"));
 	const drawer = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
@@ -114,7 +129,7 @@ it("returns to the selected Overview range when an admin closes a queue review",
 	await waitFor(() => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/acme/overview");
-		expect(router.state.location.search).toStrictEqual({ range: "7d" });
+		expect(router.state.location.search).toStrictEqual({ range: "7d", bucket: 123 });
 	}, ROUTE_RENDER_WAIT);
 });
 
@@ -139,4 +154,72 @@ it("keeps feedback figures out while the types of practices are still being chec
 	} finally {
 		practiceRead.resolve();
 	}
+});
+
+it("reads the same period for turns and spend and loads comparison tests only on demand", async () => {
+	const comparisonId = "671e5035-3280-42fd-8775-9fa346d39be9";
+	const startedAt = new Date();
+	const reads = new Map<string, string | null>();
+	const tests = vi.fn(() =>
+		HttpResponse.json({
+			comparisonId,
+			startedAt,
+			saved: {
+				capturedAt: startedAt,
+				expiresAt: startedAt,
+				caseRef: "saved-work",
+				itemId: "4",
+				itemVersion: "1",
+				limitations: [],
+			},
+			tests: [
+				{
+					version: 7,
+					reviewId: comparisonId,
+					practiceVersionId: comparisonId,
+					state: "RUNNING",
+					questions: [],
+				},
+			],
+		}),
+	);
+	server.use(
+		http.get("*/workspaces/acme/overview/mentoring", ({ request }) => {
+			reads.set("turns", new URL(request.url).searchParams.get("from"));
+			return HttpResponse.json({
+				asOf: startedAt,
+				turns: 1,
+				active: [{ operation: "TURN", state: "LEASED", count: 1, since: startedAt }],
+			});
+		}),
+		http.get("*/workspaces/acme/llm/usage/period", ({ request }) => {
+			reads.set("usage", new URL(request.url).searchParams.get("from"));
+			return HttpResponse.json({
+				from: startedAt,
+				to: startedAt,
+				partialHistory: false,
+				models: [],
+				totals: [],
+			});
+		}),
+		http.get("*/workspaces/acme/practice-trials/comparisons/active", () =>
+			HttpResponse.json([{ comparisonId, startedAt, running: true }]),
+		),
+		http.get(`*/workspaces/acme/practice-trials/comparisons/${comparisonId}`, tests),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter("/w/acme/overview?range=7d");
+	await screen.findByText("Mentoring · 1 turn", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("No usage recorded.", undefined, ROUTE_RENDER_WAIT);
+	expect(reads.get("turns")).toMatch(/T00:00:00(?:\.000)?Z$/u);
+	expect(reads.get("usage")).toBe(reads.get("turns"));
+	const toggle = await screen.findByRole(
+		"button",
+		{ name: /Calibration comparison/u },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(tests).not.toHaveBeenCalled();
+	await userEvent.click(toggle);
+	await screen.findByText("Version 7", undefined, ROUTE_RENDER_WAIT);
+	expect(tests).toHaveBeenCalledOnce();
 });

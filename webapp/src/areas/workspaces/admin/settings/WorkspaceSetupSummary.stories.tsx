@@ -395,14 +395,30 @@ export const RetryPending = meta.story({
 	},
 });
 
+/** Only unfinished tasks appear here. The server confirms completion. */
+export const Onboarding = meta.story({
+	args: { overview: true, state: { status: "ready", facts: fresh } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "Connect a source" })).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations/scm",
+		);
+		await expect(canvas.getByText("0 of 6 complete")).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "Set up this workspace" });
+		const { left } = toggle.getBoundingClientRect();
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle.getBoundingClientRect().left).toBe(left);
+		await userEvent.click(toggle);
+	},
+});
+
+/** Once setup is complete the page keeps a single status beside its title. */
 export const CompletedOverview = meta.story({
 	args: { workspaceSlug: "ase-complete", overview: true },
-	play: async ({ canvas, userEvent }) => {
-		const status = canvas.getByRole("button", { name: "Setup complete" });
-		await expect(status).toHaveAttribute("aria-expanded", "false");
-		await userEvent.click(status);
-		await expect(canvas.getByRole("link", { name: "Repositories" })).toBeVisible();
-		await userEvent.click(status);
-		await expect(status).toHaveAttribute("aria-expanded", "false");
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Setup complete")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.queryByText("Done")).toBeNull();
 	},
 });

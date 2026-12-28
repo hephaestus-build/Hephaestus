@@ -54,3 +54,12 @@ export const GitLab = meta.story({
 		);
 	},
 });
+
+/** The mentoring section links to feedback for the same selected UTC day as Reviews. */
+export const Mentoring = meta.story({
+	args: { state: readyReviewOverview(), stages: ["feedback"] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("combobox", { name: "Date in feedback" })).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "Results by outcome" })).toBeNull();
+	},
+});

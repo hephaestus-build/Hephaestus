@@ -1,29 +1,18 @@
-import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
+import { ListOrderedIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
-import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
-import {
-	REVIEW_CONTINUING_DEF,
-	reviewProgressWords,
-} from "@/components/practice-vocabulary/review-status-defs";
+import { statusToneClass } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { durationText } from "@/lib/dates";
-import { itemKindIcon, itemName } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
+import { WorkspaceRunRow } from "./WorkspaceRunRow";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -31,11 +20,9 @@ import { reviewLevel } from "./review-levels";
 import {
 	oldestWaitSeconds,
 	QUEUE_ROWS,
-	type QueueItemState,
 	type QueueState,
 	queueItemState,
 	queueTotal,
-	secondsUntilRead,
 	waitsLong,
 } from "./review-queue";
 import { ReviewListLink } from "./ReviewListLink";
@@ -46,43 +33,17 @@ export type ReviewQueueState = PanelState<{ queue: ReviewQueue }>;
 export interface ReviewQueueNowProps {
 	workspaceSlug: string;
 	state: ReviewQueueState;
+	embedded?: boolean;
 	openReview?: (reviewId: string) => ReactElement;
 }
 
 const reviewDrawer = (reviewId: string) => <DetailStackLink entry={reviewLevel(reviewId)} single />;
 
-/**
- * The status of a row: the review registry's words for running and queued, and a hold of its own,
- * since a review held for budget waits for the cap and not for a worker.
- */
-const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
-	running: {
-		label: "Running",
-		short: "Running",
-		icon: LoaderIcon,
-		badgeVariant: "secondary",
-		description: "Being run now.",
-	},
-	waiting: {
-		label: "Waiting",
-		short: "Waiting",
-		icon: ClockIcon,
-		badgeVariant: "secondary",
-		description: "Waiting for capacity.",
-	},
-	held: {
-		label: "On hold for budget",
-		short: "On hold",
-		icon: PauseIcon,
-		badgeVariant: "destructive",
-		description: "The monthly AI budget is used up or not chosen yet, so this review waits for it.",
-	},
-};
-
 export function ReviewQueueNow({
 	workspaceSlug,
 	state,
 	openReview = reviewDrawer,
+	embedded = false,
 }: ReviewQueueNowProps) {
 	let body: ReactNode;
 	if (state.status === "error") {
@@ -118,51 +79,22 @@ export function ReviewQueueNow({
 					: "flex-col",
 			)}
 		>
-			<FigureCaption
-				icon={ListOrderedIcon}
-				info={
-					<InfoTip label="About the queue">
-						<InfoLines lines={QUEUE_INFO} />
-					</InfoTip>
-				}
-			>
-				Now
-			</FigureCaption>
+			{!embedded && (
+				<FigureCaption
+					icon={ListOrderedIcon}
+					info={
+						<InfoTip label="About the queue">
+							Open a count to see the matching reviews. Open work to inspect a run.
+						</InfoTip>
+					}
+				>
+					Now
+				</FigureCaption>
+			)}
 			{body}
 		</div>
 	);
 }
-
-/**
- * The (i) beside "Now": what each figure counts. It names no figure that no list opens exactly, so
- * neither the pace nor the number of workers.
- */
-const QUEUE_INFO: readonly InfoLine[] = [
-	{
-		term: "Waiting",
-		text: "counts reviews that wait for capacity now, a retry included, but not those on hold. The count opens them.",
-	},
-	{
-		term: "Running",
-		text: "counts reviews that run now. The count opens them.",
-	},
-	{
-		term: "Continuing",
-		text: "marks a waiting review whose earlier attempts finished some of its practices. A slow AI provider can take several attempts. It counts as waiting.",
-	},
-	{
-		term: "On hold for budget",
-		text: "counts reviews that wait now because the monthly AI budget is used up or not chosen yet. A hold is red. The count opens them.",
-	},
-	{
-		term: "Oldest wait",
-		text: "is how long the first waiting review has waited; from 30 minutes it is marked. It opens that review while the review is among the first in line. It is left out while nothing waits.",
-	},
-	{
-		term: "Elapsed",
-		text: "is how long a review has run or waited. For a review on hold, it counts from its request.",
-	},
-];
 
 function QueueFigures({
 	workspaceSlug,
@@ -225,7 +157,9 @@ function QueueFigures({
 	}
 	return (
 		<>
-			{total > 0 && <FigureRow label="Queue now" figures={figures} />}
+			{total > 0 && (
+				<FigureRow label="Queue now" figures={figures.filter((figure) => figure.none !== true)} />
+			)}
 			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
 			{rows.length > 0 && <QueueTable queue={queue} rows={rows} openReview={openReview} />}
 			{total > rows.length && (
@@ -312,11 +246,10 @@ function QueueHold({
 
 /** The heads of the queue's table, small and muted, so the rows carry the eye. */
 const QUEUE_HEAD = cn("h-auto px-0 pb-1", OVERVIEW_TYPE.caption);
-const QUEUE_CELL = "px-0 py-0.5";
 
 /**
  * The first reviews in line as a small table: the work, which opens the review, the state and how
- * long it has run or waited. It names no developer (ADR 0125). Each column lines up down the rows;
+ * long it has run or waited.  Each column lines up down the rows;
  * the work takes what room is left and truncates first, so the time is never cut off. A held
  * review's time runs from its request, since its hold points at the next check of the cap.
  */
@@ -346,77 +279,9 @@ function QueueTable({
 			</TableHeader>
 			<TableBody>
 				{rows.map((item) => (
-					<QueueRow key={item.jobId} queue={queue} item={item} openReview={openReview} />
+					<WorkspaceRunRow key={item.jobId} queue={queue} item={item} openReview={openReview} />
 				))}
 			</TableBody>
 		</Table>
-	);
-}
-
-function QueueRow({
-	queue,
-	item,
-	openReview,
-}: {
-	queue: ReviewQueue;
-	item: ReviewQueueItem;
-	openReview: typeof reviewDrawer;
-}) {
-	const state = queueItemState(item);
-	// A review between attempts waits like any other, but it moved on: saying only "Waiting" reads as stuck.
-	const def =
-		state === "waiting" && item.progress?.continuing === true
-			? { ...REVIEW_CONTINUING_DEF, short: REVIEW_CONTINUING_DEF.label }
-			: QUEUE_ITEM_DEFS[state];
-	const progress = reviewProgressWords(item.progress);
-	const Icon = itemKindIcon(item.item.kind);
-	const name = itemName(item.item);
-	const title = item.item.title ?? item.item.label;
-	const StateIcon = def.icon;
-	return (
-		<TableRow variant="static" divider="none">
-			{/* The work wraps within its column so the state and time stay visible. */}
-			<TableCell className={cn(QUEUE_CELL, "max-w-0 pr-4")}>
-				<InlineLink
-					tone="action"
-					className="max-w-full items-start text-start"
-					title={title}
-					render={openReview(item.reviewId)}
-				>
-					<Icon className="size-3.5 shrink-0" aria-hidden />
-					<span className="min-w-0 wrap-anywhere whitespace-normal">
-						<span>{name}</span>
-						{name !== title && (
-							<>
-								<span className="hidden sm:inline"> · </span>
-								<span className="block sm:inline">{title}</span>
-							</>
-						)}
-					</span>
-				</InlineLink>
-			</TableCell>
-			<TableCell className={cn(QUEUE_CELL, "pr-4", OVERVIEW_TYPE.label)}>
-				<span
-					className="inline-flex items-center gap-1.5"
-					title={progress === undefined ? def.label : `${def.label}: ${progress}`}
-				>
-					<StateIcon
-						aria-hidden
-						className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))}
-					/>
-					{def.short}
-					{progress !== undefined && (
-						<span className="text-muted-foreground tabular-nums">
-							{`· ${item.progress?.practicesEnded ?? 0} of ${item.progress?.practicesTotal ?? 0}`}
-							{/* The title is not read on touch or by every screen reader, so the noun is in the text. */}
-							<span className="sr-only"> practices finished</span>
-						</span>
-					)}
-				</span>
-			</TableCell>
-			<TableCell numeric className={cn(QUEUE_CELL, OVERVIEW_TYPE.label)}>
-				{durationText(secondsUntilRead(queue, item.since))}
-			</TableCell>
-		</TableRow>
 	);
 }
