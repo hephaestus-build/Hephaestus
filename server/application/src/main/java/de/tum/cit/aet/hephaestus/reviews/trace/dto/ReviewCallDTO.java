@@ -14,18 +14,37 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewCallDTO(
         @NonNull UUID id,
-        @Nullable UUID parentId,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        UUID parentId,
+
         @NonNull ReviewStepKind kind,
-        @Nullable String practiceSlug,
-        @Nullable String phase,
-        @Nullable String label,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String practiceSlug,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String phase,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String label,
+
         @NonNull State state,
-        @Nullable Model model,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        Model model,
+
         @NonNull Instant startedAt,
-        @Nullable Instant endedAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        Instant endedAt,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long inputTokens,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long outputTokens,
-        @Nullable FailureReason failureReason,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FailureReason failureReason,
+
         @NonNull ContentState contentState) {
 
     @Schema(name = "ReviewCallContentState")

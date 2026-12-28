@@ -10,7 +10,7 @@ class ReviewStepContentTest extends BaseUnitTest {
     @Test
     void shouldMaskKeysInFieldNamesAndEveryTextValue() {
         var json = new JsonMapper();
-        String key = "ghp_" + "Z".repeat(36);
+        String key = "ghp_" + "aZ12".repeat(9);
         var original = json.createObjectNode().put("label", key);
         original.putArray("refused")
                 .addObject()

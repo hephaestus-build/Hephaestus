@@ -41,6 +41,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Profile("!specs & !cds-training")
 @RequiredArgsConstructor
 public class ReviewStepController {
+    private static final int REFUSED_BYTES = 512 * 1024;
+    private static final int LOG_BYTES = 512 * 1024;
+
     private final ReviewSteps steps;
     private final JsonMapper json;
 
@@ -113,8 +116,9 @@ public class ReviewStepController {
             values.forEach(searched::add);
         }
         content.set("searched", searched);
+        limit(refused, REFUSED_BYTES + 4096);
         content.set("refused", refused);
-        limit(content, 2 * STANDARD.answerBytes());
+        limit(content, REFUSED_BYTES + STANDARD.answerBytes() + 16 * 1024);
         if (reason == null) limit(content.path("answer"), STANDARD.answerBytes());
         steps.end(run.fence(), id, new ReviewSteps.Finish(reason, content));
     }
@@ -127,7 +131,7 @@ public class ReviewStepController {
         if (!lines.isArray() || !lines.valueStream().allMatch(JsonNode::isString))
             throw refused("Give the log as a list of lines.");
         var masked = ReviewStepContent.masked(lines);
-        limit(masked, STANDARD.answerBytes());
+        limit(masked, LOG_BYTES);
         steps.log(run.fence(), id, masked);
     }
 

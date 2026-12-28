@@ -83,11 +83,7 @@ class WorkflowFiles {
             if (dependency == null) return true;
             if (dependency.containsKey("workflow.json") || !dependency.containsKey(ENTRY)) return false;
             dependency.forEach((dependencyPath, dependencyText) -> {
-                String fullPath =
-                        dependencyPath.startsWith(FROZEN) ? dependencyPath : FROZEN + name + "/" + dependencyPath;
-                var earlier = frozen.putIfAbsent(fullPath, dependencyText);
-                if (earlier != null && !earlier.equals(dependencyText))
-                    throw problem(path, text, 0, "Called workflows use different versions of " + fullPath + ".");
+                frozen.put(FROZEN + name + "/" + dependencyPath, dependencyText);
             });
             return true;
         }));

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO.PhaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -27,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -79,7 +81,7 @@ public class ReviewStepsService {
                 ReviewContentState.SHOWN,
                 stillShown
                         ? found.stream()
-                                .map(step -> row(step, contents(step, Set.of())))
+                                .map(step -> row(step, contents(step, Set.of()), phase(step, workflows)))
                                 .toList()
                         : List.of(),
                 stillShown ? workflows : List.of());
@@ -157,13 +159,20 @@ public class ReviewStepsService {
     }
 
     private static ReviewCallDTO row(ReviewStepView step, ContentState contents) {
+        return row(
+                step,
+                contents,
+                contents == ContentState.KEPT ? data(step).path("phase").asString(null) : null);
+    }
+
+    private static ReviewCallDTO row(ReviewStepView step, ContentState contents, @Nullable String phase) {
         var data = data(step);
         return new ReviewCallDTO(
                 step.id(),
                 step.parentId(),
                 step.kind(),
                 step.practiceSlug(),
-                contents == ContentState.KEPT ? data.path("phase").asString(null) : null,
+                phase,
                 contents == ContentState.KEPT ? data.path("label").asString(null) : null,
                 step.state(),
                 step.model(),
@@ -173,6 +182,19 @@ public class ReviewStepsService {
                 step.outputTokens(),
                 step.failureReason(),
                 contents);
+    }
+
+    private static @Nullable String phase(ReviewStepView step, List<ReviewCallsDTO.WorkflowDTO> workflows) {
+        String stored = data(step).path("phase").asString(null);
+        if (stored == null) return null;
+        return workflows.stream()
+                .filter(workflow ->
+                        workflow.practiceSlug() == null || Objects.equals(workflow.practiceSlug(), step.practiceSlug()))
+                .flatMap(workflow -> workflow.meta().phases().stream())
+                .map(PhaseDTO::title)
+                .filter(stored::equals)
+                .findFirst()
+                .orElse(null);
     }
 
     private static JsonNode data(ReviewStepView step) {

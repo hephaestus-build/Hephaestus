@@ -66,7 +66,7 @@ class ReviewStepControllerTest extends BaseUnitTest {
         when(run.kind()).thenReturn(AgentRunKind.REVIEW);
         when(run.fence()).thenReturn(fence);
         var id = UUID.randomUUID();
-        String key = "ghp_" + "A".repeat(36);
+        String key = "ghp_" + "aB12".repeat(9);
         var body = json.createObjectNode().put("answer", key);
         body.putArray("refused").addObject().put("answer", key).put("reason", key);
         routes.end(run, id, body);

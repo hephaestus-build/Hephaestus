@@ -104,7 +104,7 @@ class ReviewSteps {
             Long practice = call.practice() == null ? null : practiceId(workspace, job.getReviewId(), call.practice());
             var parent = call.parent();
             if (parent == null) {
-                if (practice != null || call.kind() != ReviewStepKind.WORKFLOW) throw refused("Invalid root call.");
+                if (call.kind() != ReviewStepKind.WORKFLOW) throw refused("An agent needs a parent workflow.");
             } else {
                 var enclosing = steps.parent(workspace, claim, job.getEvidenceCopyId(), parent)
                         .orElseThrow(() -> refused("The parent workflow is closed or unknown."));

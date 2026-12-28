@@ -122,7 +122,13 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     private ReviewSteps.Begin rootCall() {
         return new ReviewSteps.Begin(
-                CanonicalDigest.sha256Hex("root"), null, ReviewStepKind.WORKFLOW, null, null, null, null);
+                CanonicalDigest.sha256Hex("root"),
+                null,
+                ReviewStepKind.WORKFLOW,
+                null,
+                null,
+                pending.scenario().practice().getSlug(),
+                null);
     }
 
     private UUID root() {

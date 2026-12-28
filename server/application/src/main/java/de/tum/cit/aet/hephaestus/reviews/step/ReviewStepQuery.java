@@ -71,10 +71,10 @@ public class ReviewStepQuery {
         if (!frozen.isEmpty())
             return frozen.entrySet().stream()
                     .flatMap(entry -> {
-                        var path = entry.getKey().split("/", 2);
-                        var name = path.length == 2 ? path[1] : path[0];
-                        if (path[0].equals("review") || path[0].equals("default"))
-                            return practiceSlugs == null
+                        var path = entry.getKey().split("/");
+                        var name = path[path.length - 1];
+                        if (path.length == 1 && (name.equals("review") || name.equals("default")))
+                            return name.equals("default") || practiceSlugs == null
                                     ? Stream.of(new ReviewCallsDTO.WorkflowDTO(null, name, entry.getValue()))
                                     : Stream.empty();
                         if (!shown.containsValue(path[0])) return Stream.empty();
@@ -100,12 +100,17 @@ public class ReviewStepQuery {
                     var slug = Objects.requireNonNull(shown.get(entry.getKey()));
                     metadata.add(new ReviewCallsDTO.WorkflowDTO(slug, workflow.name(), meta));
                     workflow.files().entrySet().stream()
-                            .filter(file -> file.getKey().matches("workflows/[^/]+/workflow\\.ts"))
+                            .filter(file -> file.getKey().matches("(workflows/[^/]+/)+workflow\\.ts"))
                             .sorted(Map.Entry.comparingByKey())
                             .forEach(file -> metadata.add(new ReviewCallsDTO.WorkflowDTO(
-                                    slug, file.getKey().split("/")[1], workflows.meta(file.getValue()))));
+                                    slug, workflowName(file.getKey()), workflows.meta(file.getValue()))));
                 });
         return List.copyOf(metadata);
+    }
+
+    private static String workflowName(String entry) {
+        String[] parts = entry.split("/");
+        return parts[parts.length - 2];
     }
 
     private List<ReviewStepView> read(

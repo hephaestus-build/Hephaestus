@@ -231,7 +231,7 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
                s.started_at AS "startedAt", s.ended_at AS "endedAt",
                CASE WHEN s.status='RUNNING' AND
                          (j.status<>'RUNNING' OR j.run_id<>s.run_id OR j.attempt<>s.job_attempt
-                           OR j.admission_digest IS NOT NULL) THEN 'STOPPED' ELSE s.status END AS "status",
+                           OR j.evidence_copy_id IS DISTINCT FROM s.evidence_copy_id OR j.admission_digest IS NOT NULL) THEN 'STOPPED' ELSE s.status END AS "status",
                CASE WHEN :id IS NOT NULL THEN CAST(s.content AS text)
                     WHEN s.content IS NOT NULL THEN CAST(jsonb_build_object('label',s.content->'label',
                           'phase',s.content->'phase') AS text) END AS "content",

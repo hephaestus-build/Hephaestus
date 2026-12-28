@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.contract;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -15,6 +16,7 @@ public record WorkflowContentDTO(
     public static final String REWRITE = "This workflow is written for an earlier version of Hephaestus. "
             + "Rewrite workflow.ts, or remove it to use the default.";
 
+    @Schema(name = "PracticeWorkflowState")
     public enum State {
         READY,
         NEEDS_REWRITE
