@@ -55,3 +55,8 @@ export interface Call {
 	log?: { at: number; text: string }[];
 	tokens?: number;
 }
+
+export interface CallNames {
+	people: Readonly<Record<string, string>>;
+	practices: Readonly<Record<string, string>>;
+}

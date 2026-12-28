@@ -12,14 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate, durationBetween } from "@/lib/dates";
 import { countOf } from "./lineage-chain";
-import type { Call } from "./review-call-types";
-import { callTree } from "./review-calls";
+import type { Call, CallNames } from "./review-call-types";
+import { callTree, type CallNode, personName, practiceName } from "./review-calls";
 import { ReviewCallDetail } from "./ReviewCallDetail";
 import { WorkflowFacts } from "./WorkflowFacts";
 
 const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
 	calls: readonly Call[];
+	names?: CallNames;
 	/** Omit to show only the summary of each call. */
 	detail?: {
 		selected?: string;
@@ -27,47 +28,59 @@ export interface ReviewCallListProps {
 		renderRelated?: (id: string) => ReactNode;
 	};
 }
-type Detail = ReviewCallListProps["detail"];
+type Options = Omit<ReviewCallListProps, "calls">;
 
-export function ReviewCallList({ calls, detail }: ReviewCallListProps) {
+export function ReviewCallList({ calls, ...options }: ReviewCallListProps) {
 	if (calls.length === 0) {
 		return <p className="text-muted-foreground">No calls were recorded.</p>;
 	}
 	return (
 		<ol aria-label="Review calls" className="min-w-0 space-y-3 text-sm">
-			{callTree(calls).map(({ call, phases }) => (
-				<li key={call.id} className="space-y-1">
-					<CallRow call={call} detail={detail} />
-					{[...phases].map(([phase, agents]) => (
-						<AgentGroup
-							key={JSON.stringify([phase])}
-							phase={phase}
-							calls={agents}
-							detail={detail}
-						/>
-					))}
-				</li>
+			{callTree(calls).map((node) => (
+				<Branch key={node.call.id} node={node} {...options} />
 			))}
 		</ol>
 	);
 }
 
-function AgentGroup({ calls, phase, detail }: ReviewCallListProps & { phase?: string }) {
+function Branch({ node: { call, phases }, ...options }: Options & { node: CallNode }) {
+	return (
+		<li className="space-y-1">
+			<CallRow call={call} {...options} />
+			{[...phases].map(([phase, nodes]) => (
+				<CallGroup key={JSON.stringify([phase])} phase={phase} nodes={nodes} {...options} />
+			))}
+		</li>
+	);
+}
+
+function containsCall(node: CallNode, id: string): boolean {
+	return (
+		node.call.id === id ||
+		[...node.phases.values()].some((group) => group.some((child) => containsCall(child, id)))
+	);
+}
+
+function CallGroup({ nodes, phase, ...options }: Options & { nodes: CallNode[]; phase?: string }) {
 	const [all, setAll] = useState(false);
-	const rest = calls.slice(CALLS_OPEN).filter((call) => call.id !== detail?.selected);
-	const failed = rest.filter((call) => call.status === "FAILED").length;
+	const selected = options.detail?.selected;
+	const tail = nodes.slice(CALLS_OPEN);
+	const current =
+		selected === undefined ? undefined : tail.find((node) => containsCall(node, selected));
+	const rest = tail.filter((node) => node !== current);
+	const visible = all ? nodes : nodes.slice(0, CALLS_OPEN);
+	if (!all && current) {
+		visible.push(current);
+	}
+	const failed = rest.filter(({ call }) => call.status === "FAILED").length;
 	const more = `Show ${countOf(rest.length, "more call", "more calls")}`;
 	return (
 		<div className="space-y-2 border-l pt-2 pl-4">
 			{phase !== undefined && <p className="font-medium">{phase}</p>}
-			<ol aria-label={phase ?? "Agent calls"} className="space-y-3">
-				{calls.map((call, index) =>
-					all || index < CALLS_OPEN || detail?.selected === call.id ? (
-						<li key={call.id}>
-							<CallRow call={call} detail={detail} />
-						</li>
-					) : null,
-				)}
+			<ol aria-label={phase ?? "Calls"} className="space-y-3">
+				{visible.map((node) => (
+					<Branch key={node.call.id} node={node} {...options} />
+				))}
 			</ol>
 			{rest.length > 0 && (
 				<Button variant="link" size="inline" onClick={() => setAll(!all)}>
@@ -78,7 +91,7 @@ function AgentGroup({ calls, phase, detail }: ReviewCallListProps & { phase?: st
 	);
 }
 
-function CallRow({ call, detail }: { call: Call; detail: Detail }) {
+function CallRow({ call, detail, names }: Options & { call: Call }) {
 	const { asked, kind, status, startedAt, model } = call;
 	const workflow = "workflow" in asked ? asked : undefined;
 	const title = call.label ?? workflow?.workflow ?? REVIEW_CALL_KIND_LABELS[kind];
@@ -104,7 +117,12 @@ function CallRow({ call, detail }: { call: Call; detail: Detail }) {
 			</div>
 			{workflow && (
 				<p className="wrap-anywhere">
-					{[workflow.practices.join(", "), workflow.people.join(", ")].filter(Boolean).join(" · ")}
+					{[
+						workflow.practices.map((key) => practiceName(key, names)).join(", "),
+						workflow.people.map((id) => personName(id, names)).join(", "),
+					]
+						.filter(Boolean)
+						.join(" · ")}
 				</p>
 			)}
 			{call.facts && <WorkflowFacts facts={call.facts} />}
@@ -120,7 +138,7 @@ function CallRow({ call, detail }: { call: Call; detail: Detail }) {
 					<CollapsibleContent>
 						{detail.selected === call.id && (
 							<>
-								<ReviewCallDetail call={call} />
+								<ReviewCallDetail call={call} names={names} />
 								{detail.renderRelated?.(call.id)}
 							</>
 						)}
