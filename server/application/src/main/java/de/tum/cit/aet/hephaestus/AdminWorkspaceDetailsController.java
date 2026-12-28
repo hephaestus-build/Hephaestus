@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCatalog.AdminI
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService.OwnerCandidateDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -44,6 +46,7 @@ class AdminWorkspaceDetailsController {
     private final LlmUsageService usageDetails;
     private final LlmModelService models;
     private final ConnectionCatalog connections;
+    private final SyncStatusService syncStatus;
     private final Clock clock;
 
     @GetMapping("/{workspaceId}")
@@ -59,7 +62,8 @@ class AdminWorkspaceDetailsController {
                 month.toString(),
                 spend,
                 models.sharedWithWorkspace(workspaceId),
-                connections.adminHealth(List.of(workspaceId)).getOrDefault(workspaceId, List.of()));
+                connections.adminHealth(List.of(workspaceId)).getOrDefault(workspaceId, List.of()),
+                syncStatus.latestSuccessfulSyncs(List.of(workspaceId)).get(workspaceId));
     }
 
     @GetMapping("/{workspaceId}/owner-candidates")
@@ -84,5 +88,6 @@ class AdminWorkspaceDetailsController {
             @NonNull String month,
             @NonNull AdminWorkspaceLlmUsageDTO usage,
             @NonNull List<SharedAdminModelDTO> sharedModels,
-            @NonNull List<AdminIntegrationHealthDTO> integrations) {}
+            @NonNull List<AdminIntegrationHealthDTO> integrations,
+            @Nullable Instant lastSuccessfulSyncAt) {}
 }

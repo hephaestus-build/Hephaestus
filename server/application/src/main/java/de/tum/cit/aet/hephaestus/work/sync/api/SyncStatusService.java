@@ -28,9 +28,12 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -99,6 +102,15 @@ public class SyncStatusService {
 
     private SyncConnections.Source requireSource(long workspaceId, long connectionId) {
         return syncConnections.findForSync(workspaceId, connectionId).orElseThrow();
+    }
+
+    public Map<Long, Instant> latestSuccessfulSyncs(Collection<Long> workspaceIds) {
+        return workspaceIds.isEmpty()
+                ? Map.of()
+                : syncJobRepository.findAdminLatestSync(workspaceIds, SyncJobStatus.SUCCESSFUL).stream()
+                        .collect(Collectors.toMap(
+                                SyncJobRepository.AdminLatestSync::workspaceId,
+                                SyncJobRepository.AdminLatestSync::finishedAt));
     }
 
     public ConnectionSyncStatusDTO getStatus(long workspaceId, long connectionId) {

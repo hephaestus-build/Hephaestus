@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
@@ -31,7 +32,6 @@ import java.time.Clock;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -52,6 +52,7 @@ class InstanceOverviewService {
     private final EmailAdminController email;
     private final WorkspaceAdminService workspaces;
     private final ConnectionCatalog connections;
+    private final SyncStatusService syncStatus;
     private final GitHubInstallationAdoptionService installations;
     private final LlmUsageAdminService usage;
     private final LlmModelService models;
@@ -63,7 +64,7 @@ class InstanceOverviewService {
 
     InstanceOverviewDTO overview() {
         var spaces = check("workspaces", workspaces::listAll);
-        var refused = spaces == null ? null : check("integrations", () -> refusedWorkspaceIds(spaces));
+        var refusals = spaces == null ? null : check("integrations", () -> refusedConnections(spaces));
         var spend = check("model_usage", this::usage);
         var shared = check("shared_models", models::enabledSharedModels);
         var reports = check("product_feedback", feedback::attentionCounts);
@@ -86,7 +87,23 @@ class InstanceOverviewService {
                                 .mapToLong(ShownCount::people)
                                 .sum(),
                 spaces == null ? null : spaces.stream().anyMatch(space -> space.memberCount() == null),
-                refused == null ? null : (long) refused.size(),
+                refusals == null
+                        ? null
+                        : refusals.stream()
+                                .map(InstanceOverviewDTO.WorkspaceConnectionFaultDTO::workspaceId)
+                                .distinct()
+                                .count(),
+                refusals,
+                spaces == null
+                        ? null
+                        : spaces.stream()
+                                .filter(space -> !space.hasOwner()
+                                        && (space.status() == WorkspaceStatus.ACTIVE
+                                                || (space.status() == WorkspaceStatus.SUSPENDED
+                                                        && space.closingAt() != null)))
+                                .map(space ->
+                                        new InstanceOverviewDTO.WorkspaceRepairDTO(space.id(), space.displayName()))
+                                .toList(),
                 spaces == null || spend == null
                         ? null
                         : (long) withoutBudget(spaces, spend).size(),
@@ -104,8 +121,19 @@ class InstanceOverviewService {
 
     InstanceOverviewDTO.AdminWorkspaceHealthDTO workspaceHealth() {
         var spaces = workspaces.listAll();
+        var ids = spaces.stream().map(AdminWorkspaceViewDTO::id).toList();
+        var health = connections.adminHealth(ids);
+        var latestSync = syncStatus.latestSuccessfulSyncs(ids);
         return new InstanceOverviewDTO.AdminWorkspaceHealthDTO(
-                refusedWorkspaceIds(spaces), withoutBudget(spaces, usage()));
+                ids.stream()
+                        .filter(id -> health.getOrDefault(id, List.of()).stream()
+                                .anyMatch(AdminIntegrationHealthDTO::refused))
+                        .toList(),
+                withoutBudget(spaces, usage()),
+                ids.stream()
+                        .map(id -> new InstanceOverviewDTO.WorkspaceOperationalStatusDTO(
+                                id, health.getOrDefault(id, List.of()), latestSync.get(id)))
+                        .toList());
     }
 
     boolean hasResearch() {
@@ -116,11 +144,15 @@ class InstanceOverviewService {
         return usage.getReport(YearMonth.now(clock.withZone(ZoneOffset.UTC)));
     }
 
-    private List<Long> refusedWorkspaceIds(List<AdminWorkspaceViewDTO> spaces) {
+    private List<InstanceOverviewDTO.WorkspaceConnectionFaultDTO> refusedConnections(
+            List<AdminWorkspaceViewDTO> spaces) {
         var ids = spaces.stream().map(AdminWorkspaceViewDTO::id).toList();
-        return connections.adminHealth(ids).entrySet().stream()
-                .filter(row -> row.getValue().stream().anyMatch(AdminIntegrationHealthDTO::refused))
-                .map(Map.Entry::getKey)
+        var health = connections.adminHealth(ids);
+        return spaces.stream()
+                .flatMap(space -> health.getOrDefault(space.id(), List.of()).stream()
+                        .filter(AdminIntegrationHealthDTO::refused)
+                        .map(connection -> new InstanceOverviewDTO.WorkspaceConnectionFaultDTO(
+                                space.id(), space.displayName(), connection.kind(), connection.refusedSince())))
                 .toList();
     }
 

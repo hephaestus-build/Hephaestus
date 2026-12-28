@@ -16,6 +16,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import lombok.RequiredArgsConstructor;
@@ -93,14 +94,25 @@ public class ConnectionCatalog {
                             var problems = ConnectionProblems.of(facts).stream()
                                     .map(ConnectionProblem::type)
                                     .toList();
-                            boolean refused = problems.contains(ConnectionProblemType.CREDENTIAL_REFUSED)
-                                    || problems.contains(ConnectionProblemType.PROVIDER_REFUSED)
-                                    || problems.contains(ConnectionProblemType.PROVIDER_SUSPENDED)
+                            boolean refused = problems.stream().anyMatch(ConnectionCatalog::isRefusal)
                                     || row.reported().containsKey(ConnectionProblemType.CREDENTIAL_REFUSED);
-                            return new AdminIntegrationHealthDTO(row.kind(), row.state(), problems, refused);
+                            var refusedSince = row.reported().entrySet().stream()
+                                    .filter(report -> isRefusal(report.getKey()))
+                                    .map(report -> report.getValue().since())
+                                    .filter(Objects::nonNull)
+                                    .min(Instant::compareTo)
+                                    .orElse(null);
+                            return new AdminIntegrationHealthDTO(
+                                    row.kind(), row.state(), problems, refused, refusedSince);
                         })
                         .toList()));
         return result;
+    }
+
+    private static boolean isRefusal(ConnectionProblemType problem) {
+        return problem == ConnectionProblemType.CREDENTIAL_REFUSED
+                || problem == ConnectionProblemType.PROVIDER_REFUSED
+                || problem == ConnectionProblemType.PROVIDER_SUSPENDED;
     }
 
     public record AdminIntegrationHealthDTO(
@@ -109,7 +121,9 @@ public class ConnectionCatalog {
             @NonNull List<ConnectionProblemType> problems,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean refused) {}
+            boolean refused,
+
+            @Nullable Instant refusedSince) {}
 
     /**
      * Whether an ended connection of the family still waits for an erasure that is due. The owners erase by family, so

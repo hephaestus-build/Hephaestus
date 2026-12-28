@@ -62,6 +62,18 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
+    record AdminLatestSync(long workspaceId, Instant finishedAt) {}
+
+    @WorkspaceAgnostic("Instance administration reads completion times only for the selected team workspaces")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository$AdminLatestSync(
+            j.workspaceId, MAX(j.finishedAt))
+        FROM SyncJob j
+        WHERE j.workspaceId IN :workspaceIds AND j.status IN :successful AND j.finishedAt IS NOT NULL
+        GROUP BY j.workspaceId
+        """)
+    List<AdminLatestSync> findAdminLatestSync(Collection<Long> workspaceIds, Collection<SyncJobStatus> successful);
+
     /** Most recent finished job of one of {@code types}. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndTypeInAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobType> types, Collection<SyncJobStatus> statuses);
