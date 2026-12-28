@@ -278,7 +278,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
 
     private Practice groupedPractice() {
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.workspace());
+        group.setWorkspaceId(scenario.workspace().getId());
         group.setSlug("filtered-group");
         group.setName("Filtered group");
         return versions.create(new PracticeVersionService.NewPractice(

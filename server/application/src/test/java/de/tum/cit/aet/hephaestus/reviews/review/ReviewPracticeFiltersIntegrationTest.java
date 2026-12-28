@@ -151,7 +151,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
             @Autowired PracticeGroupRepository groups, @Autowired PracticeRepository practices) {
         data.repositoryPractice(scenario, scan, true);
         var group = new PracticeGroup();
-        group.setWorkspace(scenario.owner().workspace());
+        group.setWorkspaceId(scenario.owner().workspace().getId());
         group.setSlug("file-checks");
         group.setName("File checks");
         var practice = practices.findById(file.getPracticeId()).orElseThrow();
