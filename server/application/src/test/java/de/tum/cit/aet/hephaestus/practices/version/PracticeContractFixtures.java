@@ -30,8 +30,6 @@ public final class PracticeContractFixtures {
                 title,
                 number,
                 (long) number,
-                true,
-                true,
                 null,
                 about,
                 title + " matters.",

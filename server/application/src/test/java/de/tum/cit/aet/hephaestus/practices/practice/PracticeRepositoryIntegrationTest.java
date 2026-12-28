@@ -490,8 +490,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(before.title()).isEqualTo("Describe the change");
         assertThat(before.meaningKey())
                 .isEqualTo(versionRows.findById(firstId).orElseThrow().getMeaningKey());
-        assertThat(before.readable()).isTrue();
-        assertThat(before.reviewedByHephaestus()).isTrue();
         assertThat(before.about()).isEqualTo("AUTHOR");
         assertThat(before.whyItMatters()).isEqualTo("Makes the change clear.");
         assertThat(before.whatGoodLooksLike()).isEqualTo("The description explains the purpose.");

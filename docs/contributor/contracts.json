@@ -683,8 +683,6 @@
 				"title: String?",
 				"meaningKey: long",
 				"currentMeaningKey: Long?",
-				"reviewedByHephaestus: boolean",
-				"readable: boolean",
 				"scannedKind: String?",
 				"about: String?",
 				"whyItMatters: String?",

@@ -8,8 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -23,7 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -51,9 +48,6 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private Practices practices;
-
-    @Autowired
-    private PracticeVersionService versions;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -151,30 +145,6 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         assertThat(byDefault.permits(owner, itemReview)).isTrue();
         teamMentor(owner, true);
         assertThat(byDefault.permits(owner, scan)).isTrue();
-    }
-
-    @Test
-    void shouldRefuseAScanWhileKeepingTheFactsOfItsUnreadablePin() {
-        var scanned = scans.scenario();
-        long owner = Objects.requireNonNull(scanned.owner().workspace().getId());
-        UUID scan = scans.scan(scanned, ReviewStatus.RUNNING, Instant.now()).getId();
-        var practice = scanned.owner().practice();
-        var pinned = practice.getCurrentVersion();
-        long pin = Objects.requireNonNull(pinned.getId());
-        versions.append(practice, DefinitionTestFixtures.rename(versions.definitionOf(pinned), "New scan title"), null);
-        assertThat(practice.getCurrentVersion().getId()).isNotEqualTo(pin);
-        assertThat(listing(owner).permits(owner, scan)).isTrue();
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update("UPDATE practice_version SET definition = definition - 'guidance' WHERE id = ?", pin);
-        });
-
-        var facts =
-                Objects.requireNonNull(practices.versions(owner, Set.of(pin)).get(pin));
-        assertThat(facts.practiceId()).isEqualTo(practice.getId());
-        assertThat(facts.readable()).isFalse();
-        assertThat(listing(owner).permits(owner, scan)).isFalse();
     }
 
     /** A scan pin that Practices does not answer for cannot be checked, so no model call runs for it. */

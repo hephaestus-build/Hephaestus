@@ -118,8 +118,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                                 title,
                                 PRACTICE_VERSION,
                                 PRACTICE_VERSION,
-                                true,
-                                true,
                                 null,
                                 null,
                                 null,

@@ -330,7 +330,6 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(meanings.versions(workspace, Set.of(old)).get(old));
         assertThat(facts.id()).isEqualTo(old);
         assertThat(facts.number()).isEqualTo(9);
-        if (stored.contains("{reviewOn}")) assertThat(facts.readable()).isFalse();
         assertRefused(Reason.CANNOT_RUN, () -> changes.use(ctx, List.of(new Target(slug, first, old))));
         assertRefused(
                 Reason.CANNOT_RUN,

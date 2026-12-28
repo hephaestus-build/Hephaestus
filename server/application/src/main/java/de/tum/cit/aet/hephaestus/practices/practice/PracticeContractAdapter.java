@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeFeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.QuestionChanges;
@@ -29,7 +27,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @RequiredArgsConstructor
@@ -39,7 +36,6 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
     private final ReviewPracticeFilterRepository filters;
-    private final JsonMapper mapper;
 
     @Override
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
@@ -153,7 +149,6 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
 
     private VersionFacts facts(Practice practice, PracticeVersion version, @Nullable Long currentMeaningKey) {
         var definition = version.getDefinition();
-        var readable = PracticeDefinition.readable(mapper, definition) != null;
         var guidance = definition.path("guidance");
         return new VersionFacts(
                 Objects.requireNonNull(version.getId()),
@@ -163,8 +158,6 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
                 version.getName(),
                 version.getMeaningKey(),
                 currentMeaningKey,
-                ReviewedByKind.HEPHAESTUS.name().equals(text(definition.path("reviewedBy"), "by")),
-                readable,
                 text(definition.path("scan"), "itemKind"),
                 text(definition, "about"),
                 text(guidance, "whyItMatters"),
