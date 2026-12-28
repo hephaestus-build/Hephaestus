@@ -1729,14 +1729,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewEngines engines;
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldEndTheLostReviewOfAnotherEngineAtItsNextClaimAndKeepSealedResults(boolean sealed) throws Exception {
+    @Test
+    void shouldEndTheLostMeasurementOfAnotherEngineAtItsNextClaim() throws Exception {
         UUID id = runningJobOwnedBy("dead", Instant.now(), 0);
         var job = jobRepository.findById(id).orElseThrow();
         jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", job.getReviewId());
-        var result = sealed ? admitWithResult(id) : null;
-        if (sealed) jdbc.update("UPDATE review SET sealed_at=now() WHERE id=?", job.getReviewId());
         spentBeforeItWasLost(id, 2);
         markForSwitch();
         assertThat(engineOf(id)).isEqualTo("before-steps");
@@ -1749,8 +1746,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(usageCalls(id))
                 .as("each call of the lost attempt counts once")
                 .containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
-        if (result != null)
-            assertThat(practiceResultRepository.findById(result.getId())).isPresent();
         assertThat(jdbc.queryForObject(
                         "SELECT EXISTS (SELECT 1 FROM feedback WHERE workspace_id=? AND review_id=?)",
                         Boolean.class,

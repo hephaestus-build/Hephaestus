@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.TeamVersionElements;
+import jakarta.validation.Validator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -64,9 +65,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewAnswersTest extends BaseUnitTest {
@@ -103,21 +107,21 @@ class ReviewAnswersTest extends BaseUnitTest {
                 assignment,
                 ReviewKind.ITEM,
                 finding("context/document.txt", null, "Open the draft.", null, null),
-                Map.of());
+                whole(assignment));
         assertThat(ambiguous.refused()).contains("Give the line or a longer unique quote");
         var selected = answers.assess(
                 files,
                 assignment,
                 ReviewKind.ITEM,
                 finding("context/document.txt", 2, "Open  the draft.", null, null),
-                Map.of());
+                whole(assignment));
         assertThat(citation(selected).startLine()).isEqualTo(2);
         var corrected = answers.assess(
                 files,
                 assignment,
                 ReviewKind.ITEM,
                 finding("context/document.txt", 45, "Final answer.", null, null),
-                Map.of());
+                whole(assignment));
         assertThat(citation(corrected).startLine()).isEqualTo(3);
     }
 
@@ -138,7 +142,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 null,
                 null);
 
-        assertThat(answers.assess(files, assignment, ReviewKind.ITEM, answer, Map.of())
+        assertThat(answers.assess(files, assignment, ReviewKind.ITEM, answer, whole(assignment))
                         .refused())
                 .contains("Quote words that are available", "captured source declared by this practice");
     }
@@ -170,15 +174,15 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding("log.txt", null, "existing", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
-                .contains("Quote a line added or removed");
+                .contains("If the change did not cause it");
         assertThat(answers.assess(
                                 files,
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding("log.txt", null, "add that", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .isNull();
         assertThat(citation(answers.assess(
@@ -186,7 +190,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding("log.txt", null, "remove this", true, null),
-                                Map.of()))
+                                whole(assignment)))
                         .side())
                 .isEqualTo(CitationSide.OLD);
     }
@@ -213,7 +217,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding("board.txt", null, "Ask about the date.\nAsk about the place.", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .contains("First note", "Second note");
     }
@@ -241,7 +245,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding(path + "#/messages/1/text", null, "Another person's words", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .contains("participant under review");
         assertThat(answers.assess(
@@ -249,9 +253,32 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding(path + "#/messages/0/text", null, "My words", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Bo", "Ada"})
+    void shouldRequireTheReviewedParticipantsQuoteFirstEvenWithTheSameDisplayName(String otherName) throws IOException {
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
+        var assignment = assignment(item, new ItemVersion("thread:1", null), 31L, THREAD);
+        String path = "context/conversation_thread.json";
+        register(THREAD, path, path, """
+                {"messages":[{"accountId":"31","author":"Ada","text":"Which version did you test?"},
+                             {"accountId":"42","author":"%s","text":"Maybe the latest one."}]}
+                """.formatted(otherName));
+        var answers = captured(item.kind(), List.of());
+        var other = new Answer.Evidence(path, 2, "Maybe the latest one.", null);
+        var own = new Answer.Evidence(path, 1, "Which version did you test?", null);
+
+        for (var ordered : List.of(List.of(other, own), List.of(own, other))) {
+            var result = new Answer.Result(
+                    ResultOutcome.MET, "The participant asks for a version.", ordered, null, null, null);
+            var verdict = answers.assess(files, assignment, ReviewKind.ITEM, result, whole(assignment));
+            if (ordered.getFirst().equals(own)) assertThat(verdict.refused()).isNull();
+            else assertThat(verdict.refused()).contains("participant under review first");
+        }
     }
 
     @Test
@@ -272,7 +299,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding(path, 1, "Their own words", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .contains("participant under review");
         assertThat(answers.assess(
@@ -280,7 +307,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding(path, 1, "My own words", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .isNull();
     }
@@ -298,6 +325,15 @@ class ReviewAnswersTest extends BaseUnitTest {
                 null,
                 null);
 
+        assertThat(answers.assess(
+                                files,
+                                assignment,
+                                ReviewKind.ITEM,
+                                finding("doc.txt", null, "Run the command.", null, null),
+                                read)
+                        .notRead())
+                .as("A finding after an unsuccessful read cannot claim that a test was missing in its wording.")
+                .isTrue();
         var measured = answers.assess(
                 files,
                 assignment,
@@ -333,7 +369,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding(path, null, "Another review", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .contains("reviewer under review");
         assertThat(answers.assess(
@@ -341,14 +377,19 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.ITEM,
                                 finding(path, null, "My review", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .isNull();
     }
 
     @Test
     void shouldRequireAWholeReadToAdmitMetAndMissing() throws IOException {
-        var assignment = document(DOC);
+        var assignment = assignment(
+                new ItemRef(1, 2, new ItemKind("docs.document"), 9L, null, null),
+                new ItemVersion("docs:1", null),
+                null,
+                DOC,
+                ReadNeed.COMPLETE);
         register(DOC, "doc.txt", "doc.txt", "Run the command.\n");
         var answers = captured(assignment.item().kind(), List.of());
         var read = Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.PART, null, null, null));
@@ -383,6 +424,33 @@ class ReviewAnswersTest extends BaseUnitTest {
                 });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWithholdAnAbsenceClaimWhenTheWorkflowLeftOutFileSixty(boolean mentionsMissing) throws IOException {
+        var assignment = assignment(
+                new ItemRef(1, 2, new ItemKind("docs.document"), 9L, null, null),
+                new ItemVersion("docs:1", null),
+                null,
+                DOC,
+                ReadNeed.COMPLETE);
+        register(DOC, "doc.txt", "doc.txt", "Run the command.\n");
+        var answers = captured(assignment.item().kind(), List.of());
+        var problem = new Answer.Problem(
+                "You shipped this without tests",
+                "The reviewer needs a check.",
+                Severity.MINOR,
+                List.of(new Answer.Evidence("doc.txt", 1, "Run the command.", null)),
+                mentionsMissing ? "a test" : null);
+        var result = new Answer.Result(
+                ResultOutcome.NOT_MET, "The review found no test.", null, List.of(problem), null, null);
+        var read = Map.of(DOC.value(), new Answer.SourceRead(Answer.Read.WHOLE, "59 of 60 files", null, null));
+
+        var verdict = answers.assess(files, assignment, ReviewKind.ITEM, result, read);
+
+        assertThat(verdict.notRead()).isTrue();
+        assertThat(verdict.candidate()).isNull();
+    }
+
     @Test
     void shouldRequireAQuoteFromTheFileTheScanReviews() throws IOException {
         var item = new ItemRef(1, 2, new ItemKind("scm.file"), null, 9L, "run.txt");
@@ -395,7 +463,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                                 assignment,
                                 ReviewKind.SCAN,
                                 finding("helper.txt", null, "Launch the helper.", null, null),
-                                Map.of())
+                                whole(assignment))
                         .refused())
                 .contains("Quote the file this scan reviews");
     }
@@ -409,6 +477,13 @@ class ReviewAnswersTest extends BaseUnitTest {
                 List.of(problem(path, line, quote, removed, missing)),
                 null,
                 null);
+    }
+
+    private static Map<String, Answer.SourceRead> whole(ReviewAssignmentSnapshot assignment) {
+        return assignment.practice().definition().reads(assignment.practice().level()).sources().stream()
+                .collect(Collectors.toMap(
+                        source -> source.source().value(),
+                        source -> new Answer.SourceRead(Answer.Read.WHOLE, null, null, null)));
     }
 
     private static Answer.Problem problem(
@@ -440,10 +515,15 @@ class ReviewAnswersTest extends BaseUnitTest {
 
     private static ReviewAssignmentSnapshot assignment(
             ItemRef item, ItemVersion version, @Nullable Long person, SourceKind source) {
+        return assignment(item, version, person, source, ReadNeed.REQUIRED);
+    }
+
+    private static ReviewAssignmentSnapshot assignment(
+            ItemRef item, ItemVersion version, @Nullable Long person, SourceKind source, ReadNeed need) {
         var level = item.path() == null ? PracticeLevel.ITEM : PracticeLevel.MEMBER;
         var definition = mock(PracticeDefinition.class);
         when(definition.reads(level))
-                .thenReturn(new PracticeReads("3.2.0", List.of(new PracticeReadSource(source, ReadNeed.REQUIRED))));
+                .thenReturn(new PracticeReads("3.2.0", List.of(new PracticeReadSource(source, need))));
         var practice = mock(PinnedPractice.class);
         when(practice.definition()).thenReturn(definition);
         when(practice.level()).thenReturn(level);
@@ -523,6 +603,6 @@ class ReviewAnswersTest extends BaseUnitTest {
                 mock(ResultAdmissionService.class),
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
-                mock(jakarta.validation.Validator.class));
+                mock(Validator.class));
     }
 }

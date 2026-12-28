@@ -388,6 +388,43 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
+    @Test
+    void shouldDeliverOneCommentFromTheAdmittedResultsOfAnEarlierEngine() throws Exception {
+        boolean silent = SilentModeRows.isOn(jdbc);
+        SilentModeRows.turnOff(jdbc);
+        try {
+            var onWork = delivering(IdentityProviderType.GITHUB);
+            var practice = practice(
+                    onWork.work().workspace(),
+                    "names-its-change",
+                    AboutRole.AUTHOR,
+                    List.of(read("scm.pull-request.core")));
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+            sandbox.prepare(() -> {});
+            sandbox.pointOutTitle("The title does not name what changed.", "The title names what changes.");
+            var review = requested(onWork.work(), practice);
+            dispatcher.dispatch();
+            sandbox.drive(review);
+            assertThat(practicesWithResults(onWork.work(), review)).containsExactly(practice.getId());
+            jdbc.update(
+                    "UPDATE review SET engine_build='before-steps' WHERE workspace_id=? AND id=?",
+                    onWork.work().workspace().getId(),
+                    review);
+
+            String comment = "Name the part of the project that changed in the title.";
+            runtime.settleWithComment(review, comment, false);
+            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc);
+
+            assertThat(onWork.posted())
+                    .singleElement()
+                    .satisfies(post -> assertThat(post.body()).contains(comment));
+        } finally {
+            SilentModeRows.set(jdbc, silent);
+        }
+    }
+
     /** A pull request whose comments a scripted provider keeps. */
     private record OnWork(Work work, ScriptedCommentThreads threads, String thread) {
         List<ScriptedCommentThreads.Comment> posted() {
@@ -1459,10 +1496,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
         assertThat(membership(reviewId, whole))
                 .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "READINESS_REFUSED");
+                .containsEntry("reason", "EVIDENCE_NOT_READ");
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "READINESS_REFUSED");
+                .containsEntry("stop_reason", "EVIDENCE_NOT_READ");
         assertNoResultAndNoFeedback(work, reviewId);
     }
 
@@ -1484,10 +1521,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("reason", "ROLE_UNAVAILABLE");
         assertThat(membership(reviewId, whole))
                 .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "READINESS_REFUSED");
+                .containsEntry("reason", "EVIDENCE_NOT_READ");
         assertThat(reviewRow(reviewId))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "READINESS_REFUSED");
+                .containsEntry("stop_reason", "EVIDENCE_NOT_READ");
         assertNoResultAndNoFeedback(work, reviewId);
     }
 

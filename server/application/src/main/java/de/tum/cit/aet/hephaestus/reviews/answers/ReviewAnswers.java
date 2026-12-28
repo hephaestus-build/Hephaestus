@@ -57,6 +57,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -289,15 +290,7 @@ public class ReviewAnswers {
                     null,
                     problem.severity(),
                     masked(problem.what()),
-                    masked(Objects.requireNonNullElseGet(
-                            problem.why(),
-                            () -> Objects.requireNonNullElse(
-                                    assignment
-                                            .practice()
-                                            .definition()
-                                            .guidance()
-                                            .whyItMatters(),
-                                    ""))),
+                    explanation(assignment, problem.why()),
                     witnesses,
                     new StateBasis(""),
                     null));
@@ -305,7 +298,7 @@ public class ReviewAnswers {
         captured.checkAuthor(result, citations, exampleCitation, errors);
         if (!errors.isEmpty()) return new Verdict(null, String.join(" ", errors), false);
         if (read == null) return new Verdict(null, null, false);
-        var notRead = captured.unread(result.outcome(), claimsAbsence, required, read, needsRepositorySearch, searched);
+        var notRead = captured.unread(result.outcome(), required, read, needsRepositorySearch, searched);
         if (notRead != null) return new Verdict(null, notRead, true);
         var coverage = captured.coverage(read);
         var evidence = new ResultEvidence(
@@ -392,7 +385,6 @@ public class ReviewAnswers {
         @Nullable
         String unread(
                 ResultOutcome outcome,
-                boolean claimsAbsence,
                 List<SourceKind> required,
                 Map<String, Answer.SourceRead> read,
                 boolean needsRepositorySearch,
@@ -408,15 +400,17 @@ public class ReviewAnswers {
             var missing = new ArrayList<String>();
             for (var source : needed) {
                 var measurement = read.get(source.value());
+                boolean completeSource = sources.get(source) == ReadNeed.COMPLETE;
+                boolean partialAllowed =
+                        sources.get(source) == ReadNeed.REQUIRED && outcome != ResultOutcome.DOES_NOT_APPLY;
                 if (measurement == null
-                        || measurement.state() != Answer.Read.WHOLE
                         || !evidence.availableSources().contains(source)
-                        || claimsAbsence && (evidence.entriesCutOff(source) || measurement.leftOut() != null))
+                        || (!partialAllowed && measurement.state() != Answer.Read.WHOLE)
+                        || (completeSource && (evidence.entriesCutOff(source) || measurement.leftOut() != null)))
                     missing.add(source.value());
             }
             if (needsRepositorySearch
                     && (searched.stream().noneMatch(pattern -> !pattern.isBlank())
-                            || evidence.entriesCutOff(TREE)
                             || !evidence.availableSources().contains(TREE))) missing.add(TREE.value());
             if (!missing.isEmpty()) return "The review did not read all of " + String.join(", ", missing) + ".";
             if (outcome == ResultOutcome.DOES_NOT_APPLY && opened.isEmpty())
@@ -450,7 +444,7 @@ public class ReviewAnswers {
                         || measurement.state() != Answer.Read.WHOLE
                         || !whole(source)
                         || measurement.leftOut() != null
-                        || measurement.gaps() != null && !measurement.gaps().isEmpty()) {
+                        || (measurement.gaps() != null && !measurement.gaps().isEmpty())) {
                     var reason = !evidence.availableSources().contains(source)
                             ? OmissionReason.UNAVAILABLE
                             : measurement != null && measurement.state() == Answer.Read.PART
@@ -534,9 +528,14 @@ public class ReviewAnswers {
             var matches = new ArrayList<EvidenceCitation>(2);
             var onLine = new ArrayList<EvidenceCitation>(2);
             var leftOut = new AtomicBoolean();
+            var actualLine = new AtomicReference<String>();
             for (var text : texts.values()) {
                 var body = files.readText(text.stagedPath(), text.sha256()).orElse(null);
                 if (body == null) continue;
+                if (value.line() != null && actualLine.get() == null)
+                    body.lines().skip(value.line() - 1L).findFirst().ifPresent(line -> {
+                        if (!line.contains(LeftOutWords.MARKER)) actualLine.set(summary(CredentialForm.mask(line)));
+                    });
                 var source = new SourceKind(text.source());
                 String witness = sourcePath(source, text);
                 if (witness.isEmpty()) continue;
@@ -575,9 +574,15 @@ public class ReviewAnswers {
                         leftOut.get() && selected.isEmpty()
                                 ? "Quote words that are available to review in " + path + "."
                                 : matches.size() > 1
-                                        ? "Give the line or a longer unique quote in " + path + "."
-                                        : "Quote a unique place in a captured source declared by this practice at "
-                                                + path + ".");
+                                        ? "Give the line or a longer unique quote in " + path + " at "
+                                                + matches.stream()
+                                                        .map(match -> Integer.toString(match.startLine()))
+                                                        .collect(Collectors.joining(" or "))
+                                                + "."
+                                        : actualLine.get() != null
+                                                ? "Quote the captured line \"" + actualLine.get() + "\"."
+                                                : "Quote a unique place in a captured source declared by this practice at "
+                                                        + path + ".");
                 return null;
             }
             var citation = selected.getFirst();
@@ -675,10 +680,11 @@ public class ReviewAnswers {
         void checkAuthor(List<EvidenceCitation> citations, Set<String> errors) {
             Long person = assignment.developerId();
             if (person == null) return;
+            List<EvidenceCitation> first = citations.isEmpty() ? List.of() : List.of(citations.getFirst());
             String item = assignment.item().kind().value();
             if (item.equals("chat.thread")
-                    && !authored(citations, THREAD, "/messages/\\d+", "accountId", person.toString()))
-                errors.add("Quote a turn written by the participant under review.");
+                    && !authored(first, THREAD, "/messages/\\d+", "accountId", person.toString()))
+                errors.add("Put a turn by the participant under review first.");
             if (item.equals("scm.pull_request_review")) {
                 var capturedThreads = readRecord(REVIEW_THREADS);
                 String author = capturedThreads == null
@@ -688,14 +694,10 @@ public class ReviewAnswers {
                                 .path("authorId")
                                 .asString("");
                 boolean own = !author.isEmpty()
-                        && (authored(citations, REVIEW_THREADS, "/reviewDecisions/\\d+", "authorId", author)
-                                || authored(citations, "context/comments.json", "/\\d+", "author_id", author)
+                        && (authored(first, REVIEW_THREADS, "/reviewDecisions/\\d+", "authorId", author)
+                                || authored(first, "context/comments.json", "/\\d+", "author_id", author)
                                 || authored(
-                                        citations,
-                                        "context/general_comments.json",
-                                        "/comments/\\d+",
-                                        "authorId",
-                                        author));
+                                        first, "context/general_comments.json", "/comments/\\d+", "authorId", author));
                 if (!own) errors.add("Quote a review or comment written by the reviewer under review.");
             }
         }
@@ -734,18 +736,28 @@ public class ReviewAnswers {
 
     private record Match(int start, int end, int firstLine, int lastLine) {}
 
-    private record Folded(String text, int[] starts, int[] ends) {}
+    private static final class Folded {
+        final String text;
+        final int[] starts;
+        final int[] ends;
+
+        Folded(String text, int[] starts, int[] ends) {
+            this.text = text;
+            this.starts = starts;
+            this.ends = ends;
+        }
+    }
 
     private static final Pattern MARKS = Pattern.compile("(?m)^[+\\- ]?\\d+\\| ?");
     private static final Pattern ENTITY = Pattern.compile("&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);");
 
-    /** A quote keeps its own coordinates when a tool rendered its whitespace or masked a credential. */
+    /* A quote keeps its own coordinates when a tool rendered its whitespace or masked a credential. */
     private static void locations(String text, String quote, Consumer<Match> found) {
-        String needle = fold(quote, false).text();
+        String needle = fold(quote, false).text;
         if (needle.isEmpty()) return;
         var direct = fold(text, false);
         if (emitMatches(text, direct, needle, found)) return;
-        var unmarked = fold(MARKS.matcher(quote).replaceAll(""), false).text();
+        var unmarked = fold(MARKS.matcher(quote).replaceAll(""), false).text;
         if (!needle.equals(unmarked) && emitMatches(text, direct, unmarked, found)) return;
         if (quote.contains("***")) {
             var masked = fold(text, true);
@@ -759,9 +771,9 @@ public class ReviewAnswers {
         int line = 1;
         int offset = 0;
         boolean matched = false;
-        for (int at = body.text().indexOf(needle); at >= 0; at = body.text().indexOf(needle, at + 1)) {
-            int start = body.starts()[at];
-            int end = body.ends()[at + needle.length() - 1];
+        for (int at = body.text.indexOf(needle); at >= 0; at = body.text.indexOf(needle, at + 1)) {
+            int start = body.starts[at];
+            int end = body.ends[at + needle.length() - 1];
             while (offset < start) if (text.charAt(offset++) == '\n') line++;
             int last = line;
             for (int i = start; i < end; i++) if (text.charAt(i) == '\n') last++;
@@ -827,6 +839,13 @@ public class ReviewAnswers {
                 marker = text.indexOf(LeftOutWords.MARKER, marker + 1))
             if (marker + LeftOutWords.MARKER.length() > start) return true;
         return false;
+    }
+
+    private static String explanation(ReviewAssignmentSnapshot assignment, @Nullable String effect) {
+        if (effect != null && !effect.isBlank()) return masked(effect);
+        var definition = assignment.practice().definition();
+        var reason = definition.guidance().whyItMatters();
+        return masked(reason == null || reason.isBlank() ? summary(definition.criteria()) : reason);
     }
 
     private static String summary(String reason) {

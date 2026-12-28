@@ -368,7 +368,10 @@ public class ReviewJobClaimService {
             return claimToWithhold(job, fence, assigned, CompositionStop.NO_MODEL);
 
         // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
-        if (runs.requireFacts(job.run()).spentAttempts() > maxRetries && (composing || retained))
+        int spent = composing
+                ? ReviewRunKind.spentOnComposition(runs, job)
+                : runs.requireFacts(job.run()).spentAttempts();
+        if (spent > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
         boolean programsOnly = !composing && ReviewJob.withoutModel(job.getConfigSnapshot());

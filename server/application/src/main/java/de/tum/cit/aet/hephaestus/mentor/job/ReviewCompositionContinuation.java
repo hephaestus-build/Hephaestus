@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -263,7 +264,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
             return;
         }
         // A stopped repair is not pending; reading it again here would see the row from before the stop's update.
-        if (runs.requireFacts(job.run()).spentAttempts() > capacity.reviewRetries())
+        if (ReviewRunKind.spentOnComposition(runs, job) > capacity.reviewRetries())
             repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");
         else if (repairs.pending(job.getWorkspaceId(), job.getReviewId())) {
             resume.resumeComposition(job.getWorkspaceId(), job.getReviewId());

@@ -133,8 +133,8 @@ public class ReviewInputFiles {
         root.put("trial", assignments.review(job).kind() == ReviewKind.TRIAL);
         var strong = root.putObject("models").putNull("quick").putObject("strong");
         strong.put("id", model == null ? "program" : model.upstreamModelId());
-        strong.put(
-                "contextTokens", model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000));
+        int contextTokens = model == null ? 128_000 : Objects.requireNonNullElse(model.contextWindow(), 128_000);
+        strong.put("contextTokens", contextTokens);
         var efforts = strong.putArray("efforts");
         if (model != null && model.reasoningEffort() != null) {
             switch (model.reasoningEffort()) {

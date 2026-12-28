@@ -159,6 +159,16 @@ public class ReviewRunKind implements RunOwner {
         return runs.requireFacts(job.run()).spentAttempts();
     }
 
+    /** Measurement retries do not spend a composition's chance to deliver admitted results. */
+    public static int spentOnComposition(AgentRuns runs, ReviewJob job) {
+        int spent = runs.requireFacts(job.run()).spentAttempts();
+        var measurement = job.getHandedOffRunId();
+        if (measurement == null) return spent;
+        return runs.facts(new AgentRunRef(measurement, job.getWorkspaceId()))
+                .map(before -> Math.max(0, spent - before.spentAttempts()))
+                .orElse(spent);
+    }
+
     /**
      * Whether an admitted attempt goes on to the run that composes its feedback. A trial never composes (ADR 0118), and
      * neither does a seal that chose another producer than LEGACY (ADR 0160): its producer acts on the sealed review.
@@ -203,10 +213,15 @@ public class ReviewRunKind implements RunOwner {
     @Transactional
     public boolean cancelInvalidatedRun(AgentRunRef run) {
         var job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
-        if (job == null || !job.inputsErased()) return false;
-        if (job.getStatus() != ReviewJobStatus.QUEUED && job.getStatus() != ReviewJobStatus.RUNNING) return false;
-        lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
-        return true;
+        if (job == null || (job.getStatus() != ReviewJobStatus.QUEUED && job.getStatus() != ReviewJobStatus.RUNNING))
+            return false;
+        if (job.inputsErased()) {
+            lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
+            return true;
+        }
+        return !ResultAdmissionService.isAdmitted(job)
+                && spentAttempts(job) >= runs.capacity().reviewRetries()
+                && engines.check(job.getWorkspaceId(), job.getReviewId()) == ReviewEngines.Check.ENDED;
     }
 
     /**
@@ -528,6 +543,8 @@ public class ReviewRunKind implements RunOwner {
     boolean retriesExhausted(ReviewJob job, boolean staged) {
         int limit = runs.capacity().reviewRetries();
         int spent = spentAttempts(job);
-        return ResultAdmissionService.isAdmitted(job) ? spent >= limit + WITHHOLD_ATTEMPTS : !staged && spent > limit;
+        return ResultAdmissionService.isAdmitted(job)
+                ? spentOnComposition(runs, job) >= limit + WITHHOLD_ATTEMPTS
+                : !staged && spent > limit;
     }
 }

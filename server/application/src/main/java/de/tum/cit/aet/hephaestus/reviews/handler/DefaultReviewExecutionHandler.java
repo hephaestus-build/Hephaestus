@@ -257,8 +257,8 @@ public class DefaultReviewExecutionHandler {
                             decision.ready() ? ReviewPracticeStatus.READY : ReviewPracticeStatus.WITHHELD,
                             decision.ready()
                                     ? null
-                                    : decision.checks().stream()
-                                                    .anyMatch(check -> check.reasons()
+                                    : decision.sourceChecks().stream()
+                                                    .anyMatch(check -> check.reasonCodes()
                                                             .contains(SourceReadinessReason.SOURCE_INCOMPLETE))
                                             ? ReviewStopReason.EVIDENCE_NOT_READ.name()
                                             : ReviewStopReason.READINESS_REFUSED.name(),
@@ -518,7 +518,9 @@ public class DefaultReviewExecutionHandler {
                                     default -> {}
                                 }
                             }
-                        } else if (read.need() == ReadNeed.COMPLETE && CapturedEvidence.entriesCutOff(available))
+                        } else if (read.need() == ReadNeed.COMPLETE
+                                && !available.readsAsComplete()
+                                && CapturedEvidence.entriesCutOff(available))
                             missing.add(SourceReadinessReason.SOURCE_INCOMPLETE);
                     }
                     return new SourceReadinessCheck(
