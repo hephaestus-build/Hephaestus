@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
-import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
@@ -136,6 +135,7 @@ public final class SandboxReviewClaims {
                 mock(ReviewAttemptPreparation.class),
                 terminal(context),
                 context.getBean(ReviewRunKind.class),
+                context.getBean(ReviewEnd.class),
                 context.getBean(ProviderOutages.class),
                 transactions,
                 context.getBean(ObjectMapper.class),
@@ -147,9 +147,6 @@ public final class SandboxReviewClaims {
 
     public static ReviewJobTerminal terminal(ApplicationContext context) {
         return new ReviewJobTerminal(
-                context.getBean(ReviewJobRepository.class),
-                context.getBean(AgentRuns.class),
-                context.getBean(ReviewCompositionContinuation.class),
-                context);
+                context.getBean(ReviewJobRepository.class), context.getBean(AgentRuns.class), context);
     }
 }

@@ -464,8 +464,10 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(original);
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             second.receipts.holdCopyAdmission();
-            second.receipts.adoptWriters(new AdmissionIdentity(
-                    current.getId(), current.getWorkspaceId(), current.getAttempt(), current.getRunId()));
+            second.receipts.adoptWriters(
+                    new AdmissionIdentity(
+                            current.getId(), current.getWorkspaceId(), current.getAttempt(), current.getRunId()),
+                    Set.of(job.getAttempt() - 1));
         });
         assertThat(second.evidenceReceipts.currentCopy(current).orElseThrow().writers())
                 .contains(original, later);

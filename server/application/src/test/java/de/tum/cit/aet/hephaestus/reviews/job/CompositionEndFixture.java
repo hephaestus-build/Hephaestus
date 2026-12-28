@@ -80,7 +80,7 @@ public final class CompositionEndFixture {
                 })
                 .when(events)
                 .publishEvent(any(CompositionAttemptEnded.class));
-        terminal = new ReviewJobTerminal(jobs, runs, continuation, events);
+        terminal = new ReviewJobTerminal(jobs, runs, events);
         outages = new ProviderOutages(reviewRuns, usage, capacity, meters);
 
         when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));

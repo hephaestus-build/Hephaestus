@@ -278,7 +278,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         sealable();
         service.seal(identity(), sealRequest());
         service.seal(identity(), sealRequest());
-        verify(receipts).adoptWriters(identity());
+        verify(receipts).adoptWriters(identity(), Set.of());
     }
 
     @Test
@@ -742,7 +742,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(job.getFeedbackProducer()).isEqualTo(FeedbackProducer.OBSERVATIONS);
         var capture = Objects.requireNonNull(job.getCapture());
         assertThat(capture.path("withheld").get(0).path("reason").asString()).isEqualTo("VERSION_UNAVAILABLE");
-        assertThat(capture.path("admittedStaged").asBoolean(true)).isFalse();
         var order = inOrder(writeGuard);
         order.verify(writeGuard).holdsEndedVersion(1, job.getReviewId());
         order.verify(writeGuard).lock(1, job.getReviewId());

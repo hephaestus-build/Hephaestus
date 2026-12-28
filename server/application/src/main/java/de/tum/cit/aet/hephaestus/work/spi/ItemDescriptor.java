@@ -29,11 +29,6 @@ public interface ItemDescriptor {
 
     boolean reviewable();
 
-    /** The first cited words for a result must be by the person under review. */
-    default boolean requiresAuthoredEvidence() {
-        return false;
-    }
-
     Set<ItemKind> memberKinds();
 
     ItemEvidence evidence();

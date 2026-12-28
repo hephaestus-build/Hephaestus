@@ -1710,14 +1710,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var preparation = mock(ReviewAttemptPreparation.class);
         when(preparation.owned(any(), any()))
                 .thenAnswer(call -> jobs.findById(call.getArgument(0)).orElseThrow());
-        var terminal =
-                new ReviewJobTerminal(jobs, agentRuns, context.getBeanProvider(KeptCompositionInputs.class), context);
+        var terminal = new ReviewJobTerminal(jobs, agentRuns, context);
         return new ReviewAttemptResults(
                 jobs,
                 admission,
                 preparation,
                 terminal,
                 runKind,
+                context.getBean(ReviewEnd.class),
                 outages(metrics, latestFailure),
                 transactions,
                 mapper,

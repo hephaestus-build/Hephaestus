@@ -69,7 +69,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
-import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -260,9 +259,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private ReviewCompositionContinuation continuation;
 
     @Autowired
     private ReviewCompositionBasisRepository compositionBasisRepository;
@@ -1394,8 +1390,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
         assertThat(ended.getAttempt()).isEqualTo(attempt);
         assertThat(ended.getErrorMessage()).isEqualTo("The review reached its deadline.");
-        assertThat(compositionBasisRepository.findByWorkspaceIdAndJobId(workspace.getId(), jobId))
-                .isEmpty();
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(
+                        () -> assertThat(compositionBasisRepository.findByWorkspaceIdAndJobId(workspace.getId(), jobId))
+                                .isEmpty());
         assertThat(usageCalls(jobId))
                 .as("the end of the run settles the calls it left open")
                 .containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
@@ -1592,14 +1590,15 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         var fence = RuntimeJobTestData.fence(jdbc, job);
         transactionTemplate.executeWithoutResult(status -> {
             reviewRuns.lock(fence.run());
-            reviewRuns.completeAnswers(jobRepository.findById(job.getId()).orElseThrow(), fence);
+            context.getBean(ReviewEnd.class)
+                    .complete(jobRepository.findById(job.getId()).orElseThrow(), fence);
         });
     }
 
     private ReviewAttemptResults results() {
         var agent = mock(PracticePiAdapter.class);
         var telemetry = new ReviewJobTelemetry(meterRegistry, Tracer.NOOP);
-        var terminal = new ReviewJobTerminal(jobRepository, agentRuns, continuation, context);
+        var terminal = new ReviewJobTerminal(jobRepository, agentRuns, context);
         return new ReviewAttemptResults(
                 jobRepository,
                 mock(ResultAdmissionService.class),
@@ -1610,8 +1609,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         agent,
                         mock(AttemptTokenIssuer.class),
                         SandboxTestLimits.REVIEW,
-                        transactionTemplate,
-                        objectMapper,
+                        new AttemptProvenance(
+                                jobRepository, transactionTemplate, objectMapper, mock(ReviewInputFiles.class)),
                         telemetry,
                         context.getBean(JobEvidenceFiles.class),
                         context.getBean(AgentRunAuthority.class),
@@ -1619,6 +1618,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         mock(ReviewInputFiles.class)),
                 terminal,
                 reviewRuns,
+                context.getBean(ReviewEnd.class),
                 context.getBean(ProviderOutages.class),
                 transactionTemplate,
                 objectMapper,
@@ -1681,11 +1681,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldEndTheLostMeasurementOfAnotherEngine(boolean lastTry) throws Exception {
-        UUID id = runningJobOwnedBy("dead", Instant.now(), 0);
+        int limit = agentRuns.capacity().reviewRetries();
+        // Each earlier attempt was lost and spent a retry.
+        UUID id = runningJobOwnedBy("dead", Instant.now(), lastTry ? limit : limit - 1);
         var job = jobRepository.findById(id).orElseThrow();
         jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", job.getReviewId());
-        int limit = agentRuns.capacity().reviewRetries();
-        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", lastTry ? limit : limit - 1, runOf(id));
         spentBeforeItWasLost(id, 2);
         markForSwitch();
         assertThat(engineOf(id)).isEqualTo("before-steps");

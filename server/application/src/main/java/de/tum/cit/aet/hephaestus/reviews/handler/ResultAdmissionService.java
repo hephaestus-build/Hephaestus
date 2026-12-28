@@ -204,7 +204,7 @@ public class ResultAdmissionService {
                 throw new AdmissionConflictException();
             return new Sealed(owned, admittedResults(owned));
         }
-        receipts.adoptWriters(identity);
+        receipts.adoptWriters(identity, completion.savedAttempts(owned));
         if (open.ended()) {
             completion.sealEnded(identity, owned, digest, open.team());
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());

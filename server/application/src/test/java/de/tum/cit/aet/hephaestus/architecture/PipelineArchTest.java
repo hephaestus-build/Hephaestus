@@ -9,7 +9,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
-import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
+import de.tum.cit.aet.hephaestus.reviews.handler.ReviewJobOutput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionWriter;
@@ -53,8 +53,13 @@ class PipelineArchTest extends HephaestusArchitectureTest {
                         ResultAdmissionWriter.class)
                 .because("the result store takes the review's lock before admission")
                 .check(classes);
-        onlyCaller(ResultStore.class, Set.of("admit"), ReviewAnswers.class, ResultStore.class, ResultStoreService.class)
-                .because("the seal is the one step that admits a review's results (ADR 0063)")
+        onlyCaller(
+                        ResultStore.class,
+                        Set.of("admit"),
+                        ReviewJobOutput.class,
+                        ResultStore.class,
+                        ResultStoreService.class)
+                .because("the end of a practice is the one step that admits results (ADR 0202)")
                 .check(classes);
     }
 

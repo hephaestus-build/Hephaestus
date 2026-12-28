@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.work.submission.TeamVersionState;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostPairing;
@@ -107,6 +108,10 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewJobStatus.class,
                         Set.of(ReviewJobStatus.QUEUED),
                         Set.of(ReviewJobStatus.FAILED, ReviewJobStatus.TIMED_OUT, ReviewJobStatus.CANCELLED)),
+                new Contract<>(
+                        ReviewStepView.State.class,
+                        Set.of(ReviewStepView.State.RUNNING),
+                        Set.of(ReviewStepView.State.SUCCEEDED)),
                 new Contract<>(
                         ReviewPracticeStatus.class,
                         Set.of(ReviewPracticeStatus.QUEUED),

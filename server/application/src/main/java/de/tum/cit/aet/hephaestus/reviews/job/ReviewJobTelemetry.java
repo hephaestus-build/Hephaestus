@@ -22,8 +22,8 @@ import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 final class ReviewJobTelemetry {
@@ -45,15 +45,19 @@ final class ReviewJobTelemetry {
         Duration.ofHours(4)
     };
 
-    record StoppedCalls(List<ReviewJobRepository.StoppedCallCount> counts) {}
+    record StoppedCalls(long workspaceId, List<ReviewJobRepository.StoppedCallCount> counts) {}
 
     void countStoppedAfterCommit(List<ReviewJobRepository.StoppedCallCount> counts) {
-        if (!counts.isEmpty()) TransactionCallbacks.afterCommit(() -> countStopped(new StoppedCalls(counts)));
+        if (!counts.isEmpty()) TransactionCallbacks.afterCommit(() -> count(counts));
     }
 
-    @TransactionalEventListener
+    @EventListener
     void countStopped(StoppedCalls stopped) {
-        for (var count : stopped.counts()) {
+        countStoppedAfterCommit(stopped.counts());
+    }
+
+    private void count(List<ReviewJobRepository.StoppedCallCount> counts) {
+        for (var count : counts) {
             registry.counter(
                             PracticeMetrics.REVIEW_STEPS_ENDED,
                             "kind",
@@ -208,6 +212,12 @@ final class ReviewJobTelemetry {
 
     void record(Phase phase, Duration duration) {
         Objects.requireNonNull(durations.get(phase)).record(duration);
+    }
+
+    void executed(ReviewJob job) {
+        Instant start = job.getExecutionStartedAt();
+        Instant end = Instant.now();
+        if (start != null && !end.isBefore(start)) record(Phase.EXECUTION, Duration.between(start, end));
     }
 
     void terminal(ReviewJob job, ReviewJobStatus status, Duration duration) {

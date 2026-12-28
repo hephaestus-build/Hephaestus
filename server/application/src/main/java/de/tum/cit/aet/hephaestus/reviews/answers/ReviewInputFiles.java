@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewCallLimits;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -35,6 +34,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class ReviewInputFiles {
     public static final String FILE = "review.json";
+
+    private static final String THREADS = "context/review_threads.json";
 
     private final PracticeWorkflows workflows;
     private final ReviewWorkflows shipped;
@@ -78,7 +79,7 @@ public class ReviewInputFiles {
             for (var account : assignment.people()) {
                 var role = Objects.requireNonNull(
                         assignment.practice().definition().about());
-                var person = personOf(record, inputs, assignment, account);
+                var person = personOf(job, record, inputs, assignment, account);
                 var value = people.computeIfAbsent(account, id -> {
                     var entry = all.addObject().put("id", Long.toString(id)).put("name", person.name());
                     entry.putArray("roles");
@@ -111,15 +112,12 @@ public class ReviewInputFiles {
                 holders.add(person);
             }
             practiceText.append(definition.criteria());
-            if (!definition.reviewedBy().limits().isEmpty())
-                practiceText
-                        .append("\n\nOutside the practice:\n")
-                        .append(definition.reviewedBy().limits().stream()
-                                .map(limit -> limit.description())
-                                .collect(Collectors.joining("\n")));
+            var limits = assignment.practice().limits();
+            if (!limits.isEmpty())
+                practiceText.append("\n\nOutside the practice:\n").append(String.join("\n", limits));
             value.put("text", practiceText.toString());
             var sources = value.putArray("sources");
-            for (var source : definition.reads(assignment.practice().level()).sources())
+            for (var source : assignment.practice().reads())
                 sources.addObject()
                         .put("kind", source.source().value())
                         .put("required", source.need() != ReadNeed.OPTIONAL);
@@ -164,7 +162,11 @@ public class ReviewInputFiles {
     private record Person(String name, List<String> identities) {}
 
     private Person personOf(
-            JsonNode record, PreparedJobInputs inputs, ReviewAssignmentSnapshot practice, long accountId) {
+            ReviewJob job,
+            JsonNode record,
+            PreparedJobInputs inputs,
+            ReviewAssignmentSnapshot practice,
+            long accountId) {
         var role = Objects.requireNonNull(practice.practice().definition().about());
         var item = practice.item().kind().value();
         String account = Long.toString(accountId);
@@ -184,9 +186,8 @@ public class ReviewInputFiles {
             return new Person(name, List.copyOf(identities));
         }
         if (role.name().equals("REVIEWER")) {
-            Path threads = inputs.filesOnDisk().get("context/review_threads.json");
-            if (threads != null) {
-                var recipient = mapper.readTree(threads).path("reviewRecipient");
+            if (inputs.filesOnDisk().containsKey(THREADS)) {
+                var recipient = mapper.readTree(copies.content(job, THREADS)).path("reviewRecipient");
                 return new Person(
                         recipient.path("author").asString(role.name()), identities(recipient, "authorId", "author"));
             }

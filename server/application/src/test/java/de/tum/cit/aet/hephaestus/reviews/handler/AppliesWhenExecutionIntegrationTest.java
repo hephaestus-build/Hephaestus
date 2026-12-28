@@ -382,8 +382,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 Clock.systemUTC(),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 catalogs,
-                new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(new PracticeCatalogInjector(mapper))),
-                mock(ResultAdmissionService.class));
+                new AttemptCopies(
+                        files,
+                        keptCopies,
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
     }
 
     /**
@@ -630,6 +633,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         int all = sources.size();
         sources.removeIf(read -> read.path("source").asString().equals(PullRequestContentSource.DIFF.value()));
         assertThat(sources).hasSize(all - 1);
+        ((ObjectNode) definition.path("reads"))
+                .put("contract", catalogs.current().version().value());
         return mapper.treeToValue(definition, PracticeDefinition.class);
     }
 

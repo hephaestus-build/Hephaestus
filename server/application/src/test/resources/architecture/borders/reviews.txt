@@ -1,16 +1,15 @@
 # debt: shrink-only
 Connections RecordedConnections x1
 Mentor CompositionAttemptEnded x2
-Mentor CompositionStop x2
+Mentor CompositionStop x1
 Mentor DeterministicGroupGuidanceComposer x1
 Mentor FeedbackErasure x3
-Mentor FeedbackProducer x9
+Mentor FeedbackProducer x7
 Mentor FeedbackProducerReason x4
 Mentor FeedbackProducerSelection x2
 Mentor FeedbackResolution x1
 Mentor FeedbackSourceCountDTO x2
 Mentor FeedbackState x3
-Mentor KeptCompositionInputs x1
 Mentor OwnFeedbackRefDTO x5
 Mentor ResultCommunicationRepository x1
 Mentor ResultFeedback x1
@@ -23,7 +22,7 @@ Mentor ReviewFeedbackCountsDTO x6
 Mentor ReviewFeedbackTabCount x2
 Mentor SealedFeedbackMode x2
 Mentor conversation_turn database-reads x1
-Mentor feedback reads x5
+Mentor feedback reads x4
 Mentor text_source reads x5
 Mentor feedback_copy reads x1
 Mentor feedback_decision reads x2
@@ -35,10 +34,10 @@ Mentor team_message_source database-writes x3
 Practices AppliesWhen x2
 Practices AppliesWhenClause x2
 Practices GroupRefDTO x5
-Practices PracticeDefinition x19
+Practices PracticeDefinition x17
 Practices PracticeGuidance x2
-Practices PracticeReadSource x5
-Practices PracticeReads x5
+Practices PracticeReadSource x4
+Practices PracticeReads x4
 Practices PracticeState x3
 Practices ReviewLimit x1
 Practices ReviewOn x7

@@ -26,17 +26,17 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQueries {
     @Query(
             value =
-                    "SELECT * FROM result WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",
+                    "SELECT * FROM result WHERE workspace_id=:workspaceId AND review_id=:review AND practice_id=:practice AND item_id=:item ORDER BY id",
             nativeQuery = true)
-    List<Result> ofAssignment(long ws, UUID review, long practice, long item);
+    List<Result> ofAssignment(long workspaceId, UUID review, long practice, long item);
 
     @Query(value = """
         SELECT r.* FROM result r JOIN review_item m ON (m.workspace_id,m.review_id,m.practice_id,m.item_id)
           =(r.workspace_id,r.review_id,r.practice_id,r.item_id)
-        WHERE r.workspace_id=:ws AND r.review_id=:review AND m.job_id=:job AND m.state='JUDGED'
+        WHERE r.workspace_id=:workspaceId AND r.review_id=:review AND m.job_id=:job AND m.state='JUDGED'
           AND (m.detail->>'admissionAttempt')::integer <= :attempt ORDER BY r.practice_id,r.item_id,r.id
         """, nativeQuery = true)
-    List<Result> ofJob(long ws, UUID review, UUID job, int attempt);
+    List<Result> ofJob(long workspaceId, UUID review, UUID job, int attempt);
 
     /**
      * Candidates for the exact item's own trace. A request can have no results, and a result about the reader

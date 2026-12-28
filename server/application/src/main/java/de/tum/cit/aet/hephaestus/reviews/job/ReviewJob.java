@@ -315,6 +315,11 @@ public class ReviewJob {
         return status == ReviewJobStatus.RUNNING && this.attempt == attempt;
     }
 
+    /** Whether the current attempt saved the end of a practice. Such an attempt spends no retry when it is lost. */
+    boolean progressed() {
+        return capture != null && capture.path("answerAttempt").asInt(-1) == attempt;
+    }
+
     /**
      * Whether the job ended under the claim that ran {@code attempt} on this run, for what the attempt still releases or
      * reads after its end. Never true while the job waits: its next attempt then owns it.

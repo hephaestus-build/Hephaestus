@@ -49,7 +49,7 @@ The [author guide](../contributor/write-a-workflow.mdx) and the [pipeline guide]
 - Good: a lost sandbox costs only the calls that had no answer.
 - Good: a reader can open the call, the prompt and the answer behind a quote.
 - Bad: a workflow can read too little and still give a result. The facts show it, but only to a person who looks.
-- Bad: the journal holds words of several people. A person sees only the calls that concern no other person, and an erasure of one person removes the shared calls.
+- Bad: the journal holds words of several people. A person does not see the calls of a review that is also about others, and an erasure of one person removes the shared calls.
 - Bad: when the next call depends on which parallel call ended first, a restart can ask a different question and pay for it.
 
 ## Confirmation

@@ -294,7 +294,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             transactions.executeWithoutResult(status -> {
                 var kind = beans.getBean(ReviewRunKind.class);
                 kind.lock(fence.run());
-                kind.completeAnswers(jobs.findById(job.getId()).orElseThrow(), fence);
+                beans.getBean(ReviewEnd.class)
+                        .complete(jobs.findById(job.getId()).orElseThrow(), fence);
             });
             assertThat(call(second, "/runtime", fence.epoch()).statusCode()).isEqualTo(409);
             var ended = jobs.findById(job.getId()).orElseThrow();
@@ -540,8 +541,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 adapter,
                 issuer,
                 SandboxTestLimits.REVIEW,
-                publicationTransactions(publication),
-                mapper,
+                new AttemptProvenance(
+                        preparationJobs, publicationTransactions(publication), mapper, mock(ReviewInputFiles.class)),
                 telemetry,
                 files,
                 beans.getBean(AgentRunAuthority.class),
@@ -554,6 +555,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 preparation,
                 terminal,
                 beans.getBean(ReviewRunKind.class),
+                beans.getBean(ReviewEnd.class),
                 beans.getBean(ProviderOutages.class),
                 transactions,
                 mapper,

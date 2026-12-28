@@ -195,17 +195,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         try (var reused = files.reuse(next, kept, Map.of(), copy.unreadIssues(), copy.readiness(), null)
                 .orElseThrow()) {
             var admission = context.getBean(ResultAdmissionService.class);
-            var preparation = preparation(
-                    mock(DefaultReviewExecutionHandler.class),
-                    admission,
-                    mock(PracticePiAdapter.class),
-                    new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP));
-            preparation.persistPreparedEvidence(
-                    next.getId(),
-                    RuntimeJobTestData.fence(jdbc, next),
-                    next.getWorkspaceId(),
-                    next.getAttempt(),
-                    reused);
+            new AttemptProvenance(jobs, transactions, new JsonMapper(), mock(ReviewInputFiles.class))
+                    .recordUnmeasured(next, RuntimeJobTestData.fence(jdbc, next), reused);
             var identity = new ResultAdmissionService.AdmissionIdentity(
                     next.getId(), next.getWorkspaceId(), next.getAttempt(), next.getRunId());
             saveAnswers(
@@ -415,8 +406,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 agent,
                 mock(AttemptTokenIssuer.class),
                 SandboxTestLimits.REVIEW,
-                transactions,
-                mapper,
+                new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class)),
                 telemetry,
                 files,
                 context.getBean(AgentRunAuthority.class),
@@ -431,7 +421,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         var telemetry = new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP);
         var preparation = preparation(handler, admission, agent, telemetry);
         var reviewRuns = context.getBean(ReviewRunKind.class);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), context);
+        var terminal = new ReviewJobTerminal(jobs, runs, context);
         var meters = new SimpleMeterRegistry();
         var results = new ReviewAttemptResults(
                 jobs,
@@ -439,6 +429,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 preparation,
                 terminal,
                 reviewRuns,
+                context.getBean(ReviewEnd.class),
                 context.getBean(ProviderOutages.class),
                 transactions,
                 mapper,

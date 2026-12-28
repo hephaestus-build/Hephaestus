@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
@@ -25,16 +24,11 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
-import java.io.IOException;
 import java.io.Serial;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -52,10 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Prepares a review attempt's sandbox: it captures the attempt's inputs, builds the spec of the runner that measures
@@ -75,8 +65,7 @@ public class ReviewAttemptPreparation {
     private final PracticePiAdapter practiceAgent;
     private final AttemptTokenIssuer attemptTokenIssuer;
     private final ReviewSandboxDefaults sandboxDefaults;
-    private final TransactionTemplate transactionTemplate;
-    private final ObjectMapper objectMapper;
+    private final AttemptProvenance provenance;
     private final ReviewJobTelemetry jobTelemetry;
     private final JobEvidenceFiles evidenceFiles;
     private final AgentRunAuthority authority;
@@ -90,8 +79,7 @@ public class ReviewAttemptPreparation {
             PracticePiAdapter practiceAgent,
             AttemptTokenIssuer attemptTokenIssuer,
             ReviewSandboxDefaults sandboxDefaults,
-            TransactionTemplate transactionTemplate,
-            ObjectMapper objectMapper,
+            AttemptProvenance provenance,
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
             AgentRunAuthority authority,
@@ -103,8 +91,7 @@ public class ReviewAttemptPreparation {
         this.practiceAgent = practiceAgent;
         this.attemptTokenIssuer = attemptTokenIssuer;
         this.sandboxDefaults = sandboxDefaults;
-        this.transactionTemplate = transactionTemplate;
-        this.objectMapper = objectMapper;
+        this.provenance = provenance;
         this.jobTelemetry = jobTelemetry;
         this.evidenceFiles = evidenceFiles;
         this.authority = authority;
@@ -186,7 +173,7 @@ public class ReviewAttemptPreparation {
                 throw new IllegalStateException("Inputs without a readiness report leave a practice open");
             if (report == null || report.decisions().stream().noneMatch(report::runs)) {
                 stage.set(PreparationFailure.Stage.PROVENANCE);
-                persistPreparedEvidence(jobId, fence, job.getWorkspaceId(), job.getAttempt(), preparedInputs);
+                provenance.recordUnmeasured(owned(jobId, fence), fence, preparedInputs);
                 boolean staged = completeWithoutExecution(owned(jobId, fence));
                 return new PreparedSandbox(null, preparedInputs, staged);
             }
@@ -212,19 +199,7 @@ public class ReviewAttemptPreparation {
                             model.forcedToolChoice(),
                             sessionLimit);
 
-            JsonNode previous = job.getCapture();
-            Program published = null;
-            if (previous != null
-                    && previous.path("attempt").asInt(-1) == job.getAttempt()
-                    && fence.runId().toString().equals(previous.path("runId").asString(null))) {
-                published = objectMapper.treeToValue(previous.path("program"), Program.class);
-                if (published == null
-                        || !programDigest(published)
-                                .equals(previous.path("programDigest").asString(null)))
-                    throw new CheckoutUnverifiedException(
-                            CheckoutUnverifiedException.Reason.MISMATCH,
-                            "The published execution plan differs from its digest");
-            }
+            var published = provenance.published(job, fence).orElse(null);
             PracticeSandboxSpec agentSpec = published == null
                     ? practiceAgent.buildSandboxSpec(adapterRequest)
                     : new PracticeSandboxSpec(
@@ -255,15 +230,18 @@ public class ReviewAttemptPreparation {
                     workDeadline,
                     job.getAttempt());
             stage.set(PreparationFailure.Stage.PROVENANCE);
-            var program = new Program(
-                    sandboxSpec.inputFiles(),
-                    agentSpec.promptDigest(),
-                    agentSpec.image(),
-                    agentSpec.command(),
-                    agentSpec.environment());
-            if (published == null) {
-                persistProvenanceDigests(jobId, fence, job.getAttempt(), preparedInputs, program, started);
-            }
+            if (published == null)
+                provenance.record(
+                        owned(jobId, fence),
+                        fence,
+                        preparedInputs,
+                        new AttemptProvenance.Program(
+                                sandboxSpec.inputFiles(),
+                                agentSpec.promptDigest(),
+                                agentSpec.image(),
+                                agentSpec.command(),
+                                agentSpec.environment()),
+                        started);
             return new PreparedSandbox(sandboxSpec, preparedInputs, false);
         } catch (RuntimeException exception) {
             preparedInputs.close();
@@ -331,26 +309,6 @@ public class ReviewAttemptPreparation {
         }
     }
 
-    void persistPreparedEvidence(
-            UUID jobId, AgentRunFence fence, long workspaceId, int attempt, PreparedJobInputs preparedInputs) {
-        if (workspaceId != fence.workspaceId())
-            throw new IllegalArgumentException("The capture belongs to another workspace");
-        ReviewJob current = owned(jobId, fence);
-        JsonNode existing = current.getCapture();
-        if (existing != null
-                && existing.path("attempt").asInt(-1) == attempt
-                && fence.runId().toString().equals(existing.path("runId").asString(null))) return;
-        persistProvenanceDigests(
-                jobId, fence, attempt, preparedInputs, new Program(Map.of(), null, null, List.of(), Map.of()), null);
-    }
-
-    private record Program(
-            Map<String, byte[]> files,
-            @Nullable String promptDigest,
-            @Nullable String image,
-            List<String> command,
-            Map<String, String> environment) {}
-
     /**
      * The sessions that the attempt's claim reserved (ReviewJobClaimService). A claim that found no open practice
      * reserved none and asked no pool. If a practice is open after all, the run goes back without a spent retry, and
@@ -360,125 +318,6 @@ public class ReviewAttemptPreparation {
         int reserved = models.sessionLimit(job.getConfigSnapshot());
         if (reserved < 1) throw new FreshEpochRequired(AgentRuns.Charge.FREE);
         return reserved;
-    }
-
-    /** The adapter's stable execution plan. Credentials and request trace context are supplied separately. */
-    private String programDigest(Program program) {
-        var plan = objectMapper.createObjectNode();
-        plan.put("image", program.image());
-        plan.put("promptDigest", program.promptDigest());
-        plan.put("filesDigest", ProvenanceDigest.rootDigestHex(program.files()));
-        plan.set("command", objectMapper.valueToTree(program.command()));
-        plan.set("environment", objectMapper.valueToTree(new TreeMap<>(program.environment())));
-        return ProvenanceDigest.sha256Hex(objectMapper.writeValueAsBytes(plan));
-    }
-
-    // Persist provenance before provider execution; results without their original input identity cannot be admitted.
-    private void persistProvenanceDigests(
-            UUID jobId,
-            AgentRunFence fence,
-            int attempt,
-            PreparedJobInputs inputs,
-            Program program,
-            @Nullable Instant started) {
-        var inputFiles = program.files();
-        var inputPaths = inputs.filesOnDisk();
-        var inputDirectories = inputs.directories();
-        String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, inputDirectories, jobId);
-        JsonNode capture = capture(snapshotMetadata(inputFiles, inputPaths), inputs.automatedReviewReadinessReport());
-        var stamp = capture instanceof ObjectNode object ? object : objectMapper.createObjectNode();
-        ReviewJob current = owned(jobId, fence);
-        keepAbsent(stamp, current.getCapture());
-        if (inputs.unreadIssues() != null && !inputs.unreadIssues().isEmpty())
-            stamp.set("unreadIssues", objectMapper.valueToTree(inputs.unreadIssues()));
-        stamp.put("attempt", attempt);
-        stamp.put("runId", fence.runId().toString());
-        stamp.put("programDigest", programDigest(program));
-        stamp.set("program", objectMapper.valueToTree(program));
-        reviewInputs.retainMetadata(stamp, program.files());
-        if (program.image() != null) stamp.put("image", program.image());
-        if (program.promptDigest() != null) stamp.put("promptDigest", program.promptDigest());
-        stamp.put("inputsDigest", inputsDigest);
-        Instant expiry = inputs.copiesExpireAt();
-        if (expiry != null) stamp.put(JobEvidenceFiles.COPIES_EXPIRE_AT, expiry.toString());
-        stamp.set(
-                "directories",
-                objectMapper.valueToTree(
-                        inputDirectories.stream().map(EvidenceDirectory::target).toList()));
-        stamp.set(
-                JobEvidenceFiles.CHECKOUTS,
-                objectMapper.valueToTree(JobEvidenceFiles.checkoutDigests(inputDirectories)));
-        var checkoutKeys = new TreeMap<String, CheckoutKey>();
-        for (EvidenceDirectory directory : inputDirectories) {
-            CheckoutKey key = directory.checkout();
-            if (key != null) checkoutKeys.put(directory.target(), key);
-        }
-        stamp.set(JobEvidenceFiles.CHECKOUT_KEYS, objectMapper.valueToTree(checkoutKeys));
-        transactionTemplate.executeWithoutResult(status -> {
-            if (jobRepository.updateCapture(jobId, fence.workspaceId(), fence.runId(), attempt, stamp) != 1)
-                throw new ResultAdmissionService.StaleAttemptException();
-            if (started != null && jobRepository.markExecutionStarted(jobId, fence.runId(), attempt, started) != 1)
-                throw new ResultAdmissionService.StaleAttemptException();
-        });
-        log.debug("Provenance digests: jobId={}, prompt={}, inputs={}", jobId, program.promptDigest(), inputsDigest);
-    }
-
-    /**
-     * A practice that did not apply is not captured again by a later attempt. Its decision moves to the attempt's own
-     * record, where the seal and {@link ReviewJobAssignments#open} read it.
-     */
-    private static void keepAbsent(ObjectNode stamp, @Nullable JsonNode earlier) {
-        if (earlier == null) return;
-        var absent = earlier.path("readiness").path("applicability").properties().stream()
-                .filter(check -> check.getValue().path("absent").asBoolean(false))
-                .toList();
-        if (absent.isEmpty()) return;
-        if (!stamp.path("readiness").isObject()) {
-            stamp.set("readiness", earlier.path("readiness").deepCopy());
-            return;
-        }
-        var applicability = stamp.withObject("readiness").withObject("applicability");
-        for (var check : absent)
-            if (!applicability.has(check.getKey())) applicability.set(check.getKey(), check.getValue());
-    }
-
-    private static Map<String, byte[]> snapshotMetadata(Map<String, byte[]> scaffolding, Map<String, Path> paths) {
-        var metadata = new HashMap<>(scaffolding);
-        for (String path : List.of(
-                SandboxLayout.MANIFEST_PATH,
-                SandboxLayout.PRACTICES_PREFIX + "index.json",
-                SandboxLayout.CONTEXT_PREFIX + "metadata.json",
-                SandboxLayout.CONTEXT_PREFIX + "issue_metadata.json")) {
-            Path source = paths.get(path);
-            if (source != null) {
-                try {
-                    metadata.put(path, Files.readAllBytes(source));
-                } catch (IOException exception) {
-                    throw new UncheckedIOException(exception);
-                }
-            }
-        }
-        return metadata;
-    }
-
-    private @Nullable JsonNode capture(
-            Map<String, byte[]> inputFiles, @Nullable AutomatedReviewReadinessReport automatedReviewReadinessReport) {
-        byte[] manifest = inputFiles.get(SandboxLayout.MANIFEST_PATH);
-        byte[] practices = inputFiles.get(SandboxLayout.PRACTICES_PREFIX + "index.json");
-        // Java null, not NullNode: NullNode serializes to the JSON value null, which is a non-SQL-NULL
-        // jsonb and so passes every IS NOT NULL predicate a reader writes against this column.
-        if (manifest == null && practices == null && automatedReviewReadinessReport == null) return null;
-        if (manifest == null) {
-            throw new IllegalStateException("Practice review inputs have an incomplete evidence snapshot");
-        }
-        ObjectNode snapshot = objectMapper.createObjectNode();
-        snapshot.set("manifest", objectMapper.readTree(manifest));
-        if (practices != null) {
-            snapshot.set("practices", objectMapper.readTree(practices));
-        }
-        if (automatedReviewReadinessReport != null)
-            snapshot.set("readiness", objectMapper.valueToTree(automatedReviewReadinessReport));
-        return snapshot;
     }
 
     private SandboxSpec buildSandboxSpec(

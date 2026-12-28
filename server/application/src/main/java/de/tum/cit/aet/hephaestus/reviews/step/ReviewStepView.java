@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -34,11 +35,21 @@ public record ReviewStepView(
         @Nullable JsonNode content) {
 
     @Schema(name = "ReviewCallState")
-    public enum State {
+    public enum State implements Lifecycle<State> {
         RUNNING,
         SUCCEEDED,
         FAILED,
-        STOPPED
+        STOPPED;
+
+        /** A later attempt asks again for a call that gave no answer. An answer stands. */
+        @Override
+        public boolean canTransitionTo(State next) {
+            return switch (this) {
+                case RUNNING -> true;
+                case FAILED, STOPPED -> next == RUNNING;
+                case SUCCEEDED -> false;
+            };
+        }
     }
 
     @Schema(name = "ReviewCallModel")

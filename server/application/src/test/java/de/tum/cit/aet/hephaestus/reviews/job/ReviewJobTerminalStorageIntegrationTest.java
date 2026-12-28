@@ -87,7 +87,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var job = running(
                 "runtime-outcome-" + status.name().toLowerCase(Locale.ROOT).replace('_', '-'));
         var fence = RuntimeJobTestData.fence(jdbc, job);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), event -> {});
+        var terminal = new ReviewJobTerminal(jobs, runs, event -> {});
 
         assertThat(transactions.<Integer>execute(
                         tx -> terminal.transition(job.getId(), fence, status, Instant.now(), null)))
@@ -107,7 +107,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
     void shouldPreserveARefusalAndEndItsRunAsFailed() {
         var job = running("runtime-refused");
         var fence = RuntimeJobTestData.fence(jdbc, job);
-        var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), event -> {});
+        var terminal = new ReviewJobTerminal(jobs, runs, event -> {});
 
         assertThat(transactions.<Integer>execute(
                         tx -> terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null)))
@@ -125,7 +125,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var job = running("runtime-outcome-stale");
         var stale = mock(AgentRuns.class);
         when(stale.end(any(), any())).thenReturn(AgentRuns.EndOutcome.STALE);
-        var terminal = new ReviewJobTerminal(jobs, stale, mock(KeptCompositionInputs.class), event -> {});
+        var terminal = new ReviewJobTerminal(jobs, stale, event -> {});
         var fence = RuntimeJobTestData.fence(jdbc, job);
 
         assertThatThrownBy(() -> transactions.execute(tx ->

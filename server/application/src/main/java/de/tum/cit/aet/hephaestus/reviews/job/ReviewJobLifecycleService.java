@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -74,12 +73,5 @@ public class ReviewJobLifecycleService {
         jobTelemetry.countStoppedAfterCommit(jobRepository.closeCalls(workspaceId, jobId));
         jobTelemetry.terminal(fresh, ReviewJobStatus.CANCELLED, ReviewJobTelemetry.age(fresh));
         return fresh;
-    }
-
-    void recordExecution(ReviewJob job) {
-        Instant start = job.getExecutionStartedAt();
-        Instant end = Instant.now();
-        if (start != null && !end.isBefore(start))
-            jobTelemetry.record(ReviewJobTelemetry.Phase.EXECUTION, Duration.between(start, end));
     }
 }

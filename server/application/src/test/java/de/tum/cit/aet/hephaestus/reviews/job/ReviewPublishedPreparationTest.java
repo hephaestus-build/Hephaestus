@@ -257,8 +257,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 adapter,
                 issuer,
                 SandboxTestLimits.REVIEW,
-                transactions,
-                mapper,
+                new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class)),
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
                 mock(AgentRunAuthority.class),
@@ -383,8 +382,8 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             var published = Objects.requireNonNull(job.getCapture()).deepCopy();
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
-                preparation(files("second"))
-                        .persistPreparedEvidence(job.getId(), fence, job.getWorkspaceId(), job.getAttempt(), restored);
+                new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class))
+                        .recordUnmeasured(job, fence, restored);
                 assertThat(job.getCapture()).isEqualTo(published);
             }
         }

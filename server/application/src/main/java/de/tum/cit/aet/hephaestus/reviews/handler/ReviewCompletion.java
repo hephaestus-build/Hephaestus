@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -205,6 +206,20 @@ public class ReviewCompletion {
                         new WithheldItem(row.getPracticeId(), row.getItemId(), Objects.requireNonNull(row.getReason())))
                 .toList();
         return new AdmissionReceipt(ids, withheld);
+    }
+
+    /** The attempts of the job that saved the results which the review holds. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<Integer> savedAttempts(ReviewJob job) {
+        return items
+                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
+                        job.getWorkspaceId(), job.getReviewId(), job.getId())
+                .stream()
+                .filter(row -> row.getState() == ReviewItemState.JUDGED)
+                .map(row -> Objects.requireNonNull(row.getDetail())
+                        .path("admissionAttempt")
+                        .asInt())
+                .collect(Collectors.toSet());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

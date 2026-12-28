@@ -66,9 +66,7 @@ public class ReviewStepsService {
     /** Every step. A trial that {@code readerAccountId} did not start reads as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
-        var found = ReviewRunDetails.of(
-                review,
-                () -> people.multiplePeople(workspaceId, reviewId) ? null : steps.ofReview(workspaceId, reviewId));
+        var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
         if (found == null) return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         var workflows = steps.workflows(workspaceId, reviewId, null);
         var state = contentState(workspaceId, review);
@@ -87,7 +85,7 @@ public class ReviewStepsService {
      */
     public ReviewCallsDTO ofOwnReview(long workspaceId, long itemId, UUID reviewId) {
         var shown = practicesWithSteps(own.followed(workspaceId, itemId, reviewId));
-        // A call may contain prompts and answers about every holder of the role.
+        // A call can be about each person of the review, and a person reads only what is about them.
         if (people.multiplePeople(workspaceId, reviewId))
             return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         var found = steps.ofPractices(workspaceId, reviewId, shown);
@@ -126,10 +124,7 @@ public class ReviewStepsService {
     public ReviewCallDetailDTO one(long workspaceId, UUID reviewId, UUID stepId, long readerAccountId) {
         var review = reviews.requireForTrialReader(workspaceId, reviewId, readerAccountId);
         var step = ReviewRunDetails.of(
-                review,
-                () -> people.multiplePeople(workspaceId, reviewId)
-                        ? null
-                        : steps.one(workspaceId, reviewId, stepId).orElse(null));
+                review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
         if (step == null || contentState(workspaceId, review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var contents = contents(step, mayOpen(workspaceId, review, List.of(step)));
         var content = contents == ContentState.KEPT

@@ -222,7 +222,6 @@ de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService is a Spring bean
-de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.job.ProviderOutages is a Spring bean
@@ -244,8 +243,6 @@ de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties is a Spring be
 de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader is a Spring bean
-de.tum.cit.aet.hephaestus.reviews.review.admission.CandidateEvidenceVerifier is a Spring bean
-de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventListener is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventService is a Spring bean
@@ -366,7 +363,6 @@ de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamAudience is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamContent is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamReviewCriteria is a class
-de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest$ReviewRequestBuilder is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings is a class
 de.tum.cit.aet.hephaestus.work.activity.ActivityEvent$ActivityEventBuilder is a class

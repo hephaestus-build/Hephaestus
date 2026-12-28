@@ -31,9 +31,16 @@ class AttemptCopies {
     private final JobEvidenceFiles files;
     private final KeptCopies keptCopies;
     private final ReadyPracticeInputs readyInputs;
+    private final ResultAdmissionService admission;
 
     boolean holdsAnswer(ReviewJob job) {
         return keptCopies.holdsAnswer(job);
+    }
+
+    /** Lets the attempt capture the work again after the copy of its saved results was lost. */
+    boolean dropLost(ReviewJob job) {
+        return admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
+                job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
     }
 
     /**

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -98,6 +99,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -2079,7 +2081,18 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                             policy,
                             health,
-                            new AttemptCallGuard(CallOwnerFixtures.owners(beans), objectMapper)),
+                            new AttemptCallGuard(
+                                    CallOwnerFixtures.owners(
+                                            beans,
+                                            ReviewCallFixtures.limits(
+                                                    jobRepository,
+                                                    agentRuns,
+                                                    reviewSnapshots,
+                                                    beans.getBean(ScanBudget.class),
+                                                    beans.getBean(GatewayLimits.class),
+                                                    beans.getBean(RunModelUsage.class),
+                                                    new AtomicReference<>())),
+                                    objectMapper)),
                     mock(MentorCallSources.class),
                     mock(MentorDispatchFence.class));
             var fence = RuntimeJobTestData.fence(jdbc, job);
@@ -2586,7 +2599,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(snapshot);
-        return jobRepository.save(RuntimeJobTestData.persistParent(jdbc, job));
+        return jobRepository.save(RuntimeJobTestData.persistParent(jdbc, job, practices));
     }
 
     private ReviewJob reviewJob(String baseUrl) {

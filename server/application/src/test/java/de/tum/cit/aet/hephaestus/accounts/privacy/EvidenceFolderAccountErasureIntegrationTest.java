@@ -385,9 +385,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(receipts.writers(job.getId(), job.getWorkspaceId(), 0)).containsExactly(writer("42"));
     }
 
-    /** Earlier attempts can have saved results, so the receipt of the last capture names their writers too. */
+    /** An earlier attempt that saved results adds its writers to the receipt of the last capture. Another one adds nobody. */
     @Test
-    void shouldAdoptTheWritersOfEachEarlierCaptureWhenAReviewEnds() {
+    void shouldAdoptTheWritersOfTheCapturesWhoseResultsAReviewHolds() {
         var job = job("adopted-writers");
         int sealing = job.getAttempt() + 2;
         receipt(job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of(writer("41"), writer("42"))));
@@ -415,10 +415,10 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
         // The attempt that seals never finished its own capture, so later calls read the receipt before it.
         receipt(job, "CAPTURING", Map.of("attempt", sealing + 1, "identities", List.of()));
-        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1);
+        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1, List.of(job.getAttempt()));
 
         assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing + 1))
-                .containsExactlyInAnyOrder(writer("41"), writer("42"), writer("43"), writer("49"));
+                .containsExactlyInAnyOrder(writer("41"), writer("42"), writer("43"));
         assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing - 1))
                 .containsExactly(writer("49"));
     }

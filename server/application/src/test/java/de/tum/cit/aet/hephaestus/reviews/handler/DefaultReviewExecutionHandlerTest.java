@@ -147,8 +147,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
             sourceCatalog,
-            new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(catalog)),
-            mock(ResultAdmissionService.class));
+            new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(catalog), mock(ResultAdmissionService.class)));
 
     private ReviewJob prepare(boolean available) {
         return prepare(
@@ -669,8 +668,11 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(new PracticeCatalogInjector(mapper))),
-                mock(ResultAdmissionService.class));
+                new AttemptCopies(
+                        files,
+                        keptCopies,
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
 
         try (var prepared = itemHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -717,8 +719,11 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(new PracticeCatalogInjector(mapper))),
-                mock(ResultAdmissionService.class));
+                new AttemptCopies(
+                        files,
+                        keptCopies,
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
         try (var prepared = scanHandler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
@@ -1346,8 +1351,11 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(new PracticeCatalogInjector(mapper))),
-                mock(ResultAdmissionService.class));
+                new AttemptCopies(
+                        files,
+                        keptCopies,
+                        new ReadyPracticeInputs(new PracticeCatalogInjector(mapper)),
+                        mock(ResultAdmissionService.class)));
 
         try (var prepared = trial.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
@@ -1439,8 +1447,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 clock,
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 sourceCatalog,
-                new AttemptCopies(files, keptCopies, new ReadyPracticeInputs(catalog)),
-                mock(ResultAdmissionService.class));
+                new AttemptCopies(
+                        files, keptCopies, new ReadyPracticeInputs(catalog), mock(ResultAdmissionService.class)));
     }
 
     /** A practice on the pull request that reads its core record and, optionally, one more source. */

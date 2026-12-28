@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswerGate;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -55,6 +56,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
@@ -195,25 +197,26 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         var authority = mock(AgentRunAuthority.class);
         var reviewPermission = mock(ReviewPermission.class);
         when(reviewPermission.askHeld(any())).thenReturn(new ReviewPermission.May(Set.of()));
-        var runKind = mock(ReviewRunKind.class);
+        var ending = mock(ReviewEnd.class);
         doAnswer(call -> {
                     AgentRunFence fence = call.getArgument(1);
                     assertThat(runs.end(fence, AgentRunStopReason.COMPLETED)).isEqualTo(AgentRuns.EndOutcome.ENDED);
                     return null;
                 })
-                .when(runKind)
-                .completeAnswers(any(), any());
+                .when(ending)
+                .complete(any(), any());
         doNothing().when(reviewCopies).ensureAttemptFolder(any());
         doReturn(true).when(reviewCopies).vouchesForLiveAttempt(any(ResultAdmissionService.AdmissionIdentity.class));
         var results = new ReviewAnswersController(
+                new ReviewAnswerGate(
+                        beans.getBean(ResultAdmissionService.class),
+                        authority,
+                        mock(AttemptCaptureFailures.class),
+                        mock(AttemptServerErrors.class),
+                        reviewPermission),
                 beans.getBean(ReviewAnswers.class),
-                beans.getBean(ResultAdmissionService.class),
-                authority,
-                mock(AttemptCaptureFailures.class),
-                mock(AttemptServerErrors.class),
-                runKind,
-                new ReviewAttemptCustody(runs),
-                reviewPermission);
+                ending,
+                new ReviewAttemptCustody(runs));
         var application = new SpringApplication(GatewayApplication.class, LlmProxySecurityConfig.class);
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();

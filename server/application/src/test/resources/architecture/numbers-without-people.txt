@@ -38,8 +38,18 @@ AdmissionResponseDTO.contractVersion
 AdmittedProblemDTO.position
 AdmittedResultDTO.evidence  # opaque: the evidence of one observation
 AdmittedResultDTO.example  # opaque: an example from one observation
+AgentFactsDTO.asked
+AgentFactsDTO.failed
 AgentRunController.context()  # opaque: a sandbox run reads its own context
+Agents.asked
+Agents.failed
+Answer.did  # opaque: what one call did
+Answer.facts  # opaque: what one call read
+Answer.tokens
+Answer.value  # opaque: the answer of one call
 AroundMilestone.days
+AskedDTO.args  # opaque: the input of one call
+AskedDTO.data  # opaque: the input of one call
 Assignment.epoch
 AuthAuditAccountDTO.id  # identifier
 AuthEventViewDTO.accountId  # identifier
@@ -55,7 +65,6 @@ AvailableLlmModelDTO.per1mInputUsd
 AvailableLlmModelDTO.per1mOutputUsd
 BackfillSummaryDTO.percent
 Basis.practiceVersionId  # identifier
-BegunStep.output  # what the program of the same review stored for this step
 Capabilities.protocolVersion
 Capabilities.workspaceByteBudget
 CatalogGroupDTO.position
@@ -87,15 +96,10 @@ ConversationTurnDTO.maxAttempts
 ConversationTurnDTO.scopeEpoch  # removal generation
 Coverage.maxEntries
 Coverage.omittedWithoutCopyAuthority  # feedback entries
-CoverageOmission.count
 CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
-DiffReviewScope.filesIn
-DiffReviewScope.filesOut
-DiffReviewScope.linesIn
-DiffReviewScope.linesOut
 DispatchHoldEvidenceDTO.admitted  # review queue holds
 DispatchHoldEvidenceDTO.congested  # review queue holds
 DispatchHoldEvidenceDTO.full  # review queue holds
@@ -139,9 +143,6 @@ GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
 HiddenContributorDTO.id  # identifier
-HostCoverage.failedReads
-HostCoverage.reads
-HostCoverage.truncatedReads
 HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
 HostPracticeChoiceDTO.practiceId  # identifier
@@ -209,6 +210,7 @@ LlmUsageByJobTypeDTO.outputTokens
 LlmUsageByJobTypeDTO.ownProviderTotalCostUsd
 LlmUsageByJobTypeDTO.totalCalls
 LlmUsageByJobTypeDTO.unpricedEventCount
+LogLineDTO.at  # milliseconds
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
@@ -240,6 +242,7 @@ OutlineCollectionDTO.exportsSkippedForBudget
 OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
 PackageRef.version  # workflow package version number
+PartDTO.characters
 PersonDataProviderDTO.id  # identifier
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
@@ -247,6 +250,10 @@ PersonalAiSettingsDTO.inHouseModelId  # identifier
 PersonalAiSettingsDTO.monthlyBudgetUsd
 PersonalAiSettingsDTO.personMonthlyBudgetUsd
 PersonalGoalDTO.revision  # revision of the signed-in owner's goal
+Place.endLine
+Place.line
+PlaceDTO.endLine
+PlaceDTO.line
 PracticeDTO.position
 PracticeDraftDTO.versionNumber
 PracticeFileProblemDTO.column
@@ -303,14 +310,15 @@ QueueStallEvidenceDTO.finishedLastHour  # reviews
 QueueStallEvidenceDTO.oldestWaitSeconds
 QueueStallEvidenceDTO.queueP90Seconds
 QueueStallEvidenceDTO.waiting  # reviews
-Range.end  # a line of the review scope in the staged patch
-Range.start  # a line of the review scope in the staged patch
 RateLimitSnapshotDTO.limit
 RateLimitSnapshotDTO.remaining
-ReadReceipt.endLine
-ReadReceipt.matches
-ReadReceipt.startLine
+Read.of
+Read.read
+ReadSourceDTO.of
+ReadSourceDTO.read
 ReasonCountDTO.count
+RefusedAnswerDTO.answer  # opaque: one refused answer
+RefusedAnswerDTO.at  # milliseconds
 ReleaseStartDTO.id # the row of a release history entry
 ReleaseStartDTO.revision # the Deployment revision of a server rollout
 RemovalGuardDTO.previousFiles
@@ -326,7 +334,6 @@ RestoreChecksStoppedDTO.stopped  # outbox sends
 RestoreHoldRaisedDTO.marked  # outbox sends
 RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
-ReusedScanReportItemDTO.problemCount
 ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
@@ -336,6 +343,13 @@ ReviewBatchSkipCountDTO.count
 ReviewBucketDTO.feedback
 ReviewBucketDTO.results
 ReviewBucketDTO.reviews
+ReviewCallDetailDTO.answer  # opaque: the answer of one call
+ReviewCallDTO.attempt
+ReviewCallDTO.cachedTokens
+ReviewCallDTO.inputTokens
+ReviewCallDTO.modelCalls
+ReviewCallDTO.outputTokens
+ReviewCallDTO.refusedAnswers
 ReviewDTO.activeJobCount
 ReviewDTO.jobCount
 ReviewDetailDTO.activeJobCount
@@ -353,7 +367,6 @@ ReviewFileCoverageDTO.excludedCount
 ReviewFileCoverageDTO.fileCount
 ReviewItemCountsDTO.listed
 ReviewItemCountsDTO.notReviewed
-ReviewItemCountsDTO.reused
 ReviewItemCountsDTO.reviewed
 ReviewItemCountsDTO.withheld
 ReviewJobDTO.attempt
@@ -400,8 +413,6 @@ ReviewStatusCountsDTO.failed
 ReviewStatusCountsDTO.partial
 ReviewStatusCountsDTO.queued
 ReviewStatusCountsDTO.running
-ReviewStepDTO.attempt
-ReviewStepDetailDTO.output  # opaque: what one step of the program gave back
 ReviewSummaryDTO.activeJobCount
 ReviewSummaryDTO.jobCount
 ReviewTabCountsDTO.feedback
@@ -444,7 +455,6 @@ ScanCountsDTO.notReviewed
 ScanCountsDTO.openProblems
 ScanCountsDTO.practiceItemPairs
 ScanCountsDTO.problems
-ScanCountsDTO.reused
 ScanCountsDTO.reviewed
 ScanCountsDTO.withheld
 ScanExcludedFileDTO.sizeBytes
@@ -455,6 +465,7 @@ Settled.watermark  # last acknowledged evaluation observation sequence
 SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
+ToolCallDTO.at  # milliseconds
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation

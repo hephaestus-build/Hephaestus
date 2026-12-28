@@ -470,20 +470,28 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<ReviewItem> findByWorkspaceIdAndJobIdIn(long workspaceId, Collection<UUID> jobIds);
 
     @Query(value = """
-        SELECT m.job_id,r.id FROM review_item m LEFT JOIN result r
+        SELECT m.job_id AS jobId,r.id AS resultId FROM review_item m LEFT JOIN result r
           ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
         WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
         ORDER BY m.practice_id,m.item_id,r.id
         """, nativeQuery = true)
-    List<CopyAssignment> ownCopies(long workspaceId, UUID reviewId);
+    List<HeldCopy> ownCopies(long workspaceId, UUID reviewId);
 
     @Query(value = """
-        SELECT m.job_id,r.id FROM review_item m JOIN result r
+        SELECT m.job_id AS jobId,r.id AS resultId FROM review_item m JOIN result r
           ON r.workspace_id=m.workspace_id AND r.review_id=m.review_id AND r.practice_id=m.practice_id AND r.item_id=m.item_id
         WHERE m.workspace_id=:workspaceId AND r.id IN (:resultIds)
         ORDER BY m.review_id,m.practice_id,m.item_id,r.id
         """, nativeQuery = true)
-    List<CopyAssignment> citedCopies(long workspaceId, Collection<UUID> resultIds);
+    List<HeldCopy> citedCopies(long workspaceId, Collection<UUID> resultIds);
+
+    interface HeldCopy {
+        @Nullable
+        UUID getJobId();
+
+        @Nullable
+        UUID getResultId();
+    }
 
     List<ReviewItem> findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(long workspaceId, UUID reviewId);
 

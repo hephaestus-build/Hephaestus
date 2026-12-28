@@ -182,12 +182,7 @@ public class ReviewAnswers {
                 var capture = job.getCapture();
                 if (capture != null
                         && !capture.path("unreadIssues").isEmpty()
-                        && assignment
-                                .practice()
-                                .definition()
-                                .reads(assignment.practice().level())
-                                .sources()
-                                .stream()
+                        && assignment.practice().reads().stream()
                                 .anyMatch(read -> descriptors
                                         .require(assignment.item().kind())
                                         .evidence()
@@ -560,9 +555,12 @@ public class ReviewAnswers {
 
     private static String explanation(ReviewAssignmentSnapshot assignment, @Nullable String effect) {
         if (effect != null && !effect.isBlank()) return masked(effect);
-        var definition = assignment.practice().definition();
-        var reason = definition.guidance().whyItMatters();
-        return masked(reason == null || reason.isBlank() ? summary(definition.criteria()) : reason);
+        var practice = assignment.practice();
+        var reason = practice.whyItMatters();
+        return masked(
+                reason == null || reason.isBlank()
+                        ? summary(practice.definition().criteria())
+                        : reason);
     }
 
     private static String summary(String reason) {

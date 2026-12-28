@@ -53,6 +53,9 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
             assertThat(naming)
                     .containsExactlyInAnyOrder(
                             base + "reviews/review/admission/CitationVerification.java",
+                            // The journal names the shown quote of a place, which is not the exact one.
+                            base + "reviews/step/ReviewStepContent.java",
+                            base + "reviews/trace/ReviewStepsService.java",
                             base + "mentor/composer/CompositionSessions.java",
                             base + "mentor/composer/PrivateFeedback.java");
         }

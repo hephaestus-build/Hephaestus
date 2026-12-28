@@ -85,7 +85,6 @@ public class DefaultReviewExecutionHandler {
     private final AppliesWhenEvaluator applicability;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
     private final AttemptCopies copies;
-    private final ResultAdmissionService admission;
 
     public PreparedJobInputs prepareInputs(ReviewJob job) {
         var review = assignments.review(job);
@@ -131,8 +130,7 @@ public class DefaultReviewExecutionHandler {
         if (hasAnswer) {
             var kept = copies.reuse(job, review, pinned, expiresAt);
             if (kept.isPresent()) return kept(job, review.id(), kept.orElseThrow(), refused.values());
-            if (admission.restartAfterCopyLoss(new ResultAdmissionService.AdmissionIdentity(
-                    job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()))) {
+            if (copies.dropLost(job)) {
                 job.setCapture(null);
                 return prepareInputs(job);
             }

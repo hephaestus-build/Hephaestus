@@ -125,7 +125,6 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1478,10 +1477,6 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Objects.requireNonNull(changed.getId()).toString());
     }
 
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "-",
-            value = {"NONE, false, PARTIAL, WITHHELD, NOT_RUN"})
     @Test
     void runtimeWithheldAndClosedUnreachedRemainSeparate() {
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());

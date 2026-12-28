@@ -43,12 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewStepsServiceTest extends BaseUnitTest {
     /** The time of the answer and a read that fails would also say that there are steps. */
     @Test
-    void shouldKeepSharedPromptsOutOfOwnStaffAndMcpReads() {
+    void shouldKeepTheCallsAboutSeveralPeopleOutOfTheReadOfOnePerson() {
         var id = UUID.randomUUID();
-        var review = mock(Review.class);
-        when(review.getAudience()).thenReturn(ReviewAudience.OPERATIONAL);
-        var reviews = mock(ReviewSummaryQueryService.class);
-        when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
         var people = mock(ReviewItemRepository.class);
         when(people.multiplePeople(1L, id)).thenReturn(true);
         var own = mock(OwnItemTraceQueryService.class);
@@ -56,12 +52,14 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 .thenReturn(page(ReviewStatus.PARTIAL, List.of("shown"), Map.of("shown", ReviewPracticeStage.DONE)));
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
-                reviews, mock(ReviewContentStates.class), steps, people, mock(ResultSourceAuthorization.class), own);
+                mock(ReviewSummaryQueryService.class),
+                mock(ReviewContentStates.class),
+                steps,
+                people,
+                mock(ResultSourceAuthorization.class),
+                own);
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
-        assertThat(service.ofReview(1L, id, 2L)).isEqualTo(hidden);
-        assertThatThrownBy(() -> service.one(1L, id, UUID.randomUUID(), 2L))
-                .isInstanceOf(EntityNotFoundException.class);
         verifyNoInteractions(steps);
     }
 

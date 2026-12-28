@@ -17,12 +17,18 @@ class CopyAssignmentsService implements CopyAssignments {
 
     @Override
     public List<CopyAssignment> own(long workspaceId, UUID reviewId) {
-        return items.ownCopies(workspaceId, reviewId);
+        return assignments(items.ownCopies(workspaceId, reviewId));
     }
 
     @Override
     public List<CopyAssignment> cited(long workspaceId, Collection<UUID> resultIds) {
-        return items.citedCopies(workspaceId, resultIds);
+        return assignments(items.citedCopies(workspaceId, resultIds));
+    }
+
+    private static List<CopyAssignment> assignments(List<ReviewItemRepository.HeldCopy> copies) {
+        return copies.stream()
+                .map(copy -> new CopyAssignment(copy.getJobId(), copy.getResultId()))
+                .toList();
     }
 
     @Override

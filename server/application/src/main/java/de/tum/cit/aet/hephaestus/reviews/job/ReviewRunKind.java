@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
-import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -153,16 +152,6 @@ public class ReviewRunKind implements RunOwner {
         return runs.requireFacts(job.run()).spentAttempts();
     }
 
-    /** Measurement retries do not spend a composition's chance to deliver admitted results. */
-    public static int spentOnComposition(AgentRuns runs, ReviewJob job) {
-        int spent = runs.requireFacts(job.run()).spentAttempts();
-        var measurement = job.getHandedOffRunId();
-        if (measurement == null) return spent;
-        return runs.facts(new AgentRunRef(measurement, job.getWorkspaceId()))
-                .map(before -> Math.max(0, spent - before.spentAttempts()))
-                .orElse(spent);
-    }
-
     /**
      * Whether an admitted attempt goes on to the run that composes its feedback. A trial never composes (ADR 0118), and
      * neither does a seal that chose another producer than LEGACY (ADR 0160): its producer acts on the sealed review.
@@ -228,7 +217,7 @@ public class ReviewRunKind implements RunOwner {
                 .filter(found -> found.isHeldBy(lost))
                 .orElse(null);
         if (job == null) return new Requeue();
-        var charge = progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
+        var charge = job.progressed() ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
         int spent = spentAttempts(job) + (charge == AgentRuns.Charge.SPEND ? 1 : 0);
         if (!ResultAdmissionService.isAdmitted(job)
                 && !assignments.hasSavedResults(job)
@@ -242,11 +231,6 @@ public class ReviewRunKind implements RunOwner {
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
         log.info("Review attempt lost its lease and is queued again: jobId={}", job.getId());
         return new Requeue(charge);
-    }
-
-    boolean progressed(ReviewJob job) {
-        var capture = job.getCapture();
-        return capture != null && capture.path("answerAttempt").asInt(-1) == job.getAttempt();
     }
 
     /** Records what the workspace turned off, because an admin did that for everybody. Any other cause stays unnamed. */
@@ -361,24 +345,6 @@ public class ReviewRunKind implements RunOwner {
         if (!runs.requeue(fence, charge, wait, hold))
             throw new IllegalStateException("The attempt's run moved under its lock");
         return true;
-    }
-
-    /** Count the time to the sandbox's final request once, also when the server seals a partial review. */
-    public void recordExecution(ReviewJob job) {
-        lifecycle.recordExecution(job);
-    }
-
-    /** Finishes the sealed answer set under the same attempt fence. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void completeAnswers(ReviewJob job, AgentRunFence fence) {
-        if (composes(job)) {
-            if (continueToCompose(job.getId(), fence).isEmpty()) throw new StaleRunException(fence);
-            return;
-        }
-        job.completeHandedOff(Instant.now());
-        jobs.saveAndFlush(job);
-        if (runs.end(fence, AgentRunStopReason.COMPLETED) == AgentRuns.EndOutcome.STALE)
-            throw new StaleRunException(fence);
     }
 
     /**
@@ -521,10 +487,6 @@ public class ReviewRunKind implements RunOwner {
         runs.limit(lease.fence(), properties.compositionRunDeadline(lease.leasedAt()));
     }
 
-    boolean retriesSpent(int spent) {
-        return spent >= runs.capacity().reviewRetries();
-    }
-
     /**
      * Whether a running job that is not admitted may spend one more retry: one more than the limit for a review with
      * saved results, whose next attempt only seals and withholds them.
@@ -532,17 +494,5 @@ public class ReviewRunKind implements RunOwner {
     boolean mayRetry(ReviewJob job) {
         if (ResultAdmissionService.isAdmitted(job)) return false;
         return spentAttempts(job) < runs.capacity().reviewRetries() + (assignments.hasSavedResults(job) ? 1 : 0);
-    }
-
-    /**
-     * Whether a queued job spent every attempt its retry limit gives it. A review with saved results can still seal
-     * them. An admitted review gets {@link #WITHHOLD_ATTEMPTS} more to withhold what it has open.
-     */
-    boolean retriesExhausted(ReviewJob job, boolean staged) {
-        int limit = runs.capacity().reviewRetries();
-        int spent = spentAttempts(job);
-        return ResultAdmissionService.isAdmitted(job)
-                ? spentOnComposition(runs, job) >= limit + WITHHOLD_ATTEMPTS
-                : !staged && spent > limit;
     }
 }

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody.Retained;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
-import de.tum.cit.aet.hephaestus.reviews.job.KeptCompositionInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
@@ -35,7 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewCompositionContinuation implements KeptCompositionInputs {
+public class ReviewCompositionContinuation {
     private final ReviewCompositionBasisRepository bases;
     private final JobEvidenceFiles files;
     private final AttemptCopyReceipts receipts;
@@ -224,7 +223,6 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
      * cannot resume. After other outcomes a readable tool trace retains the inputs.
      */
     @Transactional
-    @Override
     public void forget(ReviewJob job) {
         if (job.compositionUnrecorded() || job.getOutcome() == RefusalOutcome.PROVIDER_UNAVAILABLE) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());

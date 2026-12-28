@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxInfrastructureException;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
-import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -61,6 +60,7 @@ public class ReviewAttemptResults {
     private final ReviewAttemptPreparation preparation;
     private final ReviewJobTerminal terminal;
     private final ReviewRunKind reviewRuns;
+    private final ReviewEnd end;
     private final ProviderOutages outages;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
@@ -74,6 +74,7 @@ public class ReviewAttemptResults {
             ReviewAttemptPreparation preparation,
             ReviewJobTerminal terminal,
             ReviewRunKind reviewRuns,
+            ReviewEnd end,
             ProviderOutages outages,
             TransactionTemplate transactionTemplate,
             ObjectMapper objectMapper,
@@ -84,6 +85,7 @@ public class ReviewAttemptResults {
         this.preparation = preparation;
         this.terminal = terminal;
         this.reviewRuns = reviewRuns;
+        this.end = end;
         this.outages = outages;
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
@@ -102,24 +104,19 @@ public class ReviewAttemptResults {
                 .register(meterRegistry);
     }
 
+    void recordExecution(ReviewJob job) {
+        end.recordExecution(job);
+    }
+
     boolean finishIncomplete(ReviewJob job, AgentRunFence fence) {
         return finishSaved(job, fence, ReviewStopReason.EXECUTION_INCOMPLETE);
     }
 
     boolean deadline(ReviewJob job, AgentRunFence fence) {
         // Each continuation must have finished another practice. A deadline without progress ends the review.
-        if (reviewRuns.progressed(job))
-            return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, null);
+        if (job.progressed()) return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, null);
         if (finishSaved(job, fence, ReviewStopReason.DEADLINE)) return true;
-        boolean ended = terminal.transition(
-                        job.getId(),
-                        fence,
-                        ReviewJobStatus.TIMED_OUT,
-                        Instant.now(),
-                        "The review reached its deadline.")
-                != 0;
-        if (ended) TransactionCallbacks.afterCommit(() -> terminal.forgetCompositionInputs(job));
-        return ended;
+        return terminal.timedOut(job.getId(), fence);
     }
 
     private boolean finishSaved(ReviewJob job, AgentRunFence fence, ReviewStopReason reason) {
@@ -128,7 +125,7 @@ public class ReviewAttemptResults {
                 new ResultAdmissionService.AdmissionIdentity(
                         job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
                 reason);
-        reviewRuns.completeAnswers(preparation.owned(job.getId(), fence), fence);
+        end.complete(preparation.owned(job.getId(), fence), fence);
         return true;
     }
 

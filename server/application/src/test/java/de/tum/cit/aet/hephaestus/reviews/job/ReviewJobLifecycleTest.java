@@ -47,8 +47,7 @@ class ReviewJobLifecycleTest extends BaseUnitTest {
                 .thenReturn(1);
         when(runs.end(fence, AgentRunStopReason.FAILED)).thenReturn(AgentRuns.EndOutcome.ENDED);
 
-        assertThat(new ReviewJobTerminal(jobs, runs, (KeptCompositionInputs) null, events)
-                        .completeComposed(job.getId(), fence))
+        assertThat(new ReviewJobTerminal(jobs, runs, events).completeComposed(job.getId(), fence))
                 .isTrue();
         verify(runs).end(fence, AgentRunStopReason.FAILED);
         verify(events).publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), job.getId()));

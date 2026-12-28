@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
@@ -296,8 +297,7 @@ public class ReviewJobClaimService {
         // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
         // claimed to withhold.
         if (may == null) {
-            if (!reviewRuns.retriesExhausted(job, assignments.hasSavedResults(job)))
-                return ClaimOutcome.TEAM_CHECK_FAILED;
+            if (!retriesExhausted(job, assignments.hasSavedResults(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
             job.fail(Instant.now());
             job.setErrorMessage(
                     RunnerEnd.retriesExhausted(job, runs.requireFacts(job.run()).spentAttempts()));
@@ -350,7 +350,7 @@ public class ReviewJobClaimService {
         boolean retained = assignments.hasSavedResults(job);
         // Past the retry limit, the run still offers a lost attempt a few times, so that a review with saved results
         // can withhold what it has open. Anything else past the limit ends here.
-        if (reviewRuns.retriesExhausted(job, retained)) {
+        if (retriesExhausted(job, retained)) {
             job.fail(Instant.now());
             if (ResultAdmissionService.isAdmitted(job)) {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
@@ -373,7 +373,7 @@ public class ReviewJobClaimService {
 
         // Past the retry limit, a composition and a review with saved results withhold what is open, without a model.
         int spent = composing
-                ? ReviewRunKind.spentOnComposition(runs, job)
+                ? spentOnComposition(job)
                 : runs.requireFacts(job.run()).spentAttempts();
         if (spent > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
@@ -635,5 +635,27 @@ public class ReviewJobClaimService {
         jobRepository.save(job);
         jobTelemetry.claimRefused("person_attribution_unknown");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    /**
+     * Whether a queued job spent every attempt its retry limit gives it. A review with saved results can still seal
+     * them. An admitted review gets {@link ReviewRunKind#WITHHOLD_ATTEMPTS} more to withhold what it has open.
+     */
+    private boolean retriesExhausted(ReviewJob job, boolean staged) {
+        int limit = runs.capacity().reviewRetries();
+        int spent = runs.requireFacts(job.run()).spentAttempts();
+        return ResultAdmissionService.isAdmitted(job)
+                ? spentOnComposition(job) >= limit + ReviewRunKind.WITHHOLD_ATTEMPTS
+                : !staged && spent > limit;
+    }
+
+    /** Measurement retries do not spend a composition's chance to deliver admitted results. */
+    private int spentOnComposition(ReviewJob job) {
+        int spent = runs.requireFacts(job.run()).spentAttempts();
+        var measurement = job.getHandedOffRunId();
+        if (measurement == null) return spent;
+        return runs.facts(new AgentRunRef(measurement, job.getWorkspaceId()))
+                .map(before -> Math.max(0, spent - before.spentAttempts()))
+                .orElse(spent);
     }
 }

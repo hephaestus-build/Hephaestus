@@ -132,7 +132,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
         var scope = new ReviewJobLogScope(job, fence);
         try {
             if (!job.isHeldBy(fence)) return true;
-            reviewRuns.recordExecution(job);
+            results.recordExecution(job);
             if (outcome == Outcome.HANDED_ON && "WORKFLOW_FAILED".equals(cause))
                 return requeueWorkflowFailure(job, fence, answer);
             if (answer != null) return SandboxRunKind.super.end(run, outcome, cause, answer);
@@ -144,7 +144,7 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                         case "PROVIDER_UNAVAILABLE", "SERVER_UNAVAILABLE", "BUDGET" -> true;
                         default -> false;
                     }) return results.waitForAvailability(job, fence, cause);
-            var charge = reviewRuns.progressed(job) ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
+            var charge = job.progressed() ? AgentRuns.Charge.FREE : AgentRuns.Charge.SPEND;
             return reviewRuns.requeue(job.getId(), fence, charge, Duration.ZERO, null);
         } finally {
             scope.close();
@@ -154,9 +154,9 @@ public class ReviewSandboxRuns implements SandboxRunKind {
 
     private boolean requeueWorkflowFailure(ReviewJob job, AgentRunFence fence, @Nullable String answer) {
         var spent = runs.requireFacts(fence.run()).spentAttempts();
-        boolean progress = reviewRuns.progressed(job);
+        boolean progress = job.progressed();
         // A seal takes the team lock before the parent and the job. Let it acquire those locks in order.
-        if (!progress && reviewRuns.retriesSpent(spent) && results.finishIncomplete(job, fence)) return true;
+        if (!progress && spent >= runs.capacity().reviewRetries() && results.finishIncomplete(job, fence)) return true;
         receipts.holdCopyAdmission();
         jobs.lockParentOfJob(job.getId());
         var diagnosis = RunnerEnd.workflowFailure(job.getAttempt(), spent, answer);

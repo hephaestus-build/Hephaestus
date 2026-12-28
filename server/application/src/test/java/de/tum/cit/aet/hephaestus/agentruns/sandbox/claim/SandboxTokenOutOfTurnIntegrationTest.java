@@ -44,14 +44,15 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswerGate;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
@@ -211,14 +212,15 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             factory.registerSingleton(
                     "reviewAnswersController",
                     new ReviewAnswersController(
+                            new ReviewAnswerGate(
+                                    reviewAdmission,
+                                    authority,
+                                    mock(AttemptCaptureFailures.class),
+                                    mock(AttemptServerErrors.class),
+                                    mock(ReviewPermission.class)),
                             reviewAnswers,
-                            reviewAdmission,
-                            authority,
-                            mock(AttemptCaptureFailures.class),
-                            mock(AttemptServerErrors.class),
-                            mock(ReviewRunKind.class),
-                            mock(ReviewAttemptCustody.class),
-                            mock(ReviewPermission.class)));
+                            mock(ReviewEnd.class),
+                            mock(ReviewAttemptCustody.class)));
             factory.registerSingleton(
                     "conversationTurnController",
                     new ConversationTurnController(turnContexts, turnCompletion, turns, usage));

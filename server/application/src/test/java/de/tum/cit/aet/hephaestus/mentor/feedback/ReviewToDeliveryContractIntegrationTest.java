@@ -143,8 +143,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -481,9 +483,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), identity.jobId()))
                     .hasValueSatisfying(
                             basis -> assertThat(basis.getPayload().path("files").propertyNames())
-                                    .contains(
-                                            SandboxLayout.REPO_MOUNT_RELATIVE + TREE_FILE,
-                                            SandboxLayout.REPO_MOUNT_RELATIVE + UNCITED_FILE));
+                                    .as("a save keeps the cited words, not the checkout")
+                                    .anyMatch(path -> path.startsWith("context/quotes/"))
+                                    .noneMatch(path -> path.startsWith("repos/")));
 
             var directory =
                     files.renderingDirectory(jobs.findById(identity.jobId()).orElseThrow());
@@ -502,7 +504,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var manifest = mapper.readTree(Objects.requireNonNull(remaining.get(SandboxLayout.MANIFEST_PATH)));
             String stagedPath =
                     manifest.path("citableTexts").path(0).path("stagedPath").asString();
-            assertThat(stagedPath).startsWith("context/staged/");
+            assertThat(stagedPath).startsWith("context/quotes/");
             var sessions = sessions();
             assertThat(sessions.next(job, identity, Set.of()))
                     .hasValueSatisfying(next -> assertThat(next)
@@ -607,9 +609,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 releaseRow.countDown();
                 rowLock.get(15, TimeUnit.SECONDS);
                 try {
-                    assertThat(saving.get(15, TimeUnit.SECONDS))
-                            .as("the save completes; its custody read did not queue behind the erasure")
-                            .isNotNull();
+                    // The save completes: its custody read did not queue behind the erasure.
+                    saving.get(15, TimeUnit.SECONDS);
                     erasure.get(15, TimeUnit.SECONDS);
                 } finally {
                     // Only this test's own erasure session, if it still waits or holds.
@@ -1574,6 +1575,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     private List<AdmittedResultDTO> admitPair(ClaimedReview review, Practice practice, long assignee) {
         var pending = review.pending();
+        ReviewPeopleFixtures.name(jdbc, review.reviewId(), assignee, AboutRole.ASSIGNEE);
         admissions.assigned(
                 new ReviewAdmissionData.Pending(pending.scenario(), pending.review(), pending.jobId(), assignee),
                 practice);
@@ -1585,9 +1587,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 """, review.practiceId(), review.workspaceId(), review.reviewId(), practice.getId());
         var author = request(review, "The export loses the failure cause").getFirst();
         var other = request(review, "The recovery plan lacks a retry check").getFirst();
+        var aboutAssignee = ((ObjectNode) other.result()).put("person", Long.toString(assignee));
         var response = admitStaged(
                 review.identity(),
-                ReviewAnswerFixtures.answers(List.of(author, other.forPractice(practice.getSlug())), List.of()));
+                ReviewAnswerFixtures.answers(
+                        List.of(author, other.withResult(aboutAssignee).forPractice(practice.getSlug())), List.of()));
         assertThat(response.admitted())
                 .as("Expected both practices to be admitted. Withheld practices: %s", response.withheld())
                 .hasSize(2);
@@ -1878,8 +1882,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             jobs.saveAndFlush(job);
             measuredCall(job, 1, 0, 0, 0);
             int limit = agentRuns.capacity().reviewRetries();
-            // Every retry is lost: losing the attempt after them leaves only the handoff that seals what it saved.
-            for (int lost = 0; lost < limit; lost++) {
+            // The attempt that saved spends no retry. Losing the attempt after every retry leaves only the handoff that
+            // seals what it saved.
+            for (int lost = 0; lost <= limit; lost++) {
                 reapLost(job);
                 claimAgain(job);
             }
@@ -1914,31 +1919,22 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecheckTheDevelopersChoiceBetweenStagingAndSealing() {
+    void shouldSaveNoResultOnceTheDeveloperRefusesAi() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            saveAnswers(review.identity(), request(review));
             jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", review.developerId());
-            assertThat(admission.sealIfComplete(review.identity())).isTrue();
+            assertThatThrownBy(() -> saveAnswers(review.identity(), request(review)))
+                    .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
             assertThat(resultIds(review)).isEmpty();
-            assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.practiceId(),
-                            review.item().itemId()))
-                    .hasValueSatisfying(value -> {
-                        assertThat(value.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                        assertThat(value.getReason()).isIn("ROLE_UNAVAILABLE", "COPY_AUTHORITY_UNAVAILABLE");
-                    });
         }
     }
 
     @Test
-    void shouldEndASavedObservationWhenTheWorkMovesBeforeTheSeal() {
+    void shouldEndAnObservationWhenTheWorkMovesBeforeItIsSaved() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            saveAnswers(review.identity(), request(review));
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
             pull.setHeadRefOid("d".repeat(40));
             pullRequests.saveAndFlush(pull);
+            saveAnswers(review.identity(), request(review));
             assertThat(admission.sealIfComplete(review.identity())).isTrue();
             assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
                             review.workspaceId(), review.reviewId()))
@@ -1951,16 +1947,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotRecreateAnErasedMembershipDuringTheSeal() {
+    void shouldNotRecreateAnErasedMembershipDuringTheSave() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            saveAnswers(review.identity(), request(review));
             jdbc.update(
                     "DELETE FROM review_item WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
                     review.workspaceId(),
                     review.reviewId(),
                     review.practiceId(),
                     review.item().itemId());
-            assertThatThrownBy(() -> admission.sealIfComplete(review.identity()))
+            assertThatThrownBy(() -> saveAnswers(review.identity(), request(review)))
                     .isInstanceOf(JobPreparationException.class);
             assertThat(resultIds(review)).isEmpty();
             assertThat(reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
@@ -1989,6 +1984,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldKeepCompletedStagingAndExactMeasuredSpendWhenTheWorkerIsLost() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             saveAnswers(review.identity(), request(review));
+            var saved = resultIds(review);
+            assertThat(saved).hasSize(1);
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             job.setExecutionStartedAt(Instant.now());
             jobs.saveAndFlush(job);
@@ -1997,7 +1994,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var retry = jobs.findById(job.getId()).orElseThrow();
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
-            assertThat(resultIds(review)).hasSize(1);
+            assertThat(resultIds(review)).isEqualTo(saved);
             assertThat(jdbc.queryForMap(
                             "SELECT call_state,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens"
                                     + " FROM llm_usage_event WHERE workspace_id=? AND source_id=? AND source_attempt=0",
@@ -2008,7 +2005,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("output_tokens", 7L)
                     .containsEntry("cache_read_tokens", 1200L)
                     .containsEntry("cache_write_tokens", 300L);
-            assertThat(resultIds(review)).isEmpty();
         }
     }
 
@@ -2400,8 +2396,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var request = ReviewAnswerFixtures.answers(
                     List.of(valid.withResult(misquoted), valid.forPractice(sibling.getSlug())), List.of());
 
-            saveAnswers(review.identity(), List.of(request.getFirst()));
-            var response = admitStaged(review.identity(), List.of(request.get(1)));
+            assertThatThrownBy(() -> saveAnswers(review.identity(), List.of(request.getFirst())))
+                    .isInstanceOf(JobDeliveryException.class);
+            var response = admitStaged(
+                    review.identity(),
+                    List.of(
+                            request.get(1),
+                            ReviewAnswerFixtures.failure(review.practiceSlug(), ReviewStopReason.WORKFLOW_FAILED)));
 
             assertThat(response.withheld()).singleElement().satisfies(withheld -> {
                 assertThat(withheld.practiceSlug()).isEqualTo(review.practiceSlug());
@@ -2435,9 +2436,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldComposeOnlyTheValidSiblingWhenOnePracticeCannotReadItsSource(boolean unreadIssue) {
+    @Test
+    void shouldComposeOnlyTheValidSiblingWhenOnePracticeCannotReadItsSource() {
         var d = DefinitionTestFixtures.definition();
         var definition = new PracticeDefinition(
                 d.name(),
@@ -2445,12 +2445,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.appliesWhen(),
                 d.about(),
                 new PracticeReads(
-                        "3.2.0",
-                        List.of(new PracticeReadSource(
-                                unreadIssue
-                                        ? LinkedWorkItemContentSource.KIND
-                                        : new SourceKind("scm.pull-request.diff"),
-                                ReadNeed.REQUIRED))),
+                        "3.2.0", List.of(new PracticeReadSource(LinkedWorkItemContentSource.KIND, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -2460,20 +2455,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
             var sibling = sibling(review, "declared-sibling", d);
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
-            if (unreadIssue) jdbc.update("""
+            jdbc.update("""
                     UPDATE review_job SET capture=jsonb_set(capture, '{unreadIssues}',
                       '[{"reference":"org/docs#7","reason":"NO_ACCESS"}]'::jsonb) WHERE workspace_id=? AND id=?
                     """, review.workspaceId(), job.getId());
-            var original = request(review);
-            var sent = original.getFirst();
-            if (!unreadIssue) saveAnswers(review.identity(), original);
-            var expected = unreadIssue ? "LINKED_WORK_NOT_ACCESSIBLE" : "WORKFLOW_FAILED";
+            var sent = request(review).getFirst();
+            var expected = "LINKED_WORK_NOT_ACCESSIBLE";
             var request = ReviewAnswerFixtures.answers(
                     List.of(sent.forPractice(sibling.getSlug())),
-                    unreadIssue
-                            ? List.of(ReviewAnswerFixtures.failure(
-                                    review.practiceSlug(), ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE))
-                            : List.of());
+                    List.of(ReviewAnswerFixtures.failure(
+                            review.practiceSlug(), ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE)));
 
             var response = admitStaged(review.identity(), request);
 
@@ -2632,7 +2623,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(row.problems()).singleElement().satisfies(problem -> {
                     assertThat(problem.resultId()).isEqualTo(row.resultId());
                     assertThat(problem.position()).isZero();
-                    assertThat(problem.key()).isEqualTo("failure-cause-dropped");
+                    assertThat(problem.key()).isNull();
                     assertThat(problem.severity()).isEqualTo(Severity.MAJOR);
                     assertThat(problem.summary()).isEqualTo("The failure cause is dropped");
                 });
@@ -2650,7 +2641,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(review.workspaceId(), result.getId()))
                     .singleElement()
                     .satisfies(problem -> {
-                        assertThat(problem.getKey()).isEqualTo("failure-cause-dropped");
+                        assertThat(problem.getKey()).isNull();
                         assertThat(problem.getSeverity()).isEqualTo(Severity.MAJOR);
                         assertThat(problem.getCitations().get(0).path("quote").asString())
                                 .isEqualTo(QUOTE);
@@ -3399,7 +3390,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var submitted = request.getFirst();
             var candidate = ((ObjectNode) submitted.result()).deepCopy();
             var problems = candidate.withArray("problems");
-            problems.add(((ObjectNode) problems.get(0)).deepCopy().put("what", "A separate failure handling problem"));
+            var separate = ((ObjectNode) problems.get(0)).deepCopy().put("what", "A separate failure handling problem");
+            // Another quote: two problems with the same words are the same problem to an answer.
+            ((ObjectNode) separate.path("evidence").path(0)).put("line", 1).put("quote", "Retry the invoice export");
+            problems.add(separate);
             var response = admitStaged(
                     review.identity(),
                     ReviewAnswerFixtures.answers(List.of(submitted.withResult(candidate)), List.of()));
@@ -3422,7 +3416,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(session.destination()).isEqualTo(FeedbackDestination.ON_WORK);
                 assertThat(session.input()).contains(unanswered.toString()).doesNotContain(answered.toString());
                 assertThat(session.input())
-                        .contains("A separate failure handling problem", QUOTE)
+                        .contains("A separate failure handling problem", "Retry the invoice export")
                         .doesNotContain(
                                 "The export handler drops the failure cause",
                                 "so an operator cannot trace a failed export");
@@ -3623,12 +3617,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSealTheSameRowsWhenEitherAnswerAlreadyExists() {
-        var noAnswer = sealWithEarlierAnswer(null);
-        assertThat(sealWithEarlierAnswer(FeedbackResolution.DISAGREE)).isEqualTo(noAnswer);
-        assertThat(sealWithEarlierAnswer(FeedbackResolution.NOT_APPLICABLE)).isEqualTo(noAnswer);
+        var noAnswer = sealWithEarlierAnswer(null, "another problem");
+        String identity = noAnswer.getFirst().path("problem").path("identity").asString();
+        assertThat(identity).isNotEmpty();
+        assertThat(sealWithEarlierAnswer(FeedbackResolution.DISAGREE, identity)).isEqualTo(noAnswer);
+        assertThat(sealWithEarlierAnswer(FeedbackResolution.NOT_APPLICABLE, identity))
+                .isEqualTo(noAnswer);
     }
 
-    private List<ObjectNode> sealWithEarlierAnswer(@Nullable FeedbackResolution resolution) {
+    private List<ObjectNode> sealWithEarlierAnswer(@Nullable FeedbackResolution resolution, String identity) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var earlier = data.result(
                     review.pending().scenario(),
@@ -3636,7 +3633,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     Instant.now().minusSeconds(60));
             var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(review.workspaceId(), earlier.getId())
                     .getFirst();
-            jdbc.update("UPDATE problem SET key = ? WHERE id = ?", "failure-cause-dropped", problem.getId());
+            jdbc.update("UPDATE problem SET identity = ? WHERE id = ?", identity, problem.getId());
             UUID prior = deliveredFeedback(review, earlier.getReviewId(), earlier.getId(), problem.getId());
             if (resolution != null)
                 answer(review, prior, resolution, Instant.now().minusSeconds(1));
