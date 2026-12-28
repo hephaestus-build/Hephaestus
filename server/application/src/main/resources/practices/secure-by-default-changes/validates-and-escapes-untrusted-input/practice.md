@@ -27,7 +27,7 @@ guidance:
   goingWell: Untrusted input is bound or escaped before a sink
   visualAlt: A query that glues the name in raw, with + name +, lets the input change the query. A query that binds the name as a parameter with ? keeps the input as data.
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -40,8 +40,8 @@ When code added in this diff carries a value from outside the trust boundary int
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop only when no untrusted value reaches a dangerous sink in the added lines at all. A dangerous sink is a query, command, path, URL or markup built from the value as text. A source-to-sink flow remains applicable when a typed or parameterized API neutralizes it — a prepared statement, a component-built URL or an auto-escaped render can establish MET. A value only displayed by a text control that does not interpret markup reaches no dangerous sink and is DOES_NOT_APPLY. Scan the added lines for a source-to-sink flow before abstaining; do not skip the scan because the diff looks routine. When the diff contains a sink-shaped line — raw input concatenated into a query, command, path or markup — and you still abstain, name the single most suspicious line by file:line and state why it is safe.
 
 ## Sources
-1. The annotated diff (`work/change/diff.patch`): the added and modified `[L<n>]` lines and their immediate in-diff context. It establishes the closed set of source-to-sink flows this change introduces and whether each is neutralized in those same lines. It never establishes that code outside the diff sanitizes — or fails to sanitize — the value; never assume either.
-2. The file spread (`work/change/files.json`) and the checkout (`<repositoryRoot>`): which paths are generated or vendored. They establish the hand-written remainder you assess. They never establish neutralization for a flow the added lines do not show.
+1. The annotated diff: the added and modified lines and their immediate in-diff context. It establishes the closed set of source-to-sink flows this change introduces and whether each is neutralized in those same lines. It never establishes that code outside the diff sanitizes — or fails to sanitize — the value; never assume either.
+2. The file spread and the checkout: which paths are generated or vendored. They establish the hand-written remainder you assess. They never establish neutralization for a flow the added lines do not show.
 Trace only what you can see. If the diff was not captured completely, report a collection gap and record no result.
 
 ## Judge
@@ -55,7 +55,7 @@ One result per practice per review, covering every unneutralized flow found; sho
 NOT_MET only; never above MAJOR on this practice alone — a security practice to grow, not a merge gate. MINOR, the usual band: a render, redirect or header-style flow; the lightest nudge when the value is partly constrained but the context-correct escape is still missing. MAJOR: raw input that changes code or data execution — injection, traversal, RCE shapes. Identical hunks land at the same level.
 
 ## Grounding
-For NOT_MET quote the exact added `[L<n>]` hunk where the source reaches the sink and name both ends; if you cannot point to both on quoted added lines, it is not assertable. For MET record `evidence.search` over the diff and state in the boundary what you did NOT establish: that the escaping is correct for every input, that sinks reached from unchanged code are safe, that the application has no other exposure. Never claim the code runs, compiles, is exploitable, or that a payload starts; assert only the visible practice. Never invent a file, a line or a clean bill. Describe the observable behaviour — raw input flowing into a sink — never intent or character.
+For NOT_MET quote the exact added hunk where the source reaches the sink and name both ends; if you cannot point to both on quoted added lines, it is not assertable. For MET, cite the traces you checked in the diff. Limit the result to the protection shown in those lines. Never claim the code runs, compiles, is exploitable, or that a payload starts; assert only the visible practice. Never invent a file, a line or a clean bill. Describe the observable behaviour — raw input flowing into a sink — never intent or character.
 
 ## Defer
 A generic missing bounds, null or format check with no dangerous sink belongs to `validates-inputs-and-edge-cases-at-the-boundary`; a committed secret belongs to `avoids-insecure-defaults-and-over-broad-permissions`. Defer to the sibling rather than double-flag. Here only: a taint-to-sink injection flow.

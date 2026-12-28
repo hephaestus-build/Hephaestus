@@ -44,7 +44,7 @@ This is a gate. Automatic merge commits ("Merge branch ...", "Merge pull request
 
 ## Sources
 1. The commits (`context/commits.json`), staged from the pinned range of the change: each subject, its body and its `parents`. They establish what each authored subject says. Judge each subject on its own. The subject describes the step; the record does not establish what the code does or whether it matches that description.
-The leads from the practice script below these criteria, when present, show authored subjects and their shapes: bare, repeated or cut off. They are places to look, never verdicts. If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
+If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
 
 ## Judge
 Assess conformance to the standard in this context.

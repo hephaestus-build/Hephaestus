@@ -1,73 +1,87 @@
-import { defineWorkflow, type ReviewOptions, type ReviewLead } from "@hephaestus/practice-scripts";
-import { isTestPath, languageOf, scm } from "@hephaestus/practice-scripts/scm";
+import { agent, judge, type Practice, result, type WorkLine, work, z } from "@hephaestus/workflow";
 
-const VIEW_DECLARATION =
-	/^\s*(?:@\w+\s+)*(?:(?:public|private|fileprivate|internal)\s+)?struct\s+(?<name>[A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*:\s*[^{]*\bView\b/u;
-const PREVIEW = /^\s*#Preview\b|:\s*PreviewProvider\b/u;
-
-export const LABELS = {
-	"new-view-type": "An added struct that conforms to View, with its name.",
-	preview: "An added #Preview or PreviewProvider.",
+export const meta = {
+	name: "Preview each new view",
+	phases: [{ title: "Trace previews to the views they render" }],
 };
 
-export default defineWorkflow(async (ctx) => {
-	const options = await ctx.read<ReviewOptions>("read-change", async (from) => {
-		const work = scm(from, "scm.pull_request");
-		const leads: ReviewLead[] = [];
-		let newViews = 0;
-		let previewsAdded = 0;
-		let filesWithNewViewAndNoPreview = 0;
-		for (const [path, df] of work.changedFiles()) {
-			if (languageOf(path) !== "swift" || isTestPath(path)) {
-				continue;
-			}
-			let views = 0;
-			let previews = 0;
-			for (const [line, content] of df.addedLines) {
-				if (isCommentLine(content, "swift")) {
-					continue;
-				}
-				const view = VIEW_DECLARATION.exec(content);
-				if (view) {
-					views += 1;
-					leads.push({
-						at: { change: path, line },
-						label: LABELS["new-view-type"],
-						facts: { name: view.groups?.name ?? "" },
-					});
-				} else if (PREVIEW.test(content)) {
-					previews += 1;
-					leads.push({ at: { change: path, line }, label: LABELS.preview });
-				}
-			}
-			newViews += views;
-			previewsAdded += previews;
-			if (views > 0 && previews === 0) {
-				filesWithNewViewAndNoPreview += 1;
-			}
-		}
-		const directions: string[] = [];
-		if (newViews > 0) {
-			directions.push(
-				`${newViews} new view type(s) declared and ${previewsAdded} preview(s) added; ${filesWithNewViewAndNoPreview} file(s) declare a view and add no preview — a preview may live in another file of the change, so scan the whole diff before deciding.`,
-				"These counts pair no preview with a view. Read the previews and view bodies to trace the presentation coverage described in the criteria, including nested views and content delegated by an effect-only owner.",
-			);
-		}
-		return {
-			leads: leads.slice(0, 40),
-			facts: { newViews, previewsAdded, filesWithNewViewAndNoPreview },
-			directions,
-		};
-	});
-	await ctx.each(ctx.assignments, async (assignment) => {
-		await ctx.review("check-practice", assignment, options);
-	});
+const declaration =
+	/^\s*(?:(?:private|fileprivate|internal|public|package|nonisolated)\s+)*struct\s+(?<name>\w+)\b[^{}]*:\s*(?:SwiftUI\.)?View\b/u;
+const preview = /^\s*#Preview\b|:\s*(?:SwiftUI\.)?PreviewProvider\b/u;
+
+const report = z.object({
+	views: z.array(z.object({ index: z.int(), assessment: z.string().min(1) })),
+	result,
 });
 
-function isCommentLine(content: string, language: string): boolean {
-	const trimmed = content.trimStart();
-	if (language === "python" || language === "ruby") {
-		return trimmed.startsWith("#");
-	}
-	return trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*");
+const names = (lines: Iterable<WorkLine>) =>
+	[...lines].flatMap((line) => {
+		const name = declaration.exec(line.text)?.groups?.name;
+		return name === undefined ? [] : [{ name, evidence: line.evidence }];
+	});
+
+export default async function review({ practice }: { practice: Practice }) {
+	const pr = work.as("scm.pull_request");
+	const swift = [...pr.change.files].filter(([path]) => path.endsWith(".swift"));
+
+	const views = swift.flatMap(([, file]) => {
+		const removed = new Set(names(file.removedLines.values()).map(({ name }) => name));
+		return names(file.addedLines.values()).filter(({ name }) => !removed.has(name));
+	});
+	const uses = views.map((view, index) => {
+		const call = new RegExp(`\\b${view.name}\\s*\\(`, "u");
+		const references = swift.flatMap(([path, file]) =>
+			[...file.addedLines.values()]
+				.filter((line) => call.test(line.text))
+				.map((line) => {
+					const host = views.findLast(
+						(candidate) =>
+							candidate.evidence.path === path &&
+							(candidate.evidence.line ?? Infinity) < line.number,
+					);
+					return { ...line.evidence, possibleHost: host?.name ?? null };
+				}),
+		);
+		return { index, ...view, references };
+	});
+	const previews = swift.flatMap(([path, file]) => {
+		const added = [...file.addedLines.values()];
+		return added
+			.filter((line) => preview.test(line.text))
+			.map((marker) => {
+				const candidates = added.filter(
+					(line) => line.number > marker.number && line.number <= marker.number + 20,
+				);
+				const possibleViews = uses.flatMap(({ index, name, references }) => {
+					const hostNames = new Set([name, ...references.flatMap((ref) => ref.possibleHost ?? [])]);
+					for (const line of candidates) {
+						const calls = [...line.text.matchAll(/\b(?<name>[A-Z]\w*)\s*\(/gu)];
+						if (
+							calls.some(
+								(match) => match.groups?.name !== undefined && hostNames.has(match.groups.name),
+							)
+						) {
+							return [{ index, evidence: line.evidence }];
+						}
+					}
+					return [];
+				});
+				return { path, marker: marker.evidence, possibleViews };
+			});
+	});
+	const assessment = await agent(
+		`${judge(practice)}\nTrace each new presentation to its preview, Check whether each possible host actually renders the view with the preview data.`,
+		{
+			phase: "Trace previews to the views they render",
+			data: { views: uses, previews, changedSwiftFiles: swift.map(([path]) => path) },
+			schema: report,
+			check: (answer: z.output<typeof report>) => {
+				const seen = new Set(answer.views.map(({ index }) => index));
+				return seen.size !== answer.views.length || uses.some(({ index }) => !seen.has(index))
+					? "Assess each listed view once. Include any additional new views you found in the diff."
+					: undefined;
+			},
+		},
+	);
+	return assessment.result;
 }

@@ -102,7 +102,7 @@ guidance:
   goingWell: Dependency changes stay coherent and notable choices have a reason
   visualAlt: A pull request that adds yaml-lite gives only Add yaml-lite as its reason, so the reviewer guesses why. The same pull request says Preserve config comments, so the reviewer can check.
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -115,10 +115,10 @@ Judge whether this pull request makes the external dependency edit defined by th
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change edits no external dependency: no added, removed or changed declaration, version constraint, source, resolution or pin of a third-party package, library, framework, plugin, container image or workflow action, in a manifest or lockfile of any ecosystem. The changed lines decide, not the file's name. Internal wiring alone — an internal target or module, a test target that depends on the app, a scheme or test-plan entry, build settings, sources or resources — declares no external dependency and is DOES_NOT_APPLY, even inside a dependency manifest. A resolution change on its own, such as a lockfile refresh, is applicable. A deciding hunk that failed acquisition is a collection gap, not DOES_NOT_APPLY.
 
 ## Sources
-1. The annotated diff (`work/change/diff.patch`) and the file spread (`work/change/files.json`): the manifest hunks and the matching or missing lockfile spans. They establish what changed on the dependency surface and whether manifest and lockfile move together. They never establish the dependency's quality or the correctness of the chosen version.
+1. The annotated diff and the list of changed files: the manifest hunks and the matching or missing lockfile spans. They establish what changed on the dependency surface and whether manifest and lockfile move together. They never establish the dependency's quality or the correctness of the chosen version.
 2. The title (`context/metadata.json`) and the whole description (`context/description.md`): where an explaining sentence for a notable new declaration or bump may live. An image: its caption and the sentence around it. An external link: nothing.
 3. The commit subjects and bodies (`context/commits.json`): a subject can carry the reason. Per-commit patches are not in your context; judge from subjects, the file spread and the quoted hunks.
-4. The checkout (`<repositoryRoot>`): the repository's documented policy — a stated reproducibility requirement, a lockfile rule, a pinning convention. It establishes the policy a constraint removal is measured against. It never establishes a defect on its own.
+4. The checkout: the repository's documented policy — a stated reproducibility requirement, a lockfile rule, a pinning convention. It establishes the policy a constraint removal is measured against. It never establishes a defect on its own.
 Before calling a notable change unexplained you must have read the diff, the title, the body and the commit subjects. If one of those surfaces was not materialized for you, your search is incomplete: report a collection gap and record no result.
 
 ## Judge

@@ -35,7 +35,7 @@ guidance:
   goingWell: Permissions say truthfully why and are asked for in use
   visualAlt: Asked at launch, a camera prompt that says only “Access needed” leaves the user guessing why. Asked when needed, after the user taps Scan, a camera prompt that says “To scan receipts” lets the user see why.
 ---
-Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Leads from a practice script are starting points to inspect, never conclusions. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
+Review this practice against the captured change: the added and removed lines and the surrounding code the practice names. Cite the old or new line coordinates of the diff; do not claim to have compiled or executed the change.
 
 ---
 
@@ -48,9 +48,8 @@ Judge the permission-bearing capabilities this change adds against three facts. 
 This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change adds no permission-bearing capability: no added permission-requiring access through `CoreLocation`, direct photo-library APIs, `AVFoundation` capture, `UserNotifications`, `EventKit`, `Contacts`, `HealthKit`, `AppTrackingTransparency` or an authorization request. `SwiftUI`'s `PhotosPicker` or `PHPickerViewController` alone needs no full-library permission and is not the applicability; an import alone does not establish restricted access.
 
 ## Sources
-1. The diff (`work/change/diff.patch`) with the file list (`work/change/files.json`): the added capability code, authorization requests, and usage-description keys in `Info.plist`, `project.yml` or `*.pbxproj`. It establishes what was added where. It never establishes what the app already declared.
-2. The checkout (`<repositoryRoot>`): the existing `Info.plist`/`project.yml` for a key the change relies on but did not add, and the call site of the request. Read it to complete the picture; a key present there satisfies the declaration.
-3. The leads from the practice script below these criteria: the permission-related references, requests and usage keys it found, as leads, never conclusions.
+1. The diff and its list of changed files: the added capability code, authorization requests, and usage-description keys in `Info.plist`, `project.yml` or `*.pbxproj`. It establishes what was added where. It never establishes what the app already declared.
+2. The checkout: the existing `Info.plist`/`project.yml` for a key the change relies on but did not add, and the call site of the request. Read it to complete the picture; a key present there satisfies the declaration.
 If the diff is truncated where the capability is added, or the project's plist is unreadable, report a collection gap and record no result.
 
 ## Judge
@@ -65,7 +64,7 @@ One result per practice per review, on the single most consequential capability 
 NOT_MET only; never above MAJOR on this alone — non-blocking. MINOR, the usual band: a placeholder description, or a request made one screen early. MAJOR: a capability whose required usage key is missing everywhere, so its access cannot be authorized, or a request made at launch for a feature the user has not reached. Identical evidence yields identical severity.
 
 ## Grounding
-Quote the `[L<n>]` capability or request line and the plist/project key as written. Never claim a key is missing without stating the files scanned; never claim a request site is launch without the call chain that reaches it.
+Quote the capability or request line and the plist/project key as written. Never claim a key is missing without stating the files scanned; never claim a request site is launch without the call chain that reaches it.
 
 ## Defer
 Over-broad permissions and insecure defaults belong to `avoids-insecure-defaults-and-over-broad-permissions`. Here only: is the permission declared truthfully and asked for at the point of use?
