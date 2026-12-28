@@ -141,7 +141,7 @@ function PasskeyCard({ passkey }: { passkey: ResearchPasskeyState }) {
 				<CardContent>
 					<QueryErrorAlert
 						error={passkey.error}
-						title="We could not load your passkey status"
+						title="Couldn’t load your passkey status"
 						pending={passkey.pending}
 						onRetry={passkey.onRetry}
 					/>
@@ -161,7 +161,7 @@ function PasskeyCard({ passkey }: { passkey: ResearchPasskeyState }) {
 					) : (
 						<p className="text-sm text-muted-foreground">
 							Use a browser that supports passkeys, with a passkey registered in your account
-							settings. Without one, you cannot export, check or update datasets here.
+							settings. Without one, you can’t export, check or update datasets here.
 						</p>
 					)}
 					{hasText(passkey.error) && (
@@ -181,7 +181,7 @@ function ReleaseError({ error }: { error: unknown }) {
 			<Alert variant="destructive">
 				<AlertTitle>These days are already exported or reserved</AlertTitle>
 				<AlertDescription>
-					Choose other days for this workspace. Closing a dataset does not make its days available
+					Choose other days for this workspace. Closing a dataset doesn’t make its days available
 					again. Check reserved days below to see which days are taken.
 				</AlertDescription>
 			</Alert>
@@ -193,7 +193,7 @@ function ReleaseError({ error }: { error: unknown }) {
 	if (isProblemType(error, "research-too-few-participants")) {
 		return (
 			<Alert variant="destructive">
-				<AlertTitle>We could not export the dataset</AlertTitle>
+				<AlertTitle>Couldn’t export the dataset</AlertTitle>
 				<AlertDescription>
 					{problemDetailOf(
 						error,
@@ -206,7 +206,7 @@ function ReleaseError({ error }: { error: unknown }) {
 	}
 	return (
 		<>
-			<QueryErrorAlert error={error} title="The dataset was not delivered to this browser" />
+			<QueryErrorAlert error={error} title="The dataset wasn’t delivered to this browser" />
 			<p className="text-sm text-muted-foreground">
 				The export may have been recorded before the download failed. Check open datasets before you
 				export again. A recorded export appears there and can be closed.
@@ -241,7 +241,7 @@ function ReleaseCard({
 				{program.status === "error" && (
 					<QueryErrorAlert
 						error={program.error}
-						title="We could not load the research question"
+						title="Couldn’t load the research question"
 						pending={program.pending}
 						onRetry={program.onRetry}
 					/>
@@ -250,7 +250,7 @@ function ReleaseCard({
 					<Alert>
 						<AlertTitle>This instance runs no research program</AlertTitle>
 						<AlertDescription>
-							You cannot export a new dataset. Datasets exported earlier stay open below until you
+							You can’t export a new dataset. Datasets exported earlier stay open below until you
 							close them.
 						</AlertDescription>
 					</Alert>
@@ -273,7 +273,7 @@ function ReleaseCard({
 						{workspaces.status === "error" && (
 							<QueryErrorAlert
 								error={workspaces.error}
-								title="We could not load the workspaces"
+								title="Couldn’t load the workspaces"
 								pending={workspaces.pending}
 								onRetry={workspaces.onRetry}
 							/>
@@ -295,7 +295,7 @@ function ReleaseCard({
 						<Alert>
 							<AlertTitle>The file downloaded</AlertTitle>
 							<AlertDescription>
-								This page could not read the file’s header. The dataset is listed under open
+								This page couldn’t read the file’s header. The dataset is listed under open
 								datasets.
 							</AlertDescription>
 						</Alert>
@@ -312,7 +312,7 @@ function ReleaseCard({
 function ReleaseDuties() {
 	return (
 		<Alert variant="warning">
-			<AlertTitle>What you export, and what you owe</AlertTitle>
+			<AlertTitle>Export contents and responsibilities</AlertTitle>
 			<AlertDescription>
 				<ul className="mt-1 list-disc space-y-1 pl-4">
 					<li>
@@ -321,16 +321,16 @@ function ReleaseDuties() {
 					</li>
 					<li>
 						Each person in the file agreed to research use and has a result or feedback in the
-						selected days. You cannot pick people.
+						selected days. You can’t pick people.
 					</li>
 					<li>
-						It holds structured observations, problems and feedback states. It holds nothing that
-						participants or models wrote, and no code, quotes or conversations. Its only text is the
-						public criteria of practices shipped with Hephaestus, where a version matches them.
-						Older observations say where their record is incomplete.
+						The file contains structured observations, problems and feedback states. It excludes
+						participant and model text, code, quotes and conversations. Its only text is public
+						practice criteria matching a version shipped with Hephaestus. Older observations flag
+						incomplete records.
 					</li>
 					<li>
-						You can export each day only once per workspace. Hephaestus does not keep the file. Give
+						You can export each day only once per workspace. Hephaestus doesn’t keep the file. Give
 						it only to the research team, store it where only they can reach it, and delete the
 						browser download.
 					</li>
@@ -409,7 +409,7 @@ function ReleaseForm({
 						<FieldLabel>Last day (UTC)</FieldLabel>
 						<FieldDescription>Included. The window can span up to 400 days.</FieldDescription>
 						{reversed && (
-							<FieldError match>The last day cannot come before the first day.</FieldError>
+							<FieldError match>The last day can’t come before the first day.</FieldError>
 						)}
 					</FieldContent>
 					<DateInput
@@ -444,8 +444,8 @@ function ReleaseForm({
 					/>
 					<FieldContent>
 						<FieldLabel>
-							I give this file only to the research team, and I will check removals before it is
-							used again.
+							I give this file only to the research team, and I will check removals before it’s used
+							again.
 						</FieldLabel>
 						{missingAcknowledgement && (
 							<FieldError match>Confirm this before you export.</FieldError>
@@ -467,7 +467,7 @@ function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 				Dataset exported
 			</h3>
 			<p className="text-sm text-muted-foreground">
-				The file downloaded once. Hephaestus does not keep it, so you cannot download it again.
+				The file downloaded once. Hephaestus doesn’t keep it, so you can’t download it again.
 			</p>
 			<DescriptionList variant="compact">
 				<DescriptionListRow label="Dataset">

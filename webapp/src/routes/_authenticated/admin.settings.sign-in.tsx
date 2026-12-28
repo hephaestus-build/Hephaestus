@@ -51,7 +51,7 @@ const PROVIDER_WRITE_MUTATION_KEY = ["adminWriteLoginProvider"];
 /** Takes focus when a deleted provider takes its row. */
 const HEADING_ID = "login-providers-heading";
 
-const UPDATE_FAILED = "We could not update the sign-in provider. Try again.";
+const UPDATE_FAILED = "Couldn’t update the sign-in provider. Try again.";
 
 function countOptions(registrationId: string) {
 	return adminCountLoginProviderDependentAccountsOptions({ path: { registrationId } });
@@ -153,7 +153,7 @@ function AdminLoginProvidersPage() {
 			toast.success("Sign-in provider added");
 		},
 		onError: (error, _variables, sentFrom) =>
-			reportError(error, "We could not add the sign-in provider. Try again.", sentFrom),
+			reportError(error, "Couldn’t add the sign-in provider. Try again.", sentFrom),
 	});
 
 	const updateMutation = useMutation({
@@ -190,7 +190,7 @@ function AdminLoginProvidersPage() {
 				toast.info("Sign-in provider deleted. The recovery copy is pending.");
 				return;
 			}
-			reportError(error, "We could not delete the sign-in provider. Try again.");
+			reportError(error, "Couldn’t delete the sign-in provider. Try again.");
 		},
 	});
 

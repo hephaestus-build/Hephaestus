@@ -87,7 +87,7 @@ export const CheckFailed = meta.story({
 		state: { status: "error", error: { status: 503, title: "Unavailable" }, pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not check the reserved days")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t check the reserved days")).toBeVisible();
 		await expect(canvas.queryByRole("table")).toBeNull();
 	},
 });
@@ -101,7 +101,7 @@ export const ChangeRefused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Your change was not saved")).toBeVisible();
+		await expect(canvas.getByText("Your change wasn’t saved")).toBeVisible();
 	},
 });
 
@@ -109,8 +109,8 @@ export const ChangeRefused = meta.story({
 export const ChangeUnconfirmed = meta.story({
 	args: { actionError: { status: 502, title: "Bad gateway" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not confirm whether the days changed")).toBeVisible();
-		await expect(canvas.queryByText("Your change was not saved")).toBeNull();
+		await expect(canvas.getByText("Couldn’t confirm whether the days changed")).toBeVisible();
+		await expect(canvas.queryByText("Your change wasn’t saved")).toBeNull();
 	},
 });
 

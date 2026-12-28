@@ -155,7 +155,7 @@ export const Busy = meta.story({
 export const ActivityUnavailable = meta.story({
 	args: { ...pilot, operations: null },
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Could not check")).toHaveLength(pilotWorkspaces.length);
+		await expect(canvas.getAllByText("Couldn’t check")).toHaveLength(pilotWorkspaces.length);
 		await expect(canvas.queryByRole("button", { name: /review requests/u })).toBeNull();
 	},
 });
@@ -236,7 +236,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load workspaces");
+		canvas.getByText("Couldn’t load workspaces");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},

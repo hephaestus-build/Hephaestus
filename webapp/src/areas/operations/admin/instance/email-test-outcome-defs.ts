@@ -27,14 +27,14 @@ export const EMAIL_TEST_OUTCOME_DEFS: StatusDefs<EmailTestOutcome> = {
 		label: "Expired",
 		icon: ClockIcon,
 		badgeVariant: "secondary",
-		description: "The notification is too old to be useful, so it was not sent.",
+		description: "The notification is too old to be useful, so it wasn’t sent.",
 	},
 	NOT_CONFIGURED: {
 		label: "Not configured",
 		icon: PlugZapIcon,
 		badgeVariant: "outline",
 		description:
-			"The mail server host or the sender address is not set. Configure SPRING_MAIL_HOST and HEPHAESTUS_EMAIL_FROM.",
+			"The mail server host or the sender address isn’t set. Configure SPRING_MAIL_HOST and HEPHAESTUS_EMAIL_FROM.",
 	},
 	SILENT_MODE: {
 		label: "Withheld by silent mode",
@@ -66,27 +66,27 @@ export const EMAIL_TEST_OUTCOME_DEFS: StatusDefs<EmailTestOutcome> = {
 		label: "Not subscribed",
 		icon: CircleMinusIcon,
 		badgeVariant: "secondary",
-		description: "The recipient does not get this optional email.",
+		description: "The recipient doesn’t get this optional email.",
 	},
 	RATE_LIMITED: {
 		label: "Rate limited",
 		icon: GaugeIcon,
 		badgeVariant: "warning",
 		description:
-			"Sending is paused. The email attempt limit was reached, or capacity could not be checked. The test email may still go out within two minutes.",
+			"Sending is paused. The email attempt limit was reached, or capacity couldn’t be checked. The test email may still go out within two minutes.",
 	},
 	UNCONFIRMED: {
 		label: "Not confirmed",
 		icon: MailQuestionIcon,
 		badgeVariant: "warning",
 		description:
-			"The mail server may have accepted the email but did not confirm it. Check its log for the message before you send another test.",
+			"The mail server may have accepted the email but didn’t confirm it. Check its log for the message before you send another test.",
 	},
 	UNAVAILABLE: {
 		label: "Mail server unavailable",
 		icon: BanIcon,
 		badgeVariant: "destructive",
 		description:
-			"We could not reach the mail server, or it refused the credentials. Check the host, port, TLS and the account.",
+			"Couldn’t reach the mail server, or it refused the credentials. Check the host, port, TLS and the account.",
 	},
 };

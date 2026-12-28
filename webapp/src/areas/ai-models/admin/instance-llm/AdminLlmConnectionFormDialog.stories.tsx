@@ -80,11 +80,11 @@ export const SavedProbeRefused = meta.story({
 		await expect(failure).toBeEmptyDOMElement();
 
 		await userEvent.click(dialog.getByRole("button", { name: "Test saved connection" }));
-		const message = await within(failure).findByText(/^We could not fetch the model list\./u);
+		const message = await within(failure).findByText(/^Couldn’t fetch the model list\./u);
 		await expectSettledVisible(message);
 		await expect(dialog.queryByRole("alert")).toBeNull();
 		await expect(failure).toHaveTextContent(
-			"We could not fetch the model list. The provider answered with HTTP 401. You can still save the provider and enter a model ID.",
+			"Couldn’t fetch the model list. The provider answered with HTTP 401. You can still save the provider and enter a model ID.",
 		);
 	},
 });
@@ -118,7 +118,7 @@ export const DiscoveryUnsupported = meta.story({
 		await userEvent.click(baseUrl);
 		await userEvent.paste("https://example.com");
 		await userEvent.click(screen.getByRole("button", { name: "Test and fetch models" }));
-		await expectSettledVisible(await screen.findByText(/could not fetch the model list/iu));
+		await expectSettledVisible(await screen.findByText(/couldn’t fetch the model list/iu));
 		await expect(screen.getByRole("button", { name: "Add provider" })).toBeEnabled();
 	},
 });

@@ -161,7 +161,7 @@ export const Held = meta.story({
 		await expect(canvas.getByText(heldFeedback.draftTitle)).toBeVisible();
 		await expect(canvas.queryByText(heldFeedback.draftDescription)).not.toBeInTheDocument();
 		await userEvent.click(
-			canvas.getByRole("button", { name: `The drafted text: ${heldFeedback.draftTitle}` }),
+			canvas.getByRole("button", { name: `Issue draft: ${heldFeedback.draftTitle}` }),
 		);
 		await expectSettledVisible(await canvas.findByText(heldFeedback.draftDescription));
 	},
@@ -199,7 +199,7 @@ export const UnconfirmedMove = meta.story({
 export const NothingOnItsWay = meta.story({
 	args: { state: ready([], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing on its way")).toBeVisible();
+		await expect(canvas.getByText("No reports in progress")).toBeVisible();
 	},
 });
 
@@ -359,7 +359,7 @@ export const EmptyResolved = meta.story({
 export const EmptyAll = meta.story({
 	args: { state: ready([], "ALL") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No feedback yet")).toBeVisible();
+		await expect(canvas.getByText("No reports yet")).toBeVisible();
 	},
 });
 

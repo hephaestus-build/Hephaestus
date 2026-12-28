@@ -115,7 +115,7 @@ export function RestoreBarrierCard({
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the held sends"
+						title="Couldn’t load the held sends"
 						retrySubject="held sends"
 						pending={state.pending}
 						onRetry={state.onRetry}
@@ -158,7 +158,7 @@ function ReadyBarrier({
 					{barrier.state === "UP" && heldSince !== undefined && (
 						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 							<p className="text-sm text-muted-foreground">
-								If GitHub, GitLab, or Slack cannot respond, you can stop the pending checks.
+								If GitHub, GitLab, or Slack can’t respond, you can stop the pending checks.
 							</p>
 							<Button
 								type="button"
@@ -193,8 +193,8 @@ function ReadyBarrier({
 				title={({ action }) => (action === "hold" ? "Hold sends again?" : "Stop the checks?")}
 				description={({ action }) =>
 					action === "hold"
-						? "Hephaestus will hold sends across every workspace from now until the new checks end. Emails that wait to go out now will not be sent. Sends whose checks you stopped stay stopped."
-						: "Hephaestus will not carry out a send whose check you stop. Each stopped send stays listed as not proven. You can hold sends again later. This does not restart a stopped send."
+						? "Delivery pauses across all workspaces until the new checks finish. Queued emails won’t be sent. Deliveries whose checks you stopped won’t restart."
+						: "Stopping a check cancels that delivery. It remains listed as not proven. Pausing delivery again won’t restart canceled deliveries."
 				}
 				confirmLabel={({ action }) => (action === "hold" ? "Hold sends again" : "Stop the checks")}
 				confirmVariant={({ action }) => (action === "hold" ? "default" : "destructive")}
@@ -229,7 +229,7 @@ function BarrierSummary({ barrier }: { barrier: RestoreBarrierView }) {
 					<AlertTitle>Some sends are no longer listed</AlertTitle>
 					<AlertDescription>
 						The counts are from the end of the hold. Some of those sends were deleted since, or this
-						version of Hephaestus cannot show them.
+						version of Hephaestus can’t show them.
 					</AlertDescription>
 				</Alert>
 			)}
@@ -331,7 +331,7 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 					<AlertTitle>New hold started</AlertTitle>
 					<AlertDescription>
 						{outcome.marked === 0
-							? "There were no sends to hold."
+							? "No pending deliveries"
 							: `Hephaestus held ${sendsLabel(outcome.marked)}.`}
 					</AlertDescription>
 				</Alert>
@@ -354,9 +354,7 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 					<AlertTitle>
 						{outcome.action === "hold" ? "No new hold started" : "Nothing was stopped"}
 					</AlertTitle>
-					<AlertDescription>
-						Hephaestus could not record the change. Try again in a moment.
-					</AlertDescription>
+					<AlertDescription>Couldn’t record the change. Try again in a moment.</AlertDescription>
 				</Alert>
 			);
 		}
@@ -369,8 +367,8 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 							{outcome.stillPending === 1 ? "waits" : "wait"} for a check
 						</AlertTitle>
 						<AlertDescription>
-							A send was on its way when you stopped the checks, so its check goes on. Stop the
-							checks again after it ends.
+							One delivery was in progress, so its check is still running. Stop checks again when it
+							finishes.
 						</AlertDescription>
 					</Alert>
 				);
@@ -380,7 +378,7 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 					<AlertTitle>Checks stopped</AlertTitle>
 					<AlertDescription>
 						{outcome.stopped === 0
-							? "No check was left to stop."
+							? "No checks left to stop"
 							: `${sendsLabel(outcome.stopped)} will not be carried out. ${outcome.stopped === 1 ? "It stays" : "They stay"} listed as not proven.`}
 					</AlertDescription>
 				</Alert>

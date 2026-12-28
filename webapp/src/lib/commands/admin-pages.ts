@@ -205,7 +205,7 @@ export function instanceEntries(chromeWorkspace?: string, showResearch = true): 
 				{ id: "reports", tab: "Messages", link: feedback, keywords: ["reports", "bug reports"] },
 				{
 					id: "feedback-destinations",
-					tab: "Where they go",
+					tab: "Destinations",
 					link: linkOptions({ to: "/admin/feedback/destinations", search }),
 				},
 			],

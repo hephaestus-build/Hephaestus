@@ -46,7 +46,7 @@ export const UnknownFirstDay = meta.story({
 	play: async ({ args, userEvent }) => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(dialog.getByText("First day (UTC)"));
-		await userEvent.click(dialog.getByRole("checkbox", { name: "I do not know the first day" }));
+		await userEvent.click(dialog.getByRole("checkbox", { name: "I don’t know the first day" }));
 		await expect(dialog.queryByText("First day (UTC)")).toBeNull();
 		await userEvent.click(dialog.getByText("Last day (UTC)"));
 		await userEvent.keyboard("05082026");

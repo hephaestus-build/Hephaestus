@@ -28,15 +28,13 @@ function cardWith(privateCheck: ProductFeedbackDestinations["privateCheck"]) {
 }
 
 function isAccepted() {
-	return screen
-		.getByRole("checkbox", { name: "Use this different repository" })
-		.getAttribute("aria-checked");
+	return screen.getByRole("checkbox", { name: "Use new repository" }).getAttribute("aria-checked");
 }
 
 it("asks again when a further repository takes the name", async () => {
 	const user = userEvent.setup();
 	const { rerender } = render(cardWith("ANOTHER_REPOSITORY"));
-	await user.click(screen.getByRole("checkbox", { name: "Use this different repository" }));
+	await user.click(screen.getByRole("checkbox", { name: "Use new repository" }));
 	expect(isAccepted()).toBe("true");
 
 	rerender(cardWith("INSTALLED"));

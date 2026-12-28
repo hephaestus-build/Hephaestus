@@ -36,7 +36,7 @@ export function ForceSignOutDialog({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Force sign out {accountName(user)}?</AlertDialogTitle>
 					<AlertDialogDescription>
-						All sessions end immediately. They’ll need to sign in again on each device. You cannot
+						All sessions end immediately. They’ll need to sign in again on each device. You can’t
 						restore these sessions.
 					</AlertDialogDescription>
 				</AlertDialogHeader>

@@ -15,7 +15,7 @@ import { useWizard } from "./wizard-context";
 export function NoGroupsFound() {
 	return (
 		<p className="py-4 text-center text-sm text-muted-foreground">
-			No groups found. The token may be missing a required scope, or you are not a member of any
+			No groups found. The token may be missing a required scope, or you’re not a member of any
 			group.
 		</p>
 	);
@@ -35,7 +35,7 @@ export function SelectGroupStep(props: SelectGroupStepProps) {
 		<PagedChoiceList
 			noun="group"
 			selection={chosen === null ? "Choose a group." : `Selected: ${chosen.fullPath}`}
-			errorTitle="We could not load your groups"
+			errorTitle="Couldn’t load your groups"
 			{...props}
 		>
 			{(groups) => {

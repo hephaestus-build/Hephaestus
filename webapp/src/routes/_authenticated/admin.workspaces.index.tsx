@@ -112,9 +112,7 @@ function AdminWorkspacesPage() {
 				state.status === "ready" &&
 				flowFailure && (
 					<QueryErrorAlert
-						title={
-							flows ? "Review activity may be out of date" : "We could not load review activity"
-						}
+						title={flows ? "Review activity may be out of date" : "Couldn’t load review activity"}
 						{...flowFailure}
 					/>
 				)

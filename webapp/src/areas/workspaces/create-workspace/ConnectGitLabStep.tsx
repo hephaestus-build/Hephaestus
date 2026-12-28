@@ -49,7 +49,7 @@ export function ConnectGitLabStep({
 				<FieldLabel>GitLab instance</FieldLabel>
 				<Input value={state.serverUrl} disabled />
 				<FieldDescription>
-					The GitLab instance Hephaestus reads from, set by an instance admin.
+					An instance admin sets the GitLab instance Hephaestus uses.
 				</FieldDescription>
 			</Field>
 
@@ -104,12 +104,12 @@ export function ConnectGitLabStep({
 					<AlertTitle>
 						{problemKindOf(problemStatusOf(checkError)) === "rejected"
 							? "Token not accepted"
-							: "We could not check that token"}
+							: "Couldn’t check that token"}
 					</AlertTitle>
 					<AlertDescription>
 						{problemDetailOf(
 							checkError,
-							"The GitLab instance did not answer. Try again in a moment.",
+							"The GitLab instance didn’t answer. Try again in a moment.",
 						)}
 					</AlertDescription>
 				</Alert>

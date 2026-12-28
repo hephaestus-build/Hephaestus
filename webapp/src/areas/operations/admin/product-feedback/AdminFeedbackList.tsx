@@ -69,18 +69,16 @@ export interface AdminFeedbackListProps {
 	onFile: (item: FeedbackItem) => void;
 }
 
-const EMPTY_COPY: Record<FeedbackStatusFilter, { title: string; description: string }> = {
+const EMPTY_COPY: Record<FeedbackStatusFilter, { title: string; description?: string }> = {
 	OPEN: {
 		title: "No reports need your attention",
-		description: "When a report needs an admin, you can review it here.",
 	},
 	IN_FLIGHT: {
-		title: "Nothing on its way",
+		title: "No reports in progress",
 		description: "Reports appear here while Hephaestus drafts and files them.",
 	},
 	ON_GITHUB: {
 		title: "No open issues",
-		description: "Filed reports with an open issue appear here.",
 	},
 	RESOLVED: {
 		title: "No closed reports yet",
@@ -88,13 +86,14 @@ const EMPTY_COPY: Record<FeedbackStatusFilter, { title: string; description: str
 			"Reports appear here when an admin resolves them or someone closes the GitHub issue.",
 	},
 	ALL: {
-		title: "No feedback yet",
-		description: "Members send ideas, bug reports and feedback from the header.",
+		title: "No reports yet",
+		description:
+			"Members can select Send feedback to report a bug, suggest a change or ask a question.",
 	},
 };
 
 /**
- * Feedback and bug reports, one card each. Resolving is bookkeeping for the administrators —
+ * Feedback and bug reports, one row each. Resolving is bookkeeping for the administrators —
  * nobody is notified — so it is one press and reversible.
  */
 export function AdminFeedbackList({
@@ -108,7 +107,7 @@ export function AdminFeedbackList({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load feedback"
+				title="Couldn’t load feedback"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -321,10 +320,10 @@ function FeedbackRow({ item, pending, filing, onTriage, onFile }: FeedbackRowPro
 											description={
 												<>
 													{item.savedBeforeDisclosure
-														? "It becomes a private issue with the sender’s text as written. No AI model reads it."
-														: "An AI model drafts a private issue from it."}{" "}
-													The text leaves this instance, and the sender’s name stays here. You
-													cannot take this back.
+														? "The report becomes a private GitHub issue with the original text. No AI model reads it."
+														: "An AI model drafts a private GitHub issue from this report."}{" "}
+													The report text goes to GitHub. The sender’s name stays on this server.
+													You can’t undo this.
 												</>
 											}
 											confirmVariant="default"
@@ -363,13 +362,11 @@ function FeedbackRow({ item, pending, filing, onTriage, onFile }: FeedbackRowPro
 function HeldDraft({ title, description }: { title: string; description?: string }) {
 	return (
 		<div className="flex flex-col gap-1 rounded-lg border p-3">
-			<p className="text-sm text-muted-foreground">The drafted issue</p>
+			<p className="text-sm text-muted-foreground">Issue draft</p>
 			<p className="font-medium break-words">{title}</p>
 			{hasText(description) && (
 				<Collapsible>
-					<CollapsibleSummary aria-label={`The drafted text: ${title}`}>
-						The drafted text
-					</CollapsibleSummary>
+					<CollapsibleSummary aria-label={`Issue draft: ${title}`}>Issue draft</CollapsibleSummary>
 					<CollapsibleContent>
 						<p className="mt-1 text-sm break-words whitespace-pre-wrap">{description}</p>
 					</CollapsibleContent>
@@ -395,8 +392,8 @@ function ReportDetails({ item }: { item: FeedbackItem }) {
 }
 
 const STATUS_OPTIONS: { value: FeedbackStatusFilter; label: string }[] = [
-	{ value: "OPEN", label: "Needs you" },
-	{ value: "IN_FLIGHT", label: "On its way" },
+	{ value: "OPEN", label: "Needs attention" },
+	{ value: "IN_FLIGHT", label: "In progress" },
 	{ value: "ON_GITHUB", label: "On GitHub" },
 	{ value: "RESOLVED", label: "Closed" },
 	{ value: "ALL", label: "All" },
@@ -423,8 +420,8 @@ export function FeedbackReports({
 			title="Reports"
 			description={
 				emailUnavailable === true
-					? "Email is unavailable. The account button shows how many reports are waiting. Resolving a report does not notify the sender."
-					: "Resolving a report does not notify the sender."
+					? "Email is unavailable. The account menu shows the pending report count. Resolving a report won’t notify the sender."
+					: "Resolving a report doesn’t notify the sender."
 			}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-3">

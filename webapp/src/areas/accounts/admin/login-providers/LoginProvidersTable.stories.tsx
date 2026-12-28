@@ -296,7 +296,7 @@ export const ErrorState = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/We could not load sign-in providers/iu);
+		canvas.getByText(/Couldn’t load sign-in providers/iu);
 		canvas.getByText(/Upstream database unavailable/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/iu }));
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();

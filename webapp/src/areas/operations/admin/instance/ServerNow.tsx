@@ -377,11 +377,7 @@ export function ServerNow({
 	}
 	if (state.status === "error") {
 		return (
-			<QueryErrorAlert
-				title="We could not load review flow"
-				{...state}
-				retrySubject="review flow"
-			/>
+			<QueryErrorAlert title="Couldn’t load review flow" {...state} retrySubject="review flow" />
 		);
 	}
 	const { operations } = state;

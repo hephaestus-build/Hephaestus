@@ -431,7 +431,7 @@ describe("instance product feedback route", () => {
 				const initialReads = reads;
 				content = [];
 				await act(async () => vi.advanceTimersByTimeAsync(10_000));
-				await screen.findByText("Nothing on its way");
+				await screen.findByText("No reports in progress");
 				expect(screen.queryByText(bugReport.message)).toBeNull();
 				expect(reads).toBe(initialReads + 1);
 

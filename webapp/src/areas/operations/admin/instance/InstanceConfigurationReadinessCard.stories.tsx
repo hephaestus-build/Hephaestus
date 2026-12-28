@@ -133,9 +133,7 @@ export const RefreshFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(
-				"We could not refresh the results. You’re seeing the last successful check.",
-			),
+			canvas.getByText("Couldn’t refresh the results. You’re seeing the last successful check."),
 		).toBeVisible();
 		await expect(
 			canvas.getByText("Every check that applies to this instance passes."),
@@ -185,9 +183,7 @@ export const EmptyRefreshFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(
-				"We could not refresh the results. You’re seeing the last successful check.",
-			),
+			canvas.getByText("Couldn’t refresh the results. You’re seeing the last successful check."),
 		).toBeVisible();
 		await expect(canvas.getByText("No configuration checks reported")).toBeVisible();
 	},

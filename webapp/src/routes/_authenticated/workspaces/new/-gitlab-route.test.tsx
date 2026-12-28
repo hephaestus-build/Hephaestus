@@ -271,11 +271,11 @@ describe("GitLab workspace wizard", () => {
 		renderRouteAt("/workspaces/new/gitlab");
 		await configure(user);
 		await screen.findByText("1 project selected");
-		screen.getByText("2 projects you chose before are not selected");
+		screen.getByText("2 previously selected projects aren’t selected now");
 		await user.click(screen.getByRole("button", { name: "Next page" }));
 		await screen.findByText("2 projects selected");
 		// The token cannot read project 99, so the form still names it when the reader creates.
-		screen.getByText("1 project you chose before is not selected");
+		screen.getByText("1 previously selected project isn’t selected now");
 		await user.click(createButton());
 		await waitFor(() => expect(requests.create[0]?.selectedProjectIds).toStrictEqual([11, 13]));
 	});
@@ -453,19 +453,19 @@ describe("GitLab workspace wizard", () => {
 			answer: "GitLab limits requests",
 			status: 503,
 			detail: "GitLab limits requests at the moment. Try again in 2 minutes.",
-			title: "We could not check that token",
+			title: "Couldn’t check that token",
 		},
 		{
 			answer: "GitLab does not answer",
 			status: 502,
 			detail: "GitLab did not answer the token check. Try again in a moment.",
-			title: "We could not check that token",
+			title: "Couldn’t check that token",
 		},
 		{
 			answer: "the server limits this account",
 			status: 429,
 			detail: "Too many requests. Wait 420 seconds, then try again.",
-			title: "We could not check that token",
+			title: "Couldn’t check that token",
 		},
 	])("shows the server's sentence when $answer", async ({ status, detail, title }) => {
 		const user = userEvent.setup();
@@ -603,7 +603,7 @@ describe("GitLab workspace wizard", () => {
 		await screen.findByText("Token valid");
 		await user.click(screen.getByRole("button", { name: "Next" }));
 
-		await screen.findByText("We could not load your groups");
+		await screen.findByText("Couldn’t load your groups");
 		screen.getByText(detail);
 		expect(screen.queryByRole("radiogroup")).toBeNull();
 
@@ -891,7 +891,7 @@ describe("GitLab workspace wizard: groups to choose from", () => {
 			),
 		);
 		await user.click(screen.getByRole("button", { name: "Next page" }));
-		await screen.findByText("We could not load your groups");
+		await screen.findByText("Couldn’t load your groups");
 		server.use(
 			http.post("*/workspaces/gitlab/groups", async ({ request }) => {
 				await answers;
@@ -912,7 +912,7 @@ describe("GitLab workspace wizard: groups to choose from", () => {
 			await user.type(screen.getByRole("searchbox", { name: "Search groups" }), "arte{Enter}");
 
 			await screen.findByText("Loading groups…");
-			expect(screen.queryByText("We could not load your groups")).toBeNull();
+			expect(screen.queryByText("Couldn’t load your groups")).toBeNull();
 			answers.resolve();
 			await screen.findByRole("radio", { name: /Artemis/u });
 		} finally {
@@ -935,7 +935,7 @@ describe("GitLab workspace wizard: groups to choose from", () => {
 			);
 			await user.click(await screen.findByRole("button", { name: "Next" }));
 
-			expect(screen.queryByText("We could not load your groups")).toBeNull();
+			expect(screen.queryByText("Couldn’t load your groups")).toBeNull();
 			answers.resolve();
 			await screen.findByRole("radio", { name: /Hephaestus/u });
 			screen.getByText("Page 1");
@@ -1110,7 +1110,7 @@ describe("GitLab workspace wizard: projects to monitor", () => {
 		await configure(user);
 
 		await user.click(screen.getByRole("radio", { name: /^Selected projects/u }));
-		await screen.findByText("We could not load the group’s projects");
+		await screen.findByText("Couldn’t load the group’s projects");
 		screen.getByText(detail, { exact: false });
 		// No quiet fallback to every project: the choice stays, and nothing can be created yet.
 		expect(

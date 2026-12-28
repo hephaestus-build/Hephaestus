@@ -23,7 +23,7 @@ export function InstanceNewWorkspaceBudgetDialog({
 		<BudgetAmountDialog
 			open={budget !== null}
 			title="Set budget for new workspaces"
-			description="The most each new workspace can spend on shared models each month. It applies only to workspaces created after you save it. Enter $0 so that new workspaces make no paid model calls."
+			description="Set the monthly shared-model budget for workspaces created after you save. Enter $0 to prevent paid shared-model calls in new workspaces."
 			fieldLabel="Monthly budget (USD)"
 			submitLabel="Save default"
 			currentValueUsd={budget?.monthlyBudgetUsd ?? null}

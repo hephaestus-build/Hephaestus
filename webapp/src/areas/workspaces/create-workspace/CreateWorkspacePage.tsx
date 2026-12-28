@@ -55,7 +55,7 @@ export function CreateWorkspacePage({ state }: CreateWorkspacePageProps) {
 			{state.status === "loading" && <ProviderChoiceSkeleton />}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the provider options"
+					title="Couldn’t load the provider options"
 					{...state}
 					retryRef={retryRef}
 				/>

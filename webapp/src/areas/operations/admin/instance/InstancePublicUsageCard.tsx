@@ -76,7 +76,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the Hephaestus in numbers setting"
+						title="Couldn’t load the Hephaestus in numbers setting"
 						retrySubject="Hephaestus in numbers setting"
 						pending={state.pending}
 						onRetry={state.onRetry}
@@ -96,8 +96,8 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 								<Alert variant="warning">
 									<AlertTitle>The page hides every figure</AlertTitle>
 									<AlertDescription>
-										We could not read a saved withdrawal. The list below may be incomplete. Repair
-										the stored withdrawals before you copy the list.
+										Couldn’t read a saved withdrawal. The list below may be incomplete. Repair the
+										stored withdrawals before you copy the list.
 									</AlertDescription>
 								</Alert>
 							)}
@@ -148,7 +148,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 			<AlertDialog open={confirming} onOpenChange={setConfirming}>
 				<ConfirmDialogContent
 					title="Publish Hephaestus in numbers?"
-					description="Anyone can read the totals at /usage without signing in and keep a copy. Turning the page off later cannot recall those copies."
+					description="Anyone can view and copy the totals at /usage without signing in. Turning off the page won’t remove existing copies."
 					confirmVariant="default"
 					confirmLabel="Publish figures"
 					cancelLabel="Keep it off"

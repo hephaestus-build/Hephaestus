@@ -155,7 +155,7 @@ export function CatalogReader({
 				<CatalogFilters search={search} practices={practices} onSearchChange={onSearchChange} />
 				{buckets.length === 0 ? (
 					<EmptyState
-						title="Nothing matches"
+						title="No matches"
 						action={
 							<Button variant="outline" onClick={() => onSearchChange({})}>
 								Clear search and filters

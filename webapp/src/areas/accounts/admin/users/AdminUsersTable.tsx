@@ -51,7 +51,7 @@ const SKELETON_COLUMNS = ["w-32", "w-24", "w-16", "w-44", "w-8"];
 
 function changeRoleLabel(isSelfAdmin: boolean, appRole: AppRole) {
 	if (isSelfAdmin) {
-		return "You cannot revoke your own instance admin role";
+		return "You can’t revoke your own instance admin role";
 	}
 	return appRole === "APP_ADMIN" ? "Revoke instance admin" : "Grant instance admin";
 }
@@ -59,7 +59,7 @@ function changeRoleLabel(isSelfAdmin: boolean, appRole: AppRole) {
 // Shown once loading has stopped, so a search with pages left unread has not searched them all.
 function emptyTitle(hasSearch: boolean, hasMore: boolean) {
 	if (!hasSearch) {
-		return "No users yet";
+		return "No accounts yet";
 	}
 	return hasMore ? "No matches among the loaded users" : "No users found";
 }
@@ -67,7 +67,7 @@ function emptyTitle(hasSearch: boolean, hasMore: boolean) {
 /** Find an account and change its role, block it or sign it out. Search includes later pages as they load. A failed request keeps the matches already loaded. */
 export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTableProps) {
 	if (state.status === "error") {
-		return <QueryErrorAlert title="We could not load users" {...state} />;
+		return <QueryErrorAlert title="Couldn’t load users" {...state} />;
 	}
 	const { users, hasSearch } = rows;
 	const columns = rows.actions ? [...SKELETON_COLUMNS, null] : SKELETON_COLUMNS;
@@ -140,7 +140,7 @@ function UserRows({
 	const { hasMore, isLoadingMore, loadMoreError, refreshFailure } = state;
 	if (users.length === 0) {
 		const searchHint = hasMore
-			? "Some users did not load, so the search did not include them."
+			? "Some users didn’t load, so the search didn’t include them."
 			: "Try a different search or reset the filters.";
 		// A failed read stops the search from loading more, so it must not keep promising results.
 		const stopped = loadMoreError !== undefined || refreshFailure !== undefined;

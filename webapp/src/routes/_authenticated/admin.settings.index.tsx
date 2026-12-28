@@ -92,7 +92,7 @@ function InstanceSettingsPage() {
 		},
 		// The card reports each outcome. Only a failed request gets a toast, so no outcome is reported twice.
 		onError: (error) => {
-			toast.error(problemDetailOf(error, "We could not send the test email. Try again."));
+			toast.error(problemDetailOf(error, "Couldn’t send the test email. Try again."));
 		},
 	});
 
@@ -132,7 +132,7 @@ function InstanceSettingsPage() {
 			toast.error(
 				problemStatusOf(error) === 412
 					? "The public activity setting changed. Check the current state, then try again."
-					: problemDetailOf(error, "We could not change public activity pages. Try again."),
+					: problemDetailOf(error, "Couldn’t change public activity pages. Try again."),
 			);
 		},
 	});
@@ -183,7 +183,7 @@ function InstanceSettingsPage() {
 				);
 				return;
 			}
-			toast.error(problemDetailOf(error, "We could not save the statement. Try again."));
+			toast.error(problemDetailOf(error, "Couldn’t save the statement. Try again."));
 		},
 	});
 	const retryStatement = readRetry(statementQuery);
@@ -238,8 +238,8 @@ function InstanceSettingsPage() {
 			problemDetailOf(
 				error,
 				action === "hold"
-					? "We could not hold changes again. Try again."
-					: "We could not confirm the address. Try again.",
+					? "Couldn’t hold changes again. Try again."
+					: "Couldn’t confirm the address. Try again.",
 			),
 		);
 	}
@@ -298,7 +298,7 @@ function InstanceSettingsPage() {
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
-			toast.error(problemDetailOf(error, "We could not change Hephaestus in numbers. Try again."));
+			toast.error(problemDetailOf(error, "Couldn’t change Hephaestus in numbers. Try again."));
 		},
 	});
 	const retryUsagePolicy = readRetry(usagePolicyQuery);

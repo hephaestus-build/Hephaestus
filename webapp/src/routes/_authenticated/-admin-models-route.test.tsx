@@ -1035,7 +1035,9 @@ describe("instance AI models route", () => {
 			await clearPersonBudgetAndSave(user);
 
 			await screen.findByText("These settings changed elsewhere");
-			screen.getByText("They changed since you opened them. Your changes are still in the form.");
+			screen.getByText(
+				"The saved settings changed while you were editing. Your edits are still in the form.",
+			);
 			screen.getByText("Questions are paused because a budget is $0.");
 			expect(personBudget().value).toBe("");
 			await user.click(saveButton());

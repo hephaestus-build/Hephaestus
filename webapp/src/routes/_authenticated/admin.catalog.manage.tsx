@@ -69,8 +69,8 @@ function detailKey(kind: "practice" | "group", slug: string) {
 function structureError(error: unknown) {
 	toast.error(
 		problemStatusOf(error) === 409
-			? "The catalog order changed before this move was saved. We reloaded the latest order."
-			: "We could not save the catalog order",
+			? "The catalog order changed before your move was saved. The latest order is shown."
+			: "Couldn’t save the catalog order",
 		{ description: problemDetailOf(error) },
 	);
 }
@@ -117,15 +117,15 @@ function AdminCatalogPage() {
 								updated,
 								queryClient.getQueryData<Catalog>(getInstanceCatalogQueryKey())?.groups ?? [],
 							) ??
-							"Workspaces still cannot add this practice.",
+							"Workspaces still can’t add this practice.",
 					);
 				}
 				return;
 			}
 			toast.success("Practice excluded from workspaces", {
 				description: practice.offered
-					? "Workspace admins can no longer add it. Existing workspace copies do not change."
-					: "It stays excluded until you include it again. Existing workspace copies do not change.",
+					? "Workspace admins can no longer add it. Existing workspace copies don’t change."
+					: "It stays excluded until you include it again. Existing workspace copies don’t change.",
 				duration: Number.POSITIVE_INFINITY,
 				action: { label: "Undo", onAction: async () => setPracticeStatus(updated, true) },
 			});
@@ -135,8 +135,8 @@ function AdminCatalogPage() {
 			invalidateCatalog();
 			toast.error(
 				problemStatusOf(error) === 412
-					? "The catalog changed before this action was saved. We reloaded the practice."
-					: "We could not update the practice",
+					? "The catalog changed before your update was saved. The latest practice is shown."
+					: "Couldn’t update the practice",
 				{ description: problemDetailOf(error) },
 			);
 		},
@@ -152,8 +152,8 @@ function AdminCatalogPage() {
 			invalidateCatalog();
 			toast.error(
 				problemStatusOf(error) === 412
-					? "The catalog changed before this action was saved. We reloaded the group."
-					: "We could not update the group",
+					? "The catalog changed before your update was saved. The latest group is shown."
+					: "Couldn’t update the group",
 				{ description: problemDetailOf(error) },
 			);
 		},
@@ -267,7 +267,7 @@ function AdminCatalogPage() {
 		body = (
 			<QueryErrorAlert
 				error={catalogQuery.error}
-				title="We could not load the practice catalog"
+				title="Couldn’t load the practice catalog"
 				{...readRetry(catalogQuery)}
 			/>
 		);

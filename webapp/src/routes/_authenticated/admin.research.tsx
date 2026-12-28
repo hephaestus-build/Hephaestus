@@ -112,7 +112,7 @@ function ResearchRoute() {
 				throwOnError: true,
 			});
 			if (!(data instanceof Blob)) {
-				throw new Error("The server did not return a dataset file.");
+				throw new Error("The server didn’t return a dataset file.");
 			}
 			const receipt = await readReleaseReceipt(data);
 			saveBlobFile(data, releaseFilename(receipt?.datasetId));

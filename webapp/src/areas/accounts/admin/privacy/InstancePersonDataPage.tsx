@@ -81,7 +81,7 @@ const REQUEST_STATE_TITLES = {
 } satisfies Record<PersonDataRequest["state"], string>;
 
 const STORE_STATE_LABELS = {
-	NOT_DONE: "Not done yet",
+	NOT_DONE: "Incomplete",
 	DONE: "Done",
 	NOT_CONFIRMED: "Not confirmed",
 } satisfies Record<PersonDataRequest["stores"][number]["state"], string>;
@@ -176,7 +176,7 @@ export function InstancePersonDataPage({
 		state.status === "error" ? (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not complete the request"
+				title="Couldn’t complete the request"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -316,7 +316,7 @@ export function InstancePersonDataPage({
 					icon={<UserSearchIcon />}
 					title="No person selected"
 					headingLevel={2}
-					description="Enter an account ID or a provider identity, then preview what Hephaestus holds about them."
+					description="Enter an account ID or provider identity to preview this person’s stored data."
 				/>
 			)}
 			{state.status === "loading" && (
@@ -377,7 +377,7 @@ function ResolvedPerson({
 			{check && (
 				<p className="text-sm text-muted-foreground">
 					{scope.identities.some(({ login }) => login === undefined)
-						? "Check that this is the person of the request. Hephaestus does not know every login, so compare those IDs with the ones in the request."
+						? "Match these IDs to the request before continuing. Some usernames may be missing."
 						: "Check that this is the person of the request."}
 				</p>
 			)}
@@ -397,7 +397,7 @@ function RequestCard({
 	const actionConflict = problemStatusOf(state.actionError) === 409;
 	const actionError =
 		state.actionError === undefined ? null : (
-			<QueryErrorAlert error={state.actionError} title="The request was not accepted" />
+			<QueryErrorAlert error={state.actionError} title="The request wasn’t accepted" />
 		);
 	const processed = request.state !== "PREVIEW" && request.state !== "EXPIRED";
 	const doneStores = request.stores.filter((store) => store.state === "DONE").length;
@@ -430,20 +430,20 @@ function RequestCard({
 					{request.state === "PREVIEW" && (
 						<>
 							A delivery covers only records that this preview found. An erasure searches for the
-							data again. The page does not show how much each store holds, because that would tell
+							data again. The page doesn’t show how much each store holds, because that would tell
 							you how the person uses Hephaestus. This preview expires{" "}
 							<RelativeTime value={request.expiresAt} upcoming />.
 						</>
 					)}
 					{waitingForWrites &&
-						"Some changes that started before this erasure are still being saved. Hephaestus waits for them, because they can include data about this person. "}
+						"Earlier changes may contain this person’s data. Erasure will continue when those changes finish saving. "}
 					{waitingForSlack &&
 						"Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. "}
 					{request.state === "ERASING" && "This page refreshes until the job finishes."}
 					{request.state === "FAILED" &&
 						`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
 					{request.state === "COMPLETE" &&
-						"Some stores keep a limited record on purpose, for example the provider user ID, which marks the person as erased. The audit record keeps the request and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus does not process them."}
+						"Some stores keep a limited record on purpose, for example the provider user ID, which marks the person as erased. The audit record keeps the request and the acting admin, not erased content or identities. Provider records that still exist upstream can be mirrored again, but Hephaestus doesn’t process them."}
 					{request.state === "EXPIRED" && "Preview again to deliver or erase."}
 				</CardDescription>
 			</CardHeader>
@@ -477,10 +477,10 @@ function RequestCard({
 				)}
 				{canErase && adminCopies.length > 0 && (
 					<Alert variant="warning">
-						<AlertTitle>Feedback is still posted on providers</AlertTitle>
+						<AlertTitle>Feedback is still visible on external services</AlertTitle>
 						<AlertDescription>
 							<p>
-								Erasure does not remove provider comments. Remove them first. The runbook section on
+								Erasure doesn’t remove provider comments. Remove them first. The runbook section on
 								un-delivering external feedback explains how.
 							</p>
 							<p className="mt-2">
@@ -491,11 +491,10 @@ function RequestCard({
 							<ul className="mt-2 space-y-1">
 								{adminCopies.map((delivery) => (
 									<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">
-										{delivery.handler === "DELETE_FAILED" &&
-											"Hephaestus could not delete this reply. "}
+										{delivery.handler === "DELETE_FAILED" && "Couldn’t delete this reply. "}
 										<UnconfirmedAnswers locator={delivery.locator} />
 										{UNCHECKED_COPY.test(delivery.locator) &&
-											"Hephaestus could not check this work. A comment from it may still be there. "}
+											"Couldn’t check this work. A comment may still be visible. "}
 										Workspace {delivery.workspaceId}: <CopyLocator locator={delivery.locator} />
 									</li>
 								))}
@@ -511,8 +510,7 @@ function RequestCard({
 						<p className="text-sm text-muted-foreground">
 							These are Hephaestus’s answers in this person’s own direct messages, and its replies
 							to others that showed feedback about this person. Hephaestus deletes them during the
-							erasure, so do not remove them by hand. A reply that it cannot delete is listed for
-							you.
+							erasure, so don’t remove them by hand. A reply that it can’t delete is listed for you.
 						</p>
 						<ul className="space-y-1 text-sm">
 							{hephaestusReplies.map((delivery) => (

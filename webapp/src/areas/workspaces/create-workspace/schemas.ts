@@ -73,7 +73,7 @@ export const workspaceDetailsSchema = z.object({
 				.regex(/^[a-z0-9-]+$/u, "Use only lowercase letters, digits, and hyphens")
 				.regex(/^[a-z0-9]/u, "Start with a lowercase letter or digit")
 				.regex(/[a-z0-9]$/u, "End with a lowercase letter or digit")
-				.refine((s) => !s.includes("--"), "Do not use two hyphens in a row"),
+				.refine((s) => !s.includes("--"), "Don’t use two hyphens in a row"),
 		),
 });
 export type WorkspaceDetailsData = z.infer<typeof workspaceDetailsSchema>;

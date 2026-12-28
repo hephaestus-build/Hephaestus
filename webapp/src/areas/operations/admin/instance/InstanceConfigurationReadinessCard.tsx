@@ -165,7 +165,7 @@ function ReadinessBody({ state }: InstanceConfigurationReadinessCardProps) {
 function RefreshNotice({ refreshFailure }: { refreshFailure: RefreshFailure | undefined }) {
 	return refreshFailure ? (
 		<QueryErrorAlert
-			title="We could not refresh the results. You’re seeing the last successful check."
+			title="Couldn’t refresh the results. You’re seeing the last successful check."
 			{...refreshFailure}
 		/>
 	) : null;

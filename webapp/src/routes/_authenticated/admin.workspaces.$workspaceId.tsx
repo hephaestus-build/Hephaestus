@@ -146,7 +146,7 @@ function AdminWorkspaceContents({
 				pending={update.isPending}
 				serverError={
 					update.isError
-						? problemDetailOf(update.error, "We could not save the budget. Try again.")
+						? problemDetailOf(update.error, "Couldn’t save the budget. Try again.")
 						: undefined
 				}
 				onOpenChange={(open) => {

@@ -44,9 +44,9 @@ export function InstancePublicActivityCard({
 					</h2>
 				</CardTitle>
 				<CardDescription>
-					A public activity page shows who contributes to a workspace’s public repositories, with no
-					sign-in. Each workspace turns its own page on. Turn this off to stop every public page at
-					once.
+					Public activity pages show who contributes to public repositories. Anyone can view them
+					without signing in. Each workspace enables its own page. Turn this off to disable all
+					public activity pages.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
@@ -54,7 +54,7 @@ export function InstancePublicActivityCard({
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the public activity setting"
+						title="Couldn’t load the public activity setting"
 						retrySubject="public activity setting"
 						onRetry={state.onRetry}
 						pending={state.pending}

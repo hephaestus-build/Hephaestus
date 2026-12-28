@@ -73,7 +73,7 @@ export const Customized = meta.story({
 export const UpdateChangesReviewRules = meta.story({
 	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }), shipped },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/would change review rules/u)).toBeVisible();
+		await expect(canvas.getByText(/This update changes review rules/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Review Hephaestus update" }));
 		await expect(await canvas.findByText("The updated default criteria.")).toBeVisible();
 		await expect(canvas.getByText(/The work has merged/u)).toBeVisible();
@@ -146,7 +146,7 @@ export const GroupAppearanceUpdate = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/would change the group’s name, description, icon, or color/u),
+			canvas.getByText(/changes the group’s name, description, icon or color/u),
 		).toBeVisible();
 	},
 });

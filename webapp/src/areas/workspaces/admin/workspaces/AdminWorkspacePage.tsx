@@ -186,7 +186,7 @@ export function AdminWorkspacePage({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the workspace"
+					title="Couldn’t load the workspace"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}

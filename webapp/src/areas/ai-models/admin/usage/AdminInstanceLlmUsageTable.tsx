@@ -356,7 +356,7 @@ export function AdminInstanceLlmUsageTable({
 		return (
 			<QueryErrorAlert
 				error={usage.error}
-				title="We could not load AI usage"
+				title="Couldn’t load AI usage"
 				pending={usage.pending}
 				onRetry={usage.onRetry}
 			/>

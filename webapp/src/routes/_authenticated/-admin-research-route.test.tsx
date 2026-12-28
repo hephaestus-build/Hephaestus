@@ -298,7 +298,7 @@ describe("research datasets route", () => {
 		);
 		await user.click(screen.getByRole("button", { name: "Export and download" }));
 
-		await screen.findByText("The dataset was not delivered to this browser");
+		await screen.findByText("The dataset wasn’t delivered to this browser");
 		screen.getByText(/Check open datasets before you export again/u);
 		expect(releases).toBe(1);
 		expect(downloads).toStrictEqual([]);
@@ -354,7 +354,7 @@ describe("research datasets route", () => {
 			expect(receipts).toStrictEqual([{ dataset: DATASET, body: { participantKeys: [KEY] } }]),
 		);
 		await waitFor(() => expect(research.checks).toBe(2));
-		await screen.findByText("No removal is owed.");
+		await screen.findByText("No removals required");
 
 		await user.click(screen.getByRole("button", { name: "Close dataset…" }));
 		const closeDialog = await screen.findByRole("alertdialog");
@@ -402,10 +402,10 @@ describe("research datasets route", () => {
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Record removal" }));
 
-		await screen.findByText("We could not confirm whether this was recorded");
+		await screen.findByText("Couldn’t confirm whether this was recorded");
 		expect(screen.queryByText(/did not record/u)).toBeNull();
 		await waitFor(() => expect(research.checks).toBe(2));
-		await screen.findByText("No removal is owed.");
+		await screen.findByText("No removals required");
 		expect(receipts).toBe(1);
 		expect(screen.queryByRole("button", { name: "Record removal…" })).toBeNull();
 	});
@@ -484,7 +484,7 @@ describe("research datasets route", () => {
 		await user.click(
 			await screen.findByRole("button", { name: "Check open datasets" }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByText("We could not check the open datasets");
+		await screen.findByText("Couldn’t check the open datasets");
 		expect(screen.queryByText("No open datasets")).toBeNull();
 		expect(screen.queryByRole("button", { name: "Close dataset…" })).toBeNull();
 	});
@@ -544,7 +544,7 @@ describe("research datasets route", () => {
 		);
 		const change = within(await screen.findByRole("dialog", { name: "Change reserved days" }));
 		await user.click(change.getByRole("radio", { name: "Only the days of missing exports" }));
-		await user.click(change.getByRole("checkbox", { name: "I do not know the first day" }));
+		await user.click(change.getByRole("checkbox", { name: "I don’t know the first day" }));
 		await user.click(change.getByText("First day (UTC)"));
 		await user.keyboard("05012026");
 		await user.click(change.getByText("Last day (UTC)"));
@@ -574,7 +574,7 @@ describe("research datasets route", () => {
 		await user.keyboard("04022026");
 		await user.click(reserve.getByRole("button", { name: "Reserve days" }));
 
-		await screen.findByText("Your change was not saved");
+		await screen.findByText("Your change wasn’t saved");
 		expect(added).toStrictEqual([
 			{ workspaceId: "2", days: { firstDay: "2026-04-01", lastDay: "2026-04-02" } },
 		]);
@@ -587,7 +587,7 @@ describe("research datasets route", () => {
 		renderRouteAt("/admin/research");
 
 		await screen.findByText(
-			/Without one, you cannot export, check or update datasets here/u,
+			/Without one, you can’t export, check or update datasets here/u,
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -606,7 +606,7 @@ describe("research datasets route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
-		expect(screen.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+		expect(screen.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 
 		await user.click(screen.getByRole("button", { name: "Check open datasets" }));
 		await screen.findByText("No open datasets");
@@ -626,11 +626,11 @@ describe("research datasets route", () => {
 		try {
 			await screen.findByText("Loading your passkey status", undefined, ROUTE_RENDER_WAIT);
 			expect(screen.queryByText(/checks are disabled/u)).toBeNull();
-			expect(screen.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+			expect(screen.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 			expect(screen.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
 
 			held.resolve();
-			await screen.findByText(/Without one, you cannot export, check or update datasets here/u);
+			await screen.findByText(/Without one, you can’t export, check or update datasets here/u);
 		} finally {
 			held.resolve();
 		}
@@ -662,12 +662,12 @@ describe("research datasets route", () => {
 		renderRouteAt("/admin/research");
 
 		const passkeyTitle = await screen.findByText(
-			"We could not load your passkey status",
+			"Couldn’t load your passkey status",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
 		const deliveryTitle = await screen.findByText(
-			"We could not load the instance delivery state",
+			"Couldn’t load the instance delivery state",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -689,7 +689,7 @@ describe("research datasets route", () => {
 		within(passkeyAlert).getByText(/Try again in a moment/u);
 		expect(screen.queryByText(/Check your connection/u)).toBeNull();
 		expect(screen.queryByText(/checks are disabled/u)).toBeNull();
-		expect(screen.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+		expect(screen.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 		const exportButton = await screen.findByRole("button", { name: "Export and download" });
 		expect(exportButton.hasAttribute("disabled")).toBe(false);
 
@@ -699,7 +699,7 @@ describe("research datasets route", () => {
 		await screen.findByText(/Extra authentication checks are disabled on this instance/u);
 		expect(reads).toBe(2);
 		expect(deliveryReads).toBe(1);
-		expect(screen.queryByText("We could not load your passkey status")).toBeNull();
+		expect(screen.queryByText("Couldn’t load your passkey status")).toBeNull();
 		expect(
 			within(deliveryAlert).getByRole("button", { name: "Retry" }).hasAttribute("disabled"),
 		).toBe(false);
@@ -724,7 +724,7 @@ describe("research datasets route", () => {
 		await act(async () => {
 			await queryClient.refetchQueries({ queryKey: getPasskeyStatusOptions().queryKey });
 		});
-		await screen.findByText("We could not load your passkey status");
+		await screen.findByText("Couldn’t load your passkey status");
 		expect(screen.queryByText(/checks are disabled/u)).toBeNull();
 		expect(
 			screen.getByRole("button", { name: "Export and download" }).hasAttribute("disabled"),
@@ -733,11 +733,11 @@ describe("research datasets route", () => {
 		servePasskeys(true);
 		const policyError = screen
 			.getAllByRole("alert")
-			.find((alert) => within(alert).queryByText("We could not load your passkey status"));
+			.find((alert) => within(alert).queryByText("Couldn’t load your passkey status"));
 		assert.isDefined(policyError, "The research policy error is shown");
 		await user.click(within(policyError).getByRole("button", { name: "Retry" }));
-		await screen.findByText(/Without one, you cannot export, check or update datasets here/u);
-		expect(screen.queryByText("We could not load your passkey status")).toBeNull();
+		await screen.findByText(/Without one, you can’t export, check or update datasets here/u);
+		expect(screen.queryByText("Couldn’t load your passkey status")).toBeNull();
 		expect(screen.queryByText(/checks are disabled/u)).toBeNull();
 	});
 
@@ -767,7 +767,7 @@ describe("research datasets route", () => {
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		// An unknown policy is neither waived nor enforced on the page.
 		expect(screen.queryByText(/checks are disabled/u)).toBeNull();
-		expect(screen.queryByText(/you cannot export, check or update datasets/u)).toBeNull();
+		expect(screen.queryByText(/you can’t export, check or update datasets/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Confirm with passkey" })).toBeNull();
 	});
 });

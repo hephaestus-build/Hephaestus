@@ -74,6 +74,6 @@ describe("AdminLlmModelsSection", () => {
 		rerender(<AdminLlmModelsSection {...props} models={[]} mutatingIds={new Set([model.id])} />);
 
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		screen.getByRole("cell", { name: "No models yet. Add a model so workspaces can pick it." });
+		screen.getByRole("cell", { name: "No models yet. Add a model for workspaces to use." });
 	});
 });

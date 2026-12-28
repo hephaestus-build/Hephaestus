@@ -92,7 +92,7 @@ export const LoadError = meta.story({
 	},
 	play: async ({ args }) => {
 		await screen.findByRole("dialog");
-		await expect(screen.getByText("We could not load the members")).toBeVisible();
+		await expect(screen.getByText("Couldn’t load the members")).toBeVisible();
 		await expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();

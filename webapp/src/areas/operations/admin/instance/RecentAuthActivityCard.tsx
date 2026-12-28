@@ -42,7 +42,7 @@ export function RecentAuthActivityCard({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load recent activity"
+				title="Couldn’t load recent activity"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -56,7 +56,7 @@ export function RecentAuthActivityCard({
 			</div>
 		);
 	} else if (unavailable) {
-		body = <p className="text-sm text-muted-foreground">Could not check recent account activity</p>;
+		body = <p className="text-sm text-muted-foreground">Couldn’t check recent account activity</p>;
 	} else if (state.events.length === 0) {
 		body = <EmptyState variant="plain" icon={<ScrollText aria-hidden />} title="No activity yet" />;
 	} else {

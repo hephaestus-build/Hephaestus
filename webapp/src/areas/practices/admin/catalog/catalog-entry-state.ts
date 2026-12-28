@@ -57,7 +57,7 @@ export function catalogEntryCopy(
 					label: "Group update",
 					tone: "info",
 					detail:
-						"Applying this update would change the group’s name, description, icon, or color. Your saved version stays in place until you decide.",
+						"This update changes the group’s name, description, icon or color. Your saved version stays in use until you accept the update.",
 				};
 			}
 			return {
@@ -68,7 +68,7 @@ export function catalogEntryCopy(
 				detail:
 					status.changeKind === "WORDING"
 						? "Applying this update would change wording or developer guidance only. Review rules would stay the same."
-						: "Applying this update would change review rules. Your saved version stays in place until you decide.",
+						: "This update changes review rules. Your saved version stays in use until you accept the update.",
 			};
 		}
 		case "NO_LONGER_SHIPPED": {
@@ -76,7 +76,7 @@ export function catalogEntryCopy(
 				label: "Removed by Hephaestus",
 				tone: "attention",
 				detail: status.excluded
-					? `This ${kind} is no longer a Hephaestus default and is excluded from new workspaces. Existing workspaces do not change.`
+					? `This ${kind} is no longer a Hephaestus default and is excluded from new workspaces. Existing workspaces don’t change.`
 					: `This ${kind} is no longer a Hephaestus default. Keep it as a custom ${kind}, or exclude it from new workspaces.`,
 			};
 		}

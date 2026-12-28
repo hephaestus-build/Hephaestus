@@ -171,7 +171,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			<DialogHeader>
 				<DialogTitle>{isEdit ? "Edit sign-in provider" : "Add sign-in provider"}</DialogTitle>
 				<DialogDescription>
-					People can connect accounts in Your settings. Slack and Outline cannot sign people in.
+					People can connect accounts in Your settings. Slack and Outline can’t sign people in.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -188,7 +188,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						autoComplete="off"
 					/>
 					<FieldDescription>
-						The registration ID forms part of the redirect URI. You cannot change it later.
+						The registration ID forms part of the redirect URI. You can’t change it later.
 					</FieldDescription>
 					<FieldError match="patternMismatch">
 						Enter 2 to 63 lowercase letters, digits, or hyphens. Start with a letter.
@@ -259,8 +259,8 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						/>
 						<FieldDescription>
 							{isOidc
-								? "Use the HTTPS issuer URL in the provider’s discovery document. You cannot change it later."
-								: "Enter the instance’s HTTPS address. You cannot change it later."}
+								? "Use the HTTPS issuer URL in the provider’s discovery document. You can’t change it later."
+								: "Enter the instance’s HTTPS address. You can’t change it later."}
 						</FieldDescription>
 						<FieldError match="patternMismatch">Enter an HTTPS URL.</FieldError>
 					</Field>
@@ -291,7 +291,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 						<PasswordInputToggle aria-label="Show client secret" />
 					</PasswordInput>
 					<FieldDescription>
-						Hephaestus encrypts the secret. You cannot view it again after saving.
+						Hephaestus encrypts the secret. You can’t view it again after saving.
 					</FieldDescription>
 				</Field>
 

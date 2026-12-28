@@ -122,7 +122,7 @@ function AdminLlmModelAccessDialogContent({
 							<>
 								<QueryErrorAlert
 									error={workspacesError}
-									title="We could not load workspaces"
+									title="Couldn’t load workspaces"
 									pending={workspacesRetryPending}
 									onRetry={onRetryWorkspaces}
 								/>

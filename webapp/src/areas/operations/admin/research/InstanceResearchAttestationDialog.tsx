@@ -145,8 +145,8 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 						{props.owedCount > 0 && (
 							<FieldDescription>
 								{props.owedCount === 1
-									? "1 removal is still owed."
-									: `${props.owedCount} removals are still owed.`}{" "}
+									? "1 removal required"
+									: `${props.owedCount} removals required`}{" "}
 								Closing states that the whole copy is gone or anonymized, which covers them.
 							</FieldDescription>
 						)}
@@ -185,7 +185,7 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 					<FieldContent>
 						<FieldLabel>
 							{props.mode === "removal"
-								? "The research team confirmed that it removed these participants’ data from every copy that is not anonymized."
+								? "The research team confirmed that it removed these participants’ data from every copy that’s not anonymized."
 								: "The research team confirmed this for every copy, including copies of data taken from the file."}
 						</FieldLabel>
 						{missingAttestation && (

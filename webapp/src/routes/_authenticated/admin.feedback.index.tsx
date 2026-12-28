@@ -86,7 +86,7 @@ function AdminProductFeedbackPage() {
 		...filedUnder(TRIAGE_KEY, adminTriageProductFeedbackMutation()),
 		onSuccess: refreshReports,
 		onError: (error) =>
-			toast.error("We could not update the feedback", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t update the feedback", { description: problemDetailOf(error) }),
 	});
 	const fileAll = useMutation({
 		...fileAllSavedProductFeedbackMutation(),
@@ -102,7 +102,7 @@ function AdminProductFeedbackPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			toast.error("We could not move the reports", { description: problemDetailOf(error) });
+			toast.error("Couldn’t move the reports", { description: problemDetailOf(error) });
 		},
 	});
 	const pendingIds = usePendingMutationIds(TRIAGE_KEY, (variables) =>
@@ -130,7 +130,7 @@ function AdminProductFeedbackPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			toast.error("We could not file this report", { description: problemDetailOf(error) });
+			toast.error("Couldn’t file this report", { description: problemDetailOf(error) });
 		},
 	});
 
@@ -146,7 +146,7 @@ function AdminProductFeedbackPage() {
 			toast.success("Retry queued");
 		},
 		onError: (error) =>
-			toast.error("We could not retry the report", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t retry the report", { description: problemDetailOf(error) }),
 		onSettled: refreshActions,
 	});
 	const confirmCleanup = useMutation({
@@ -155,7 +155,7 @@ function AdminProductFeedbackPage() {
 			toast.success("Step confirmed");
 		},
 		onError: (error) =>
-			toast.error("We could not confirm the step", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t confirm the step", { description: problemDetailOf(error) }),
 		onSettled: refreshActions,
 	});
 	const retryingIds = usePendingMutationIds(RETRY_KEY, (variables) =>

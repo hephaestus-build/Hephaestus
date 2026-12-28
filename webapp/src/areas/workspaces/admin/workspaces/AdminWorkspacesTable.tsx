@@ -215,7 +215,7 @@ export function AdminWorkspacesTable({
 	sharedBudgets,
 }: AdminWorkspacesTableProps) {
 	if (state.status === "error") {
-		return <QueryErrorAlert title="We could not load workspaces" {...state} />;
+		return <QueryErrorAlert title="Couldn’t load workspaces" {...state} />;
 	}
 	if (state.status === "loading") {
 		return (
@@ -243,7 +243,7 @@ export function AdminWorkspacesTable({
 		);
 	}
 
-	const missingSpend = sharedBudgets === null ? "Could not check" : "—";
+	const missingSpend = sharedBudgets === null ? "Couldn’t check" : "—";
 	const statusById = new Map(operationalStatus?.map((row) => [row.workspaceId, row]));
 	const budgetBySlug = new Map(sharedBudgets?.map((row) => [row.workspaceSlug, row]));
 	const flowById = new Map(operations?.workspaces.map((flow) => [flow.workspaceId, flow]));
@@ -314,7 +314,7 @@ export function AdminWorkspacesTable({
 											{reason}
 										</span>
 									))}
-									{operationalStatus === null && <span>Could not check connections</span>}
+									{operationalStatus === null && <span>Couldn’t check connections</span>}
 								</div>
 							</TableCell>
 							<ReviewCell
@@ -384,7 +384,7 @@ function ReviewCell({
 	if (!history) {
 		return (
 			<TableCell className="text-muted-foreground">
-				{history === null ? "Could not check" : "—"}
+				{history === null ? "Couldn’t check" : "—"}
 			</TableCell>
 		);
 	}

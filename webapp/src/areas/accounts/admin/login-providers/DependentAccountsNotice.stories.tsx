@@ -18,7 +18,7 @@ export const Disable = meta.story({
 			"1,204 accounts sign in only with this provider",
 		);
 		await expect(
-			canvas.getByText("Those accounts cannot sign in until you enable the provider again."),
+			canvas.getByText("Those accounts can’t sign in until you enable the provider again."),
 		).toBeVisible();
 	},
 });
@@ -61,7 +61,7 @@ export const Failed = meta.story({
 	args: { accounts: { status: "error", error: { status: 503 }, pending: false, onRetry } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("We could not count the accounts that sign in only with this provider"),
+			canvas.getByText("Couldn’t count the accounts that sign in only with this provider"),
 		).toBeVisible();
 		await expect(canvas.queryByText(/^No account/u)).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));

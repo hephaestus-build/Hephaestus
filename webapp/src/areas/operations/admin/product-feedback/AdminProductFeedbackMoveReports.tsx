@@ -34,7 +34,7 @@ export function AdminProductFeedbackMoveReports({
 			<ConfirmDialog
 				subject={selection}
 				title={(ids) => `Move ${reports(ids.length)} to GitHub?`}
-				description="Each one becomes a private issue, so its text leaves this instance and the sender’s name stays here. An AI model drafts the newer ones. Older reports go as written, and no AI model reads them. You cannot take this back."
+				description="Each report becomes a private GitHub issue. The sender’s name stays on this server. AI drafts newer reports. Older reports go to GitHub unchanged without AI processing. You can’t undo this."
 				confirmLabel="Move to GitHub"
 				confirmVariant="default"
 				onConfirm={onMove}

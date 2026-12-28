@@ -56,7 +56,7 @@ function AdminLayout() {
 		topStrip = (
 			<QueryErrorAlert
 				error={silentModeQuery.error}
-				title="We could not load the instance delivery state"
+				title="Couldn’t load the instance delivery state"
 				retrySubject="silent mode"
 				{...readRetry(silentModeQuery)}
 			/>

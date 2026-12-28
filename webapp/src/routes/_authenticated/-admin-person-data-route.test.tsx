@@ -86,7 +86,7 @@ describe("person data route", () => {
 	it("sends that a listed copy is not confirmed gone, and never that it was removed", async () => {
 		const bodies = serve([reply]);
 		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
-		await erase("I could not confirm that every copy is gone");
+		await erase("I couldn’t confirm that every copy is gone");
 		await expect.poll(() => bodies).toHaveLength(1);
 		expect(bodies[0]).toStrictEqual({
 			externalCopiesRemoved: false,

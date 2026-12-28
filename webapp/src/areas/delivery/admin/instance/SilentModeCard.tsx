@@ -44,7 +44,7 @@ import { silentModeActor } from "./silent-mode-actor";
 
 const RELEASE_CONFIRM_WORD = "turn off";
 const SILENT_MODE_EFFECT =
-	"Silent mode holds back comments, Slack replies, email, and automatic GitLab token rotation and revocation. Reviews, sync, feedback in Hephaestus, and model costs continue.";
+	"Silent mode pauses comments, Slack replies, email, and automatic GitLab token rotation and revocation. Reviews, sync and feedback in Hephaestus continue. Model charges still apply.";
 
 export interface SilentModeCardProps {
 	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
@@ -252,16 +252,16 @@ export function SilentModeCard({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Turn off silent mode?</AlertDialogTitle>
 						<AlertDialogDescription>
-							All workspace delivery settings take effect immediately. The next review can post
-							feedback, and Slack messages and email can go out again. Hephaestus will not send
-							anything it withheld. Check that you fixed the original problem before you continue.
+							Workspace delivery settings take effect immediately. Reviews can post feedback, and
+							Slack replies and email can resume. Withheld messages won’t be sent. Resolve the
+							original problem before continuing.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{releaseDisabled ? (
 						<Alert variant="destructive">
 							<AlertDescription>
-								We could not verify the current settings. Keep silent mode on, reload the page, and
-								try again.
+								Couldn’t verify the current settings. Keep silent mode on, reload the page, and try
+								again.
 							</AlertDescription>
 						</Alert>
 					) : null}
@@ -284,7 +284,7 @@ export function SilentModeCard({
 							/>
 							{mismatch && (
 								<FieldError match>
-									That does not match. Enter “{RELEASE_CONFIRM_WORD}” exactly.
+									That doesn’t match. Enter “{RELEASE_CONFIRM_WORD}” exactly.
 								</FieldError>
 							)}
 						</Field>

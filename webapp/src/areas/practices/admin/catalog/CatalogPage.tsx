@@ -82,7 +82,7 @@ export function CatalogPage({
 			<EmptyState
 				className="min-h-56"
 				icon={<Shapes aria-hidden />}
-				title="Nothing matches"
+				title="No matches"
 				description="Adjust the search or filters to see more of the catalog."
 				action={
 					<Button variant="outline" onClick={() => onSearchChange({})}>
@@ -146,7 +146,7 @@ export function CatalogPage({
 			<AlertDialog open={resettingOrder} onOpenChange={setResettingOrder}>
 				<ConfirmDialogContent
 					title="Use the Hephaestus order?"
-					description="Groups and practices will return to the order included with this Hephaestus version. Definitions and inclusion will not change."
+					description="Groups and practices will return to the order included with this Hephaestus version. Definitions and inclusion won’t change."
 					confirmVariant="default"
 					confirmLabel="Use Hephaestus order"
 					onConfirm={onResetOrder}
@@ -159,10 +159,8 @@ export function CatalogPage({
 				title={({ group }) => `Exclude group “${group.name}”?`}
 				description={({ affected }) =>
 					affected.length === 0
-						? "Workspace admins will no longer be able to add this group. No additional practices are affected. Existing workspace copies will not change."
-						: `Workspace admins will no longer be able to add this group. This also excludes ${affected.length} included ${
-								affected.length === 1 ? "practice" : "practices"
-							}. Existing workspace copies will not change.`
+						? "Workspace admins will no longer be able to add this group. No additional practices are affected. Existing workspace copies won’t change."
+						: `Workspace admins will no longer be able to add this group. This also excludes ${affected.length} included ${affected.length === 1 ? "practice" : "practices"}. Existing workspace copies won’t change.`
 				}
 				details={({ affected }) =>
 					affected.length > 0 && (

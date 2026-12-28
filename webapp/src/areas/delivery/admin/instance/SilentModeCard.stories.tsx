@@ -59,7 +59,7 @@ export const Engaged = meta.story({
 		await userEvent.type(screen.getByLabelText(/to confirm/iu), "nope");
 		await userEvent.click(confirm);
 		await expect(args.onRelease).not.toHaveBeenCalled();
-		await expectSettledVisible(await screen.findByText(/does not match/iu));
+		await expectSettledVisible(await screen.findByText(/doesn’t match/iu));
 
 		await userEvent.clear(screen.getByLabelText(/to confirm/iu));
 		await userEvent.type(screen.getByLabelText(/to confirm/iu), "turn off");

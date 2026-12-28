@@ -260,7 +260,7 @@ describe("instance workspaces route", () => {
 			}),
 		);
 		renderRouteAt("/admin/workspaces/access");
-		await screen.findByText("Nothing waits for cleanup.", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("No resources pending cleanup", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("GitHub installations")).toBeNull();
 		expect(screen.queryByText("Failed events")).toBeNull();
 		expect(githubCalls).toBe(0);
@@ -277,7 +277,7 @@ describe("instance workspaces route", () => {
 		await rereadWorkspaces(queryClient);
 		expect(served.answered).toBe(answeredBefore + 1);
 		await screen.findByText("These workspaces may be out of date");
-		expect(screen.queryByText(/^We could not load workspaces/u)).toBeNull();
+		expect(screen.queryByText(/^Couldn’t load workspaces/u)).toBeNull();
 		screen.getByRole("link", administration("AET"));
 		screen.getByRole("link", administration("Fixture Workshop"));
 
@@ -329,7 +329,7 @@ describe("instance workspaces route", () => {
 
 		served.status = 503;
 		await rereadWorkspaces(queryClient);
-		await screen.findByText("We could not load workspaces");
+		await screen.findByText("Couldn’t load workspaces");
 		expect(screen.queryByText("AET")).toBeNull();
 		expect(screen.queryByText("These workspaces may be out of date")).toBeNull();
 
@@ -339,7 +339,7 @@ describe("instance workspaces route", () => {
 		await screen.findByRole("link", administration("Design Lab"));
 		expect(served.answered).toBe(answeredBefore + 3);
 		expect(screen.queryByText("AET")).toBeNull();
-		expect(screen.queryByText("We could not load workspaces")).toBeNull();
+		expect(screen.queryByText("Couldn’t load workspaces")).toBeNull();
 
 		// A first read that is refused says so, and lists nothing to retry or reach.
 		cleanup();
@@ -718,7 +718,7 @@ describe("instance workspaces route", () => {
 				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
 			});
 		});
-		await screen.findByText("We could not load the members");
+		await screen.findByText("Couldn’t load the members");
 		expect(screen.queryByText(/Grace Hopper/u)).toBeNull();
 		const confirm = within(screen.getByRole("dialog")).getByRole("button", {
 			name: "Appoint owner",

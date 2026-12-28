@@ -71,7 +71,7 @@ function ReadCatalog() {
 				toast.error("The catalog changed. Review the latest version before you decide.");
 				return;
 			}
-			toast.error("We could not keep the saved version", { description: problemDetailOf(error) });
+			toast.error("Couldn’t keep the saved version", { description: problemDetailOf(error) });
 		},
 		onSettled: async () => client.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() }),
 	});
@@ -79,7 +79,7 @@ function ReadCatalog() {
 	if (failure) {
 		body = (
 			<QueryErrorAlert
-				title="We could not load the practice catalog"
+				title="Couldn’t load the practice catalog"
 				error={failure.error}
 				pending={failure.pending}
 				onRetry={failure.onRetry}

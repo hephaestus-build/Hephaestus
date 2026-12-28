@@ -146,7 +146,7 @@ export const RefusedConnection = meta.story({
 export const OverviewFailed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the server overview")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the server overview")).toBeVisible();
 	},
 });
 
@@ -161,7 +161,7 @@ export const PartCouldNotBeChecked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Could not check email")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t check email")).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs an admin")).toBeNull();
 	},
 });
@@ -205,7 +205,7 @@ const busyActivity = {
 };
 export const FortyWorkspaces = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Show holds" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Show paused reviews" })).toHaveAttribute(
 			"href",
 			"/admin/workspaces?reviews=stuck",
 		);

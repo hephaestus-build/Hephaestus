@@ -333,7 +333,7 @@ describe("instance users route", () => {
 		await user.click(await screen.findByRole("button", { name: "Force sign out" }));
 
 		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByText(/could not sign the user out/u)).toBeNull();
+		expect(screen.queryByText(/couldn’t sign the user out/u)).toBeNull();
 	});
 
 	it("blocks an account after confirmation and then offers to unblock it", async () => {
@@ -376,7 +376,7 @@ describe("instance users route", () => {
 		await user.click(await screen.findByRole("button", { name: "Block account" }));
 
 		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(screen.queryByText(/could not change the account/u)).toBeNull();
+		expect(screen.queryByText(/couldn’t change the account/u)).toBeNull();
 	});
 
 	it("says nothing about a recent sign-in when the refusal is an ordinary one", async () => {
@@ -510,7 +510,7 @@ describe("instance users list lifecycle", () => {
 			expect(
 				[
 					reads.length > 2,
-					screen.queryByText("We could not load users") !== null,
+					screen.queryByText("Couldn’t load users") !== null,
 					screen.queryByRole("button", { name: /retry/iu }) !== null,
 				].some(Boolean),
 			).toBe(true),
@@ -605,7 +605,7 @@ describe("instance users list lifecycle", () => {
 			{ status: 503 },
 		);
 		await refresh();
-		await screen.findByText("We could not load users");
+		await screen.findByText("Couldn’t load users");
 		expect.soft(screen.queryByText("Showing 1 user"), "No stale loaded count after 503").toBeNull();
 		expect
 			.soft(screen.queryByText("lifecycle-ada@example.com"), "No refused email after 503")
@@ -682,7 +682,7 @@ describe("instance users first read", () => {
 		const reads = serveFirstReads([503], coldAccount);
 		renderRouteAt("/admin/people");
 
-		await screen.findByText("We could not load users", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load users", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(/reload the page/iu)).toBeNull();
 		expect(screen.queryByText(/^Showing /u)).toBeNull();
 		expect(reads).toStrictEqual([503]);
@@ -691,7 +691,7 @@ describe("instance users first read", () => {
 		const table = await screen.findByRole("table", { name: "Application users" });
 		await within(table).findByText("cold-grace@example.com");
 		screen.getByText("Showing 1 user");
-		expect(screen.queryByText("We could not load users")).toBeNull();
+		expect(screen.queryByText("Couldn’t load users")).toBeNull();
 		expect(reads).toStrictEqual([503, 200]);
 	});
 });

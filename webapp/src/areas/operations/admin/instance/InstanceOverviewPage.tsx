@@ -75,7 +75,7 @@ function serverFaults(overview: InstanceOverview, operations: OperationsState) {
 						variant="outline"
 						render={<Link to="/admin/workspaces" search={{ reviews: "stuck" }} />}
 					>
-						Show holds
+						Show paused reviews
 					</Button>
 				),
 			});
@@ -84,7 +84,7 @@ function serverFaults(overview: InstanceOverview, operations: OperationsState) {
 	for (const model of overview.models?.refused ?? []) {
 		faults.push({
 			id: `model-${model.id}`,
-			title: `${model.name}’s provider refuses its key`,
+			title: `The provider rejected the API key for ${model.name}`,
 			detail: model.refusedAt != null && (
 				<>
 					Reported <RelativeTime value={model.refusedAt} />
@@ -160,8 +160,8 @@ function serverFaults(overview: InstanceOverview, operations: OperationsState) {
 			id: "email",
 			title:
 				overview.email.lastEmail.result === "NOT_SENT"
-					? "The latest email did not go out"
-					: "The latest email could not be confirmed",
+					? "The latest email wasn’t sent"
+					: "Delivery of the latest email is unconfirmed",
 			detail: (
 				<>
 					Attempted <RelativeTime value={overview.email.lastEmail.at} />
@@ -244,7 +244,7 @@ export function InstanceOverviewPage({
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the server overview"
+					title="Couldn’t load the server overview"
 					error={state.error}
 					pending={state.pending}
 					onRetry={state.onRetry}
@@ -292,8 +292,8 @@ function Decisions({ overview }: { overview: InstanceOverview }) {
 				key="installations"
 				title={count(
 					overview.installationsAwaitingApproval,
-					`${APP_INSTALLATION_PROVIDER_LABEL} installation waits`,
-					`${APP_INSTALLATION_PROVIDER_LABEL} installations wait`,
+					`${APP_INSTALLATION_PROVIDER_LABEL} installation needs approval`,
+					`${APP_INSTALLATION_PROVIDER_LABEL} installations need approval`,
 				)}
 				action={
 					<Button
@@ -311,8 +311,8 @@ function Decisions({ overview }: { overview: InstanceOverview }) {
 				key="budgets"
 				title={count(
 					overview.workspacesWithoutBudget,
-					"workspace needs a budget choice",
-					"workspaces need a budget choice",
+					"workspace needs a budget",
+					"workspaces need a budget",
 				)}
 				action={
 					<Button
@@ -365,7 +365,7 @@ function OverviewFacts({ overview }: { overview: InstanceOverview }) {
 	const signIn = overview.configuration?.find((fact) => fact.id === "auth.login-provider");
 	const { email, models, workspaceCount, activeWorkspaces, visibleMemberships, recentActivity } =
 		overview;
-	const unchecked = "Could not check";
+	const unchecked = "Couldn’t check";
 	let signInStatus = unchecked;
 	if (signIn?.status === "SATISFIED") {
 		signInStatus = "Available";
@@ -430,7 +430,7 @@ function OverviewFacts({ overview }: { overview: InstanceOverview }) {
 						</div>
 					)}
 					{models?.costUnavailable === true && (
-						<p className="text-muted-foreground">Some cost is unavailable</p>
+						<p className="text-muted-foreground">Some costs are unavailable</p>
 					)}
 				</dl>
 			}

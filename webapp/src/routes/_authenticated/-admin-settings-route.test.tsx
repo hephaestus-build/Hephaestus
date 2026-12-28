@@ -150,7 +150,7 @@ describe("silent mode", () => {
 		reads.answer = failed(503);
 		const { dialog, confirm } = await confirmTurnOff(user);
 		await screen.findByText("We could not verify silent mode");
-		await within(dialog).findByText(/We could not verify the current settings/u);
+		await within(dialog).findByText(/Couldn’t verify the current settings/u);
 		expect(confirm).toHaveProperty("disabled", true);
 
 		reads.answer = ok(engaged(2));
@@ -367,7 +367,7 @@ describe("silent mode", () => {
 
 			reads.answer = failed(503);
 			await rereadSilentMode(queryClient);
-			await screen.findByText("We could not load the instance delivery state");
+			await screen.findByText("Couldn’t load the instance delivery state");
 			expectSettingsWithdrawn();
 
 			reads.answer = ok(engaged(2));
@@ -537,7 +537,7 @@ describe("public activity pages", () => {
 		// After a refusal, an outage has no last answer to keep.
 		reads.answer = failed(503);
 		await rereadPolicy();
-		await screen.findByText("We could not load the public activity setting");
+		await screen.findByText("Couldn’t load the public activity setting");
 		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
 		expect(screen.queryByText("This setting may be out of date")).toBeNull();
 
@@ -644,7 +644,7 @@ describe("test email", () => {
 		const send = async () => user.click(screen.getByRole("button", { name: "Send test email" }));
 
 		await screen.findByText("Not sent", undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("2 emails wait for another try.");
+		screen.getByText("2 emails queued for retry");
 		await screen.findByText("We could not load silent mode");
 		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
 		const recipient = screen.getByRole("textbox", { name: "Recipient" });
@@ -655,7 +655,7 @@ describe("test email", () => {
 		// The test email is the newest email too.
 		await screen.findByText("Sent");
 		expect(screen.queryByText("Not sent")).toBeNull();
-		expect(screen.queryByText("2 emails wait for another try.")).toBeNull();
+		expect(screen.queryByText("2 emails queued for retry")).toBeNull();
 
 		await user.clear(recipient);
 		await user.type(recipient, " ");
@@ -860,7 +860,7 @@ describe("public address of this server", () => {
 		// Two reads fail, and each Retry names and starts only its own.
 		const retryPolicy = { name: "Retry (public activity setting)" };
 		await screen.findByRole("button", retryPolicy, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not load the public activity setting");
+		screen.getByText("Couldn’t load the public activity setting");
 		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
 		const retryAddress = await screen.findByRole("button", { name: "Retry (public address)" });
 		reads.answer = ok(moved);

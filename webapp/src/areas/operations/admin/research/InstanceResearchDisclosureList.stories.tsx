@@ -100,7 +100,7 @@ export const CheckRefused = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not check the open datasets")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t check the open datasets")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Close dataset…" })).toBeNull();
 	},
 });
@@ -109,8 +109,8 @@ export const CheckRefused = meta.story({
 export const AttestationUnconfirmed = meta.story({
 	args: { actionError: { status: 502, title: "Bad gateway" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not confirm whether this was recorded")).toBeVisible();
-		await expect(canvas.getByText(/Record it again only if it is still owed there/u)).toBeVisible();
+		await expect(canvas.getByText("Couldn’t confirm whether this was recorded")).toBeVisible();
+		await expect(canvas.getByText(/retry only if removal is still required/u)).toBeVisible();
 	},
 });
 

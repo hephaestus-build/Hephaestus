@@ -185,16 +185,16 @@ describe("instance GitHub installations route", () => {
 			),
 		);
 		expect(served.decisions).toStrictEqual(["adopt 101"]);
-		screen.getByText("Waiting for instance admin approval");
+		screen.getByText("Pending instance admin approval");
 	});
 
 	it("does not ask for an approval when everyone may create workspaces", async () => {
 		serveInstallations([{ ...pending, waitsFor: "CONNECTION" }], "SELF_SERVICE");
 		renderRouteAt(ACCESS_PAGE);
 
-		await screen.findByText("Waiting for a connection", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Connection pending", undefined, ROUTE_RENDER_WAIT);
 
-		expect(screen.queryByText("Waiting for instance admin approval")).toBeNull();
+		expect(screen.queryByText("Pending instance admin approval")).toBeNull();
 		screen.getByText(/can appear here for about 20 minutes/u);
 	});
 
@@ -212,12 +212,12 @@ describe("instance GitHub installations route", () => {
 		renderRouteAt(ACCESS_PAGE);
 
 		const reopening = await screen.findByRole("row", { name: /hubot/u }, ROUTE_RENDER_WAIT);
-		within(reopening).getByText("Waiting for a connection");
+		within(reopening).getByText("Connection pending");
 		within(reopening).getByText("Already has a workspace");
 		const asking = screen.getByRole("row", { name: /octo-org/u });
-		within(asking).getByText("Waiting for instance admin approval");
+		within(asking).getByText("Pending instance admin approval");
 		expect(within(asking).queryByText("Already has a workspace")).toBeNull();
 		// True for both: only an adoption that creates a workspace makes the admin its owner.
-		await screen.findByText(/the workspace and its owners stay the same/u);
+		await screen.findByText(/its owners won’t change/u);
 	});
 });

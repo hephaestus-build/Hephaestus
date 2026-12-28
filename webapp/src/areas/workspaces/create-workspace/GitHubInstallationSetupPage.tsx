@@ -43,43 +43,42 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		}
 		case "error": {
 			return {
-				title: "Hephaestus could not confirm the installation",
+				title: "Couldn’t confirm the installation",
 				description: "Install the app again from GitHub.",
 			};
 		}
 		case "awaiting-approval": {
 			return {
-				title: "Waiting for instance admin approval",
-				description:
-					"An instance administrator must approve this installation before Hephaestus can use it.",
+				title: "Pending instance admin approval",
+				description: "Hephaestus can use this installation once an instance admin approves it.",
 			};
 		}
 		case "declined": {
 			return {
 				title: "Installation declined",
 				description:
-					"An instance administrator declined this installation, so Hephaestus does not use it. Ask an instance administrator if you need it.",
+					"An instance admin declined this installation. Hephaestus isn’t using it. Contact an instance admin if you need access.",
 			};
 		}
 		case "ready-elsewhere": {
 			return {
 				title: "This installation already has a workspace",
 				description:
-					"To join it, ask the person who installed the app on GitHub, or an instance administrator.",
+					"To join, ask the person who installed the app on GitHub or an instance admin.",
 			};
 		}
 		case "setting-up": {
 			return {
 				title: "Setting up your workspace",
 				description:
-					"Hephaestus sets up the workspace for this installation. You do not need to do anything. It usually appears in your sidebar shortly. While someone connects GitHub to a workspace, it can take about 20 minutes.",
+					"Your workspace will appear in the sidebar. If a GitHub connection is in progress, setup can take about 20 minutes.",
 			};
 		}
 		case "waiting-for-deletion": {
 			return {
-				title: "Waiting for workspace deletion",
+				title: "Workspace deletion in progress",
 				description:
-					"The workspace of this organization is being deleted. After that, Hephaestus sets up a new workspace, or asks an instance administrator to approve it first. You do not need to do anything.",
+					"Once this organization’s workspace is deleted, Hephaestus will create a new one or request instance admin approval first. No action is needed.",
 			};
 		}
 		case "signed-out": {
@@ -87,7 +86,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 			return {
 				title: "Sign in to check the installation",
 				description: state.requiresApproval
-					? "An instance administrator must approve a new installation before Hephaestus can use it. If the GitHub account already has a workspace, this is usually not necessary."
+					? "New installations require instance admin approval unless the GitHub account already has a workspace, in which case approval usually isn’t needed."
 					: "Hephaestus sets up the workspace for this installation.",
 			};
 		}
@@ -95,7 +94,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 			return {
 				title: "This link is incomplete",
 				description:
-					"GitHub did not send the confirmation that Hephaestus needs. Install the app again from GitHub.",
+					"GitHub didn’t send the required confirmation. Install the app again from GitHub.",
 			};
 		}
 	}

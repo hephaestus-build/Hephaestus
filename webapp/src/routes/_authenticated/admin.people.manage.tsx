@@ -106,7 +106,7 @@ function ManagePeople() {
 			}
 			// An open dialog shows the refusal itself; one the reader closed while it saved cannot.
 			if (roleOnScreen.current?.user.id !== variables.path.id) {
-				toast.error(problemDetailOf(error, "We could not update the role. Try again."));
+				toast.error(problemDetailOf(error, "Couldn’t update the role. Try again."));
 			}
 		},
 	});
@@ -126,7 +126,7 @@ function ManagePeople() {
 			if (openConfirmAccess(error)) {
 				return;
 			}
-			toast.error(problemDetailOf(error, "We could not sign the user out. Try again."));
+			toast.error(problemDetailOf(error, "Couldn’t sign the user out. Try again."));
 			setSignOutTarget(null);
 		},
 	});
@@ -146,7 +146,7 @@ function ManagePeople() {
 			if (openConfirmAccess(error)) {
 				return;
 			}
-			toast.error(problemDetailOf(error, "We could not change the account. Try again."));
+			toast.error(problemDetailOf(error, "Couldn’t change the account. Try again."));
 			closeStatusDialogFor(variables.path.id);
 		},
 	});
@@ -201,7 +201,7 @@ function ManagePeople() {
 				pending={updateRole.isPending}
 				errorMessage={
 					updateRole.isError
-						? problemDetailOf(updateRole.error, "We could not update the role. Try again.")
+						? problemDetailOf(updateRole.error, "Couldn’t update the role. Try again.")
 						: undefined
 				}
 				onOpenChange={(open) => {

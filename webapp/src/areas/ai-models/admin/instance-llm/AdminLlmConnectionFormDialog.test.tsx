@@ -81,12 +81,12 @@ describe("AdminLlmConnectionFormDialog", () => {
 		[
 			"openai-responses",
 			401,
-			"We could not fetch the model list. The provider answered with HTTP 401.",
+			"Couldn’t fetch the model list. The provider answered with HTTP 401.",
 		],
 		[
 			"openai-completions",
 			404,
-			"We could not fetch the model list. The provider answered with HTTP 404.",
+			"Couldn’t fetch the model list. The provider answered with HTTP 404.",
 		],
 	] as const)(
 		"reports a failed probe of a %s connection with HTTP %i as: %s",

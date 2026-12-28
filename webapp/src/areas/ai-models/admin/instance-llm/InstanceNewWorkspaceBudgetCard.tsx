@@ -43,8 +43,8 @@ export function InstanceNewWorkspaceBudgetCard({ state }: InstanceNewWorkspaceBu
 					<h2>{TITLE}</h2>
 				</CardTitle>
 				<CardDescription>
-					The shared-model budget that each new workspace starts with. It applies only to workspaces
-					created after you save it. The admins of a workspace set the cap for its own provider.
+					Set the initial shared-model budget for workspaces created after you save. Workspace
+					admins set spending caps for their own providers.
 				</CardDescription>
 			</CardHeader>
 			{state.status === "loading" && (
@@ -57,7 +57,7 @@ export function InstanceNewWorkspaceBudgetCard({ state }: InstanceNewWorkspaceBu
 				<CardContent>
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the budget for new workspaces"
+						title="Couldn’t load the budget for new workspaces"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>

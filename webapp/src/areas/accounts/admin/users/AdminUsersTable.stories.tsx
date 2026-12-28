@@ -71,7 +71,7 @@ export const Manage = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Ada Admin" }));
 		// `DropdownMenuItem` styles a disabled item with pointer-events:none, so the guard is asserted rather than clicked.
 		const revokeSelf = await screen.findByRole("menuitem", {
-			name: /cannot revoke your own instance admin role/iu,
+			name: /can’t revoke your own instance admin role/iu,
 		});
 		await expect(revokeSelf).toHaveAttribute("data-disabled");
 		// An admin never blocks themselves.
@@ -134,7 +134,7 @@ export const Loading = meta.story({
 		for (const row of bodyRows) {
 			await expect(row.querySelectorAll("td")).toHaveLength(headers.length);
 		}
-		await expect(canvas.queryByText("No users yet")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No accounts yet")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
 	},
 });
@@ -142,7 +142,7 @@ export const Loading = meta.story({
 export const Empty = meta.story({
 	args: { users: [], totalLoaded: 0 },
 	play: async ({ canvas }) => {
-		canvas.getByText("No users yet");
+		canvas.getByText("No accounts yet");
 	},
 });
 
@@ -161,7 +161,7 @@ export const ErrorState = meta.story({
 		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load users");
+		canvas.getByText("Couldn’t load users");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
@@ -259,7 +259,7 @@ export const SearchIncompleteEmpty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("No matches among the loaded users");
-		canvas.getByText(/search did not include them/iu);
+		canvas.getByText(/search didn’t include them/iu);
 		await expect(canvas.queryByText("No users found")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Searching all users…")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/try a different search/iu)).not.toBeInTheDocument();

@@ -82,7 +82,7 @@ function availableChange({
 
 function changeDescription(change: PublicAddressChange): string {
 	if (change.action === "hold") {
-		return "Hephaestus will pause changes to webhooks and access tokens on GitHub, GitLab, Slack, and Outline until an instance admin allows them again. Changes in progress can finish. This does not pause feedback.";
+		return "Hephaestus will pause changes to webhooks and access tokens on GitHub, GitLab, Slack, and Outline until an instance admin allows them again. Changes in progress can finish. This doesn’t pause feedback.";
 	}
 	return change.oldAddress === undefined
 		? "Confirm only when no other server runs with this data. Hephaestus can replace webhooks and tokens that the other server used."
@@ -117,7 +117,7 @@ export function PublicAddressCard({ state, outcome, pending, onConfirm }: Public
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the public address"
+						title="Couldn’t load the public address"
 						retrySubject="public address"
 						pending={state.pending}
 						onRetry={state.onRetry}
@@ -213,9 +213,9 @@ function WaitingChanges() {
 		<div className="text-sm">
 			<p>While changes are on hold</p>
 			<ul className="mt-1 list-disc space-y-1 ps-5 text-muted-foreground">
-				<li>Hephaestus cannot create, replace, or remove webhooks.</li>
-				<li>Hephaestus cannot replace GitLab tokens or connect Slack workspaces.</li>
-				<li>Hephaestus cannot ask GitHub to resend missed events.</li>
+				<li>Can’t create, replace, or remove webhooks.</li>
+				<li>Can’t replace GitLab tokens or connect Slack workspaces.</li>
+				<li>Can’t ask GitHub to resend missed events.</li>
 				<li>
 					Disconnecting ends access here immediately. Webhooks and tokens stay at the provider while
 					changes are on hold. After 24 hours, Hephaestus may delete the credential needed for
@@ -247,7 +247,7 @@ function ChangeOutcome({ outcome }: { outcome: PublicAddressChangeOutcome }) {
 			return (
 				<Alert variant="success">
 					<AlertTitle>New hold started</AlertTitle>
-					<AlertDescription>What was already sent is not undone.</AlertDescription>
+					<AlertDescription>This won’t undo previous deliveries.</AlertDescription>
 				</Alert>
 			);
 		}
@@ -265,9 +265,7 @@ function ChangeOutcome({ outcome }: { outcome: PublicAddressChangeOutcome }) {
 					<AlertTitle>
 						{outcome.action === "hold" ? "No new hold started" : "Nothing was confirmed"}
 					</AlertTitle>
-					<AlertDescription>
-						Hephaestus could not record the change. Try again in a moment.
-					</AlertDescription>
+					<AlertDescription>Couldn’t record the change. Try again in a moment.</AlertDescription>
 				</Alert>
 			);
 		}

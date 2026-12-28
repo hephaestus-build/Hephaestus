@@ -127,8 +127,8 @@ export function WorkspaceDirectory({
 			{awaiting != null && awaiting > 0 ? (
 				<InlineLink render={<Link to="/admin/workspaces/access" hash="github-installations" />}>
 					{awaiting === 1
-						? `1 ${APP_INSTALLATION_PROVIDER_LABEL} installation waits`
-						: `${awaiting} ${APP_INSTALLATION_PROVIDER_LABEL} installations wait`}
+						? `1 ${APP_INSTALLATION_PROVIDER_LABEL} installation needs approval`
+						: `${awaiting} ${APP_INSTALLATION_PROVIDER_LABEL} installations need approval`}
 				</InlineLink>
 			) : null}
 

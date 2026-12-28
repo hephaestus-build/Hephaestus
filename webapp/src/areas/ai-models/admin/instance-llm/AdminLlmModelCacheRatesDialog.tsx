@@ -63,9 +63,9 @@ export function AdminLlmModelCacheRatesDialog({
 						Missing cache rates for {model.displayName}
 					</DialogTitle>
 					<DialogDescription>
-						Without a cache rate, Hephaestus cannot calculate the cost of calls that use cached
-						tokens. This can pause spending. Enter the rate the provider charged at the time. You
-						cannot change a saved rate.
+						Missing cache rates prevent Hephaestus from calculating the cost of calls with cached
+						tokens. This can pause spending. Enter the rate charged at the time. You can’t edit a
+						saved rate.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="flex flex-col gap-6 py-1">
@@ -98,7 +98,7 @@ function CacheRatesBody({
 		return (
 			<QueryErrorAlert
 				error={prices.error}
-				title="We could not load the prices"
+				title="Couldn’t load the prices"
 				onRetry={prices.onRetry}
 				pending={prices.pending}
 			/>

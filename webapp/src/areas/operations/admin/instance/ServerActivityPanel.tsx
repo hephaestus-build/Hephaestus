@@ -82,7 +82,7 @@ export function ServerActivityPanel({ state, days, releases = emptyHistory }: Ac
 			}
 		>
 			{state.status === "error" && (
-				<QueryErrorAlert title="We could not load server activity" {...state} />
+				<QueryErrorAlert title="Couldn’t load server activity" {...state} />
 			)}
 			{state.status === "loading" && (
 				<div aria-busy="true">

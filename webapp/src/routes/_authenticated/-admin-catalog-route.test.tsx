@@ -481,7 +481,7 @@ describe("instance catalog routes", () => {
 		);
 
 		await screen.findByText(
-			"The catalog order changed before this move was saved. We reloaded the latest order.",
+			"The catalog order changed before your move was saved. The latest order is shown.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
@@ -559,7 +559,7 @@ describe("instance catalog routes", () => {
 		},
 		{
 			accepted: false,
-			notice: "We could not update the group",
+			notice: "Couldn’t update the group",
 			reply: () => HttpResponse.json({ status: 500 }, { status: 500 }),
 		},
 	])(
@@ -730,7 +730,7 @@ describe("instance catalog routes", () => {
 		await user.click(screen.getByRole("button", { name: "Undo" }));
 
 		await screen.findByText(
-			"The catalog changed before this action was saved. We reloaded the practice.",
+			"The catalog changed before your update was saved. The latest practice is shown.",
 		);
 	});
 

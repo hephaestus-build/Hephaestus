@@ -24,7 +24,7 @@ const configured = {
 } satisfies PersonalAiSettings;
 
 const NEXT_STEPS =
-	"Questions outside a workspace are not available yet. Each person must also allow AI for these questions in User settings.";
+	"Questions outside a workspace aren’t available yet. Each person must also allow AI for these questions in Settings.";
 
 const onSave = fn();
 
@@ -331,7 +331,7 @@ export const LoadError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("We could not load the settings for questions outside a workspace"),
+			canvas.getByText("Couldn’t load the settings for questions outside a workspace"),
 		).toBeVisible();
 	},
 });

@@ -128,7 +128,7 @@ export const ConfirmingErasedReport = meta.story({
 export const Empty = meta.story({
 	args: { state: { status: "ready", items: [], cleanups: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs action")).toBeVisible();
+		await expect(canvas.getByText("No action needed")).toBeVisible();
 	},
 });
 
@@ -146,7 +146,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the reports that need action")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the reports that need action")).toBeVisible();
 	},
 });
 
@@ -160,6 +160,6 @@ export const SavedForAdmins = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Instance admins in Reports/u)).toBeVisible();
+		await expect(canvas.getByText(/Instance admins in Product feedback/u)).toBeVisible();
 	},
 });

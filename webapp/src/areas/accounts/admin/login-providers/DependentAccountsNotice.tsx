@@ -10,7 +10,7 @@ import { ONE_TO_BELOW_SMALLEST } from "@/lib/small-counts";
 export type ProviderRemoval = "disable" | "delete";
 
 const CONSEQUENCE: Record<ProviderRemoval, string> = {
-	disable: "Those accounts cannot sign in until you enable the provider again.",
+	disable: "Those accounts can’t sign in until you enable the provider again.",
 	delete: "Those accounts lose their only way to sign in.",
 };
 
@@ -44,7 +44,7 @@ export function DependentAccountsNotice({
 				{accounts.status === "error" && (
 					<QueryErrorAlert
 						error={accounts.error}
-						title="We could not count the accounts that sign in only with this provider"
+						title="Couldn’t count the accounts that sign in only with this provider"
 						pending={accounts.pending}
 						onRetry={accounts.onRetry}
 						retryRef={keepFocusHere}

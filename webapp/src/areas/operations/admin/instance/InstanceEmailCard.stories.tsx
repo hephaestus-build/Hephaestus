@@ -26,7 +26,7 @@ export const Default = meta.story({
 		// The result region is in the page before the first send, so a screen reader announces the result.
 		await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
 		await expect(canvas.getByRole("textbox", { name: "Recipient" })).toHaveAccessibleDescription(
-			"Leave empty to send to the verified address on your own account.",
+			"Leave blank to use your verified email address.",
 		);
 	},
 });
@@ -77,7 +77,7 @@ export const LastEmailNotSent = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not sent")).toBeVisible();
-		await expect(canvas.getByText("3 emails wait for another try.")).toBeVisible();
+		await expect(canvas.getByText("3 emails queued for retry")).toBeVisible();
 	},
 });
 
@@ -94,7 +94,7 @@ export const LastEmailUnconfirmed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not confirmed")).toBeVisible();
-		await expect(canvas.getByText(/Hephaestus does not send it again/u)).toBeVisible();
+		await expect(canvas.getByText(/Hephaestus doesn’t send it again/u)).toBeVisible();
 	},
 });
 
@@ -110,15 +110,15 @@ export const SwitchedOffAfterAFailure = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/This instance does not send email/u)).toBeVisible();
-		await expect(canvas.getByText("1 email waits for another try.")).toBeVisible();
+		await expect(canvas.getByText(/This instance doesn’t send email/u)).toBeVisible();
+		await expect(canvas.getByText("1 email queued for retry")).toBeVisible();
 	},
 });
 
 export const EmailNotSetUp = meta.story({
 	args: { state: { status: "ready", email: { configured: false, waitingForRetry: 0 } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/This instance does not send email/u)).toBeVisible();
+		await expect(canvas.getByText(/This instance doesn’t send email/u)).toBeVisible();
 	},
 });
 

@@ -155,7 +155,7 @@ export const Empty = meta.story({
 		const table = canvas.getByRole("table", { name: "Models on OpenAI production" });
 		await expect(
 			within(table).getByRole("cell", {
-				name: "No models yet. Add a model so workspaces can pick it.",
+				name: "No models yet. Add a model for workspaces to use.",
 			}),
 		).toBeVisible();
 		await expect(canvas.getAllByRole("button", { name: /add model/iu })).toHaveLength(1);
@@ -185,7 +185,7 @@ export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^delete gpt-5$/iu }));
 		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/You cannot delete a model while a workspace uses it/u);
+		within(dialog).getByText(/You can’t delete a model while a workspace uses it/u);
 	},
 });
 

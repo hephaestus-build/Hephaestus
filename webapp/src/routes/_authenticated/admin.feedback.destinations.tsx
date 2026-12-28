@@ -45,7 +45,7 @@ function FeedbackDestinationsRoute() {
 				setChallenge(stepUp);
 				return;
 			}
-			toast.error("We could not save the destinations", { description: problemDetailOf(error) });
+			toast.error("Couldn’t save the destinations", { description: problemDetailOf(error) });
 		},
 	});
 	let destinationsState: AdminProductFeedbackDestinationsState;

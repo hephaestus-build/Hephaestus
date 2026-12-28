@@ -107,10 +107,10 @@ export function InstanceResearchDisclosureList({
 					<h2>Open datasets</h2>
 				</CardTitle>
 				<CardDescription>
-					A dataset stays open until you close it, also when this instance no longer runs a research
-					program. Check before the research team uses a dataset again. A withdrawal, a newer
-					answer, a changed question or an erased account makes a removal owed. Remove the
-					participant’s data from every copy. If you cannot, delete the copy.
+					Datasets stay open until you close them, even after the research program ends. Check each
+					dataset before reuse. Withdrawals, updated answers, changed questions and account
+					deletions require removal. Remove the affected participant’s data from every copy. If you
+					can’t, delete that copy.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -121,11 +121,11 @@ export function InstanceResearchDisclosureList({
 					<>
 						<QueryErrorAlert
 							error={actionError}
-							title="We could not confirm whether this was recorded"
+							title="Couldn’t confirm whether this was recorded"
 						/>
 						<p className="text-sm text-muted-foreground">
-							The server may have recorded it before its answer was lost, so it was not sent again.
-							The list below is checked again. Record it again only if it is still owed there.
+							The server may have recorded the change before the connection failed. It wasn’t sent
+							again. Check the refreshed list and retry only if removal is still required.
 						</p>
 					</>
 				)}
@@ -144,7 +144,7 @@ export function InstanceResearchDisclosureList({
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not check the open datasets"
+						title="Couldn’t check the open datasets"
 						pending={checking}
 						onRetry={onCheck}
 					/>
@@ -185,7 +185,7 @@ export function InstanceResearchDisclosureList({
 									</Alert>
 								)}
 								{dataset.removals.length === 0 ? (
-									<p className="text-sm text-muted-foreground">No removal is owed.</p>
+									<p className="text-sm text-muted-foreground">No removals required</p>
 								) : (
 									<Table aria-label="Removals owed">
 										<TableHeader>

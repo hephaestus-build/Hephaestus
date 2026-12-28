@@ -230,7 +230,7 @@ function AdminLlmPage() {
 			);
 			toast.success("Provider added");
 		},
-		onError: (error) => reportConnectionError(error, "We could not add the provider"),
+		onError: (error) => reportConnectionError(error, "Couldn’t add the provider"),
 	});
 
 	const connectionUpdate = {
@@ -241,7 +241,7 @@ function AdminLlmPage() {
 			void invalidateModels();
 			toast.success("Provider updated");
 		},
-		onError: (error: unknown) => reportConnectionError(error, "We could not update the provider"),
+		onError: (error: unknown) => reportConnectionError(error, "Couldn’t update the provider"),
 	};
 	const updateConnection = useMutation(filedUnder(CONNECTION_WRITE_MUTATION_KEY, connectionUpdate));
 	const toggleConnection = useMutation(
@@ -279,7 +279,7 @@ function AdminLlmPage() {
 			}
 			toast.success("Provider deleted");
 		},
-		onError: (error) => reportConnectionError(error, "We could not delete the provider"),
+		onError: (error) => reportConnectionError(error, "Couldn’t delete the provider"),
 	});
 
 	const togglingIds = usePendingMutationIds(CONNECTION_TOGGLE_MUTATION_KEY, (variables) =>
@@ -324,7 +324,7 @@ function AdminLlmPage() {
 			toast.success("Model deleted");
 		},
 		onError: (error) =>
-			toast.error("We could not delete the model", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t delete the model", { description: problemDetailOf(error) }),
 	});
 
 	const mutatingModelIds = usePendingMutationIds(MODEL_WRITE_MUTATION_KEY, (variables) =>
@@ -342,7 +342,7 @@ function AdminLlmPage() {
 			toast.success("Settings saved");
 		},
 		onError: (error) =>
-			toast.error("We could not save settings", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t save settings", { description: problemDetailOf(error) }),
 	});
 
 	// A form is busy only while its own subject saves: another row's write is not its business.
@@ -363,7 +363,7 @@ function AdminLlmPage() {
 			setDialog(closedIf(origin));
 			toast.success("Workspace access updated");
 		} catch (error) {
-			toast.error("We could not update workspace access", { description: problemDetailOf(error) });
+			toast.error("Couldn’t update workspace access", { description: problemDetailOf(error) });
 		}
 	};
 
@@ -391,7 +391,7 @@ function AdminLlmPage() {
 					description: "Review the model and save again before activating it.",
 				});
 			} else {
-				toast.error("We could not save the model", { description: problemDetailOf(error) });
+				toast.error("Couldn’t save the model", { description: problemDetailOf(error) });
 			}
 		}
 	};
@@ -402,7 +402,7 @@ function AdminLlmPage() {
 			modelsSection = (
 				<QueryErrorAlert
 					error={modelsQuery.error}
-					title="We could not load models"
+					title="Couldn’t load models"
 					{...readRetry(modelsQuery)}
 				/>
 			);
@@ -487,7 +487,7 @@ function AdminLlmPage() {
 			{settingsQuery.isError ? (
 				<QueryErrorAlert
 					error={settingsQuery.error}
-					title="We could not load AI settings"
+					title="Couldn’t load AI settings"
 					{...readRetry(settingsQuery)}
 				/>
 			) : (
@@ -523,7 +523,7 @@ function AdminLlmPage() {
 						{
 							onSuccess: callbacks.onSuccess,
 							onError: (error) =>
-								callbacks.onError(problemDetailOf(error, "The provider did not answer.")),
+								callbacks.onError(problemDetailOf(error, "The provider didn’t answer.")),
 						},
 					);
 				}}
@@ -533,7 +533,7 @@ function AdminLlmPage() {
 						{
 							onSuccess: callbacks.onSuccess,
 							onError: (error) =>
-								callbacks.onError(problemDetailOf(error, "The provider did not answer.")),
+								callbacks.onError(problemDetailOf(error, "The provider didn’t answer.")),
 						},
 					);
 				}}
@@ -651,7 +651,7 @@ function CacheRatesDialog({
 			toast.success("Cache rates saved");
 		},
 		onError: (error) =>
-			toast.error("We could not save the cache rates", { description: problemDetailOf(error) }),
+			toast.error("Couldn’t save the cache rates", { description: problemDetailOf(error) }),
 		// After a refusal too: another admin can have filled the rate meanwhile.
 		onSettled: async (_data, _error, { path }) =>
 			queryClient.invalidateQueries({
@@ -705,10 +705,10 @@ function PersonalAiSettingsSection() {
 		},
 		onError: (error) => {
 			void queryClient.invalidateQueries({ queryKey: options.queryKey });
-			toast.error("We could not save settings", {
+			toast.error("Couldn’t save settings", {
 				description:
 					problemStatusOf(error) === 412
-						? "They changed since you opened them. Your changes are still in the form."
+						? "The saved settings changed while you were editing. Your edits are still in the form."
 						: problemDetailOf(error),
 			});
 		},

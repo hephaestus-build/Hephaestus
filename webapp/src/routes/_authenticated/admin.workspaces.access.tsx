@@ -53,7 +53,7 @@ const DECISION_MUTATION_KEY = ["adminDecideGitHubInstallation"];
 const InstallationProviderIcon = getProviderIcon(APP_INSTALLATION_PROVIDER);
 
 const DESCRIPTIONS: Record<WorkspacePropertiesCreationPolicy, string> = {
-	ADMIN_ONLY: `Adopt a ${APP_INSTALLATION_PROVIDER_LABEL} App installation to create a workspace with yourself as owner. If it already has a workspace, the workspace and its owners stay the same.`,
+	ADMIN_ONLY: `Adopt a ${APP_INSTALLATION_PROVIDER_LABEL} App installation to create a workspace you own. If the workspace already exists, its owners won’t change.`,
 	SELF_SERVICE:
 		"Hephaestus creates a workspace for each new installation unless the GitHub account already has one. A connection in progress can appear here for about 20 minutes. Disconnected installations stay here until an admin reconnects them.",
 };
@@ -108,7 +108,7 @@ function GitHubInstallationDecisions({
 					: `Adopted the installation on ${installation.accountLogin}`,
 			);
 		},
-		onError: (error) => reportError(error, "We could not adopt the installation. Try again."),
+		onError: (error) => reportError(error, "Couldn’t adopt the installation. Try again."),
 		onSettled: settle,
 	});
 	const declineMutation = useMutation({
@@ -120,7 +120,7 @@ function GitHubInstallationDecisions({
 					: `Declined the installation on ${installation.accountLogin}`,
 			);
 		},
-		onError: (error) => reportError(error, "We could not decline the installation. Try again."),
+		onError: (error) => reportError(error, "Couldn’t decline the installation. Try again."),
 		onSettled: settle,
 	});
 	const deciding = usePendingMutationIds(DECISION_MUTATION_KEY, (variables) =>
@@ -180,7 +180,7 @@ function AdminWorkspaceAccessPage() {
 			<PageHeader title={PAGE_LABELS["workspace-service-access"]} />
 			{available.state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not check which services are available"
+					title="Couldn’t check which services are available"
 					error={available.state.error}
 					{...readRetry(providers)}
 				/>

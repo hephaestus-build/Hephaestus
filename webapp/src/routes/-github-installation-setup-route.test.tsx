@@ -10,8 +10,7 @@ import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-h
 
 beforeAll(async () => loadRouteCode("/github/installations/4242/setup"), ROUTE_RENDER_WAIT.timeout);
 
-const APPROVAL_NOTICE =
-	"An instance administrator must approve this installation before Hephaestus can use it.";
+const APPROVAL_NOTICE = "Hephaestus can use this installation once an instance admin approves it.";
 
 /** Serves the claim with the outcome the test chose and records each body that the page sends. */
 function serveClaim(answer: GitHubInstallationClaim) {
@@ -93,7 +92,7 @@ describe("GitHub App setup page", () => {
 				await screen.findByRole("button", { name: "Confirm installation" }, ROUTE_RENDER_WAIT),
 			);
 
-		await screen.findByText("Waiting for workspace deletion");
+		await screen.findByText("Workspace deletion in progress");
 		expect(screen.queryByText("Setting up your workspace")).toBeNull();
 	});
 
@@ -108,7 +107,7 @@ describe("GitHub App setup page", () => {
 		renderRouteAt("/github/installations/4242/setup?code=one-time");
 
 		await screen.findByText(
-			/must approve a new installation.*usually not necessary/u,
+			/New installations require instance admin approval.*usually isn’t needed/u,
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);

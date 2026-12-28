@@ -101,7 +101,7 @@ export const LoadFailed = meta.story({
 		},
 	},
 	play: async () => {
-		await expect(await screen.findByText("We could not load the prices")).toBeVisible();
+		await expect(await screen.findByText("Couldn’t load the prices")).toBeVisible();
 	},
 });
 
