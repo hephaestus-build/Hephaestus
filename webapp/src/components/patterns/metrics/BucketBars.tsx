@@ -8,7 +8,7 @@ import { Toolbar, ToolbarLink } from "@/components/ui/toolbar";
 import { useNow } from "@/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
 
-import { peakIndex, trackRows } from "./bar-chart";
+import { Hatch, peakIndex, trackRows } from "./bar-chart";
 import { type DateSpan, utcBucketLabel, utcStartLabel } from "./time-buckets";
 
 export interface BucketBarsProps {
@@ -16,7 +16,13 @@ export interface BucketBarsProps {
 	 * One count per bucket, oldest first, each keyed by its start in milliseconds; `null` for a
 	 * count the server withholds.
 	 */
-	rows: readonly { start: number; count: number | null; detail?: ReactNode; summary?: string }[];
+	rows: readonly {
+		start: number;
+		count: number | null;
+		detail?: ReactNode;
+		summary?: string;
+		attention?: { failed: number; warning: number };
+	}[];
 	/** Each link opens the records for the exact interval shown. */
 	linkFor?: (start: number) => ReactElement;
 	bucket: TimeBucketSize;
@@ -98,7 +104,7 @@ export function BucketBars({
 			className="relative flex h-16 w-full pt-4"
 			onPointerLeave={() => setHovered(undefined)}
 		>
-			{rows.map(({ start, count }, index) => {
+			{rows.map(({ start, count, attention }, index) => {
 				const prior = previous?.[index];
 				return (
 					<div
@@ -116,12 +122,38 @@ export function BucketBars({
 						>
 							{count !== null && (
 								<div
-									className="absolute bottom-0 left-0 h-(--bar-height) w-full rounded-t-sm bg-(--bar-color) motion-safe:transition-colors motion-safe:duration-150"
+									className="absolute bottom-0 left-0 h-(--bar-height) w-full overflow-hidden rounded-t-sm bg-(--bar-color) motion-safe:transition-colors motion-safe:duration-150"
 									style={{
 										"--bar-height": height(count),
 										"--bar-color": start === marked ? "var(--color-foreground)" : fill,
 									}}
-								/>
+								>
+									{attention && count > 0 && (
+										<div className="flex h-full flex-col">
+											{(
+												[
+													["failed", attention.failed],
+													["warning", attention.warning],
+												] as const
+											).map(
+												([tone, amount]) =>
+													amount > 0 && (
+														<span
+															key={tone}
+															data-slot={tone}
+															className={cn(
+																"relative h-(--share) shrink-0 border-b border-background text-background",
+																tone === "failed" ? "bg-destructive" : "bg-warning",
+															)}
+															style={{ "--share": `${(100 * amount) / count}%` }}
+														>
+															<Hatch />
+														</span>
+													),
+											)}
+										</div>
+									)}
+								</div>
 							)}
 							{prior != null && prior > 0 && (
 								<div

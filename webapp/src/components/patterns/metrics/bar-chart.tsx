@@ -1,3 +1,4 @@
+import { useId } from "react";
 /**
  * Each bucket's count and the rest of the way to the top of the scale, stacked so every bucket
  * draws a full-height track — Recharts draws nothing, not even a background, for a zero.
@@ -71,4 +72,25 @@ export function BarTooltip({
 export function peakIndex(values: readonly number[]): number | undefined {
 	const peak = Math.max(0, ...values);
 	return peak === 0 ? undefined : values.indexOf(peak);
+}
+
+/** Provide a second cue for chart areas distinguished by colour. */
+export function Hatch() {
+	const id = useId();
+	return (
+		<svg aria-hidden className="absolute inset-0 size-full" preserveAspectRatio="none">
+			<defs>
+				<pattern
+					id={id}
+					width="6"
+					height="6"
+					patternUnits="userSpaceOnUse"
+					patternTransform="rotate(45)"
+				>
+					<line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" strokeWidth="1" />
+				</pattern>
+			</defs>
+			<rect width="100%" height="100%" fill={`url(#${id})`} />
+		</svg>
+	);
 }

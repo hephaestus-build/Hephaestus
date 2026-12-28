@@ -85,6 +85,14 @@ function dayDetails(
 		label: `${count} ${itemKindNoun(kind, count, provider)}`,
 	}));
 	return {
+		attention: {
+			failed: counts.FAILED ?? 0,
+			warning:
+				(counts.WITHHELD ?? 0) +
+				(counts.REJECTED ?? 0) +
+				(counts.NOT_MET ?? 0) +
+				(counts.PARTIAL ?? 0),
+		},
 		summary: [
 			...outcomes.map((row) => `${row.count} ${row.label}`),
 			...work.map((row) => row.label),
