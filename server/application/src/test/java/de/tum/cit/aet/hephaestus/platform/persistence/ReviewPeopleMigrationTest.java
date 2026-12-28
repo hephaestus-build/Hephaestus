@@ -40,8 +40,24 @@ class ReviewPeopleMigrationTest {
             FROM review WHERE workspace_id=978001 AND id::text NOT LIKE '%11';
             UPDATE review_item SET state='JUDGED',result_id='00000000-0000-0000-0000-000000978021',
                 detail='{"developerId":978003}' WHERE workspace_id=978001 AND state='LISTED';
+            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,started_at,leased_until,lease_epoch)
+            VALUES('00000000-0000-0000-0000-000000978031',978001,'REVIEW','BACKGROUND','review:978013','LEASED',1,
+                now(),now()+interval '1 hour',1);
+            INSERT INTO review_job(id,review_id,workspace_id,run_id,status,submitted_at,trace_id,input,config_snapshot)
+            VALUES('00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978013',978001,
+                '00000000-0000-0000-0000-000000978031','RUNNING',now(),'upgrade','{}','{}');
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,run_id,lease_epoch,model_kind,
+                call_state,occurred_at,started_at)
+            VALUES('00000000-0000-0000-0000-000000978033',978001,'REVIEW','REVIEW',
+                '00000000-0000-0000-0000-000000978032','00000000-0000-0000-0000-000000978031',1,'CHAT','OPEN',now(),now());
             """);
         PracticeMigrationFixture.execute(database, PracticeMigrationFixture.statement(changelog, 4));
+        assertThat(PracticeMigrationFixture.column(database, """
+            SELECT r.state || '|' || j.status || '|' || e.call_state || '|' || e.pricing_state || '|' || e.unreported_calls
+            FROM agent_run r JOIN review_job j ON j.run_id=r.id JOIN llm_usage_event e ON e.run_id=r.id
+            WHERE r.workspace_id=978001
+            """))
+                .containsExactly("ENDED|CANCELLED|SETTLED|UNPRICED|1");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT m.state || '|' || m.reason || '|' || p.status || '|' || p.reason
             FROM review_item m JOIN review_practice p USING(workspace_id,review_id,practice_id)

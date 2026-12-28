@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -64,6 +67,9 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultAccountAbsorptionContributor absorption;
+
+    @Autowired
+    private RowSweepAdmission admission;
 
     private Scenario scenario;
     private long ws;
@@ -425,7 +431,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     /** Two accounts of one person become one. */
     @Test
     void shouldFollowTheNewAssignmentOfBothAccounts() {
-        absorption.absorb(first, second);
+        transactions.executeWithoutResult(tx -> {
+            admission.admitAccountAbsorption(verifiedClaim(first, second, new PersonIdentity(1, "second", null)));
+            absorption.absorb(first, second);
+        });
         assertThat(slugs(readLive(ownPath(), first))).hasSize(2);
         refused(ownPath(), second, HttpStatus.NOT_FOUND);
     }

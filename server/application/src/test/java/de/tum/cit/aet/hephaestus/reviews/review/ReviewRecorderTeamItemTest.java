@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -29,7 +28,6 @@ class ReviewRecorderTeamItemTest extends BaseUnitTest {
             reviews,
             mock(ReviewPracticeRepository.class),
             mock(ReviewItemRepository.class),
-            mock(OwnerScope.class),
             Clock.systemUTC(),
             mock(ReviewClosure.class),
             mock(ApplicationEventPublisher.class),

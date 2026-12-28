@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -73,6 +76,9 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ResultAccountAbsorptionContributor absorption;
+
+    @Autowired
+    RowSweepAdmission admission;
 
     @Autowired
     AccountRepository accounts;
@@ -208,7 +214,9 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
         var newer = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
         var ofSetup = data.resultInSetup(s, ResultOutcome.MET, now.minusSeconds(40), version(), setup, true);
 
-        absorption.absorb(developer, Objects.requireNonNull(unclaimed.getId()));
+        long absorbed = Objects.requireNonNull(unclaimed.getId());
+        admission.admitAccountAbsorption(verifiedClaim(developer, absorbed, new PersonIdentity(1, "roster", null)));
+        absorption.absorb(developer, absorbed);
 
         assertThat(endReason(older)).isEqualTo(ResultEndReason.OUTRANKED.name());
         assertThat(endReason(newer)).isEqualTo("OPEN");

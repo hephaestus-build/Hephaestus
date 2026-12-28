@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -32,14 +31,12 @@ import tools.jackson.databind.JsonNode;
  * membership, or publishes {@link ReviewRequested} for any other.
  */
 @Component
-@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewRecorder {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
-    private final OwnerScope owners;
     private final Clock clock;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
@@ -129,7 +126,6 @@ class ReviewRecorder {
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
                 if (!selected.roles().isEmpty()) {
-                    owners.ofWorkspaceJob(request.workspaceId());
                     memberships.freezePeople(
                             request.workspaceId(),
                             review.getId(),
