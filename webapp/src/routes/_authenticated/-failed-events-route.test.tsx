@@ -12,6 +12,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
+import { ConversationFake } from "@/test/conversation-server";
 import { ObserverStub } from "@/test/observers";
 import {
 	loadRouteCode,
@@ -80,6 +81,7 @@ const replayButton = async (id: number) =>
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
+		...new ConversationFake().handlers(),
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
