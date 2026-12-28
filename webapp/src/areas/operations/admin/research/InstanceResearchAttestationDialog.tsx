@@ -146,8 +146,8 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 							<FieldDescription>
 								{props.owedCount === 1
 									? "1 removal required"
-									: `${props.owedCount} removals required`}{" "}
-								Closing states that the whole copy is gone or anonymized, which covers them.
+									: `${props.owedCount} removals required`}
+								. Closing states that the whole copy is gone or anonymized, which covers them.
 							</FieldDescription>
 						)}
 						<RadioGroup
