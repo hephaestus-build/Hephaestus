@@ -19,6 +19,10 @@ import { formatCostUsd } from "@/lib/money";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import {
+	APP_INSTALLATION_PROVIDER_LABEL,
+	APP_INSTALLATIONS_LABEL,
+} from "@/lib/provider/app-installations";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { RecentAuthActivityCard } from "./RecentAuthActivityCard";
 import { WorkspaceTotals } from "./WorkspaceTotals";
@@ -222,7 +226,7 @@ function serverUnchecked(overview: InstanceOverview) {
 		[overview.email, "email"],
 		[overview.workspaceCount, "workspaces"],
 		[overview.refusedWorkspaces, "integrations"],
-		[overview.installationsAwaitingApproval, "GitHub installations"],
+		[overview.installationsAwaitingApproval, APP_INSTALLATIONS_LABEL],
 		[overview.catalogUpdates, "practice catalog"],
 		[overview.feedbackToCleanUp, "product feedback"],
 		[overview.models, "shared models"],
@@ -279,8 +283,8 @@ function OverviewFacts({
 				key="installations"
 				title={count(
 					overview.installationsAwaitingApproval,
-					"GitHub installation waits",
-					"GitHub installations wait",
+					`${APP_INSTALLATION_PROVIDER_LABEL} installation waits`,
+					`${APP_INSTALLATION_PROVIDER_LABEL} installations wait`,
 				)}
 				action={
 					<Button

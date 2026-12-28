@@ -1,4 +1,12 @@
-import { daysAgo, harbourCourse, NOW, orbitCourse, story } from "#screenshot-story";
+import {
+	daysAgo,
+	harbourCourse,
+	NOW,
+	orbitCourse,
+	seminarCourse,
+	story,
+	studioCourse,
+} from "#screenshot-story";
 import type {
 	AdminWorkspaceDetails,
 	AdminWorkspaceHealth,
@@ -9,12 +17,14 @@ import type {
 	LlmUsageByJobType,
 	SilentMode,
 } from "@/api/types.gen";
+import { SMALLEST_COUNT } from "@/lib/small-counts";
 
 export const courseMonth = NOW.toISOString().slice(0, 7);
+const courses = [orbitCourse, harbourCourse, studioCourse, seminarCourse];
 
 /** Price and run counts follow the course's completed reviews in the selected month. */
 export function courseLedger(workspaceSlug: string, month: string) {
-	const course = [orbitCourse, harbourCourse].find(({ slug }) => slug === workspaceSlug);
+	const course = courses.find(({ slug }) => slug === workspaceSlug);
 	const reviews = course?.reviews ?? [];
 	const daily = new Map<string, { cents: number; events: number; unpriced: number }>();
 	for (const review of reviews) {
@@ -74,18 +84,26 @@ const harbourId = 2;
 const connectionRefusedAt = new Date(daysAgo(2));
 
 export const pilotWorkspaces: AdminWorkspaceView[] = Object.values(story.workspaces).map(
-	(workspace, index) => ({
-		id: index + 1,
-		workspaceSlug: workspace.slug,
-		displayName: workspace.name,
-		status: "ACTIVE",
-		accountLogin: workspace.slug,
-		providerType: "GITHUB",
-		ownerLogin: index === 0 ? story.people.theo.name : undefined,
-		hasOwner: index === 0,
-		memberCount: workspace.slug === orbitCourse.slug ? orbitCourse.people.length : undefined,
-		createdAt: new Date(daysAgo(60)),
-	}),
+	(workspace, index) => {
+		const hasOwner = [orbitCourse.slug, studioCourse.slug, seminarCourse.slug].some(
+			(slug) => slug === workspace.slug,
+		);
+		const course = courses.find(({ slug }) => slug === workspace.slug);
+		const people = course !== undefined && "people" in course ? course.people.length : undefined;
+		const scm = workspace.slug === orbitCourse.slug || workspace.slug === harbourCourse.slug;
+		return {
+			id: index + 1,
+			workspaceSlug: workspace.slug,
+			displayName: workspace.name,
+			status: "ACTIVE",
+			accountLogin: workspace.slug,
+			providerType: scm ? "GITHUB" : undefined,
+			ownerLogin: hasOwner ? story.people.theo.name : undefined,
+			hasOwner,
+			memberCount: people !== undefined && people >= SMALLEST_COUNT ? people : undefined,
+			createdAt: new Date(daysAgo(60)),
+		};
+	},
 );
 
 export const openServer: InstanceOverview = {
@@ -118,7 +136,7 @@ export const openServer: InstanceOverview = {
 	email: { configured: true, waitingForRetry: 0 },
 	workspaceCount: Object.keys(story.workspaces).length,
 	activeWorkspaces: Object.keys(story.workspaces).length,
-	visibleMemberships: orbitCourse.people.length,
+	visibleMemberships: pilotWorkspaces.reduce((total, item) => total + (item.memberCount ?? 0), 0),
 	membershipsWithheld: true,
 	refusedWorkspaces: 0,
 	refusedConnections: [],
@@ -131,7 +149,10 @@ export const openServer: InstanceOverview = {
 	models: {
 		configured: new Set([orbitCourse.models.review, orbitCourse.models.chat]).size,
 		refused: [],
-		confirmedCostUsd: orbitLedger.instanceTotalCostUsd,
+		confirmedCostUsd: courses.reduce(
+			(total, course) => total + courseLedger(course.slug, courseMonth).instanceTotalCostUsd,
+			0,
+		),
 		costUnavailable: false,
 	},
 	recentActivity: [
@@ -174,7 +195,24 @@ export const pilotServer: InstanceOverview = {
 			notesUrl: "https://github.com/hephaestus-build/Hephaestus/releases/tag/v1.1.0",
 			schemaMigrations: true,
 		},
-		history: [],
+		history: [
+			{
+				id: 2,
+				revision: 12,
+				version: "1.0.0",
+				environment: "production",
+				channel: "RELEASE",
+				startedAt: new Date(daysAgo(12)),
+			},
+			{
+				id: 1,
+				revision: 11,
+				version: "0.9.4",
+				environment: "production",
+				channel: "RELEASE",
+				startedAt: new Date(daysAgo(30)),
+			},
+		],
 	},
 	refusedWorkspaces: 1,
 	refusedConnections: [
@@ -260,10 +298,23 @@ export const orbitAudit: ConfigAuditEntryView = {
 export const serverHealth: AdminWorkspaceHealth = {
 	refusedWorkspaceIds: [orbit.id],
 	unchosenBudgetWorkspaceIds: [harbourId],
-	workspaces: pilotWorkspaces.map(({ id }) => ({
+	workspaces: pilotWorkspaces.map(({ id, workspaceSlug }) => ({
 		workspaceId: id,
-		integrations: id === orbit.id ? orbitDetails.integrations : [],
+		integrations: workspaceIntegrations(workspaceSlug),
 		lastSuccessfulSyncAt: id === orbit.id ? orbitDetails.lastSuccessfulSyncAt : undefined,
 	})),
 };
+
+export function workspaceIntegrations(
+	workspaceSlug: string,
+): AdminWorkspaceDetails["integrations"] {
+	if (workspaceSlug === orbit.workspaceSlug) return orbitDetails.integrations;
+	if (workspaceSlug === seminarCourse.slug) {
+		return [{ kind: "OUTLINE", state: "ACTIVE", problems: [], refused: false }];
+	}
+	if (workspaceSlug === harbourCourse.slug) {
+		return [{ kind: "GITHUB", state: "ACTIVE", problems: [], refused: false }];
+	}
+	return [];
+}
 export const silentModeOff: SilentMode = { engaged: false, etag: '"1"' };

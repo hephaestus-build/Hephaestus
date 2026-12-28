@@ -30,13 +30,18 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/admin/workspaces", "/admin/workspaces/3"),
+	async () => loadRouteCode("/admin/workspaces", "/admin/workspaces/3", "/admin/workspaces/access"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
-	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([])),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
+		),
+	);
 });
 
 const aet: Wire<AdminWorkspaceView> = {
@@ -94,10 +99,6 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 		answered: 0,
 	};
 	server.use(
-		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
-		),
 		http.get("*/admin/workspaces/health", () =>
 			HttpResponse.json({
 				refusedWorkspaceIds: [],
@@ -193,6 +194,35 @@ function serveMembers(members: Wire<WorkspaceMembership>[]) {
 }
 
 describe("instance workspaces route", () => {
+	it("shows provider cleanup without GitHub sections when the App is unavailable", async () => {
+		let githubCalls = 0;
+		server.use(
+			http.get("*/workspaces/providers", () =>
+				HttpResponse.json({
+					creationPolicy: "ADMIN_ONLY",
+					available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example" }],
+				}),
+			),
+			http.get("*/admin/provider-resource-cleanup", () =>
+				HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
+			),
+			http.get("*/admin/github-installations", () => {
+				githubCalls += 1;
+				return HttpResponse.json([]);
+			}),
+			http.get("*/admin/failed-events", () => {
+				githubCalls += 1;
+				return HttpResponse.json({ content: [] });
+			}),
+		);
+		renderRouteAt("/admin/workspaces/access");
+		await screen.findByText("Nothing waits for cleanup.", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("GitHub installations")).toBeNull();
+		expect(screen.queryByText("Failed events")).toBeNull();
+		expect(githubCalls).toBe(0);
+		cleanup();
+	});
+
 	it("keeps the listed workspaces and their actions through a failed refresh, then retries", async () => {
 		const served = serveWorkspaces([aet, fixtureWorkshop]);
 		const queryClient = renderRouteAt("/admin/workspaces");

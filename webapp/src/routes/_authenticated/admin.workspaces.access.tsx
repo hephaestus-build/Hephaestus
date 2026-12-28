@@ -21,18 +21,26 @@ import { FailedEvents } from "@/areas/connections/admin/integrations/FailedEvent
 import { ProviderResourceCleanups } from "@/areas/connections/admin/integrations/ProviderResourceCleanups";
 import { useInstallationFailedEvents } from "@/areas/connections/hooks/use-failed-events";
 import { useInstanceProviderResourceCleanups } from "@/areas/connections/hooks/use-provider-resource-cleanup";
-import { GitHubIcon } from "@/components/icons/brand";
+import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
+import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	APP_INSTALLATION_PROVIDER,
+	APP_INSTALLATION_PROVIDER_LABEL,
+	APP_INSTALLATIONS_LABEL,
+	offersAppInstallations,
+} from "@/lib/provider/app-installations";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -42,10 +50,10 @@ export const Route = createFileRoute("/_authenticated/admin/workspaces/access")(
 });
 
 const DECISION_MUTATION_KEY = ["adminDecideGitHubInstallation"];
+const InstallationProviderIcon = getProviderIcon(APP_INSTALLATION_PROVIDER);
 
 const DESCRIPTIONS: Record<WorkspacePropertiesCreationPolicy, string> = {
-	ADMIN_ONLY:
-		"Adopt a GitHub App installation to create a workspace with yourself as owner. If it already has a workspace, the workspace and its owners stay the same.",
+	ADMIN_ONLY: `Adopt a ${APP_INSTALLATION_PROVIDER_LABEL} App installation to create a workspace with yourself as owner. If it already has a workspace, the workspace and its owners stay the same.`,
 	SELF_SERVICE:
 		"Hephaestus creates a workspace for each new installation unless the GitHub account already has one. A connection in progress can appear here for about 20 minutes. Disconnected installations stay here until an admin reconnects them.",
 };
@@ -54,12 +62,14 @@ const path = (installation: GitHubInstallation) => ({
 	path: { installationId: installation.installationId },
 });
 
-function GitHubInstallationDecisions() {
+function GitHubInstallationDecisions({
+	creationPolicy,
+}: {
+	creationPolicy?: WorkspacePropertiesCreationPolicy;
+}) {
 	const queryClient = useQueryClient();
 	const listOptions = listGitHubInstallationsOptions();
 	const listQuery = useQuery(listOptions);
-	const providers = useQuery(getProvidersOptions());
-	const creationPolicy = providers.data?.creationPolicy;
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
 	const list = retainedRead(listQuery);
 
@@ -119,7 +129,7 @@ function GitHubInstallationDecisions() {
 
 	return (
 		<Section
-			title="GitHub installations"
+			title={APP_INSTALLATIONS_LABEL}
 			description={creationPolicy === undefined ? undefined : DESCRIPTIONS[creationPolicy]}
 		>
 			{adoptedWorkspace && (
@@ -158,32 +168,50 @@ function GitHubInstallationDecisions() {
 
 function AdminWorkspaceAccessPage() {
 	const cleanups = useInstanceProviderResourceCleanups();
+	const options = getProvidersOptions();
+	const providers = useQuery(options);
+	useQueryReadRefusal(options.queryKey, providers.isError, providers.error);
+	const available = retainedRead(providers);
+	const creationPolicy = available.data?.creationPolicy;
+	const showsInstallations = offersAppInstallations(available.data);
+	const resourceCleanup = <ProviderResourceCleanups {...cleanups} />;
 	return (
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["workspace-service-access"]} />
-			<SettingsSections
-				cards
-				sections={[
-					{
-						id: "github-installations",
-						label: "GitHub installations",
-						icon: <GitHubIcon aria-hidden />,
-						content: <GitHubInstallationDecisions />,
-					},
-					{
-						id: "failed-events",
-						label: "Failed events",
-						icon: <OctagonAlert aria-hidden />,
-						content: <InstallationFailedEvents />,
-					},
-					{
-						id: "provider-resource-cleanup",
-						label: "Provider resource cleanup",
-						icon: <Trash2 aria-hidden />,
-						content: <ProviderResourceCleanups {...cleanups} />,
-					},
-				]}
-			/>
+			{available.state.status === "error" && (
+				<QueryErrorAlert
+					title="We could not check which services are available"
+					error={available.state.error}
+					{...readRetry(providers)}
+				/>
+			)}
+			{showsInstallations ? (
+				<SettingsSections
+					cards
+					sections={[
+						{
+							id: "github-installations",
+							label: APP_INSTALLATIONS_LABEL,
+							icon: <InstallationProviderIcon aria-hidden />,
+							content: <GitHubInstallationDecisions creationPolicy={creationPolicy} />,
+						},
+						{
+							id: "failed-events",
+							label: "Failed events",
+							icon: <OctagonAlert aria-hidden />,
+							content: <InstallationFailedEvents />,
+						},
+						{
+							id: "provider-resource-cleanup",
+							label: "Provider resource cleanup",
+							icon: <Trash2 aria-hidden />,
+							content: resourceCleanup,
+						},
+					]}
+				/>
+			) : (
+				<div id="provider-resource-cleanup">{resourceCleanup}</div>
+			)}
 		</PageLayout>
 	);
 }
@@ -196,8 +224,8 @@ function InstallationFailedEvents() {
 			title="Failed events"
 			description={
 				<>
-					These GitHub App installation events have no workspace. For events in a workspace, open
-					its Integrations page.{" "}
+					These {APP_INSTALLATION_PROVIDER_LABEL} App installation events have no workspace. For
+					events in a workspace, open its Integrations page.{" "}
 					<DocLink doc="failedEventReplay">Replay a failed webhook event</DocLink>.
 				</>
 			}

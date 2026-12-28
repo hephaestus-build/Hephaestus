@@ -24,16 +24,20 @@ import {
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 type ProviderType = "GITHUB" | "GITLAB" | "OIDC" | "SLACK" | "OUTLINE" | "FIGMA";
 
 const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
-	{ value: "GITHUB", label: "GitHub" },
-	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
-	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
-	{ value: "SLACK", label: "Slack (connect only)" },
-	{ value: "FIGMA", label: "Figma" },
-	{ value: "OUTLINE", label: "Outline (connect only)" },
+	{ value: "GITHUB", label: getProviderLabel("GITHUB") },
+	{
+		value: "GITLAB",
+		label: `${getProviderLabel("GITLAB")} / self-hosted ${getProviderLabel("GITLAB")}`,
+	},
+	{ value: "OIDC", label: `OpenID Connect (${getProviderLabel("OIDC").toLowerCase()})` },
+	{ value: "SLACK", label: `${getProviderLabel("SLACK")} (connect only)` },
+	{ value: "FIGMA", label: getProviderLabel("FIGMA") },
+	{ value: "OUTLINE", label: `${getProviderLabel("OUTLINE")} (connect only)` },
 ];
 
 const REGISTRATION_ID_PATTERN = String.raw`\s*[a-z][a-z0-9\-]{1,62}\s*`;

@@ -57,6 +57,7 @@ export const Error = meta.story({
 export const WorkspaceAdministrator = meta.story({
 	args: { state: { status: "ready", cleanups: [{ ...cleanup, release: "INSTANCE_ADMIN_ONLY" }] } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline", { exact: true })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Confirm removal" })).not.toBeInTheDocument();
 		await expect(
 			canvas.getByText(

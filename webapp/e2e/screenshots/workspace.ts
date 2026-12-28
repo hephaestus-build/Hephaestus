@@ -511,7 +511,7 @@ const feedbackModes = buildFeedbackModeFixture({
 	})),
 });
 
-const catalog = {
+export const catalog = {
 	groups: groups.map(({ slug, name }, position) =>
 		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
 	),

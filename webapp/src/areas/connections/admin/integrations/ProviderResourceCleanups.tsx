@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 
 const RESOURCE_LABELS: Record<ProviderResourceCleanup["resourceType"], string> = {
 	INSTALLATION: "App installation",
@@ -151,7 +152,12 @@ export function ProviderResourceCleanups({
 							return (
 								<Alert key={cleanup.id} variant="warning">
 									<ShieldAlertIcon />
-									<AlertTitle>{words.label}</AlertTitle>
+									<AlertTitle>
+										{words.label}
+										<span className="ms-2 font-normal text-muted-foreground">
+											{getProviderLabel(cleanup.kind, "Another provider")}
+										</span>
+									</AlertTitle>
 									<AlertDescription className="space-y-2">
 										<p>{words.state}</p>
 										{cleanup.replacementInUse && (

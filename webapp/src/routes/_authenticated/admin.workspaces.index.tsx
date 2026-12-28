@@ -9,6 +9,7 @@ import {
 	adminGetLlmUsageReportOptions,
 	adminGetWorkspaceHealthOptions,
 	adminListWorkspacesOptions,
+	getProvidersOptions,
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import {
@@ -25,6 +26,10 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { instanceAdminHead } from "@/lib/page-title";
+import {
+	APP_INSTALLATION_PROVIDER_LABEL,
+	offersAppInstallations,
+} from "@/lib/provider/app-installations";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces/")({
@@ -63,10 +68,18 @@ function AdminWorkspacesPage() {
 			unknownCost: verdict === "UNVERIFIABLE",
 		};
 	});
-	const installations = useQuery(listGitHubInstallationsOptions());
-	const awaiting = installations.isError
-		? undefined
-		: installations.data?.filter((item) => item.waitsFor === "APPROVAL").length;
+	const providersOptions = getProvidersOptions();
+	const providers = useQuery(providersOptions);
+	useQueryReadRefusal(providersOptions.queryKey, providers.isError, providers.error);
+	const showsInstallations = offersAppInstallations(retainedRead(providers).data);
+	const installations = useQuery({
+		...listGitHubInstallationsOptions(),
+		enabled: showsInstallations,
+	});
+	const awaiting =
+		!showsInstallations || installations.isError
+			? undefined
+			: installations.data?.filter((item) => item.waitsFor === "APPROVAL").length;
 	const matches =
 		health === "refused"
 			? healthRead.data?.refusedWorkspaceIds
@@ -104,7 +117,9 @@ function AdminWorkspacesPage() {
 
 			{awaiting != null && awaiting > 0 ? (
 				<InlineLink render={<Link to="/admin/workspaces/access" hash="github-installations" />}>
-					{awaiting === 1 ? "1 GitHub installation waits" : `${awaiting} GitHub installations wait`}
+					{awaiting === 1
+						? `1 ${APP_INSTALLATION_PROVIDER_LABEL} installation waits`
+						: `${awaiting} ${APP_INSTALLATION_PROVIDER_LABEL} installations wait`}
 				</InlineLink>
 			) : null}
 

@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 
-import { daysAgo, orbitCourse, story } from "#screenshot-story";
+import { daysAgo, orbitCourse, seminarCourse, story, studioCourse } from "#screenshot-story";
 import type {
 	AdminAccountView,
 	AdminLlmUsageReport,
@@ -14,11 +14,19 @@ import type {
 	LlmModel,
 	LoginProviderView,
 	PersonDataRequest,
+	PracticeItemTypeOption,
 	ProductFeedbackDestinations,
 	ProviderResourceCleanup,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { usageReport } from "@/areas/ai-models/admin/usage/fixtures";
+import {
+	catalogGroup,
+	catalogPractice,
+	catalogPracticeDefinition,
+} from "@/areas/practices/admin/catalog/fixtures";
+import { ITEM_KIND, itemKindLabel } from "@/lib/item-kinds";
+import { mockPracticeDefinitionOptions, MOCK_SOURCE_CONTRACT } from "@/mocks/fixtures/practice";
 import {
 	courseLedger,
 	courseModel,
@@ -28,7 +36,86 @@ import {
 	pilotWorkspaces,
 	serverHealth,
 	silentModeOff,
+	workspaceIntegrations,
 } from "@/stories/server-fixtures";
+import { catalog } from "../workspace";
+
+const coursePractices = [...studioCourse.practices, ...seminarCourse.practices];
+const courseGroups = [
+	...new Map(coursePractices.map(({ group }) => [group.slug, group])).values(),
+].filter(({ slug }) => !catalog.groups.some((group) => group.slug === slug));
+const studioKind = {
+	kind: ITEM_KIND.teamBoard,
+	label: itemKindLabel(ITEM_KIND.teamBoard, 1),
+	events: [],
+	aboutRoles: [],
+	readSources: [
+		{
+			source: "team.work.elements",
+			label: "Submitted board",
+			needs: ["REQUIRED", "COMPLETE", "OPTIONAL"],
+			citation: { side: "FORBIDDEN", commit: "FORBIDDEN" },
+		},
+	],
+	reviewOnStateDimensions: [],
+	scanSupported: false,
+	feedbackOnWork: false,
+	scanItemKinds: [],
+	applicabilityClauses: [],
+	applicabilitySources: [],
+} satisfies PracticeItemTypeOption;
+
+const extendedCatalog = {
+	groups: [
+		...catalog.groups,
+		...courseGroups.map(({ slug, name }, index) =>
+			catalogGroup({
+				slug,
+				name,
+				position: catalog.groups.length + index,
+				description: null,
+				icon: null,
+				color: null,
+			}),
+		),
+	],
+	practices: [
+		...catalog.practices,
+		...coursePractices.map((practice, position) => {
+			const isTeamBoard = practice.itemKind === studioKind.kind;
+			return catalogPractice({
+				slug: practice.slug,
+				kind: practice.itemKind,
+				groupSlug: practice.group.slug,
+				position,
+				definition: catalogPracticeDefinition({
+					name: practice.name,
+					criteria: practice.name,
+					guidance: {
+						whyItMatters: null,
+						whatGoodLooksLike: null,
+						goingWell: null,
+						guide: null,
+						visual: null,
+					},
+					about: isTeamBoard ? null : "AUTHOR",
+					reviewOn: { events: isTeamBoard ? [] : ["docs.document.updated"], state: {} },
+					reads: {
+						contract: MOCK_SOURCE_CONTRACT,
+						sources: [
+							{
+								source: isTeamBoard ? "team.work.elements" : "docs.document.core",
+								need: "REQUIRED",
+							},
+						],
+					},
+					reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
+					lineNotes: false,
+				}),
+			});
+		}),
+	],
+};
 
 const workspaces: AdminWorkspaceDetails[] = pilotWorkspaces.map((workspace) => {
 	if (workspace.id === orbitDetails.workspace.id) {
@@ -48,7 +135,7 @@ const workspaces: AdminWorkspaceDetails[] = pilotWorkspaces.map((workspace) => {
 			events: 0,
 		},
 		sharedModels: [],
-		integrations: [],
+		integrations: workspaceIntegrations(workspace.workspaceSlug),
 	};
 });
 
@@ -220,6 +307,13 @@ export function handlers(_role: WorkspaceMembership["role"], instanceAdmin: bool
 			}),
 		),
 		http.get("*/admin/overview", () => HttpResponse.json(pilotServer)),
+		http.get("*/admin/practice-catalog", () => HttpResponse.json(extendedCatalog)),
+		http.get("*/admin/practice-catalog/definition-options", () =>
+			HttpResponse.json({
+				...mockPracticeDefinitionOptions,
+				itemTypes: [...mockPracticeDefinitionOptions.itemTypes, studioKind],
+			}),
+		),
 		http.get("*/admin/workspaces/health", () => HttpResponse.json(serverHealth)),
 		http.get("*/admin/workspaces", () => HttpResponse.json(pilotWorkspaces)),
 		http.get("*/admin/workspaces/:id", ({ params }) => {
