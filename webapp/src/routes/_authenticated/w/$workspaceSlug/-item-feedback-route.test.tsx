@@ -442,7 +442,21 @@ describe("the page a comment on the work links to", () => {
 		expect(address.searchParams.get("practiceTab")).toBe("results");
 	});
 
-	it("answers feedback on the work before asking to remove its remaining copy", async () => {
+	it.each([
+		{
+			name: "saves a disagreement before removing a copy",
+			response: null,
+			answers: [[FEEDBACK_ID, { resolution: "DISAGREE" }]],
+		},
+		{
+			name: "keeps a saved disagreement and private note when retrying removal",
+			response: {
+				resolution: "DISAGREE" as const,
+				comment: "This work already covers the edge case.",
+			},
+			answers: [],
+		},
+	])("$name", async ({ response, answers }) => {
 		const copyId = "00000000-0000-4000-8000-000000000404";
 		const headline = "This page no longer shows this feedback";
 		const calls: unknown[] = [];
@@ -454,6 +468,7 @@ describe("the page a comment on the work links to", () => {
 			copy: { state: "POSTED", deadline: null, removable: true },
 			disagreeWith: row.feedback.id,
 		};
+		serveCard(() => response);
 		server.use(
 			http.get("*/user/home/feedback", () =>
 				HttpResponse.json({
@@ -461,7 +476,7 @@ describe("the page a comment on the work links to", () => {
 					unavailable: [],
 				}),
 			),
-			http.post(READ_PATH, () => HttpResponse.json(copy)),
+			http.post(READ_PATH.replace(":feedbackId", copyId), () => HttpResponse.json(copy)),
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", () =>
 				HttpResponse.json({
 					copyState: "POSTED",
@@ -491,12 +506,7 @@ describe("the page a comment on the work links to", () => {
 		await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" });
 		expect(calls).toStrictEqual([]);
 		await userEvent.click(screen.getByRole("button", { name: "Disagree and remove" }));
-		await waitFor(() =>
-			expect(calls).toStrictEqual([
-				[row.feedback.id, { resolution: "DISAGREE" }],
-				[row.feedback.id, "remove"],
-			]),
-		);
+		await waitFor(() => expect(calls).toStrictEqual([...answers, [row.feedback.id, "remove"]]));
 	});
 
 	it("does not ask for anything when the address names no item", async () => {

@@ -27,6 +27,7 @@ import type {
 import { CopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
+import { disagreeAndRemoveCopy } from "@/areas/mentor/feedback/remove-copy-on-work";
 import { SavedFeedbackResponse } from "@/areas/mentor/feedback/SavedFeedbackResponse";
 import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { groupsOfStandings } from "@/areas/reviews/hooks/use-practice-standings";
@@ -312,6 +313,7 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 	const clearRating = useMutation(clearOwnFeedbackRatingMutation());
 	const undo = useMutation(undoOwnFeedbackAnswerMutation());
 	const removal = useMutation(removeOwnFeedbackCommentMutation());
+	const copyRemoval = useMutation({ mutationFn: disagreeAndRemoveCopy });
 	const [asked, setAsked] = useState(false);
 	const [draft, setDraft] = useState<
 		| { kind: "disagreement" }
@@ -356,7 +358,8 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 		rating.isPending ||
 		clearRating.isPending ||
 		undo.isPending ||
-		removal.isPending;
+		removal.isPending ||
+		copyRemoval.isPending;
 	const rate = (usefulness: FeedbackUsefulness) => {
 		if (response?.usefulness === usefulness) {
 			setDraft(undefined);
@@ -387,10 +390,6 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 		if (await write(rating.mutateAsync({ path, body: { usefulness, note } }))) {
 			cancel();
 		}
-	};
-	const removeCopyAt = async (target: ResponsePath) => {
-		await answer.mutateAsync({ path: target, body: { resolution: "DISAGREE" } });
-		await removal.mutateAsync({ path: target });
 	};
 	const controls = {
 		pending,
@@ -448,7 +447,7 @@ function useFeedbackResponse(path: ResponsePath, card: PracticePageFeedback | un
 		asked,
 		removalPending: removal.isPending,
 		requestRemoval,
-		removeCopyAt,
+		removeCopyAt: copyRemoval.mutateAsync,
 	};
 }
 

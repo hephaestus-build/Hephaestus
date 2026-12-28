@@ -1,13 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import {
-	getOwnFeedbackResponseOptions,
-	getOwnPracticePageFeedbackOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
-import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
+import { disagreeAndRemoveCopy } from "@/areas/mentor/feedback/remove-copy-on-work";
+import {
+	refreshFeedbackResponses,
+	useFeedbackResponseWrite,
+} from "@/areas/mentor/hooks/use-feedback-response-write";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
@@ -147,6 +148,12 @@ export function usePracticePageFeedback({
 	const queryClient = useQueryClient();
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { pendingResponses } = responses;
+	const copyRemoval = useMutation({
+		mutationFn: async (feedbackId: string) => disagreeAndRemoveCopy({ workspaceSlug, feedbackId }),
+		onSettled: async () => refreshFeedbackResponses(queryClient, workspaceSlug),
+		onError: (error) =>
+			toast.error(problemDetailOf(error, "We could not request removal. Try again.")),
+	});
 	const recordedOf = (feedbackId: string): FeedbackResponse | undefined =>
 		feedback.find((item) => item.id === feedbackId)?.response ?? undefined;
 	const replaced = (feedbackId: string): boolean =>
@@ -194,21 +201,6 @@ export function usePracticePageFeedback({
 		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment, removeComment));
 	};
 
-	// The page does not carry the answer to the feedback on the work, and a write replaces all of it.
-	const removeComments = async (onWork: string) => {
-		let recorded: FeedbackResponse;
-		try {
-			recorded = await queryClient.query({
-				...getOwnFeedbackResponseOptions({ path: { workspaceSlug, feedbackId: onWork } }),
-				staleTime: 0,
-			});
-		} catch (error) {
-			toast.error(problemDetailOf(error, "We could not save your response. Try again."));
-			return;
-		}
-		await responses.write(onWork, recorded, { resolution: "DISAGREE", removeComment: true });
-	};
-
 	return {
 		cards: feedback.map((item) => toFeedbackCard(item, groups)),
 		copyOnlyCards: pageCards.flatMap((card) =>
@@ -219,10 +211,10 @@ export function usePracticePageFeedback({
 			const onWork = card?.kind === "COPY_ONLY" ? card.disagreeWith : null;
 			return typeof onWork === "string"
 				? {
-						pending: pendingResponses.has(onWork),
-						onRemoveComments: () => {
-							void removeComments(onWork);
-						},
+						pending:
+							pendingResponses.has(onWork) ||
+							(copyRemoval.isPending && copyRemoval.variables === onWork),
+						onRemoveComments: () => copyRemoval.mutate(onWork),
 					}
 				: {};
 		},

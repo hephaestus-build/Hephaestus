@@ -34,7 +34,6 @@ interface FeedbackResponseWriteVariables {
 
 const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"getOwnPracticePageFeedback",
-	"getOwnFeedbackResponse",
 	"getOwnPracticeProfileOverview",
 	"listOwnGroupReviews",
 	"listOwnReviews",
@@ -55,7 +54,7 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
  */
 export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackResponseControls {
 	const queryClient = useQueryClient();
-	const written = async () => refreshResponses(queryClient, workspaceSlug);
+	const written = async () => refreshFeedbackResponses(queryClient, workspaceSlug);
 	const replaceMutation = useMutation({
 		...filedUnder(FEEDBACK_RESPONSE_WRITE_KEY, replaceOwnFeedbackResponseMutation()),
 		onSuccess: written,
@@ -111,6 +110,6 @@ async function saved(write: Promise<unknown>): Promise<boolean> {
 	}
 }
 
-async function refreshResponses(queryClient: QueryClient, workspaceSlug: string) {
+export async function refreshFeedbackResponses(queryClient: QueryClient, workspaceSlug: string) {
 	return invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FEEDBACK_RESPONSES);
 }
