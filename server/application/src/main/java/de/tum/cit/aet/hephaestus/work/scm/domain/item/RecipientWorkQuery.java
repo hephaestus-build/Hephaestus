@@ -25,9 +25,13 @@ class RecipientWorkQuery implements RecipientWork {
     public Facts read(long workspaceId, long accountId, Collection<Long> itemIds) {
         if (itemIds.isEmpty()) return new Facts(Set.of(), Map.of());
         var rows = items.recipientWork(workspaceId, itemIds);
-        var repositories = rows.stream().map(ScmItemQueryRepository.RecipientRow::getRepositoryId)
-                .filter(Objects::nonNull).distinct().toList();
-        var allowed = repositories.isEmpty() ? Set.<Long>of()
+        var repositories = rows.stream()
+                .map(ScmItemQueryRepository.RecipientRow::getRepositoryId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        var allowed = repositories.isEmpty()
+                ? Set.<Long>of()
                 : access.confirmedForAll(workspaceId, repositories, () -> List.of(accountId));
         Set<Long> readable = new HashSet<>();
         Map<Long, Instant> finished = new HashMap<>();

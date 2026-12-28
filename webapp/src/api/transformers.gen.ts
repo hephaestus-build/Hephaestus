@@ -47,7 +47,6 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackRatingResponse,
-	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
 	CompleteOwnMilestoneResponse,
 	CreateConnectionResponse,
@@ -99,7 +98,6 @@ import type {
 	GetOwnActivityWorkListResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
-	GetOwnFeedbackResponseResponse,
 	GetOwnGroupStandingsResponse,
 	GetOwnItemTraceResponse,
 	GetOwnMembershipResponse,
@@ -224,7 +222,6 @@ import type {
 	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
-	ReplaceOwnFeedbackResponseResponse,
 	ReplayFailedEventResponse,
 	ReplayInstanceFailedEventResponse,
 	RequestReviewResponse,
@@ -1194,8 +1191,13 @@ const homeFeedbackSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const cursorPageDtoHomeFeedbackSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => homeFeedbackSchemaResponseTransformer(item));
+	return data;
+};
+
 const homeFeedbackListSchemaResponseTransformer = (data: any) => {
-	data.feedback = data.feedback.map((item: any) => homeFeedbackSchemaResponseTransformer(item));
+	data.page = cursorPageDtoHomeFeedbackSchemaResponseTransformer(data.page);
 	return data;
 };
 
@@ -3495,27 +3497,6 @@ export const clearOwnFeedbackRatingResponseTransformer = async (
 export const rateOwnFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<RateOwnFeedbackResponse> => {
-	data = feedbackResponseSchemaResponseTransformer(data);
-	return data;
-};
-
-export const clearOwnFeedbackResponseResponseTransformer = async (
-	data: any,
-): Promise<ClearOwnFeedbackResponseResponse> => {
-	data = feedbackResponseSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getOwnFeedbackResponseResponseTransformer = async (
-	data: any,
-): Promise<GetOwnFeedbackResponseResponse> => {
-	data = feedbackResponseSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replaceOwnFeedbackResponseResponseTransformer = async (
-	data: any,
-): Promise<ReplaceOwnFeedbackResponseResponse> => {
 	data = feedbackResponseSchemaResponseTransformer(data);
 	return data;
 };

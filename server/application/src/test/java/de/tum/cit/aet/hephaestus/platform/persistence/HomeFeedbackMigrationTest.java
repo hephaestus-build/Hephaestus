@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
+import java.util.Objects;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -16,6 +18,34 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class HomeFeedbackMigrationTest {
     private static final String CHANGELOG = "-feat-home-feedback.xml";
+
+    @Test
+    void shouldPreserveTheReleaseSeedBeforeAndAfterTheUpgrade() throws Exception {
+        var old = PostgreSQLTestContainer.createDatabase(
+                "home_seed_old_" + UUID.randomUUID().toString().replace("-", ""));
+        PracticeMigrationFixture.upgradeBefore(old, "prod", CHANGELOG);
+        PracticeMigrationFixture.execute(old, seed("seed"));
+        try (var connection = DriverManager.getConnection(old.jdbcUrl(), old.username(), old.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+        }
+        PracticeMigrationFixture.execute(old, seed("expect"));
+
+        var current = PracticeMigrationFixture.migratedDatabase("prod");
+        PracticeMigrationFixture.execute(current, seed("seed"));
+        PracticeMigrationFixture.execute(current, seed("expect"));
+    }
+
+    private static String seed(String kind) throws Exception {
+        try (var input = Objects.requireNonNull(HomeFeedbackMigrationTest.class.getResourceAsStream(
+                "/db/cutover-seeds/home-feedback." + kind + ".sql"))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
 
     @Test
     void shouldKeepEveryResponseAndOnlyMarkPreviouslyOpenedFeedbackSeen() throws Exception {
@@ -95,6 +125,30 @@ class HomeFeedbackMigrationTest {
             liquibase.getDatabase().rollback();
             PracticeMigrationFixture.execute(database, """
                     DELETE FROM feedback_response WHERE id = '00000000-0000-0000-0000-000000990026'
+                    """);
+            PracticeMigrationFixture.execute(database, """
+                    SET session_replication_role = replica;
+                    INSERT INTO mentoring_plan_seen (account_id, plan_id, version, workspace_id)
+                    VALUES (990003, '00000000-0000-0000-0000-000000990040', 1, 990001);
+                    RESET session_replication_role;
+                    """);
+            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG))
+                    .hasStackTraceContaining("The older schema cannot store Home read records.");
+            liquibase.getDatabase().rollback();
+            PracticeMigrationFixture.execute(database, """
+                    DELETE FROM mentoring_plan_seen WHERE workspace_id = 990001;
+                    SET session_replication_role = replica;
+                    INSERT INTO person_data_request
+                        (id, completed_json, counts_json, created_at, expires_at, state, version)
+                    VALUES ('00000000-0000-0000-0000-000000990050', '{"mentoring_plan_seen":[]}', '{}',
+                            now(), now(), 'COMPLETE', 0);
+                    RESET session_replication_role;
+                    """);
+            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG))
+                    .hasStackTraceContaining("Restore the verified pre-upgrade backup.");
+            liquibase.getDatabase().rollback();
+            PracticeMigrationFixture.execute(database, """
+                    DELETE FROM person_data_request WHERE id = '00000000-0000-0000-0000-000000990050'
                     """);
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
 

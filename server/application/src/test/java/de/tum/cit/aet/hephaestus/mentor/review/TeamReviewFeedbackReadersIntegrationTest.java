@@ -351,7 +351,10 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .isNotFound()
                     .expectBody(Void.class);
         }
-        readCard(delivered, ReviewIntegrationData.memberToken(scm)).expectStatus().isOk().expectBody(Void.class);
+        readCard(delivered, ReviewIntegrationData.memberToken(scm))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         var member = "mock-jwt-member-" + data.member(ws).getId();
         get("/practices/reviews/feedback/" + delivered, member)
                 .expectStatus()

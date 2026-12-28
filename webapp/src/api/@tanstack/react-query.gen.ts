@@ -264,7 +264,6 @@ export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemova
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen.js";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen.js";
 export { clearOwnFeedbackRatingMutation } from "./react-query/clearOwnFeedbackRating.gen.js";
-export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
 export { clearTeamProjectWorkEndMutation } from "./react-query/clearTeamProjectWorkEnd.gen.js";
 export { clearTeamWorkRetentionMutation } from "./react-query/clearTeamWorkRetention.gen.js";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen.js";
@@ -534,10 +533,6 @@ export {
 	getOwnDeliveredWorkFeedbackOptions,
 	getOwnDeliveredWorkFeedbackQueryKey,
 } from "./react-query/getOwnDeliveredWorkFeedback.gen.js";
-export {
-	getOwnFeedbackResponseOptions,
-	getOwnFeedbackResponseQueryKey,
-} from "./react-query/getOwnFeedbackResponse.gen.js";
 export {
 	getOwnGroupStandingsOptions,
 	getOwnGroupStandingsQueryKey,
@@ -907,6 +902,8 @@ export {
 	listModelAssignmentsQueryKey,
 } from "./react-query/listModelAssignments.gen.js";
 export {
+	listMyHomeFeedbackInfiniteOptions,
+	listMyHomeFeedbackInfiniteQueryKey,
 	listMyHomeFeedbackOptions,
 	listMyHomeFeedbackQueryKey,
 } from "./react-query/listMyHomeFeedback.gen.js";
@@ -1180,7 +1177,6 @@ export { removeTeamProjectMemberMutation } from "./react-query/removeTeamProject
 export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups.gen.js";
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { replaceConnectionTokenMutation } from "./react-query/replaceConnectionToken.gen.js";
-export { replaceOwnFeedbackResponseMutation } from "./react-query/replaceOwnFeedbackResponse.gen.js";
 export { replayFailedEventMutation } from "./react-query/replayFailedEvent.gen.js";
 export { replayInstanceFailedEventMutation } from "./react-query/replayInstanceFailedEvent.gen.js";
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen.js";

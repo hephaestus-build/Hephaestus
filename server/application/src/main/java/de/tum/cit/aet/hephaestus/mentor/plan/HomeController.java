@@ -45,6 +45,7 @@ public class HomeController {
     public record HomeActivityDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean hasNew,
+
             @NonNull List<HomeReads.HomeWorkspaceDTO> unavailable) {}
 
     @GetMapping("/activity")

@@ -63,13 +63,17 @@ interface ResultFeedbackRepository extends Repository<Feedback, UUID> {
         @Nullable
         Instant getRespondedAt();
 
-        @Nullable UUID getAnswerId();
+        @Nullable
+        UUID getAnswerId();
 
-        @Nullable Instant getAnsweredAt();
+        @Nullable
+        Instant getAnsweredAt();
 
-        @Nullable Instant getRatedAt();
+        @Nullable
+        Instant getRatedAt();
 
-        @Nullable String getRatingNote();
+        @Nullable
+        String getRatingNote();
     }
 
     interface OwnCopy {

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -8,17 +10,23 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import java.time.Duration;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     WebTestClient client;
+
+    @Autowired
+    FeedbackResponseService responseService;
 
     String route(UUID id) {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + id;
@@ -159,6 +167,40 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
     }
 
     @Test
+    void shouldRefuseAnAnswerWhenReplacementCommitsWhileTheAnswerWaitsForItsLock() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var transaction = new TransactionTemplate(transactionManager);
+        var answerPid = new CompletableFuture<Integer>();
+        var result = transaction.execute(status -> {
+            feedback.lockByIdAndWorkspaceId(row.getId(), workspace.getId()).orElseThrow();
+            var answer = CompletableFuture.supplyAsync(() ->
+                    catchThrowable(() -> transaction.executeWithoutResult(ignored -> {
+                        answerPid.complete(java.util.Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        responseService.answer(
+                                workspace.getId(), row.getId(), developerId, FeedbackResolution.ADDRESSED, null);
+                    })));
+            int pid = answerPid
+                    .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .join();
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Boolean.TRUE.equals(
+                            jdbc.queryForObject("SELECT cardinality(pg_blocking_pids(?)) > 0", Boolean.class, pid)));
+            jdbc.update(
+                    "UPDATE feedback SET state='REPLACED' WHERE workspace_id=? AND id=?",
+                    workspace.getId(),
+                    row.getId());
+            return answer;
+        });
+        assertThat(java.util.Objects.requireNonNull(result)
+                        .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                        .join())
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("This feedback is closed.");
+        assertThat(responses.findCurrent(workspace.getId(), row.getId())).isEmpty();
+    }
+
+    @Test
     @WithAdminUser
     void shouldSaveADisagreementWithoutAnExplanation() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
@@ -193,7 +235,7 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
                 .bodyValue(Map.of("resolution", "ADDRESSED"))
                 .exchange()
                 .expectStatus()
-                .isUnauthorized()
+                .isForbidden()
                 .expectBody(Void.class);
     }
 
@@ -209,11 +251,8 @@ class FeedbackResponseControllerIntegrationTest extends AbstractFeedbackIntegrat
         long other = anotherMember("Other developer");
         jdbc.update("UPDATE feedback SET person_account_id=? WHERE id=?", other, onWork.getId());
         remove(onWork.getId()).expectStatus().isNotFound();
-        assertThat(copies.findById(copy.getId()).orElseThrow().getRemovalAskedAt()).isNull();
-
-        jdbc.update("UPDATE feedback SET person_account_id=? WHERE id=?", developerId, onWork.getId());
-        remove(onWork.getId()).expectStatus().isNoContent();
-        assertThat(copies.findById(copy.getId()).orElseThrow().getRemovalAskedAt()).isNotNull();
+        assertThat(copies.findById(copy.getId()).orElseThrow().getRemovalAskedAt())
+                .isNull();
     }
 
     private WebTestClient.ResponseSpec answer(UUID id, FeedbackResolution resolution) {

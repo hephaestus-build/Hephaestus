@@ -6748,6 +6748,21 @@ paths:
   /user/home/feedback:
     get:
       operationId: listMyHomeFeedback
+      parameters:
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maxLength: 160
+          minLength: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
       responses:
         "200":
           content:
@@ -19019,165 +19034,6 @@ paths:
       summary: Rate your feedback
       tags:
       - Feedback Response
-  /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response:
-    delete:
-      operationId: clearOwnFeedbackResponse
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackResponse"
-          description: Complete cleared response returned
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Clear the response to delivered feedback
-      tags:
-      - Feedback Response
-    get:
-      operationId: getOwnFeedbackResponse
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackResponse"
-          description: Complete current response returned
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the current feedback response
-      tags:
-      - Feedback Response
-    put:
-      description: Sets the complete current response. Repeating the same request
-        has no effect.
-      operationId: replaceOwnFeedbackResponse
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: feedbackId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FeedbackResponseRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FeedbackResponse"
-          description: Response replaced
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Invalid response
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Delivered feedback not found for the current recipient
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A workspace admin withdrew this feedback
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replace the response to delivered feedback
-      tags:
-      - Feedback Response
   /workspaces/{workspaceSlug}/practices/items:
     get:
       operationId: listReviewItems
@@ -29510,6 +29366,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOHomeFeedback:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeFeedback"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOMyReview:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -30291,6 +30160,7 @@ components:
       type: string
       enum:
       - WORK
+      - WORK_FINISHED
       - DEVELOPER
       - PRACTICE_CHANGED
       - DISAGREED
@@ -30796,26 +30666,6 @@ components:
           $ref: "#/components/schemas/FeedbackResolution"
         usefulness:
           $ref: "#/components/schemas/FeedbackUsefulness"
-    FeedbackResponseRequest:
-      type: object
-      description: The complete response to delivered feedback
-      properties:
-        comment:
-          type: string
-          description: "Optional note. Only the recipient reads it, a disagreement's\
-            \ included."
-          maxLength: 2000
-          minLength: 0
-        removeComment:
-          type: boolean
-          description: "With DISAGREE, also removes the comments that Hephaestus posted\
-            \ about this point. A later response does not bring them back."
-        resolution:
-          $ref: "#/components/schemas/FeedbackResolution"
-          description: What the recipient decided to do with the feedback
-        usefulness:
-          $ref: "#/components/schemas/FeedbackUsefulness"
-          description: How useful the feedback was
     FeedbackSend:
       type: object
       properties:
@@ -31543,8 +31393,13 @@ components:
       properties:
         hasNew:
           type: boolean
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeWorkspace"
       required:
       - hasNew
+      - unavailable
     HomeFeedback:
       type: object
       properties:
@@ -31558,16 +31413,14 @@ components:
     HomeFeedbackList:
       type: object
       properties:
-        feedback:
-          type: array
-          items:
-            $ref: "#/components/schemas/HomeFeedback"
+        page:
+          $ref: "#/components/schemas/CursorPageDTOHomeFeedback"
         unavailable:
           type: array
           items:
             $ref: "#/components/schemas/HomeWorkspace"
       required:
-      - feedback
+      - page
       - unavailable
     HomeFeedbackPattern:
       type: object
@@ -36990,6 +36843,8 @@ components:
       - RESOLVED
       - MARKED
       - CLOSED
+      - WORK_FINISHED
+      - REMOVED
       - WITHDRAWN
       - COPY_ONLY
     PracticeProfileOverview:

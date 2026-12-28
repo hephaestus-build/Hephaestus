@@ -39,7 +39,8 @@ public class FeedbackResponseService {
 
     public FeedbackResponseDTO answer(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResolution resolution, @Nullable String note) {
-        return answer(workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), resolution, note);
+        return answer(
+                workspace.id(), feedbackId, currentDeveloperLookup.currentDeveloperIdElseThrow(), resolution, note);
     }
 
     public FeedbackResponseDTO answer(
@@ -142,9 +143,11 @@ public class FeedbackResponseService {
 
     private FeedbackResponse lockResponse(long workspaceId, UUID feedbackId, long developerId) {
         requireWritable(developerId);
-        var state = feedbackRepository.lockShownState(workspaceId, developerId, feedbackId)
+        var state = feedbackRepository
+                .lockShownState(workspaceId, developerId, feedbackId)
                 .orElseThrow(() -> unknown(feedbackId));
-        if (visibility.withdrawn(workspaceId, feedbackId) || FeedbackState.REPLACED.name().equals(state)) {
+        if (visibility.withdrawn(workspaceId, feedbackId)
+                || FeedbackState.REPLACED.name().equals(state)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This feedback is closed.");
         }
         return responses

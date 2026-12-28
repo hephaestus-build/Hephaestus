@@ -154,9 +154,14 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     interface RecipientRow {
         long getId();
+
         boolean getScm();
-        @Nullable Long getRepositoryId();
-        @Nullable Instant getFinishedAt();
+
+        @Nullable
+        Long getRepositoryId();
+
+        @Nullable
+        Instant getFinishedAt();
     }
 
     @Query(value = """
@@ -278,7 +283,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     interface WorkIdentity {
         long getId();
-        @Nullable Long getRepositoryId();
+
+        @Nullable
+        Long getRepositoryId();
+
         boolean getDeleted();
     }
 

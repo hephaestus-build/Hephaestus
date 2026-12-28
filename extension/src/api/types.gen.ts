@@ -2402,6 +2402,17 @@ export type CursorPageDtoGitLabProject = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoHomeFeedback = {
+	content: Array<HomeFeedback>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoMyReview = {
 	content: Array<MyReview>;
 	/**
@@ -2860,7 +2871,12 @@ export type FeedbackCheckFacts = {
 
 export type FeedbackCheckStage = "COMPOSITION" | "AUTOMATIC" | "APPROVED" | "EGRESS";
 
-export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED" | "DISAGREED";
+export type FeedbackClosedBy =
+	| "WORK"
+	| "WORK_FINISHED"
+	| "DEVELOPER"
+	| "PRACTICE_CHANGED"
+	| "DISAGREED";
 
 export type FeedbackCopy = {
 	body: string | null;
@@ -3078,28 +3094,6 @@ export type FeedbackResponse = {
 	ratedAt?: string;
 	ratingNote?: string;
 	resolution?: FeedbackResolution;
-	usefulness?: FeedbackUsefulness;
-};
-
-/**
- * The complete response to delivered feedback
- */
-export type FeedbackResponseRequest = {
-	/**
-	 * Optional note. Only the recipient reads it, a disagreement's included.
-	 */
-	comment?: string;
-	/**
-	 * With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.
-	 */
-	removeComment?: boolean;
-	/**
-	 * What the recipient decided to do with the feedback
-	 */
-	resolution?: FeedbackResolution;
-	/**
-	 * How useful the feedback was
-	 */
 	usefulness?: FeedbackUsefulness;
 };
 
@@ -3593,6 +3587,7 @@ export type HoldRestoreSendsRequest = {
 
 export type HomeActivity = {
 	hasNew: boolean;
+	unavailable: Array<HomeWorkspace>;
 };
 
 export type HomeFeedback = {
@@ -3601,7 +3596,7 @@ export type HomeFeedback = {
 };
 
 export type HomeFeedbackList = {
-	feedback: Array<HomeFeedback>;
+	page: CursorPageDtoHomeFeedback;
 	unavailable: Array<HomeWorkspace>;
 };
 
@@ -6853,6 +6848,8 @@ export type PracticePageFeedbackServiceHomeFeedbackClosedState =
 	| "RESOLVED"
 	| "MARKED"
 	| "CLOSED"
+	| "WORK_FINISHED"
+	| "REMOVED"
 	| "WITHDRAWN"
 	| "COPY_ONLY";
 
@@ -19088,7 +19085,10 @@ export type GetMyHomeActivityResponse =
 export type ListMyHomeFeedbackData = {
 	body?: never;
 	path?: never;
-	query?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
 	url: "/user/home/feedback";
 };
 
@@ -28956,137 +28956,6 @@ export type RateOwnFeedbackResponses = {
 };
 
 export type RateOwnFeedbackResponse = RateOwnFeedbackResponses[keyof RateOwnFeedbackResponses];
-
-export type ClearOwnFeedbackResponseData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response";
-};
-
-export type ClearOwnFeedbackResponseErrors = {
-	/**
-	 * Delivered feedback not found for the current recipient
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ClearOwnFeedbackResponseError =
-	ClearOwnFeedbackResponseErrors[keyof ClearOwnFeedbackResponseErrors];
-
-export type ClearOwnFeedbackResponseResponses = {
-	/**
-	 * Complete cleared response returned
-	 */
-	200: FeedbackResponse;
-};
-
-export type ClearOwnFeedbackResponseResponse =
-	ClearOwnFeedbackResponseResponses[keyof ClearOwnFeedbackResponseResponses];
-
-export type GetOwnFeedbackResponseData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response";
-};
-
-export type GetOwnFeedbackResponseErrors = {
-	/**
-	 * Delivered feedback not found for the current recipient
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnFeedbackResponseError =
-	GetOwnFeedbackResponseErrors[keyof GetOwnFeedbackResponseErrors];
-
-export type GetOwnFeedbackResponseResponses = {
-	/**
-	 * Complete current response returned
-	 */
-	200: FeedbackResponse;
-};
-
-export type GetOwnFeedbackResponseResponse =
-	GetOwnFeedbackResponseResponses[keyof GetOwnFeedbackResponseResponses];
-
-export type ReplaceOwnFeedbackResponseData = {
-	body: FeedbackResponseRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response";
-};
-
-export type ReplaceOwnFeedbackResponseErrors = {
-	/**
-	 * Invalid response
-	 */
-	400: ProblemDetail;
-	/**
-	 * Delivered feedback not found for the current recipient
-	 */
-	404: ProblemDetail;
-	/**
-	 * A workspace admin withdrew this feedback
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplaceOwnFeedbackResponseError =
-	ReplaceOwnFeedbackResponseErrors[keyof ReplaceOwnFeedbackResponseErrors];
-
-export type ReplaceOwnFeedbackResponseResponses = {
-	/**
-	 * Response replaced
-	 */
-	200: FeedbackResponse;
-};
-
-export type ReplaceOwnFeedbackResponseResponse =
-	ReplaceOwnFeedbackResponseResponses[keyof ReplaceOwnFeedbackResponseResponses];
 
 export type ListReviewItemsData = {
 	body?: never;

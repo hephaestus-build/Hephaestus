@@ -521,6 +521,71 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
+    void shouldTakeBackOnlyTheSameCompletionAndKeepTheMembersMovedDate() {
+        var plan = published();
+        var moved = milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3);
+        var path = "/mentoring-plans/" + plan.id() + "/milestones/merged/done";
+        var first = homeMilestone(ask(HttpMethod.PUT, ada, path, null));
+        assertThat(first.status()).isEqualTo(OwnMilestoneStatus.DONE);
+        assertThat(first.date()).isEqualTo(moved.date());
+        assertThat(homeMilestone(ask(HttpMethod.PUT, ada, path, null))).isEqualTo(first);
+
+        assertThat(homeMilestone(ask(HttpMethod.DELETE, ada, path + "?doneAt=" + first.doneAt(), null)))
+                .isEqualTo(moved);
+        var next = homeMilestone(ask(HttpMethod.PUT, ada, path, null));
+        assertThat(next.doneAt()).isAfter(first.doneAt());
+        assertThat(homeMilestone(ask(HttpMethod.DELETE, ada, path + "?doneAt=" + first.doneAt(), null)))
+                .isEqualTo(next);
+        var leftOut = milestone(ada, plan, "merged", OwnMilestoneStatus.LEFT_OUT, 3);
+        assertThat(homeMilestone(ask(HttpMethod.PUT, ada, path, null))).isEqualTo(leftOut);
+    }
+
+    private static OwnMilestoneDTO homeMilestone(WebTestClient.ResponseSpec response) {
+        return body(response.expectStatus().isOk(), OwnMentoringPlanDTO.class).ownMilestones().stream()
+                .filter(row -> row.milestone().equals("merged"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void shouldReadOnlyPlansOfCurrentActiveTeamMembershipsFromHome() {
+        var first = published();
+        var other = workspace("other-home");
+        workspaceMembershipService.createMembership(other, admin, WorkspaceRole.ADMIN);
+        workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
+        var draft = body(
+                ask(HttpMethod.POST, admin, other, "/admin/mentoring-plans", new CreateMentoringPlanRequestDTO(OTHER))
+                        .expectStatus()
+                        .isCreated(),
+                MentoringPlanDTO.class);
+        var second = ok(ask(
+                HttpMethod.PATCH,
+                admin,
+                other,
+                at(draft, "/status"),
+                new SetMentoringPlanStatusRequestDTO(draft.revision(), MentoringPlanStatus.PUBLISHED)));
+
+        assertThat(homePlans(ada)).containsExactlyInAnyOrder(first.id(), second.id());
+        workspaceMembershipService.leave(other.getId(), ada);
+        assertThat(homePlans(ada)).containsExactly(first.id());
+        workspaceMembershipService.createMembership(other, ada, WorkspaceRole.MEMBER);
+        assertThat(homePlans(ada)).containsExactlyInAnyOrder(first.id(), second.id());
+        workspaces.saveAndFlush(de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture.withStatus(
+                other, Workspace.WorkspaceStatus.SUSPENDED));
+        assertThat(homePlans(ada)).containsExactly(first.id());
+    }
+
+    private List<UUID> homePlans(long account) {
+        var response = client.get()
+                .uri("/user/home/plans")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
+        return body(response.expectStatus().isOk(), HomeReads.HomePlansDTO.class).plans().stream()
+                .map(row -> row.plan().id())
+                .toList();
+    }
+
+    @Test
     void shouldMoveThePersonsDateAlongWhenTheDateOfThePlanMoves() {
         var plan = published();
         assertThat(milestone(ada, plan, "merged", OwnMilestoneStatus.OPEN, 3).date())

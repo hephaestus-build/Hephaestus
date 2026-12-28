@@ -55,12 +55,8 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(true);
         provider.noteFailure = Failure.AFTER_CREATE;
         sender.send(workspace.getId(), feedbackId);
-        var response = responseService.answer(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                FeedbackResolution.ADDRESSED,
-                null);
+        var response =
+                responseService.answer(workspace.getId(), feedbackId, developerId, FeedbackResolution.ADDRESSED, null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
     }

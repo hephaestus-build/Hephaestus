@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
@@ -84,28 +84,33 @@ class FeedbackResponseServiceTest {
                     return null;
                 })
                 .when(responses)
-                .appendActs(any(), eq(1L), any(), nullable(String.class), nullable(String.class), nullable(String.class),
-                        nullable(UUID.class), nullable(Instant.class), anyBoolean(), nullable(Instant.class),
-                        anyBoolean(), nullable(String.class));
+                .appendActs(
+                        any(),
+                        eq(1L),
+                        any(),
+                        nullable(String.class),
+                        nullable(String.class),
+                        nullable(String.class),
+                        nullable(UUID.class),
+                        nullable(Instant.class),
+                        anyBoolean(),
+                        nullable(Instant.class),
+                        anyBoolean(),
+                        nullable(String.class));
         when(responses.findCurrent(1, id)).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(responses.findByIdAndWorkspaceId(any(), eq(1L))).thenAnswer(call -> Optional.ofNullable(stored.get()));
         when(current.currentDeveloperIdElseThrow()).thenReturn(2L);
     }
 
     void shown(@Nullable Instant at) {
-        when(feedback.lockShownState(1, 2, id)).thenReturn(
-                at == null ? Optional.empty() : Optional.of(FeedbackState.UNCONFIRMED.name()));
+        when(feedback.lockShownState(1, 2, id))
+                .thenReturn(at == null ? Optional.empty() : Optional.of(FeedbackState.UNCONFIRMED.name()));
     }
 
     @Test
     void shouldAllowAResponseToAConfirmedSiblingDespiteOtherUnknownVisibility() {
         shown(now);
-        var response = service.answer(
-                1,
-                id,
-                2,
-                FeedbackResolution.DISAGREE,
-                "The test is in the companion change.");
+        var response = service.answer(1, id, 2, FeedbackResolution.DISAGREE, "The test is in the companion change.");
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.DISAGREE);
         assertThat(response.createdAt()).isEqualTo(now);
         assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE)
@@ -121,9 +126,12 @@ class FeedbackResponseServiceTest {
         org.mockito.Mockito.doReturn(Optional.of(FeedbackResponse.builder()
                         .resolution(FeedbackResolution.ADDRESSED)
                         .comment("first")
-                        .build())).when(responses).findCurrent(1, id);
+                        .build()))
+                .when(responses)
+                .findCurrent(1, id);
         service.answer(1, id, 2, FeedbackResolution.ADDRESSED, "second");
-        service.rate(new WorkspaceContext(1L, "w", "Workspace", null, null, Set.of()), id, FeedbackUsefulness.HELPFUL, null);
+        service.rate(
+                new WorkspaceContext(1L, "w", "Workspace", null, null, Set.of()), id, FeedbackUsefulness.HELPFUL, null);
 
         assertThat(meters.get(PracticeMetrics.FEEDBACK_RESPONSE).counters().stream()
                         .mapToDouble(Counter::count)

@@ -84,7 +84,8 @@ class HomeReads {
                         .map(card -> new HomeFeedbackDTO(ref(workspace), card))
                         .toList());
         rows.sort(Comparator.comparing((HomeFeedbackDTO row) -> row.feedback().preparedAt())
-                .thenComparing(row -> row.feedback().id().toString()).reversed());
+                .thenComparing(row -> row.feedback().id().toString())
+                .reversed());
         var content = rows.stream().limit(size).toList();
         String next = null;
         if (rows.size() > size) {
@@ -112,10 +113,10 @@ class HomeReads {
     HomeActivity activity(long accountId) {
         var unavailable = new ArrayList<HomeWorkspaceDTO>();
         var rows = collect(accountId, unavailable, (workspace, failed) -> {
-                    boolean hasNew = read(workspace, failed, () -> feedback.hasNew(workspace.id(), accountId), false);
-                    if (!hasNew) hasNew = read(workspace, failed, () -> plans.hasNew(workspace.id(), accountId), false);
-                    return hasNew ? List.of(Boolean.TRUE) : List.<Boolean>of();
-                });
+            boolean hasNew = read(workspace, failed, () -> feedback.hasNew(workspace.id(), accountId), false);
+            if (!hasNew) hasNew = read(workspace, failed, () -> plans.hasNew(workspace.id(), accountId), false);
+            return hasNew ? List.of(Boolean.TRUE) : List.<Boolean>of();
+        });
         return new HomeActivity(!rows.isEmpty(), unavailable);
     }
 
@@ -177,9 +178,13 @@ class HomeReads {
         } catch (AccessDeniedException refused) {
             return empty;
         } catch (RuntimeException failure) {
-            if (failed.add(workspace.id())) meters.counter("hephaestus.home.workspace.failures").increment();
-            LoggerFactory.getLogger(HomeReads.class).warn(
-                    "Could not read workspace {} for Home ({})", workspace.id(), failure.getClass().getSimpleName());
+            if (failed.add(workspace.id()))
+                meters.counter("hephaestus.home.workspace.failures").increment();
+            LoggerFactory.getLogger(HomeReads.class)
+                    .warn(
+                            "Could not read workspace {} for Home ({})",
+                            workspace.id(),
+                            failure.getClass().getSimpleName());
             return empty;
         }
     }

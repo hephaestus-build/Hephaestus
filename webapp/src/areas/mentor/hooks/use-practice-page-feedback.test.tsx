@@ -21,7 +21,12 @@ describe("nextRating", () => {
 				{ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Fixed it" },
 				"UNHELPFUL",
 			),
-		).toStrictEqual({ usefulness: "UNHELPFUL", resolution: "ADDRESSED", comment: "Fixed it" });
+		).toStrictEqual({
+			usefulness: "UNHELPFUL",
+			resolution: "ADDRESSED",
+			comment: "Fixed it",
+			ratingNote: undefined,
+		});
 	});
 
 	it("keeps a disagreement and its reason when the rating is withdrawn", () => {
@@ -34,6 +39,7 @@ describe("nextRating", () => {
 			usefulness: undefined,
 			resolution: "DISAGREE",
 			comment: "This is not what happened",
+			ratingNote: undefined,
 		});
 	});
 
@@ -43,15 +49,20 @@ describe("nextRating", () => {
 				{ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Fixed it" },
 				"HELPFUL",
 			),
-		).toStrictEqual({ usefulness: undefined, resolution: "ADDRESSED", comment: undefined });
+		).toStrictEqual({
+			usefulness: undefined,
+			resolution: "ADDRESSED",
+			comment: "Fixed it",
+			ratingNote: undefined,
+		});
 	});
 });
 
 describe("nextResolution", () => {
-	it("keeps the rating and the comment when an answer is chosen", () => {
+	it("keeps the rating when an answer is chosen", () => {
 		expect(
 			nextResolution({ usefulness: "HELPFUL", comment: "Split it in two" }, "ADDRESSED"),
-		).toStrictEqual({ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Split it in two" });
+		).toStrictEqual({ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: undefined });
 	});
 
 	it("replaces a disagreement, so the card closes on the answer the reader gave last", () => {
@@ -63,7 +74,7 @@ describe("nextResolution", () => {
 		).toStrictEqual({
 			usefulness: "UNHELPFUL",
 			resolution: "NOT_APPLICABLE",
-			comment: "The rename was its own PR",
+			comment: undefined,
 		});
 	});
 
@@ -73,7 +84,7 @@ describe("nextResolution", () => {
 				{ usefulness: "HELPFUL", resolution: "ADDRESSED", comment: "Split it in two" },
 				"ADDRESSED",
 			),
-		).toStrictEqual({ usefulness: "HELPFUL", resolution: undefined, comment: "Split it in two" });
+		).toStrictEqual({ usefulness: "HELPFUL", resolution: undefined, comment: undefined });
 	});
 });
 

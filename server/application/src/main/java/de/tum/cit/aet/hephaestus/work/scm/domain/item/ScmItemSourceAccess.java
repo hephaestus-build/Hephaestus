@@ -334,8 +334,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public @Nullable Long repositoryOfWork(ItemKind kind, long source) {
-            return items.work(kind, source).filter(row -> !row.getDeleted())
-                    .map(ScmItemQueryRepository.WorkFacts::getRepositoryId).orElse(null);
+            return items.work(kind, source)
+                    .filter(row -> !row.getDeleted())
+                    .map(ScmItemQueryRepository.WorkFacts::getRepositoryId)
+                    .orElse(null);
         }
 
         @Override
@@ -389,7 +391,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         Read(long workspaceId, List<ItemRef> refs) {
             this.workspaceId = workspaceId;
             snapshot = TransactionSynchronizationManager.isCurrentTransactionReadOnly()
-                    && Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                    && Objects.equals(
+                            TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
                             Connection.TRANSACTION_REPEATABLE_READ);
             suppressedSources = new BySource<>((kind, ids) -> {
                 var suppressed = sourceSuppressions.suppressed(workspaceId, kind.value(), ids);
@@ -399,8 +402,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
             });
             people = new BySource<>((kind, ids) -> contributors.subjectsForSources(workspaceId, kind.value(), ids));
             workRepositories = new BySource<>((kind, ids) -> {
-                var found = items.workIdentities(kind, ids).stream().filter(row -> !row.getDeleted())
-                        .collect(Collectors.toMap(ScmItemQueryRepository.WorkIdentity::getId,
+                var found = items.workIdentities(kind, ids).stream()
+                        .filter(row -> !row.getDeleted())
+                        .collect(Collectors.toMap(
+                                ScmItemQueryRepository.WorkIdentity::getId,
                                 row -> Optional.ofNullable(row.getRepositoryId())));
                 ids.forEach(id -> found.putIfAbsent(id, Optional.empty()));
                 return found;
@@ -424,8 +429,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                             .add(ref.sourceId());
             }
             var reviewIds = sources.getOrDefault(ScmItemEvents.PULL_REQUEST_REVIEW, Set.of());
-            storedReviews = !snapshot || reviewIds.isEmpty() ? Map.of() : reviews.findAllById(reviewIds).stream()
-                    .collect(Collectors.toMap(PullRequestReview::getId, Function.identity()));
+            storedReviews = !snapshot || reviewIds.isEmpty()
+                    ? Map.of()
+                    : reviews.findAllById(reviewIds).stream()
+                            .collect(Collectors.toMap(PullRequestReview::getId, Function.identity()));
             var repositoryIds = sources.getOrDefault(ScmItemEvents.REPOSITORY, Set.of());
             if (!repositoryIds.isEmpty()) {
                 var found = repositories.findAllById(repositoryIds).stream()
@@ -473,10 +480,14 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                 access.authorize(workspaceId, repository, provider(repository));
                 return true;
             }
-            return authorizedRepositories.computeIfAbsent(repository.getId(), id -> Outcome.of(() -> {
-                access.authorize(workspaceId, repository, provider(repository));
-                return true;
-            })).get();
+            return authorizedRepositories
+                    .computeIfAbsent(
+                            repository.getId(),
+                            id -> Outcome.of(() -> {
+                                access.authorize(workspaceId, repository, provider(repository));
+                                return true;
+                            }))
+                    .get();
         }
 
         @Override
@@ -487,8 +498,10 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         @Override
         public @Nullable Long repositoryOfWork(ItemKind kind, long source) {
             if (snapshot) return workRepositories.get(kind, source).orElse(null);
-            return items.work(kind, source).filter(row -> !row.getDeleted())
-                    .map(ScmItemQueryRepository.WorkFacts::getRepositoryId).orElse(null);
+            return items.work(kind, source)
+                    .filter(row -> !row.getDeleted())
+                    .map(ScmItemQueryRepository.WorkFacts::getRepositoryId)
+                    .orElse(null);
         }
 
         @Override

@@ -121,8 +121,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
         // These delivery fixtures index synthetic work without a provider repository.
-        org.mockito.Mockito.when(recipientWork.read(org.mockito.ArgumentMatchers.eq(workspace.getId()),
-                        org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyCollection()))
+        org.mockito.Mockito.when(recipientWork.read(
+                        org.mockito.ArgumentMatchers.eq(workspace.getId()),
+                        org.mockito.ArgumentMatchers.anyLong(),
+                        org.mockito.ArgumentMatchers.anyCollection()))
                 .thenAnswer(call -> new de.tum.cit.aet.hephaestus.work.spi.RecipientWork.Facts(
                         java.util.Set.copyOf(call.<java.util.Collection<Long>>getArgument(2)), java.util.Map.of()));
         long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(

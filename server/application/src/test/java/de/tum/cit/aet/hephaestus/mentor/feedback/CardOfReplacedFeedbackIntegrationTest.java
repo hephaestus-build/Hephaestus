@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.RecipientWork;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -36,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -237,6 +239,177 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
             assertThat(pattern.path("cleanNeeded").asInt()).isEqualTo(3);
         });
         assertThat(feedback.findById(id).orElseThrow().getDeliveredAt()).isNull();
+    }
+
+    @Test
+    void shouldMarkOnlyVisibleFeedbackSeenWithoutDeliveringIt() {
+        var id = unreadWithAPostedCopy();
+        var stranger = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        jdbc.update(
+                "UPDATE feedback SET person_account_id=? WHERE workspace_id=? AND id=?",
+                anotherMember("Another person"),
+                workspace.getId(),
+                stranger.getId());
+
+        assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
+        markSeen(java.util.Collections.nCopies(26, id)).isBadRequest();
+        assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
+        markSeen(List.of(stranger.getId(), UUID.randomUUID())).isNoContent();
+        assertThat(homeActivity().path("hasNew").asBoolean()).isTrue();
+        markSeen(List.of(id)).isNoContent();
+        assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
+        var read = feedback.findById(id).orElseThrow();
+        assertThat(read.getDeliveredAt()).isNull();
+        assertThat(read.getSeenAt()).isNotNull();
+        markSeen(List.of(id)).isNoContent();
+        assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isEqualTo(read.getSeenAt());
+        assertThat(feedback.findById(stranger.getId()).orElseThrow().getSeenAt())
+                .isNull();
+    }
+
+    @Test
+    void shouldCloseFeedbackOnFinishedWorkButKeepItsUnreadRecordUntilSeen() {
+        unreadWithAPostedCopy();
+        withEvidence(feedbackId);
+        var initial = homeFeedback(feedbackId);
+        assertThat(initial.path("open").asBoolean()).isTrue();
+        assertThat(initial.path("isNew").asBoolean()).isTrue();
+
+        when(recipientWork.read(anyLong(), anyLong(), anyCollection()))
+                .thenAnswer(call -> new RecipientWork.Facts(
+                        Set.copyOf(call.<Collection<Long>>getArgument(2)), Map.of(itemId, AT.plusSeconds(60))));
+        var finished = homeFeedback(feedbackId);
+        assertThat(finished.path("open").asBoolean()).isFalse();
+        assertThat(finished.path("isNew").asBoolean()).isTrue();
+        assertThat(finished.path("closedState").asString()).isEqualTo("WORK_FINISHED");
+        markSeen(List.of(feedbackId)).isNoContent();
+        assertThat(homeFeedback(feedbackId).path("isNew").asBoolean()).isFalse();
+    }
+
+    @Test
+    void shouldHideFeedbackThatAnErasureFrozeSeparatelyFromItsResult() {
+        var id = unreadWithAPostedCopy();
+        assertThat(homeFeedback(id).path("id").asString()).isEqualTo(id.toString());
+        var request = UUID.randomUUID();
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO person_data_request
+                    (id, completed_json, counts_json, created_at, expires_at, state, version, selections_json)
+                VALUES (?, '{}', '{}', now(), now(), 'FAILED', 0,
+                        jsonb_build_object('feedback', jsonb_build_object('rows', jsonb_build_array(
+                            jsonb_build_object('columns', jsonb_build_object('id', CAST(? AS text))))))::text)
+                """, request, id);
+        try {
+            assertThat(homeFeedback(id).isMissingNode()).isTrue();
+            readStatus(id).isNotFound();
+            markSeen(List.of(id)).isNoContent();
+            assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
+            assertThat(onThePage(id).isMissingNode()).isTrue();
+        } finally {
+            PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM person_data_request WHERE id=?", request);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"replaced", "withdrawn", "removed"})
+    void shouldKeepOnlyThePersonsAnswerAfterTheCommentGoesAway(String change) {
+        unreadWithAPostedCopy();
+        withEvidence(feedbackId);
+        assertThat(homeFeedback(feedbackId).path("isNew").asBoolean()).isTrue();
+        client.put()
+                .uri(path(feedbackId) + "/answer")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("resolution", "DISAGREE", "note", "This change was already covered."))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        switch (change) {
+            case "replaced" ->
+                jdbc.update(
+                        "UPDATE feedback SET state='REPLACED' WHERE workspace_id=? AND id=?",
+                        workspace.getId(),
+                        feedbackId);
+            case "withdrawn" -> withdraw();
+            case "removed" -> {
+                client.post()
+                        .uri(path(feedbackId) + "/comment-removal")
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isNoContent();
+                run();
+            }
+            default -> throw new IllegalArgumentException(change);
+        }
+
+        var preview = homeFeedback(feedbackId);
+        assertThat(preview.path("id").asString()).isEqualTo(feedbackId.toString());
+        assertThat(preview.path("open").asBoolean()).isFalse();
+        assertThat(preview.path("isNew").asBoolean()).isFalse();
+        var opened = json(client.post()
+                .uri(path(feedbackId).replace("/practices/feedback/", "/practices/feedback/practice-page/") + "/read")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        assertThat(opened.path("body").isNull()).isTrue();
+        assertThat(opened.path("evidence").isEmpty()).isTrue();
+        assertThat(opened.path("response").path("comment").asString()).isEqualTo("This change was already covered.");
+    }
+
+    @Test
+    void shouldHideTheCardWhenItsRecipientLosesCurrentAccessToTheWork() {
+        var id = unreadWithAPostedCopy();
+        assertThat(homeFeedback(id).isMissingNode()).isFalse();
+        when(recipientWork.read(anyLong(), anyLong(), anyCollection()))
+                .thenReturn(new RecipientWork.Facts(Set.of(), Map.of()));
+        assertThat(homeActivity().path("hasNew").asBoolean()).isFalse();
+        assertThat(homeFeedback(id).isMissingNode()).isTrue();
+        readStatus(id).isNotFound();
+        markSeen(List.of(id)).isNoContent();
+        assertThat(feedback.findById(id).orElseThrow().getSeenAt()).isNull();
+        assertThat(onThePage(id).isMissingNode()).isTrue();
+    }
+
+    private JsonNode homeFeedback(UUID id) {
+        var response = json(client.get()
+                .uri("/user/home/feedback")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        for (var entry : response.path("page").path("content")) {
+            var card = entry.path("feedback");
+            if (card.path("id").asString().equals(id.toString())) return card;
+        }
+        return MissingNode.getInstance();
+    }
+
+    private JsonNode homeActivity() {
+        return json(client.get()
+                .uri("/user/home/activity")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+    }
+
+    private StatusAssertions markSeen(List<UUID> ids) {
+        return client.post()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page/seen")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(Map.of("ids", ids))
+                .exchange()
+                .expectStatus();
+    }
+
+    private StatusAssertions readStatus(UUID id) {
+        return client.post()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page/" + id
+                        + "/read")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus();
     }
 
     /**
@@ -504,7 +677,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         jdbc.update("UPDATE problem SET key = 'cover-failure' WHERE id = ?", problem);
         assertThat(answeredForALaterReview(problem)).isEmpty();
 
-        disagree(disagreeWith(unread)).isOk();
+        assertThat(disagree(disagreeWith(unread))).isEqualTo(HttpStatus.NO_CONTENT);
         run();
 
         assertThat(provider.physical).isEmpty();
@@ -524,7 +697,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var unread = unreadWithAPostedCopy();
         replaceUnanswered(unread, otherWork());
         provider.deletion = CopyUpdateKind.TRANSIENT;
-        disagree(disagreeWith(unread)).isOk();
+        assertThat(disagree(disagreeWith(unread))).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(onThePage(unread).path("copy").path("state").asString()).isEqualTo("REMOVAL_ASKED");
         assertThat(onThePage(unread).path("disagreeWith").isNull())
                 .as("the removal still runs")
@@ -536,7 +709,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(onThePage(unread).path("copy").path("state").asString()).isEqualTo("REMOVAL_ASKED");
 
         provider.deletion = CopyUpdateKind.GONE;
-        disagree(disagreeWith(unread)).isOk();
+        assertThat(disagree(disagreeWith(unread))).isEqualTo(HttpStatus.NO_CONTENT);
         run();
 
         assertThat(provider.physical).isEmpty();
@@ -559,7 +732,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(card.path("copy").path("state").asString()).isEqualTo("POSTED");
         assertThat(card.path("copy").path("removable").asBoolean()).isFalse();
         assertThat(card.path("disagreeWith").isNull()).isTrue();
-        disagree(feedbackId.toString()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(disagree(feedbackId.toString())).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
@@ -569,7 +742,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         String onWork = disagreeWith(unread);
         asTheMember(anotherMember("Second member"));
 
-        disagree(onWork).isNotFound();
+        assertThat(disagree(onWork)).isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThat(children())
                 .allSatisfy(copy -> assertThat(copy.getRemovalAskedAt()).isNull());
@@ -582,19 +755,21 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         return onWork;
     }
 
-    private StatusAssertions disagree(String onWork) {
-        client.put()
+    private org.springframework.http.HttpStatusCode disagree(String onWork) {
+        var answer = client.put()
                 .uri(path(UUID.fromString(onWork)) + "/answer")
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(new FeedbackResponseController.FeedbackAnswerRequestDTO(FeedbackResolution.DISAGREE, null))
                 .exchange()
-                .expectStatus()
-                .isOk();
+                .returnResult(Void.class)
+                .getStatus();
+        if (!answer.is2xxSuccessful()) return answer;
         return client.post()
                 .uri(path(UUID.fromString(onWork)) + "/comment-removal")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
-                .expectStatus();
+                .returnResult(Void.class)
+                .getStatus();
     }
 
     /** The person closed the card long ago, but its copy is still on the work, so the card stays. */

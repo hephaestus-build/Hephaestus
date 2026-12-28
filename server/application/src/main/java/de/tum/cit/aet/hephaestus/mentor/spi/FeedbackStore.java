@@ -49,5 +49,4 @@ public interface FeedbackStore {
     void checkPackage(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, @Nullable PageAnswerWindow window);
 
     void retry(long workspaceId, UUID feedbackId, long actorId);
-
 }

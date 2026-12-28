@@ -4573,6 +4573,24 @@ export const CursorPageDTOGitLabProjectSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOHomeFeedbackSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeFeedback",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOMyReviewSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5571,7 +5589,7 @@ export const FeedbackCheckStageSchema = {
 
 export const FeedbackClosedBySchema = {
 	type: "string",
-	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
+	enum: ["WORK", "WORK_FINISHED", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
 } as const;
 
 export const FeedbackCopySchema = {
@@ -6171,32 +6189,6 @@ export const FeedbackResponseSchema = {
 		},
 		usefulness: {
 			$ref: "#/components/schemas/FeedbackUsefulness",
-		},
-	},
-} as const;
-
-export const FeedbackResponseRequestSchema = {
-	type: "object",
-	description: "The complete response to delivered feedback",
-	properties: {
-		comment: {
-			type: "string",
-			description: "Optional note. Only the recipient reads it, a disagreement's included.",
-			maxLength: 2000,
-			minLength: 0,
-		},
-		removeComment: {
-			type: "boolean",
-			description:
-				"With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.",
-		},
-		resolution: {
-			$ref: "#/components/schemas/FeedbackResolution",
-			description: "What the recipient decided to do with the feedback",
-		},
-		usefulness: {
-			$ref: "#/components/schemas/FeedbackUsefulness",
-			description: "How useful the feedback was",
 		},
 	},
 } as const;
@@ -7002,8 +6994,14 @@ export const HomeActivitySchema = {
 		hasNew: {
 			type: "boolean",
 		},
+		unavailable: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HomeWorkspace",
+			},
+		},
 	},
-	required: ["hasNew"],
+	required: ["hasNew", "unavailable"],
 } as const;
 
 export const HomeFeedbackSchema = {
@@ -7022,11 +7020,8 @@ export const HomeFeedbackSchema = {
 export const HomeFeedbackListSchema = {
 	type: "object",
 	properties: {
-		feedback: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/HomeFeedback",
-			},
+		page: {
+			$ref: "#/components/schemas/CursorPageDTOHomeFeedback",
 		},
 		unavailable: {
 			type: "array",
@@ -7035,7 +7030,7 @@ export const HomeFeedbackListSchema = {
 			},
 		},
 	},
-	required: ["feedback", "unavailable"],
+	required: ["page", "unavailable"],
 } as const;
 
 export const HomeFeedbackPatternSchema = {
@@ -13544,7 +13539,7 @@ export const PracticePageFeedbackSchema = {
 
 export const PracticePageFeedbackServiceHomeFeedbackClosedStateSchema = {
 	type: "string",
-	enum: ["RESOLVED", "MARKED", "CLOSED", "WITHDRAWN", "COPY_ONLY"],
+	enum: ["RESOLVED", "MARKED", "CLOSED", "WORK_FINISHED", "REMOVED", "WITHDRAWN", "COPY_ONLY"],
 } as const;
 
 export const PracticeProfileOverviewSchema = {

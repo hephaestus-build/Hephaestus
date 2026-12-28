@@ -955,7 +955,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open - 1);
         assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
 
-        responseWriter.undo(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), card.id(),
+        responseWriter.undo(
+                WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
+                card.id(),
                 Objects.requireNonNull(answer.answerId()));
 
         assertThat(cardOf(card.id()).closedBy()).isNull();
@@ -1572,12 +1574,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(answeredAt.plus(1, ChronoUnit.MICROS), all);
         store.prepareAll(ws, next.reviewId(), List.of(next), new PageAnswerWindow(delivered));
         assertThatThrownBy(() -> responseWriter.answer(
-                ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, "More context."))
+                        ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, "More context."))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                 .hasMessageContaining("This feedback is closed.");
         assertThatThrownBy(() -> responseWriter.undo(
-                WorkspaceContext.fromWorkspace(workspace, Set.of(), null), oldCard.id(),
-                Objects.requireNonNull(originalAnswer.answerId())))
+                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
+                        oldCard.id(),
+                        Objects.requireNonNull(originalAnswer.answerId())))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                 .hasMessageContaining("This feedback is closed.");
         assertRetainedClosure(oldCard.id(), answeredAt, originalAnswer);

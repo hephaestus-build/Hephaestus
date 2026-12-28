@@ -1529,12 +1529,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     void shouldRetryAWithdrawalWithoutAnotherDecisionWhenTheProviderDidNotAcknowledgeARemoval() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        responseService.answer(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                FeedbackResolution.ADDRESSED,
-                null);
+        responseService.answer(workspace.getId(), feedbackId, developerId, FeedbackResolution.ADDRESSED, null);
         var posted = children();
         assertThat(posted).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
         provider.retraction = CopyUpdateKind.TRANSIENT;

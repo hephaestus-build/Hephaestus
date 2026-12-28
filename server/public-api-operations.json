@@ -190,10 +190,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/releases/{slug}",
 		"access": "internal"
 	},
@@ -1030,10 +1026,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/admin/mentoring-plans",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
 	{
@@ -2253,10 +2245,6 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
 	{

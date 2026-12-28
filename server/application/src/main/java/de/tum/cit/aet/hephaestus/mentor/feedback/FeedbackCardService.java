@@ -102,7 +102,8 @@ public class FeedbackCardService {
                     item,
                     facts.status(row, developerId),
                     facts,
-                    row.getState() == FeedbackState.REPLACED || facts.withdrawn().contains(feedbackId));
+                    row.getState() == FeedbackState.REPLACED
+                            || facts.withdrawn().contains(feedbackId));
         }
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()
@@ -268,10 +269,18 @@ public class FeedbackCardService {
             feedback.findPracticePageOnTheSameWork(workspaceId, developerId, sameWork, withLiveCopies)
                     .forEach(row -> pages.putIfAbsent(row.getId(), row));
         if (pages.isEmpty()) return new CardedRead(Map.of(), List.of());
-        var readable = recipientWork.read(workspaceId, developerId, pages.values().stream()
-                .map(Feedback::getReviewedItemId).distinct().toList()).readable();
+        var readable = recipientWork
+                .read(
+                        workspaceId,
+                        developerId,
+                        pages.values().stream()
+                                .map(Feedback::getReviewedItemId)
+                                .distinct()
+                                .toList())
+                .readable();
         var heldPages = removals.heldInSnapshot(Removals.Held.FEEDBACK, pages.keySet());
-        pages.values().removeIf(page -> !readable.contains(page.getReviewedItemId()) || heldPages.contains(page.getId()));
+        pages.values()
+                .removeIf(page -> !readable.contains(page.getReviewedItemId()) || heldPages.contains(page.getId()));
         if (pages.isEmpty()) return new CardedRead(Map.of(), List.of());
         var replaced = pages.values().stream()
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
@@ -295,7 +304,8 @@ public class FeedbackCardService {
             var row = composed == null ? null : current.get(composed.getId());
             if (row != null) rows.put(page.getId(), row);
         });
-        var heldCopies = removals.heldInSnapshot(Removals.Held.FEEDBACK,
+        var heldCopies = removals.heldInSnapshot(
+                Removals.Held.FEEDBACK,
                 rows.values().stream().map(Feedback::getId).distinct().toList());
         rows.values().removeIf(row -> heldCopies.contains(row.getId()));
         var readers = FeedbackCopyWalk.readers(

@@ -119,7 +119,8 @@ public class PracticePageFeedbackService {
         var page = resultVisibility.asOneRead(
                 workspaceId,
                 () -> page(workspaceId, words.worded(workspaceId, locked, true), now).stream()
-                        .filter(card -> stillOnPage(card, now) || stays.contains(card.feedback().getId()))
+                        .filter(card -> stillOnPage(card, now)
+                                || stays.contains(card.feedback().getId()))
                         .toList());
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
@@ -190,9 +191,16 @@ public class PracticePageFeedbackService {
         while (found.size() < limit) {
             var batch = positions(workspaceId, accountId, before, false, limit);
             if (batch.isEmpty()) break;
-            var rows = previews(workspaceId, accountId, batch.stream().map(TimeUuidCursor::id).toList()).stream()
+            var rows = previews(
+                            workspaceId,
+                            accountId,
+                            batch.stream().map(TimeUuidCursor::id).toList())
+                    .stream()
                     .collect(Collectors.toMap(HomeFeedbackPreviewDTO::id, Function.identity()));
-            batch.stream().map(row -> rows.get(row.id())).filter(Objects::nonNull).forEach(found::add);
+            batch.stream()
+                    .map(row -> rows.get(row.id()))
+                    .filter(Objects::nonNull)
+                    .forEach(found::add);
             if (batch.size() < limit) break;
             before = batch.getLast();
         }
@@ -201,9 +209,15 @@ public class PracticePageFeedbackService {
 
     private List<TimeUuidCursor> positions(
             long workspaceId, long accountId, @Nullable TimeUuidCursor before, boolean unseen, int limit) {
-        return feedbackRepository.findHomePositions(
-                        workspaceId, accountId, before == null ? null : before.at(),
-                        before == null ? null : before.id(), unseen, limit).stream()
+        return feedbackRepository
+                .findHomePositions(
+                        workspaceId,
+                        accountId,
+                        before == null ? null : before.at(),
+                        before == null ? null : before.id(),
+                        unseen,
+                        limit)
+                .stream()
                 .map(row -> new TimeUuidCursor(row.getCreatedAt(), row.getId()))
                 .toList();
     }
@@ -212,16 +226,21 @@ public class PracticePageFeedbackService {
         if (ids.isEmpty()) return List.of();
         return resultVisibility.asOneRead(workspaceId, () -> {
             var rows = feedbackRepository.findShownByIds(ids, workspaceId).stream()
-                    .filter(row -> eligible(row, accountId)).toList();
-            var pages = rows.stream().filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE).toList();
+                    .filter(row -> eligible(row, accountId)
+                            || row.getDeveloperId() == accountId
+                                    && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
+                                    && row.getState() == FeedbackState.REPLACED)
+                    .toList();
+            var pages = rows.stream()
+                    .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
+                    .toList();
             var copies = cards.copies(
                     workspaceId, accountId, pages.stream().map(Feedback::getId).toList(), false);
             var now = clock.instant();
             var shown = ownCards(workspaceId, rows, now, false).stream()
                     .filter(card -> stillOnPage(card, now) || hasLiveCopy(card, copies))
                     .toList();
-            var withWords =
-                    shown.stream().map(card -> card.feedback().getId()).collect(Collectors.toSet());
+            var withWords = shown.stream().map(card -> card.feedback().getId()).collect(Collectors.toSet());
             var onlyCopies = pages.stream()
                     .filter(piece -> !withWords.contains(piece.getId()))
                     .flatMap(piece -> {
@@ -252,7 +271,11 @@ public class PracticePageFeedbackService {
         while (true) {
             var batch = positions(workspaceId, accountId, before, true, size);
             if (batch.isEmpty()) return false;
-            if (previews(workspaceId, accountId, batch.stream().map(TimeUuidCursor::id).toList()).stream()
+            if (previews(
+                            workspaceId,
+                            accountId,
+                            batch.stream().map(TimeUuidCursor::id).toList())
+                    .stream()
                     .anyMatch(HomeFeedbackPreviewDTO::isNew)) return true;
             if (batch.size() < size) return false;
             before = batch.getLast();
@@ -326,8 +349,15 @@ public class PracticePageFeedbackService {
         var withdrawn = visibility.withdrawnAt(workspaceId, ids);
         long accountId = rows.getFirst().getDeveloperId();
         var copies = cards.onWorkSummaries(workspaceId, accountId, rows);
-        var finished = recipientWork.read(workspaceId, accountId, rows.stream()
-                .map(Feedback::getReviewedItemId).distinct().toList()).finishedAt();
+        var finished = recipientWork
+                .read(
+                        workspaceId,
+                        accountId,
+                        rows.stream()
+                                .map(Feedback::getReviewedItemId)
+                                .distinct()
+                                .toList())
+                .finishedAt();
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         return rows.stream()
@@ -462,9 +492,14 @@ public class PracticePageFeedbackService {
                 .filter(row -> eligible(row, accountId))
                 .toList();
         var now = clock.instant();
-        var copies = cards.copies(workspaceId, accountId, rows.stream()
-                .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
-                .map(Feedback::getId).toList(), false);
+        var copies = cards.copies(
+                workspaceId,
+                accountId,
+                rows.stream()
+                        .filter(row -> row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
+                        .map(Feedback::getId)
+                        .toList(),
+                false);
         var shown = resultVisibility.asOneRead(workspaceId, () -> ownCards(workspaceId, rows, now, false)).stream()
                 .filter(card -> isNew(card) && (stillOnPage(card, now) || hasLiveCopy(card, copies)))
                 .map(card -> card.feedback().getId())
@@ -529,8 +564,10 @@ public class PracticePageFeedbackService {
             boolean removed) {
 
         boolean hideWords() {
-            return withdrawn || removed || (feedback.getDestination() == FeedbackDestination.ON_WORK
-                    && feedback.getState() == FeedbackState.REPLACED);
+            return withdrawn
+                    || removed
+                    || (feedback.getDestination() == FeedbackDestination.ON_WORK
+                            && feedback.getState() == FeedbackState.REPLACED);
         }
     }
 

@@ -284,9 +284,6 @@ import type {
 	ClearOwnFeedbackRatingData,
 	ClearOwnFeedbackRatingErrors,
 	ClearOwnFeedbackRatingResponses,
-	ClearOwnFeedbackResponseData,
-	ClearOwnFeedbackResponseErrors,
-	ClearOwnFeedbackResponseResponses,
 	ClearTeamProjectWorkEndData,
 	ClearTeamProjectWorkEndErrors,
 	ClearTeamProjectWorkEndResponses,
@@ -611,9 +608,6 @@ import type {
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
-	GetOwnFeedbackResponseData,
-	GetOwnFeedbackResponseErrors,
-	GetOwnFeedbackResponseResponses,
 	GetOwnGroupStandingsData,
 	GetOwnGroupStandingsErrors,
 	GetOwnGroupStandingsResponses,
@@ -1238,9 +1232,6 @@ import type {
 	ReplaceConnectionTokenData,
 	ReplaceConnectionTokenErrors,
 	ReplaceConnectionTokenResponses,
-	ReplaceOwnFeedbackResponseData,
-	ReplaceOwnFeedbackResponseErrors,
-	ReplaceOwnFeedbackResponseResponses,
 	ReplayFailedEventData,
 	ReplayFailedEventErrors,
 	ReplayFailedEventResponses,
@@ -11081,82 +11072,6 @@ export const rateOwnFeedback = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/rating",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Clear the response to delivered feedback
- */
-export const clearOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
-	options: Options<ClearOwnFeedbackResponseData, ThrowOnError>,
-): RequestResult<ClearOwnFeedbackResponseResponses, ClearOwnFeedbackResponseErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		ClearOwnFeedbackResponseResponses,
-		ClearOwnFeedbackResponseErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
-		...options,
-	});
-
-/**
- * Get the current feedback response
- */
-export const getOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnFeedbackResponseData, ThrowOnError>,
-): RequestResult<GetOwnFeedbackResponseResponses, GetOwnFeedbackResponseErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOwnFeedbackResponseResponses,
-		GetOwnFeedbackResponseErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
-		...options,
-	});
-
-/**
- * Replace the response to delivered feedback
- *
- * Sets the complete current response. Repeating the same request has no effect.
- */
-export const replaceOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
-	options: Options<ReplaceOwnFeedbackResponseData, ThrowOnError>,
-): RequestResult<
-	ReplaceOwnFeedbackResponseResponses,
-	ReplaceOwnFeedbackResponseErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		ReplaceOwnFeedbackResponseResponses,
-		ReplaceOwnFeedbackResponseErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

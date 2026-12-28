@@ -362,14 +362,14 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     interface HomePosition {
         UUID getId();
+
         Instant getCreatedAt();
     }
 
     @Query(value = """
         SELECT f.id, f.created_at AS createdAt FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.person_account_id = :accountId
-          AND ((f.destination = 'PRACTICE_PAGE' AND
-                  (f.state IN ('READY', 'DELIVERED') OR f.state = 'REPLACED' AND f.delivered_at IS NOT NULL))
+          AND ((f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY', 'DELIVERED', 'REPLACED'))
             OR (f.destination = 'ON_WORK' AND f.delivered_at IS NOT NULL
                   AND f.state IN ('DELIVERED', 'REPLACED', 'UNCONFIRMED', 'FAILED')))
           AND (CAST(:before AS timestamptz) IS NULL OR (f.created_at, f.id) < (:before, :beforeId))

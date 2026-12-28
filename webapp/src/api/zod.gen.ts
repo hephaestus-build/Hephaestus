@@ -1238,7 +1238,13 @@ export const zFeedbackCheckFacts = z.object({
 
 export const zFeedbackCheckStage = z.enum(["COMPOSITION", "AUTOMATIC", "APPROVED", "EGRESS"]);
 
-export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"]);
+export const zFeedbackClosedBy = z.enum([
+	"WORK",
+	"WORK_FINISHED",
+	"DEVELOPER",
+	"PRACTICE_CHANGED",
+	"DISAGREED",
+]);
 
 export const zFeedbackCopyCounts = z.object({
 	failed: z
@@ -1540,16 +1546,6 @@ export const zFeedbackResponse = z.object({
 });
 
 /**
- * The complete response to delivered feedback
- */
-export const zFeedbackResponseRequest = z.object({
-	comment: z.string().min(0).max(2000).optional(),
-	removeComment: z.boolean().optional(),
-	resolution: zFeedbackResolution.optional(),
-	usefulness: zFeedbackUsefulness.optional(),
-});
-
-/**
  * The workspace a record was submitted from; absent for instance-level submissions.
  */
 export const zFeedbackWorkspaceRef = z.object({
@@ -1843,10 +1839,6 @@ export const zHoldRestoreSendsRequest = z.object({
 	liftedAt: z.string().optional(),
 });
 
-export const zHomeActivity = z.object({
-	hasNew: z.boolean(),
-});
-
 export const zHomeFeedbackPattern = z.object({
 	cleanCount: z
 		.int()
@@ -1863,6 +1855,11 @@ export const zHomeReadsHomePlanState = z.enum(["RUNNING", "FINISHED", "PAST"]);
 export const zHomeWorkspace = z.object({
 	name: z.string(),
 	slug: z.string(),
+});
+
+export const zHomeActivity = z.object({
+	hasNew: z.boolean(),
+	unavailable: z.array(zHomeWorkspace),
 });
 
 /**
@@ -3916,6 +3913,8 @@ export const zPracticePageFeedbackServiceHomeFeedbackClosedState = z.enum([
 	"RESOLVED",
 	"MARKED",
 	"CLOSED",
+	"WORK_FINISHED",
+	"REMOVED",
 	"WITHDRAWN",
 	"COPY_ONLY",
 ]);
@@ -3938,8 +3937,16 @@ export const zHomeFeedback = z.object({
 	workspace: zHomeWorkspace,
 });
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoHomeFeedback = z.object({
+	content: z.array(zHomeFeedback),
+	nextCursor: z.string().optional(),
+});
+
 export const zHomeFeedbackList = z.object({
-	feedback: z.array(zHomeFeedback),
+	page: zCursorPageDtoHomeFeedback,
 	unavailable: z.array(zHomeWorkspace),
 });
 

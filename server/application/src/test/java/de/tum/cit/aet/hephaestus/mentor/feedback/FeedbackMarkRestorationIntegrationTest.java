@@ -1158,7 +1158,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     private void undo(UUID card) {
         asDeveloper(() -> {
             var answer = feedbackResponses.findCurrent(workspace.getId(), card).orElseThrow();
-            answers.undo(WorkspaceContext.fromWorkspace(workspace, null, null), card,
+            answers.undo(
+                    WorkspaceContext.fromWorkspace(workspace, null, null),
+                    card,
                     Objects.requireNonNull(answer.getAnswerId()));
         });
     }

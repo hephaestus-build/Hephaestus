@@ -89,20 +89,27 @@ public class PracticePageFeedbackBasis {
             items.add(card.getReviewedItemId());
             byFeedback.getOrDefault(card.getId(), List.of()).stream()
                     .map(edge -> byId.get(edge.getResultId()))
-                    .filter(Objects::nonNull).map(ResultFacts::itemId).forEach(items::add);
+                    .filter(Objects::nonNull)
+                    .map(ResultFacts::itemId)
+                    .forEach(items::add);
         });
-        var readable = itemsByRecipient.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey, entry -> recipientWork.read(workspaceId, entry.getKey(), entry.getValue()).readable()));
+        var readable = itemsByRecipient.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> recipientWork
+                                .read(workspaceId, entry.getKey(), entry.getValue())
+                                .readable()));
         Map<UUID, List<ResultFacts>> visible = new LinkedHashMap<>();
         byFeedback.forEach((feedbackId, support) -> {
             // Permission still covers the full basis when the card shows only some of its evidence.
             var card = cardViews.get(feedbackId);
             if (card != null) {
                 var allowed = readable.getOrDefault(card.getDeveloperId(), Set.of());
-                if (!allowed.contains(card.getReviewedItemId()) || support.stream().anyMatch(edge -> {
-                    var row = byId.get(edge.getResultId());
-                    return row == null || !allowed.contains(row.itemId());
-                })) return;
+                if (!allowed.contains(card.getReviewedItemId())
+                        || support.stream().anyMatch(edge -> {
+                            var row = byId.get(edge.getResultId());
+                            return row == null || !allowed.contains(row.itemId());
+                        })) return;
             }
             if (support.stream().allMatch(edge -> permitted.contains(edge.getResultId()))) {
                 var shown = support.stream()
@@ -202,10 +209,17 @@ public class PracticePageFeedbackBasis {
                 .collect(Collectors.toSet());
         var later = pageResults.later(workspaceId, developers, practiceIds, oldest.get(), now);
         var allowed = visibility.permitsAll(workspaceId, later, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var byDeveloper = later.stream().filter(row -> row.developerId() != null).collect(Collectors.groupingBy(
-                row -> Objects.requireNonNull(row.developerId()), Collectors.mapping(ResultFacts::itemId, Collectors.toSet())));
-        var readable = byDeveloper.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey, entry -> recipientWork.read(workspaceId, entry.getKey(), entry.getValue()).readable()));
+        var byDeveloper = later.stream()
+                .filter(row -> row.developerId() != null)
+                .collect(Collectors.groupingBy(
+                        row -> Objects.requireNonNull(row.developerId()),
+                        Collectors.mapping(ResultFacts::itemId, Collectors.toSet())));
+        var readable = byDeveloper.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> recipientWork
+                                .read(workspaceId, entry.getKey(), entry.getValue())
+                                .readable()));
         List<OpportunityRequest> requests = new ArrayList<>();
         for (Feedback piece : withEvidence) {
             List<ResultFacts> support = evidence.get(piece.getId());
@@ -218,8 +232,11 @@ public class PracticePageFeedbackBasis {
         // The check above already required current sources; the resolution reads no freshness of its own.
         return views.opportunities(
                 workspaceId,
-                later.stream().filter(row -> allowed.contains(row.id()) && row.developerId() != null
-                                && readable.getOrDefault(row.developerId(), Set.of()).contains(row.itemId()))
+                later.stream()
+                        .filter(row -> allowed.contains(row.id())
+                                && row.developerId() != null
+                                && readable.getOrDefault(row.developerId(), Set.of())
+                                        .contains(row.itemId()))
                         .toList(),
                 requests);
     }
