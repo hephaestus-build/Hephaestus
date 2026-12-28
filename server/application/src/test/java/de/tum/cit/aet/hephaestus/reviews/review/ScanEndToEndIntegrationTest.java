@@ -78,7 +78,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) -> Judgement.met());
         int calls = runtime.modelRequests();
 
-        var scan = scan(upstream, false, practice);
+        var scan = scan(upstream, practice);
 
         assertThat(awaitClosed(scan)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
@@ -107,7 +107,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) ->
                 path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
 
-        var scan = scan(upstream, false, practice);
+        var scan = scan(upstream, practice);
 
         assertThat(awaitClosed(scan))
                 .as("%s", sandbox.calls)
@@ -184,7 +184,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
         var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
         sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the helper is for"));
-        var scan = scan(upstream, false, practice);
+        var scan = scan(upstream, practice);
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         copyJudgedFile(scan, "src/Util.java", copies, problemsPerCopy);
 
@@ -217,8 +217,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=now() WHERE id=?", stopped.getId());
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        assertThatThrownBy(() -> scan(upstream, false, stopped)).isInstanceOf(ReviewRequestRejected.class);
-        var scan = scan(upstream, false);
+        assertThatThrownBy(() -> scan(upstream, stopped)).isInstanceOf(ReviewRequestRejected.class);
+        var scan = scan(upstream);
 
         assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
@@ -238,7 +238,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var practice = practice(upstream.workspace(), "clear-sources", List.of("src/**"), List.of("src/generated/**"));
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = scan(upstream, true, practice);
+        var scan = scan(upstream, practice);
 
         assertThat(awaitClosed(scan))
                 .as("%s", sandbox.calls)
@@ -263,7 +263,7 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = scan(upstream, false, oneFileBudget(), practice);
+        var scan = scan(upstream, oneFileBudget(), practice);
 
         assertThat(awaitClosed(scan))
                 .as("%s", sandbox.calls)

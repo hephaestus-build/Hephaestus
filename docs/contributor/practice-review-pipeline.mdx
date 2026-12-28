@@ -213,11 +213,7 @@ When the deadline alone stopped the practices of the run, the review ends with `
 Measured practices do not change the reason.
 
 A person's request selects every practice, with no such removal.
-At capture, each ready practice can keep its result instead of running.
-It keeps a result that a scan could also reuse (`ReuseCandidateQuery`) if the inputs match ([ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decisions 11 and 14).
-A scan also requires the same frozen work version.
-
-The membership becomes `REUSED`. If no practice is left, the review ends with no sandbox and no model call. Feedback composition covers only what the review measured, so a reused result sends nothing new.
+It measures each of them again, also when an earlier result is current.
 
 Adapters record item events after source sync establishes the recorded change.
 Repeated provider delivery does not create another event for the same item, name and version.
@@ -306,7 +302,6 @@ A scheduled batch pauses as a whole if the review model is unavailable or the wo
 For programs in an item review, the job keeps the available review model for feedback only.
 If the job has no such model, the results remain available. The composition run withholds feedback that needs that model.
 The review shows `NO_MODEL` for that feedback. A later model assignment cannot change the decision.
-A change of that model does not stop the reuse of a result of a practice without models.
 
 The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.
@@ -598,7 +593,7 @@ Nothing runs it again by itself.
 These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)):
 
 - The claim, after erasure and before every other refusal. A refused job is cancelled. An admitted composition is claimed only to withhold its feedback.
-- Both model bindings and the scan driver. A refused scan closes before reuse and budget.
+- Both model bindings and the scan driver. A refused scan closes before budget.
 - The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops. It also cancels a job that admitted nothing, with the team reason. An admitted job waits for its next claim, which withholds its feedback.
 - Result admission checks the team rule before a save.
   It records the reason for any open practice that it withholds.
@@ -616,7 +611,7 @@ One withheld source keeps the whole proof packet out of the read.
 When the restriction ends, the evidence is available again if it still passes the other checks.
 
 If a scan job's claim records `PERSON_ATTRIBUTION_UNKNOWN`, the scan closes with that reason after the job settles.
-The scan ends partial if it already has a judged or reused result.
+The scan ends partial if it already has a judged result.
 Otherwise, it ends cancelled.
 
 ## Capture evidence
@@ -2022,27 +2017,19 @@ A tick advances at most 20 scans. A scan whose tool the provider paused does not
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 
-For the same practice, reuse requires the same review digest, workflow package and model method.
 Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key). It does not require the same model method.
 After a change of the method, a scan still matches its problems, but it reports no problem as **Absent**.
 It matches them only when the listing of the earlier review was complete and has not expired.
 A scan does not check that the quoted text is gone, so a model that finds less proves no repair.
 
 If you change only the delivery settings, the digest and the key stay the same.
-Hephaestus can reuse the result and keep the problem history.
+Hephaestus keeps the problem history.
 The result keeps its original practice version.
 
-The practices module gives the keys (`PracticeMeanings`) and the versions with the same digest and workflow package (`ReviewDigests`).
+The practices module gives the keys (`PracticeMeanings`).
 The reviews module compares them and does not read `practice_version`.
 
-Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.
-Complete read coverage does not establish a complete dependency set.
-A workflow read gives no complete list of file dependencies for reuse.
-[ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 14, requires the same item version for scan reuse.
-
 The SCM adapter shares a pinned tree index across file versions and context grants.
-After the listing completes, reuse makes one pass with durable progress for each pair.
-A restarted scan continues that pass without repeating completed attempts.
 
 Each file job captures only its assigned files and the union of its practices' frozen context paths.
 The capture contains no repository inventory record.
@@ -2068,7 +2055,7 @@ A complete listing that would remove 20 percent or more of the earlier files is 
 Removing a file does not establish repair or absence of its problems.
 
 Comparison requires equal standard, selectors and frozen method, plus complete new proof at a changed version.
-Marks, reuse, withholding and missing reads do not prove absence.
+Marks, withholding and missing reads do not prove absence.
 Completed files in a partial scan can support comparison. The unreached remainder cannot.
 
 The [repository review guide](/user/repository-reviews) owns user procedures, report counts and export availability.

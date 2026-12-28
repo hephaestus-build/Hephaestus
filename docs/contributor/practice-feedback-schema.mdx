@@ -43,28 +43,27 @@ Standing skips an observation that was admitted in feedback mode Off or On reque
 A later mode change does not alter that record ([ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)).
 
 `review_item` owns the selected practice/item pairs and their proof references.
-Its stored states are LISTED, JUDGED, REUSED and WITHHELD.
-`ReviewItemState` owns the transition table, and `ReviewItem` changes its state only through `judge`, `reuse` and `withhold`.
+Its stored states are LISTED, JUDGED, WITHHELD and TRIED.
+`ReviewItemState` owns the transition table, and `ReviewItem` changes its state only through `judge`, `withhold` and `tried`.
 These methods refuse an illegal move.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a review item
-    accDescr: A selected pair starts in LISTED, or in WITHHELD when its plan refuses it. A save judges the listed pair. A match with an earlier review reuses it. A refusal or failure withholds it. JUDGED, REUSED and WITHHELD have no exit.
+    accDescr: A selected pair starts in LISTED, or in WITHHELD when its plan refuses it. A save judges the listed pair. A trial ends it as TRIED. A refusal or failure withholds it. JUDGED, TRIED and WITHHELD have no exit.
     [*] --> LISTED: selection
     [*] --> WITHHELD: plan refuses
     LISTED --> JUDGED: judge
-    LISTED --> REUSED: reuse
+    LISTED --> TRIED: trial
     LISTED --> WITHHELD: withhold
     JUDGED --> [*]
-    REUSED --> [*]
+    TRIED --> [*]
     WITHHELD --> [*]
 ```
 
 After closure, a remaining LISTED pair is Not reviewed.
 An outcome and a membership state are different facts.
 
-The `result_review_id` column gives the review whose results answer the pair. For a reused result, it names the earlier review.
 Report queries join through the membership and match results by review, practice and item.
 The aggregate report contains no second copy of quotes or detailed proof.
 
@@ -130,7 +129,6 @@ Deleting the copy deletes the decision and its message.
 Historical evidence uses `evidence_version=0` and retains unknown fields.
 New admission requires version 1.
 It never constructs strict current proof from missing historical coverage, roles or quotations.
-Archived proof cannot support scan reuse.
 
 ## Feedback and delivery
 

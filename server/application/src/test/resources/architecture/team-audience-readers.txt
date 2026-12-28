@@ -12,9 +12,8 @@ DeliveredFeedbackRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage 
 DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies FeedbackAudience.SHOWN; result and version ids only
 DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies FeedbackAudience.SHOWN
 EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job ends a withdrawn version's content in every review that holds it
-EndedVersionRepository#lockReviewAndReusers ALL_ROWS NEVER_SERVED the withdrawal job locks the review and every review that reuses its results
+EndedVersionRepository#lockReview ALL_ROWS NEVER_SERVED the withdrawal job locks the review
 EndedVersionRepository#resultIds ALL_ROWS NEVER_SERVED the withdrawal job deletes the results of a withdrawn version's review
-EndedVersionRepository#reviewsUsingResults ALL_ROWS NEVER_SERVED the withdrawal job finds every review that judged or reuses a withdrawn version's result
 EvidenceReceipts#currentCopy ALL_ROWS NEVER_SERVED a new attempt reads which practices of its own job are checked on the kept copy; practice ids only
 ExternalFeedbackPersonDataStore#unresolved ALL_ROWS NEVER_SERVED erasure names the review of a feedback copy whose provider write is unresolved, in its refusal; ids only
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc ALL_ROWS NEVER_SERVED the feedback gate and practice-page preparation read the basis of pieces they evaluate; they serve no row

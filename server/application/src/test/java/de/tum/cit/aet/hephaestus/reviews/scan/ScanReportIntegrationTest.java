@@ -718,11 +718,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(report.problemChanges().added()).isEqualTo(2);
     }
 
-    /** The scan has a result to reuse and a file to queue, and this build may do neither. */
+    /** The scan has a file to queue, and this build may not queue it. */
     @Test
     void shouldEndTheScanOfAnotherEngineAtItsNextTickAndAddNothingToIt(@Autowired ReviewJobLifecycleService lifecycle) {
-        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
-        var result = data.result(scenario, earlier);
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         var kept = data.result(scenario, scan);
         long workspace = scan.getWorkspaceId();

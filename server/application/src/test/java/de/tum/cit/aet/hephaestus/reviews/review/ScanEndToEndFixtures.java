@@ -374,14 +374,14 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /**
      * Requests a scan of the default branch as an admin does: of the {@code selected} practices, or of
-     * every scan practice when none is selected. Without {@code reuse} the sandbox judges every file again.
+     * every scan practice when none is selected.
      */
-    protected Scan scan(Upstream upstream, boolean reuse, Practice... selected) {
-        return scan(upstream, reuse, new BigDecimal("10"), selected);
+    protected Scan scan(Upstream upstream, Practice... selected) {
+        return scan(upstream, new BigDecimal("10"), selected);
     }
 
-    /** As {@link #scan(Upstream, boolean, Practice...)}, with the budget {@code budgetUsd}. */
-    protected Scan scan(Upstream upstream, boolean reuse, BigDecimal budgetUsd, Practice... selected) {
+    /** As {@link #scan(Upstream, Practice...)}, with the budget {@code budgetUsd}. */
+    protected Scan scan(Upstream upstream, BigDecimal budgetUsd, Practice... selected) {
         long workspace = upstream.workspace().getId();
         var id = reviewService.request(ReviewRequest.builder()
                 .workspaceId(workspace)

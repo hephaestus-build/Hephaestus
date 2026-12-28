@@ -776,12 +776,11 @@ A review sandbox sends the build in `X-Review-Engine`. If it differs or is missi
 
 A review keeps the digest of the build that started it.
 The first claim that starts work sets `review.engine_build` and adds the digest to each practice's method.
-A scan that looks for a result to reuse first sets the build before that lookup.
-Only a result from the same build can replace a new measurement. Results from different builds can still be compared.
+Results from different builds can still be compared.
 
 If a server with another digest claims the review, the review ends with `ENGINE_CHANGED`. It does not matter which build is newer.
 `ReviewEngines.check` compares the digest before the claim loads the plan or asks for the source, the budget or a model.
-For a scan, `ScanDriver` gets the same check each time it locks the scan, before it lists, reuses or queues anything.
+For a scan, `ScanDriver` gets the same check each time it locks the scan, before it lists or queues anything.
 If an erasure holds the copy lock, the claim defers the run and the scan waits for a later tick.
 A held review is checked at its first claim after the hold.
 The [upgrade guide](../admin/upgrade#reviews-that-wait-during-an-upgrade) distinguishes the initial migration from later engine changes.

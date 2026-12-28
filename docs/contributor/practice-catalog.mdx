@@ -112,7 +112,6 @@ The digest of any other definition starts with `v7:`.
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
 Java and TypeScript do not maintain separate canonical digest implementations.
-Reuse requires the same review digest, the same [workflow package](#workflow-packages) and the frozen model-slot method. It does not require the same practice version.
 
 ### Meaning key
 
@@ -237,7 +236,6 @@ It reads only `workspace_id`, `id` and `kind` from `practice`.
 `PracticeMeanings` compares versions by their [meaning key](#meaning-key).
 `withCurrentMeaning` keeps the versions that expect the same as the current version of their practice.
 `keys` gives the key of each version of a practice. A query can compare these keys without a read of `practice_version`.
-`ReviewDigests` gives the versions with the same review digest and workflow package. Only the reuse of a result asks it.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 

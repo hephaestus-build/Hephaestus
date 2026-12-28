@@ -331,7 +331,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var scheduledVersions = fileVersions(scheduled);
         var scheduledProblems = problemRows(scheduled);
         var scheduledFindings = sarifResults(scheduled);
-        var requested = scan(upstream, false, BUDGET);
+        var requested = scan(upstream, BUDGET);
         assertThat(awaitClosed(requested)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         assertThat(scheduledOutcomes)
@@ -381,7 +381,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
         var scheduled = recurringCheck(upstream, budget);
         awaitClosed(scheduled);
-        var requested = scan(upstream, false, budget);
+        var requested = scan(upstream, budget);
         awaitClosed(requested);
 
         assertStoppedAfterOneFile(upstream, scheduled, MAIN, UTIL);
@@ -415,7 +415,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         for (User reader : List.of(member, outsider, upstream.admin()))
             jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(reader));
         sandbox.judgeFiles((slug, path) -> Judgement.notMet(SUMMARY));
-        var reviewed = scan(upstream, false, BUDGET);
+        var reviewed = scan(upstream, BUDGET);
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         for (String content : contentOf(reviewed))
             get(upstream.admin(), upstream, content).expectStatus().isOk().expectBody(Void.class);

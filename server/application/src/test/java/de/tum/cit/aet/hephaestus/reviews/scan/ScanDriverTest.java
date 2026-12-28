@@ -133,7 +133,7 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     @Test
-    void waitsForTerminalProcessingBeforeReusingOrClosing() {
+    void waitsForTerminalProcessingBeforeQueueingOrClosing() {
         when(jobs.hasUnsettledInvocation(1, review.id())).thenReturn(true);
         driver.advance(state(1, 0, 0, false));
         verifyNoInteractions(budget, queue, scans, reviews);
@@ -394,9 +394,9 @@ class ScanDriverTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    /** #5527 row 4: a refused team scan reuses nothing, spends no budget, queues no file and says why it closed. */
+    /** #5527 row 4: a refused team scan spends no budget, queues no file and says why it closed. */
     @Test
-    void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeReuseOrBudget() {
+    void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeBudget() {
         var state = state(3, 0, 0, false);
         givenActive(state);
         when(budget.refusesTeamWork(state)).thenReturn(true);
@@ -432,20 +432,6 @@ class ScanDriverTest extends BaseUnitTest {
 
         assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
         verifyNoInteractions(budget, queue);
-    }
-
-    @Test
-    void shouldSkipReuseAfterATeamClaimCancelEvenWhenTheRuleNowPermitsWork() {
-        var state = state(3, 0, 1, false);
-        givenActive(state);
-        when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
-                        review.id(), 1L, ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
-                .thenReturn(true);
-
-        running().tick();
-
-        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(queue);
     }
 
     @Test

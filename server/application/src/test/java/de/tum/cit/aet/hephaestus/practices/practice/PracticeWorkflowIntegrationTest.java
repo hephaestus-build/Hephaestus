@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
@@ -70,9 +69,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     PracticeMeanings meanings;
-
-    @Autowired
-    ReviewDigests reviewDigests;
 
     @Autowired
     PracticeReviewDigest digests;
@@ -146,8 +142,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(meanings.withCurrentMeaning(workspace, Set.of(none, old, now, same, otherKey, again)))
                 .as("the package that was in use last with this check")
                 .containsExactlyInAnyOrder(now, same, again);
-        assertThat(reviewDigests.withSameDigest(workspace, now)).containsExactlyInAnyOrder(now, same, again);
-        assertThat(reviewDigests.withSameDigest(workspace, none)).containsExactly(none);
         assertThat(contract.sameQuestion(workspace, all))
                 .isEqualTo(Map.of(
                         none, Set.of(none),

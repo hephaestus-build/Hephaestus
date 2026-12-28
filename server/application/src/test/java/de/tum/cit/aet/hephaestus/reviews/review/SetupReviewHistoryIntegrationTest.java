@@ -50,7 +50,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         var reviewedItems = normalised(items(reviewed));
         var reviewedProblems = normalised(problems(reviewed));
         String reviewedSarif = sarif(reviewed);
-        var today = scan(upstream, false, BUDGET, practice);
+        var today = scan(upstream, BUDGET, practice);
         assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         assertThat(baseline(reviewed)).isNull();
@@ -79,7 +79,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         // Newer reviews of the same repository that the setup's history must not list.
         var other = review(request(upstream, otherSetup));
         assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var today = scan(upstream, true, BUDGET, practice);
+        var today = scan(upstream, BUDGET, practice);
         assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         var history = summaries
@@ -108,7 +108,7 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         UUID otherSetup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var today = scan(upstream, false, BUDGET, practice);
+        var today = scan(upstream, BUDGET, practice);
         assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var other = review(request(upstream, otherSetup));
         assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
@@ -131,11 +131,11 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var earlier = scan(upstream, false, BUDGET, practice);
+        var earlier = scan(upstream, BUDGET, practice);
         assertThat(awaitClosed(earlier)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var reviewed = review(request(upstream, setup));
         assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        var later = scan(upstream, false, BUDGET, practice);
+        var later = scan(upstream, BUDGET, practice);
         assertThat(awaitClosed(later)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         assertThat(baseline(reviewed)).isNull();

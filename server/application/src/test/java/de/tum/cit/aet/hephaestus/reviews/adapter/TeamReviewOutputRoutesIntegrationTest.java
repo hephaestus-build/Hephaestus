@@ -290,22 +290,22 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A later review that reuses an observation stays readable after the version that the observation cites ends. An
+     * An observation stays readable after the version that it cites ends. An
      * expiry date passes without a write, so until the hourly job ends the version its element rows are still stored.
      * The anchors then keep their version's number and name no label.
      */
     @Test
     void shouldNameNoLabelButTheVersionNumberOnceAnObservationsVersionIsPastItsExpiryDate() {
-        var reused = anchoredObservation(true);
-        UUID cited = reused.anchors().getFirst().versionId();
+        var fixture = anchoredObservation(true);
+        UUID cited = fixture.anchors().getFirst().versionId();
         assertThat(jdbc.update(
                         "UPDATE team_item_version SET expires_at = now() - interval '1 minute' WHERE id = ?", cited))
                 .isOne();
 
-        assertThat(memberBody(reused.reviewId())).contains("\"label\":null").doesNotContain(LABEL);
-        assertThat(memberResult(reused).path("anchors"))
+        assertThat(memberBody(fixture.reviewId())).contains("\"label\":null").doesNotContain(LABEL);
+        assertThat(memberResult(fixture).path("anchors"))
                 .as("the same anchors, with their version's number and no label")
-                .isEqualTo(wire(reused, null));
+                .isEqualTo(wire(fixture, null));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM team_element e JOIN team_snapshot s ON s.id = e.snapshot_id"
                                 + " WHERE s.version_id = ? AND e.label = ?",
@@ -317,25 +317,25 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A withdrawal deletes the version's snapshots. The reused observation keeps each cited place as an anchor with its
+     * A withdrawal deletes the version's snapshots. The observation keeps each cited place as an anchor with its
      * version's number, and with no snapshot and no label, so the reader sees that it is no longer available.
      */
     @Test
     void shouldKeepEachCitedPlaceWithoutSnapshotOrLabelOnceAnObservationsVersionIsWithdrawn() {
-        var reused = anchoredObservation(true);
-        UUID cited = reused.anchors().getFirst().versionId();
+        var fixture = anchoredObservation(true);
+        UUID cited = fixture.anchors().getFirst().versionId();
         assertThat(jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", cited))
                 .isOne();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_snapshot WHERE version_id = ?", Long.class, cited))
                 .as("the withdrawal deleted the snapshots")
                 .isZero();
 
-        assertThat(memberBody(reused.reviewId()))
+        assertThat(memberBody(fixture.reviewId()))
                 .contains("\"snapshotId\":null")
                 .doesNotContain(LABEL);
-        assertThat(memberResult(reused).path("anchors")).isEqualTo(wire(gone(reused), null));
-        assertThat(portObservation(reused).anchors())
-                .containsExactlyElementsOf(gone(reused).anchors());
+        assertThat(memberResult(fixture).path("anchors")).isEqualTo(wire(gone(fixture), null));
+        assertThat(portObservation(fixture).anchors())
+                .containsExactlyElementsOf(gone(fixture).anchors());
     }
 
     /** An anchor needs its version's number: one that names a version that the workspace does not store is dropped. */
@@ -356,7 +356,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(row.path("anchors")).isEqualTo(json.createArrayNode());
     }
 
-    /** An anchored observation that the second review reuses, as the member route first reads it. */
+    /** A review as the member route first reads it. */
     private String memberBody(UUID review) {
         return Objects.requireNonNull(results(a, review)
                 .expectStatus()

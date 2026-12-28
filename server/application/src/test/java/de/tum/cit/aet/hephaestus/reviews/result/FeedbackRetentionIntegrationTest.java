@@ -377,7 +377,6 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    /** A newer review of the same item that reused {@code resultId}, still running or completed. */
     private boolean exists(String table, UUID id) {
         return Boolean.TRUE.equals(
                 jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + table + " WHERE id = ?)", Boolean.class, id));
