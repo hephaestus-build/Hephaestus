@@ -25,7 +25,7 @@ public record ActivityScope(
     }
 
     public ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Long> repositoryIds) {
-        this(workspaceId, actorIds, teamIds, repositoryIds, null, WithoutAccount.SHOWN);
+        this(workspaceId, actorIds, teamIds, repositoryIds, null, false, WithoutAccount.SHOWN);
     }
 
     public ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds) {
@@ -33,7 +33,7 @@ public record ActivityScope(
     }
 
     static ActivityScope published(long workspaceId, Set<Long> repositoryIds, WithoutAccount withoutAccount) {
-        return new ActivityScope(workspaceId, Set.of(), Set.of(), repositoryIds, null, withoutAccount);
+        return new ActivityScope(workspaceId, Set.of(), Set.of(), repositoryIds, null, true, withoutAccount);
     }
 
     ActivityScope of(Set<Long> actors) {
