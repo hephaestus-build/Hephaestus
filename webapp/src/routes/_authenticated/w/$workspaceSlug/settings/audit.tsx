@@ -41,10 +41,7 @@ function WorkspaceAuditPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader
-				title={PAGE_LABELS["workspace-audit-log"]}
-				description="A permanent record of who changed workspace settings."
-			/>
+			<PageHeader title={PAGE_LABELS["workspace-audit-log"]} />
 
 			<ConfigAuditPanel
 				search={search}
