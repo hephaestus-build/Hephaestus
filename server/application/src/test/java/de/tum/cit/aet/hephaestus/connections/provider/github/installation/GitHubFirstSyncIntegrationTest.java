@@ -56,9 +56,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,8 +69,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -84,6 +80,7 @@ import reactor.core.publisher.Mono;
 /** Every way to a source connection starts exactly one sync of the workspace. */
 @MockitoBean(
         types = {
+            GitHubDeletionSweepService.class,
             GitHubHeadCheckRunsReread.class,
             GitHubIssueDependencySyncService.class,
             GitHubIssueTypeSyncService.class,
@@ -97,26 +94,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
     private static final String GITLAB = "https://first-sync.gitlab.example.test";
 
-    /** One thread, so a second request leaves a second job. Two threads could let the job lock hide it. */
-    @TestBean(name = "monitoringExecutor")
-    private @Nullable ThreadPoolTaskExecutor monitoringExecutor;
-
-    static ThreadPoolTaskExecutor monitoringExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(1);
-        executor.setMaxPoolSize(1);
-        executor.setThreadNamePrefix("test-monitoring-");
-        executor.initialize();
-        return executor;
-    }
-
     @MockitoSpyBean
     private GitHubAppTokenService appTokens;
 
     @MockitoBean
     private GitHubDataSyncService dataSync;
 
-    @MockitoBean
+    @Autowired
     private GitHubDeletionSweepService deletionSweep;
 
     @MockitoBean
@@ -539,9 +523,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
     }
 
-    /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */
-    private void assertJobs(long workspaceId, String... types) throws Exception {
-        Objects.requireNonNull(monitoringExecutor).submit(() -> {}).get(30, TimeUnit.SECONDS);
+    /** The shared test executor runs the requested syncs inline. */
+    private void assertJobs(long workspaceId, String... types) {
         assertThat(jdbc.queryForList(
                         "SELECT type FROM sync_job WHERE workspace_id = ? ORDER BY id", String.class, workspaceId))
                 .containsExactly(types);
