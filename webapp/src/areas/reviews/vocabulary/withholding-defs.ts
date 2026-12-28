@@ -2,6 +2,7 @@ import {
 	ArchiveIcon,
 	HistoryIcon,
 	BrushCleaningIcon,
+	CircleEllipsisIcon,
 	CircleSlashIcon,
 	UserIcon,
 	VolumeOffIcon,
@@ -17,7 +18,8 @@ export type WithholdingFamily =
 	| "POLICY"
 	| "PERSON"
 	| "ADMIN_CORRECTION"
-	| "HOUSEKEEPING";
+	| "HOUSEKEEPING"
+	| "OTHER";
 
 /**
  * The filter grain over the withholding reasons. Each family answers "who decided", which is the cut
@@ -65,6 +67,12 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		description:
 			"The pipeline dropped it: an empty body, nothing new to say, a conversation that never came, or feedback it could not write or confirm.",
 	},
+	OTHER: {
+		label: "Other reason",
+		icon: CircleEllipsisIcon,
+		badgeVariant: "outline",
+		description: "The person’s choice, nothing new to say, or nobody who could get the feedback.",
+	},
 };
 
 const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
@@ -107,7 +115,8 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	REACTED_NOT_APPLICABLE: "PERSON",
 	RESULT_MARKED_INCORRECT: "ADMIN_CORRECTION",
 	COMPOSER_WITHHELD: "HOUSEKEEPING",
-	NOT_SENT_AGAIN: "HOUSEKEEPING",
+	// The server gives this one reason for the person’s choices and for causes of the pipeline.
+	NOT_SENT_AGAIN: "OTHER",
 	NOTHING_NEW: "HOUSEKEEPING",
 	REPEATS_DELIVERED_NOTE: "HOUSEKEEPING",
 	PUBLIC_HISTORY_CHANGED: "HOUSEKEEPING",
@@ -305,6 +314,7 @@ const WITHHOLDING_FAMILY_REASONS: Record<WithholdingFamily, WithholdingReason[]>
 	PERSON: [],
 	ADMIN_CORRECTION: [],
 	HOUSEKEEPING: [],
+	OTHER: [],
 };
 for (const reason of Object.keys(REASON_FAMILY).filter(isWithholdingReason)) {
 	WITHHOLDING_FAMILY_REASONS[withholdingFamily(reason)].push(reason);

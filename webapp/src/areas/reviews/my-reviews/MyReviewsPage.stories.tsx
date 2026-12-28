@@ -134,7 +134,7 @@ export const NoObservation = meta.story({
 							slug: "handover",
 							name: "Clear handover",
 							status: "WITHHELD",
-							reason: "CONSENT_WITHHELD",
+							reason: "ROLE_UNAVAILABLE",
 						},
 					],
 				},
@@ -142,11 +142,7 @@ export const NoObservation = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(
-				"Not reviewed: consent to read this work is missing. It says nothing about the work.",
-			),
-		).toBeVisible();
+		await expect(canvas.getByText("Not reviewed. This says nothing about the work.")).toBeVisible();
 	},
 });
 export const FeedbackHeldBack = meta.story({

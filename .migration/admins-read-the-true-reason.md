@@ -11,6 +11,7 @@ Do not keep a server of the previous release running after the migration. It can
 
 The upgrade deletes each withdrawal of a figure or a half-year from **Hephaestus in numbers**.
 If the page is on, it shows three exact totals of the instance to anyone after the upgrade: workspaces, developers whose work was reviewed, and reviewed work.
+While fewer than 5 developers had their work reviewed, the page shows no figure.
 A total also counts what you withdrew earlier. You can no longer withdraw a single figure.
 
 If a withdrawn figure must stay out of the public page, turn the page off before the upgrade:

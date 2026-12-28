@@ -9,6 +9,9 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -48,6 +51,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -119,6 +123,9 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     private ConnectionRepository connections;
 
     @Autowired
+    private IdentityProviderRepository identityProviders;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     private Workspace workspace;
@@ -136,7 +143,11 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         owner = persistUser("slack-chan-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "slack-chan-" + System.nanoTime(), "Slack Channel Test", "slack-chan-org", AccountType.ORG, owner);
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, null));
+        connect("T1");
+    }
+
+    private void connect(String teamId) {
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -180,34 +191,135 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithAdminUser
     void shouldNameThePeopleOfTheWorkspaceWhoOptedOut() {
         ensureAdminMembership(workspace);
-        Workspace other = createWorkspace(
+        long slack = slackProvider();
+        link(slack, "T1", "U-LINKED", "Ada");
+        eraseIn(slack, "T1", "U-ERASED");
+        optOut(workspace, "U-LINKED", true, 3);
+        optOut(workspace, "U-ERASED", true, 2);
+        optOut(workspace, "U-UNLINKED", true, 1);
+        optOut(workspace, "U-IN", false, 0);
+        optOut(otherWorkspace(), "U-OTHER", true, 0);
+
+        assertThat(readOptOuts())
+                .containsExactly(
+                        new SlackOptOutDTO("U-LINKED", "Ada", OPTED_OUT.plusSeconds(3)),
+                        new SlackOptOutDTO("U-UNLINKED", null, OPTED_OUT.plusSeconds(1)));
+    }
+
+    /** A choice names no team, and in another team the same Slack user ID can be another person. */
+    @Test
+    @WithAdminUser
+    void shouldNameNobodyFromAnotherTeamAfterAReconnect() {
+        ensureAdminMembership(workspace);
+        long slack = slackProvider();
+        link(slack, "T1", "U-FIRST", "Ada");
+        link(slack, "T2", "U-SECOND", "Grace");
+        eraseIn(slack, "T1", "U-ERASED-BEFORE");
+        eraseIn(slack, "T2", "U-ERASED-NOW");
+        for (var user : List.of("U-FIRST", "U-SECOND", "U-ERASED-BEFORE", "U-ERASED-NOW"))
+            optOut(workspace, user, true, 0);
+        var first = connections
+                .findByProviderAccount(workspace.getId(), IntegrationKind.SLACK, "T1")
+                .orElseThrow();
+        ConnectionFixtures.reachState(first, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(first);
+        connect("T2");
+
+        assertThat(readOptOuts())
+                .containsExactlyInAnyOrder(
+                        new SlackOptOutDTO("U-FIRST", null, OPTED_OUT),
+                        new SlackOptOutDTO("U-SECOND", null, OPTED_OUT));
+    }
+
+    /** Slack can use one channel ID in two teams, so the count needs the workspace and the team. */
+    @Test
+    void shouldCountTheStoredMessagesOfAChannelInItsWorkspaceAndTeam() {
+        long mine = workspace.getId();
+        long other = otherWorkspace().getId();
+        for (var ts : List.of("100.1", "100.2", "100.3"))
+            messageRepository.insertIfAbsent(mine, "T1", "C1", ts, null, "U1", null, "hello");
+        messageRepository.insertIfAbsent(mine, "T1", "C2", "100.1", null, "U1", null, "hello");
+        messageRepository.insertIfAbsent(mine, "T2", "C1", "100.4", null, "U1", null, "hello");
+        messageRepository.insertIfAbsent(other, "T1", "C1", "100.5", null, "U1", null, "hello");
+        jdbc.update("UPDATE slack_message SET deleted_at=now() WHERE workspace_id=? AND slack_ts='100.3'", mine);
+
+        assertThat(messageRepository.countByChannel(mine, "T1"))
+                .extracting(count -> count.getChannelId() + " " + count.getMessages())
+                .containsExactlyInAnyOrder("C1 2", "C2 1");
+    }
+
+    private static final Instant OPTED_OUT = Instant.parse("2020-01-01T00:00:00Z");
+
+    private Workspace otherWorkspace() {
+        return createWorkspace(
                 "slack-other-" + System.nanoTime(),
                 "Other",
                 "other-org",
                 AccountType.ORG,
                 persistUser("other-owner-" + System.nanoTime()));
-        Instant decided = Instant.parse("2020-01-01T00:00:00Z");
-        for (var choice : List.of(
-                List.of(workspace.getId(), "U-OUT", true),
-                List.of(workspace.getId(), "U-IN", false),
-                List.of(other.getId(), "U-OTHER", true)))
-            jdbc.update(
-                    "INSERT INTO slack_participant_consent (workspace_id, slack_user_id, ingestion_opted_out, decided_at)"
-                            + " VALUES (?,?,?,?)",
-                    choice.get(0),
-                    choice.get(1),
-                    choice.get(2),
-                    Timestamp.from(decided));
+    }
 
-        webTestClient
-                .get()
-                .uri("/workspaces/{slug}/slack/channels/opt-outs", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
+    private void optOut(Workspace chosenIn, String slackUserId, boolean optedOut, long later) {
+        jdbc.update(
+                "INSERT INTO slack_participant_consent (workspace_id, slack_user_id, ingestion_opted_out, decided_at)"
+                        + " VALUES (?,?,?,?)",
+                chosenIn.getId(),
+                slackUserId,
+                optedOut,
+                Timestamp.from(OPTED_OUT.plusSeconds(later)));
+    }
+
+    private long slackProvider() {
+        return Objects.requireNonNull(identityProviders
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
+                .getId());
+    }
+
+    private void link(long slack, String teamId, String slackUserId, String name) {
+        long account = Objects.requireNonNull(
+                jdbc.queryForObject("INSERT INTO account(display_name) VALUES (?) RETURNING id", Long.class, name));
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                        + " VALUES (?,?,?,?,now(),'MANUAL')",
+                account,
+                slack,
+                slackUserId,
+                teamId);
+    }
+
+    private void eraseIn(long slack, String teamId, String slackUserId) {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                        + " VALUES (?,?,?,?,'ERASED')",
+                UUID.randomUUID(),
+                slack,
+                slackUserId,
+                teamId);
+    }
+
+    private List<SlackOptOutDTO> readOptOuts() {
+        return Objects.requireNonNull(optOuts()
                 .expectStatus()
                 .isOk()
                 .expectBodyList(SlackOptOutDTO.class)
-                .isEqualTo(List.of(new SlackOptOutDTO("U-OUT", null, decided)));
+                .returnResult()
+                .getResponseBody());
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldNotTellAMemberWhoOptedOut() {
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+
+        optOuts().expectStatus().isForbidden();
+    }
+
+    private WebTestClient.ResponseSpec optOuts() {
+        return webTestClient
+                .get()
+                .uri("/workspaces/{slug}/slack/channels/opt-outs", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
     }
 
     @Test

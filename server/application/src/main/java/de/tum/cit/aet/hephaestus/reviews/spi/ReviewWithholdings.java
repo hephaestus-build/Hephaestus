@@ -144,11 +144,12 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
-     * The reason for a research dataset, which can leave the workspace. It is null when a person's own choice held the
-     * practice back, because only a workspace admin reads who turned AI off (ADR 0202).
+     * The reason for a reader who is not an admin of the workspace: a member on their own page, or a research dataset.
+     * The missing consent can be another person's, and only an admin reads who turned AI off (ADR 0202). So it reads as
+     * a role that no eligible person holds, a reason that other practices have too.
      */
     public static @Nullable String outsideAdministration(@Nullable String stored) {
-        return CONSENT_WITHHELD.equals(stored) ? null : stored;
+        return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
     }
 
     private ReviewWithholdings() {}

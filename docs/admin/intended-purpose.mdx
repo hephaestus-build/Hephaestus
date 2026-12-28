@@ -57,10 +57,7 @@ The reader already sees the same people by name, so the count tells them nothing
 - The people in the practice review scope.
 - The authors of the pull requests that a named person reviewed.
 
-Some counts are not shown at all:
-
-- The people that the public activity page leaves out, and the contributors that it does not name.
-- The members who opted out of Slack message use, and the messages stored for each Slack channel.
+The public activity page does not count the people that it leaves out.
 
 ### What the floor does not stop
 
@@ -102,7 +99,8 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
   A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
   If no points remain, the feedback screens give the same reason as when the composer has nothing new to say.
 - Admins see one reason when feedback was not sent because of a person's settings. Other causes have the same reason.
-  A missing comment or a missing review does not tell why it is missing.
+  A missing comment does not tell why it is missing.
+  The history of a piece of work can say that a person's AI choice did not allow a review.
   Do not ask a person about it, and do not use it to judge them.
 - No admin route returns a person's conversation, Practice profile or private feedback. A person cannot share a conversation with an admin in Hephaestus.
 
@@ -123,7 +121,8 @@ Members see a secret GitHub team only when they are in it.
 | **Practice reviews**, **Feedback** | The developer of feedback on the work | The feedback, its delivery status, and the observations of operational reviews and of the admin's teams that it rests on |
 | **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
-| **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
+| **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they chose to show or to hide, or did not answer yet |
+| **Integrations**, Slack | The people who opted out of Slack message use | Slack user ID, the time of the choice, and the name of the linked account if Hephaestus knows it |
 | **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
 | **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name and the provider login |
 | **Instance settings**, and the API of **Integrations** and **Failed events** | The admin that acted, by account ID | Who changed silent mode, started a sync, changed a Slack channel, or sent an event again |

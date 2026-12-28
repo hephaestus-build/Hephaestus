@@ -12,8 +12,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Map;
@@ -182,7 +185,8 @@ public class ReviewLiveQueryService {
                 .map(row -> {
                     var count = counts.get(row.getPracticeId());
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
-                    var reason = row.shownReason(refusals.get(row.getPracticeId()));
+                    var stored = row.shownReason(refusals.get(row.getPracticeId()));
+                    var reason = grant.scope() == Scope.OWN ? ownReason(stored) : stored;
                     long listed = count == null ? 0 : count.getListed();
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
                     // Every item of an ended practice is finished, whether a result waits for it or not.
@@ -198,6 +202,16 @@ public class ReviewLiveQueryService {
                             counted ? Math.toIntExact(listed - pending) : null);
                 })
                 .toList();
+    }
+
+    /**
+     * The reason on a person's own page. It can come from another person's part of the work, so it names neither a missing
+     * consent nor what a refused candidate tried to record.
+     */
+    private static @Nullable String ownReason(@Nullable String stored) {
+        return CandidateRefusal.isWireValue(stored)
+                ? ReviewStopReason.RESULT_WITHHELD.name()
+                : ReviewWithholdings.outsideAdministration(stored);
     }
 
     /** The name in the version that the review reads, as the read beside it names the practice. */

@@ -636,16 +636,19 @@ If a writer refuses AI, the model gateway sends nothing:
 ### Who reads the reason
 
 An admin of the workspace reads the stored reason, as [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 says.
-A research dataset gives no reason for a practice with `CONSENT_WITHHELD`.
+A person on their own page and a research dataset read `ROLE_UNAVAILABLE` for a practice with `CONSENT_WITHHELD`.
+The missing consent can be another person's.
 The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
-Three reads do not follow rule 1 yet:
+Five reads do not follow rule 1 yet:
 
 | Stored | An admin reads | Where |
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
 | The usage and the jobs of a personal review | No usage and no jobs. The cost of the whole review stays, and its `progress` | Review detail (`ReviewRunDetails`) |
 | The steps of a personal review | None of them | The steps of a review, over HTTP and MCP (`ReviewRunDetails`) |
+| The content of a board review | Only the status, the cost, the coverage and the UTC day | The shared pages for reviews |
+| A figure that comes from 1 to 4 reviews | No figure | Overview and review timing (`ReviewFloor`) |
 
 The facts of a document or a Slack thread come from the stored work. They do not change with a person's AI choice.
 

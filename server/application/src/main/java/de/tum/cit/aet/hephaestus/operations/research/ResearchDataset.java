@@ -58,7 +58,7 @@ record ResearchDataset(
             "FREE_TEXT_EXCLUDED",
             // A Disagree reads as no resolution. Feedback that an answer or a personal setting held back reads as
             // NOT_SENT_AGAIN, as feedback that no person held back does. A practice that a missing consent held back
-            // has no reason.
+            // reads as ROLE_UNAVAILABLE.
             "DISAGREEMENTS_EXCLUDED",
             "REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED",
             // evidenceVersion 0 was migrated: the capture contract was not established for it.

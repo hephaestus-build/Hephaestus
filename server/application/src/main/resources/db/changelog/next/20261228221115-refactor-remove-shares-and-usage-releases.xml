@@ -9,7 +9,10 @@
                     selections_json = (CAST(selections_json AS jsonb) - 'support_share' - 'support_share_received')::text,
                     counts_json = (CAST(counts_json AS jsonb) - 'support_share' - 'support_share_received')::text,
                     completed_json = (CAST(completed_json AS jsonb) - 'support_share' - 'support_share_received')::text
-                WHERE state IN ('PREVIEW', 'ERASING', 'FAILED');
+                WHERE state IN ('PREVIEW', 'ERASING', 'FAILED')
+                    AND (jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['support_share', 'support_share_received'])
+                        OR jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['support_share', 'support_share_received'])
+                        OR jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['support_share', 'support_share_received']));
             ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;</sql>
         <dropTable tableName="support_share"/>
         <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>

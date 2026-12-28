@@ -133,10 +133,9 @@ public class FeedbackStoreService implements FeedbackStore {
             if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
             return;
         }
-        if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent())
-            throw conflict("Hephaestus is still sending this feedback.");
         if (row.getDestination() != FeedbackDestination.ON_WORK
                 || (row.getState() != FeedbackState.FAILED && row.getState() != FeedbackState.DELIVERED)
+                || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
                 || children.stream()
                         .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                                 || (c.getState() == FeedbackCopyState.FAILED
@@ -154,6 +153,7 @@ public class FeedbackStoreService implements FeedbackStore {
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
     }
 
+    /** One answer for each reason, because the feedback detail does not show a removal that the developer asked for. */
     private static ResponseStatusException notRetryable() {
         return conflict("This feedback cannot be retried.");
     }

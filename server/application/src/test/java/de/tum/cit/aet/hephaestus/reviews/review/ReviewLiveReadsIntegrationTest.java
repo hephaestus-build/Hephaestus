@@ -158,6 +158,30 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(own.path("results")).isEmpty();
     }
 
+    /** One missing consent withholds every open practice of the review, also those about the other contributors. */
+    @Test
+    void shouldGiveOnlyAnAdminTheMissingConsentThatAnotherContributorCaused() {
+        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", first);
+        withholdAll("CONSENT_WITHHELD");
+
+        assertThat(reasons(readLive(ownPath(), second))).containsExactly("ROLE_UNAVAILABLE");
+        assertThat(reasons(readLive(staffPath(), admin))).containsExactly("CONSENT_WITHHELD", "CONSENT_WITHHELD");
+
+        withholdAll("met_on_incomplete_capture");
+        assertThat(reasons(readLive(ownPath(), second))).containsExactly("RESULT_WITHHELD");
+    }
+
+    private void withholdAll(String reason) {
+        jdbc.update("UPDATE review_practice SET status='WITHHELD', reason=? WHERE review_id=?", reason, review.getId());
+    }
+
+    private static List<String> reasons(JsonNode live) {
+        return live.path("practices")
+                .valueStream()
+                .map(practice -> practice.path("reason").asString())
+                .toList();
+    }
+
     /** The one who asks for a review of another person's work learns what the review list tells them: its status. */
     @Test
     void shouldShowTheRequesterOfAnotherPersonsReviewOnlyItsStatus() {

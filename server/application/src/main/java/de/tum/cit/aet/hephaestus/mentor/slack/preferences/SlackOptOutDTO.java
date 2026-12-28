@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 public record SlackOptOutDTO(
         @NonNull @Schema(description = "Slack user ID") String slackUserId,
 
-        @Schema(description = "The name on the Hephaestus account, or null when no account is linked") @Nullable
+        @Schema(description = "The name on the Hephaestus account, or null when no linked account is known") @Nullable
         String name,
 
         @NonNull @Schema(description = "When the person opted out")
