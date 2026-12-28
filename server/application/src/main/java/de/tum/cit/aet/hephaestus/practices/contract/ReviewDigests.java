@@ -4,8 +4,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Which versions of a practice are the same check. This decides only whether an earlier result can be used in place of a
- * new check. {@link Practices#meanings} says which versions expect the same.
+ * Compares the checks of saved practice versions for result reuse and trial comparison.
+ * {@link Practices#meanings} says which versions expect the same.
  */
 public interface ReviewDigests {
     /**

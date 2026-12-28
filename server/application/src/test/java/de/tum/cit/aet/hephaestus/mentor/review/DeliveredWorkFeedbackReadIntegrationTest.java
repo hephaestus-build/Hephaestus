@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -56,7 +57,10 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     private DeliveredWorkFeedbackRepository ledger;
 
     @Autowired
-    private FeedbackPractices practices;
+    private Practices practices;
+
+    @Autowired
+    private FeedbackPractices feedbackPractices;
 
     @Autowired
     private PracticeVersionService versions;
@@ -90,13 +94,13 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         var newer = piece(1, onScenario);
         long checkedId = Objects.requireNonNull(second.getCurrentVersion().getId());
         var checkedIds = Set.of(checkedId);
-        var before = practices.feedbackContext(scenario.workspace().getId(), checkedIds);
+        var before = feedbackPractices.feedbackContext(scenario.workspace().getId(), checkedIds);
         assertThat(before.values()).extracting(context -> context.name()).containsExactly("Checked title");
         versions.append(second, DefinitionTestFixtures.definition("Later title", "Later criteria."), null);
 
         var read = read();
 
-        assertThat(practices.feedbackContext(scenario.workspace().getId(), checkedIds))
+        assertThat(feedbackPractices.feedbackContext(scenario.workspace().getId(), checkedIds))
                 .isEqualTo(before);
         var checked = new DeliveredFeedbackPracticeDTO(scenario.practice().getSlug(), "Describe the change");
         assertThat(read).extracting(DeliveredWorkFeedbackItemDTO::id).containsExactly(newer, piece);

@@ -12,7 +12,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Answers ReviewDigests from the trial reviews that Reviews stores. */
+/** Answers trial queries from the trial reviews that Reviews stores. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
