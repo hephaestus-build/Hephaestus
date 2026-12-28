@@ -190,17 +190,27 @@ export const PartialScan = meta.story({
 	},
 });
 
+async function expectButtonsAboveLink({ canvas }: Pick<StoryContext, "canvas">) {
+	const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
+	const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
+	await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+		link.getBoundingClientRect().top,
+	);
+}
+
 /** Stacked on a phone, the row's buttons end above the link that opens it. */
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async (context) => {
 		await expectNoPageOverflow();
-		const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
-		const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
-		await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-			link.getBoundingClientRect().top,
-		);
+		await expectButtonsAboveLink(context);
 	},
+});
+
+/** The widest table that still stacks its rows, such as in a wide panel. */
+export const StackedAtItsWidest = meta.story({
+	decorators: [(Story) => <div className="w-167.5">{Story()}</div>],
+	play: expectButtonsAboveLink,
 });
 
 export const OpenInThePanel = meta.story({

@@ -101,8 +101,8 @@ export function RecordRowActions({
 		// `relative z-10` lifts them over a list row's stretched link. Each is the app's default icon
 		// button, 32 px, apart enough that a press meant for one never lands on its neighbour.
 		// The margin takes the button's height out of the row, so its middle meets the first line of text.
-		// A stacked row (`STACKED`) keeps the height: its link is the next line, and the buttons would cover it.
-		<span className="relative z-10 -my-2 inline-flex items-center gap-2 align-top @max-[38rem]:my-0">
+		// A row that `RecordTable` stacks keeps the height: its link is the next line, and the buttons would cover it.
+		<span className="relative z-10 -my-2 inline-flex items-center gap-2 align-top @max-2xl:my-0">
 			{selection !== undefined && <ReviewSelectToggle selection={selection} name={name} />}
 			<DetailStackLink
 				entry={traceLevel(record)}
