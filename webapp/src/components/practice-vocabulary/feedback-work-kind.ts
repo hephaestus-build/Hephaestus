@@ -11,7 +11,7 @@ export const workKey = (ref: Pick<ItemRef, "id" | "kind">) => `${ref.kind} ${ref
 /** What a feedback card's head says about the work the pattern recurs in. */
 export interface WorkSeenIn<TRef extends WorkRef = WorkRef> {
 	/**
-	 * "Recurring in three pull requests", "Recurring in one merge request": a word below ten, as the
+	 * "Recurring in three pull requests", "Seen on one merge request": a word below ten, as the
 	 * card's other numbers in prose (`count`).
 	 */
 	label: string;
@@ -43,7 +43,10 @@ export function workSeenIn<TRef extends WorkRef>(
 	const [provider] = providers.size === 1 ? providers : [undefined];
 	const noun = itemKindNoun(kind, pieces.length, provider);
 	return {
-		label: `Recurring in ${count(pieces.length, noun, noun)}`,
+		label:
+			pieces.length === 1
+				? `Seen on one ${noun}`
+				: `Recurring in ${count(pieces.length, noun, noun)}`,
 		icon: itemKindIcon(kind),
 		pieces,
 		these: `${pieces.length === 1 ? "this" : "these"} ${noun}`,

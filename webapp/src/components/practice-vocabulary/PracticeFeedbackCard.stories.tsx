@@ -115,10 +115,7 @@ export const SeenOnly = meta.story({
 /**
  * New feedback, nothing clean yet: the "New" badge and the wash in the accent. The top says
  * what it is about, with the whole explanation under "Why this was raised" and the practice's own
- * words as a small link. The tinted band says the next step;
- * "Work reviewed for this practice" under it holds the timeline on the left and the clean meter with the
- * reader's own answers on the right; the footer holds the ratings as quiet icon buttons. Thin
- * rules: above and below the band, and above the footer.
+ * words as a small link. The answers follow the next step. The rating is separate.
  */
 export const New = meta.story({
 	play: async ({ args, canvas }) => {
@@ -197,7 +194,7 @@ export const New = meta.story({
 		await expect(meter).toHaveAccessibleDescription(
 			"Resolves on its own once three pieces of work in a row come back clean",
 		);
-		await expect(meter).toHaveAttribute("aria-valuetext", "None clean yet · 3 in a row resolve it");
+		await expect(meter).toHaveAttribute("aria-valuetext", "None met yet · 3 in a row resolve it");
 		await expect(
 			canvas.queryByText("Resolves on its own once three pieces of work in a row come back clean", {
 				ignore: ".sr-only, .sr-only *, [hidden], [hidden] *",
@@ -205,7 +202,9 @@ export const New = meta.story({
 		).toBeNull();
 		// The rule waits behind the (i) beside the zone's title, with the card's own number.
 		await expect(
-			within(article).queryByText("Resolves when three pieces of reviewed work come back clean."),
+			within(article).queryByText(
+				"Resolves when three pieces of reviewed work meet this practice.",
+			),
 		).toBeNull();
 		// The (i) is named for its card, so a page of cards has one name per button.
 		const ruleTip = within(article).getByRole("button", { name: /^How this feedback resolves: /u });
@@ -218,7 +217,7 @@ export const New = meta.story({
 		const rulePanel = await screen.findByRole("dialog", { name: "How this feedback resolves" });
 		await expectSettledVisible(rulePanel);
 		await expect(rulePanel).toHaveTextContent(
-			"Resolves when three pieces of reviewed work come back clean.",
+			"Resolves when three pieces of reviewed work meet this practice.",
 		);
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {
@@ -247,13 +246,13 @@ export const New = meta.story({
 		}
 		await expect(band).toHaveAttribute("data-next-step", "open");
 		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
-		// The order: what it is about, the next step, then the progress with the answers in it.
+		// The order: what it is about, the next step, the answers, then the progress.
 		const inOrder = [
 			within(article).getByRole("heading", { name: headlineOf(args.card) }),
 			within(article).getByRole("heading", { name: "Next step" }),
+			within(article).getByRole("group", { name: "Your answer" }),
 			within(article).getByRole("heading", { name: "Work reviewed for this practice" }),
 			timeline,
-			within(article).getByRole("group", { name: "Or mark it yourself" }),
 			within(article).getByRole("group", { name: "Rate this feedback" }),
 		];
 		for (const [index, element] of inOrder.slice(1).entries()) {
@@ -262,7 +261,7 @@ export const New = meta.story({
 			);
 		}
 		// The reader's own answers write the registry's values.
-		const response = within(canvas.getByRole("group", { name: "Or mark it yourself" }));
+		const response = within(canvas.getByRole("group", { name: "Your answer" }));
 		await userEvent.click(response.getByRole("button", { name: "I fixed this" }));
 		await expect(args.onResolve).toHaveBeenCalledWith("ADDRESSED");
 		// The head names the practice as a control that opens it, large enough to press.
@@ -369,7 +368,7 @@ export const TwoOfThreeClean = meta.story({
 			2,
 		);
 		await expect(meter.querySelector('[data-slot="meter-indicator"]')).toBeNull();
-		await expect(meter).toHaveAttribute("aria-valuetext", "2 clean in a row · 1 more resolves it");
+		await expect(meter).toHaveAttribute("aria-valuetext", "2 met in a row · 1 more resolves it");
 		const list = canvas.getByRole("list", { name: "Where it happened" });
 		const timeline = within(list);
 		await expect(linkedWork(list)).toStrictEqual(["#17", "#20", "#19", "#21", "#22"]);
@@ -481,18 +480,12 @@ export const LongHistory = meta.story({
 		await expect(canvas.getAllByText("resolves")).toHaveLength(1);
 		await expect(canvas.getByRole("meter", { name: "Clean work in a row" })).toHaveAttribute(
 			"aria-valuetext",
-			"2 clean in a row · 1 more resolves it",
+			"2 met in a row · 1 more resolves it",
 		);
 	},
 });
 
-/**
- * "Work reviewed for this practice" on a card of its full width: the left side is the timeline, the
- * right side one compact block, well apart from it. In the block the meter's muted line stands above
- * its track, the label "Or mark it yourself" follows, then the two answers in a row of one height; the
- * block's left edges align, and the block stands at the zone's right edge. A card narrower than
- * 36rem stacks the block under the timeline, as `Mobile` shows.
- */
+/** The answers sit above the work and the clean run. */
 export const ProgressSides = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ canvas, canvasElement }) => {
@@ -505,8 +498,7 @@ export const ProgressSides = meta.story({
 		const side = block.getBoundingClientRect();
 		const meterElement = canvas.getByRole("meter", { name: "Clean work in a row" });
 		const meter = meterElement.getBoundingClientRect();
-		const label = canvas.getByText("Or mark it yourself").getBoundingClientRect();
-		const answers = canvas.getByRole("group", { name: "Or mark it yourself" });
+		const answers = canvas.getByRole("group", { name: "Your answer" });
 		const buttons = within(answers)
 			.getAllByRole("button")
 			.map((button) => button.getBoundingClientRect());
@@ -514,23 +506,14 @@ export const ProgressSides = meta.story({
 		await expect(side.left - line.right).toBeGreaterThanOrEqual(32);
 		const zone = block.parentElement?.getBoundingClientRect();
 		await expect(Math.abs((zone?.right ?? 0) - side.right)).toBeLessThan(1);
-		// Meter, label, answers: under each other, their left edges on one line.
-		await expect(label.top).toBeGreaterThanOrEqual(meter.bottom);
-		await expect(answers.getBoundingClientRect().top).toBeGreaterThanOrEqual(label.bottom);
-		for (const left of [label.left, buttons[0]?.left ?? 0]) {
-			await expect(Math.abs(left - meter.left)).toBeLessThan(1);
-		}
-		// The count is one muted line above the track, set like "Or mark it yourself".
-		const value = within(meterElement).getByText("2 clean in a row · 1 more resolves it");
+		await expect(answers.getBoundingClientRect().bottom).toBeLessThanOrEqual(meter.top);
+		const value = within(meterElement).getByText("2 met in a row · 1 more resolves it");
 		await expect(Math.abs(value.getBoundingClientRect().left - meter.left)).toBeLessThan(1);
-		const answersLabel = canvas.getByText("Or mark it yourself");
-		await expect(getComputedStyle(value).fontSize).toBe(getComputedStyle(answersLabel).fontSize);
-		await expect(getComputedStyle(value).color).toBe(getComputedStyle(answersLabel).color);
 		const track = value.nextElementSibling?.getBoundingClientRect();
 		await expect(track?.width ?? 0).toBeGreaterThanOrEqual(96);
 		await expect(track?.top ?? 0).toBeGreaterThanOrEqual(value.getBoundingClientRect().bottom);
-		// The two answers in one row, of one height.
-		await expect(buttons).toHaveLength(2);
+		// All three answers fit on one line.
+		await expect(buttons).toHaveLength(3);
 		await expect(Math.abs((buttons[0]?.top ?? 0) - (buttons[1]?.top ?? 1))).toBeLessThan(1);
 		await expect(buttons[0]?.height).toBe(buttons[1]?.height);
 		// The line still opens at its start, as it fits its side without scrolling.
@@ -568,7 +551,7 @@ export const Resolved = meta.story({
 		await expect(band).toHaveAttribute("data-next-step", "resolved");
 		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "success-wash"));
 		await expect(canvas.queryByText("Open")).toBeNull();
-		await expect(canvas.getByText("3 clean in a row")).toBeVisible();
+		await expect(canvas.getByText("3 met in a row")).toBeVisible();
 		await expect(canvas.getByText("Resolved 9 September")).toBeVisible();
 		// Each reference carries its own "(opens in a new tab)", so the words are matched around
 		// them.
@@ -582,7 +565,7 @@ export const Resolved = meta.story({
 		// The closing sentence stands under the zone's title, in place of the rule.
 		await expect(canvas.queryByText(/^Resolves when/u)).toBeNull();
 		// The work's resolution is not the reader's to take back, so there is no answer to give.
-		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
 	},
 });
 
@@ -614,7 +597,7 @@ export const MarkedByYou = meta.story({
 		await expect(
 			canvas.getByText("Marked as addressed on 9 September. Your next work confirms it."),
 		).toBeVisible();
-		await expect(canvas.getByText("2 clean in a row · 1 more resolves it")).toBeVisible();
+		await expect(canvas.getByText("2 met in a row · 1 more resolves it")).toBeVisible();
 		// The reader can no longer act on it, so the next step leaves the accent for the neutral
 		// ground.
 		const band = canvas.getByRole("heading", { name: "Next step" }).closest("[data-next-step]");
@@ -646,14 +629,14 @@ export const MarkedByYou = meta.story({
 });
 
 /**
- * The two answers in the student's words under the label "Or mark it yourself". What each does is
+ * The two answers in the student's words under the label "Your answer". What each does is
  * no visible line: its tooltip says it, and a screen reader hears it as the button's description.
  * They write the registry's values, `ADDRESSED` and `NOT_APPLICABLE`.
  */
 export const ResponseLabels = meta.story({
 	args: { card: { ...card, state: "open" } },
 	play: async ({ args, canvas }) => {
-		const answers = within(canvas.getByRole("group", { name: "Or mark it yourself" }));
+		const answers = within(canvas.getByRole("group", { name: "Your answer" }));
 		const fixed = answers.getByRole("button", { name: "I fixed this" });
 		const doesNotFit = answers.getByRole("button", { name: "Does not fit my work" });
 		await expect(fixed).toHaveAccessibleDescription(
@@ -697,7 +680,7 @@ export const Ratings = meta.story({
 		await expect(args.onRate).toHaveBeenCalledWith("UNHELPFUL");
 		await userEvent.click(helpful);
 		await expect(args.onRate).toHaveBeenLastCalledWith("HELPFUL");
-		await userEvent.click(ratings.getByRole("button", { name: "Disagree" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		await expect(args.onDisagree).toHaveBeenCalledOnce();
 		// The tooltip says what a rating means. A press closes a tooltip until the pointer comes back.
 		await userEvent.unhover(notHelpful);
@@ -711,13 +694,13 @@ export const Ratings = meta.story({
 	},
 });
 
-/** Only the reader can see the reason for a disagreement. */
+/** The note says who can read it before the reader writes. */
 export const DisagreeOpen = meta.story({
 	args: { card: { ...card, state: "open" }, openForm: "disagreement" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(field).not.toHaveAccessibleDescription(/admin/u);
+		await expect(field).toHaveAccessibleDescription("Your workspace admins can read this.");
 		await userEvent.click(field);
 		await userEvent.paste("#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
@@ -764,7 +747,7 @@ export const Disagreed = meta.story({
 				"Closed on 12 September · you disagreed. Select Disagree again to take it back.",
 			),
 		).toBeVisible();
-		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
 		const disagree = canvas.getByRole("button", { name: "Disagree" });
 		await expect(disagree).toHaveAttribute("aria-pressed", "true");
 		await userEvent.click(disagree);
@@ -772,7 +755,7 @@ export const Disagreed = meta.story({
 	},
 });
 
-/** After a Helpful rating, the reader can save or cancel a private note. */
+/** After a Helpful rating, the reader can save or cancel a note. */
 export const HelpfulNoteOpen = meta.story({
 	args: { card: { ...card, state: "open" }, usefulness: "HELPFUL", openForm: "comment" },
 	play: async ({ args, canvas }) => {
@@ -852,7 +835,7 @@ export const CardLink = meta.story({
 			canvas.getByRole("button", { name: "Helpful" }),
 			canvas.getByRole("button", { name: "Disagree" }),
 			...within(canvas.getByRole("list", { name: "Where it happened" })).getAllByRole("link"),
-			...within(canvas.getByRole("group", { name: "Or mark it yourself" })).getAllByRole("button"),
+			...within(canvas.getByRole("group", { name: "Your answer" })).getAllByRole("button"),
 		];
 		for (const control of controls) {
 			await expect(takesItsOwnPress(control)).toBe(true);
@@ -899,7 +882,7 @@ export const KeyboardFocus = meta.story({
  * Clean and needed-attention work mixed on one line, in time order whatever order it was given in.
  * The icon tells them apart on screen, and each place also says it in words for a screen reader.
  * All four pieces came before the feedback, so the mark "Feedback created" closes the evidence and
- * the two clean pieces are muted: they do not count, and the meter reads "None clean yet".
+ * the two clean pieces are muted: they do not count, and the meter reads "None met yet".
  */
 export const EveryOutcome = meta.story({
 	args: {
@@ -954,7 +937,7 @@ export const EveryOutcome = meta.story({
 		);
 		await expect(canvas.getByRole("meter", { name: "Clean work in a row" })).toHaveAttribute(
 			"aria-valuetext",
-			"None clean yet · 3 in a row resolve it",
+			"None met yet · 3 in a row resolve it",
 		);
 	},
 });
@@ -1097,6 +1080,8 @@ export const TabsToObservationButtons = meta.story({
 		const [firstObservation, secondObservation] = within(timeline).getAllByRole("button");
 		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
 		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveFocus();
+		await userEvent.tab();
 		await expect(first).toHaveFocus();
 		await userEvent.tab();
 		await expect(firstObservation).toHaveFocus();
@@ -1139,7 +1124,7 @@ export const Closed = meta.story({
 			canvas.getByText("Closed on 9 September · the practice’s review rules changed"),
 		).toBeVisible();
 		// Closed unresolved, and no answer reopens it.
-		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
 	},
 });
 
@@ -1171,7 +1156,7 @@ export const Withdrawn = meta.story({
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 		await expect(canvas.queryByRole("meter")).toBeNull();
 		await expect(canvas.queryByText("Resolved")).toBeNull();
-		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Where it happened" })).toBeNull();
 		await expect(canvas.queryByText(/^Recurring in /u)).toBeNull();
 		await expect(
@@ -1235,7 +1220,7 @@ export const WithoutHandlers = meta.story({
 
 /**
  * On a phone: the zones stack and the page does not scroll sideways; the timeline scrolls in
- * its own box, opened at the newest work, and the meter and the answers stack under it, full width.
+ * its own box, opened at the newest work, and the meter sits under it.
  */
 export const Mobile = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
@@ -1251,14 +1236,12 @@ export const Mobile = meta.story({
 		}
 		await expect(box.scrollWidth).toBeGreaterThan(box.clientWidth);
 		await expect(box.scrollLeft).toBeGreaterThan(0);
-		// The status and the action stack under the timeline.
+		// The answers stay above the work on a phone.
 		const line = box.getBoundingClientRect();
 		const meter = context.canvas.getByRole("meter", { name: "Clean work in a row" });
-		const answers = context.canvas.getByRole("group", { name: "Or mark it yourself" });
+		const answers = context.canvas.getByRole("group", { name: "Your answer" });
 		await expect(meter.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.bottom);
-		await expect(answers.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			meter.getBoundingClientRect().bottom,
-		);
+		await expect(answers.getBoundingClientRect().bottom).toBeLessThanOrEqual(line.top);
 		// Stacked, the block takes the zone's full width, the meter's bar with it.
 		const block = context.canvasElement.querySelector("[data-progress-status]");
 		const zone = block?.parentElement?.getBoundingClientRect();
@@ -1377,7 +1360,7 @@ export const CopyOnly = meta.story({
 		await expect(canvas.queryByRole("meter")).toBeNull();
 		await expect(canvas.queryByText("New")).toBeNull();
 		await expect(canvas.queryByRole("group", { name: "Rate this feedback" })).toBeNull();
-		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "I fixed this" })).toBeNull();
 		await expect(canvas.getByText("The copy is on the work.")).toBeVisible();
 		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
 		await expect(await canvas.findByText("Review on pull request #42")).toBeVisible();
@@ -1476,5 +1459,37 @@ export const OpensItsObservation = meta.story({
 			"href",
 			pullRequest(22).url,
 		);
+	},
+});
+
+export const OnOneWork = meta.story({
+	args: {
+		card: {
+			...card,
+			onWork: true,
+			reviewedWork: card.reviewedWork.slice(0, 1),
+			cleanWork: [],
+			nextStep: "",
+		},
+		why: <a href="#review">Why?</a>,
+		discuss: <a href="#conversation">Discuss</a>,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("meter")).toBeNull();
+		await expect(canvas.queryByText(/Recurring in/u)).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Why?" })).toHaveAttribute("href", "#review");
+		await expect(canvas.getByRole("link", { name: "Discuss" })).toHaveAttribute(
+			"href",
+			"#conversation",
+		);
+	},
+});
+
+export const UndoDisagreement = meta.story({
+	args: { ...Disagreed.input.args, onUndoDisagreement: fn() },
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Undo disagreement", pressed: true }));
+		await expect(args.onUndoDisagreement).toHaveBeenCalledOnce();
+		await expect(args.onDisagree).not.toHaveBeenCalled();
 	},
 });
