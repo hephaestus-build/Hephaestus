@@ -137,7 +137,10 @@ public class ScmWorkspaceController {
     }
 
     @GetMapping("/users")
-    @Operation(summary = "List workspace users and the teams they belong to")
+    @RequireAtLeastWorkspaceAdmin
+    @Operation(
+            summary = "List workspace users and the teams they belong to",
+            description = "Workspace admins can list users and their teams.")
     public ResponseEntity<List<UserTeamsDTO>> getUsersWithTeams(WorkspaceContext workspaceContext) {
         return ResponseEntity.ok(workspaceTeamLabelService.getUsersWithTeams(workspaceContext));
     }

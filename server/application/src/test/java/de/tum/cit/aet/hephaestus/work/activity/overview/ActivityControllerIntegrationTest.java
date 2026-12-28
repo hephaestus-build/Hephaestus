@@ -4555,16 +4555,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldListRequestsFromVisibleTeamsForMembers() {
+        void shouldKeepATeamRequestWhenTheTeamIsHiddenFromWorkspaceActivity() {
             PullRequest asking = pullRequest(ada, monitored, requestingTeam(web));
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
             teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
 
             assertThat(openWork(zoe).teamReviewRequests().content())
-                    .extracting(WorkItemDTO::id)
-                    .doesNotContain(asking.getId());
-            assertThat(openWork(zoe, headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
-                            .teamReviewRequests()
-                            .content())
+                    .as("hiding a team shapes workspace activity, not what Zoe is asked to do")
                     .extracting(WorkItemDTO::id)
                     .contains(asking.getId());
         }

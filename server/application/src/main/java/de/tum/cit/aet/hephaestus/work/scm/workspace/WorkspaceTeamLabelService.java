@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.team.TeamService;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -38,7 +37,6 @@ public class WorkspaceTeamLabelService {
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
     private final TeamService teamService;
-    private final WorkspaceAccessService access;
 
     public WorkspaceTeamLabelService(
             WorkspaceLookup workspaceLookup,
@@ -46,15 +44,13 @@ public class WorkspaceTeamLabelService {
             ScmMemberRepository workspaceMembershipRepository,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
-            TeamService teamService,
-            WorkspaceAccessService access) {
+            TeamService teamService) {
         this.workspaceLookup = workspaceLookup;
         this.mirror = mirror;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
         this.teamService = teamService;
-        this.access = access;
     }
 
     private Predicate<Team> inScope(SyncedWorkspace workspace) {
@@ -77,18 +73,13 @@ public class WorkspaceTeamLabelService {
                 .gather(Gatherers.windowFixed(32_768))
                 .flatMap(ids -> workspaceMembershipRepository.withTeams(ids).stream())
                 .toList();
-        boolean admin = access.isAdmin();
-        Set<Long> hiddenTeamIds = admin ? workspaceTeamSettingsService.getHiddenTeamIds(workspace.id()) : Set.of();
-        Long organizationId = workspace.organizationId();
-        Set<Long> excluded = admin || organizationId == null
-                ? Set.of()
-                : workspaceTeamSettingsService.getExcludedTeamIds(workspace.id(), organizationId, true);
+        Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspace.id());
         Set<Long> hiddenMemberIds = current.stream()
                 .filter(ScmMemberRepository.Member::getHidden)
                 .map(ScmMemberRepository.Member::getUserId)
                 .collect(Collectors.toSet());
         // User memberships span tenants; filter teams to this workspace independently of the roster.
-        Predicate<Team> inScope = inScope(workspace).and(team -> !excluded.contains(team.getId()));
+        Predicate<Team> inScope = inScope(workspace);
         return users.stream()
                 .map(user -> UserTeamsDTO.fromUserWithScopeSettings(
                         user, hiddenTeamIds, hiddenMemberIds.contains(user.getId()), inScope))

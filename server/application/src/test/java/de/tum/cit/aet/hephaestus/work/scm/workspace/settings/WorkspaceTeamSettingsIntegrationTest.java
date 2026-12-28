@@ -16,13 +16,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -34,7 +32,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -255,30 +252,20 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         teamSettingsRepository.saveAndFlush(staleSetting);
         User member = persistUser("team-list-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
-        for (Team joined : List.of(team, secret, child)) {
-            membershipRepository.save(new TeamMembership(joined, member, TeamMembership.Role.MEMBER));
-        }
         Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(member));
         Consumer<HttpHeaders> asAdmin = TestAuthUtils.withCurrentUser();
 
         setTeamHidden(true);
         assertThat(listedTeam().hidden()).isTrue();
         assertThat(listedTeams(asMember)).isEmpty();
-        assertThat(memberTeams(asMember, member)).isEmpty();
         assertThat(listedTeams(asAdmin))
                 .extracting(TeamInfoDTO::id)
-                .containsExactlyInAnyOrder(team.getId(), secret.getId(), child.getId());
-        assertThat(memberTeams(asAdmin, member))
-                .extracting(TeamSummaryDTO::id)
                 .containsExactlyInAnyOrder(team.getId(), secret.getId(), child.getId());
 
         setTeamHidden(false);
 
         assertThat(listedTeams(asMember))
                 .extracting(TeamInfoDTO::id)
-                .containsExactlyInAnyOrder(team.getId(), child.getId());
-        assertThat(memberTeams(asMember, member))
-                .extracting(TeamSummaryDTO::id)
                 .containsExactlyInAnyOrder(team.getId(), child.getId());
         assertThat(listedTeam().hidden()).isFalse();
         assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
@@ -558,24 +545,6 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectBodyList(TeamInfoDTO.class)
                 .returnResult()
                 .getResponseBody());
-    }
-
-    private Set<TeamSummaryDTO> memberTeams(Consumer<HttpHeaders> reader, User member) {
-        return Objects.requireNonNull(webTestClient
-                        .get()
-                        .uri("/workspaces/{slug}/users", workspace.getWorkspaceSlug())
-                        .headers(reader)
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBodyList(UserTeamsDTO.class)
-                        .returnResult()
-                        .getResponseBody())
-                .stream()
-                .filter(row -> member.getId().equals(row.id()))
-                .findFirst()
-                .orElseThrow()
-                .teams();
     }
 
     private TeamInfoDTO listedTeam() {
