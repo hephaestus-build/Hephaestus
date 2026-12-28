@@ -11,8 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("unit")
 class BoardFeedbackReadsAdapterTest {
     private final BoardFeedbackRepository feedback = mock(BoardFeedbackRepository.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
