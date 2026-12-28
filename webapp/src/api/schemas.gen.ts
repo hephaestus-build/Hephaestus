@@ -1247,14 +1247,6 @@ export const AvailableLlmModelSchema = {
 			$ref: "#/components/schemas/PricingMode",
 			description: "Pricing mode",
 		},
-		purposes: {
-			type: "array",
-			description:
-				"The model purposes this model can be assigned to, from its connection's protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		reasoningEffort: {
 			$ref: "#/components/schemas/ReasoningEffort",
 			description:
@@ -1271,7 +1263,6 @@ export const AvailableLlmModelSchema = {
 		"displayName",
 		"id",
 		"pricingMode",
-		"purposes",
 		"scope",
 	],
 } as const;
@@ -9054,13 +9045,6 @@ export const LlmConnectionSchema = {
 			description:
 				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
-		purposes: {
-			type: "array",
-			description: "The purposes a model on this connection can serve, from its protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		slug: {
 			type: "string",
 			description: "Unique slug",
@@ -9081,7 +9065,6 @@ export const LlmConnectionSchema = {
 		"enabled",
 		"hasApiKey",
 		"id",
-		"purposes",
 		"slug",
 	],
 } as const;
@@ -26365,13 +26348,6 @@ export const WorkspaceLlmConnectionSchema = {
 			description:
 				"When the provider first refused the stored API key; absent while no refusal is known",
 		},
-		purposes: {
-			type: "array",
-			description: "The purposes a model on this connection can serve, from its protocol",
-			items: {
-				$ref: "#/components/schemas/ModelPurpose",
-			},
-		},
 		slug: {
 			type: "string",
 			description: "Unique slug within the workspace",
@@ -26392,7 +26368,6 @@ export const WorkspaceLlmConnectionSchema = {
 		"enabled",
 		"hasApiKey",
 		"id",
-		"purposes",
 		"slug",
 	],
 } as const;

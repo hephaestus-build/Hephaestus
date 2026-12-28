@@ -24,7 +24,7 @@ const configured = {
 } satisfies PersonalAiSettings;
 
 const NEXT_STEPS =
-	"Questions outside a workspace are not available yet. Each person must also allow AI for these questions in User settings.";
+	"Questions outside a workspace are not available yet. Each person must also allow AI for these questions in Your settings.";
 
 const onSave = fn();
 

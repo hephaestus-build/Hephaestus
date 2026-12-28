@@ -25,7 +25,6 @@ const model: LlmModel = {
 const connection: AdminLlmModelsSectionProps["connection"] = {
 	displayName: "OpenAI",
 	apiProtocol: "openai-responses",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 };
 
 describe("AdminLlmModelsSection", () => {

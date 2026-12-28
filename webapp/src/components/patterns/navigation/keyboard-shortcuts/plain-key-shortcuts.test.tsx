@@ -24,7 +24,7 @@ const commands = commandList({
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
-	returnTo: "/w/acme/teams",
+	returnTo: "/w/acme/people",
 });
 
 function Shortcuts({ run }: { run: (command: Command) => void }) {

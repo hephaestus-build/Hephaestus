@@ -176,7 +176,7 @@ export const LongLabels = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	render: ({ variant, ...args }) => (
 		<Tabs {...args}>
-			<TabsList aria-label="Workspace settings" variant={variant}>
+			<TabsList aria-label="Settings" variant={variant}>
 				<TabsTrigger value="sync">Repository synchronization</TabsTrigger>
 				<TabsTrigger value="updates">Notification preferences</TabsTrigger>
 			</TabsList>

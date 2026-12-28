@@ -14,6 +14,7 @@ import { adminGetSilentModeOptions } from "@/api/@tanstack/react-query.gen";
 import { SilentModeBanner } from "@/areas/delivery/admin/instance/SilentModeBanner";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { problemIsRetryable } from "@/lib/problem-detail";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -38,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
 });
 
 function AdminLayout() {
+	const { getUserId } = useAuth();
 	const silentModeOptions = adminGetSilentModeOptions();
 	const silentModeQuery = useQuery(silentModeOptions);
 	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
@@ -49,7 +51,7 @@ function AdminLayout() {
 	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
 	let topStrip: ReactNode = null;
 	if (silentMode?.engaged === true) {
-		topStrip = <SilentModeBanner silentMode={silentMode} />;
+		topStrip = <SilentModeBanner silentMode={silentMode} readerId={getUserId()} />;
 	} else if (silentModeQuery.isError && !onSettingsPage) {
 		// Unknown delivery state is not "delivering": say so rather than silently showing nothing.
 		topStrip = (

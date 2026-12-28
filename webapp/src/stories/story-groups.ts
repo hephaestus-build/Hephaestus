@@ -6,7 +6,7 @@ export const productAreas = [
 		name: "Accounts",
 		task: "Sign in, manage sessions or change your privacy choices.",
 		example: "settings-SettingsPage",
-		link: "User settings",
+		link: "Your settings",
 	},
 	{
 		id: "workspaces",
@@ -27,7 +27,7 @@ export const productAreas = [
 		name: "Work",
 		task: "Explore contributions and project activity.",
 		example: "activity-WorkspaceActivityPage",
-		link: "Workspace activity",
+		link: "Work",
 	},
 	{
 		id: "practices",
@@ -48,7 +48,7 @@ export const productAreas = [
 		name: "Mentor",
 		task: "Discuss feedback, open a practice profile or follow a mentoring plan.",
 		example: "feedback-PracticeProfilePage",
-		link: "Practice profile",
+		link: "Practices",
 	},
 	{
 		id: "ai-models",

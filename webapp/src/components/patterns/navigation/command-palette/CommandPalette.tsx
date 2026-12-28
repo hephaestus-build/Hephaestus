@@ -1,46 +1,34 @@
 import {
 	ArrowRightLeft,
 	BookUser,
-	BrainCircuit,
-	Building2,
 	CircleDollarSign,
 	Compass,
 	FolderGit2,
-	FlaskConical,
-	Gauge,
 	Handshake,
 	Inbox,
 	Keyboard,
 	KeyRound,
-	LibraryBig,
 	ListChecks,
 	type LucideIcon,
 	MessageSquarePlus,
-	MessageSquareText,
 	Monitor,
 	Milestone,
 	Moon,
 	Network,
 	PanelLeft,
-	PlugZapIcon,
 	Plus,
 	ScanEye,
 	ScrollText,
-	Settings2,
 	ShieldCheck,
 	ListRestart,
-	SlidersHorizontal,
 	Sun,
-	UserRoundCog,
-	Users,
 	Workflow,
 } from "lucide-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { GitHubIcon } from "@/components/icons/brand";
-import { memberPageIcons } from "@/components/patterns/navigation/member-page-icons";
+import { pageIcons } from "@/components/patterns/navigation/page-icons";
 import {
 	Command as CommandRoot,
 	CommandDialog,
@@ -69,38 +57,26 @@ import {
 
 /** The sidebar's icon for the same page, so that a page looks the same in both. */
 const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
-	...memberPageIcons,
-	"practice-reviews": Workflow,
+	...pageIcons,
 	"practice-setup": ListChecks,
 	"create-practice": Plus,
-	"review-settings": ScanEye,
 	members: BookUser,
 	"team-setup": Network,
-	"team-projects": Users,
+	"all-reviews": Workflow,
+	"review-observations": Workflow,
+	"review-problems": Workflow,
+	"review-settings": ScanEye,
 	"mentoring-plans": Milestone,
-	"member-onboarding": Handshake,
-	integrations: PlugZapIcon,
-	"workspace-ai-models": BrainCircuit,
 	"workspace-ai-usage": CircleDollarSign,
+	"member-onboarding": Handshake,
 	"workspace-audit-log": ScrollText,
-	"workspace-settings": Settings2,
-	"instance-administration": Gauge,
-	"provider-resource-cleanup": ListRestart,
-	users: Users,
-	"person-data": ShieldCheck,
-	"research-datasets": FlaskConical,
-	"instance-workspaces": Building2,
 	"github-installations": GitHubIcon,
-	"login-providers": KeyRound,
-	"practice-catalog": LibraryBig,
-	reports: MessageSquareText,
-	"instance-ai-models": BrainCircuit,
-	"instance-ai-usage": CircleDollarSign,
-	"instance-audit-log": ScrollText,
 	"instance-failed-events": Inbox,
-	"instance-settings": Settings2,
-	"ai-choice": SlidersHorizontal,
-	"user-settings": UserRoundCog,
+	"person-data": ShieldCheck,
+	"instance-ai-usage": CircleDollarSign,
+	"login-providers": KeyRound,
+	"instance-audit-log": ScrollText,
+	"provider-resource-cleanup": ListRestart,
 	"toggle-sidebar": PanelLeft,
 	"send-product-feedback": MessageSquarePlus,
 	"keyboard-shortcuts": Keyboard,
@@ -229,9 +205,9 @@ type Runs = Map<string, () => void>;
 /** Recent results appear without their original group headings. */
 function recentScope(entry: Command | DataPage) {
 	if (entry.kind === "data-page") {
-		return entry.group === "Practices" ? PAGE_LABELS["practice-profile"] : entry.group;
+		return entry.group;
 	}
-	if (entry.group === "Administration") {
+	if (entry.group === "Admin") {
 		return "Workspace";
 	}
 	if (entry.group === "Instance administration") {
@@ -338,7 +314,7 @@ function PaletteSearch({
 			.map((command) => (
 				<PageItem key={command.id} value={runsAs(command.id, command)} entry={command} />
 			));
-		if (group === "You" && typed === "" && canAskAboutPage && onAsk) {
+		if (group === "Workspace" && typed === "" && canAskAboutPage && onAsk) {
 			runs.set(ASK_PAGE_VALUE, () => onAsk(""));
 			items.push(<AskItem key={ASK_PAGE_VALUE} query="" />);
 		}

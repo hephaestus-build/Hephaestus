@@ -15,7 +15,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path: { behind: [{ depth: 0, label: "Practice profile" }], onClose: fn() },
+		path: { behind: [{ depth: 0, label: "Practices" }], onClose: fn() },
 		current: "Practice",
 		children: (
 			<div className="flex items-center gap-3">
