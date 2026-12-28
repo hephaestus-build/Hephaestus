@@ -103,8 +103,7 @@ author must agree with any remaining account binding for that DM.
   by `SystemSecrets` (AES-256-GCM, bound to its row, ADR 0104). This is **authentication** only; a workspace's SCM
   data source is a separate per-workspace `Connection` + group token/PAT. ADR 0017 records why the
   two are separate.
-- **Nobody reads as another account.** No staff route returns a person's private content, and View as
-  user is removed (ADR 0197). A conversation cannot be shared with an admin — see
+- **Nobody reads as another account.** A person's conversation with the Mentor is private (ADR 0202). See
   [private content](./contributor/instance-admin.mdx#private-content).
 - **GDPR.** `auth_event` is an append-only, monthly RANGE-partitioned (self-managed in-app by
   `pg_partman`, 12-month retention; see ADR 0018)

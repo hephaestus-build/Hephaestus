@@ -4,8 +4,6 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (decision 4 stays a design with no share to build on)
-
 **Builds on:** [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md) (the release is one packaged artifact)
 
 **Relates to:**
@@ -72,7 +70,7 @@ Option 9.
    - The release owner spot-checks a sample of the judge's grades, and the report shows each disagreement.
    - Each case registers its pass rule and k before the first run. A case passes only when it passes all k trials (pass^k). Ichnaea reports pass^k and pass@k.
    - The cases include a case for sycophancy caused by memory. A deterministic check finds outcome phrases about a person's work without a card.
-4. **"Share this conversation with the maintainers" is opt-in.** The person sees a preview and can revoke the share. A case written from a share keeps the failure and drops every production text.
+4. **"Share this conversation with the maintainers" is opt-in.** No such share is built. The person sees a preview and can revoke the share. A case written from a share keeps the failure and drops every production text.
 5. **The contact simulation checks only contact timing and frequency.**
    - It checks the limits, repetition, quiet hours, the ask after 3 unanswered messages and the goal cap.
    - Simulated people have state in code, such as availability and reply habits. They live on an injectable clock across workspaces.

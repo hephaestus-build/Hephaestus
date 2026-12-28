@@ -64,7 +64,7 @@ public class OpenWorkService {
     private final WorkspaceRepositoryMonitors monitors;
     private final IdentityProviderLookup providers;
 
-    /** The signed-in member's open work from repositories their account may read (ADR 0125 decision 11). */
+    /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {

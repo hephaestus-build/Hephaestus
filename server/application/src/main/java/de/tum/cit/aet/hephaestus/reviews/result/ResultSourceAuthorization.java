@@ -121,7 +121,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
      * of {@link #authorized} and {@link #permitsHistory} for {@link SourceUsePurpose#PRACTICE_FEEDBACK_DELIVERY}.
      *
      * <p>Only the AI choice does not apply. <b>No AI</b> refuses new AI processing of a person's work and new feedback
-     * about them; a standing read off reviews that already ran is neither (ADR 0051). Nothing this admits becomes
+     * about them; a standing read off reviews that already ran is neither (ADR 0093). Nothing this admits becomes
      * quotable, deliverable or model context: it is not part of {@link ResultProofAccess}, which every AI and
      * delivery reader uses, and those readers keep the full check.
      */
