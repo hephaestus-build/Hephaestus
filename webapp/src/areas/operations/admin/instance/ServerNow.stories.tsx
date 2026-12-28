@@ -58,6 +58,7 @@ export const OneQueueGrowing = meta.story({
 									{
 										stage: "WAITING",
 										active: 6,
+										delayed: false,
 										since: new Date(pilotOperations.asOf.getTime() - 60_000),
 									},
 								]

@@ -26,13 +26,7 @@ import {
 } from "@/components/ui/table";
 import { formatCostUsd } from "@/lib/money";
 import type { PanelState } from "@/lib/panel-state";
-import {
-	elapsedTime,
-	labels,
-	longerThanUsual,
-	stageTime,
-	reviewHoldReasons,
-} from "@/lib/review-flow";
+import { elapsedTime, labels, stageTime, reviewHoldReasons } from "@/lib/review-flow";
 import { ServerServices } from "./ServerServices";
 
 type RenderReview = (entry: ServerQueueEntry, fallback: string) => ReactNode;
@@ -70,8 +64,8 @@ function total(hours: ReviewFlowHour[], key: "arrived" | "finished" | "failed") 
 function open(flow: ServerWorkspaceFlow) {
 	return flow.hours.at(-1)?.open ?? 0;
 }
-function outsideRange(stages: ServerStage[], asOf: Date) {
-	return stages.some((s) => s.since != null && longerThanUsual(s.since, asOf, s.slow));
+function outsideRange(stages: ServerStage[]) {
+	return stages.some((s) => s.delayed);
 }
 function growing(hours: ReviewFlowHour[], stages: ServerStage[]) {
 	const recent = hours.slice(-2);
@@ -102,8 +96,7 @@ export function reviewHealth(flows: ServerWorkspaceFlow[], stages: ServerStage[]
 	const blocked =
 		stalled(pace, stages, asOf) || flows.some((f) => stalled(f.hours, f.stages, asOf));
 	const slower = flows.filter((flow) => growing(flow.hours, flow.stages));
-	const delayed =
-		outsideRange(stages, asOf) || flows.some((flow) => outsideRange(flow.stages, asOf));
+	const delayed = outsideRange(stages) || flows.some((flow) => outsideRange(flow.stages));
 	const held = flows.some((w) => w.holds.length > 0);
 	const idle = !pace.some((h) => h.arrived + h.open + h.finished + h.failed + h.other > 0);
 	const issue =
@@ -116,7 +109,7 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 	const sorted = [...flows].sort(
 		(a, b) =>
 			Number(b.holds.length > 0) - Number(a.holds.length > 0) ||
-			Number(outsideRange(b.stages, asOf)) - Number(outsideRange(a.stages, asOf)) ||
+			Number(outsideRange(b.stages)) - Number(outsideRange(a.stages)) ||
 			Number(growing(b.hours, b.stages)) - Number(growing(a.hours, a.stages)) ||
 			total(b.hours.slice(-2), "failed") - total(a.hours.slice(-2), "failed") ||
 			open(b) - open(a) ||
@@ -229,10 +222,7 @@ function WorkspaceRows({ flows, asOf }: { flows: ServerWorkspaceFlow[]; asOf: Da
 											</span>
 											{open(flow)}
 										</TableCell>
-										<TableCell
-											numeric
-											className={wait && outsideRange([wait], asOf) ? "text-warning" : undefined}
-										>
+										<TableCell numeric className={wait?.delayed ? "text-warning" : undefined}>
 											<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
 												Longest wait
 											</span>
@@ -268,24 +258,27 @@ function runName(
 }
 
 function SlowRuns({
+	singleWorkspace = false,
 	flows,
 	asOf,
 	renderReview,
 }: {
 	flows: ServerWorkspaceFlow[];
+	singleWorkspace?: boolean;
 	asOf: Date;
 	renderReview?: RenderReview;
 }) {
 	const runs = flows
 		.flatMap((flow) =>
 			flow.longest.flatMap((run) => {
+				if (!run.delayed) return [];
 				const limit = flow.stages.find((s) => s.stage === run.stage)?.slow;
-				const late = longerThanUsual(run.since, asOf, limit);
-				return late || run.hold !== undefined || run.attempt >= 3 ? [{ flow, run, limit }] : [];
+				return [{ flow, run, limit }];
 			}),
 		)
 		.sort((a, b) => a.run.since.getTime() - b.run.since.getTime())
 		.slice(0, 5);
+	const hasCost = runs.some(({ run }) => run.confirmedUsd != null);
 	if (runs.length === 0) {
 		return null;
 	}
@@ -295,12 +288,12 @@ function SlowRuns({
 			<Table aria-label="Longest unusual runs" className="@max-4xl:block">
 				<TableHeader className="@max-4xl:sr-only">
 					<TableRow>
-						<TableHead>Workspace</TableHead>
+						{!singleWorkspace && <TableHead>Workspace</TableHead>}
 						<TableHead>Review</TableHead>
 						<TableHead>Stage</TableHead>
 						<TableHead numeric>Time in stage</TableHead>
-						<TableHead numeric>90% within</TableHead>
-						<TableHead numeric>Confirmed cost</TableHead>
+						<TableHead numeric>Usually under</TableHead>
+						{hasCost && <TableHead numeric>Confirmed cost</TableHead>}
 					</TableRow>
 				</TableHeader>
 				<TableBody className="@max-4xl:block">
@@ -309,18 +302,20 @@ function SlowRuns({
 							key={`${flow.workspaceId}-${run.requestedAt.getTime()}-${index}`}
 							className="@max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:[&>td]:min-w-0 @max-4xl:[&>td]:text-start @max-4xl:[&>td]:whitespace-normal @max-4xl:[&>td:nth-child(-n+2)]:basis-full"
 						>
-							<TableCell>
-								<InlineLink
-									render={
-										<Link
-											to="/admin/workspaces/$workspaceId"
-											params={{ workspaceId: String(flow.workspaceId) }}
-										/>
-									}
-								>
-									{flow.name}
-								</InlineLink>
-							</TableCell>
+							{!singleWorkspace && (
+								<TableCell>
+									<InlineLink
+										render={
+											<Link
+												to="/admin/workspaces/$workspaceId"
+												params={{ workspaceId: String(flow.workspaceId) }}
+											/>
+										}
+									>
+										{flow.name}
+									</InlineLink>
+								</TableCell>
+							)}
 							<TableCell>
 								{runName(run, renderReview)}
 								<span className="block text-xs text-muted-foreground">
@@ -342,16 +337,18 @@ function SlowRuns({
 							</TableCell>
 							<TableCell numeric>
 								<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
-									90% within
+									Usually under
 								</span>
 								{limit === undefined ? "—" : stageTime(limit)}
 							</TableCell>
-							<TableCell numeric>
-								<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
-									Confirmed cost
-								</span>
-								{run.confirmedUsd === undefined ? "—" : formatCostUsd(run.confirmedUsd)}
-							</TableCell>
+							{hasCost && (
+								<TableCell numeric>
+									<span aria-hidden className="block text-xs text-muted-foreground @4xl:hidden">
+										Confirmed cost
+									</span>
+									{run.confirmedUsd === undefined ? "—" : formatCostUsd(run.confirmedUsd)}
+								</TableCell>
+							)}
 						</TableRow>
 					))}
 				</TableBody>
@@ -452,6 +449,7 @@ export function ServerNow({
 						amount: stage.active,
 						oldest: stage.since,
 						p90: stage.slow,
+						delayed: stage.delayed,
 						median: stage.typical,
 					}))}
 				>
@@ -486,7 +484,7 @@ export function ServerNow({
 							</CardContent>
 						</Card>
 					) : (
-						<SlowRuns flows={flows} asOf={asOf} renderReview={state.renderReview} />
+						<SlowRuns singleWorkspace flows={flows} asOf={asOf} renderReview={state.renderReview} />
 					)}
 				</ReviewFlowChart>
 			</Section>

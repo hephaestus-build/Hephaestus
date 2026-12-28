@@ -8,7 +8,14 @@ import type {
 	ServerWorkspaceFlow,
 } from "@/api/types.gen";
 import { itemName } from "@/lib/item-kinds";
-import { courses, pilotWorkspaces, orbitDetails } from "./server-fixtures";
+import {
+	courseMonth,
+	reviewLedger,
+	serverHealth,
+	courses,
+	pilotWorkspaces,
+	orbitDetails,
+} from "./server-fixtures";
 
 const hour = 3_600_000;
 const day = 24 * hour;
@@ -58,6 +65,7 @@ function stages(runs: ServerRun[], samples: number): ServerStage[] {
 		return {
 			stage,
 			active: active.length,
+			delayed: active.some((run) => run.delayed),
 			since:
 				active.length > 0 ? new Date(Math.min(...active.map((r) => r.since.getTime()))) : undefined,
 			typical: samples >= 10 ? [75, 30, 270, 50][index] : undefined,
@@ -85,6 +93,7 @@ function example(workspace: AdminWorkspaceView, reviews: Example[], busy: boolea
 			stage = "FEEDBACK";
 		}
 		const requestedAt = new Date(review.createdAt);
+		const since = stage === "WAITING" ? requestedAt : new Date(requestedAt.getTime() + 60_000);
 		const item = work[busy ? (index + workspace.id) % work.length : index];
 		return [
 			{
@@ -92,7 +101,11 @@ function example(workspace: AdminWorkspaceView, reviews: Example[], busy: boolea
 				queueEntry: item ? { workspaceSlug: workspace.workspaceSlug, jobId: item.id } : undefined,
 				stage,
 				requestedAt,
-				since: stage === "WAITING" ? requestedAt : new Date(requestedAt.getTime() + 60_000),
+				since,
+				delayed:
+					busy &&
+					((stage === "WAITING" && since <= ago(14)) ||
+						(stage === "PREPARING" && since <= ago(12))),
 				attempt: stage === "WAITING" ? 0 : 1,
 			},
 		];
@@ -244,29 +257,56 @@ export const busyWorkspaces: AdminWorkspaceView[] = Array.from(
 			memberCount: 7,
 		},
 );
-export const busyOperations = operations(
-	busyWorkspaces.map((w, index) => {
-		const reviews = Array.from({ length: 50 }, (_, i): Example => {
-			const running = i === 0 || (i === 1 && index < 20);
-			const waiting = i === 2 || (i === 3 && index < 4);
-			let status: Example["status"] = (i + index) % 13 === 0 ? "FAILED" : "COMPLETE";
-			let age = i < 15 ? 23 + ((i * 19 + index) % 330) : 500 + ((i * 793 + index * 337) % 42_600);
-			if (running) {
-				status = "RUNNING";
-				age = 4 + ((index * 7 + i) % 24);
-			}
-			if (waiting) {
-				status = "QUEUED";
-				age = 6 + ((index * 3 + i) % 65);
-			}
-			return {
-				createdAt: ago(age).toISOString(),
-				completedAt: running || waiting ? null : ago(age - 3 - ((index + i) % 16)).toISOString(),
-				status,
-				costCents: running || waiting ? 0 : 12 + ((index + i) % 90),
-			};
-		});
-		return example(w, reviews, true);
-	}),
-	true,
+const busyExamples = busyWorkspaces.map((w, index) => {
+	const reviews = Array.from({ length: 50 }, (_, i): Example => {
+		const running = i === 0 || (i === 1 && index < 20);
+		const waiting = i === 2 || (i === 3 && index < 4);
+		let status: Example["status"] = (i + index) % 13 === 0 ? "FAILED" : "COMPLETE";
+		let age = i < 15 ? 23 + ((i * 19 + index) % 330) : 500 + ((i * 793 + index * 337) % 42_600);
+		if (running) {
+			status = "RUNNING";
+			age = 4 + ((index * 7 + i) % 24);
+		}
+		if (waiting) {
+			status = "QUEUED";
+			age = 6 + ((index * 3 + i) % 65);
+		}
+		return {
+			createdAt: ago(age).toISOString(),
+			completedAt: running || waiting ? null : ago(age - 3 - ((index + i) % 16)).toISOString(),
+			status,
+			costCents: running || waiting ? 0 : 12 + ((index + i) % 90),
+		};
+	});
+	return example(w, reviews, true);
+});
+export const busyOperations = operations(busyExamples, true);
+export const busyOrbitLedger = reviewLedger(
+	busyExamples.flatMap(({ flow, reviews }) =>
+		flow.workspaceId === orbitDetails.workspace.id ? reviews : [],
+	),
+	courseMonth,
 );
+
+function monthlyBudgets(snapshot: ServerOperations, workspaces: AdminWorkspaceView[]) {
+	return workspaces.map(({ id, workspaceSlug }, index) => {
+		const flow = snapshot.workspaces.find((w) => w.workspaceId === id);
+		const spendUsd =
+			flow?.days
+				.filter((entry) => entry.start.toISOString().startsWith(courseMonth))
+				.reduce((n, entry) => n + entry.confirmedUsd, 0) ?? 0;
+		const unchosen = serverHealth.unchosenBudgetWorkspaceIds.includes(id);
+		const exhausted = flow?.holds.some((h) => h.cause === "BUDGET_EXHAUSTED") === true;
+		const capUsd =
+			id === orbitDetails.workspace.id ? orbitDetails.usage.instanceMonthlyBudgetUsd : undefined;
+		return {
+			workspaceSlug,
+			spendUsd,
+			unchosen,
+			capUsd: exhausted ? Math.floor(spendUsd) : (capUsd ?? (index >= 5 ? 50 : undefined)),
+			verdict: exhausted ? ("EXHAUSTED" as const) : ("WITHIN" as const),
+		};
+	});
+}
+export const pilotBudgets = monthlyBudgets(pilotOperations, pilotWorkspaces);
+export const busyBudgets = monthlyBudgets(busyOperations, busyWorkspaces);

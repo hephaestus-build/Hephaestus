@@ -405,10 +405,11 @@ describe("instance workspaces route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		screen.getByRole("cell", { name: "2" });
-		screen.getByText("25%");
-		screen.getByText("1 of 4");
+
 		const user = userEvent.setup();
 		await user.click(daily);
+		await screen.findByText("25%");
+		screen.getByText("1 of 4");
 		const table = await screen.findByRole("table", { name: "Daily reviews" });
 		expect(within(table).getAllByRole("rowheader")).toHaveLength(30);
 		within(table).getByRole("row", { name: "29 Nov 0 0 0" });
@@ -449,7 +450,7 @@ describe("instance workspaces route", () => {
 		};
 		renderRouteAt("/admin/workspaces?reviews=failed");
 		await screen.findByRole("link", { name: "AET" }, ROUTE_RENDER_WAIT);
-		screen.getByText("1 in the last 6 hours");
+		screen.getByText("1 failed in 6 hours");
 		expect(screen.queryByRole("link", { name: "Design Lab" })).toBeNull();
 	});
 
@@ -599,7 +600,7 @@ describe("instance workspaces route", () => {
 			),
 		);
 		renderRouteAt("/admin/workspaces?health=limit");
-		const link = await screen.findByRole("link", { name: "Limit reached" }, ROUTE_RENDER_WAIT);
+		const link = await screen.findByRole("link", { name: "Budget used up" }, ROUTE_RENDER_WAIT);
 		expect(link.getAttribute("href")).toBe("/admin/workspaces/3#budget");
 		expect(screen.queryByRole("link", { name: "AET" })).toBeNull();
 	});
@@ -611,13 +612,17 @@ describe("instance workspaces route", () => {
 			...operations,
 			workspaces: [
 				workspaceFlow(designLab, {
+					stages: [
+						{ stage: "REVIEW", active: 1, slow: 300, delayed: true, since: "2026-11-30T11:40:00Z" },
+					],
 					longest: [
 						{
+							delayed: true,
 							kind: "ITEM",
 							stage: "REVIEW",
 							attempt: 3,
-							since: "2026-11-30T11:50:00Z",
-							requestedAt: "2026-11-30T11:48:00Z",
+							since: "2026-11-30T11:40:00Z",
+							requestedAt: "2026-11-30T11:38:00Z",
 							queueEntry: { workspaceSlug: "design-lab", jobId: job.jobId },
 						},
 					],
@@ -651,7 +656,10 @@ describe("instance workspaces route", () => {
 			});
 		});
 		await waitFor(() => expect(screen.queryByText(/Repair the test runner/u)).toBeNull());
-		screen.getByRole("table", { name: "Longest unusual runs" });
+		const unusual = within(screen.getByRole("table", { name: "Longest unusual runs" }));
+		expect(unusual.queryByRole("columnheader", { name: "Workspace" })).toBeNull();
+		expect(unusual.queryByRole("columnheader", { name: "Confirmed cost" })).toBeNull();
+		unusual.getByRole("columnheader", { name: "Usually under" });
 	});
 
 	it("changes the usage month from the workspace detail", async () => {

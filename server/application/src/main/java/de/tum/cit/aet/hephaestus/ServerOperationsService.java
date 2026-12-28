@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseSizeMonitor;
 import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseVolumeProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStageDelay;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import java.sql.ResultSet;
@@ -68,15 +69,17 @@ class ServerOperationsService {
                 .addValue("ids", teams.stream().map(AdminWorkspaceViewDTO::id).toList());
         var stages = teams.isEmpty()
                 ? Map.<Long, List<ServerOperationsDTO.Stage>>of()
-                : grouped(
-                        STAGES,
-                        params,
-                        (row, index) -> new ServerOperationsDTO.Stage(
-                                row.getString("stage"),
-                                row.getLong("active"),
-                                time(row, "since"),
-                                row.getObject("typical", Double.class),
-                                row.getObject("slow", Double.class)));
+                : grouped(STAGES, params, (row, index) -> {
+                    var oldest = time(row, "since");
+                    var usual = row.getObject("slow", Double.class);
+                    return new ServerOperationsDTO.Stage(
+                            row.getString("stage"),
+                            row.getLong("active"),
+                            oldest,
+                            row.getObject("typical", Double.class),
+                            usual,
+                            ReviewStageDelay.delayed(now, oldest, usual));
+                });
         var days = teams.isEmpty()
                 ? Map.<Long, List<ServerOperationsDTO.ReviewDay>>of()
                 : grouped(
@@ -98,7 +101,7 @@ class ServerOperationsService {
         var size = volume.volumeSize();
         return new ServerOperationsDTO(
                 now,
-                teams.isEmpty() ? List.of() : flows(teams, stages, days, params),
+                teams.isEmpty() ? List.of() : flows(teams, stages, days, params, now),
                 days.getOrDefault(0L, List.of()),
                 stages.getOrDefault(0L, List.of()),
                 jdbc.query(
@@ -147,7 +150,8 @@ class ServerOperationsService {
             List<AdminWorkspaceViewDTO> teams,
             Map<Long, List<ServerOperationsDTO.Stage>> stages,
             Map<Long, List<ServerOperationsDTO.ReviewDay>> days,
-            MapSqlParameterSource params) {
+            MapSqlParameterSource params,
+            Instant now) {
         var hours = grouped(
                 HOURS,
                 params,
@@ -166,11 +170,17 @@ class ServerOperationsService {
         var runs = grouped(RUNS, params, (row, index) -> {
             String hold = row.getString("hold_reason");
             String slug = row.getString("slug");
+            String stage = row.getString("stage");
+            Instant since = Objects.requireNonNull(time(row, "since"));
+            boolean delayed = stages.getOrDefault(row.getLong("workspace_id"), List.of()).stream()
+                    .anyMatch(timing ->
+                            timing.stage().equals(stage) && ReviewStageDelay.delayed(now, since, timing.slow()));
             return new ServerOperationsDTO.Run(
                     ReviewKind.valueOf(row.getString("kind")),
-                    row.getString("stage"),
-                    Objects.requireNonNull(time(row, "since")),
+                    stage,
+                    since,
                     Objects.requireNonNull(time(row, "created_at")),
+                    delayed,
                     hold == null ? null : AgentRunHold.valueOf(hold),
                     row.getInt("attempt"),
                     row.getBigDecimal("cost"),

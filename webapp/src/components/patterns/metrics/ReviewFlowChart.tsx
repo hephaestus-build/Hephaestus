@@ -235,15 +235,9 @@ function History({
 		</Card>
 	);
 }
-function Stages({
-	stages,
-	asOf,
-	blocked,
-}: {
-	stages: ReviewFlowStage[];
-	asOf: Date;
-	blocked: boolean;
-}) {
+type ChartStage = ReviewFlowStage & { delayed?: boolean };
+
+function Stages({ stages, asOf, blocked }: { stages: ChartStage[]; asOf: Date; blocked: boolean }) {
 	return (
 		<ol
 			aria-label="Review stages"
@@ -255,7 +249,7 @@ function Stages({
 				const amount = stage?.amount ?? 0;
 				const since = stage?.oldest;
 				const high = stage?.p90;
-				const slow = since != null && longerThanUsual(since, asOf, high);
+				const slow = stage?.delayed ?? (since != null && longerThanUsual(since, asOf, high));
 				const stalled = wait && blocked;
 				const tone = cn(
 					amount === 0 && "text-muted-foreground",
@@ -323,7 +317,7 @@ export function ReviewFlowChart({
 	children,
 }: {
 	pace: ReviewFlowHour[];
-	stages: ReviewFlowStage[];
+	stages: ChartStage[];
 	asOf: Date;
 	growingSince?: Date;
 	blocked?: boolean;

@@ -66,7 +66,8 @@ record ServerOperationsDTO(
             @NonNull Long active,
             @Nullable Instant since,
             @Nullable Double typical,
-            @Nullable Double slow) {}
+            @Nullable Double slow,
+            @NonNull Boolean delayed) {}
 
     @Schema(name = "ServerHold")
     record Hold(
@@ -80,6 +81,7 @@ record ServerOperationsDTO(
             @NonNull String stage,
             @NonNull Instant since,
             @NonNull Instant requestedAt,
+            @NonNull Boolean delayed,
             @Nullable AgentRunHold hold,
             @NonNull Integer attempt,
             @Nullable BigDecimal confirmedUsd,

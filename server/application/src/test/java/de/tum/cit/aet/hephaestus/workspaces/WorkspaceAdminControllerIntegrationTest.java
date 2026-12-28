@@ -256,11 +256,20 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                              (1,now() - interval '7 hours')) AS samples(calls,start_at)
                 """);
         String model = "$.models[?(@.name == 'probe-for-server')]";
-        webTestClient.get().uri("/admin/overview/operations")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN)).exchange().expectStatus().isOk().expectBody()
-                .jsonPath(model + ".calls").isEqualTo(List.of(1))
-                .jsonPath(model + ".failed").isEqualTo(List.of(1))
-                .jsonPath(model + ".medianSeconds").isEqualTo(List.of(2.0));
+        webTestClient
+                .get()
+                .uri("/admin/overview/operations")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath(model + ".calls")
+                .isEqualTo(List.of(1))
+                .jsonPath(model + ".failed")
+                .isEqualTo(List.of(1))
+                .jsonPath(model + ".medianSeconds")
+                .isEqualTo(List.of(2.0));
     }
 
     @Test
@@ -293,6 +302,8 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 .expectStatus()
                 .isOk()
                 .expectBody()
+                .jsonPath(run + ".delayed")
+                .isEqualTo(List.of(false))
                 .jsonPath(run + ".stage")
                 .isEqualTo(List.of("FEEDBACK"))
                 .jsonPath(run + ".queueEntry")
